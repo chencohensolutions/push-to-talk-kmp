@@ -146,7 +146,29 @@ internal data class Content(
      * with, and only the word and since when, never where. Queued, never a push. Older apps skip it.
      */
     @ProtoNumber(44) val status: StatusContent? = null,
+    /**
+     * A face the sender made for the receiver, who had none (2026-12-07, hen: "a way to set someone else's face if he
+     * hasn't generated one"): the receiver's phone takes it as their own picture, unless they have their own or turned
+     * Let contacts make me a face off. Sent with a [text] that older apps show. Older apps skip it.
+     */
+    @ProtoNumber(45) val faceGift: FaceGiftContent? = null,
 )
+
+/** A drawn face for the receiver ([picture], a small WebP with a clear background) and its expressions ([faces]). */
+@Serializable
+internal data class FaceGiftContent(
+    @ProtoNumber(1) val picture: ByteArray = ByteArray(0),
+    @ProtoNumber(2) val faces: List<FaceImage> = emptyList(),
+) {
+    override fun equals(other: Any?): Boolean = other is FaceGiftContent && picture.contentEquals(other.picture) && faces == other.faces
+    override fun hashCode(): Int = picture.size
+
+    fun encode(): ByteArray = ProtoBuf.encodeToByteArray(serializer(), this)
+
+    companion object {
+        fun decode(bytes: ByteArray): FaceGiftContent? = runCatching { ProtoBuf.decodeFromByteArray(serializer(), bytes) }.getOrNull()
+    }
+}
 
 /** The call in this chat was ended by the sender. */
 @Serializable
@@ -533,6 +555,12 @@ internal data class ProfileContent(
     @ProtoNumber(6) val faces: List<FaceImage> = emptyList(),
     /** How many expressions the sender's picture has (said with or without the bytes): a phone with fewer asks again. */
     @ProtoNumber(7) val faceCount: Int = 0,
+    /** The contact who made the sender's picture for them (FaceGiftContent); "": their own, or none. */
+    @ProtoNumber(8) val madeBy: String = "",
+    /** The contact whose face the sender removed (their picture is gone since); "": none. */
+    @ProtoNumber(9) val removedFrom: String = "",
+    /** The sender turned Let contacts make me a face off: nobody's face is taken. */
+    @ProtoNumber(10) val giftsOff: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is ProfileContent && email == other.email && gender == other.gender &&
         pictureId == other.pictureId && picture.contentEquals(other.picture) && needPicture == other.needPicture
@@ -974,6 +1002,12 @@ internal data class HistoryContent(
     @ProtoNumber(2) val last: Boolean = false,
     /** The group whose history this is ([HistoryRequestContent.group]); empty: our one-to-one chat's. */
     @ProtoNumber(3) val group: String = "",
+    /**
+     * On the first part: the asker's own picture as this phone holds it, with who made it and their switch (2026-12-07,
+     * hen: "when user reinstall the app and recover history from members it should recover his face from the first
+     * member"). Null: none here. Older apps skip it.
+     */
+    @ProtoNumber(4) val yourFace: ProfileContent? = null,
 )
 
 /** One message of a history, as its sender's phone keeps it. */

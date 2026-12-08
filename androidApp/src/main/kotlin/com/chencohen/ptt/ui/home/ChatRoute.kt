@@ -207,6 +207,8 @@ internal fun ChatRoute(
     val actions = remember(chat, host, messaging, context, resources, slice.replying, mediaDraft, mediaCaption, writable, attachPicker, camera) {
         ConversationActions(
             back = { host.now.leaveChat() },
+            keepFaceGift = { id -> com.chencohen.ptt.keepFaceGift(context, id) },
+            openMyPicture = { host.now.push("picture") },
             openContact = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
             openSafetyNumber = { host.now.push("safety/$chat") },
             acceptKeyChange = { messaging.acceptKeyChange(chat) },

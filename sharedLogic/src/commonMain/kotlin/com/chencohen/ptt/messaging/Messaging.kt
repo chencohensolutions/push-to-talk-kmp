@@ -58,6 +58,8 @@ data class MessagingState(
     val lastMessages: Map<String, TextMessage> = emptyMap(),
     /** The device number of the last phone this one linked (it sent it the identity key); null when none yet. */
     val linkedDevice: Int? = null,
+    /** Who made this user's picture, and their Let contacts make me a face switch (FaceGift; 2026-12-07, hen). */
+    val myFace: MyFace = MyFace(),
     /** Contacts online now, or when last seen, by user (presence; only contacts who show theirs). */
     val presence: Map<String, UserPresence> = emptyMap(),
     /**
@@ -1187,6 +1189,8 @@ internal class Messaging(
         onTyping = { group, author, typing ->
             takeTyping(typingKey(group.chat, author), typing)
         },
+        yourFace = { user -> yourFace(user) },
+        onYourFace = { from, face -> takeYourFace(from, face) },
     )
 
     /** Stay connected's service runs: bursts play without the app on screen. */
@@ -1706,7 +1710,7 @@ internal class Messaging(
             }
         }
         // Once a run: this user's email to contacts (some paired since it was last said).
-        if (!profileShared && (settings.myEmail != null || settings.myGender != Gender.NOT_SET || store.pictureId("") != null)) {
+        if (!profileShared && (settings.myEmail != null || settings.myGender != Gender.NOT_SET || store.pictureId("") != null || store.meta.faceGiftsOff)) {
             profileShared = true
             scope.launch {
                 socket.state.first { it is SocketState.Live }
@@ -1770,8 +1774,10 @@ internal class Messaging(
         }
         val parts = historyParts(messages)
         println("TalkHistory: ${contact.user} asked for our history: ${messages.size} messages in ${parts.size} parts")
+        // Their own face goes back with the first part (2026-12-07, hen): the first phone to answer gives it.
+        val face = yourFace(contact.user)
         for ((i, items) in parts.withIndex()) {
-            sender.send(contact.user, Content(history = HistoryContent(items, last = i == parts.lastIndex)), pushKind = PushKind.SYNC)
+            sender.send(contact.user, Content(history = HistoryContent(items, last = i == parts.lastIndex, yourFace = face.takeIf { i == 0 })), pushKind = PushKind.SYNC)
         }
     }
 
@@ -1782,6 +1788,7 @@ internal class Messaging(
      * (2026-11-28, hen: "it should feel seamless, in the background").
      */
     private fun takeHistory(contact: Contact, history: HistoryContent, originDevice: Int) {
+        history.yourFace?.let { takeYourFace(contact.user, it) }
         var added = 0
         val recent = mutableListOf<String>()
         for (item in history.items) {
@@ -3314,14 +3321,21 @@ internal class Messaging(
         val inGroups = store.groups().filter { !it.gone && it.members.isNotEmpty() }
         if (contacts.isEmpty() && inGroups.isEmpty()) return
         scope.launch {
-            val id = store.pictureId("") ?: ProfileContent.NO_PICTURE
+            // A new install getting its chats back says nothing of a picture until it has one, or the user chose: a
+            // contact's phone may still give this user's face back (HistoryContent.yourFace), so theirs isn't removed.
+            val id = store.pictureId("") ?: if (faceComing()) "" else ProfileContent.NO_PICTURE
             val bytes = store.picture("")
+            val meta = store.meta
             fun picture(chat: String) = if (bytes != null && id != ProfileContent.NO_PICTURE && store.pictureSent(chat) != id) bytes else ByteArray(0)
             val faces = store.faceCodes("").mapNotNull { code -> store.face("", code)?.let { FaceImage(code, it) } }
             fun faces(chat: String) = if (picture(chat).isNotEmpty()) faces else emptyList()
             for (c in contacts) {
                 try {
-                    sender.send(c.user, Content(profile = ProfileContent(email, settings.myGender, id, picture(c.user), faces = faces(c.user), faceCount = faces.size)), pushKind = PushKind.NONE)
+                    val profile = ProfileContent(
+                        email, settings.myGender, id, picture(c.user), faces = faces(c.user), faceCount = faces.size,
+                        madeBy = meta.faceMadeBy, removedFrom = meta.faceRemovedFrom, giftsOff = meta.faceGiftsOff,
+                    )
+                    sender.send(c.user, Content(profile = profile), pushKind = PushKind.NONE)
                     store.putPictureSent(c.user, id)
                 } catch (e: CancellationException) {
                     throw e
@@ -3329,7 +3343,7 @@ internal class Messaging(
                 }
             }
             for (g in inGroups) {
-                if (store.pictureSent(g.chat) == id) continue
+                if (store.pictureSent(g.chat) == id || id.isEmpty()) continue
                 try {
                     groups.send(g.id, Content(profile = ProfileContent(pictureId = id, picture = picture(g.chat), faces = faces(g.chat), faceCount = faces.size)), PushKind.NONE)
                     store.putPictureSent(g.chat, id)
@@ -3346,7 +3360,12 @@ internal class Messaging(
 
     /** This user's picture ([image] null: none), shown on their contacts' and groups' phones too, end to end. */
     fun setMyPicture(image: ByteArray?, faces: Map<Int, ByteArray> = emptyMap()) {
-        if (image == null || image.isEmpty()) store.removePicture("")
+        // This user's own choice: a face a contact made is theirs no more, and one removed is said to its maker.
+        val removing = image == null || image.isEmpty()
+        store.meta = store.meta.let { m ->
+            m.copy(faceMadeBy = "", faceRemovedFrom = if (removing && store.pictureId("") != null) m.faceMadeBy else "", faceSetHere = true)
+        }
+        if (removing) store.removePicture("")
         else store.putPicture("", random.nextBytes(8).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }, image.copyOf(), faces)
         publish()
         shareProfile()
@@ -3354,6 +3373,101 @@ internal class Messaging(
 
     /** [user]'s face in expression [code] (this user's own: ""); null: none. */
     fun face(user: String, code: Int): ByteArray? = store.face(user, code)
+
+    // --- A face for someone who hasn't made one (FaceGift; 2026-12-07, hen) ----------------------------------------
+
+    /**
+     * Sends [user] (a paired contact) a face this user made for them from a photo ([image] and its expressions
+     * [faces]), as a message whose card both chats show; older apps see [fallback]. Their phone takes it as their own
+     * picture unless they have their own or turned it off; until it answers, their page says it is waiting.
+     */
+    suspend fun sendFaceGift(user: String, image: ByteArray, faces: Map<Int, ByteArray>, fallback: String): TextMessage? {
+        val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return null
+        if (image.isEmpty() || image.size > MAX_PICTURE_BYTES) return null
+        val gift = FaceGiftContent(image.copyOf(), faces.filter { (code, b) -> b.isNotEmpty() && b.size <= MAX_PICTURE_BYTES && com.chencohen.ptt.face.Expression.of(code) != null }.entries.take(12).map { FaceImage(it.key, it.value) })
+        store.putFaceGift(user, gift)
+        store.putContact(contact.copy(faceGiftAt = now()))
+        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, faceGift = FaceGift.SENT)
+        store.putMessage(message)
+        publish()
+        return deliver(message)
+    }
+
+    /** The Keep it on the card of a face made for this user ([id]): the card stays, without its buttons. */
+    fun keepFaceGift(id: String) {
+        val message = store.message(id)?.takeIf { it.faceGift == FaceGift.TAKEN } ?: return
+        store.putMessage(message.copy(faceGift = FaceGift.KEPT))
+        publish()
+    }
+
+    /** Let contacts make me a face ([on]; on by default), said to every contact. */
+    fun setFaceGiftsAllowed(on: Boolean) {
+        if (store.meta.faceGiftsOff == !on) return
+        store.meta = store.meta.copy(faceGiftsOff = !on)
+        publish()
+        shareProfile()
+    }
+
+    /**
+     * A face [from] made for this user, in message [id]: taken as this user's picture (FaceGift.takes), and shared
+     * with every contact and group as theirs. Its picture id comes from the message's, so each of this user's phones
+     * that takes it has the same one. Returns what the chat's card says (FaceGift.TAKEN or NOT_TAKEN).
+     */
+    private fun takeFaceGift(from: String, id: String, gift: FaceGiftContent): Int {
+        val meta = store.meta
+        val ok = gift.picture.isNotEmpty() && gift.picture.size <= MAX_PICTURE_BYTES &&
+            FaceGift.takes(from, store.pictureId("") != null, meta.faceMadeBy, meta.faceGiftsOff)
+        if (ok) {
+            val faces = gift.faces.filter { it.image.isNotEmpty() && it.image.size <= MAX_PICTURE_BYTES && com.chencohen.ptt.face.Expression.of(it.code) != null }.take(12)
+            store.putPicture("", "g" + id.take(60), gift.picture, faces.associate { it.code to it.image })
+            store.meta = store.meta.copy(faceMadeBy = from, faceRemovedFrom = "", faceSetHere = true)
+            println("TalkFace: took the face $from made")
+        } else {
+            println("TalkFace: kept this user's own picture over the face $from made")
+            // Their page waits for an answer: this user's profile says why nothing changed.
+            store.putPictureSent(from, "")
+        }
+        publish()
+        shareProfile()
+        return if (ok) FaceGift.TAKEN else FaceGift.NOT_TAKEN
+    }
+
+    /**
+     * This user's picture as a contact's phone holds it, with their history ([HistoryContent.yourFace]): taken on a new
+     * install that has none yet and where the user hasn't chosen, from the first phone that gives it.
+     */
+    private fun takeYourFace(from: String, face: ProfileContent) {
+        if (!faceComing()) return
+        val meta = store.meta
+        if (face.picture.isNotEmpty() && face.picture.size <= MAX_PICTURE_BYTES) {
+            val faces = face.faces.filter { it.image.isNotEmpty() && it.image.size <= MAX_PICTURE_BYTES && com.chencohen.ptt.face.Expression.of(it.code) != null }.take(12)
+            // Its id as before: the contacts that have it needn't take it again.
+            store.putPicture("", face.pictureId.takeIf { it.isNotEmpty() && it != ProfileContent.NO_PICTURE && it.length <= 64 } ?: newPictureId(), face.picture, faces.associate { it.code to it.image })
+            store.meta = meta.copy(faceMadeBy = face.madeBy.take(256), faceGiftsOff = face.giftsOff, faceSetHere = true)
+            println("TalkFace: this user's face came back from $from")
+        } else if (face.giftsOff && !meta.faceGiftsOff) {
+            store.meta = meta.copy(faceGiftsOff = true)
+        } else {
+            return
+        }
+        publish()
+        shareProfile()
+    }
+
+    /** A new install whose user hasn't chosen a picture, while its chats still come back: a contact may give it back. */
+    private fun faceComing(): Boolean = store.pictureId("") == null && !store.meta.faceSetHere &&
+        (store.meta.historyWanted.isNotEmpty() || store.meta.groupHistoryWanted.isNotEmpty())
+
+    /** [user]'s picture as this phone holds it, for their new install ([HistoryContent.yourFace]); null: none. */
+    private fun yourFace(user: String): ProfileContent? {
+        val bytes = store.picture(user) ?: return null
+        val id = store.pictureId(user) ?: return null
+        val contact = store.contact(user)
+        val faces = store.faceCodes(user).mapNotNull { code -> store.face(user, code)?.let { FaceImage(code, it) } }
+        return ProfileContent(pictureId = id, picture = bytes, faces = faces, faceCount = faces.size, madeBy = contact?.theirFaceMadeBy.orEmpty(), giftsOff = contact?.theirFaceGiftsOff == true)
+    }
+
+    private fun newPictureId(): String = random.nextBytes(8).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     /** The expressions [user] has faces for (this user's own: ""). */
     fun faceCodes(user: String): List<Int> = store.faceCodes(user)
@@ -3601,7 +3715,8 @@ internal class Messaging(
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
-            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent()), media = going.media, replyTo = going.replyTo?.toContent())
+            val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
+            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent()), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -3633,6 +3748,8 @@ internal class Messaging(
         val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status, at = accepted.at.takeIf { it > 0 } ?: now.at)
         store.putMessage(updated)
         publish()
+        // A face made for them went: its bytes needn't be kept for another try.
+        if (status == MessageStatus.SENT && updated.faceGift == FaceGift.SENT) store.putFaceGift(updated.user, null)
         // Quiet pictures whose caption was committed while they were going: the caption follows, and notifies.
         if (status == MessageStatus.SENT && sentMedia?.quiet == true && updated.media?.quiet == false) {
             sendCaption(updated.user, updated.id, updated.media.caption)
@@ -4425,7 +4542,9 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0))
+                // A face made on another phone of this user: this one's page waits for their answer too.
+                if (content.faceGift != null) store.contact(to)?.let { store.putContact(it.copy(faceGiftAt = now())) }
             }
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
@@ -4452,7 +4571,8 @@ internal class Messaging(
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
+            val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
@@ -4536,8 +4656,15 @@ internal class Messaging(
             store.contact(contact.user)?.let { c ->
                 val email = profile.email.trim().take(254).ifBlank { null }
                 val gender = profile.gender.takeIf { it == Gender.MALE || it == Gender.FEMALE } ?: Gender.NOT_SET
-                if (c.theirEmail != email || c.theirGender != gender) {
-                    store.putContact(c.copy(theirEmail = email, theirGender = gender))
+                // Who made their face, whose they removed, their switch (FaceGift); and a face sent them is answered.
+                val madeBy = profile.madeBy.take(256).ifEmpty { null }
+                val removedFrom = profile.removedFrom.take(256).ifEmpty { null }
+                val updated = c.copy(
+                    theirEmail = email, theirGender = gender, theirFaceMadeBy = madeBy, theirFaceRemovedFrom = removedFrom,
+                    theirFaceGiftsOff = profile.giftsOff, faceGiftAt = 0,
+                )
+                if (updated != c) {
+                    store.putContact(updated)
                     publish()
                 }
             }
@@ -4697,6 +4824,7 @@ internal class Messaging(
                 unread = unreadIn(conversations),
                 groups = store.groups().sortedBy { it.createdAt },
                 pictures = store.pictureIds(),
+                myFace = store.meta.let { MyFace(it.faceMadeBy.ifEmpty { null }, it.faceGiftsOff) },
             )
         }
     }

@@ -30,8 +30,8 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   on and slows down; the picture never moves past its edges, and a side smaller than the screen stays centred. While
   zoomed a swipe pans instead of changing pictures; a picture swiped away goes back to fitted. The original opens at
   4096 on its long side and, once zoomed in, is decoded again at its own pixels (at most 24 MP, 8192 a side).
-- **The minimap and the sharp detail, as Journal's** (`ui/media/ViewerDetail.kt`): while zoomed, the whole picture
-  small at the top right with the part on screen outlined and the rest dimmed; grey until what is on screen is at the
+- **The minimap and the sharp detail, as Journal's** (`ui/media/ViewerDetail.kt`): while zoomed and with the bars (part of
+  them, a tap hides it with them; 2026-12-07, hen), and with the bars hidden for 1.2 s while it pans or zooms, the whole picture small at the top right with the part on screen outlined and the rest dimmed; grey until what is on screen is at the
   original's quality, its colour then fading in. Zoomed past what the decoded picture holds, the part on screen (and
   15% around it) is decoded from the original at the screen's detail each time the picture stops for 150 ms, and
   fades in over it (JPEG, PNG, WebP, HEIF; the EXIF turn kept). A picture always opens fitted: unlike Journal, the zoom
@@ -60,10 +60,10 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   them first") with Cancel request, which tells their phone. "The original won't be sent from Sharon's phone" when
   they choose Don't send. Pictures ask by themselves as they open, as before (hen: "the picture logic keep as is").
 - **The quality chip** (2026-12-06, hen), under the sender and time on every picture and video
-  (`media/ViewerQuality.kt`): grey "Preview · 1080p" while the preview shows, teal outline "Original coming · 38%"
-  while the original comes, solid teal "Original · 4K" (or "Original · 4K · streamed") once it plays or is drawn. The
-  label comes from the shorter side: 8K, 4K, 1440p, 1080p, 720p, 480p, else the pixel size. With the bars hidden the
-  chip stays, faint, at the top corner.
+  (`media/ViewerQuality.kt`): grey "Preview" while the preview shows, teal outline "Original coming · 38%" while the
+  original comes, solid teal "Original" once it plays or is drawn. No resolution (2026-12-07, hen: "don't mention the
+  4k ... i just want to know thats the original"): Info has the size. It is part of the bars, so a tap hides it with
+  them.
 - **Share** and **Gallery** (2026-11-28, hen: "add also share button, preferably the original"; "view image and mark
   it as visible in android gallery"), beside ⓘ: Share sends the original to another app when it is here (my own from
   the Gallery; one that came as a copy named as sent, `GalleryCopy.kt` `shareItem`), else a picture's preview as a JPEG;

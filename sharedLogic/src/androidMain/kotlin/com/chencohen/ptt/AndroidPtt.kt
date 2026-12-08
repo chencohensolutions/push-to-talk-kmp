@@ -900,6 +900,27 @@ fun setMyFaces(context: Context, image: ByteArray?, faces: Map<Int, ByteArray>) 
     background.launch { messaging.setMyPicture(image, faces) }
 }
 
+/**
+ * Sends [user] a face this user made for them from a photo ([image] and its expressions; 2026-12-07, hen): their phone
+ * takes it as their own picture unless they have one. Older apps show [fallback].
+ */
+fun sendFaceGift(context: Context, user: String, image: ByteArray, faces: Map<Int, ByteArray>, fallback: String) {
+    val messaging = hub(context)
+    background.launch { messaging.sendFaceGift(user, image, faces, fallback) }
+}
+
+/** Keep it, on the card of a face a contact made for this user ([id]). */
+fun keepFaceGift(context: Context, id: String) {
+    val messaging = hub(context)
+    background.launch { messaging.keepFaceGift(id) }
+}
+
+/** Let contacts make me a face ([on]; on by default). */
+fun setFaceGiftsAllowed(context: Context, on: Boolean) {
+    val messaging = hub(context)
+    background.launch { messaging.setFaceGiftsAllowed(on) }
+}
+
 /** Sends this user's face [code] to [user] (a contact or a group's chat), from the quick-reply window. */
 fun sendFace(context: Context, user: String, code: Int, fallback: String) {
     val messaging = hub(context)

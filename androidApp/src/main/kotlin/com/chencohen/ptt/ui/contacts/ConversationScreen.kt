@@ -128,6 +128,10 @@ import java.util.Date
 
 class ConversationActions(
     val back: () -> Unit = {},
+    /** Keep it, on the card of a face a contact made for this user (FaceGift; 2026-12-07, hen), by its message id. */
+    val keepFaceGift: (String) -> Unit = {},
+    /** Change or remove, there: Your picture. */
+    val openMyPicture: () -> Unit = {},
     /** The header: the contact's page (safety number, block, remove). */
     val openContact: () -> Unit = {},
     /** The header's shield (not verified): their safety number. */
@@ -959,6 +963,7 @@ private fun ConversationScreenIn(
         // every frame of the move (before that frame is laid out: a scroll from inside the list's measuring crashed, hen 18:07),
         // so what changes grows and shrinks below the line. [rowKey]: the row the line is in.
         var foldHold by remember(user) { mutableStateOf<Pair<String, Int>?>(null) }
+        val holdContext = androidx.compose.ui.platform.LocalContext.current
         val toggleFold: (com.chencohen.ptt.messaging.ReplyFold.Fold, String) -> Unit = { f, rowKey ->
             val inView = list.layoutInfo.visibleItemsInfo
             val line = inView.firstOrNull { it.key == rowKey }
@@ -966,29 +971,20 @@ private fun ConversationScreenIn(
             foldHold = above?.let { (it.key as String) to it.offset }
             setFold(f, !f.open)
         }
-        // A text fold closes in its bubble first, the real thread shrinking away under its line, and is folded once the
-        // bubble has its folded size (FoldFrame); it opens at once.
-        var closingFold by remember(user) { mutableStateOf<String?>(null) }
-        val foldScope = androidx.compose.runtime.rememberCoroutineScope()
-        val toggleTextFold: (com.chencohen.ptt.messaging.ReplyFold.Fold, String) -> Unit = { f, rowKey ->
-            val key = com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)
-            if (!f.open) toggleFold(f, rowKey)
-            else if (closingFold != key) {
-                val inView = list.layoutInfo.visibleItemsInfo
-                val line = inView.firstOrNull { it.key == rowKey }
-                val above = line?.let { l -> inView.firstOrNull { it.index == l.index + 1 } }
-                foldHold = above?.let { (it.key as String) to it.offset }
-                closingFold = key
-                foldScope.launch {
-                    delay(MORPH_MS.toLong())
-                    setFold(f, false)
-                    closingFold = null
-                }
-            }
+        // A folded original's card (G, FoldCard): it says which way, as its own move already runs; the row above holds
+        // its place through that move the same way.
+        val toggleCard: (com.chencohen.ptt.messaging.ReplyFold.Fold, String, Boolean) -> Unit = { f, rowKey, open ->
+            val inView = list.layoutInfo.visibleItemsInfo
+            val line = inView.firstOrNull { it.key == rowKey }
+            val above = line?.let { l -> inView.firstOrNull { it.index == l.index + 1 } }
+            foldHold = above?.let { (it.key as String) to it.offset }
+            setFold(f, open)
         }
         LaunchedEffect(foldHold) {
             val hold = foldHold ?: return@LaunchedEffect
-            val until = System.nanoTime() + 900_000_000L
+            // As long as the move, which the system's animation speed stretches (Developer options), so a slowed move is held to its end too.
+            val speed = android.provider.Settings.Global.getFloat(holdContext.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f).coerceAtLeast(1f)
+            val until = System.nanoTime() + (900_000_000L * speed).toLong()
             while (System.nanoTime() < until && !list.isScrollInProgress) {
                 androidx.compose.runtime.withFrameNanos { }
                 rowsNow.value.index[hold.first]?.let { list.requestScrollToItem(it, -hold.second) }
@@ -1549,6 +1545,35 @@ private fun ConversationScreenIn(
                     }
                 }
             }
+            // A folded original's card's replies (FoldCard): its first part (opening its card, the first run's time over
+            // it) or its later replies (a divider over each later run, going down to its part); the card is drawn on the
+            // chat's background, so these are its windows, as an earlier part's (ThreadPiece).
+            val cardTray: @Composable (TextMessage, String, List<TextMessage>, List<ChatRow.Part>, Boolean) -> Unit = remember(user, jump) {
+                { root, item, replies, parts, opens ->
+                    val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
+                    val dividers = remember(replies, parts, opens) {
+                        buildMap<String, @Composable () -> Unit> {
+                            if (opens) replies.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
+                            parts.forEach { part -> put(part.first) { LaterDivider(part.at) { jump(part.key, true) } } }
+                        }
+                    }
+                    ReplyCard(
+                        replies, root.outgoing, true, if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs, colour,
+                        { openThread(root.id, item) },
+                        replyHere = { openReplyBox(root.id, item) },
+                        dividers = dividers,
+                        times = false,
+                        glow = { if (litKey == root.id) glow.value else 0f },
+                        opens = opens, closes = false,
+                        side = 0.dp,
+                        faces = trayFaces,
+                        top = if (opens) trayTop(replies) else null,
+                        chipKey = chipKey,
+                        looksUnread = looksUnread,
+                        reach = reachOf,
+                    )
+                }
+            }
           // The writing box in the chat list and on the message page (2026-12-02, hen): one effect runs its moves, each one eased
           // progress that every part reads (ReplyBoxMotion): its slot's height, its travel, its turn into the chip, the composer's room.
           val place = com.chencohen.ptt.messaging.ReplyBox.Place.Chat
@@ -1948,6 +1973,7 @@ private fun ConversationScreenIn(
                                         looksUnread = looksUnread,
                                         reach = reachOf,
                                         fullText = row.fullText,
+                                        big = row.wide,
                                         faces = pieceFaces,
                                     )
                                 }
@@ -2037,7 +2063,9 @@ private fun ConversationScreenIn(
                                                 ) {
                                                     // A picture that can collapse changes its height in one ease move (clipped, so it is revealed) under its line, which
                                                     // stays where it is (toggleFold).
-                                                    val foldKey = (row as? ChatRow.MediaItem)?.fold?.let { com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) }
+                                                    // (A picture's own fold is its card, which moves by itself: FoldCard.)
+                                                    // (A picture of several folded into their card at the message's end eases in and out with that card's move.)
+                                                    val foldKey = (row as? ChatRow.MediaItem)?.let { r -> if (r.eases) "${message.id}/*" else r.takeIf { it.card == null }?.fold?.let { com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) } }
                                                     Column(
                                                         Modifier.fillMaxWidth().onGloballyPositioned { places[0] = it }
                                                             .then(if (foldKey != null) Modifier.animateContentSize(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)).clipToBounds() else Modifier),
@@ -2056,8 +2084,38 @@ private fun ConversationScreenIn(
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
                                                                     trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
                                                                     // Folded: the slim line in the picture's place; opened: the same line, the picture under it.
-                                                                    foldOpen = row.fold?.open == true,
-                                                                    fold = row.fold?.let { f ->
+                                                                    // A picture's own fold is its card (G), the picture and its whole thread in it either way.
+                                                                    foldOpen = row.card == null && row.fold?.open == true,
+                                                                    card = row.card != null,
+                                                                    fold = if (row.card != null && row.fold != null) ({
+                                                                        val f = row.fold!!
+                                                                        val card = row.card!!
+                                                                        val itemId = row.item.id
+                                                                        val mediaNow = media
+                                                                        val end = message.outgoing && mediaNow?.quiet == true && mediaNow.items.lastOrNull()?.id == itemId
+                                                                        val single = (mediaNow?.items?.size ?: 0) == 1
+                                                                        val title = row.item.text.trim().ifEmpty { if (single) mediaNow?.caption.orEmpty().trim() else "" }
+                                                                            .ifEmpty { if (single) stringResource(if (message.outgoing) R.string.fold_single_mine else R.string.fold_single_theirs) else stringResource(R.string.fold_picture_n, row.at + 1) }
+                                                                        val dayWord = dayLabel(dayOf(message.at))
+                                                                        val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
+                                                                        val tag = "fold-${f.root}-${f.item}"
+                                                                        MediaTrayPart(look, end) {
+                                                                            FoldCard(
+                                                                                com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), tag, f.open,
+                                                                                toggle = { open -> toggleCard(f, row.key, open) },
+                                                                                mine = message.outgoing,
+                                                                                picture = { m -> com.chencohen.ptt.ui.media.FoldPicture(message, itemId, actions.mediaPreview, open = { actions.openMedia(message.id, itemId) }, modifier = m) },
+                                                                                title = title, time = time,
+                                                                                first = if (card.first.isNotEmpty()) ({ cardTray(message, itemId, card.first, emptyList(), true) }) else null,
+                                                                                rest = if (card.rest.isNotEmpty()) ({ cardTray(message, itemId, card.rest, card.parts, card.first.isEmpty()) }) else null,
+                                                                                more = card.later?.takeIf { card.after > 0 }?.let { later -> { FoldMore(laterLabel(card.after, card.nextAt), { jump(later, true) }, "$tag-more") } },
+                                                                                longPress = { select() },
+                                                                                ratio = com.chencohen.ptt.ui.media.pictureRatio(message, itemId),
+                                                                                // Right under another picture's card or tray: one line between them.
+                                                                                topLine = row.trayBefore,
+                                                                            )
+                                                                        }
+                                                                    }) else row.fold?.let { f ->
                                                                         {
                                                                             Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
                                                                                 CollapsedPicture(f, message, actions.mediaPreview, toggle = { toggleFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open)
@@ -2084,7 +2142,38 @@ private fun ConversationScreenIn(
                                                             }
                                                             is ChatRow.MediaBottom -> {
                                                                 val edit = edits.of(message.id)
-                                                                MediaBottomPart(
+                                                                val wholeCard = row.card
+                                                                val wholeFold = row.fold
+                                                                if (wholeCard != null && wholeFold != null && edit == null && !(message.outgoing && media?.quiet == true)) {
+                                                                    // Several pictures whose reply to the whole message goes on below (G for many pictures): the
+                                                                    // card in the bottom half's place, square where it joins what is above it, the bubble's end
+                                                                    // under it; its first picture hints at the others, which show above it once it is opened.
+                                                                    val tag = "fold-${wholeFold.root}-"
+                                                                    val firstId = media?.items?.firstOrNull()?.id
+                                                                    val lastId = media?.items?.lastOrNull()?.id
+                                                                    val title = androidx.compose.ui.res.pluralStringResource(R.plurals.fold_whole, wholeFold.pictures, wholeFold.caption.ifEmpty { stringResource(R.string.chat_reply_picture) }, wholeFold.pictures)
+                                                                    val dayWord = dayLabel(dayOf(message.at))
+                                                                    val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
+                                                                    // Under the last picture's own tray or card: one line between them.
+                                                                    val afterTray = lastId != null && (rows.row(ChatRow.trayKey(message.id, lastId, 0)) != null || (rows.row(ChatRow.itemKey(message.id, lastId)) as? ChatRow.MediaItem)?.card != null)
+                                                                    MediaTrayPart(look, end = true) {
+                                                                        FoldCard(
+                                                                            com.chencohen.ptt.messaging.ReplyFold.Fold.key(wholeFold.root, wholeFold.item), tag, wholeFold.open,
+                                                                            // The row above the message's top half holds: its pictures open above the card.
+                                                                            toggle = { open -> toggleCard(wholeFold, ChatRow.topKey(message.id), open) },
+                                                                            mine = message.outgoing,
+                                                                            picture = firstId?.let { id -> { m -> com.chencohen.ptt.ui.media.FoldPicture(message, id, actions.mediaPreview, open = { actions.openMedia(message.id, id) }, modifier = m) } },
+                                                                            title = title, time = time,
+                                                                            first = if (wholeCard.first.isNotEmpty()) ({ cardTray(message, "", wholeCard.first, emptyList(), true) }) else null,
+                                                                            rest = if (wholeCard.rest.isNotEmpty()) ({ cardTray(message, "", wholeCard.rest, wholeCard.parts, wholeCard.first.isEmpty()) }) else null,
+                                                                            more = wholeCard.later?.takeIf { wholeCard.after > 0 }?.let { later -> { FoldMore(laterLabel(wholeCard.after, wholeCard.nextAt), { jump(later, true) }, "$tag-more") } },
+                                                                            longPress = { select() },
+                                                                            full = false,
+                                                                            topLine = afterTray,
+                                                                            bottomLine = true,
+                                                                        )
+                                                                    }
+                                                                } else MediaBottomPart(
                                                                     message, look, actions.retry, select, selected.isNotEmpty(),
                                                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                                                     caption = row.caption,
@@ -2159,7 +2248,33 @@ private fun ConversationScreenIn(
                           // and crashed the app: "performMeasureAndLayout called during measure layout", hen 18:07.)
                           Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
                             val edit = edits.of(message.id)
-                            if (edit != null) {
+                            val textFold = row.fold
+                            val textCard = row.card
+                            if (edit == null && textFold != null && textCard != null && !message.deleted) {
+                                // Folded where its thread goes on (G): its words clamped to two lines in the card, whole when opened.
+                                val tag = "fold-${textFold.root}-"
+                                Box(Modifier.fillMaxWidth().background(if (message.id in selected) LibraryColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(10.dp)), contentAlignment = if (message.outgoing) MySide else TheirSide) {
+                                    androidx.compose.foundation.layout.Column(horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start) {
+                                        MemberHue(if (message.outgoing) null else message.author) {
+                                            FoldCard(
+                                                com.chencohen.ptt.messaging.ReplyFold.Fold.key(textFold.root, textFold.item), tag, textFold.open,
+                                                toggle = { open -> toggleCard(textFold, row.key, open) },
+                                                mine = message.outgoing,
+                                                picture = null,
+                                                title = message.body.trim(),
+                                                time = row.bubble.time,
+                                                first = if (textCard.first.isNotEmpty()) ({ cardTray(message, "", textCard.first, emptyList(), true) }) else null,
+                                                rest = if (textCard.rest.isNotEmpty()) ({ cardTray(message, "", textCard.rest, textCard.parts, textCard.first.isEmpty()) }) else null,
+                                                more = textCard.later?.takeIf { textCard.after > 0 }?.let { later -> { FoldMore(laterLabel(textCard.after, textCard.nextAt), { jump(later, true) }, "$tag-more") } },
+                                                modifier = Modifier.width(bubbleMaxWidth()).seeThrough(seeThrough),
+                                                window = false,
+                                                longPress = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
+                                            )
+                                        }
+                                        if (message.reactions.isNotEmpty()) com.chencohen.ptt.ui.face.Reactions(message.reactions, Modifier.padding(top = 2.dp))
+                                    }
+                                }
+                            } else if (edit != null) {
                                 EditBubble(
                                     edit,
                                     change = { v ->
@@ -2177,8 +2292,13 @@ private fun ConversationScreenIn(
                                 val liveVideo = false
                                 // A playing video stays solid while the window arrives (never drawn see-through).
                                 MemberHue(if (message.outgoing) null else message.author) {
+                                // A group: their bubbles in a column after the writer's face, which shows beside a run's
+                                // first bubble, as tall as a one-line bubble, in place of the name (2026-12-07, hen: the
+                                // group-bubbles mocks, "face by the first message").
+                                WriterColumn(if (group != null && !message.outgoing) message.author else null, row.bubble.showAuthor) {
                                 Bubble(
-                                    message, actions, bubbleCalls, live = row.bubble.live, showAuthor = row.bubble.showAuthor, group = group != null, reach = row.bubble.reach, held = slot, liveVideo = liveVideo, liveSince = row.bubble.liveSince,
+                                    message, actions, bubbleCalls, live = row.bubble.live, showAuthor = false, group = group != null, reach = row.bubble.reach, held = slot, liveVideo = liveVideo, liveSince = row.bubble.liveSince,
+                                    joinsAbove = row.bubble.joinsAbove, joinsBelow = row.bubble.joinsBelow,
                                     // Send's slot: kept unseen while the draft flies into it; where it lies, whole (not as
                                     // clipped while it grows in).
                                     bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
@@ -2191,12 +2311,8 @@ private fun ConversationScreenIn(
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
                                     foot = if (row.threads[""] != null || row.live.isNotEmpty()) ({ ink -> threadLine(message, ink, row.live) }) else null,
-                                    // Its words folded to one compact line, its latest part close below showing them whole (ReplyFold).
-                                    // Folded to one compact line, or opened under that same line (ReplyFold); its time and ⌄ stay where they are.
-                                    collapsed = row.fold?.let { f -> { CollapsedText(f, message, toggle = { toggleTextFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item) || closingFold == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open, turned = f.open && closingFold != com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)) } },
-                                    foldOpen = row.fold?.open == true,
-                                    foldClosing = row.fold?.let { closingFold == com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) } == true,
                                 )
+                                }
                                 }
                             }
                           }
@@ -2783,7 +2899,48 @@ private fun ConversationScreenIn(
 private val ROW_SPACE = 6.dp
 
 /** [row]'s room above it: none where it goes on from the row above (a later row of the same message). */
-private fun Modifier.rowSpace(row: ChatRow): Modifier = if (row.spaceAbove) padding(top = ROW_SPACE) else this
+private fun Modifier.rowSpace(row: ChatRow): Modifier = when {
+    !row.spaceAbove -> this
+    // On a run of one writer's bubbles (ChatRuns): close to the one above.
+    row is ChatRow.Message && row.bubble.joinsAbove -> padding(top = RUN_SPACE)
+    else -> padding(top = ROW_SPACE)
+}
+
+/** The room between two bubbles of one run (ChatRuns). */
+private val RUN_SPACE = 2.dp
+
+/**
+ * Their bubble in a group, in a column after a gutter for its writer's face ([who]; null: mine, or one to one, with no
+ * gutter): the face, when [face] (the first of a run), at the top beside it, centred on the bubble's first line and as
+ * tall as that line with the bubble's padding above and below it (2026-12-07, hen: "smaller ... at the center of the
+ * first text line but not bigger than one line of text with padding"), measured in the text's own size so it follows
+ * the phone's font size.
+ */
+@Composable
+private fun WriterColumn(who: String?, face: Boolean, content: @Composable () -> Unit) {
+    if (who == null) { content(); return }
+    // Its top on the bubble's top (2026-12-07, hen: a face 6 dp bigger, rising 3 dp over the bubble, was "a bit higher
+    // than the bubble, it should be aligned, make the face smaller if needed").
+    val size = oneLine()
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(size)) {
+            if (face) Avatar(who, size, memberName(who))
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** A line of [LibraryType.Message] (Latin and Hebrew, as a line of either is laid out) with the bubble's padding (8 dp) above and below it. */
+@Composable
+private fun oneLine(): androidx.compose.ui.unit.Dp {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(density.density, density.fontScale) {
+        val words = measurer.measure("Agא", LibraryType.Message).size.height
+        with(density) { words.toDp() } + 16.dp
+    }
+}
 
 /** No upload or download going on (the progress maps are read where they are drawn, not by the screen). */
 internal val NoProgress: androidx.compose.runtime.State<Map<String, Float>> = androidx.compose.runtime.mutableStateOf(emptyMap())
@@ -3356,14 +3513,17 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     fit: Boolean = false,
     /** A long text is cut after this many lines (there too). */
     maxLines: Int = Int.MAX_VALUE,
-    /** Its words folded to one compact line, their time and ⌄ beside them (ReplyFold, a text message): drawn in place of the words and the time. */
-    collapsed: (@Composable () -> Unit)? = null,
-    /** Opened in place from its compact line: ⌃ by its time folds it again. */
-    collapse: (@Composable () -> Unit)? = null,
-    /** Its fold ([collapsed]) is open; [foldClosing]: it is shrinking back to its line, the fold told once it has ([FoldFrame]). */
-    foldOpen: Boolean = false,
-    foldClosing: Boolean = false,
+    /** It goes on a run of one writer's bubbles from the one above, or into the one below (ChatRuns): those corners on the writer's side squared. */
+    joinsAbove: Boolean = false,
+    joinsBelow: Boolean = false,
 ) {
+    // A face made for someone (2026-12-07, hen; FaceGift): a card in both chats, not words.
+    if (message.faceGift != 0 && !message.deleted) {
+        Box(Modifier.fillMaxWidth().then(bubbleModifier), contentAlignment = Alignment.Center) {
+            com.chencohen.ptt.ui.face.FaceGiftCard(message, actions.keepFaceGift, actions.openMyPicture)
+        }
+        return
+    }
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
         // (In the chat a picture message is rows of the list, drawn there part by part; this is it whole, where a
@@ -3402,10 +3562,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
         ReadMarks.Reach.FAILED -> stringResource(R.string.chat_status_failed)
         null -> null
     }
-    // A folded message's bubble opening and closing in place (ReplyFold): its frame and what it showed, drawn at each frame's size.
-    val fold = if (collapsed != null && !isFace) remember { FoldFrame() } else null
-    fold?.scope = if (collapsed != null && !isFace) androidx.compose.runtime.rememberCoroutineScope() else null
-    fold?.let { it.open = foldOpen; if (foldClosing && it.hold == null) it.hold = it.folded }
+    val shape = remember(mine, joinsAbove, joinsBelow) { bubbleShape(mine, joinsAbove, joinsBelow) }
     Box(
         (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
@@ -3442,10 +3599,10 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 // in it shows inside them (2026-12-03, hen: opening a folded thread "should be not clipped, the rounded
                 // corners with the borders should move"): drawn inside the easing size, they were at the final size and
                 // cut by the growing box, straight-edged, and a closing one snapped small at once with a gap under it.
-                .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
-                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
-                .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
-                .then(if (fold != null) Modifier.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs).foldSize(fold) else Modifier.animateContentSize(androidx.compose.animation.core.tween(MORPH_MS)))
+                .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), shape) else Modifier)
+                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look, squareTop = joinsAbove, squareBottom = joinsBelow) else Modifier.background(LibraryColors.Theirs, shape))
+                .then(if (isFace) Modifier else Modifier.clip(shape))
+                .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -3482,9 +3639,6 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             } else if (isFace) {
                 val author = if (mine) "" else message.author ?: message.user
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
-            } else if (collapsed != null) {
-                // Where its line ends (under the bubble's top padding): what is above stays as the bubble moves ([FoldFrame]).
-                Box(if (fold != null) Modifier.onPlaced { fold.line = it.positionInParent().y + it.size.height } else Modifier) { collapsed() }
             } else {
                 if (liveEdit != null) Text(stringResource(R.string.chat_editing), color = LibraryColors.Accent, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
                 Text(
@@ -3506,8 +3660,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
                 (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
-            if (collapsed == null) Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                collapse?.let { Box(Modifier.padding(end = 6.dp)) { it() } }
+            Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (message.editedAt != null) {
                     Text(stringResource(R.string.chat_edited), color = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
                 }
@@ -3516,8 +3669,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                     color = when {
                         message.status == MessageStatus.FAILED && mine -> LibraryColors.Warning
                         mine -> LibraryColors.OnMineMuted
-                        // In a group: the same colour as the sender's name above (2026-11-27, hen).
-                        group -> LibraryColors.OnTheirs
+                        // In a group too, as mine (2026-12-07, hen: "it should look as my time messages"; it was the
+                        // name's colour while the name was over it, since replaced by the writer's face).
                         else -> LibraryColors.OnTheirsMuted
                     },
                     style = LibraryType.Tiny,
@@ -4575,71 +4728,3 @@ internal suspend fun keepingOn(scroll: suspend () -> Unit) {
     try { scroll() } catch (e: kotlinx.coroutines.CancellationException) { if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) throw e }
 }
 
-/**
- * A folded message's bubble while it opens or closes in place (ReplyFold; 2026-12-03, hen: "the animation should be not
- * clipped, the rounded corners with the borders should move"; "make the content of the thread move up while collapsing
- * and down while expanding", "dont use the ghost copy technique"). Its size eases ([MORPH_MS]) while what is in it is the
- * open bubble, laid out whole: opening, at once; closing, the fold is told only once the bubble has shrunk to its folded
- * size (`toggleFold`), so what it shows is the real thread to the end. Under its line, the thread rides on the bubble's
- * bottom edge: it slides down out from under the line as it opens and up under it as it closes, cut by the bubble, whose
- * line (the tray's, down its sides and round its bottom) is drawn on its edge where it is at each frame.
- */
-internal class FoldFrame {
-    /** What is in the bubble, as laid out. */
-    var content = androidx.compose.ui.unit.IntSize.Zero
-    /** Its size folded, as last seen at rest: where a closing one shrinks to, and its line's height. */
-    var folded: androidx.compose.ui.unit.IntSize? = null
-    /** Closing: the size it shrinks to while what is in it is still the open thread, until the folded line replaces it. */
-    var hold by mutableStateOf<androidx.compose.ui.unit.IntSize?>(null)
-    var open = false
-    /** The bottom of its line, under the bubble's top padding: what is above stays put, the thread under it slides. */
-    var line = -1f
-    var size: androidx.compose.animation.core.Animatable<androidx.compose.ui.unit.IntSize, androidx.compose.animation.core.AnimationVector2D>? = null
-    var target: androidx.compose.ui.unit.IntSize? = null
-    var scope: kotlinx.coroutines.CoroutineScope? = null
-}
-
-/** The bubble's size: what is in it (or, closing, its folded size), eased; what is in it placed at its start, at the top. */
-private fun Modifier.foldSize(fold: FoldFrame): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val content = androidx.compose.ui.unit.IntSize(placeable.width, placeable.height)
-    fold.content = content
-    // The folded line has replaced the open thread: the close is done.
-    if (fold.hold != null && content.height <= fold.hold!!.height) fold.hold = null
-    val goal = fold.hold ?: content
-    val anim = fold.size ?: androidx.compose.animation.core.Animatable(goal, androidx.compose.ui.unit.IntSize.VectorConverter).also { fold.size = it; fold.target = goal }
-    if (fold.target != goal) {
-        fold.target = goal
-        fold.scope?.launch { anim.animateTo(goal, androidx.compose.animation.core.tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-    }
-    val shown = anim.value
-    // At rest and folded: its size, for the next close.
-    if (!fold.open && fold.hold == null && shown == content && !anim.isRunning) fold.folded = content
-    layout(shown.width, shown.height) { placeable.placeRelative(0, 0) }
-}
-
-private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawWithContent {
-    val inner = fold.content
-    val moving = kotlin.math.abs(inner.width - size.width) >= 1f || kotlin.math.abs(inner.height - size.height) >= 1f
-    if (!moving) { drawContent(); return@drawWithContent }
-    val folded = fold.folded
-    if (folded != null && fold.line >= 0f && inner.height > size.height && inner.height > folded.height) {
-        // The line stays where it is, at its own height (cut where the folded bubble ends, it shrank at the start and grew
-        // back at the end, hen 20:54). The thread under it is pulled up under it by as much as the bubble has still to
-        // grow, so at the folded size none of it shows and at the open size it is in its place; a strip of the bubble's
-        // colour under it eases from the folded line's bottom padding to nothing.
-        val line = (fold.line + 8.dp.toPx()).coerceIn(0f, size.height)
-        val progress = ((size.height - folded.height) / (inner.height - folded.height).toFloat()).coerceIn(0f, 1f)
-        val pull = (inner.height - line) * (1f - progress)
-        clipRect(0f, 0f, size.width, line) { this@drawWithContent.drawContent() }
-        clipRect(0f, line, size.width, size.height) { translate(top = -pull) { this@drawWithContent.drawContent() } }
-    } else drawContent()
-    // The tray's line, on the bubble's edge where it is now.
-    val w = 1.5.dp.toPx()
-    val r = 16.dp.toPx()
-    drawRoundRect(
-        colour, topLeft = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f),
-        size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w),
-    )
-}

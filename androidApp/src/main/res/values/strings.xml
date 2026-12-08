@@ -985,6 +985,37 @@
     <string name="car_wait">Wait: someone is talking</string>
     <string name="car_talking_to">Talking to %1$s · %2$s</string>
     <string name="car_nothing_heard">Nothing heard</string>
+    <string name="face_for_title">A face for %1$s</string>
+    <string name="face_for_body">Take or pick a photo of %1$s, and Talk draws their face from it. It becomes their picture until they make their own.</string>
+    <string name="face_for_private">Drawn on this phone. The photo is never kept or sent. %1$s will see it’s from you, and can remove it or make their own.</string>
+    <string name="face_for_send">Send to %1$s</string>
+    <string name="face_take_photo">Take a photo</string>
+    <string name="face_gift_fallback">I made you a face 🙂</string>
+    <string name="face_made_by_note">%1$s made this face for you. The photo stayed on their phone.</string>
+    <string name="face_gifts_allowed">Let contacts make me a face</string>
+    <string name="face_gifts_allowed_body">Only while you have none. Turn off to keep your letter.</string>
+    <string name="face_offer_make_title">%1$s has no face yet</string>
+    <string name="face_offer_make_body">Make one from a photo of them. They can remove it or make their own.</string>
+    <string name="face_offer_make">Make a face for %1$s</string>
+    <string name="face_offer_waiting_title">Sent. Waiting for %1$s’s phone</string>
+    <string name="face_offer_made_title">You made %1$s’s face</string>
+    <string name="face_offer_made_body">They can remove it or make their own.</string>
+    <string name="face_offer_removed_title">%1$s removed the face you made</string>
+    <string name="face_offer_removed_body">You can make another one. They’ll see it’s from you again.</string>
+    <string name="face_offer_off_title">%1$s keeps their letter</string>
+    <string name="face_offer_another">Make another</string>
+    <string name="face_offer_another_face">Make another face</string>
+    <string name="face_gift_card_title">%1$s made you a face</string>
+    <string name="face_gift_card_body">It’s your picture now. Everyone you talk with sees it.</string>
+    <string name="face_gift_card_kept_own">You kept your own picture.</string>
+    <string name="face_gift_card_mine">You made %1$s a face</string>
+    <string name="face_gift_card_mine_body">It becomes their picture if they have none. They can remove it.</string>
+    <string name="face_gift_keep">Keep it</string>
+    <string name="face_gift_change">Change or remove</string>
+    <string name="face_pick">Tap the face to use</string>
+    <string name="face_pick_named">Tap %1$s’s face</string>
+    <string name="face_pick_too_small">Too small to draw. Try a closer photo.</string>
+    <string name="face_pick_another">Another face</string>
     <string name="face_title">Your picture</string>
     <string name="face_body">Take a selfie or pick a photo, and Talk draws your avatar from it. It shows in your contacts’ chats instead of your letter.</string>
     <string name="face_private">Drawn on this phone. The photo is never kept or sent; only the drawing goes to your contacts, end to end.</string>
@@ -999,6 +1030,11 @@
     <string name="settings_picture_title">Your picture</string>
     <string name="settings_picture_body">A drawing of your face, made on this phone</string>
     <string name="face_expressions">Your faces, to send in chats</string>
+    <string name="face_too_turned">The head is turned a lot. A photo facing the camera looks best.</string>
+    <string name="face_motion">How much: %s</string>
+    <string name="face_motion_tap">Tap a face to set how much it shows</string>
+    <string name="face_motion_less">Real</string>
+    <string name="face_motion_more">Cartoon</string>
     <string name="face_expr_neutral">Face</string>
     <string name="face_expr_smile">Smiling</string>
     <string name="face_expr_laugh">Laughing</string>
@@ -1235,13 +1271,10 @@
     <string name="media_original_get_quality">Get the original · %1$s</string>
     <string name="media_original_get_plain">Get the original</string>
     <!-- The viewer's quality chip: what plays or shows now (2026-12-06). %1$s: 4K, 1080p, … -->
-    <string name="media_quality_preview">Preview · %1$s</string>
     <string name="media_quality_preview_plain">Preview</string>
     <string name="media_quality_coming">Original coming · %1$d%%</string>
     <string name="media_quality_coming_plain">Original coming</string>
-    <string name="media_quality_original">Original · %1$s</string>
     <string name="media_quality_original_plain">Original</string>
-    <string name="media_quality_streamed">Original · %1$s · streamed</string>
     <string name="media_info_now_preview">Shown now: the preview %1$s</string>
     <string name="media_info_now_coming">Shown now: the preview, until the original is here</string>
     <string name="media_info_now_original">Shown now: the original %1$s</string>
@@ -1459,6 +1492,9 @@
     <string name="chat_open_thread">Open thread</string>
     <string name="fold_open">Open the picture</string>
     <string name="fold_close">Collapse the picture</string>
+    <!-- The foot pill of a folded original (G, 2026-12-07): opens it in place, then folds it again. -->
+    <string name="fold_all">All</string>
+    <string name="fold_collapse">Collapse</string>
     <!-- Home and driving (2026-12-05, hen; StatusParts.kt, StatusSettingsScreen.kt) -->
     <string name="status_title">My status</string>
     <string name="status_share_home">Share when I\'m home</string>

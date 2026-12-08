@@ -1364,6 +1364,108 @@ class MessagingTest {
         dana.stop()
     }
 
+    @Test
+    fun aFaceMadeForAContactBecomesTheirsUntilTheyRemoveIt() = runTest {
+        // 2026-12-07 (hen): "a way to set someone else's face if he hasn't generated one. it should update his app face,
+        // he can remove it if he wants and i could set it again."
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        fun offer() = FaceGift.offer(hen.store.contact("dana")!!, "hen", hen.state.pictures["dana"] != null)
+        assertEquals(FaceGift.Offer.MAKE, offer(), "Dana has no face yet")
+        val made = ByteArray(1_500) { 5 }
+        val smile = ByteArray(400) { 6 }
+
+        hen.messaging.sendFaceGift("dana", made, mapOf(1 to smile), "I made you a face")
+        advanceUntilIdle()
+        assertContentEquals(made, dana.messaging.picture(""), "her own picture now")
+        assertContentEquals(smile, dana.messaging.face("", 1))
+        assertEquals(MyFace(madeBy = "hen"), dana.state.myFace)
+        val card = dana.state.conversations["hen"]!!.last()
+        assertEquals(FaceGift.TAKEN, card.faceGift)
+        assertEquals("I made you a face", card.body, "what an older app shows")
+        assertEquals(FaceGift.SENT, hen.state.conversations["dana"]!!.last().faceGift)
+        // Her phone shares it as hers: hen gets it back as Dana's face, and sees that he made it.
+        assertEquals(dana.state.pictures[""], hen.state.pictures["dana"])
+        assertContentEquals(made, hen.messaging.picture("dana"))
+        assertEquals("hen", hen.store.contact("dana")!!.theirFaceMadeBy)
+        assertEquals(FaceGift.Offer.MADE, offer())
+        dana.messaging.keepFaceGift(card.id)
+        assertEquals(FaceGift.KEPT, dana.state.conversations["hen"]!!.last().faceGift)
+
+        // She removes it: gone everywhere, and hen's page says she did; he may make another.
+        dana.messaging.setMyPicture(null)
+        advanceUntilIdle()
+        assertNull(hen.state.pictures["dana"])
+        assertEquals("hen", hen.store.contact("dana")!!.theirFaceRemovedFrom)
+        assertEquals(FaceGift.Offer.REMOVED, offer())
+        hen.messaging.sendFaceGift("dana", ByteArray(1_200) { 7 }, emptyMap(), "I made you a face")
+        advanceUntilIdle()
+        assertEquals(FaceGift.Offer.MADE, offer(), "taken again")
+        assertNull(hen.store.contact("dana")!!.theirFaceRemovedFrom)
+
+        // Her own selfie wins for good: a face made for her after that isn't taken.
+        val own = ByteArray(1_000) { 9 }
+        dana.messaging.setMyPicture(own)
+        advanceUntilIdle()
+        assertEquals(FaceGift.Offer.NONE, offer())
+        hen.messaging.sendFaceGift("dana", made, emptyMap(), "I made you a face")
+        advanceUntilIdle()
+        assertContentEquals(own, dana.messaging.picture(""))
+        assertEquals(FaceGift.NOT_TAKEN, dana.state.conversations["hen"]!!.last().faceGift)
+        assertEquals(0L, hen.store.contact("dana")!!.faceGiftAt, "her phone answered")
+
+        // The switch off: nobody's face is taken, and hen's page says she keeps her letter.
+        dana.messaging.setMyPicture(null)
+        dana.messaging.setFaceGiftsAllowed(false)
+        advanceUntilIdle()
+        assertEquals(FaceGift.Offer.OFF, offer())
+        hen.messaging.sendFaceGift("dana", made, emptyMap(), "I made you a face")
+        advanceUntilIdle()
+        assertNull(dana.state.pictures[""])
+        assertEquals(FaceGift.NOT_TAKEN, dana.state.conversations["hen"]!!.last().faceGift)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aNewInstallGetsItsFaceBackWithItsHistory() = runTest {
+        // 2026-12-07 (hen): "when user reinstall the app and recover history from members it should recover his face
+        // from the first member".
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val face = ByteArray(1_800) { 3 }
+        hen.messaging.setMyPicture(face, mapOf(2 to ByteArray(300) { 4 }))
+        hen.messaging.sendText("dana", "hi dana")
+        advanceUntilIdle()
+        val pictureId = dana.state.pictures["hen"]
+        assertNotNull(pictureId)
+        hen.stop()
+        server.api(DeviceAddress("hen", 2)).revokeMyDevice(1)
+
+        val again = Phone(server, "hen", 2, this, 7)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        assertNull(again.state.pictures[""])
+        assertEquals(pictureId, dana.state.pictures["hen"], "a new install says nothing of a picture while its face may come back")
+        dana.messaging.acceptKeyChange("hen")
+        again.controller.stop()
+        advanceUntilIdle()
+        again.controller.start()
+        advanceUntilIdle()
+        assertContentEquals(face, again.messaging.picture(""), "back from Dana's phone")
+        assertEquals(pictureId, again.state.pictures[""], "the same picture as before")
+        assertEquals(listOf(2), again.messaging.faceCodes(""))
+        assertEquals(pictureId, dana.state.pictures["hen"])
+        again.stop()
+        dana.stop()
+    }
+
     /** A reinstalled phone's old install, gone from the server, leaves the contact's "Their app" (2026-12-05, sharonmu). */
     @Test
     fun aPhoneGoneFromTheServerLeavesTheirApp() = runTest {

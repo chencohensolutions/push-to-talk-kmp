@@ -17,6 +17,13 @@
 
 - The letter (80 dp), the name, and how paired: "Paired · 2 phones", "Waiting for them to confirm the pair", or
   "You blocked <user>".
+- **A face for them** (2026-12-07, hen; Fable's mock in `/contact-face/`, "Build as mocked"): a card under the name
+  while a paired contact has no face (`FaceGift.offer`): "Dana has no face yet. Make one from a photo of them. They can
+  remove it or make their own." with **Make a face for Dana**, which opens A face for Dana
+  ([picture.md](picture.md)). After sending, "Sent. Waiting for Dana’s phone" until their phone answers; then, with
+  the face taken, "You made Dana’s face" with **Make another**. If they removed it: "Dana removed the face you made"
+  with **Make another face** (no notification of the removal). If they turned Let contacts make me a face off: "Dana
+  keeps their letter", no button. Nothing shows when their face is their own (or another contact's).
 - **"<user>’s safety number changed"** (a warning card), when a message came with another identity key than the
   kept one (`Contact.changedKey`): nothing is sent to them until **Accept the new number**, which keeps the new key and
   clears Verified.

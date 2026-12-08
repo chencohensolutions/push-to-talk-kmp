@@ -776,6 +776,8 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     reach: (String) -> ReadMarks.Reach? = { null },
     /** Its message is folded above to a compact line (ReplyFold, a text message): the head has its words whole, wrapped, not cut short. */
     fullText: Boolean = false,
+    /** It shows its picture across the screen (ChatRow.Piece.wide: a latest part, and the newest of those showing that picture). */
+    big: Boolean = false,
     /** Under each reply: the faces that sit there (ReadMarks.inThreads). */
     faces: @Composable (TextMessage) -> Unit = {},
 ) {
@@ -793,8 +795,9 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // message's thread are one slim line with a tiny picture as a hint (2026-11-29, hen picked C of
     // mockups/replies/v4/picture-wide.png, "the היי and original time above the image", "show the image only on the last
     // sub thread, previous thread pieces should only show the text with an hint"; mockups/replies/v4/picture-last.png).
-    // A reply to the whole of a message of one picture too (ChatRows.widePicture).
-    val wide = picture != null && latest && com.chencohen.ptt.messaging.ChatRows.widePicture(root, item)
+    // A reply to the whole of a message of one picture too (ChatRows.widePicture); a picture shows big once, in the newest
+    // such part, when its own thread and its whole message's both go on below (2026-12-07, hen).
+    val wide = picture != null && latest && big
     val thumb = if (picture == null || wide) null else replyThumb(root, picture.id, preview, THUMB_SIDE)
     val focus = picture?.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
@@ -858,6 +861,41 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                 // Filled in its shape, not cut to it (2026-11-29, hen: "the scroll is still janky"): the window in it is
                 // cut to its own corners, inside this one's.
                 Box(Modifier.width(bubbleMaxWidth()).background(colour, if (more) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS))) { tray() }
+            }
+            return@Box
+        }
+        if (picture != null && !more) {
+            // An earlier part of a picture's thread (or a whole message's, its picture as the hint): the picture at 72 dp
+            // beside what it answers, the link up and the replies, inside the bubble's one even line on the chat's own
+            // background, a small copy of the latest part's big picture below (2026-12-07, hen: "i want a better way to
+            // show part of threads with small image", picked Fable's E, project files thread-parts/fable-options.png).
+            // A tap on the picture opens the viewer, on the words goes up to the message, on the replies opens the page.
+            val shape = RoundedCornerShape(BUBBLE_RADIUS)
+            val words = (if (item.isNotEmpty()) picture.text.orEmpty().trim() else replySnippet(root, "").trim())
+                .ifEmpty { stringResource(if (mine) R.string.fold_single_mine else R.string.fold_single_theirs) }
+            Row(
+                Modifier.width(bubbleMaxWidth()).then(ring).clip(shape).background(LibraryColors.Background)
+                    .border(TRAY_FRAME, colour, shape).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = sent, onClick = up).padding(start = 4.dp, top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(words, style = LibraryType.Message, color = LibraryColors.OnBackground, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(sent, maxLines = 1, style = LibraryType.Tiny, color = LibraryColors.Muted)
+                    }
+                    ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, dividers = dividerMap, times = dividers.isEmpty(), end = false, header = header, footer = footer, glow = glow, side = 0.dp, live = live, chipKey = chipKey, looksUnread = looksUnread, reach = reach, faces = faces)
+                }
+                // Its place kept from the start, so nothing grows while scrolling (hen: "scrolling is janky").
+                Box(
+                    Modifier.padding(bottom = 6.dp).size(PART_PICTURE).clip(RoundedCornerShape(10.dp)).background(LibraryColors.OnBackground.copy(alpha = 0.08f))
+                        .clickable(role = Role.Image, onClick = { look(picture.id) }).testTag("part-picture-${root.id}-$item"),
+                ) {
+                    if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
+                }
             }
             return@Box
         }
@@ -954,8 +992,11 @@ private fun Modifier.pieceRing(colour: androidx.compose.ui.graphics.Color, ink: 
 /** The room at the replies' sides in a long part's rows: a whole part's 8 dp from the bubble's edge, less its line. */
 private val PIECE_SIDE = 6.5.dp
 
-/** The tiny picture in an earlier part's corner, as high as its slim line. */
+/** The tiny picture in a long earlier part's corner, as high as its slim line. */
 private val HINT_SIDE = 32.dp
+
+/** The picture beside an earlier part's replies (Fable's E, 2026-12-07). */
+private val PART_PICTURE = 72.dp
 
 /** The chat list's side margin, which a picture thread's picture runs past to the screen's edges. */
 private val LIST_SIDE = 12.dp
@@ -1110,40 +1151,6 @@ internal fun CollapsedPicture(
         // (2026-12-02, hen: "the chevron should be to the left with the time so it wouldn't move when open").
         Text(sent, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
         FoldChevron(open = open, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
-    }
-}
-
-/**
- * A text message folded to one compact line (2026-12-02, hen: "when replying on a message, can you make the original
- * message compact and the last segment thread of that message with the full message and not ellipsis?"), by the
- * pictures' rule: where its latest later part lands close below (and shows the words whole), its bubble here is its first
- * words on one line, their time and ⌄, which opens it in place; its tray of earlier replies stays under it.
- */
-@Composable
-internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, root: TextMessage, toggle: () -> Unit, animate: Boolean = false, open: Boolean = false,
-    /** Which way its chevron points: as [open], but already ⌄ while the opened bubble shrinks back to its line. */
-    turned: Boolean = open) {
-    val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
-    val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
-    val said = stringResource(if (open) R.string.fold_close else R.string.fold_open)
-    // One line folded; opened, the same line's words go on below it, wrapped, while the time and the chevron stay at its
-    // top end (the left in Hebrew), where they were (2026-12-02, hen: "the chevron should be to the left with the time so
-    // it wouldn't move when open"). Always a ⌄: folded, the tray under it has only the thread's first part.
-    Row(
-        Modifier.testTag("fold-${fold.root}-").semantics { contentDescription = said }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = toggle),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            if (open) root.body.trim() else root.body.replace('\n', ' ').trim(), style = LibraryType.Message, color = ink,
-            maxLines = if (open) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).padding(top = 2.dp),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(time, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
-            FoldChevron(open = turned, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
-        }
     }
 }
 

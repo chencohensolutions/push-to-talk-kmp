@@ -372,6 +372,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     fold: (@Composable () -> Unit)? = null,
     /** The fold is opened in place: [fold]'s line stays on top and the picture shows under it. */
     foldOpen: Boolean = false,
+    /** [fold] is the picture's card (G), with its words in it: none above it here. */
+    card: Boolean = false,
     frame: @Composable (picture: @Composable () -> Unit) -> Unit = { it() },
 ) {
     val media = message.media ?: return
@@ -384,7 +386,9 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     // the details above the image").
     val change = if (index > 0) changeFrom(media.items[index - 1], item) else null
     // Words written above this picture, in a strip of the bubble (2026-11-28, hen: "add text above any image").
-    if (writing) {
+    if (card) {
+        // Its words are the card's title.
+    } else if (writing) {
         Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
             TextAbove(item.text, ink) { save, text ->
                 writing = false
@@ -402,7 +406,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     // the lower image, it should be below the text").
     if (change != null) Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
         PictureNote(change, color = l.muted, top = if (item.text.isNotBlank() && !writing) 0.dp else 6.dp)
-    } else if (index > 0 && !writing && item.text.isBlank() && !trayBefore) Spacer(Modifier.height(2.dp))
+    } else if (index > 0 && !writing && item.text.isBlank() && !card && !trayBefore) Spacer(Modifier.height(2.dp))
     if (fold != null) { fold(); if (!foldOpen) return }
     frame {
         when (item.kind) {
@@ -980,6 +984,41 @@ private fun FileRow(item: AttachmentContent, onClick: () -> Unit) {
         Column {
             Text(item.name.ifBlank { stringResource(R.string.media_file) }, color = LibraryColors.OnBackground, style = LibraryType.Message, maxLines = 2)
             Text(android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.size), color = LibraryColors.Muted, style = LibraryType.Tiny)
+        }
+    }
+}
+
+/** Picture [itemId]'s shape in the chat (width over height), as [Picture] draws it at the screen's width. */
+internal fun pictureRatio(message: com.chencohen.ptt.messaging.TextMessage, itemId: String): Float {
+    val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return 1f
+    return if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(0.4f, 3f) else 1f
+}
+
+/**
+ * A folded original's picture (G, 2026-12-07): the chat's own drawing of it, filling whatever box its card gives it at
+ * each frame of the move, from the 72 dp square to the strip and back, cut around its point of interest; one image all
+ * the way, never swapped. A tap opens the viewer, which grows out of it.
+ */
+@Composable
+internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemId: String, preview: suspend (String, String) -> ByteArray?, open: () -> Unit, modifier: Modifier = Modifier) {
+    val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return
+    val key = drawnKey(message.id, item)
+    val bitmap by produceState(drawn.get(key), key) {
+        drawn.get(key)?.let { value = it; return@produceState }
+        loadPicture(message.id, item, preview)?.let { value = it }
+    }
+    val image = remember(bitmap) { bitmap?.asImageBitmap() }
+    val focus = item.crop?.focusInCrop
+    val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
+    val spot = remember(message.id, item.id) { PictureSpot("${message.id}/${item.id}") }
+    Box(
+        modifier.underPicture(bitmap)
+            .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
+            .clickable(role = androidx.compose.ui.semantics.Role.Image) { spot.claim(); open() },
+    ) {
+        image?.let { Image(it, null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
+        if (item.kind == MediaKind.VIDEO) Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }
