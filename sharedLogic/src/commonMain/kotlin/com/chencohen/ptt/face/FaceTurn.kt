@@ -7,6 +7,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -26,6 +27,8 @@ object FaceTurn {
     const val MOST_YAW = 40f
     /** Less than this and the face is left as it is (a warp for nothing). */
     const val LEAST_TURN = 4f
+    /** The most turn (degrees) made up; a head turned more is turned this much toward the camera. */
+    const val MOST_TURNED = 25f
 
     /** The model's numbers: the 62 outputs' mean and spread, the mean face, the shape and expression bases. */
     class Bases(val mean: FloatArray, val std: FloatArray, val u: FloatArray, val shape: FloatArray, val expression: FloatArray) {
@@ -69,7 +72,6 @@ object FaceTurn {
         // The matrix is a scale times a turn: the scale from its first two rows, the turn from them made unit length.
         val n0 = norm(r[0])
         val n1 = norm(r[1])
-        val s = (n0 + n1) / 2
         val r1 = r[0].map { it / n0 }
         val r2 = r[1].map { it / n1 }
         val r3 = listOf(r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0])
@@ -96,8 +98,14 @@ object FaceTurn {
                 r[1][0] * v[0] + r[1][1] * v[1] + r[1][2] * v[2] + offset[1],
             )
         }
-        // Looking straight: the same face with no turn, the same size, its middle where the posed face's middle is.
-        val straight = verts.map { v -> picture(s * v[0], s * v[1]) }
+        // Looking straight: the same face turned only up or down as it was (2026-12-08, hen: "the face turns algorithm is
+        // making the face very distorted": taking the nod out too squashed faces, the model's guess of it being
+        // rough), with no turn to the side and no tilt (FaceFrame levels the eyes anyway). Each axis keeps the matrix's
+        // own scale: its rows' lengths differ (the model's camera isn't square), and one scale for both stretched
+        // every face one way. Its middle stays where the posed face's middle is.
+        val c = cos(pitch).toFloat()
+        val sn = sin(pitch).toFloat()
+        val straight = verts.map { v -> picture(n0 * v[0], n1 * (c * v[1] - sn * v[2])) }
         val pc = centre(posed)
         val fc = centre(straight)
         val front = straight.map { Pt(it.x - fc.x + pc.x, it.y - fc.y + pc.y) }
@@ -112,7 +120,7 @@ object FaceTurn {
      * far from it bends. Empty when the face looks straight already.
      */
     fun moves(pose: Pose, size: Int): List<FaceMotion.Move> {
-        if (abs(pose.yaw) < LEAST_TURN && abs(pose.pitch) < LEAST_TURN) return emptyList()
+        if (abs(pose.yaw) < LEAST_TURN) return emptyList()
         val ideal = listOf(
             Pt(size / 2f - FaceFrame.EYE_DIST * size / 2, FaceFrame.EYE_Y * size),
             Pt(size / 2f + FaceFrame.EYE_DIST * size / 2, FaceFrame.EYE_Y * size),
@@ -127,7 +135,15 @@ object FaceTurn {
         // The far side's jaw points are hidden behind the cheek when the head is well turned: left out, so the warp
         // doesn't fold over the nose to reach them.
         val hidden = farJaw(pose)
-        for (i in 0 until POINTS) if (i !in hidden) out += FaceMotion.Move(pose.posed[i], front[i])
+        // The inner lips (60–67) lie a pixel or two from the outer ones: a spline through both bends sharply between.
+        // At most [MOST_TURNED] degrees made up: past it the hidden side would be stretched out of too little.
+        val k = min(1f, MOST_TURNED / abs(pose.yaw))
+        val at = rigid
+        for (i in 0 until 60) if (i !in hidden) {
+            val from = pose.posed[i]
+            val still = at(from)
+            out += FaceMotion.Move(from, Pt(still.x + k * (front[i].x - still.x), still.y + k * (front[i].y - still.y)))
+        }
         for (k in 0 until 16) {
             val a = 2 * PI * k / 16
             val p = Pt(c.x + radius * cos(a).toFloat(), c.y + radius * sin(a).toFloat())

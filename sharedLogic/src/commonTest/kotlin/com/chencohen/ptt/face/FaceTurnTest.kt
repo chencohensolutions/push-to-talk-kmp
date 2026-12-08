@@ -74,6 +74,19 @@ class FaceTurnTest {
     }
 
     @Test
+    fun aNodAndAnUnsquareCameraAreKeptAsTheyAre() {
+        // Looking down 20 degrees, the model's camera 1.5 times taller than wide: nothing to straighten, nothing stretched.
+        val a = 20 * PI / 180
+        val b = bases(0.0)
+        val rows = arrayOf(floatArrayOf(40f, 0f, 0f), floatArrayOf(0f, 60f * cos(a).toFloat(), -60f * sin(a).toFloat()), floatArrayOf(0f, sin(a).toFloat(), cos(a).toFloat()))
+        for (i in 0 until 3) for (j in 0 until 3) b.mean[i * 4 + j] = rows[i][j]
+        val pose = FaceTurn.pose(FloatArray(62), b, roi)
+        assertEquals(20f, abs(pose.pitch), 0.5f)
+        for ((p, f) in pose.posed.zip(pose.front)) assertTrue(abs(p.x - f.x) < 0.05f && abs(p.y - f.y) < 0.05f, "$p stays, not $f")
+        assertTrue(FaceTurn.moves(pose, 384).isEmpty())
+    }
+
+    @Test
     fun theSquareIsAroundTheFaceAndALittleLower() {
         val r = FaceTurn.roi(100f, 100f, 200f, 200f)
         assertEquals(158f, r[2] - r[0], 0.01f)

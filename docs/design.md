@@ -758,8 +758,10 @@ calls). People without one keep the letter circle.
 - **Looking straight** (2026-12-07, hen: "use 3ddfa_v2"): 3DDFA_V2 (cleardusk, MIT; the LiteRT port
   litert-community/3DDFA-V2-LiteRT, 6.6 MB, plain CPU kernels since its fp16 weights don't run on XNNPACK) reads the
   face in a 120 px square into its pose and 68 points in 3D; the crop is warped (thin-plate spline) from those points to
-  the same face with no turn, its eyes at FaceFrame's place, a ring around the head moving rigidly so the hair goes with
-  it (`FaceTurn`). The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
+  the same face with no turn to the side, its eyes at FaceFrame's place, a ring around the head moving rigidly so the
+  hair goes with it (`FaceTurn`). After hen's first try (2026-12-08: "making the face very distorted"): each axis keeps
+  the model's own scale (one scale for both stretched every face), the nod is kept (its guess is rough), the inner lips
+  are left out of the spline, and at most 25° is made up. The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
   drawn, with a muted line asking for a photo facing the camera. Its shape and expression bases derive from the Basel
   Face Model, which is non-commercial (hen chose it anyway, 2026-12-08: family use). Downloaded on first use from the
   release `face-models-2` (hen: "both models should be downloaded on first use"), checked by SHA-256; without it, a face
