@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -197,13 +198,15 @@ fun CallLayer(
     moreCount: Int,
     fullT: Float,
     screen: CallCard.Screen,
+    strip: Set<String>,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onHangUp: () -> Unit,
     onEndedTap: () -> Unit,
 ) {
     val looks = motion.now()
-    val order = listOf(SHELL) + looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f } +
+    // People drawn biggest first, so a whole-screen video never hides the strip's faces or the small window.
+    val order = listOf(SHELL) + looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
         listOf(MORE, CLOCK, ENDED) + looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f }
     Box(Modifier.fillMaxSize()) {
         for (key in order.distinct()) {
@@ -222,10 +225,12 @@ fun CallLayer(
                 key.startsWith("p:") -> {
                     val p = state.person(key.removePrefix("p:"))
                     PersonItem(p, look, voices[p.user] ?: 0f, state.muted && p.mine, hueOf(p))
+                    // Full screen's voice strip: each circle's name under it; a push-only person's lighter.
+                    if (fullT > 0.01f && (p.user in strip || look.ring > 0.5f)) StripName(p, look, fullT * if (look.ring > 0.5f) 0.6f else 1f)
                 }
             }
         }
-        if (fullT > 0.001f) FullChrome(state, fullT, screen, onClose, onHangUp)
+        if (fullT > 0.001f) FullChrome(state, fullT, screen, strip.isNotEmpty() || looks.any { it.key.startsWith("p:") && it.value.ring > 0.5f }, onClose, onHangUp)
     }
 }
 
@@ -386,7 +391,13 @@ private fun EndedMark(look: Look) {
 
 /** The full call screen's own parts, in as the card grows ([t]): chevron, title, Mute, Camera, Hang up. */
 @Composable
-private fun BoxScope.FullChrome(state: LabState, t: Float, screen: CallCard.Screen, onClose: () -> Unit, onHangUp: () -> Unit) {
+private fun BoxScope.FullChrome(state: LabState, t: Float, screen: CallCard.Screen, scrim: Boolean, onClose: () -> Unit, onHangUp: () -> Unit) {
+    // The soft scrim under the voice strip and the buttons.
+    val scrimT by animateFloatAsState(if (scrim) 1f else 0.6f, tween(300), label = "scrim")
+    Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).graphicsLayer { alpha = t * scrimT }
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))),
+    )
     Box(Modifier.matchParentSize().graphicsLayer { alpha = t }) {
         Row(
             Modifier.fillMaxWidth().padding(top = screen.top.dp + 8.dp, start = 12.dp, end = 12.dp),
@@ -424,4 +435,14 @@ private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
             contentAlignment = Alignment.Center,
         ) { Icon(icon, label, tint = if (off) Color(0xFF17201F) else Color.White) }
     }
+}
+
+/** A name under its circle in the full screen's voice strip. */
+@Composable
+private fun StripName(p: LabPerson, look: Look, alpha: Float) {
+    Text(
+        p.name, color = Color.White, style = LibraryType.Tiny, maxLines = 1,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.offset((look.x - 12f).dp, (look.y + look.h + 2f).dp).size((look.w + 24f).dp, 16.dp).graphicsLayer { this.alpha = alpha },
+    )
 }

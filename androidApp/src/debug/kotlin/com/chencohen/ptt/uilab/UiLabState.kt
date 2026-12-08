@@ -12,7 +12,8 @@ import com.chencohen.ptt.talk.live.CallCard.Way
 data class LabPerson(val user: String, val name: String, val hue: Int, val way: Way = Way.OFF, val since: Long = 0L, val mine: Boolean = false)
 
 /** The lab's three pretend screens. */
-enum class LabScreen { CALL_CHAT, OTHER_CHAT, HOME }
+/** The lab's pretend screens; [OUTSIDE]: the phone's own home screen with Talk's floating window over it. */
+enum class LabScreen { CALL_CHAT, OTHER_CHAT, HOME, OUTSIDE }
 
 /**
  * Everything the lab pretends (docs/screens/ui-lab.md): who does what, the chat, the screen shown, full screen, slow
@@ -34,6 +35,10 @@ class LabState {
     var slow by mutableStateOf(false)
     var muted by mutableStateOf(false)
     var panelOpen by mutableStateOf(true)
+    /** Where my held Push has slid to (dp: right, down), null while it isn't held. */
+    var pushDrag by mutableStateOf<Pair<Float, Float>?>(null)
+    /** The floating bar on the screen's side edge (upright) rather than its bottom (the default dock). */
+    var barAtSide by mutableStateOf(false)
     /** The panel opened over the keyboard (it folds by itself as the keyboard comes up). */
     var panelOverKeyboard by mutableStateOf(false)
     /** My call's end on show (Hang up): the ended pill, then its leaving up ([endingAway]). */

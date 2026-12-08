@@ -119,7 +119,14 @@ fun UiLab(state: LabState) {
     Column(Modifier.fillMaxSize().imePadding()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
-            val screen = CallCard.Screen(maxWidth.value, maxHeight.value, top, top + HEADER)
+            // Outside the app there is no header: the floating window's call sits just under the status bar.
+            // (the pill 4 dp under it, the card hanging from it the same).
+            val line = when {
+                state.screen != LabScreen.OUTSIDE -> top + HEADER
+                state.plan().video -> top - CallCard.HANG + 4f
+                else -> top + CallCard.PILL_H / 2 + 4f
+            }
+            val screen = CallCard.Screen(maxWidth.value, maxHeight.value, top, line)
             PretendPhone(state, screen, writing)
         }
         LaunchedEffect(ime) { if (!ime) state.panelOverKeyboard = false }
@@ -158,20 +165,28 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
     val scope = rememberCoroutineScope()
     val hangUp: () -> Unit = { state.hangUp() }
     BackHandler(state.full || state.screen != LabScreen.HOME) {
-        if (state.full) state.full = false else state.screen = LabScreen.HOME
+        state.full = if (state.full) false else { state.screen = if (state.screen == LabScreen.OUTSIDE) LabScreen.CALL_CHAT else LabScreen.HOME; false }
     }
     // Messages start under the card, so the card hides none at the chat's top.
     val cardRoom by animateFloatAsState(
-        if (placed.shell != null && !placed.full && plan.video) placed.shell!!.bottom - screen.headerBottom + 8f else 0f,
+        if (placed.shell != null && !placed.full && plan.video && state.screen != LabScreen.OUTSIDE) placed.shell!!.bottom - screen.headerBottom + 8f else 0f,
         tween(ms, easing = FastOutSlowInEasing), label = "card room",
     )
+    androidx.compose.runtime.CompositionLocalProvider(LocalLabVoice provides (if (state.muted) 0f else voices[LabState.ME] ?: 0f)) {
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             state.screen,
             transitionSpec = {
                 val forward = targetState.ordinal < initialState.ordinal || initialState == LabScreen.HOME
-                (slideInHorizontally(tween(ms)) { if (forward) it else -it / 3 } + fadeIn(tween(ms))) togetherWith
-                    (slideOutHorizontally(tween(ms)) { if (forward) -it / 3 else it } + fadeOut(tween(ms)))
+                // Leaving the app and coming back: the app shrinks away and grows back, as Android's own.
+                if (targetState == LabScreen.OUTSIDE || initialState == LabScreen.OUTSIDE) {
+                    val leaving = targetState == LabScreen.OUTSIDE
+                    (fadeIn(tween(ms)) + androidx.compose.animation.scaleIn(tween(ms, easing = FastOutSlowInEasing), if (leaving) 1.08f else 0.85f)) togetherWith
+                        (fadeOut(tween(ms)) + androidx.compose.animation.scaleOut(tween(ms, easing = FastOutSlowInEasing), if (leaving) 0.85f else 1.08f))
+                } else {
+                    (slideInHorizontally(tween(ms)) { if (forward) it else -it / 3 } + fadeIn(tween(ms))) togetherWith
+                        (slideOutHorizontally(tween(ms)) { if (forward) -it / 3 else it } + fadeOut(tween(ms)))
+                }
             },
             label = "screen",
         ) { s ->
@@ -182,13 +197,15 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
                 )
                 LabScreen.OTHER_CHAT -> PretendChat(state, "Noa", "online", group = false, cardRoom, writing, hangUp = if (plan.tiles.any { it.mine } && plan.call) hangUp else null, other = true)
                 LabScreen.HOME -> PretendHome(state, plan, cardRoom)
+                LabScreen.OUTSIDE -> PretendOutside(state, plan, hangUp = if (plan.tiles.any { it.mine } && plan.call) hangUp else null)
             }
         }
         CallLayer(
-            state, motion, plan, voices, callSince, moreCount[0], fullT, screen,
+            state, motion, plan, voices, callSince, moreCount[0], fullT, screen, placed.strip,
             onOpen = { state.full = true }, onClose = { state.full = false }, onHangUp = hangUp,
             onEndedTap = { scope.launch { state.endingAway = true } },
         )
+    }
     }
 }
 
@@ -313,26 +330,10 @@ private fun WritingRow(writing: FocusRequester) {
 /** Push (held: my push, voice only) and Hang up beside it while I'm in the call; the real chat's bottom strip. */
 @Composable
 private fun PushRow(state: LabState, hangUp: (() -> Unit)?) {
-    val me = state.person(LabState.ME)
-    val pushing = me.way == Way.PUSH
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(thickness = 1.dp, color = LibraryColors.Muted.copy(alpha = 0.25f))
         Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(62.dp).shadow(if (pushing) 10.dp else 4.dp, CircleShape).clip(CircleShape)
-                    .background(LibraryColors.Inverse).testTag("lab-push")
-                    .pointerInput(Unit) {
-                        detectTapGestures(onPress = {
-                            val was = state.person(LabState.ME).way
-                            if (was == Way.OFF) {
-                                state.set(LabState.ME, Way.PUSH)
-                                tryAwaitRelease()
-                                state.set(LabState.ME, Way.OFF)
-                            }
-                        })
-                    },
-                contentAlignment = Alignment.Center,
-            ) { Icon(LibraryIcons.Mic, "Push", tint = LibraryColors.OnInverse, modifier = Modifier.size(28.dp)) }
+            LabPushButton(state, 62.dp, "lab-push")
             val shown by animateFloatAsState(if (hangUp != null) 1f else 0f, tween(300), label = "hang up")
             if (shown > 0.01f) {
                 Box(Modifier.align(Alignment.Center).padding(start = 140.dp).graphicsLayer { alpha = shown; scaleX = 0.8f + 0.2f * shown; scaleY = scaleX }) {
@@ -415,9 +416,13 @@ private fun LabPanel(state: LabState, open: Boolean, ime: Boolean, keyboard: () 
                 SmallButton("Call chat", "lab-go-call", state.screen == LabScreen.CALL_CHAT) { state.screen = LabScreen.CALL_CHAT }
                 SmallButton("Other chat", "lab-go-other", state.screen == LabScreen.OTHER_CHAT) { state.screen = LabScreen.OTHER_CHAT }
                 SmallButton("Talk home", "lab-go-home", state.screen == LabScreen.HOME) { state.screen = LabScreen.HOME }
+                SmallButton("Outside the app", "lab-go-outside", state.screen == LabScreen.OUTSIDE) { state.full = false; state.screen = LabScreen.OUTSIDE }
                 SmallButton("Back", "lab-back", false) {
-                    if (state.full) state.full = false else if (state.screen != LabScreen.HOME) state.screen = LabScreen.HOME
+                    if (state.full) state.full = false
+                    else if (state.screen == LabScreen.OUTSIDE) state.screen = LabScreen.CALL_CHAT
+                    else if (state.screen != LabScreen.HOME) state.screen = LabScreen.HOME
                 }
+                SmallButton(if (state.barAtSide) "Bar: side" else "Bar: bottom", "lab-bar-dock", state.barAtSide) { state.barAtSide = !state.barAtSide }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallButton("Full screen", "lab-full", state.full) { if (state.plan().call) state.full = !state.full }

@@ -17,7 +17,11 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
 
 - **The pretend phone** (top): a chat (Family, or Dana one to one) with its header, a few bubbles, the writing row, Push
   (hold it: my push, voice only) and Hang up beside it while I'm in the call; a second chat (Noa); the Talk home list.
-  The call stays at the top, centred, on all of them.
+  The call stays at the top, centred, on all of them. **Outside the app** (`lab-go-outside`): a pretend phone home
+  screen with Talk's floating window over it: the same pill or card at the top centre, 4 dp under the status bar, and
+  the floating bar (Chat, Push or the grey stop-my-sending microphone while I'm hands-free, Hang up while I'm in the
+  call) on its dock: the bottom edge by default, or upright on the side (`lab-bar-dock`). Its Chat goes back into
+  the chat; the call glides between its two places in one move.
 - **The call** follows the shared rules in `sharedLogic` `talk/live/CallCard.kt` (tested in `CallCardTest`), the lab
   only draws them:
   - two or more hands-free are a call; one alone is a single pill with no handset, but its time already runs: the
@@ -29,8 +33,16 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
     without), smaller down to 72 x 96, then three tiles and "+N"; the time is a chip on its bottom edge;
   - someone only holding Push: a small round pill with a ring in their colour beside the call (under it when there is
     no room), no clock; it never moves the call, and glides into it as a tile when they go hands-free;
-  - a tap on the pill or card grows it into the full call screen (one to one theirs big and mine small, the group
-    grid; chevron, title, time, Mute, Camera, Hang up); the chevron or Back shrinks it back, the call still on;
+  - a tap on the pill or card grows it into the full call screen; the chevron or Back shrinks it back, the call still
+    on. Its grid is for cameras only (2026-12-08, hen: hands-free audio mustn't take a video's room): one video the
+    whole screen, two halves, three or four the group grid, mine the small window beside one or two other videos.
+    Everyone without a camera is in the voice strip just above the buttons (44 dp circles with names, 36 dp when
+    they don't fit, then "+N"), and whoever only holds Push at its end after a gap, lighter. No camera at all: the
+    faces big in the middle. Chevron, title, time, Mute, Camera, Hang up;
+  - Push as the real one: held, my push (voice); held and slid sideways onto the teal microphone, hands-free voice;
+    slid up onto the camera, hands-free video. While I'm hands-free it is the calm teal live button (a white
+    microphone, a ring breathing with my voice; hen chose it over a red Stop): a tap takes me out of hands-free, the
+    others carry on and the time runs on. Only Hang up is red, and only it ends the call;
   - Hang up: the call-ended pill (my face, a crossed microphone, the others sliding out), then up past the top.
 - Every item has a frame worked out by `CallCard` and they all move together on one clock (`LabMotion`): 300 ms,
   FastOutSlowIn, straight lines; what comes grows from its centre, what goes shrinks into it. Pretend videos are each
@@ -46,12 +58,12 @@ Under the pretend phone (never over its top), folded and unfolded by its handle 
 | One to one / group, "+2 more" (Eli and Maya: five or six people) | `lab-chat-one`, `lab-chat-group`, `lab-more` |
 | Slow motion (every move x4) | `lab-slow` |
 | Each person (Dana, Noa, Avi, Eli, Maya, You): Off, Push (held), Hands-free voice, Hands-free video | `lab-<user>-off/-push/-voice/-video` (`me` for You) |
-| Call chat, Other chat, Talk home, Back | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-back` |
+| Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (bottom or side) | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock` |
 | Full screen, Hang up, Mute | `lab-full`, `lab-hangup`, `lab-mute` |
 | Keyboard up/down (focuses the writing field) | `lab-keyboard` |
 
 In the pretend phone: `lab-call-shell` (the pill or card), `lab-person-<user>`, `lab-clock`, `lab-more`, `lab-push`,
-`lab-hangup-chat`, `lab-writing`, `lab-full-close`, `lab-full-mute`, `lab-full-camera`, `lab-full-hangup`.
+`lab-hangup-chat`, `lab-writing`, `lab-floating-bar`, `lab-floating-chat`, `lab-floating-push`, `lab-floating-hangup`, `lab-full-close`, `lab-full-mute`, `lab-full-camera`, `lab-full-hangup`.
 
 In the lab, Hang up ends the call for everyone in it (the pretend people go Off); push-only people go on.
 

@@ -150,12 +150,66 @@ class CallCardTest {
     }
 
     @Test
-    fun fullScreenFourIsTwoOverTwo() {
-        val plan = CallCard.plan(listOf("a", "b", "c").mapIndexed { i, u -> p(u, Way.VIDEO, i.toLong()) } + p(me, Way.VOICE, 9, mine = true))
+    fun fullScreenGridIsForCamerasOnlyTheRestInTheStrip() {
+        val plan = CallCard.plan(
+            listOf("a", "b", "c").mapIndexed { i, u -> p(u, Way.VIDEO, i.toLong()) } + p("noa", Way.VOICE, 5) +
+                p(me, Way.VOICE, 9, mine = true) + p("avi", Way.PUSH, 7),
+        )
         val placed = CallCard.place(plan, screen, full = true)
-        val ys = placed.tiles.values.map { it.y }.distinct()
-        assertEquals(2, ys.size)
+        assertEquals(setOf("noa", me), placed.strip)
+        val noa = placed.tiles.getValue("noa")
+        near(noa.w, CallCard.STRIP_FACE)
+        assertTrue(noa.bottom <= screen.height - CallCard.FULL_BUTTONS, "above the buttons")
+        assertTrue(placed.tiles.getValue(me).x > noa.x, "me last")
+        val avi = placed.pushers.getValue("avi")
+        near(avi.y, noa.y)
+        near(avi.x - placed.tiles.getValue(me).let { it.x + it.w }, CallCard.STRIP_PUSH_GAP)
+        // Three videos: two over one, all above the strip.
+        val tops = listOf("a", "b", "c").map { placed.tiles.getValue(it) }
+        assertEquals(2, tops.map { it.y }.distinct().size)
+        tops.forEach { assertTrue(it.bottom <= noa.y, "$it over the strip") }
+    }
+
+    @Test
+    fun fullScreenFourCamerasAreTwoOverTwoMineIncluded() {
+        val plan = CallCard.plan(listOf("a", "b", "c").mapIndexed { i, u -> p(u, Way.VIDEO, i.toLong()) } + p(me, Way.VIDEO, 9, mine = true))
+        val placed = CallCard.place(plan, screen, full = true)
+        assertEquals(2, placed.tiles.values.map { it.y }.distinct().size)
         assertEquals(placed.tiles.getValue("c").y, placed.tiles.getValue(me).y, "mine last, beside the third")
+        assertTrue(placed.strip.isEmpty())
+    }
+
+    @Test
+    fun fullScreenTwoVideosWithoutMineAreTwoHalves() {
+        val plan = CallCard.plan(listOf(p("a", Way.VIDEO, 1), p("b", Way.VIDEO, 2), p(me, Way.VOICE, 3, mine = true)))
+        val placed = CallCard.place(plan, screen, full = true)
+        near(placed.tiles.getValue("a").h, screen.height / 2)
+        near(placed.tiles.getValue("b").y, screen.height / 2)
+        assertEquals(setOf(me), placed.strip)
+    }
+
+    @Test
+    fun fullScreenVoiceCallIsBigFacesAndNoStrip() {
+        val plan = CallCard.plan(listOf(p("dana", Way.VOICE, 1), p(me, Way.VOICE, 2, mine = true)))
+        val placed = CallCard.place(plan, screen, full = true)
+        assertTrue(placed.strip.isEmpty())
+        near(placed.tiles.getValue("dana").w, CallCard.BIG_FACE_TWO)
+        near(placed.tiles.getValue("dana").y, placed.tiles.getValue(me).y)
+        near((placed.tiles.getValue("dana").x + placed.tiles.getValue(me).let { it.x + it.w }) / 2, screen.width / 2)
+    }
+
+    @Test
+    fun aLongStripShrinksThenMore() {
+        val voices = (1..5).map { CallCard.Tile("v$it", false, false) } + CallCard.Tile(me, false, true)
+        val fits = CallCard.strip(voices, emptyList(), 360f, 0f)!!
+        near(fits.size, CallCard.STRIP_FACE)
+        assertEquals(0, fits.moreCount)
+        val many = (1..9).map { CallCard.Tile("v$it", false, false) } + CallCard.Tile(me, false, true)
+        val small = CallCard.strip(many, listOf("avi"), 360f, 0f)!!
+        near(small.size, CallCard.STRIP_FACE_MIN)
+        assertTrue(small.moreCount > 0)
+        assertTrue(me in small.faces, "mine kept")
+        (small.faces.values + small.pushers.values + listOfNotNull(small.more)).forEach { assertTrue(it.x >= 0f && it.x + it.w <= 360f, "$it") }
     }
 
     @Test
