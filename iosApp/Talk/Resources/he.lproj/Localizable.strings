@@ -952,6 +952,10 @@
 "face_gift_card_mine_body" = "זו תהיה התמונה שלהם אם אין להם אחת. אפשר להסיר אותה.";
 "face_gift_keep" = "להשאיר";
 "face_gift_change" = "לשנות או להסיר";
+"face_pick" = "לגעת בפרצוף שרוצים";
+"face_pick_named" = "לגעת בפרצוף של %1$@";
+"face_pick_too_small" = "קטן מדי לציור. כדאי תמונה מקרוב יותר.";
+"face_pick_another" = "פרצוף אחר";
 "face_title" = "התמונה שלך";
 "face_body" = "צלמו תמונה או בחרו אחת, ו־Talk יצייר ממנה את הדמותן שלכם. הוא מופיע אצל אנשי הקשר במקום האות.";
 "face_private" = "הציור נעשה בטלפון הזה. התמונה לא נשמרת ולא נשלחת; רק הציור עובר לאנשי הקשר, מוצפן מקצה לקצה.";
@@ -966,6 +970,11 @@
 "settings_picture_title" = "התמונה שלך";
 "settings_picture_body" = "ציור של הפנים שלך, שנעשה בטלפון";
 "face_expressions" = "הפרצופים שלך, לשליחה בהתכתבויות";
+"face_too_turned" = "הראש מסובב הרבה. תמונה מול המצלמה תיראה הכי טוב.";
+"face_motion" = "כמה: %@";
+"face_motion_tap" = "הקישו על פרצוף כדי לקבוע כמה הוא מובע";
+"face_motion_less" = "טבעי";
+"face_motion_more" = "מצויר";
 "face_expr_neutral" = "פרצוף";
 "face_expr_smile" = "מחייך";
 "face_expr_laugh" = "צוחק";

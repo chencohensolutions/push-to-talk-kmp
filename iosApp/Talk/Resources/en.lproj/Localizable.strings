@@ -953,6 +953,10 @@
 "face_gift_card_mine_body" = "It becomes their picture if they have none. They can remove it.";
 "face_gift_keep" = "Keep it";
 "face_gift_change" = "Change or remove";
+"face_pick" = "Tap the face to use";
+"face_pick_named" = "Tap %1$@’s face";
+"face_pick_too_small" = "Too small to draw. Try a closer photo.";
+"face_pick_another" = "Another face";
 "face_title" = "Your picture";
 "face_body" = "Take a selfie or pick a photo, and Talk draws your avatar from it. It shows in your contacts’ chats instead of your letter.";
 "face_private" = "Drawn on this phone. The photo is never kept or sent; only the drawing goes to your contacts, end to end.";
@@ -967,6 +971,11 @@
 "settings_picture_title" = "Your picture";
 "settings_picture_body" = "A drawing of your face, made on this phone";
 "face_expressions" = "Your faces, to send in chats";
+"face_too_turned" = "The head is turned a lot. A photo facing the camera looks best.";
+"face_motion" = "How much: %@";
+"face_motion_tap" = "Tap a face to set how much it shows";
+"face_motion_less" = "Real";
+"face_motion_more" = "Cartoon";
 "face_expr_neutral" = "Face";
 "face_expr_smile" = "Smiling";
 "face_expr_laugh" = "Laughing";

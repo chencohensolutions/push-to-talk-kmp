@@ -1012,6 +1012,10 @@
     <string name="face_gift_card_mine_body">It becomes their picture if they have none. They can remove it.</string>
     <string name="face_gift_keep">Keep it</string>
     <string name="face_gift_change">Change or remove</string>
+    <string name="face_pick">Tap the face to use</string>
+    <string name="face_pick_named">Tap %1$s’s face</string>
+    <string name="face_pick_too_small">Too small to draw. Try a closer photo.</string>
+    <string name="face_pick_another">Another face</string>
     <string name="face_title">Your picture</string>
     <string name="face_body">Take a selfie or pick a photo, and Talk draws your avatar from it. It shows in your contacts’ chats instead of your letter.</string>
     <string name="face_private">Drawn on this phone. The photo is never kept or sent; only the drawing goes to your contacts, end to end.</string>
@@ -1026,6 +1030,11 @@
     <string name="settings_picture_title">Your picture</string>
     <string name="settings_picture_body">A drawing of your face, made on this phone</string>
     <string name="face_expressions">Your faces, to send in chats</string>
+    <string name="face_too_turned">The head is turned a lot. A photo facing the camera looks best.</string>
+    <string name="face_motion">How much: %s</string>
+    <string name="face_motion_tap">Tap a face to set how much it shows</string>
+    <string name="face_motion_less">Real</string>
+    <string name="face_motion_more">Cartoon</string>
     <string name="face_expr_neutral">Face</string>
     <string name="face_expr_smile">Smiling</string>
     <string name="face_expr_laugh">Laughing</string>
