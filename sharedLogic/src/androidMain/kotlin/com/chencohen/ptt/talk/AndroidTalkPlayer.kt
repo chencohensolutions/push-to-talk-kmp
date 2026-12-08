@@ -49,8 +49,11 @@ private class TrackPlayback(
     private var frameFill = 0
     private var counted = false
 
-    /** This clip plays as the talk session's voice (decided when its track opens). */
+    /** This clip plays as call audio (decided when its track opens). */
     private var asCall = false
+
+    /** This clip's name as a holder of CallSpeaker. */
+    private val speakerHolder = "clip-${System.identityHashCode(this)}"
 
     fun begin() = thread.start()
 
@@ -97,6 +100,7 @@ private class TrackPlayback(
             Log.w(TAG, "playback failed", e)
         } finally {
             if (counted) TalkAudio.clipsPlaying.decrementAndGet()
+            TalkAudio.appContext?.let { CallSpeaker.release(it, speakerHolder) }
             TalkAudio.playLevel = 0f
             if (::track.isInitialized) {
                 if (stopped) runCatching { track.pause(); track.flush() }
@@ -175,7 +179,7 @@ private class TrackPlayback(
                 Log.i(TAG, "track: playState ${t.playState}, usage $usage, session ${t.audioSessionId}, routed to ${t.routedDevice?.type}")
                 val audio = (TalkAudio.appContext ?: return@runCatching).getSystemService(android.media.AudioManager::class.java)
                 audio.activePlaybackConfigurations.filter { it.audioAttributes.usage == usage }.forEach { Log.i(TAG, "playback: $it") }
-                Log.i(TAG, "volumes: media ${audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)}, call ${audio.getStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL)}, mode ${audio.mode}")
+                Log.i(TAG, "volumes: media ${audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)}, call ${audio.getStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL)}, assistant ${runCatching { "${audio.getStreamVolume(STREAM_ASSISTANT)}/${audio.getStreamMaxVolume(STREAM_ASSISTANT)}" }.getOrDefault("?")}, mode ${audio.mode}")
             }.onFailure { Log.w(TAG, "diagnose", it) }
         }.start()
     }
@@ -232,14 +236,18 @@ private class TrackPlayback(
     }
 
     private fun openTrack(): AudioTrack {
-        asCall = TalkAudio.inCallSession
+        // The call volume: in a Telecom talk session (which is on the speaker itself), or chosen (Play voice on), when
+        // the speaker is chosen here for as long as the clip plays.
+        asCall = TalkAudio.inCallSession || TalkAudio.chosenCall
+        if (asCall && !TalkAudio.inCallSession) TalkAudio.appContext?.let { CallSpeaker.take(it, speakerHolder) }
         val minBytes = AudioTrack.getMinBufferSize(TalkAudioFormat.SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     // Inside a Telecom talk session (a woken burst in the background), the call's own voice:
-                    // Android mutes media during a call (TalkAudio).
-                    .setUsage(if (asCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+                    // Android mutes media during a call (TalkAudio). Otherwise the assistant's volume or media's
+                    // (Settings › Talk › Play on the assistant volume).
+                    .setUsage(if (asCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else TalkAudio.outsideCallUsage())
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
@@ -266,6 +274,9 @@ private class TrackPlayback(
 
     private companion object {
         const val TAG = "TalkPlayer"
+
+        /** Android's assistant stream (AudioSystem.STREAM_ASSISTANT, hidden): read for the log only. */
+        const val STREAM_ASSISTANT = 11
         const val PRE_SKIP = 312
         const val TRACK_BUFFER_MS = 100
         const val START_SAMPLES = TalkAudioFormat.SAMPLES_PER_FRAME * 2

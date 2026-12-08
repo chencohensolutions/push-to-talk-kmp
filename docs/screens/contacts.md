@@ -23,7 +23,7 @@
   ([picture.md](picture.md)). After sending, "Sent. Waiting for Dana’s phone" until their phone answers; then, with
   the face taken, "You made Dana’s face" with **Make another**. If they removed it: "Dana removed the face you made"
   with **Make another face** (no notification of the removal). If they turned Let contacts make me a face off: "Dana
-  keeps their letter", no button. Nothing shows when their face is their own (or another contact's).
+  keeps their letter", no button. Nothing shows when their face is their own (or another contact's), even while only its id has reached this phone (2026-12-08, hen).
 - **"<user>’s safety number changed"** (a warning card), when a message came with another identity key than the
   kept one (`Contact.changedKey`): nothing is sent to them until **Accept the new number**, which keeps the new key and
   clears Verified.

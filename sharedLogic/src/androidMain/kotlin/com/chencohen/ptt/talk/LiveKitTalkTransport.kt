@@ -128,13 +128,14 @@ class LiveKitTalkTransport(
                 LiveKitOverrides(
                     okHttpClient = okHttp(),
                     audioOptions = AudioOptions(
-                        // As media normally; as call audio while the app may not play media from the background.
+                        // As media normally (or the assistant, Settings › Talk › Play on the assistant volume); as call
+                        // audio while the app may not play media from the background.
                         // Media is LiveKit's media type said to be speech, so the Talk volume tells it from other
                         // apps' music (AndroidTalkVolume.othersPlaying).
                         audioOutputType = if (asCall) {
                             AudioType.CallAudioType()
                         } else {
-                            AudioType.CustomAudioType(android.media.AudioManager.MODE_NORMAL, AndroidTalkVolume.roomAudio, android.media.AudioManager.STREAM_MUSIC)
+                            AudioType.CustomAudioType(android.media.AudioManager.MODE_NORMAL, AndroidTalkVolume.roomAudio(), android.media.AudioManager.STREAM_MUSIC)
                         },
                         audioHandler = NoAudioHandler(),
                         // Both talk at once (2026-11-25, hen: "my mic will not send the other person's voice from my
@@ -920,30 +921,13 @@ class LiveKitTalkTransport(
     }
 
     /**
-     * Joined as call audio (from the background, no media rights): it plays as a voice call, which in the normal mode
-     * goes to the earpiece, hardly heard (2026-11-27, hen: "sometimes sound very low"); the built-in speaker is made
-     * the communication device for it while the room is so joined, as long as no headset is on.
+     * Joined as call audio (from the background with no media rights, or the call volume chosen): it plays as a voice
+     * call, which in the normal mode goes to the earpiece, hardly heard (2026-11-27, hen: "sometimes sound very low");
+     * the built-in speaker is made the communication device for it while the room is so joined, as long as no headset
+     * is on (CallSpeaker, shared with the clips).
      */
     private fun callSpeaker(on: Boolean) {
-        // A call has the audio (TalkAudio.owner, P9): its communication device is its own.
-        if (android.os.Build.VERSION.SDK_INT < 31 || TalkAudio.callHasAudio) return
-        val audio = appContext.getSystemService(android.media.AudioManager::class.java) ?: return
-        runCatching {
-            if (on) {
-                val headset = audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
-                    it.type in setOf(
-                        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                        android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
-                    )
-                }
-                if (headset) return
-                val speaker = audio.availableCommunicationDevices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } ?: return
-                if (audio.setCommunicationDevice(speaker)) Log.i(TAG, "call audio to the speaker")
-            } else {
-                audio.clearCommunicationDevice()
-            }
-        }
+        if (on) CallSpeaker.take(appContext, "room") else CallSpeaker.release(appContext, "room")
     }
 
     private fun onEvent(event: RoomEvent) {

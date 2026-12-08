@@ -27,6 +27,7 @@ object RecommendedSettings {
             unmuteForTalk = d.unmuteForTalk,
             talkVolume = d.talkVolume,
             boostVoice = d.boostVoice,
+            talkOutput = d.talkOutput,
             keepMicReady = d.keepMicReady,
             lowerOthersForTalk = d.lowerOthersForTalk,
             writeOutPushes = d.writeOutPushes,

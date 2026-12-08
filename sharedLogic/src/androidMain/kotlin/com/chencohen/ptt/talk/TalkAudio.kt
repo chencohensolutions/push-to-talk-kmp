@@ -52,6 +52,24 @@ object TalkAudio {
     @Volatile
     var keepReadyChanged: () -> Unit = {}
 
+    /**
+     * Settings › Talk › Play voice on (2026-12-08, hen; TalkOutput): the call volume on the speaker by default; the assistant's volume (USAGE_ASSISTANT,
+     * heard where media is: the loudspeaker, Bluetooth, the car, on the mixer's own "Digital assistant" volume, so
+     * music's volume is never the one turned up), media's, or the call volume on the speaker. Set by the app.
+     */
+    @Volatile
+    var output: () -> TalkOutput = { TalkOutput.CALL }
+
+    /** Talk plays on the call volume by choice (TalkOutput.CALL), not only inside a Telecom talk session. */
+    val chosenCall: Boolean get() = output() == TalkOutput.CALL
+
+    /** Talk volume sets the media volume, which talk follows only with TalkOutput.MEDIA. */
+    val onMediaVolume: Boolean get() = output() == TalkOutput.MEDIA
+
+    /** The usage talk plays with when not as call audio: the assistant's, or media's with TalkOutput.MEDIA. */
+    fun outsideCallUsage(): Int =
+        if (output() == TalkOutput.ASSISTANT) android.media.AudioAttributes.USAGE_ASSISTANT else android.media.AudioAttributes.USAGE_MEDIA
+
     /** Settings › Talk › Boost voice (VoiceBoost): incoming talk's own gain. Set by the app. */
     @Volatile
     var boost: () -> Boolean = { false }

@@ -53,6 +53,12 @@ data class Contact(
     val theirFaceGiftsOff: Boolean = false,
     /** When this user last sent them a face they made (FaceGiftContent), until their phone answers with its profile; 0: none. */
     val faceGiftAt: Long = 0,
+    /**
+     * The picture id their phone last said it has (ProfileContent.pictureId); null: none, or not said. Their picture's
+     * bytes can be missing here (asked again with needPicture) while they have one: they still have a face
+     * (2026-12-08, hen: "don't allow to set face for someone which already have a face that you didn't set").
+     */
+    val theirPictureId: String? = null,
 ) {
     /** Writing to them waits: their new key isn't accepted here, or they haven't accepted this phone's new key. */
     val awaitsApproval: Boolean get() = changedKey != null || waitingApproval

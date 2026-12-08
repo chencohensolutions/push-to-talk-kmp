@@ -736,6 +736,13 @@
 "talk_volume" = "Talk volume";
 "talk_volume_body" = "While someone talks to you, the media volume is set to this level, and your own comes back 2 seconds after. The volume keys during a push change it. Not while music or a video plays, in Do Not Disturb or in a call.";
 "talk_volume_level" = "%1$ld%% of the media volume";
+"talk_output_title" = "Play voice on";
+"talk_output_assistant" = "Assistant volume";
+"talk_output_assistant_body" = "The phone's Digital assistant volume, through the speaker or your headphones. Your music's volume is left alone.";
+"talk_output_media" = "Media volume";
+"talk_output_media_body" = "The same volume as music and videos, with Talk volume.";
+"talk_output_call" = "Call volume, on the speaker";
+"talk_output_call_body" = "The call volume, on the loudspeaker (or your headset when one is on). Set it with the volume keys while someone talks.";
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";
 "talk_keep_mic" = "Keep the microphone ready while Push shows";
