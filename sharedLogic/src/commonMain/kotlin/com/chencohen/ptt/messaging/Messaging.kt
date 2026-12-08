@@ -189,6 +189,11 @@ data class TalkSettings(
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
+    /**
+     * Settings › Talk › Play voice on (2026-12-08, hen): the call volume on the speaker by default; or the assistant's
+     * volume (Samsung's mixer calls it "Digital assistant"); or media's, as before.
+     */
+    val talkOutput: com.chencohen.ptt.talk.TalkOutput = com.chencohen.ptt.talk.TalkOutput.CALL,
     /** Settings › Talk › Keep the microphone ready while Push shows (off by default, see PttSettings.keepMicReady). */
     val keepMicReady: Boolean = false,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
@@ -2228,6 +2233,7 @@ internal class Messaging(
         speechLanguageFor = settings.speechLanguageFor,
         talkVolume = settings.talkVolume,
         boostVoice = settings.boostVoice,
+        talkOutput = com.chencohen.ptt.talk.TalkOutput.entries.firstOrNull { it.name == settings.talkOutput } ?: com.chencohen.ptt.talk.TalkOutput.CALL,
         keepMicReady = settings.keepMicReady,
         softRing = settings.softRing,
         softMessage = settings.softMessage,
@@ -2315,6 +2321,7 @@ internal class Messaging(
         if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
+        if (talk.talkOutput != before.talkOutput) settings.talkOutput = talk.talkOutput.name
         if (talk.keepMicReady != before.keepMicReady) settings.keepMicReady = talk.keepMicReady
         settings.softRing = talk.softRing
         settings.softMessage = talk.softMessage
