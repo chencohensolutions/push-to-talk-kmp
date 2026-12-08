@@ -183,9 +183,20 @@ class CallCardTest {
     fun fullScreenTwoVideosWithoutMineAreTwoHalves() {
         val plan = CallCard.plan(listOf(p("a", Way.VIDEO, 1), p("b", Way.VIDEO, 2), p(me, Way.VOICE, 3, mine = true)))
         val placed = CallCard.place(plan, screen, full = true)
-        near(placed.tiles.getValue("a").h, screen.height / 2)
-        near(placed.tiles.getValue("b").y, screen.height / 2)
         assertEquals(setOf(me), placed.strip)
+        val strip = placed.tiles.getValue(me)
+        val a = placed.tiles.getValue("a")
+        val b = placed.tiles.getValue("b")
+        near(a.h, b.h)
+        near(b.y, a.bottom)
+        assertTrue(b.bottom <= strip.y, "the videos end above the strip: no face covers a video")
+    }
+
+    @Test
+    fun fullScreenOneVideoWithVoicesEndsAboveTheStrip() {
+        val plan = CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p("noa", Way.VOICE, 2), p(me, Way.VOICE, 3, mine = true)))
+        val placed = CallCard.place(plan, screen, full = true)
+        assertTrue(placed.tiles.getValue("dana").bottom <= placed.tiles.getValue("noa").y)
     }
 
     @Test

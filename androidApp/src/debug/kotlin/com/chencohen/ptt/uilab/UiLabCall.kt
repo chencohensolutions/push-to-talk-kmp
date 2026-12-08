@@ -136,7 +136,8 @@ fun labTargets(placed: CallCard.Placement, ending: CallCard.Ended?, width: Float
         placed.tiles.forEach { (u, r) ->
             val corner = when {
                 r.mark == 0f -> r.w / 2
-                placed.full && r.w >= width - 1f -> 0f
+                // Square only where it fills the screen; above the voice strip's band it keeps its rounded corners.
+                placed.full && r.w >= width - 1f && placed.strip.isEmpty() && placed.pushers.isEmpty() -> 0f
                 else -> CallCard.TILE_CORNER
             }
             out["p:$u"] = Look.of(r, corner)
@@ -392,8 +393,9 @@ private fun EndedMark(look: Look) {
 /** The full call screen's own parts, in as the card grows ([t]): chevron, title, Mute, Camera, Hang up. */
 @Composable
 private fun BoxScope.FullChrome(state: LabState, t: Float, screen: CallCard.Screen, scrim: Boolean, onClose: () -> Unit, onHangUp: () -> Unit) {
-    // The soft scrim under the voice strip and the buttons.
-    val scrimT by animateFloatAsState(if (scrim) 1f else 0.6f, tween(300), label = "scrim")
+    // The soft scrim under the buttons where they float over a video.
+    // Over a video the buttons get a soft scrim; with the voice strip's band there is no video under them, so none.
+    val scrimT by animateFloatAsState(if (scrim) 0f else 0.6f, tween(300), label = "scrim")
     Box(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).graphicsLayer { alpha = t * scrimT }
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))),

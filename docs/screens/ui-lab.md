@@ -36,7 +36,8 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   - a tap on the pill or card grows it into the full call screen; the chevron or Back shrinks it back, the call still
     on. Its grid is for cameras only (2026-12-08, hen: hands-free audio mustn't take a video's room): one video the
     whole screen, two halves, three or four the group grid, mine the small window beside one or two other videos.
-    Everyone without a camera is in the voice strip just above the buttons (44 dp circles with names, 36 dp when
+    With anyone on voice the videos end above the voice strip, so its faces sit on their edge and never cover a
+    video. Everyone without a camera is in the voice strip just above the buttons (44 dp circles with names, 36 dp when
     they don't fit, then "+N"), and whoever only holds Push at its end after a gap, lighter. No camera at all: the
     faces big in the middle. Chevron, title, time, Mute, Camera, Hang up;
   - Push as the real one: held, my push (voice); held and slid sideways onto the teal microphone, hands-free voice;

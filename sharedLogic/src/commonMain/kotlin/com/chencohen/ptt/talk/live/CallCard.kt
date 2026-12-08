@@ -289,6 +289,8 @@ object CallCard {
     const val STRIP_PUSH_GAP = 12f
     /** The room under a strip circle for its name. */
     const val STRIP_NAME = 18f
+    /** The room between the videos' bottom edge and the strip's circles. */
+    const val STRIP_EDGE = 10f
     /** The voice-only call screen's big faces: two side by side, three or more in a centred wrap. */
     const val BIG_FACE_TWO = 120f
     const val BIG_FACE = 96f
@@ -382,13 +384,16 @@ object CallCard {
             val small = mine != null && videos.size in 2..3
             val grid = if (small) videos.filter { !it.mine } else videos
             fun put(t: Tile, r: LiveRect) { tiles[t.user] = r.copy(video = 1f, mark = 1f) }
+            // With a voice strip the videos end above it, so its faces sit on the videos' edge and never cover one
+            // (2026-12-08, hen: "it is distracting to cover a video with the voices faces").
+            val floor = if (s != null) stripTop - STRIP_EDGE else h
             when (grid.size) {
-                1 -> put(grid[0], LiveRect(0f, 0f, w, h, 0f))
-                2 -> grid.forEachIndexed { i, t -> put(t, LiveRect(0f, i * h / 2, w, h / 2, 0f)) }
+                1 -> put(grid[0], LiveRect(0f, 0f, w, floor, 0f))
+                2 -> grid.forEachIndexed { i, t -> put(t, LiveRect(0f, i * floor / 2, w, floor / 2, 0f)) }
                 else -> {
                     val cols = 2
                     val rows = (grid.size + 1) / 2
-                    val bottom = stripTop - GAP
+                    val bottom = if (s != null) stripTop - STRIP_EDGE else buttons - GAP
                     val cellW = (w - 2 * MARGIN - GAP) / cols
                     val cellH = (bottom - top - GAP * (rows - 1)) / rows
                     grid.forEachIndexed { i, t ->
