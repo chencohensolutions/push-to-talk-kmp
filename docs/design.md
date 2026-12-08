@@ -761,7 +761,8 @@ calls). People without one keep the letter circle.
   the same face with no turn to the side, its eyes at FaceFrame's place, a ring around the head moving rigidly so the
   hair goes with it (`FaceTurn`). After hen's first try (2026-12-08: "making the face very distorted"): each axis keeps
   the model's own scale (one scale for both stretched every face), the nod is kept (its guess is rough), the inner lips
-  are left out of the spline, and at most 25° is made up. The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
+  are left out of the spline, and at most 25° is made up. A switch on the screen turns it off for a photo (2026-12-08,
+  hen: "togglable"; `FaceMaker.prepare(turn)`). The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
   drawn, with a muted line asking for a photo facing the camera. Its shape and expression bases derive from the Basel
   Face Model, which is non-commercial (hen chose it anyway, 2026-12-08: family use). Downloaded on first use from the
   release `face-models-2` (hen: "both models should be downloaded on first use"), checked by SHA-256; without it, a face

@@ -1050,6 +1050,7 @@
     <string name="settings_picture_title">התמונה שלך</string>
     <string name="settings_picture_body">ציור של הפנים שלך, שנעשה בטלפון</string>
     <string name="face_expressions">הפרצופים שלך, לשליחה בהתכתבויות</string>
+    <string name="face_turn_front">סיבוב הפנים אל המצלמה</string>
     <string name="face_too_turned">הראש מסובב הרבה. תמונה מול המצלמה תיראה הכי טוב.</string>
     <string name="face_motion">כמה: %s</string>
     <string name="face_motion_tap">הקישו על פרצוף כדי לקבוע כמה הוא מובע</string>

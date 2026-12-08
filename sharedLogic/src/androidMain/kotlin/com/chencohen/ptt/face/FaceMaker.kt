@@ -244,13 +244,15 @@ object FaceMaker {
         internal val landmarks: Landmarks?,
         /** The head is turned too far to look straight well (FaceTurn.MOST_YAW): the screen asks for another photo. */
         val tooTurned: Boolean = false,
+        /** The face was turned to look at the camera (FaceTurn): the screen offers to keep it as the photo has it. */
+        val turned: Boolean = false,
     )
 
     /**
      * Finds the face in [photo] (upright) and cuts out the head only (2026-11-24, hen: "the face illustration should be
      * only face"): face and hair, centred, nothing below the jaw line; null when there's no face.
      */
-    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null): Prepared? = withContext(Dispatchers.Default) {
+    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = true): Prepared? = withContext(Dispatchers.Default) {
         initialize(context)
         val found = face?.let { closer(photo, it) } ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() } ?: return@withContext null
         val box = found.box
@@ -273,7 +275,8 @@ object FaceMaker {
         // the camera, its eyes where FaceFrame puts them; the face's other points follow the same warp.
         val corners = listOf(box.left to box.top, box.right to box.top, box.left to box.bottom, box.right to box.bottom)
             .map { (x, y) -> frame.map(x.toFloat(), y.toFloat()) }
-        val pose = turnOf(context, crop, FaceTurn.roi(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second }))
+        // [turn] off (2026-12-08, hen: "add the face turns to front logic togglable"): the face as the photo has it.
+        val pose = if (!turn) null else turnOf(context, crop, FaceTurn.roi(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second }))
         val turn = pose?.let { FaceTurn.moves(it, SIZE) }.orEmpty()
         val forward = if (turn.isEmpty()) null else runCatching {
             val px = IntArray(SIZE * SIZE).also { crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
@@ -294,7 +297,7 @@ object FaceMaker {
             android.graphics.PointF(box.right.toFloat(), box.centerY().toFloat()),
         )).map { at(it.x, it.y).let { (x, y) -> android.graphics.PointF(x, y) } }.sortedBy { it.x }
         val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> at(p.first, p.second) }
-        Prepared(crop, headOnly(segment(context, crop), jaw), landmarks, pose?.tooTurned == true)
+        Prepared(crop, headOnly(segment(context, crop), jaw), landmarks, pose?.tooTurned == true, turned = forward != null)
     }
 
     /** Whether [photo]'s face shows [expression], as far as the detector tells (smiling, eyes open); true when it can't tell. */
