@@ -9,8 +9,8 @@ import android.util.Log
 /**
  * The media stream, the one talk plays on when not on the assistant volume (AndroidTalkPlayer, USAGE_MEDIA), for the
  * Talk volume (TalkLoudness). Not changeable under Do Not Disturb (any filter but "all"), on a fixed-volume device,
- * during a call, when talk plays on the call stream instead, or while talk plays on the assistant volume
- * (TalkAudio.assistantVolume): the media volume isn't talk's then, and raising it would only make music loud. The
+ * during a call, when talk plays on the call stream instead, or while talk plays on another volume (TalkAudio.output,
+ * the assistant's or the call's): the media volume isn't talk's then, and raising it would only make music loud. The
  * ringer is never touched.
  */
 class AndroidTalkVolume(context: Context) : TalkVolume {
@@ -39,7 +39,7 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
     }.getOrDefault(false)
 
     override fun changeable(): Boolean =
-        !TalkAudio.assistantVolume() && !audio.isVolumeFixed && !TalkAudio.inCallSession && audio.mode != AudioManager.MODE_IN_CALL &&
+        TalkAudio.onMediaVolume && !audio.isVolumeFixed && !TalkAudio.inCallSession && audio.mode != AudioManager.MODE_IN_CALL &&
             !NoticeRules.doNotDisturb(notifications.currentInterruptionFilter)
 
     companion object {

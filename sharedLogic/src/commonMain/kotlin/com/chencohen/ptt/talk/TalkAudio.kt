@@ -59,6 +59,21 @@ interface Playback {
     fun stop()
 }
 
+/**
+ * Settings › Talk › Play voice on (2026-12-08, hen): which of Android's volumes incoming talk follows outside a Telecom
+ * talk session (a woken burst there always plays as that call's voice).
+ */
+enum class TalkOutput {
+    /** The voice assistant's (USAGE_ASSISTANT; Samsung's mixer calls it "Digital assistant"), heard where media is. The default. */
+    ASSISTANT,
+
+    /** Media's (USAGE_MEDIA), with Talk volume: as before 2026-12-08. */
+    MEDIA,
+
+    /** The call volume (USAGE_VOICE_COMMUNICATION), put on the loudspeaker unless a headset is on (CallSpeaker). */
+    CALL,
+}
+
 /** Settings › Talk › Catch up to live. */
 enum class CatchUpMode {
     /** Shorten the pauses, then play about 1.1 times faster with the pitch kept (the default until 2026-12-06). */

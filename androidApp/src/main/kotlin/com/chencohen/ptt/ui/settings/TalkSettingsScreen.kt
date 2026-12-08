@@ -63,16 +63,28 @@ internal fun TalkSettingsScreen(
                 }
             }
             RowDivider()
-            // Play on the assistant volume (2026-12-08, hen: "make it optional in settings and enabled as default"):
-            // incoming talk follows the mixer's own Digital assistant volume, not media's.
-            SwitchRow(stringResource(R.string.talk_assistant_volume), stringResource(R.string.talk_assistant_volume_body), settings.assistantVolume) {
-                change(settings.copy(assistantVolume = it))
+            // Play voice on (2026-12-08, hen): the assistant's volume by default (Samsung's "Digital assistant" slider),
+            // media's as before, or the call volume on the speaker ("use call volume as speaker when push voice enters").
+            val outputs = listOf(
+                com.chencohen.ptt.talk.TalkOutput.ASSISTANT to (R.string.talk_output_assistant to R.string.talk_output_assistant_body),
+                com.chencohen.ptt.talk.TalkOutput.MEDIA to (R.string.talk_output_media to R.string.talk_output_media_body),
+                com.chencohen.ptt.talk.TalkOutput.CALL to (R.string.talk_output_call to R.string.talk_output_call_body),
+            )
+            val output = outputs.first { it.first == settings.talkOutput }
+            PickRow(stringResource(R.string.talk_output_title), stringResource(output.second.first), "talk-output") { close ->
+                outputs.forEachIndexed { i, (choice, words) ->
+                    if (i > 0) RowDivider()
+                    ChoiceRow(stringResource(words.first), stringResource(words.second), settings.talkOutput == choice) {
+                        change(settings.copy(talkOutput = choice))
+                        close()
+                    }
+                }
             }
             RowDivider()
             // Talk volume (2026-11-25, hen: "turn up the volume when incoming voice"): on, the media volume is set to the
             // level below while someone talks; the volume keys meanwhile set it too. Only on the media volume: the
-            // assistant's can't be set by an app.
-            if (!settings.assistantVolume) {
+            // assistant's can't be set by an app, and the call volume is set with the keys while it plays.
+            if (settings.talkOutput == com.chencohen.ptt.talk.TalkOutput.MEDIA) {
                 SwitchRow(stringResource(R.string.talk_volume), stringResource(R.string.talk_volume_body), settings.unmuteForTalk) {
                     change(settings.copy(unmuteForTalk = it))
                 }

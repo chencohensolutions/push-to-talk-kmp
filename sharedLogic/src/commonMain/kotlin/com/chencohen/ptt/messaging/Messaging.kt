@@ -190,11 +190,10 @@ data class TalkSettings(
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
     /**
-     * Settings › Talk › Play on the assistant volume (on by default; 2026-12-08, hen): incoming talk plays as the
-     * phone's voice assistant (USAGE_ASSISTANT), so it follows the mixer's own "Digital assistant" volume (Samsung)
-     * instead of the media volume, and music's volume is left alone. Off: as media, as before.
+     * Settings › Talk › Play voice on (2026-12-08, hen): the assistant's volume by default (Samsung's mixer calls it
+     * "Digital assistant"), so music's volume is left alone; or media's, as before; or the call volume on the speaker.
      */
-    val assistantVolume: Boolean = true,
+    val talkOutput: com.chencohen.ptt.talk.TalkOutput = com.chencohen.ptt.talk.TalkOutput.ASSISTANT,
     /** Settings › Talk › Keep the microphone ready while Push shows (off by default, see PttSettings.keepMicReady). */
     val keepMicReady: Boolean = false,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
@@ -2234,7 +2233,7 @@ internal class Messaging(
         speechLanguageFor = settings.speechLanguageFor,
         talkVolume = settings.talkVolume,
         boostVoice = settings.boostVoice,
-        assistantVolume = settings.assistantVolume,
+        talkOutput = com.chencohen.ptt.talk.TalkOutput.entries.firstOrNull { it.name == settings.talkOutput } ?: com.chencohen.ptt.talk.TalkOutput.ASSISTANT,
         keepMicReady = settings.keepMicReady,
         softRing = settings.softRing,
         softMessage = settings.softMessage,
@@ -2322,7 +2321,7 @@ internal class Messaging(
         if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
-        if (talk.assistantVolume != before.assistantVolume) settings.assistantVolume = talk.assistantVolume
+        if (talk.talkOutput != before.talkOutput) settings.talkOutput = talk.talkOutput.name
         if (talk.keepMicReady != before.keepMicReady) settings.keepMicReady = talk.keepMicReady
         settings.softRing = talk.softRing
         settings.softMessage = talk.softMessage

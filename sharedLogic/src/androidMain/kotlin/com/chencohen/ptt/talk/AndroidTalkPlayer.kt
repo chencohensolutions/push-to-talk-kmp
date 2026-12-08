@@ -49,8 +49,11 @@ private class TrackPlayback(
     private var frameFill = 0
     private var counted = false
 
-    /** This clip plays as the talk session's voice (decided when its track opens). */
+    /** This clip plays as call audio (decided when its track opens). */
     private var asCall = false
+
+    /** This clip's name as a holder of CallSpeaker. */
+    private val speakerHolder = "clip-${System.identityHashCode(this)}"
 
     fun begin() = thread.start()
 
@@ -97,6 +100,7 @@ private class TrackPlayback(
             Log.w(TAG, "playback failed", e)
         } finally {
             if (counted) TalkAudio.clipsPlaying.decrementAndGet()
+            TalkAudio.appContext?.let { CallSpeaker.release(it, speakerHolder) }
             TalkAudio.playLevel = 0f
             if (::track.isInitialized) {
                 if (stopped) runCatching { track.pause(); track.flush() }
@@ -232,7 +236,10 @@ private class TrackPlayback(
     }
 
     private fun openTrack(): AudioTrack {
-        asCall = TalkAudio.inCallSession
+        // The call volume: in a Telecom talk session (which is on the speaker itself), or chosen (Play voice on), when
+        // the speaker is chosen here for as long as the clip plays.
+        asCall = TalkAudio.inCallSession || TalkAudio.chosenCall
+        if (asCall && !TalkAudio.inCallSession) TalkAudio.appContext?.let { CallSpeaker.take(it, speakerHolder) }
         val minBytes = AudioTrack.getMinBufferSize(TalkAudioFormat.SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val track = AudioTrack.Builder()
             .setAudioAttributes(

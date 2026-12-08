@@ -77,14 +77,15 @@ class TalkApp : Application() {
         // The room heard from the background without media rights: as call audio (TalkAudio.playAsCall). The same
         // rule as for clips (AndroidTalkHost.prepareToPlay): media whenever Android lets it sound (TalkSound.kind).
         com.chencohen.ptt.talk.TalkAudio.playAsCall = {
-            com.chencohen.ptt.talk.TalkSound.kind(
+            // Or the call volume chosen (Settings › Talk › Play voice on).
+            com.chencohen.ptt.talk.TalkAudio.chosenCall || com.chencohen.ptt.talk.TalkSound.kind(
                 onScreen = TalkReadyService.appOnScreen(),
                 readyWithRights = TalkReadyService.running && TalkReadyService.withRights,
                 stayConnected = StayConnectedService.running,
             ) == com.chencohen.ptt.talk.TalkSound.Kind.Call
         }
         com.chencohen.ptt.talk.TalkAudio.boost = { messagingState(this).value.talkSettings.boostVoice }
-        com.chencohen.ptt.talk.TalkAudio.assistantVolume = { messagingState(this).value.talkSettings.assistantVolume }
+        com.chencohen.ptt.talk.TalkAudio.output = { messagingState(this).value.talkSettings.talkOutput }
         com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady }
         // The switch turned on or off: the recorder opens or closes at once (LiveKitTalkTransport.keepReadyChanged).
         scope.launch {

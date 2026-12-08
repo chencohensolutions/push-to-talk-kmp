@@ -94,7 +94,7 @@ Status) and **On this phone** (Show in Android Contacts, below).
 ## Talk
 
 Settings › Talk (`TalkSettingsScreen.kt`) is grouped by the moment since 2026-12-06 (hen): **When someone talks to me**
-(Catch up to live, Play on the assistant volume, Talk volume (only with that off), Boost voice, Lower other audio, Follow face in video talk), **When I talk** (Keep the
+(Catch up to live, Play voice on, Talk volume (only on the media volume), Boost voice, Lower other audio, Follow face in video talk), **When I talk** (Keep the
 microphone ready, Talk with a button, Buttons talk in, Stay connected) and **Voice as text** (Write out voice bubbles,
 Speech language, Speech models). Catch up to live, Buttons talk in, Speech language and Speech models are one row
 each, showing the choice. What follows describes each; a few now live on other pages, as said at each.
@@ -167,15 +167,21 @@ battery is low and Turn the screen off right after talk). The two floating windo
 - **Notifications and sounds › Floating chat** (was Quick reply window) (on by default; 2026-11-23, hen): a message shows its chat at the bottom
   of the screen over other apps, to reply or hold and talk ([notifications.md](notifications.md), "Quick reply window"). A chat's options can turn it
   the other way for that chat only (conversation.md, Floating chat).
-- **Talk › Play on the assistant volume** (on by default; 2026-12-08, hen: Samsung's volume mixer has a "Digital
-  assistant" slider, and talk should follow it): incoming talk outside a call session (clips, voice messages, the live
-  room) plays as the voice assistant (`USAGE_ASSISTANT`, `TalkAudio.outsideCallUsage`), so it is heard where media is
-  (the loudspeaker, Bluetooth, the car) but on the assistant's own volume, and music's volume is never the one changed.
-  A woken burst in a Telecom talk session still plays as that call's voice. Talk's audio focus still asks as media, so
-  other apps are dimmed as before (Lower other audio). Talk volume can't set the assistant's volume (Android gives apps
-  no way to), so it is hidden and does nothing while this is on; nor is "can't hear: media at 0" judged then. The live
-  room reads it when it is joined, so a change is heard from its next join. Off: as media, as before. Its own key
-  (`talk_assistant_volume`) is written only when changed, so phones that never chose follow the default.
+- **Talk › Play voice on** (2026-12-08, hen; `TalkOutput`, key `talk_output`, written only when chosen): which volume
+  incoming talk outside a Telecom talk session (clips, voice messages, the live room) follows. A woken burst in such a
+  session always plays as that call's voice, as before. Talk's audio focus asks as media whatever the choice, so other
+  apps are dimmed as before (Lower other audio).
+  - **Assistant volume** (the default; hen: Samsung's mixer has a "Digital assistant" slider, and talk should follow
+    it): `USAGE_ASSISTANT` (`TalkAudio.outsideCallUsage`), heard where media is (the loudspeaker, Bluetooth, the car)
+    but on the assistant's own volume, so music's volume is never the one changed.
+  - **Media volume**: `USAGE_MEDIA`, as before, with Talk volume.
+  - **Call volume, on the speaker** (hen: "use call volume as speaker when push voice enters"): clips and the room
+    play as call audio (`USAGE_VOICE_COMMUNICATION`; the room joins as call audio, `TalkAudio.playAsCall`), and the
+    built-in speaker is made the communication device while they play (`CallSpeaker`, shared by the room and the
+    clips) unless a wired or Bluetooth headset is on; call audio is always boosted (`TalkSound.boost`).
+  Talk volume sets only the media volume (Android gives apps no way to set the assistant's), so it shows only with
+  Media volume; nor is "can't hear: media at 0" judged otherwise. The live room reads the choice when it is joined, so
+  a change is heard from its next join (leaving the call volume makes it rejoin at once).
 - **Talk › Talk volume** (on by default; 2026-11-25, hen: "turn up the volume when incoming voice", the
   switch that was Unmute for incoming talk): while someone else's push is heard (played, or live in the room), the media
   volume is set to the level of the slider under it ("80% of the media volume" by default, 10% to 100%;

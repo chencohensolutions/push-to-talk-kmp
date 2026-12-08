@@ -94,6 +94,8 @@ class SpeakerphoneMic(context: Context) {
                     set = false
                     holders.clear()
                     normal(audio)
+                    // Talk heard on the call volume keeps the speaker it chose (CallSpeaker).
+                    CallSpeaker.reapply(audio)
                     Log.i(TAG, "talk microphone: back to normal (incoming talk is heard)")
                 }
             }, "talk-mic-yield").start()
