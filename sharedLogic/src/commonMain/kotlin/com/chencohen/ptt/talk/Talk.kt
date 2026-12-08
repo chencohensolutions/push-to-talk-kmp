@@ -2414,10 +2414,11 @@ internal class Talk(
     /** Whether to play [burst] now, asked once its conversation is known. */
     private suspend fun consider(burst: Incoming) {
         if (burst.decidedPlay || burst.chat.isEmpty() || burst.awaitsClip) return
-        // Not out loud before its clip start says whether it was sent quietly (2026-12-01, hen: Send quietly): off its
-        // chat's screen a push by clip waits a moment for it (it comes right after the floor's news), never for long; one
-        // heard live in a room isn't held back: if its clip start then says quiet, it is silenced and saved (saveIfCantHear).
-        if (burst.key == null && !burst.urgent && burst.announced && live?.takesVoice != true && !chatOnScreen(burst.chat)) {
+        // Not out loud before its clip start says whether it was sent quietly (2026-12-01, hen: Send quietly): a push by
+        // clip waits a moment for it (it comes right after the floor's news), never for long, with its chat on screen too
+        // since 2026-12-08 (a quiet push never plays there either); one heard live in a room isn't held back: if its clip
+        // start then says quiet, it is silenced and saved (saveIfCantHear).
+        if (burst.key == null && !burst.urgent && burst.announced && live?.takesVoice != true) {
             var waited = 0L
             while (burst.key == null && waited < CLIP_WAIT_MS) {
                 delay(50)
