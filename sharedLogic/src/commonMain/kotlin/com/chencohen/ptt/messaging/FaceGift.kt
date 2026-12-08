@@ -43,10 +43,14 @@ object FaceGift {
         OFF,
     }
 
-    /** What [contact]'s page offers, for this user [me]; [hasFace]: a picture of theirs is on this phone. */
+    /**
+     * What [contact]'s page offers, for this user [me]; [hasFace]: a picture of theirs is on this phone. A face they
+     * have that this user didn't make can't be made over (2026-12-08, hen: "don't allow to set face for someone which
+     * already have a face that you didn't set"), even when only its id is here yet.
+     */
     fun offer(contact: Contact, me: String, hasFace: Boolean): Offer = when {
         !contact.paired || contact.blocked || me.isEmpty() -> Offer.NONE
-        hasFace -> if (contact.theirFaceMadeBy == me) Offer.MADE else Offer.NONE
+        hasFace || contact.theirPictureId != null -> if (contact.theirFaceMadeBy == me) Offer.MADE else Offer.NONE
         contact.faceGiftAt > 0 -> Offer.WAITING
         contact.theirFaceGiftsOff -> Offer.OFF
         contact.theirFaceRemovedFrom == me -> Offer.REMOVED
@@ -57,6 +61,9 @@ object FaceGift {
      * Whether this user's phone takes a face [from] made: the switch on, and no picture here, or one [from] made
      * ([madeBy]: who made the one here, "" their own; [hasFace]: a picture is here).
      */
+    /** Whether this user [me] may send [contact] a face: the page offers to make one. */
+    fun mayMake(contact: Contact, me: String, hasFace: Boolean): Boolean = offer(contact, me, hasFace) !in setOf(Offer.NONE, Offer.OFF)
+
     fun takes(from: String, hasFace: Boolean, madeBy: String, giftsOff: Boolean): Boolean =
         !giftsOff && from.isNotEmpty() && (!hasFace || madeBy == from)
 }

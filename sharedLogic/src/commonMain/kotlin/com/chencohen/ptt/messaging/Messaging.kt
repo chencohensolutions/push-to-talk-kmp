@@ -3383,6 +3383,8 @@ internal class Messaging(
      */
     suspend fun sendFaceGift(user: String, image: ByteArray, faces: Map<Int, ByteArray>, fallback: String): TextMessage? {
         val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return null
+        // Never over a face they have that this user didn't make (2026-12-08, hen); their phone refuses it too.
+        if (!FaceGift.mayMake(contact, device()?.user.orEmpty(), store.pictureId(user) != null)) return null
         if (image.isEmpty() || image.size > MAX_PICTURE_BYTES) return null
         val gift = FaceGiftContent(image.copyOf(), faces.filter { (code, b) -> b.isNotEmpty() && b.size <= MAX_PICTURE_BYTES && com.chencohen.ptt.face.Expression.of(code) != null }.entries.take(12).map { FaceImage(it.key, it.value) })
         store.putFaceGift(user, gift)
@@ -4659,9 +4661,15 @@ internal class Messaging(
                 // Who made their face, whose they removed, their switch (FaceGift); and a face sent them is answered.
                 val madeBy = profile.madeBy.take(256).ifEmpty { null }
                 val removedFrom = profile.removedFrom.take(256).ifEmpty { null }
+                // The picture they say they have, even before its bytes are here (FaceGift.offer).
+                val pictureId = when (profile.pictureId) {
+                    "" -> c.theirPictureId
+                    ProfileContent.NO_PICTURE -> null
+                    else -> profile.pictureId.take(256)
+                }
                 val updated = c.copy(
                     theirEmail = email, theirGender = gender, theirFaceMadeBy = madeBy, theirFaceRemovedFrom = removedFrom,
-                    theirFaceGiftsOff = profile.giftsOff, faceGiftAt = 0,
+                    theirFaceGiftsOff = profile.giftsOff, faceGiftAt = 0, theirPictureId = pictureId,
                 )
                 if (updated != c) {
                     store.putContact(updated)
