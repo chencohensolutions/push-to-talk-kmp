@@ -84,7 +84,7 @@ class FaceMotionTest {
     @Test
     fun theEyesLandAtTheSamePlaceLevelAndTheSameDistanceApart() {
         // A tilted face: the right eye lower.
-        val frame = FaceFrame.fromEyes(400f, 300f, 300f, 260f, 384, FaceMotion.CARTOON)
+        val frame = FaceFrame.fromEyes(400f, 300f, 300f, 260f, 384)
         val (lx, ly) = frame.map(300f, 260f)
         val (rx, ry) = frame.map(400f, 300f)
         assertTrue(abs(ly - ry) < 0.01f, "level")
