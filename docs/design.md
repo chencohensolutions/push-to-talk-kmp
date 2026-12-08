@@ -1170,7 +1170,15 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   bubble (`Clip.text`, `Clip.textStarts`). It runs for the clips this phone shows as bubbles: a push kept as missed
   (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`), one sent (`Talk.finish`)
   and a live push of mine the server kept for someone away (`Talk.addKept` or `Talk.finish`, whichever comes last).
-  A push heard live, or one of mine nobody missed, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
+  **Held pushes too** (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"):
+  a voice push held all along, never hands-free, is written out on every phone, heard or not: on the talker's from its
+  own clip (`Talk.finish`), on a listener's from what it played (`Talk.keep`) or, heard live in the room, from what the
+  room brought (`Talk.writeOutHeard`: the voice kept as it came, `LiveTalk.recordVoice`, sealed with the clip's key and
+  kept as its clip, so Play works). A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
+  `ChatSlice.keeps`, `Replies.shownAsBubble`, `FloatingBubbles`). Hands-free is known by the talker's run
+  (`Outgoing.handsFree`) and told to the listeners in the clip start (`ClipContent.handsFree`, field 11: from the start
+  for a hands-free renewal, sent again at the lock), and by the room's hands-free beats. Hands-free pushes (and video
+  pushes) stay the quiet line they were, unless missed or kept by the server for someone away; neither are clips of under 1 s or
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).

@@ -380,7 +380,7 @@ data class TalkSettings(
         battery?.takeIf { groupFaces(group) && (group !in groupFacesLow || it.lowFor(BatteryRules.FACES_LOW, now)) }
 
     /** Whether [clip]'s burst in [chat] stays as a message (voice messages always do). */
-    fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || (if (clip.video) chat in keepVideo else chat in keepVoice)
+    fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || clip.text != null || (if (clip.video) chat in keepVideo else chat in keepVoice)
 
     /** [chat]'s direction (ChatDirection). */
     fun directionOf(chat: String): Int = directionFor[chat] ?: ChatDirection.FOLLOW
