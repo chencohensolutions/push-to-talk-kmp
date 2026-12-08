@@ -63,12 +63,12 @@ internal fun TalkSettingsScreen(
                 }
             }
             RowDivider()
-            // Play voice on (2026-12-08, hen): the assistant's volume by default (Samsung's "Digital assistant" slider),
-            // media's as before, or the call volume on the speaker ("use call volume as speaker when push voice enters").
+            // Play voice on (2026-12-08, hen): the call volume on the speaker by default ("make the call volume as
+            // default"), the assistant's volume (Samsung's "Digital assistant" slider), or media's as before.
             val outputs = listOf(
+                com.chencohen.ptt.talk.TalkOutput.CALL to (R.string.talk_output_call to R.string.talk_output_call_body),
                 com.chencohen.ptt.talk.TalkOutput.ASSISTANT to (R.string.talk_output_assistant to R.string.talk_output_assistant_body),
                 com.chencohen.ptt.talk.TalkOutput.MEDIA to (R.string.talk_output_media to R.string.talk_output_media_body),
-                com.chencohen.ptt.talk.TalkOutput.CALL to (R.string.talk_output_call to R.string.talk_output_call_body),
             )
             val output = outputs.first { it.first == settings.talkOutput }
             PickRow(stringResource(R.string.talk_output_title), stringResource(output.second.first), "talk-output") { close ->

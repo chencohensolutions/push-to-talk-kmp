@@ -171,11 +171,12 @@ battery is low and Turn the screen off right after talk). The two floating windo
   incoming talk outside a Telecom talk session (clips, voice messages, the live room) follows. A woken burst in such a
   session always plays as that call's voice, as before. Talk's audio focus asks as media whatever the choice, so other
   apps are dimmed as before (Lower other audio).
-  - **Assistant volume** (the default; hen: Samsung's mixer has a "Digital assistant" slider, and talk should follow
+  - **Assistant volume** (hen: Samsung's mixer has a "Digital assistant" slider, and talk should follow
     it): `USAGE_ASSISTANT` (`TalkAudio.outsideCallUsage`), heard where media is (the loudspeaker, Bluetooth, the car)
     but on the assistant's own volume, so music's volume is never the one changed.
   - **Media volume**: `USAGE_MEDIA`, as before, with Talk volume.
-  - **Call volume, on the speaker** (hen: "use call volume as speaker when push voice enters"): clips and the room
+  - **Call volume, on the speaker** (the default; hen: "use call volume as speaker when push voice enters", and
+    after trying the three on the S25, "make the call volume as default"): clips and the room
     play as call audio (`USAGE_VOICE_COMMUNICATION`; the room joins as call audio, `TalkAudio.playAsCall`), and the
     built-in speaker is made the communication device while they play (`CallSpeaker`, shared by the room and the
     clips) unless a wired or Bluetooth headset is on; call audio is always boosted (`TalkSound.boost`).

@@ -64,13 +64,16 @@ interface Playback {
  * talk session (a woken burst there always plays as that call's voice).
  */
 enum class TalkOutput {
-    /** The voice assistant's (USAGE_ASSISTANT; Samsung's mixer calls it "Digital assistant"), heard where media is. The default. */
+    /** The voice assistant's (USAGE_ASSISTANT; Samsung's mixer calls it "Digital assistant"), heard where media is. */
     ASSISTANT,
 
     /** Media's (USAGE_MEDIA), with Talk volume: as before 2026-12-08. */
     MEDIA,
 
-    /** The call volume (USAGE_VOICE_COMMUNICATION), put on the loudspeaker unless a headset is on (CallSpeaker). */
+    /**
+     * The call volume (USAGE_VOICE_COMMUNICATION), put on the loudspeaker unless a headset is on (CallSpeaker). The
+     * default (2026-12-08, hen, after trying the three on the S25: "make the call volume as default").
+     */
     CALL,
 }
 
