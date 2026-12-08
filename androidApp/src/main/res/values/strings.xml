@@ -1030,7 +1030,8 @@
     <string name="settings_picture_title">Your picture</string>
     <string name="settings_picture_body">A drawing of your face, made on this phone</string>
     <string name="face_expressions">Your faces, to send in chats</string>
-    <string name="face_motion">Motion</string>
+    <string name="face_motion">How much: %s</string>
+    <string name="face_motion_tap">Tap a face to set how much it shows</string>
     <string name="face_motion_less">Real</string>
     <string name="face_motion_more">Cartoon</string>
     <string name="face_expr_neutral">Face</string>

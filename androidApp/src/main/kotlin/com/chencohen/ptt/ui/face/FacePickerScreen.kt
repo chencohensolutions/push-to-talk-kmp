@@ -107,23 +107,31 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     var taking by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
     var notQuite by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
     var noCamera by remember { mutableStateOf(false) }
-    // How much the expressions move (2026-12-07, hen: "let me pick the motion in a slider"): the slider's place while
-    // dragged, and the one the faces are drawn with once it is let go.
+    // How much each expression moves (2026-12-07, hen: "let me pick the motion in a slider"; 2026-12-08: "while picking
+    // the generated face i want to adjust the level of expression"): a tapped face shows its own slider, and letting
+    // go draws only that face again.
+    val levels = remember { mutableStateMapOf<com.chencohen.ptt.face.Expression, Float>() }
     var sliding by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
-    var motion by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
-    var drawnFor by remember { mutableStateOf<Pair<FaceMaker.Prepared, FaceStyle>?>(null) }
-    var redrawing by remember { mutableStateOf(false) }
-    LaunchedEffect(prepared, chosen, motion) {
-        val p = prepared
-        val s = chosen
-        if (p == null || s == null) { set = null; drawnFor = null; return@LaunchedEffect }
-        // A new photo or style starts empty; a new motion keeps the faces there until the new ones are drawn.
-        if (drawnFor != (p to s)) set = null
-        redrawing = true
-        try {
-            set = runCatching { FaceMaker.drawSet(context, p, s, motion) }.onFailure { android.util.Log.w("FacePicker", "no expressions", it) }.getOrNull()
-            drawnFor = p to s
-        } finally { redrawing = false }
+    var redrawing by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
+    LaunchedEffect(prepared, chosen) {
+        set = null
+        levels.clear()
+        val p = prepared ?: return@LaunchedEffect
+        val s = chosen ?: return@LaunchedEffect
+        set = runCatching { FaceMaker.drawSet(context, p, s) }.onFailure { android.util.Log.w("FacePicker", "no expressions", it) }.getOrNull()
+    }
+    fun relevel(e: com.chencohen.ptt.face.Expression, level: Float) {
+        val p = prepared ?: return
+        val s = chosen ?: return
+        levels[e] = level
+        redrawing = e
+        scope.launch {
+            try {
+                val one = runCatching { FaceMaker.drawOne(context, p, s, e, level) }.getOrNull()
+                // Kept only if the photo, style and level are still the ones it was drawn for.
+                if (one != null && prepared === p && chosen == s && levels[e] == level) set = set?.plus(e to one)
+            } finally { if (redrawing == e) redrawing = null }
+        }
     }
     val hasPicture = faceOf("") != null
 
@@ -307,12 +315,18 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             }
             set?.let { faces ->
                 Text(stringResource(R.string.face_expressions), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-                FacesRow(faces + real) { e -> if (forUser == null) asking = e }
-                MotionSlider(sliding, redrawing, { sliding = it }) { motion = sliding }
+                FacesRow(faces + real, asking) { e ->
+                    asking = if (asking == e) null else e
+                    sliding = levels[e] ?: com.chencohen.ptt.face.FaceMotion.CARTOON
+                }
+                if (asking == null) Text(stringResource(R.string.face_motion_tap), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
+                asking?.takeIf { it !in real }?.let { e ->
+                    MotionSlider(stringResource(R.string.face_motion, stringResource(expressionName(e))), sliding, redrawing == e, { sliding = it }) { relevel(e, sliding) }
+                }
                 notQuite?.let { e ->
                     Text(stringResource(R.string.face_not_quite, stringResource(expressionName(e))), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
                 }
-                asking?.let { e ->
+                asking?.takeIf { forUser == null }?.let { e ->
                     // One expression: a real selfie for it, or back to the made one.
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextAction(stringResource(R.string.face_real_selfie, stringResource(expressionName(e))), {
@@ -425,10 +439,9 @@ private fun PickFace(photo: Bitmap, faces: List<FaceMaker.FoundFace>, modifier: 
 }
 
 /** The expressions in a row, each on light above and dark below. */
-/** The expressions' motion, from about a real face's to a cartoon's; the faces are drawn again once it is let go. */
+/** One expression's motion, from about a real face's to a cartoon's; the face is drawn again once it is let go. */
 @Composable
-private fun MotionSlider(value: Float, redrawing: Boolean, slide: (Float) -> Unit, done: () -> Unit) {
-    val title = stringResource(R.string.face_motion)
+private fun MotionSlider(title: String, value: Float, redrawing: Boolean, slide: (Float) -> Unit, done: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
@@ -448,13 +461,15 @@ private fun MotionSlider(value: Float, redrawing: Boolean, slide: (Float) -> Uni
 }
 
 @Composable
-private fun FacesRow(faces: Map<com.chencohen.ptt.face.Expression, Bitmap>, pick: (com.chencohen.ptt.face.Expression) -> Unit) {
+private fun FacesRow(faces: Map<com.chencohen.ptt.face.Expression, Bitmap>, picked: com.chencohen.ptt.face.Expression?, pick: (com.chencohen.ptt.face.Expression) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(faces.entries.filter { it.key != com.chencohen.ptt.face.Expression.NEUTRAL }.toList(), key = { it.key.code }) { (e, b) ->
             val image = remember(b) { b.asImageBitmap() }
             Column(
-                Modifier.clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(0.5f to Color(0xFFF4F4F2), 0.5f to Color(0xFF1C1E20)))
-                    .clickable(role = Role.Button) { pick(e) }.padding(6.dp),
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .then(if (e == picked) Modifier.border(2.dp, LibraryColors.OnBackground, RoundedCornerShape(12.dp)) else Modifier)
+                    .background(Brush.verticalGradient(0.5f to Color(0xFFF4F4F2), 0.5f to Color(0xFF1C1E20)))
+                    .clickable(role = Role.Button) { pick(e) }.testTag("face-expr-${e.code}").padding(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Image(image, stringResource(expressionName(e)), contentScale = ContentScale.Fit, modifier = Modifier.size(72.dp))

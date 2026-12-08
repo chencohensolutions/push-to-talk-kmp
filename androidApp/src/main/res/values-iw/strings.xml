@@ -1043,7 +1043,8 @@
     <string name="settings_picture_title">התמונה שלך</string>
     <string name="settings_picture_body">ציור של הפנים שלך, שנעשה בטלפון</string>
     <string name="face_expressions">הפרצופים שלך, לשליחה בהתכתבויות</string>
-    <string name="face_motion">תנועה</string>
+    <string name="face_motion">כמה: %s</string>
+    <string name="face_motion_tap">הקישו על פרצוף כדי לקבוע כמה הוא מובע</string>
     <string name="face_motion_less">טבעי</string>
     <string name="face_motion_more">מצויר</string>
     <string name="face_expr_neutral">פרצוף</string>

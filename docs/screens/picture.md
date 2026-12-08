@@ -26,8 +26,11 @@ home. A phone that just joined offers it in Get ready instead, as its first step
 - **Your faces, to send in chats:** under the styles, the chosen style's face in each expression (smiling, laughing,
   sad, surprised, winking, angry), each over light and dark. Use this picture keeps the picture and the faces; it waits
   until they are drawn.
-- **Motion** (2026-12-07, hen): a slider under the faces, from Real to Cartoon (in the middle by default);
-  letting go draws the six again, with a small spinner by its title while it does, the old faces kept until then.
+- **How much** (2026-12-07, hen; each face its own, 2026-12-08: "while picking the generated face i want to adjust the
+  level of expression"): tapping a face rings it and shows its slider, "How much: Smiling", from Real to Cartoon (in the
+  middle by default); letting go draws only that face again, with a small spinner by the title meanwhile. Nothing tapped:
+  a muted "Tap a face to set how much it shows". A real selfie's face has no slider. The levels start over with a new
+  photo.
 - **A real one instead** (2026-11-24, hen: "also guided"): a tap on an expression offers **Take a real one for …**: a
   selfie for that expression, drawn in the same style and cut out the same way, replaces the made one; **Use the made
   one** brings it back. The face detector checks it (smiling for smiling and laughing, an eye closed for winking, not

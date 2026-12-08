@@ -766,9 +766,9 @@ calls). People without one keep the letter circle.
   lids up; sad: corners down, inner brows up; angry: brows down and in, lids narrowed; surprise: brows up, eyes wide,
   jaw open; wink: one eye shut) and warps the photo with a thin-plate spline through them, the nose and the picture's
   edges kept; a photo that smiles already gets less smile. An open mouth's inside (teeth for laughing) and a shut lid
-  are painted on the photo (`Expressions.onPhoto`). The motion is 1.6 times a real face's by default; a slider under
-  the faces (2026-12-07, hen: "let me pick the motion in a slider") sets it from 0.6 (Real) to 2.6 (Cartoon) and draws
-  the six again. Nothing learned beyond the style model, so no licence question. Each is a 256 px WebP with alpha.
+  are painted on the photo (`Expressions.onPhoto`). The motion is 1.6 times a real face's by default; a slider for
+  each face (2026-12-07/08, hen: "let me pick the motion in a slider", "a level for each face") sets it from 0.6 (Real)
+  to 2.6 (Cartoon) and draws that face again (`FaceMaker.drawOne`). Nothing learned beyond the style model, so no licence question. Each is a 256 px WebP with alpha.
 - **Faces as messages and reactions.** `TextContent.face` (the Expression code + 1) sends one of the sender's faces;
   its `body` is the matching emoji, which apps without faces show. `ReactionContent` (field 22) reacts to a message
   with one of the reacter's faces (0 takes it back). Each phone draws the face from the sender's own set, so only its

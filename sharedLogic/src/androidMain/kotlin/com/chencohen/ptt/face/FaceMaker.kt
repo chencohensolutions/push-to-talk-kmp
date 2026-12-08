@@ -390,21 +390,33 @@ object FaceMaker {
      */
     suspend fun drawSet(context: Context, prepared: Prepared, style: FaceStyle, strength: Float = FaceMotion.CARTOON): Map<Expression, Bitmap>? = withContext(Dispatchers.Default) {
         val full = drawFull(context, prepared, style) ?: return@withContext null
+        Expression.entries.associateWith { e -> drawOne(context, prepared, style, e, strength, full) }
+    }
+
+    /**
+     * One expression of [prepared] in [style], moved [strength] times a real face's (2026-12-08, hen: "while picking the
+     * generated face i want to adjust the level of expression"): each face has its own level, and only it is drawn
+     * again. Made on the photo's face, then drawn (Expressions.onPhoto): the photo with the person's outline in its
+     * alpha, so the outline moves with the face. Null: the style couldn't draw.
+     */
+    suspend fun drawOne(context: Context, prepared: Prepared, style: FaceStyle, e: Expression, strength: Float): Bitmap? = withContext(Dispatchers.Default) {
+        val full = drawFull(context, prepared, style) ?: return@withContext null
+        drawOne(context, prepared, style, e, strength, full)
+    }
+
+    private suspend fun drawOne(context: Context, prepared: Prepared, style: FaceStyle, e: Expression, strength: Float, full: Bitmap): Bitmap {
         val marks = prepared.landmarks
-        // Each expression made on the photo's face, then drawn (2026-12-07, hen; Expressions.onPhoto): the photo with
-        // the person's outline in its alpha, so the outline moves with the face.
-        val photo = IntArray(SIZE * SIZE).also { prepared.crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
-        for (i in photo.indices) photo[i] = withAlpha(photo[i], prepared.mask[i])
-        Expression.entries.associateWith { e ->
-            val moved = if (e == Expression.NEUTRAL || marks == null) null else runCatching { Expressions.onPhoto(photo, SIZE, marks, e, strength) }
-                .onFailure { Log.w("FaceMaker", "couldn't make $e", it) }.getOrNull()
-            val drawn = moved?.let { px ->
-                val crop = Bitmap.createBitmap(IntArray(px.size) { px[it] or 0xff000000.toInt() }, SIZE, SIZE, Bitmap.Config.ARGB_8888)
-                val mask = FloatArray(px.size) { ((px[it] ushr 24) and 0xff) / 255f }
-                drawFull(context, Prepared(crop, mask, marks), style)
-            } ?: full
-            Bitmap.createScaledBitmap(drawn, OUT, OUT, true)
-        }
+        val moved = if (e == Expression.NEUTRAL || marks == null) null else runCatching {
+            val photo = IntArray(SIZE * SIZE).also { prepared.crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
+            for (i in photo.indices) photo[i] = withAlpha(photo[i], prepared.mask[i])
+            Expressions.onPhoto(photo, SIZE, marks, e, strength)
+        }.onFailure { Log.w("FaceMaker", "couldn't make $e", it) }.getOrNull()
+        val drawn = moved?.let { px ->
+            val crop = Bitmap.createBitmap(IntArray(px.size) { px[it] or 0xff000000.toInt() }, SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val mask = FloatArray(px.size) { ((px[it] ushr 24) and 0xff) / 255f }
+            drawFull(context, Prepared(crop, mask, marks), style)
+        } ?: full
+        return Bitmap.createScaledBitmap(drawn, OUT, OUT, true)
     }
 
     private suspend fun drawFull(context: Context, prepared: Prepared, style: FaceStyle): Bitmap? = withContext(Dispatchers.Default) {
