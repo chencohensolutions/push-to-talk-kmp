@@ -33,6 +33,7 @@ import com.chencohen.ptt.FloatingLook.VIDEO_CLOCK_ROW_DP
 import com.chencohen.ptt.FloatingLook.VIDEO_PICTURE_CORNER_DP
 import com.chencohen.ptt.FloatingLook.VIDEO_PILL_PAD_DP
 import com.chencohen.ptt.FloatingLook.VIDEO_PILL_CORNER_DP
+import com.chencohen.ptt.FloatingLook.PILL_DASHES
 import com.chencohen.ptt.FloatingLook.PILL_OUTLINE
 import com.chencohen.ptt.FloatingLook.PILL_PAD_DP
 import com.chencohen.ptt.FloatingLook.PILL_TIMER_UP_DP
@@ -162,10 +163,12 @@ internal object FloatingPills {
         private var joining: android.animation.ValueAnimator? = null
 
         /**
-         * My push still connects ([on]): the outline in still grey dashes (6 dp of every 11), which lengthen until they
-         * meet and take its colour when the push is live, in one 300 ms move. Nothing turns.
+         * My push still connects ([on]): once the outline went in still grey dashes; no more (2026-12-08, hen: "the chat
+         * pill shouldn't be with the bigger grey circle, only the smaller circle if the other side doesn't hear me").
+         * My face's ring alone shows it. [PILL_DASHES] brings the dashes back.
          */
         fun connecting(on: Boolean) {
+            if (!PILL_DASHES) return
             if (connectingNow == on) return
             connectingNow = on
             joining?.cancel()
@@ -183,7 +186,7 @@ internal object FloatingPills {
             // 1 dp, as the chat's.
             val w = kotlin.math.round(density).toInt().coerceAtLeast(1)
             val a = (255 * edgeAlpha).toInt().coerceIn(0, 255)
-            // No coloured outline (2026-11-29, hen picked "A"); only my push still connecting shows its grey dashes.
+            // No coloured outline (2026-11-29, hen picked "A"), and no grey dashes (2026-12-08).
             if (joined >= 1f && !PILL_OUTLINE) edge.setStroke(0, Color.TRANSPARENT)
             else if (joined >= 1f) edge.setStroke(w, androidx.core.graphics.ColorUtils.setAlphaComponent(edgeInk, a))
             else {

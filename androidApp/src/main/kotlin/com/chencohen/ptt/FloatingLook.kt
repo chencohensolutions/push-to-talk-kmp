@@ -117,6 +117,8 @@ internal object FloatingLook {
     internal const val RAISED_LIGHT = 0xFFECEAEF.toInt()
     /** A voice pill's coloured outline (before 2026-11-29, hen's "A": none). */
     internal const val PILL_OUTLINE = false
+    /** My pill's outline in grey dashes while my push connects (before 2026-12-08, hen: only my face's ring shows it). */
+    internal const val PILL_DASHES = false
     internal const val ON_RAISED_DARK = 0xFFFFFFFF.toInt()
     internal const val ON_RAISED_LIGHT = 0xFF17201F.toInt()
 

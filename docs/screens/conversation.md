@@ -480,8 +480,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
   round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
   **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of
-  its own, a neutral grey (#24272B dark, #ECEAEF light; `pillGrey`) with no coloured outline (only my push still
-  connecting keeps its grey dashes round it). Inside, only the face, its thin ring in that person's bubble colour,
+  its own, a neutral grey (#24272B dark, #ECEAEF light; `pillGrey`) with no coloured outline, and no grey dashes
+  round it either, even while my push connects (2026-12-08, hen: "the chat pill shouldn't be with the bigger grey
+  circle, only the smaller circle if the other side doesn't hear me"; the floating window's pill too, `PILL_DASHES`):
+  only my face's ring shows it. Inside, only the face, its thin ring in that person's bubble colour,
   holding or hands-free: no filled disc (`HANDS_FREE_FILL` off), no handset. Hands-free, a timer (m:ss, 11.5 sp,
   semibold, digits all one width) sits just below the face, inside the pill, from that person's own hands-free start
   (`HandsFreeClock.single`); the pill grows down for it and it fades in, in the row's one move (the pill sits at its
