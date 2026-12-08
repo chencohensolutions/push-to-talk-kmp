@@ -337,12 +337,16 @@ class LiveViewTest {
     @Test
     fun pushsRingAndMyFacesHeardRingFollowTheRoomAndWhatTheirPhonesTold() {
         // 2026-11-30, hen: before pressing, a grey dashed ring until I'm in the room; the grey bell when someone can't hear.
-        fun live(talk: TalkUiState, hear: Hear = Hear.OK, room: String? = null) =
-            ChatLive.of("testbot", talk, LiveInputs(LiveMe("hen", 1), 2_000, hears = { mapOf("testbot" to hear) }, room = room))
+        fun live(talk: TalkUiState, hear: Hear = Hear.OK, room: String? = null, present: Set<String> = setOf("testbot")) =
+            ChatLive.of("testbot", talk, LiveInputs(LiveMe("hen", 1), 2_000, hears = { mapOf("testbot" to hear) }, room = room, present = present))
         assertEquals(PushRing.OUT_OF_ROOM, live(TalkUiState()).pushRing)
         assertEquals(PushRing.OUT_OF_ROOM, live(TalkUiState(), room = "dana").pushRing, "another chat's room")
         assertEquals(PushRing.IN_ROOM, live(TalkUiState(), room = "testbot").pushRing)
         assertEquals(PushRing.CANT_HEAR, live(TalkUiState(), Hear.DND, room = "testbot").pushRing)
+        // 2026-12-08, hen: no dashes only when both of us are in the room; I alone there (or with only my other phone)
+        // keeps the dashes.
+        assertEquals(PushRing.OUT_OF_ROOM, live(TalkUiState(), room = "testbot", present = emptySet()).pushRing, "the other isn't there")
+        assertEquals(PushRing.OUT_OF_ROOM, live(TalkUiState(), room = "testbot", present = setOf("hen")).pushRing, "only my other phone")
         assertEquals(1f, PushRing.IN_ROOM.cover)
         assertEquals(0f, PushRing.OUT_OF_ROOM.cover)
         // Push's one size, the Mute button's (Stop sending, in its place), on every surface: 60 dp (2026-11-30, hen

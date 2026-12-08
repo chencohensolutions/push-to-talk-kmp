@@ -3,14 +3,18 @@ package com.chencohen.ptt.talk.live
 import com.chencohen.ptt.talk.HeardStatus
 
 /**
- * Push before it is pressed (2026-11-30, hen): whether a press would be heard live at once. Drawn the same on every
+ * Push before it is pressed (2026-11-30, hen): whether a press would be heard live at once, by someone in the room. Drawn the same on every
  * surface with Push (the chat, the Talk tab, the floating chat, the floating bar; iOS's Push).
  */
 enum class PushRing {
-    /** Not in this chat's talk room yet: a grey dashed ring around Push. */
+    /**
+     * Not both of us in this chat's talk room: I'm not in it yet, or the other isn't (in a group: nobody else is). A
+     * grey dashed ring around Push (2026-12-08, hen: "i want to be able to know if the other is in the room or not
+     * from the dashed grey circle around the push").
+     */
     OUT_OF_ROOM,
 
-    /** In the room: the red Push has grown outward over the grey ring until it covers it. */
+    /** Both of us in the room (a group: I and someone else): the red Push has grown outward over the grey ring until it covers it. */
     IN_ROOM,
 
     /** Someone here can't hear a push now ([ChatLive.cantHear]): Push shows the grey bell. */

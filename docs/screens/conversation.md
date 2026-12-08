@@ -428,10 +428,14 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   same, in views: the badge on my face, and in a group the row of small faces (at most 4, then "+N") below my pill
   (`FloatingPills.UnheardRow`). The "saved" comes through the room at once (`RoomHeard`) and again
   by chat message (the record) (`ChatLive.unheardBy`, `cantHearBuzz`, `LiveViewTest`).
-  **Push's ring before it is pressed** (2026-11-30, hen): while this phone isn't in the chat's talk room, a grey dashed
-  ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move
+  **Push's ring before it is pressed** (2026-11-30, hen): while we aren't both in the chat's talk room, a grey dashed
+  ring 3 dp round Push; it tells whether the other is there (2026-12-08, hen: "i want to be able to know if the other
+  is in the room or not from the dashed grey circle around the push"; "without dashed grey circle if both of us in the
+  room"): this phone in the room and the other in it too (`LiveInputs.present`, the header's ring's source; my own
+  other phone doesn't count). In a group, anyone else there is enough, since a press then goes live to them at once.
+  Once we both are, the red Push grows outward over the ring until it covers it, one continuous move
   (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is
-  grey with a bell. One rule (`ChatLive.pushRing`, `PushRing`, from the live view's `LiveInputs.room`), drawn by the
+  grey with a bell. One rule (`ChatLive.pushRing`, `PushRing`, from the live view's `LiveInputs.room` and `present`), drawn by the
   chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push. "In the room"
   is one answer (2026-11-30, hen: "every chat should be a room"; `LiveState.pushReadyIn`, `LiveTalkTest`): the chat's
   room joined and my microphone ready in it, so a press goes live at once, whoever holds Push (this screen or the
