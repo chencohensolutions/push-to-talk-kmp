@@ -141,9 +141,10 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
     LaunchedEffect(target, ms) { motion.go(target, ms) }
     val fullT by animateFloatAsState(if (placed.full) 1f else 0f, tween(ms, easing = FastOutSlowInEasing), label = "full")
     val voices = rememberVoices(state)
-    // The call's time: from the moment two were hands-free.
-    var callSince by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(plan.call) { if (plan.call) callSince = System.currentTimeMillis() }
+    // The call's time: from the first hands-free, joined by the others (CallCard.started).
+    val started = remember { arrayOfNulls<Long>(1) }
+    started[0] = CallCard.started(started[0], state.chatPeople.map { CallCard.Person(it.user, it.way, it.since, it.mine) })
+    val callSince = started[0] ?: System.currentTimeMillis()
     // "+N": the last count, kept while it fades.
     val moreCount = remember { intArrayOf(0) }
     if (placed.moreCount > 0) moreCount[0] = placed.moreCount

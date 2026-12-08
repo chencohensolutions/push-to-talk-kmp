@@ -23,8 +23,20 @@ class CallCardTest {
         val plan = CallCard.plan(listOf(p("dana", Way.VOICE), p(me, Way.OFF, mine = true)))
         assertEquals(Kind.SOLO, plan.kind)
         val placed = CallCard.place(plan, screen)
-        assertNull(placed.clock, "no handset, no time")
-        assertEquals(CallCard.Clock.NONE, placed.clockAt)
+        assertNotNull(placed.clock, "the time runs from the first hands-free")
+        assertEquals(CallCard.Clock.PILL, placed.clockAt)
+        val call = CallCard.place(CallCard.plan(listOf(p("dana", Way.VOICE), p(me, Way.VOICE, mine = true))), screen)
+        near(call.clock!!.w - placed.clock!!.w, CallCard.HANDSET_W)
+    }
+
+    @Test
+    fun theTimeStartsWithTheFirstHandsFreeAndTheOthersJoinIt() {
+        assertNull(CallCard.started(null, listOf(p("dana", Way.PUSH, 5))))
+        val first = CallCard.started(null, listOf(p("dana", Way.VOICE, 100)))
+        assertEquals(100L, first)
+        assertEquals(100L, CallCard.started(first, listOf(p("dana", Way.VOICE, 100), p(me, Way.VIDEO, 900, mine = true))))
+        assertEquals(100L, CallCard.started(first, listOf(p("dana", Way.OFF, 1000), p(me, Way.VIDEO, 900, mine = true))), "goes on after the first leaves")
+        assertNull(CallCard.started(first, listOf(p("dana", Way.OFF, 1000), p(me, Way.OFF, 1100, mine = true))))
     }
 
     @Test

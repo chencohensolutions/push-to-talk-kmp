@@ -217,7 +217,7 @@ fun CallLayer(
                     }
                 })
                 key == MORE -> More(look, moreCount)
-                key == CLOCK -> ClockItem(look, callSince, fullT)
+                key == CLOCK -> ClockItem(look, callSince, fullT, plan.call)
                 key == ENDED -> EndedMark(look)
                 key.startsWith("p:") -> {
                     val p = state.person(key.removePrefix("p:"))
@@ -345,7 +345,7 @@ private fun More(look: Look, count: Int) {
 
 /** The call time: a handset and m:ss beside the faces, or a chip on the card's edge ([Look.mark]). */
 @Composable
-private fun ClockItem(look: Look, since: Long, fullT: Float) {
+private fun ClockItem(look: Look, since: Long, fullT: Float, call: Boolean) {
     val time = com.chencohen.ptt.ui.talk.ticking(since)
     val chip = look.mark
     // On the call screen's dark ground the time is white.
@@ -356,7 +356,17 @@ private fun ClockItem(look: Look, since: Long, fullT: Float) {
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Icon(LibraryIcons.Call, null, tint = lerp(LibraryColors.Accent, Color(0xFF06201E), chip), modifier = Modifier.size(12.dp))
+            // The handset is the call's: in the pill it comes as far as the frame has widened for it (one move); on
+            // the card's chip it fades in with the join.
+            val joined by animateFloatAsState(if (call) 1f else 0f, tween(300), label = "handset")
+            val solo = CallCard.PILL_CLOCK_W - CallCard.HANDSET_W - 4f
+            val handset = if (chip > 0.5f || fullT > 0.5f) joined else ((look.w - solo) / CallCard.HANDSET_W).coerceIn(0f, 1f)
+            if (handset > 0.01f) {
+                Icon(
+                    LibraryIcons.Call, null, tint = lerp(LibraryColors.Accent, Color(0xFF06201E), chip),
+                    modifier = Modifier.size((12f * handset).dp).graphicsLayer { alpha = handset },
+                )
+            }
             Text(
                 time, color = ink, maxLines = 1,
                 style = LibraryType.Tiny.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),

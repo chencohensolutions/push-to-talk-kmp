@@ -9,7 +9,9 @@ import kotlin.math.min
  * and the full call screen the card grows into. Pure rules, so the UI lab (androidApp/src/debug, docs/screens/ui-lab.md)
  * and later the real chat and floating window only draw them.
  *
- * - Two or more people hands-free in a chat are a call (groups too). One alone is not: a single pill, no handset.
+ * - Two or more people hands-free in a chat are a call (groups too). One alone is not: a single pill, no handset, but
+ *   the call's time already runs from their hands-free start; whoever joins joins that time ([started]; 2026-12-08,
+ *   hen: "the time started on the first handsfree").
  * - Push is always voice; a camera only hands-free. Someone only holding Push is heard but not in the call: a small
  *   round pill of their own beside the call (under it when there is no room beside), no clock. It never moves the call.
  * - Voice only: a small pill, every face in it (theirs first in the order they joined, mine last) and ONE call time,
@@ -59,6 +61,17 @@ object CallCard {
         return Plan(kind, tiles, pushers)
     }
 
+    /**
+     * When the call's time began: [previous] (what it was) while anyone is still hands-free, else the first hands-free
+     * start among [people]; null when no one is. So the time starts with the first hands-free, alone, the second joins
+     * it, and it goes on while any of them stays, also after the first has left.
+     */
+    fun started(previous: Long?, people: List<Person>): Long? {
+        val free = people.filter { it.handsFree }
+        if (free.isEmpty()) return null
+        return previous ?: free.minOf { it.since }
+    }
+
     // The card's sizes (mock 4 and 5).
     const val VIDEO_W = 84f
     const val VIDEO_H = 112f
@@ -85,6 +98,8 @@ object CallCard {
     const val PILL_PAD = 5f
     /** The handset and the time beside the faces. */
     const val PILL_CLOCK_W = 54f
+    /** The handset's part of it (the call's only; one alone has the time without it). */
+    const val HANDSET_W = 15f
     val PILL_H: Float get() = PILL_FACE + 2 * PILL_PAD
 
     /** A push-only person's own round pill, and the room between it and the call. */
@@ -163,7 +178,7 @@ object CallCard {
 
     private fun pillWidth(faces: Int, more: Boolean, clock: Boolean = true): Float {
         val n = faces + if (more) 1 else 0
-        return 2 * PILL_PAD + n * PILL_FACE + (n - 1) * PILL_GAP + if (clock) PILL_CLOCK_W else 0f
+        return 2 * PILL_PAD + n * PILL_FACE + (n - 1) * PILL_GAP + if (clock) PILL_CLOCK_W else PILL_CLOCK_W - HANDSET_W
     }
 
     /** [plan] placed on [screen]: at the top ([full] false) or grown into the full call screen. */
@@ -200,10 +215,9 @@ object CallCard {
             }
             shell = card
             corner = CARD_CORNER
-            if (plan.call) {
-                clock = LiveRect(mid - CHIP_W / 2, card.bottom - CHIP_H / 2, CHIP_W, CHIP_H, 0f)
-                clockAt = Clock.CARD
-            }
+            // The time from the first hands-free, alone too.
+            clock = LiveRect(mid - CHIP_W / 2, card.bottom - CHIP_H / 2, CHIP_W, CHIP_H, 0f)
+            clockAt = Clock.CARD
         } else if (plan.tiles.isNotEmpty()) {
             // The pill, half over the header's line; alone: a face, no handset.
             val faces = pillFaces(plan.tiles.size, room)
@@ -230,10 +244,10 @@ object CallCard {
             }
             shell = pill
             corner = PILL_H / 2
-            if (plan.call) {
-                clock = LiveRect(x - PILL_GAP + 4f, pill.y, PILL_CLOCK_W - 4f, PILL_H, 0f)
-                clockAt = Clock.PILL
-            }
+            // The time beside the faces: the handset's room only in a call (it comes as the second joins).
+            val clockW = if (plan.call) PILL_CLOCK_W else PILL_CLOCK_W - HANDSET_W
+            clock = LiveRect(x - PILL_GAP + 4f, pill.y, clockW - 4f, PILL_H, 0f)
+            clockAt = Clock.PILL
         }
         return Placement(shell, corner, tiles, more, moreCount, clock, clockAt, pushers(plan.pushers, shell, screen))
     }

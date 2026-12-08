@@ -40,7 +40,8 @@ class LabState {
     var ending by mutableStateOf<CallCard.Ended?>(null)
     var endingAway by mutableStateOf(false)
     var endedAt by mutableLongStateOf(0L)
-    private var clock = 1L
+    /** The last start given: starts are times (ms), one apart at least so a preset keeps its order. */
+    private var lastSince = 0L
     /** The call as last placed (not while it ends), and on which screen: where Hang up's ended pill starts. */
     var lastPlaced: CallCard.Placement? = null
     var lastScreen: CallCard.Screen? = null
@@ -73,7 +74,7 @@ class LabState {
         val old = people[i]
         if (old.way == way) return
         val handsFree = { w: Way -> w == Way.VOICE || w == Way.VIDEO }
-        val since = if (handsFree(old.way) != handsFree(way) || way == Way.PUSH) clock++ else old.since
+        val since = if (handsFree(old.way) != handsFree(way) || way == Way.PUSH) maxOf(System.currentTimeMillis(), lastSince + 1).also { lastSince = it } else old.since
         people[i] = old.copy(way = way, since = since)
         if (old.mine && handsFree(way)) cancelEnding()
     }

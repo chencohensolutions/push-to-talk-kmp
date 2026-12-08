@@ -20,7 +20,9 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   The call stays at the top, centred, on all of them.
 - **The call** follows the shared rules in `sharedLogic` `talk/live/CallCard.kt` (tested in `CallCardTest`), the lab
   only draws them:
-  - two or more hands-free are a call; one alone is a single pill with no handset;
+  - two or more hands-free are a call; one alone is a single pill with no handset, but its time already runs: the
+    call's time starts with the first hands-free and whoever joins joins it, the handset coming in with the join
+    (`CallCard.started`; it goes on while anyone is still hands-free);
   - voice only: a small pill of every face (theirs in the order they joined, mine last), a teal handset and one call
     time, half over the header's line;
   - any camera: the pill grows down into a card under the header, one row of tiles (84 x 112 with a camera, 56 wide
