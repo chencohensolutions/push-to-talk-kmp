@@ -63,13 +63,22 @@ internal fun TalkSettingsScreen(
                 }
             }
             RowDivider()
-            // Talk volume (2026-11-25, hen: "turn up the volume when incoming voice"): on, the media volume is set to the
-            // level below while someone talks; the volume keys meanwhile set it too.
-            SwitchRow(stringResource(R.string.talk_volume), stringResource(R.string.talk_volume_body), settings.unmuteForTalk) {
-                change(settings.copy(unmuteForTalk = it))
+            // Play on the assistant volume (2026-12-08, hen: "make it optional in settings and enabled as default"):
+            // incoming talk follows the mixer's own Digital assistant volume, not media's.
+            SwitchRow(stringResource(R.string.talk_assistant_volume), stringResource(R.string.talk_assistant_volume_body), settings.assistantVolume) {
+                change(settings.copy(assistantVolume = it))
             }
-            if (settings.unmuteForTalk) TalkVolumeSlider(settings.talkVolume) { change(settings.copy(talkVolume = it)) }
             RowDivider()
+            // Talk volume (2026-11-25, hen: "turn up the volume when incoming voice"): on, the media volume is set to the
+            // level below while someone talks; the volume keys meanwhile set it too. Only on the media volume: the
+            // assistant's can't be set by an app.
+            if (!settings.assistantVolume) {
+                SwitchRow(stringResource(R.string.talk_volume), stringResource(R.string.talk_volume_body), settings.unmuteForTalk) {
+                    change(settings.copy(unmuteForTalk = it))
+                }
+                if (settings.unmuteForTalk) TalkVolumeSlider(settings.talkVolume) { change(settings.copy(talkVolume = it)) }
+                RowDivider()
+            }
             SwitchRow(stringResource(R.string.talk_boost), stringResource(R.string.talk_boost_body), settings.boostVoice) {
                 change(settings.copy(boostVoice = it))
             }

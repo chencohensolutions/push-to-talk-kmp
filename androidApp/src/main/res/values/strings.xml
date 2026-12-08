@@ -779,6 +779,8 @@
     <string name="talk_volume">Talk volume</string>
     <string name="talk_volume_body">While someone talks to you, the media volume is set to this level, and your own comes back 2 seconds after. The volume keys during a push change it. Not while music or a video plays, in Do Not Disturb or in a call.</string>
     <string name="talk_volume_level">%1$d%% of the media volume</string>
+    <string name="talk_assistant_volume">Play on the assistant volume</string>
+    <string name="talk_assistant_volume_body">Incoming talk follows the phone\'s Digital assistant volume, not the media volume, so your music\'s volume is left alone. Off: talk plays on the media volume, with Talk volume.</string>
     <string name="talk_boost">Boost voice</string>
     <string name="talk_boost_body">Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn\'t changed.</string>
     <string name="talk_keep_mic">Keep the microphone ready while Push shows</string>

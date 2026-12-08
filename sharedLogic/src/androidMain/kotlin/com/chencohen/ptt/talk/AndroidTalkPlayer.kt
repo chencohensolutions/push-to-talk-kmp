@@ -175,7 +175,7 @@ private class TrackPlayback(
                 Log.i(TAG, "track: playState ${t.playState}, usage $usage, session ${t.audioSessionId}, routed to ${t.routedDevice?.type}")
                 val audio = (TalkAudio.appContext ?: return@runCatching).getSystemService(android.media.AudioManager::class.java)
                 audio.activePlaybackConfigurations.filter { it.audioAttributes.usage == usage }.forEach { Log.i(TAG, "playback: $it") }
-                Log.i(TAG, "volumes: media ${audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)}, call ${audio.getStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL)}, mode ${audio.mode}")
+                Log.i(TAG, "volumes: media ${audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)}, call ${audio.getStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL)}, assistant ${runCatching { "${audio.getStreamVolume(STREAM_ASSISTANT)}/${audio.getStreamMaxVolume(STREAM_ASSISTANT)}" }.getOrDefault("?")}, mode ${audio.mode}")
             }.onFailure { Log.w(TAG, "diagnose", it) }
         }.start()
     }
@@ -238,8 +238,9 @@ private class TrackPlayback(
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     // Inside a Telecom talk session (a woken burst in the background), the call's own voice:
-                    // Android mutes media during a call (TalkAudio).
-                    .setUsage(if (asCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+                    // Android mutes media during a call (TalkAudio). Otherwise the assistant's volume or media's
+                    // (Settings › Talk › Play on the assistant volume).
+                    .setUsage(if (asCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else TalkAudio.outsideCallUsage())
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
@@ -266,6 +267,9 @@ private class TrackPlayback(
 
     private companion object {
         const val TAG = "TalkPlayer"
+
+        /** Android's assistant stream (AudioSystem.STREAM_ASSISTANT, hidden): read for the log only. */
+        const val STREAM_ASSISTANT = 11
         const val PRE_SKIP = 312
         const val TRACK_BUFFER_MS = 100
         const val START_SAMPLES = TalkAudioFormat.SAMPLES_PER_FRAME * 2

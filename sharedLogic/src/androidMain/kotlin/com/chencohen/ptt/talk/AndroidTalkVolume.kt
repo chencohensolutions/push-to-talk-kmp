@@ -7,9 +7,11 @@ import android.media.AudioManager
 import android.util.Log
 
 /**
- * The media stream, the one talk plays on (AndroidTalkPlayer, USAGE_MEDIA), for the Talk volume (TalkLoudness). Not
- * changeable under Do Not Disturb (any filter but "all"), on a fixed-volume device, or during a call, when talk plays
- * on the call stream instead. The ringer is never touched.
+ * The media stream, the one talk plays on when not on the assistant volume (AndroidTalkPlayer, USAGE_MEDIA), for the
+ * Talk volume (TalkLoudness). Not changeable under Do Not Disturb (any filter but "all"), on a fixed-volume device,
+ * during a call, when talk plays on the call stream instead, or while talk plays on the assistant volume
+ * (TalkAudio.assistantVolume): the media volume isn't talk's then, and raising it would only make music loud. The
+ * ringer is never touched.
  */
 class AndroidTalkVolume(context: Context) : TalkVolume {
     private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
@@ -37,15 +39,18 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
     }.getOrDefault(false)
 
     override fun changeable(): Boolean =
-        !audio.isVolumeFixed && !TalkAudio.inCallSession && audio.mode != AudioManager.MODE_IN_CALL &&
+        !TalkAudio.assistantVolume() && !audio.isVolumeFixed && !TalkAudio.inCallSession && audio.mode != AudioManager.MODE_IN_CALL &&
             !NoticeRules.doNotDisturb(notifications.currentInterruptionFilter)
 
     companion object {
         private const val TAG = "TalkVolume"
 
-        /** How the live room plays as media: LiveKit's media type, said to be speech so [othersPlaying] skips it. */
-        val roomAudio: AudioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
+        /**
+         * How the live room plays outside a call: as the assistant or as media (TalkAudio.outsideCallUsage), said to
+         * be speech so [othersPlaying] skips it. Read when the room is made, so a change shows at its next join.
+         */
+        fun roomAudio(): AudioAttributes = AudioAttributes.Builder()
+            .setUsage(TalkAudio.outsideCallUsage())
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
     }

@@ -338,7 +338,7 @@ internal class PttSettings(private val store: KeyValueStore) {
      * follow the defaults again, a later change of one too.
      */
     fun followDefaults() {
-        for (key in listOf(KEY_CATCH_UP, KEY_CATCH_UP_OLD, KEY_REPLY_BUBBLE, KEY_CALL_VIDEO, KEY_KEEP_MIC_READY)) store.putString(key, null)
+        for (key in listOf(KEY_CATCH_UP, KEY_CATCH_UP_OLD, KEY_REPLY_BUBBLE, KEY_CALL_VIDEO, KEY_KEEP_MIC_READY, KEY_ASSISTANT_VOLUME)) store.putString(key, null)
     }
 
     /** Push-to-video (off unless turned on on a Talk screen), and the reply bubble showing video (on unless off). */
@@ -374,6 +374,11 @@ internal class PttSettings(private val store: KeyValueStore) {
     var boostVoice: Boolean
         get() = store.getString(KEY_BOOST_VOICE) == "true"
         set(value) = store.putString(KEY_BOOST_VOICE, value.toString())
+
+    /** Settings › Talk › Play on the assistant volume: on unless turned off (2026-12-08, hen; TalkSettings.assistantVolume). */
+    var assistantVolume: Boolean
+        get() = store.getString(KEY_ASSISTANT_VOLUME) != "false"
+        set(value) = store.putString(KEY_ASSISTANT_VOLUME, value.toString())
 
     /** Settings › Talk › Lower other audio while someone talks: on unless turned off (2026-11-25, hen; TalkDuck). */
     var lowerOthersForTalk: Boolean
@@ -626,6 +631,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_DISMISSALS = "talk_dismissals"
         private const val KEY_HEAR_VISIBLE = "hear_visible"
         private const val KEY_BOOST_VOICE = "boost_voice"
+        private const val KEY_ASSISTANT_VOLUME = "talk_assistant_volume"
         private const val KEY_KEEP_MIC_READY = "keep_mic_ready_v2"
         private const val KEY_SOFT_RING = "call_soft_ring"
         private const val KEY_SOFT_MESSAGE = "message_soft_sound"

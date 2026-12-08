@@ -84,6 +84,7 @@ class TalkApp : Application() {
             ) == com.chencohen.ptt.talk.TalkSound.Kind.Call
         }
         com.chencohen.ptt.talk.TalkAudio.boost = { messagingState(this).value.talkSettings.boostVoice }
+        com.chencohen.ptt.talk.TalkAudio.assistantVolume = { messagingState(this).value.talkSettings.assistantVolume }
         com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady }
         // The switch turned on or off: the recorder opens or closes at once (LiveKitTalkTransport.keepReadyChanged).
         scope.launch {

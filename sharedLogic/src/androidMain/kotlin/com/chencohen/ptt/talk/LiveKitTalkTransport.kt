@@ -128,13 +128,14 @@ class LiveKitTalkTransport(
                 LiveKitOverrides(
                     okHttpClient = okHttp(),
                     audioOptions = AudioOptions(
-                        // As media normally; as call audio while the app may not play media from the background.
+                        // As media normally (or the assistant, Settings › Talk › Play on the assistant volume); as call
+                        // audio while the app may not play media from the background.
                         // Media is LiveKit's media type said to be speech, so the Talk volume tells it from other
                         // apps' music (AndroidTalkVolume.othersPlaying).
                         audioOutputType = if (asCall) {
                             AudioType.CallAudioType()
                         } else {
-                            AudioType.CustomAudioType(android.media.AudioManager.MODE_NORMAL, AndroidTalkVolume.roomAudio, android.media.AudioManager.STREAM_MUSIC)
+                            AudioType.CustomAudioType(android.media.AudioManager.MODE_NORMAL, AndroidTalkVolume.roomAudio(), android.media.AudioManager.STREAM_MUSIC)
                         },
                         audioHandler = NoAudioHandler(),
                         // Both talk at once (2026-11-25, hen: "my mic will not send the other person's voice from my

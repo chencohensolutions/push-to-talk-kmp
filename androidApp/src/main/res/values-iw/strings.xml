@@ -784,6 +784,8 @@
     <string name="talk_volume">עוצמת הדיבור</string>
     <string name="talk_volume_body">כשמישהו מדבר אליכם, עוצמת המדיה נקבעת לרמה הזו, והעוצמה שלכם חוזרת שתי שניות אחרי שהוא מסיים. מקשי העוצמה בזמן הדיבור משנים אותה. לא כשמתנגנים מוזיקה או סרטון, לא במצב נא לא להפריע ולא בזמן שיחה.</string>
     <string name="talk_volume_level">%1$d%% מעוצמת המדיה</string>
+    <string name="talk_assistant_volume">להשמיע בעוצמת העוזר הקולי</string>
+    <string name="talk_assistant_volume_body">הדיבור הנכנס נשמע לפי עוצמת ה"עוזר הדיגיטלי" של הטלפון ולא לפי עוצמת המדיה, כך שעוצמת המוזיקה שלכם לא משתנה. כבוי: הדיבור נשמע בעוצמת המדיה, עם עוצמת הדיבור.</string>
     <string name="talk_boost">הגברת הקול</string>
     <string name="talk_boost_body">הדיבור הנכנס נשמע חזק עד פי שניים בתוך היישומון, בלי עיוות. עוצמת המערכת לא משתנה.</string>
     <string name="talk_keep_mic">להשאיר את המיקרופון מוכן כשכפתור הדיבור מוצג</string>

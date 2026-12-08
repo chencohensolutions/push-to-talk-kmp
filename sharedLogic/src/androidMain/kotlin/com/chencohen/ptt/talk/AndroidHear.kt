@@ -25,7 +25,8 @@ class AndroidHear(context: Context, private val talkVolumeOn: () -> Boolean, pri
         // Vibrate still plays (2026-12-02, hen: a phone left on vibrate all day saved every push; Talk sounds on the
         // media volume, which vibrate leaves as it is). Only silent mode saves them.
         ringerSilent = audio.ringerMode == AudioManager.RINGER_MODE_SILENT,
-        mediaMuted = !talkVolumeOn() && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0,
+        // On the assistant volume talk doesn't follow the media volume, and Android has no public read of the other.
+        mediaMuted = !TalkAudio.assistantVolume() && !talkVolumeOn() && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0,
     )
 
     /** Looks again and tells [onChange] when it changed. */
