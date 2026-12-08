@@ -136,7 +136,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     val hasPicture = faceOf("") != null
 
     // The style's model starts downloading as the step opens.
-    LaunchedEffect(Unit) { for (style in FaceStyle.entries) FaceMaker.download(context, style) }
+    LaunchedEffect(Unit) { for (style in FaceStyle.entries) FaceMaker.download(context, style); FaceMaker.downloadTurner(context) }
 
     // A photo with many faces (2026-12-07, hen: "let me pick a face from a photo if there is many faces"; Fable's mock,
     // /face-pick/): kept, with its faces, until one is tapped; Another face comes back to it.
@@ -302,6 +302,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             if (working) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp), color = LibraryColors.OnBackground, strokeWidth = 3.dp)
             if (noCamera) Text(stringResource(R.string.face_no_camera), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             if (noFace) Text(stringResource(R.string.face_no_face), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
+            // A head turned too far to look straight well (FaceTurn): drawn anyway, with a word on a better photo.
+            if (prepared?.tooTurned == true) Text(stringResource(R.string.face_too_turned), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }

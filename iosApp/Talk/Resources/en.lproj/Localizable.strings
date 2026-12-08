@@ -971,6 +971,7 @@
 "settings_picture_title" = "Your picture";
 "settings_picture_body" = "A drawing of your face, made on this phone";
 "face_expressions" = "Your faces, to send in chats";
+"face_too_turned" = "The head is turned a lot. A photo facing the camera looks best.";
 "face_motion" = "How much: %@";
 "face_motion_tap" = "Tap a face to set how much it shows";
 "face_motion_less" = "Real";

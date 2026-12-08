@@ -66,7 +66,7 @@ object FaceMaker {
     /** Marks the models already here (or in this build's assets) as ready. */
     fun refresh(context: Context) {
         // The models of the styles taken out (2026-12-06) go: up to 15 MB nobody uses any more.
-        val kept = FaceStyle.entries.map { it.file }.toSet()
+        val kept = FaceStyle.entries.map { it.file }.toSet() + TURNER.map { it.file }
         dir(context).listFiles()?.filter { f -> f.name.removeSuffix(".part") !in kept }?.forEach { it.delete() }
         for (style in FaceStyle.entries) {
             if (File(dir(context), style.file).length() == style.bytes || inAssets(context, style.file)) {
@@ -123,6 +123,99 @@ object FaceMaker {
         }
     }
 
+    /** One file of the face-turning model (FaceTurn), from the release face-models-2. */
+    private class TurnerFile(val file: String, val bytes: Long, val sha256: String)
+
+    private const val TURNER_URL = "https://github.com/chencohensolutions/push-to-talk-kmp/releases/download/face-models-2/"
+    private const val TURNER_MODEL = "tddfa_mb1_fp16.tflite"
+    private val TURNER = listOf(
+        TurnerFile(TURNER_MODEL, 6_587_808, "37244f9e355d74063e6b4c5aed04d25bdf8c0bbdfe82fddbefce06cc92855579"),
+        TurnerFile("tddfa_param_mean.bin", 248, "a72b5d7a120070c2cc1e56bf56909f8f91280e084891f5fdba247bed52218f2f"),
+        TurnerFile("tddfa_param_std.bin", 248, "08820bf29aa7c0c52b3e3ab15d7f89e89b1e09ba2fa5057373f36e7c3618870c"),
+        TurnerFile("tddfa_u_base.bin", 816, "080208f4817be778b7192c45f5db35adac29ab7b48df491f77ada42dc9735f95"),
+        TurnerFile("tddfa_w_exp_base.bin", 8_160, "ac002869a276763b1ae295395a55a7f72c3bf77a0622bb9eee2f0dc54e9ce875"),
+        TurnerFile("tddfa_w_shp_base.bin", 32_640, "985d8bef50c501926c4ab49b67ec18161c02d2c76238673cb77ab825cd1b8a4c"),
+    )
+    @Volatile private var turnerBases: FaceTurn.Bases? = null
+
+    /**
+     * Gets the face-turning model if it isn't here yet (2026-12-08, hen: "both models should be downloaded on first
+     * use"), quietly: without it a face is drawn as the photo has it. True when ready.
+     */
+    suspend fun downloadTurner(context: Context): Boolean = withContext(Dispatchers.IO) {
+        downloads.withLock {
+            TURNER.all { f ->
+                val target = File(dir(context), f.file)
+                if (target.length() == f.bytes || inAssets(context, f.file)) return@all true
+                val part = File(dir(context), f.file + ".part")
+                try {
+                    val connection = URL(TURNER_URL + f.file).openConnection() as HttpURLConnection
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 30_000
+                    connection.instanceFollowRedirects = true
+                    connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it, 64 * 1024) } }
+                    if (part.length() != f.bytes) error("got ${part.length()} bytes of ${f.bytes}")
+                    val sum = java.security.MessageDigest.getInstance("SHA-256").digest(part.readBytes()).joinToString("") { "%02x".format(it) }
+                    if (sum != f.sha256) error("${f.file}: SHA-256 $sum, expected ${f.sha256}")
+                    part.renameTo(target)
+                } catch (e: Exception) {
+                    Log.w("FaceMaker", "${f.file} didn't download", e)
+                    part.delete()
+                    false
+                }
+            }
+        }
+    }
+
+    private fun turnerFile(context: Context, file: String): ByteArray =
+        if (inAssets(context, file)) context.assets.open("face-models/$file").use { it.readBytes() } else File(dir(context), file).readBytes()
+
+    private fun floats(bytes: ByteArray): FloatArray =
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().let { b -> FloatArray(b.remaining()).also { b.get(it) } }
+
+    /**
+     * [crop]'s face (its box [roi] in the crop) read by 3DDFA_V2: where it is and where it would be looking straight.
+     * Null when the model isn't here or can't run.
+     */
+    private suspend fun turnOf(context: Context, crop: Bitmap, roi: FloatArray): FaceTurn.Pose? = withContext(Dispatchers.Default) {
+        if (!downloadTurner(context)) return@withContext null
+        runCatching {
+            val bases = turnerBases ?: FaceTurn.Bases(
+                floats(turnerFile(context, "tddfa_param_mean.bin")), floats(turnerFile(context, "tddfa_param_std.bin")),
+                floats(turnerFile(context, "tddfa_u_base.bin")), floats(turnerFile(context, "tddfa_w_shp_base.bin")),
+                floats(turnerFile(context, "tddfa_w_exp_base.bin")),
+            ).also { turnerBases = it }
+            val interpreter = synchronized(interpreters) {
+                interpreters.getOrPut(TURNER_MODEL) {
+                    val bytes = turnerFile(context, TURNER_MODEL)
+                    val model = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.rewind() }
+                    // The model card: its fp16 weights don't run on XNNPACK; the plain CPU kernels take them.
+                    val options = InterpreterApi.Options().setRuntime(InterpreterApi.Options.TfLiteRuntime.FROM_SYSTEM_ONLY)
+                        .setNumThreads(4).setUseXNNPACK(false)
+                    InterpreterApi.create(model, options)
+                }
+            }
+            // The square, 120 px, BGR, channels first, (x − 127.5) / 128.
+            val n = FaceTurn.INPUT
+            val square = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            Canvas(square).apply {
+                drawColor(Color.BLACK)
+                val scale = n / (roi[2] - roi[0])
+                drawBitmap(crop, Matrix().apply { postTranslate(-roi[0], -roi[1]); postScale(scale, scale) }, Paint(Paint.FILTER_BITMAP_FLAG))
+            }
+            val px = IntArray(n * n).also { square.getPixels(it, 0, n, 0, 0, n, n) }
+            square.recycle()
+            val input = ByteBuffer.allocateDirect(3 * n * n * 4).order(ByteOrder.nativeOrder())
+            for (shift in intArrayOf(0, 8, 16)) for (p in px) input.putFloat((((p ushr shift) and 0xff) - 127.5f) / 128f)
+            input.rewind()
+            val output = ByteBuffer.allocateDirect(62 * 4).order(ByteOrder.nativeOrder())
+            synchronized(interpreter) { interpreter.run(input, output) }
+            output.rewind()
+            val out = FloatArray(62) { output.float }
+            FaceTurn.pose(out, bases, roi)
+        }.onFailure { Log.w("FaceMaker", "couldn't read the face's turn", it) }.getOrNull()
+    }
+
     private suspend fun initialize(context: Context) {
         if (ready) return
         suspendCancellableCoroutine { c ->
@@ -145,7 +238,13 @@ object FaceMaker {
     }
 
     /** A photo made ready: the head, square, [SIZE] px, and the person's outline (0–1 each pixel). */
-    class Prepared internal constructor(val crop: Bitmap, internal val mask: FloatArray, internal val landmarks: Landmarks?)
+    class Prepared internal constructor(
+        val crop: Bitmap,
+        internal val mask: FloatArray,
+        internal val landmarks: Landmarks?,
+        /** The head is turned too far to look straight well (FaceTurn.MOST_YAW): the screen asks for another photo. */
+        val tooTurned: Boolean = false,
+    )
 
     /**
      * Finds the face in [photo] (upright) and cuts out the head only (2026-11-24, hen: "the face illustration should be
@@ -170,7 +269,24 @@ object FaceMaker {
             }
             drawBitmap(photo, m, Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        fun at(x: Float, y: Float) = frame.map(x, y)
+        // Looking straight (2026-12-07, hen: "use 3ddfa_v2"): the face read in 3D, then the crop warped so it looks at
+        // the camera, its eyes where FaceFrame puts them; the face's other points follow the same warp.
+        val corners = listOf(box.left to box.top, box.right to box.top, box.left to box.bottom, box.right to box.bottom)
+            .map { (x, y) -> frame.map(x.toFloat(), y.toFloat()) }
+        val pose = turnOf(context, crop, FaceTurn.roi(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second }))
+        val turn = pose?.let { FaceTurn.moves(it, SIZE) }.orEmpty()
+        val forward = if (turn.isEmpty()) null else runCatching {
+            val px = IntArray(SIZE * SIZE).also { crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
+            val warped = FaceMotion.warp(px, SIZE, turn)
+            // Outside the photo the warp brings in clear pixels: white, as the crop's own edges.
+            for (i in warped.indices) if ((warped[i] ushr 24) < 255) warped[i] = Color.WHITE
+            crop.setPixels(warped, 0, SIZE, 0, 0, SIZE, SIZE)
+            Tps(turn.map { it.from }, turn.map { it.to })
+        }.onFailure { Log.w("FaceMaker", "couldn't turn the face", it) }.getOrNull()
+        fun at(x: Float, y: Float): Pair<Float, Float> {
+            val (cx, cy) = frame.map(x, y)
+            return forward?.map(cx, cy)?.let { it.x to it.y } ?: (cx to cy)
+        }
         // The jaw line in the crop: below it (the neck, the shoulders) goes.
         val jaw = (found.jaw.takeIf { it.size >= 5 } ?: listOf(
             android.graphics.PointF(box.left.toFloat(), box.centerY().toFloat()),
@@ -178,7 +294,7 @@ object FaceMaker {
             android.graphics.PointF(box.right.toFloat(), box.centerY().toFloat()),
         )).map { at(it.x, it.y).let { (x, y) -> android.graphics.PointF(x, y) } }.sortedBy { it.x }
         val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> at(p.first, p.second) }
-        Prepared(crop, headOnly(segment(context, crop), jaw), landmarks)
+        Prepared(crop, headOnly(segment(context, crop), jaw), landmarks, pose?.tooTurned == true)
     }
 
     /** Whether [photo]'s face shows [expression], as far as the detector tells (smiling, eyes open); true when it can't tell. */

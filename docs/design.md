@@ -755,6 +755,15 @@ calls). People without one keep the letter circle.
 - **The same frame for every face** (2026-12-07, hen: "the eyes of every face will be at the same position … same face
   size for all"): the crop is turned so the eyes are level, scaled so they are a quarter of the picture apart, and
   placed so their middle is at the centre across and 45% down (`FaceFrame`); without eyes, the old 1.9 face sizes.
+- **Looking straight** (2026-12-07, hen: "use 3ddfa_v2"): 3DDFA_V2 (cleardusk, MIT; the LiteRT port
+  litert-community/3DDFA-V2-LiteRT, 6.6 MB, plain CPU kernels since its fp16 weights don't run on XNNPACK) reads the
+  face in a 120 px square into its pose and 68 points in 3D; the crop is warped (thin-plate spline) from those points to
+  the same face with no turn, its eyes at FaceFrame's place, a ring around the head moving rigidly so the hair goes with
+  it (`FaceTurn`). The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
+  drawn, with a muted line asking for a photo facing the camera. Its shape and expression bases derive from the Basel
+  Face Model, which is non-commercial (hen chose it anyway, 2026-12-08: family use). Downloaded on first use from the
+  release `face-models-2` (hen: "both models should be downloaded on first use"), checked by SHA-256; without it, a face
+  is drawn as the photo has it.
 - **Many faces in a photo** (2026-12-07, hen): ML Kit finds them all (biggest first, down to 5% of the photo); with more
   than one the photo is shown with a ring on each to tap (`FaceFrame.hit`); faces under 64 px get a dashed ring and a
   line that they are too small. ML Kit gives contours only for the most prominent face, so the picked one is found again

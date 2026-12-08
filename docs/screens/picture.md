@@ -17,6 +17,8 @@ home. A phone that just joined offers it in Get ready instead, as its first step
   face" for a contact). A face too small to draw has a dashed ring; tapping it says so. After the drawing,
   **Another face** goes back to the same photo's faces.
 - Every face is framed the same: eyes level, at the same height and the same distance apart (docs/design.md).
+- A turned face is turned to look at the camera (docs/design.md, "Looking straight"). A head turned past 40° gets a
+  muted line under the drawing: "The head is turned a lot. A photo facing the camera looks best."
 - Take a selfie asks for the camera permission first when Talk doesn't have it (Android refuses the camera app's
   intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
   camera for a selfie, or to pick a photo instead.

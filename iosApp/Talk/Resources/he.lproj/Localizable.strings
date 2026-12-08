@@ -970,6 +970,7 @@
 "settings_picture_title" = "התמונה שלך";
 "settings_picture_body" = "ציור של הפנים שלך, שנעשה בטלפון";
 "face_expressions" = "הפרצופים שלך, לשליחה בהתכתבויות";
+"face_too_turned" = "הראש מסובב הרבה. תמונה מול המצלמה תיראה הכי טוב.";
 "face_motion" = "כמה: %@";
 "face_motion_tap" = "הקישו על פרצוף כדי לקבוע כמה הוא מובע";
 "face_motion_less" = "טבעי";
