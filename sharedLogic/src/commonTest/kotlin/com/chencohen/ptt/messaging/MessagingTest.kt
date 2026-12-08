@@ -1410,21 +1410,23 @@ class MessagingTest {
         dana.messaging.setMyPicture(own)
         advanceUntilIdle()
         assertEquals(FaceGift.Offer.NONE, offer())
-        hen.messaging.sendFaceGift("dana", made, emptyMap(), "I made you a face")
+        // 2026-12-08 (hen): "don't allow to set face for someone which already have a face that you didn't set".
+        assertNull(hen.messaging.sendFaceGift("dana", made, emptyMap(), "I made you a face"), "not sent")
         advanceUntilIdle()
         assertContentEquals(own, dana.messaging.picture(""))
-        assertEquals(FaceGift.NOT_TAKEN, dana.state.conversations["hen"]!!.last().faceGift)
-        assertEquals(0L, hen.store.contact("dana")!!.faceGiftAt, "her phone answered")
+        assertEquals(FaceGift.SENT, hen.state.conversations["dana"]!!.last().faceGift, "no new card")
+        // Only her face's id here (its bytes not yet): still hers, still not made over.
+        assertEquals(FaceGift.Offer.NONE, FaceGift.offer(hen.store.contact("dana")!!, "hen", hasFace = false))
+        // Her phone refuses one anyway (an older app's).
+        assertTrue(!FaceGift.takes("hen", hasFace = true, madeBy = "", giftsOff = false))
 
         // The switch off: nobody's face is taken, and hen's page says she keeps her letter.
         dana.messaging.setMyPicture(null)
         dana.messaging.setFaceGiftsAllowed(false)
         advanceUntilIdle()
         assertEquals(FaceGift.Offer.OFF, offer())
-        hen.messaging.sendFaceGift("dana", made, emptyMap(), "I made you a face")
-        advanceUntilIdle()
-        assertNull(dana.state.pictures[""])
-        assertEquals(FaceGift.NOT_TAKEN, dana.state.conversations["hen"]!!.last().faceGift)
+        assertNull(hen.messaging.sendFaceGift("dana", made, emptyMap(), "I made you a face"), "not sent")
+        assertTrue(!FaceGift.takes("hen", hasFace = false, madeBy = "", giftsOff = true), "and not taken if it were")
         hen.stop()
         dana.stop()
     }

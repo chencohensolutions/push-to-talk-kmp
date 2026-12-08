@@ -798,7 +798,10 @@ calls). People without one keep the letter circle.
   contacts make me a face off; the one who made it may send another. `ProfileContent` says who made the picture
   (`made_by`, 8), whose made face was removed (`removed_from`, 9) and the switch (`gifts_off`, 10), so the maker's page
   shows what became of it. The user's own choice (Your picture) clears `made_by`; removing a made face sets
-  `removed_from`.
+  `removed_from`. Only a contact with no face, or with the face this user made, can be given one (2026-12-08, hen:
+  "don't allow to set face for someone which already have a face that you didn't set"): the page offers nothing and
+  `sendFaceGift` refuses otherwise, counting a picture whose id their profile named even before its bytes are here
+  (`Contact.theirPictureId`).
 - **Back after a reinstall** (2026-12-07, hen: "recover his face from the first member"). A history's first part
   carries the asker's picture as the answering phone holds it (`HistoryContent.your_face`, 4: a `ProfileContent` with
   the bytes, faces, `made_by`, `gifts_off`), for a chat's and for a group's history. A new install takes the first one
