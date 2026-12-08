@@ -23,7 +23,7 @@ class FaceMotionTest {
     }
 
     private fun corner(moves: List<FaceMotion.Move>, left: Boolean) =
-        moves.filter { it.from.y in 240f..280f && it.from.x < 160f == left && (it.from.x < 160f || it.from.x > 224f) }
+        moves.filter { it.from.y in 240f..280f && it.from.x in 140f..244f && it.from.x < 160f == left && (it.from.x < 160f || it.from.x > 224f) }
             .let { m -> if (left) m.minBy { it.from.x } else m.maxBy { it.from.x } }
 
     @Test

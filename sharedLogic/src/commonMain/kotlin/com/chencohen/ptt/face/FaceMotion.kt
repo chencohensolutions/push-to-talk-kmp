@@ -199,7 +199,8 @@ object FaceMotion {
         val gx = FloatArray(cells * cells)
         val gy = FloatArray(cells * cells)
         for (j in 0 until cells) for (i in 0 until cells) {
-            val p = back.map(min(i * step, size - 1).toFloat(), min(j * step, size - 1).toFloat())
+            // Past the edge too (the spline goes on smoothly), so the last cells are spaced like the rest.
+            val p = back.map((i * step).toFloat(), (j * step).toFloat())
             gx[j * cells + i] = p.x
             gy[j * cells + i] = p.y
         }

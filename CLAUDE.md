@@ -96,7 +96,8 @@ by hand only until the app is stable (until then it is built on the owner's Mac;
 - Cloud sessions can't download the Android SDK (dl.google.com is blocked) or libsignal (build-artifacts.signal.org),
   so Android builds and the libsignal tests run only in CI there. The common code and its tests can still be checked
   on the JVM with a scratch Gradle project that adds a `jvm()` target over `sharedLogic/src/commonMain` and
-  `commonTest` (actuals for `resolveIpv4`, `Aes256Gcm` and `SyncLock` are all it needs).
+  `commonTest` (actuals for `resolveIpv4`, `Aes256Gcm` and `SyncLock` are all it needs). When Maven Central answers 429, Google's mirror
+  `https://maven-central.storage-download.googleapis.com/maven2/` works as the repository (plugins and dependencies).
 - Swift can't be compiled in a cloud session: the Kotlin side of iOS can (`compileKotlinIosSimulatorArm64`), the app
   only on a Mac (CI's, or the owner's). Common code must keep to what Kotlin/Native has: no `synchronized` (use
   `util/SyncLock`), no `java.*`.
