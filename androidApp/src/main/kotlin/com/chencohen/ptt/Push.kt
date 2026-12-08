@@ -35,6 +35,8 @@ class TalkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The debug build's UI lab runs in a process of its own and uses none of this (docs/screens/ui-lab.md).
+        if (getProcessName().endsWith(":uilab")) return
         TalkMuteWatch.start(this)
         Notifications.createChannel(this)
         TalkNotifications.createChannels(this)
