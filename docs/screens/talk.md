@@ -331,7 +331,8 @@ error), it stops saying so for good (remembered), so everyone sends it VP8 from 
 ## A push that is still connecting (2026-11-27, hen)
 
 A push goes through the chat's talk room and nowhere else ("livekit only"). Pressed before the room is ready, it waits
-for the room: my pill shows it in still grey dashes with no time and no words, and turns solid coral, glowing, with
+for the room: my pill shows it with my face's ring in still grey dashes (not the pill's outline, 2026-12-08), with
+no time and no words, and turns solid coral, glowing, with
 its time, the moment my voice is really going out (conversation.md, "Voice pills"). What is said before that isn't
 sent. The Push button itself doesn't change. There is no upload beside the room, and no setting for one (decision 9:
 "Send through the server when they're away" is gone); whoever isn't in the room gets the push from the server's

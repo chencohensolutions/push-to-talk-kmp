@@ -182,7 +182,10 @@ data class ChatLive(
      * per-burst "their phone confirms playing" (2026-11-30, hen; HEARING is sent only when it really sounds).
      */
     val told: Map<String, Int> = emptyMap(),
-    /** Push before it is pressed (2026-11-30, hen; [PushRing]): in this chat's room or not yet, or someone can't hear. */
+    /**
+     * Push before it is pressed (2026-11-30, hen; [PushRing]): both of us in this chat's room (a group: me and someone
+     * else) or not, or someone can't hear.
+     */
     val pushRing: PushRing = PushRing.OUT_OF_ROOM,
     /**
      * While I hold Push here (not hands-free), my own face's ring in my pill ([HeardFace]): WAITING (grey dashes) until
@@ -321,7 +324,10 @@ data class ChatLive(
                 call = talk.roomCall?.takeIf { it.chat == chat },
                 myUser = me.user,
                 told = told,
-                pushRing = PushRing.of(inputs.room == chat, cantHear.isNotEmpty()),
+                // In the room means both of us (2026-12-08, hen: "the push button should be without dashed grey circle
+                // if both of us in the room"): I'm in this chat's room and someone else is there with me; in a group,
+                // anyone else (a press then goes live to someone at once).
+                pushRing = PushRing.of(inputs.room == chat && present.any { it != me.user }, cantHear.isNotEmpty()),
                 heardMe = heardMe,
                 // Solid by presence alone is no news: the buzz is for a phone that said it plays.
                 heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe.takeIf { listeners.all { u -> HeardStatus.heard(told[u] ?: 0) } }, buzzedFor = null) },

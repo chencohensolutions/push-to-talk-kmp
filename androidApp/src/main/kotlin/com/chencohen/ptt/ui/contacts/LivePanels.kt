@@ -638,8 +638,10 @@ internal fun LiveStage(
     val otherKeys = others.pills.map { OTHER_CHAT + it.chat }
     val lastOthers = remember { HashMap<String, Pair<com.chencohen.ptt.talk.live.OtherChatPill, String>>() }
     others.pills.forEach { lastOthers[OTHER_CHAT + it.chat] = it to (others.names[it.chat] ?: it.chat) }
-    // My pill's outline while my push connects: grey dashes that join into its line (LocalMyPushConnecting).
-    val myJoined = myPillJoined()
+    // No grey dashes on my pill's outline, even while my push connects (2026-12-08, hen: "the chat pill shouldn't be
+    // with the bigger grey circle, only the smaller circle if the other side doesn't hear me"): only my face's ring
+    // tells it (myFaceJoined).
+    val myJoined = 1f
     val dashInk = LibraryColors.Muted
     // Each pill's own size, measured; each side as it last was (kept while it goes); each box's size.
     val pills = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.unit.IntSize>() }
@@ -920,7 +922,7 @@ internal fun LiveStage(
                         val shellAlpha = if (leaver || shrinker) 0f else if (inVideoJoin) 1f - merge else 1f
                         Box(Modifier.testTag("live-$k").graphicsLayer { alpha = fade }) {
                             // A neutral grey of its own, no coloured outline (2026-11-29, hen picked "A"); only my push
-                            // still connecting shows its grey dashes round it. A video pill stays this grey (no black).
+                            // pill has no dashes either (2026-12-08). A video pill stays this grey (no black).
                             Box(
                                 Modifier.fillMaxSize().graphicsLayer { alpha = shellAlpha }.shadow(6.dp, shape).clip(shape)
                                     .background(if (pillVideo) pillGrey() else androidx.compose.ui.graphics.lerp(pillGrey(), Color.Black, p)),
@@ -1192,8 +1194,8 @@ internal data class EndedFrom(val at: Long, val others: List<VoiceSide>, val clo
 /**
  * My own push is still connecting (2026-11-27, hen: "livekit only, show connection indication without words, only
  * visual", shown in the pill, "not spinning, something with less movement"): its chat's room isn't ready, so nothing
- * goes out yet. My pill then shows still grey dashes, round it and round my face, and no time; they join into the solid
- * line the moment the push is live. Nothing turns or runs.
+ * goes out yet. My face's ring then shows still grey dashes, and no time; they join into its solid ring the moment
+ * the push is live. Nothing turns or runs. The pill's own outline has no dashes (2026-12-08, hen).
  */
 internal val LocalMyPushConnecting = androidx.compose.runtime.compositionLocalOf { false }
 
@@ -1267,11 +1269,6 @@ private fun UnheardFace(user: String) {
         }
     }
 }
-
-/** How far my pill's dashes have joined into its solid line: 0 while my push connects, 1 once live, in one 300 ms move. */
-@Composable
-internal fun myPillJoined(): Float =
-    androidx.compose.animation.core.animateFloatAsState(if (LocalMyPushConnecting.current) 0f else 1f, tween(300), label = "my pill joins").value
 
 /**
  * How far my face's ring has joined: 0 (grey dashes) while my push connects or the other end doesn't play it yet
