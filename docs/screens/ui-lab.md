@@ -19,9 +19,10 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   (hold it: my push, voice only) and Hang up beside it while I'm in the call; a second chat (Noa); the Talk home list.
   The call stays at the top, centred, on all of them. **Outside the app** (`lab-go-outside`): a pretend phone home
   screen with Talk's floating window over it: the same pill or card at the top centre, 4 dp under the status bar, and
-  the floating bar (Chat, Push or the grey stop-my-sending microphone while I'm hands-free, Hang up while I'm in the
-  call) on its dock: the bottom edge by default, or upright on the side (`lab-bar-dock`). Its Chat goes back into
-  the chat; the call glides between its two places in one move.
+  the floating bar as one round face (FaceBar, notifications.md "The floating bar as one round face": the chat's face
+  is Push, "···" opens Silence, Chat, Hang up; the menu opens by itself while Dana or Avi pushes and 3 s after, and
+  stays out in a call) on its dock: the side by default, the bottom, or the top, where it is one row under whatever
+  the call draws (`lab-bar-dock`); `lab-bar-silence` silences it. Its Chat goes back into the chat.
 - **The call is drawn by the app's own code** (2026-12-09, hen: "the animations in UI lab seem good, use the same"):
   `ui/live/CallItems.kt` (the shell, each person, the time, "+N", the call-ended mark, full screen's bar, the small
   window's drag) moved by `CallMotion`, the same code the app's `CallTop` draws with; the lab only feeds it pretend
