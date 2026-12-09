@@ -194,6 +194,8 @@ is in it (`CallOfLiveTest`).
 - **With the floating bar docked at the top** (its merged card) the call over other apps hangs just under the card,
   not under the status bar, and the card shows no time of its own: one clock, the call's. When the card folds into the
   top edge or comes out of it, the call slides with it in the same move (FloatingMerged.shape → FloatingCall.followBar).
+- **The pill's faces are 34 dp** (2026-12-10, hen: "make the faces in the pill a little bigger"; were 30), the pill 44
+  dp high and a push-only person's own round pill 44 (was 40): `CallCard.PILL_FACE`, `CallCard.PUSHER`.
 - **The same moves as the UI lab** (2026-12-09, hen: "I don't think it is exactly animation logic as the ui-lab"):
   - A voice push alone is the call's round pill on every screen (CallOfLive.shown), not only in its chat, unless the
     floating bar draws it over that screen.
