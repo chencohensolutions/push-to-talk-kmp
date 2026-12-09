@@ -567,6 +567,26 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 - **Reply window:** for 30 s after a woken burst, a headset's or Bluetooth talk button (held) talks back to its sender
   instead of Buttons talk in; while Talk is ready runs, those buttons work with the screen off.
 
+## The floating bar as one round face (2026-12-09, hen chose mock B3: docs/screens/mocks/floating-layout)
+
+hen: "implement just the bar and how the merged bar with calls at the top"; the call's pill, video card and voice-push
+pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic talk/live, tested); the drawing is
+`FaceBarCapsule` / `FaceBarUnderCall` (ui/live/FaceBarItems.kt), the same in the UI lab's "Outside the app".
+
+- **The face is Push and only Push:** the chat's face (a group's face for a group). Hold = talk (PushGesture, slides to
+  hands-free or video as ever), drag = move the bar, a short tap does nothing. While I'm hands-free it wears the teal
+  microphone and a tap stops my hands-free. Ring: coral at rest, teal in a call, grey dashed when nobody can hear.
+- **"···" opens the menu:** Silence, Chat, Hang up (faint when there is nobody to hang up on). The menu grows away from
+  the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves
+  or resizes when it opens, closes, or when Push is pressed.
+- **It opens by itself** while a voice comes in and stays `FaceBar.AFTER_VOICE_MS` (3 s) after it ends; it stays out
+  during a call. It folds on a tap elsewhere, on "···" again, or when what opened it ends. Folded by hand while a
+  voice still comes in, it stays folded until the next voice.
+- **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
+- **At the top:** with nothing drawn there, the face and "···" side by side in the top centre, the menu a row under
+  them. With the call's pill, its video card or a push's pill drawn there, the bar is one row under it: Push's face,
+  Silence, Chat, Hang up (mock B3's "At the top" for voice and video; a voice push's own pill stays as it is).
+
 ## Quick reply window
 
 **Since 2026-12-01 it is one drawer from the top** ("The floating chat as a drawer from the top", below); what this

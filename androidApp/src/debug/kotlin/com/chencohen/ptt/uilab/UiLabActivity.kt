@@ -483,7 +483,8 @@ internal fun LabControls(state: LabState, compact: Boolean = false) {
                     else if (state.screen == LabScreen.OUTSIDE) state.screen = LabScreen.CALL_CHAT
                     else if (state.screen != LabScreen.HOME) state.screen = LabScreen.HOME
                 }
-                SmallButton(if (state.barAtSide) "Bar: side" else "Bar: bottom", "lab-bar-dock", state.barAtSide) { state.barAtSide = !state.barAtSide }
+                SmallButton("Bar: " + state.barDock.name.lowercase(), "lab-bar-dock", state.barDock != LabDock.SIDE) { state.barDock = LabDock.entries[(state.barDock.ordinal + 1) % LabDock.entries.size] }
+                SmallButton(if (state.silenced) "Silenced" else "Silence", "lab-bar-silence", state.silenced) { state.silenced = !state.silenced }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallButton("Full screen", "lab-full", state.full) { if (state.plan().call) state.full = !state.full }

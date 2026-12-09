@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -72,7 +73,27 @@ fun LabPushButton(state: LabState, size: Dp, tag: String) {
         Box(
             Modifier.size(size).shadow(if (held) 10.dp else 4.dp, CircleShape).clip(CircleShape)
                 .background(fill).testTag(tag)
-                .pointerInput(Unit) {
+                .labPush(state),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LibraryIcons.Mic, if (free) "Stop sending" else "Push", tint = Color.White, modifier = Modifier.size(size * 0.45f))
+        }
+    }
+}
+
+@Composable
+private fun Target(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, shown: Float, on: Boolean) {
+    Box(
+        modifier.size(44.dp).graphicsLayer { alpha = shown; scaleX = 0.7f + 0.3f * shown; scaleY = scaleX }
+            .shadow(4.dp, CircleShape).clip(CircleShape).background(if (on) LibraryColors.Accent else LibraryColors.Raised),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = if (on) Color.White else LibraryColors.Accent, modifier = Modifier.size(22.dp)) }
+}
+
+/** Push's gesture in the lab (hold to talk, slide to hands-free or video; a tap stops my hands-free): for any face. */
+fun Modifier.labPush(state: LabState): Modifier = composed {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val way = state.person(LabState.ME).way
@@ -102,19 +123,5 @@ fun LabPushButton(state: LabState, size: Dp, tag: String) {
                             },
                         )
                     }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(LibraryIcons.Mic, if (free) "Stop sending" else "Push", tint = Color.White, modifier = Modifier.size(size * 0.45f))
-        }
-    }
-}
-
-@Composable
-private fun Target(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, shown: Float, on: Boolean) {
-    Box(
-        modifier.size(44.dp).graphicsLayer { alpha = shown; scaleX = 0.7f + 0.3f * shown; scaleY = scaleX }
-            .shadow(4.dp, CircleShape).clip(CircleShape).background(if (on) LibraryColors.Accent else LibraryColors.Raised),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = if (on) Color.White else LibraryColors.Accent, modifier = Modifier.size(22.dp)) }
+                }
 }

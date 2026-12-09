@@ -11,7 +11,9 @@ import com.chencohen.ptt.talk.live.CallCard.Way
 /** A pretend person in the lab: their [hue] (ChatHuesDeep's index), and what they do now ([way], since [since]). */
 data class LabPerson(val user: String, val name: String, val hue: Int, val way: Way = Way.OFF, val since: Long = 0L, val mine: Boolean = false)
 
-/** The lab's three pretend screens. */
+/** Where the lab's floating bar rests (FloatDock's edges as the lab shows them). */
+enum class LabDock { SIDE, BOTTOM, TOP }
+
 /** The lab's pretend screens; [OUTSIDE]: the phone's own home screen with Talk's floating window over it. */
 enum class LabScreen { CALL_CHAT, OTHER_CHAT, HOME, OUTSIDE }
 
@@ -45,8 +47,13 @@ class LabState {
     var panelOpen by mutableStateOf(true)
     /** Where my held Push has slid to (dp: right, down), null while it isn't held. */
     var pushDrag by mutableStateOf<Pair<Float, Float>?>(null)
-    /** The floating bar on the screen's side edge (upright) rather than its bottom (the default dock). */
-    var barAtSide by mutableStateOf(false)
+    /** Where the floating bar rests outside the app: the side edge (the default here), the bottom, or the top. */
+    var barDock by mutableStateOf(LabDock.SIDE)
+    /** The bar's Silence (5 minutes in the app): voices kept, not played. */
+    var silenced by mutableStateOf(false)
+    /** The bar's menu (FaceBar.Menu), and a tick that redraws when it changes or its timer runs out. */
+    val faceMenu = com.chencohen.ptt.talk.live.FaceBar.Menu()
+    var menuTick by mutableLongStateOf(0L)
     /** The panel opened over the keyboard (it folds by itself as the keyboard comes up). */
     var panelOverKeyboard by mutableStateOf(false)
     /** My call's end on show (Hang up): the ended pill, then its leaving up ([endingAway]). */

@@ -63,7 +63,8 @@ Under the pretend phone (never over its top), folded and unfolded by its handle 
 | One to one / group, "+2 more" (Eli and Maya: five or six people) | `lab-chat-one`, `lab-chat-group`, `lab-more` |
 | Slow motion (every move x4) | `lab-slow` |
 | Each person (Dana, Noa, Avi, Eli, Maya, You): Off, Push (held), Hands-free voice, Hands-free video | `lab-<user>-off/-push/-voice/-video` (`me` for You) |
-| Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (bottom or side) | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock` |
+| Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (side, bottom, top: one tap each), its Silence | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock`, `lab-bar-silence` |
+| The new floating bar (FaceBar, 2026-12-09): its capsule, face (Push), "···", menu items, the row under a call at the top | `face-bar`, `face-bar-face`, `face-bar-more`, `face-bar-silence`, `face-bar-chat`, `face-bar-hangup`, `face-bar-under-call`, `face-bar-badge-*` |
 | Full screen, Hang up, Mute | `lab-full`, `lab-hangup`, `lab-mute` |
 | Keyboard up/down (focuses the writing field) | `lab-keyboard` |
 
