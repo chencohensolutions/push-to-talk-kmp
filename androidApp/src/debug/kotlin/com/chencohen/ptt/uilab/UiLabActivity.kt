@@ -136,8 +136,7 @@ fun UiLab(state: LabState) {
             // (the pill 4 dp under it, the card hanging from it the same).
             val line = when {
                 state.screen != LabScreen.OUTSIDE -> top + HEADER
-                state.plan().video -> top - CallCard.HANG + 4f
-                else -> top + CallCard.PILL_H / 2 + 4f
+                else -> top - CallCard.HANG + 4f
             }
             val bottom = if (state.full) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value else 0f
             val screen = CallCard.Screen(maxWidth.value, maxHeight.value, top, line, bottom = bottom)
@@ -202,7 +201,7 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
     }
     // Messages start under the card, so the card hides none at the chat's top.
     val cardRoom by animateFloatAsState(
-        if (placed.shell != null && !placed.full && plan.video && state.screen != LabScreen.OUTSIDE) placed.shell!!.bottom - screen.headerBottom + 8f else 0f,
+        if (placed.shell != null && !placed.full && state.screen != LabScreen.OUTSIDE) placed.shell!!.bottom - screen.headerBottom + 8f else 0f,
         tween(ms, easing = FastOutSlowInEasing), label = "card room",
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalLabVoice provides (if (state.muted) 0f else voices[LabState.ME] ?: 0f)) {

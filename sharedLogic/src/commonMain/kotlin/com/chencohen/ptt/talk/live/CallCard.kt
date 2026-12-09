@@ -230,13 +230,14 @@ object CallCard {
             clock = LiveRect(mid - CHIP_W / 2, card.bottom - CHIP_H / 2, CHIP_W, CHIP_H, 0f)
             clockAt = Clock.CARD
         } else if (plan.tiles.isNotEmpty()) {
-            // The pill, half over the header's line; alone: a face, no handset.
+            // The pill hangs just under the header like the card (2026-12-09, hen), so it grows into the card from
+            // its top edge; alone: a face, no handset.
             val faces = pillFaces(plan.tiles.size, room)
             val mine = plan.tiles.filter { it.mine }
             val shown = if (faces >= plan.tiles.size) plan.tiles else plan.tiles.filter { !it.mine }.take(faces - mine.size) + mine
             val extra = plan.tiles.size - shown.size
             val w = pillWidth(shown.size, extra > 0, plan.call)
-            val pill = LiveRect(mid - w / 2, screen.headerBottom - PILL_H / 2, w, PILL_H, 0f)
+            val pill = LiveRect(mid - w / 2, screen.headerBottom + HANG, w, PILL_H, 0f)
             var x = pill.x + PILL_PAD
             for ((i, t) in shown.withIndex()) {
                 // "+N" sits before mine, as in the card.
@@ -273,7 +274,7 @@ object CallCard {
         val out = LinkedHashMap<String, LiveRect>()
         fun lineAt(x0: Float, y: Float) = users.forEachIndexed { i, u -> out[u] = LiveRect(x0 + i * (PUSHER + PUSHER_GAP), y, PUSHER, PUSHER, 0f) }
         when {
-            shell == null -> lineAt(screen.width / 2 - line / 2, screen.headerBottom - PUSHER / 2)
+            shell == null -> lineAt(screen.width / 2 - line / 2, screen.headerBottom + HANG + PILL_H / 2 - PUSHER / 2)
             shell.x + shell.w + PUSHER_GAP + line <= screen.width - MARGIN -> {
                 // Beside: level with a pill, at the top of a card.
                 val y = if (shell.h <= PILL_H + 1f) shell.y + shell.h / 2 - PUSHER / 2 else shell.y + PAD
@@ -496,7 +497,7 @@ object CallCard {
         if (me !in last.tiles) return null
         val w = 2 * PILL_PAD + PILL_FACE + PILL_GAP + PILL_FACE * 0.6f
         val mid = shell.centreX
-        val y = if (last.full) screen.headerBottom - PILL_H / 2 else min(shell.y, screen.headerBottom - PILL_H / 2)
+        val y = if (last.full) screen.headerBottom + HANG else min(shell.y, screen.headerBottom + HANG)
         val pill = LiveRect(mid - w / 2, y, w, PILL_H, 0f)
         val face = LiveRect(pill.x + PILL_PAD, pill.y + PILL_PAD, PILL_FACE, PILL_FACE, 0f, 0f)
         val mark = LiveRect(face.x + PILL_FACE + PILL_GAP, pill.y + PILL_PAD + PILL_FACE * 0.2f, PILL_FACE * 0.6f, PILL_FACE * 0.6f, 0f)

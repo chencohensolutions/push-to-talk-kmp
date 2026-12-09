@@ -82,3 +82,7 @@ Talk is ready in the main process, as on any update. Opening the lab otherwise s
 - My camera is always the small window, the size of the card's video tile. Drag it anywhere. It stays where it is let go and keeps that place, relative to the video area, through the bar toggle and rotation.
 - A long press on the videos opens the lab's controls as a sheet. The lab rotates with the phone; in landscape the panel sits at the right.
 - Rules: `CallCard.placeFull`, `grid`, `strip`, `smallWindow` and `smallFraction`, with tests.
+
+## The voice pill below the header (2026-12-09)
+
+hen asked for the voice pill to hang just below the header, like the video card does. It keeps the card's top gap (`HANG`), so a pill grows into the card from its top edge. The chat and the Talk home screen make room for it. Outside the app, it stays under the status bar.

@@ -48,7 +48,7 @@ class CallCardTest {
         val placed = CallCard.place(plan, screen)
         val pill = assertNotNull(placed.shell)
         near(pill.centreX, screen.width / 2)
-        near(pill.y + pill.h / 2, screen.headerBottom)
+        near(pill.y, screen.headerBottom + CallCard.HANG)
         assertEquals(CallCard.Clock.PILL, placed.clockAt)
     }
 
@@ -136,7 +136,7 @@ class CallCardTest {
         assertNull(placed.shell)
         val avi = placed.pushers.getValue("avi")
         near(avi.centreX, screen.width / 2)
-        near(avi.y + avi.h / 2, screen.headerBottom)
+        near(avi.y + avi.h / 2, screen.headerBottom + CallCard.HANG + CallCard.PILL_H / 2)
     }
 
     @Test
