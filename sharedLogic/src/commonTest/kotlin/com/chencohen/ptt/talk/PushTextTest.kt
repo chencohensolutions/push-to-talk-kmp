@@ -2,8 +2,11 @@ package com.chencohen.ptt.talk
 
 import com.chencohen.ptt.relay.TalkKept
 import com.chencohen.ptt.relay.TalkKeptFrame
+import com.chencohen.ptt.talk.live.LockKind
+import com.chencohen.ptt.talk.live.PushEvent
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -131,19 +134,18 @@ class PushTextTest {
     @Test
     fun aMissedPushIsWrittenOutOnThePhoneThatMissedItAndNothingIsSent() = runTest {
         val (_, hen, dana) = pairedPhones()
-        val henSpeech = FakeSpeech(Spoken("לא אמור לקרות", listOf(0)))
+        val henSpeech = FakeSpeech(Spoken("אני בדרך", listOf(0)))
         val danaSpeech = FakeSpeech(Spoken("אני בדרך הביתה", listOf(0, 350, 700)))
         hen.talk.texts.speech = henSpeech
         dana.talk.texts.speech = danaSpeech
         dana.talk.dismiss("hen")
         advanceUntilIdle()
         push(hen, 60)
-        assertTrue(henSpeech.heard.isEmpty(), "a push sent live isn't written out where it was sent")
         assertEquals(1, danaSpeech.heard.size, "once, on the phone that missed it")
         val theirs = dana.chat("hen").single().clip
         assertEquals("אני בדרך הביתה", theirs?.text)
         assertEquals(listOf(0, 350, 700), theirs?.textStarts)
-        assertNull(hen.chat("dana").single().clip?.text, "nothing goes back: each phone writes its own")
+        assertEquals("אני בדרך", hen.chat("dana").single().clip?.text, "held: written out where it was said too, by its own model")
         hen.stop()
         dana.stop()
     }
@@ -191,13 +193,13 @@ class PushTextTest {
         TalkKeptFrame(TalkKept(blobId = blob, burstId = id, peer = "dana", media = "audio"))
 
     @Test
-    fun myLivePushTheServerKeptIsWrittenOutOnceAndOneNotKeptIsNot() = runTest {
+    fun myHandsFreePushTheServerKeptIsWrittenOutOnceAndOneNotKeptIsNot() = runTest {
         val (_, hen, dana) = pairedPhones()
         val speech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
         hen.talk.texts.speech = speech
-        val notKept = push(hen, 60)
-        assertTrue(speech.heard.isEmpty(), "heard live by everyone: no bubble, no words")
-        val kept = push(hen, 60)
+        val notKept = handsFree(hen, 60)
+        assertTrue(speech.heard.isEmpty(), "hands-free, heard live by everyone: no bubble, no words")
+        val kept = handsFree(hen, 60)
         hen.work.launch {
             hen.talk.onFrame(keptFrame(kept, "a".repeat(32)))
             hen.talk.onFrame(keptFrame(kept, "a".repeat(32)))
@@ -255,13 +257,46 @@ class PushTextTest {
         dana.stop()
     }
 
+    /** hen goes hands-free to dana (the lock) for [packets] packets, then Stop. */
+    private suspend fun TestScope.handsFree(hen: TalkPhone, packets: Int): String {
+        hen.work.launch { hen.talk.send(PushEvent.PushDown("dana", false)) }
+        advanceTimeBy(1_000)
+        hen.work.launch { hen.talk.send(PushEvent.Lock(LockKind.VOICE)) }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, packets)
+        advanceTimeBy(1_000)
+        hen.work.launch { hen.talk.send(PushEvent.Stop("dana")) }
+        advanceUntilIdle()
+        return id
+    }
+
     @Test
-    fun aPushHeardLiveTurnedOffOrTooShortIsNotWrittenOut() = runTest {
+    fun aHeldPushHeardIsWrittenOutOnBothPhonesAndAHandsFreeOneOnNeither() = runTest {
+        // 2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text".
+        val (_, hen, dana) = pairedPhones()
+        val henSpeech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
+        val danaSpeech = FakeSpeech(Spoken("אני בדרך!", listOf(0, 350)))
+        hen.talk.texts.speech = henSpeech
+        dana.talk.texts.speech = danaSpeech
+        val held = push(hen, 60)
+        assertEquals(1, dana.speaker.played.size, "heard as always")
+        assertEquals("אני בדרך", hen.chat("dana").single { it.id == held }.clip?.text)
+        assertEquals("אני בדרך!", dana.chat("hen").single { it.id == held }.clip?.text, "heard, and written out too")
+        val free = handsFree(hen, 60)
+        assertEquals(1, henSpeech.heard.size, "hands-free: not written out where it was said")
+        assertEquals(1, danaSpeech.heard.size, "nor where it was heard: its clip start said hands-free")
+        assertNull(hen.chat("dana").single { it.id == free }.clip?.text)
+        assertNull(dana.chat("hen").firstOrNull { it.id == free }?.clip?.text)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aPushTurnedOffOrTooShortIsNotWrittenOut() = runTest {
         val (_, hen, dana) = pairedPhones()
         val speech = FakeSpeech(Spoken("שלום", listOf(0)))
         dana.talk.texts.speech = speech
-        // Heard live (not dismissed): nothing.
-        push(hen, 60)
         // Dismissed but too short: nothing.
         dana.talk.dismiss("hen")
         advanceUntilIdle()

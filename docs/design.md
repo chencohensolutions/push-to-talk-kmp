@@ -56,6 +56,12 @@ for the server again by itself (`ServerFinder`, behind `ServerHttp` on network e
    `ptt dht seal v1`, and the salt is the AAD, so only who knows the server's fingerprint can read its addresses
    (`DhtRecord`, `Seal`). The DHT is asked at most every 2 minutes, and the addresses in the record are tried as in 2.
 
+**Pushes** (2026-12-08, hen) are quicker than the DHT: every FCM push carries the same sealed record in `data.where`
+(base64), and the server pushes `moved` to every phone when its address changes. `takePushedRecord` opens it with the
+kept fingerprint, puts its addresses first in the kept list (step 2), and lets the next failure try them at once;
+the push then connects as any push does. A phone finds a moved server within seconds of the push instead of after
+the DHT's 2 minutes (and the server's own 5-minute check).
+
 The address that answers becomes `serverUrl` and goes first in the kept list. The finder runs only once a fingerprint
 is kept: then the mTLS client pins the server's key, so any address that answers is the server.
 `DhtRecordTest.opensTheRecordSealedByPttServersOwnTest` opens a record sealed by the server's own test, so the two
@@ -291,8 +297,8 @@ for at most 8 s (`TYPING_FOR`).
 `androidApp/build.gradle.kts` makes out of `google-services.json` (the google-services plugin isn't used); its
 analytics are off. `Push.register` gives the server the FCM token and whether notifications are on
 (`registerPush`, only when one of them changed, kept as `PttSettings.pushRegistered`): when the app comes to the
-front, after enrolling, and when FCM makes a new token. `TalkMessagingService.onMessageReceived` gets only
-`{"kind": …}` and calls `Messaging.wake`: open `/ws` unless the app is on screen, take the queue, send the outbox and
+front, after enrolling, and when FCM makes a new token. `TalkMessagingService.onMessageReceived` gets
+`{"kind": …, "where": …}` (`where`: the server's sealed address record, "Finding the server") and calls `Messaging.wake`: open `/ws` unless the app is on screen, take the queue, send the outbox and
 pending receipts, close again (at most ~20 s). A wake-up that ends while another still holds the connection (a
 burst playing, its reply time, a warm room) leaves it open: the last one closes it (2026-11-27: the server also
 pushes a connected phone that is slow to say it plays a burst, so a run of pushes left a line of wake-ups, and each
@@ -1178,7 +1184,15 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   bubble (`Clip.text`, `Clip.textStarts`). It runs for the clips this phone shows as bubbles: a push kept as missed
   (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`), one sent (`Talk.finish`)
   and a live push of mine the server kept for someone away (`Talk.addKept` or `Talk.finish`, whichever comes last).
-  A push heard live, or one of mine nobody missed, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
+  **Held pushes too** (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"):
+  a voice push held all along, never hands-free, is written out on every phone, heard or not: on the talker's from its
+  own clip (`Talk.finish`), on a listener's from what it played (`Talk.keep`) or, heard live in the room, from what the
+  room brought (`Talk.writeOutHeard`: the voice kept as it came, `LiveTalk.recordVoice`, sealed with the clip's key and
+  kept as its clip, so Play works). A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
+  `ChatSlice.keeps`, `Replies.shownAsBubble`, `FloatingBubbles`). Hands-free is known by the talker's run
+  (`Outgoing.handsFree`) and told to the listeners in the clip start (`ClipContent.handsFree`, field 11: from the start
+  for a hands-free renewal, sent again at the lock), and by the room's hands-free beats. Hands-free pushes (and video
+  pushes) stay the quiet line they were, unless missed or kept by the server for someone away; neither are clips of under 1 s or
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
