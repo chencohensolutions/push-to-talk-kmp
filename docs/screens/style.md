@@ -86,7 +86,7 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
 - **One thing changes, it doesn't swap.** A voice pill becoming a video box is one element whose frame grows (centre
   and top edge fixed), not a pill going and a box coming; an item that stays live across a short gap (voice into
   video) never leaves and comes back.
-- **The call-ended pill** (2026-12-01, hen; talk.md): the joined pill narrowing round my face, his face sliding out
+- **The call-ended pill** (2026-12-01, hen; talk.md; since 2026-12-09 drawn by the call pill): the joined pill narrowing round my face, his face sliding out
   and fading, my face gliding to the middle and the clock cross-fading into the crossed microphone are one move (the
   row's 300 ms and curve). 2 s later, or on a tap, the pill leaves up past the screen's own top edge in one move, past
   the chat's header too. It is the one live item in the chat drawn over the header on its way out.

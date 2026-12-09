@@ -43,9 +43,11 @@ class TalkStateLog : ContentProvider() {
         /** The state now as `chat=<user> pill=... push=... ` per live chat, or `idle`. */
         fun line(app: TalkApp): String {
             val view = liveView(app)
-            val parts = view.chats.values.filter { it.mine != null || it.talkers.isNotEmpty() || it.joined || it.call != null }.map { c ->
+            // "joined": both of us hands-free (the tools wait for it).
+            fun joined(c: com.chencohen.ptt.talk.live.ChatLive) = c.meHandsFree && c.talkers.any { it.handsFree }
+            val parts = view.chats.values.filter { it.mine != null || it.talkers.isNotEmpty() || joined(it) || it.call != null }.map { c ->
                 val pill = when {
-                    c.joined -> "joined"
+                    joined(c) -> "joined"
                     c.mine != null && c.talkers.isNotEmpty() -> "both"
                     c.mine != null -> "mine"
                     c.talkers.isNotEmpty() -> "theirs"

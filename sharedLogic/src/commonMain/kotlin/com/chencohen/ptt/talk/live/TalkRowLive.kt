@@ -17,7 +17,7 @@ enum class RowLive {
     MINE_AT_END,
 
     /**
-     * Option C: both of us hands-free on voice in a one-to-one chat ([ChatLive.joined]): my face joins theirs where the
+     * Option C: both of us hands-free on voice in a one-to-one chat: my face joins theirs where the
      * row's face is, one pill, their face then mine, both filled; the call clock ([clockSince]) in place of the last
      * message's line under the name.
      */
@@ -45,9 +45,12 @@ data class TalkRowLive(
             val mine = live.mine
             // My voice: my video push has its box at the row's end instead (a video push still connecting is my face).
             val myVoice = mine != null && !(mine.video && !mine.connecting)
+            // Both of us hands-free on voice (2026-11-29, hen: one pill).
+            val joined = live.talkers.any { it.handsFree && !it.video } &&
+                live.myHandsFreeSince != null && mine != null && !mine.connecting && !mine.video
             val layout = when {
                 !myVoice -> RowLive.NONE
-                live.joined && !group -> RowLive.JOINED
+                joined && !group -> RowLive.JOINED
                 else -> RowLive.MINE_AT_END
             }
             val them = if (group) null else live.chat

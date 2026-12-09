@@ -1364,7 +1364,7 @@ speed, the fold rule, where the videos rest) moved to sharedLogic with its tests
 testbots: `oneclock-video/tests/step5-before`, `step5-after`. The quiet fold and its beat (`FloatDock.QUIET_MS`,
 `BarPose.beat`) were removed on 2026-11-30 (hen: "remove this auto hide feature"); the keyboard, full-screen and
 by-hand folds stay. Left: the bar's own drawing flags (`burstLive`, `talking`,
-`locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill), which
+`locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill, deleted 2026-12-09), which
 move other things than the bar's place. Next: step 6, calls and Telecom.
 
 **Step 6, calls and Telecom, done** (`calls/InCall.kt`, `calls/AudioOwner.kt`, `calls/CallHostOrder.kt`,

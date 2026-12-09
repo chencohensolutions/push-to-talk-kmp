@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
  * `-a end_call --es chat <user>` ends the call there (Talk.endCall).
  * `-a transcribe --es wav <file> --es engine npu|cpu` writes out a 16 kHz mono WAV in the app's files folder with the
  * push-to-text model (logcat PushSpeech: the words and the time). `-a row --es chat <user> --es theirs voice|video|none
- * --es mine voice|video|none [--ez theirFree true] [--ez myFree true] [--ef shape 0.75]` pretends both sides live in
+ * --es mine voice|video|none [--ef shape 0.75]` pretends both sides live in
  * the floating window's row (no camera, no sound, nothing sent), each hands-free or not: the video pill's cases.
  */
 class DebugTriggers : BroadcastReceiver() {
@@ -81,8 +81,6 @@ class DebugTriggers : BroadcastReceiver() {
                     context.applicationContext, chat,
                     com.chencohen.ptt.ui.contacts.LiveNow(
                         theirs = kind("theirs"), mine = kind("mine"), theirUser = chat, theirName = chat, theirSince = now - 20_000, mySince = now - 6_000, bothLive = true,
-                        theirHandsFree = intent.getBooleanExtra("theirFree", false), myHandsFree = intent.getBooleanExtra("myFree", false),
-                        theirHandsFreeSince = now - 20_000, myHandsFreeSince = now - 6_000,
                     ),
                 )
             }

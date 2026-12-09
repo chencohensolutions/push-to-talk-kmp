@@ -222,6 +222,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     (`LiveGlide`, begun with the move: one move; it had its own 250 ms and curve); with nothing in the row yet it is
     there first, so what comes in drops straight into its place. A box's tag keeps under the frame's top edge while a pill
     grows into the box or the box shrinks back (the frame's edge had cut it off first).
+    (2026-12-09, call refactor step 7: the hands-free fill, the joined pill and its timer below are gone from this row;
+    the call pill draws hands-free, calls.md.)
     **Option A** (2026-11-29, hen): the pills as in the chat (conversation.md, "The pill, option A"): grey of their own
     (#24272B, #ECEAEF light), no coloured outline, the face's thin ring in that person's colour, a hands-free timer under
     the face (the pill growing down for it, the face staying at the pill's top), the joined pill's one timer from the

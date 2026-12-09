@@ -159,7 +159,7 @@ internal object FloatingMerged {
         // hands-free voice. A group's videos stay in the row.
         val inCard = FloatingRow.videosInCard()
         val herVideo = inCard && (holdsHerVideo || FloatingRow.theirCell?.let { it.on && it.video } == true)
-        val myVideo = inCard && FloatingRow.myCell?.let { it.on && it.video } == true && FloatingRow.endedShown() == 0L
+        val myVideo = inCard && FloatingRow.myCell?.let { it.on && it.video } == true
         val herDrawn = if (herVideo) SideState.VIDEO else if (her == SideState.VIDEO) SideState.HANDS_FREE else her
         val meDrawn = if (me == SideState.HOLD) me else if (myVideo) SideState.VIDEO else if (me == SideState.VIDEO) SideState.HANDS_FREE else me
         val density = context.resources.displayMetrics.density

@@ -198,6 +198,10 @@ is in it (`CallOfLiveTest`).
   drawer) and the floating window's top row draw nothing of a chat in a call (CallOfLive.onTop) and no call-ended pill;
   the call over other apps shows wherever the floating window shows anything (the bar, the floating chat, or the top
   row alone after the bar was swiped away), never over the app, which draws its own (CallTop).
+  Their drawing of hands-free is deleted (step 7): the filled ring, the joined pill and its clock, the joined videos,
+  the row's call-ended pill (`Joined`, `VideoPill.joined`, `JoinedPill`, `UnionShell`, `EndedPillRow`, `FloatingRow`'s
+  join and ended code, the `talk_hands_free_mark` string). What stays of the old row: push-to-video's box with a voice
+  pill beside it, the other chats' pills, a group's row of pushes, and the merged card's videos; those are pushes, not calls.
 - **On the lock view** (LockWake) the call is the same pill or card at the top centre under the status bar, as over
   other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the

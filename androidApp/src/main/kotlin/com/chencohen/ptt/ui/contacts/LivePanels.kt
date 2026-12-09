@@ -61,9 +61,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TextMessage
-import com.chencohen.ptt.talk.HandsFreeClock
-import com.chencohen.ptt.talk.live.EndedVideo
-import com.chencohen.ptt.talk.live.Joined
 import com.chencohen.ptt.talk.live.LiveGroupLayout
 import com.chencohen.ptt.talk.live.VideoPill
 import com.chencohen.ptt.talk.live.LiveItem
@@ -115,12 +112,6 @@ data class LiveNow(
     val bothLive: Boolean = false,
     /** My push is urgent (the red bell; 2026-11-25, hen): "You · Urgent" in red. */
     val myUrgent: Boolean = false,
-    /** Their push, mine, goes on hands-free (2026-11-29, hen): the ring filled; both on voice, the pills join. */
-    val theirHandsFree: Boolean = false,
-    val myHandsFree: Boolean = false,
-    /** Since when each went hands-free (0 unknown): the joined pill's clock counts from the later. */
-    val theirHandsFreeSince: Long = 0L,
-    val myHandsFreeSince: Long = 0L,
 )
 
 /** Test builds only (TestBubble): the other side shown live in the open chat without a real push. */
@@ -141,11 +132,7 @@ internal object LivePretend {
 
 /** Someone live in a group's overlay: [key] their "user.device" (or LiveLayout.MINE), on [video] or voice, [since]. */
 internal data class GroupTalker(
-    val key: String, val user: String, val name: String, val video: Boolean, val since: Long, val mine: Boolean = false, val handsFree: Boolean = false,
-    /** When they went hands-free (Talker.handsFreeSince; 0 unknown): the joined pill's clock. */
-    val handsFreeSince: Long = 0L,
-    /** My call-ended pill (CallEnded). */
-    val ended: EndedLook? = null,
+    val key: String, val user: String, val name: String, val video: Boolean, val since: Long, val mine: Boolean = false,
 )
 
 /** The log tag of the chat's live row. */
@@ -153,23 +140,13 @@ private const val LIVE_ROW = "LiveRow"
 
 /**
  * One side of the live row: [key] whose it is (LiveLayout.THEIRS, MINE), a video box [shape] wide for 1 high or a voice
- * pill; [mark]: a pill whose face's ring is filled hands-free.
+ * pill. Pushes only: anyone hands-free is the call's (CallOfLive.onTop; 2026-12-09, hen: the old row goes).
  */
 internal data class LiveSide(
-    val key: String, val video: Boolean, val shape: Float, val mark: Boolean = false,
-    /** Hands-free (a video pill joins another hands-free one); [clock] its own pill's timer (the call's time first). */
-    val handsFree: Boolean = false,
-    /** A held voice pill beside a standing video pill: it comes and goes without moving the video (LiveItem.guest). */
-    val guest: Boolean = false,
+    val key: String, val video: Boolean, val shape: Float,
+    /** The video pill's timer: since its push began. */
     val clock: Long = 0L,
-    /** The name under its picture in a two-video join. */
-    val name: String = "",
-    /** My call-ended pill ([EndedLook.at]; 0: not that): it takes the joined pill over, and leaves off the screen. */
-    val ended: Long = 0L,
 )
-
-/** A video side's hands-free, for the chat's panel: whether, and its pill's clock start (the call's time first). */
-internal data class FreeSide(val on: Boolean = false, val since: Long = 0L)
 
 /**
  * Each face's one ring in this chat's live row, as the shared model says (ChatLive.ringOf; 2026-11-30, hen): their
@@ -198,10 +175,7 @@ private fun ringJoined(mine: Boolean, cantHear: Boolean): Float =
 @Composable
 internal fun LivePanel(
     theirs: Boolean, who: String?, theirSince: Long,
-    mine: Boolean, mySince: Long, @Suppress("UNUSED_PARAMETER") handsFree: Boolean,
-    /** Their video and mine hands-free, with the starts of their clocks (the video pill's timer; joined, the later own start). */
-    theirFree: FreeSide = FreeSide(),
-    myFree: FreeSide = FreeSide(),
+    mine: Boolean, mySince: Long,
     /** The talker's "user.device": their video through the talk room, when it comes (LiveTalkVideo). */
     theirIdentity: String? = null,
     /** How far behind the clip path's picture plays (the test builds' readout). */
@@ -237,20 +211,6 @@ internal fun LivePanel(
     val myRing = if (myUrgent) LibraryColors.Error else rings(true, null)
     // Each side's face and words as they last were, kept while it goes up, so it doesn't empty first.
     val last = remember { arrayOfNulls<VoiceSide>(2) }
-    // The call ended under me: the pill starts from what showed just before (the joined pill's other face, its clock).
-    val ending = myVoice?.ended
-    val endedFrom = remember { arrayOfNulls<EndedFrom>(1) }
-    val wasJoined = remember { booleanArrayOf(false) }
-    if (ending != null && endedFrom[0]?.at != ending.at) {
-        val him = last[0].takeIf { wasJoined[0] }
-        val my = last[1]
-        val clock = when {
-            him != null && my != null -> joinedSince(listOf(him, my))
-            my?.handsFree == true -> HandsFreeClock.single(my.handsFreeSince, my.since)
-            else -> 0L
-        }
-        endedFrom[0] = EndedFrom(ending.at, listOfNotNull(him), clock)
-    }
     if (theirs || theirVoice != null) last[0] = theirVoice ?: VoiceSide(theirUser, who ?: theirName, false, theirSince)
     if (mine || myVoice != null) last[1] = myVoice ?: VoiceSide("", me, true, mySince)
     // The pill grows once its first picture has come (2026-11-25, hen: it never grows to a guessed size). Not on their camera's said shape (2026-12-01, hen: "the animation should start only when video is ready"): that
@@ -271,60 +231,27 @@ internal fun LivePanel(
     // (2026-11-25: black while waiting for the floor, and once for theirs before its first picture).
     val localPicture by com.chencohen.ptt.talk.LiveTalkVideo.localPicture.collectAsState()
     // Their video stops: their picture fades to black while the box goes up, in the same move (2026-11-25, hen).
-    val theirFade by androidx.compose.animation.core.animateFloatAsState(if (theirs || ending != null) 0f else 1f, tween(300), label = "theirFade")
+    val theirFade by androidx.compose.animation.core.animateFloatAsState(if (theirs) 0f else 1f, tween(300), label = "theirFade")
     val pictured = remember { booleanArrayOf(false, false) }
     if (theirs) pictured[0] = showRoom != null || shown != null
     // Without the room's track, my box opens on the camera's own first picture (the chat waits for it), so its picture
     // is there from the start of the move, with the clock (2026-12-01, hen; it had waited 0.7 s more).
     if (mine) pictured[1] = local == null || localPicture
-    // The handset: on a voice pill while its push goes on hands-free (mine not while it still connects).
-    val connecting = LocalMyPushConnecting.current
     val theirVideoShown = theirs && ready
-    val theirSide = Joined.Side(theirVideoShown || (!theirs && theirVoice != null), theirVideoShown, if (theirVideoShown) theirFree.on else theirVoice?.handsFree == true)
-    val mySide = Joined.Side(mine || myVoice != null, mine, if (mine) myFree.on else myVoice?.handsFree == true)
-    // What joins (2026-12-01, hen): both hands-free in one pill, two voices, a video and a voice, or two videos; a push
-    // still held beside a standing video is its own pill (a guest: it comes and goes without moving the video).
-    val joinKind = Joined.kind(theirSide, mySide)
-    fun guest(self: Joined.Side, other: Joined.Side) = !self.video && !self.handsFree && other.video && other.handsFree
     val sides = buildList {
-        if (theirs || theirVoice != null) add(
-            LiveSide(
-                LiveLayout.THEIRS, theirVideoShown, theirShape, mark = !theirs && theirVoice?.handsFree == true,
-                handsFree = theirSide.handsFree, guest = guest(theirSide, mySide),
-                clock = HandsFreeClock.single(if (theirVideoShown) theirFree.since else theirVoice?.handsFreeSince ?: 0L, if (theirVideoShown) theirSince else theirVoice?.since ?: theirSince),
-                name = who ?: theirName,
-            ),
-        )
-        if (mine || myVoice != null) add(
-            LiveSide(
-                LiveLayout.MINE, mine, myShape, mark = !mine && myVoice?.handsFree == true && !connecting,
-                handsFree = mySide.handsFree, guest = guest(mySide, theirSide),
-                clock = HandsFreeClock.single(if (mine) myFree.since else myVoice?.handsFreeSince ?: 0L, if (mine) mySince else myVoice?.since ?: mySince),
-                name = me,
-                ended = ending?.at ?: 0L,
-            ),
-        )
+        if (theirs || theirVoice != null) add(LiveSide(LiveLayout.THEIRS, theirVideoShown, theirShape, clock = theirSince))
+        if (mine || myVoice != null) add(LiveSide(LiveLayout.MINE, mine, myShape, clock = mySince))
     }
     val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
     val theirRing = rings(false, last[0]?.user?.takeIf { it.isNotEmpty() } ?: theirUser)
-    // Both of us hands-free on voice (2026-11-29, hen): one pill, both faces, one clock (Joined, the floating window's
-    // rule too), from the sides as shown here (each held a moment over a renewal's gap).
-    val voiceJoin = joinKind == Joined.Kind.VOICES
-    if (ending == null) wasJoined[0] = voiceJoin
     LiveStage(
         sides,
         boxHeight = screen * LIVE_VIDEO_SHARE,
         ring = { if (it.key == LiveLayout.MINE) myRing else theirRing },
         handoff = true,
-        joined = if (voiceJoin) listOf(LiveLayout.THEIRS, LiveLayout.MINE) else emptyList(),
-        joinKind = joinKind,
-        joinedPill = { JoinedPillRow(listOfNotNull(last[0], last[1])) { if (it.mine) myRing else theirRing } },
-        face = { side, fill -> last[if (side.key == LiveLayout.MINE) 1 else 0]?.let { TalkingFace(it, if (it.mine) myRing else theirRing, fill) } },
-        pill = { side, mark ->
+        pill = { side ->
             val voice = last[if (side.key == LiveLayout.MINE) 1 else 0]
-            // A pill's own clock is its own hands-free time; beside a video, the video pill has the timer, not the voice.
-            if (voice?.ended != null) EndedPillRow(voice, endedFrom[0]) { if (it.mine) myRing else theirRing }
-            else if (voice != null) VoicePillRow(voice, if (voice.mine) myRing else theirRing, mark)
+            if (voice != null) VoicePillRow(voice, if (voice.mine) myRing else theirRing)
         },
     ) { side, w, h, p ->
         val isMine = side.key == LiveLayout.MINE
@@ -334,8 +261,7 @@ internal fun LivePanel(
             !isMine -> who ?: voice.name
             else -> me
         }
-        // My box shrinking into the call-ended pill, and their tile sliding out of it, keep their pictures.
-        LiveBoxInside(voice, tag, w, h, p, pictured = (side.video || ending != null) && pictured[if (isMine) 1 else 0], tagged = false, lateFace = true) { box ->
+        LiveBoxInside(voice, tag, w, h, p, pictured = side.video && pictured[if (isMine) 1 else 0], tagged = false, lateFace = true) { box ->
             if (isMine) {
                 // The room's track while it reads the camera (and after, while the box goes), else the camera's own preview.
                 if (showLocal != null) com.chencohen.ptt.ui.talk.LocalRoomVideo(showLocal, box)
@@ -370,20 +296,6 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
     val myRing = if (myUrgent) LibraryColors.Error else rings(true, null)
     // Each one as they last were, kept while they go up, so a box doesn't empty first.
     val last = remember { HashMap<String, GroupTalker>() }
-    // The call ended under me: the pill starts from what showed just before (the joined pill's other faces, its clock).
-    val ending = talkers.firstOrNull { it.mine }?.ended
-    val endedFrom = remember { arrayOfNulls<EndedFrom>(1) }
-    val wasJoined = remember { arrayOf<List<GroupTalker>>(emptyList()) }
-    if (ending != null && endedFrom[0]?.at != ending.at) {
-        val faces = wasJoined[0].filter { !it.mine }.map { VoiceSide(it.user, it.name, false, it.since, it.handsFree, it.handsFreeSince) }
-        val my = last[LiveLayout.MINE]
-        val clock = when {
-            wasJoined[0].isNotEmpty() -> HandsFreeClock.joined(wasJoined[0].map { it.handsFreeSince to it.since })
-            my?.handsFree == true -> HandsFreeClock.single(my.handsFreeSince, my.since)
-            else -> 0L
-        }
-        endedFrom[0] = EndedFrom(ending.at, faces, clock)
-    }
     talkers.forEach { last[it.key] = it }
     val cast = remember { com.chencohen.ptt.talk.live.LiveCast() }
     var chosen by remember { mutableLongStateOf(0L) }
@@ -391,16 +303,12 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
     val inView = remember(people, chosen) { cast.update(people); cast.shown }
     val hidden = cast.hidden
     val byKey = talkers.associateBy { it.key }
-    val connecting = LocalMyPushConnecting.current
-    val sides = inView.mapNotNull { k -> byKey[k]?.let { LiveSide(k, it.video, 3f / 4f, mark = !it.video && it.handsFree && !(it.mine && connecting), ended = it.ended?.at ?: 0L) } }
+    val sides = inView.mapNotNull { k -> byKey[k]?.let { LiveSide(k, it.video, 3f / 4f) } }
     val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
     val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
     val newest = hidden.firstOrNull()?.let { byKey[it.key] }
     fun ringOf(key: String): Color = if (key == LiveLayout.MINE) myRing else rings(false, last[key]?.user)
-    // Two or more hands-free on voice in view (2026-11-29, hen): one pill, their faces side by side, one clock.
-    val joinKeys = inView.filter { k -> byKey[k]?.let { !it.video && it.handsFree } == true }.takeIf { it.size >= 2 }.orEmpty()
-    if (ending == null) wasJoined[0] = joinKeys.mapNotNull { byKey[it] }
-    val voiceOf: (GroupTalker) -> VoiceSide = { t -> VoiceSide(if (t.mine) "" else t.user, if (t.mine) me else t.name, t.mine, t.since, t.handsFree, t.handsFreeSince, t.ended) }
+    val voiceOf: (GroupTalker) -> VoiceSide = { t -> VoiceSide(if (t.mine) "" else t.user, if (t.mine) me else t.name, t.mine, t.since) }
     LiveStage(
         sides,
         boxHeight = screen * LIVE_VIDEO_SHARE,
@@ -416,13 +324,7 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
                 }
             }
         },
-        joined = joinKeys,
-        joinedPill = { JoinedPillRow(joinKeys.mapNotNull { last[it] }.map(voiceOf)) { if (it.mine) myRing else rings(false, it.user) } },
-        pill = { side, mark ->
-            val t = last[side.key]
-            if (t?.ended != null) EndedPillRow(voiceOf(t), endedFrom[0]) { if (it.mine) myRing else rings(false, it.user) }
-            else if (t != null) VoicePillRow(voiceOf(t), ringOf(side.key), mark)
-        },
+        pill = { side -> last[side.key]?.let { VoicePillRow(voiceOf(it), ringOf(side.key)) } },
     ) { side, w, h, p ->
         val t = last[side.key] ?: return@LiveStage
         val voice = VoiceSide(if (t.mine) "" else t.user, if (t.mine) me else t.name, t.mine, t.since)
@@ -563,11 +465,8 @@ internal fun LiveStage(
     boxHeight: Dp,
     modifier: Modifier = Modifier,
     ring: (LiveSide) -> Color,
-    /**
-     * A pill's inside, with how far its hands-free disc is filled by now, 0 to 1 (LiveRect.mark; 2026-11-29, hen: the
-     * ring fills as hands-free begins, carried by the row's own clock, in the same move as anything else changing).
-     */
-    pill: @Composable (LiveSide, mark: Float) -> Unit,
+    /** A pill's inside. */
+    pill: @Composable (LiveSide) -> Unit,
     /**
      * A group (2026-11-25, hen: several people talking at once): the boxes in one row, equal widths, each [groupShape]
      * wide for 1 high at most and cropped to fill; the pills under them, face only when the names don't fit; [chip]
@@ -581,20 +480,6 @@ internal fun LiveStage(
      * the chat goes, and items the floating window hands back come from where they were there ([LiveHandoff]).
      */
     handoff: Boolean = false,
-    /**
-     * Voice sides that join into one pill (2026-11-29, hen: both hands-free, "one pill with both avatars", "with nice
-     * animation that joins the pills"), in reading order, with [joinedPill] its inside. The first one's frame becomes
-     * the joined pill; the others glide into it and fade, in the same move: one frame where there were several.
-     */
-    joined: List<String> = emptyList(),
-    joinedPill: (@Composable () -> Unit)? = null,
-    /**
-     * What is joined in one pill (2026-12-01, hen): for a video it is one grey pill round both, the voice only a face (its
-     * circle filled, [face]) in a slot as high as the picture, one clock centred under all and, between two videos, a
-     * name under each ([VideoPill]); the frames glide together in the row's move as the shell fades in.
-     */
-    joinKind: Joined.Kind = Joined.Kind.NONE,
-    face: (@Composable (LiveSide, fill: Float) -> Unit)? = null,
     /** A box's inside, drawn in the frame: its picture's full size [w] × [h], and how far it is a box by now, 0 to 1. */
     box: @Composable androidx.compose.foundation.layout.BoxScope.(side: LiveSide, w: Dp, h: Dp, p: Float) -> Unit,
 ) {
@@ -623,68 +508,6 @@ internal fun LiveStage(
     sides.forEach { known[it.key] = it }
     val lastChip = remember { arrayOfNulls<@Composable () -> Unit>(1) }
     if (chip != null) lastChip[0] = chip
-    // Joined (only voices, two or more of them here): the pill's inside as it last was, kept while it comes apart.
-    val byKey = sides.associateBy { it.key }
-    val joining = joinedPill != null && joined.size >= 2 && joined.all { byKey[it]?.video == false }
-    val lastJoined = remember { arrayOf<List<String>>(emptyList()) }
-    val lastJoinedPill = remember { arrayOfNulls<@Composable () -> Unit>(1) }
-    if (joining) {
-        lastJoined[0] = joined
-        lastJoinedPill[0] = joinedPill
-    }
-    // A video joined (not in a group): its two sides, in reading order, kept while the join comes apart.
-    val vjoining = !group && (joinKind == Joined.Kind.VIDEO_VOICE || joinKind == Joined.Kind.VIDEOS) &&
-        byKey[LiveLayout.THEIRS] != null && byKey[LiveLayout.MINE] != null
-    val lastV = remember { arrayOf<List<String>>(emptyList()) }
-    if (vjoining) lastV[0] = listOf(LiveLayout.THEIRS, LiveLayout.MINE)
-    // One kind of join starting makes the other forgotten: merge is one float for both, so going straight from a voice
-    // join to a video join (or back) never lets it reach 0, and the old keys would stay drawn. (2026-12-01, hen: from
-    // both hands-free on voice, sliding up to video left an empty video tile with the old joined pill in it.)
-    if (vjoining) lastJoined[0] = emptyList()
-    if (joining) lastV[0] = emptyList()
-    // How far they are joined, in the same 300 ms and curve as the frames' move (LiveMotion): one move.
-    val merge by androidx.compose.animation.core.animateFloatAsState(
-        if (joining || vjoining) 1f else 0f, tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "pills join",
-    )
-    // The video join's layout as last worked out (the pictures' and faces' places in their frames, kept while it parts).
-    val joint = remember { arrayOfNulls<VideoPill.Joint>(1) }
-    // My call-ended pill: it is the joined pill from here on (the others gone at once from the row; it draws their faces
-    // leaving as it narrows, in the row's one move), and it leaves off the screen's top edge, past the chat's header.
-    val endedSide = sides.firstOrNull { it.ended != 0L }
-    val endedKey = remember { arrayOfNulls<String>(1) }
-    val takenOver = remember { longArrayOf(0L) }
-    // From a joined VIDEO pill (EndedVideo): its grey narrows round my frame while their tile slides out its side.
-    val taken = remember { arrayOfNulls<TakenVideo>(1) }
-    if (endedSide != null) {
-        endedKey[0] = endedSide.key
-        if (takenOver[0] != endedSide.ended) {
-            takenOver[0] = endedSide.ended
-            if (endedSide.key in lastJoined[0]) {
-                (lastJoined[0] - endedSide.key).forEach { motion.drop(it) }
-                lastJoined[0] = emptyList()
-            } else if (endedSide.key in lastV[0] && merge > 0f) {
-                val them = lastV[0].firstOrNull { it != endedSide.key }
-                val from = motion.rects
-                val union = VideoPill.union(from, lastV[0])
-                val theirRect = them?.let { from[it] }
-                val mineRect = from[endedSide.key]
-                if (them != null && union != null && theirRect != null && mineRect != null) {
-                    // Was mine the voice beside their video (its face half way down the picture)?
-                    val faceDown = joint[0]?.pictures?.get(endedSide.key)?.takeIf { mineRect.video < 0.5f }?.let { it.y + it.h / 2 }
-                    taken[0] = TakenVideo(them, theirRect, mineRect, union, from, lastV[0].mapNotNull { known[it] }, faceDown)
-                    motion.place(EndedVideo.SHELL, union)
-                }
-                lastV[0] = emptyList()
-            }
-        }
-    } else if (endedKey[0]?.let { it in byKey || it !in motion.rects } == true) endedKey[0] = null
-    val joinedKeys = if (joining) joined else lastJoined[0].takeIf { merge > 0f }.orEmpty()
-    val vKeys = if (vjoining) lastV[0] else lastV[0].takeIf { merge > 0f }.orEmpty()
-    // Over once the grey is gone and their tile is out (or something is live again).
-    if (taken[0] != null && (vjoining || (EndedVideo.SHELL !in motion.rects && taken[0]!!.them !in motion.rects))) {
-        motion.drop(EndedVideo.SHELL)
-        taken[0] = null
-    }
     // Read below: the stage is laid out again on each frame of a move.
     val frame = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -706,32 +529,14 @@ internal fun LiveStage(
         val gap = with(density) { 6.dp.toPx() }
         // A pill's width as it counts in the row: hands-free or not, the same (2026-11-29, hen: no handset any more).
         @Suppress("UNUSED_PARAMETER") fun wide(s: LiveSide, measured: androidx.compose.ui.unit.IntSize) = measured.width.toFloat()
-        // Any change of the ended pill's size is part of its one move.
-        val small = if (endedSide != null) 0f else with(density) { 16.dp.toPx() }
-        // The ended pill going: up past the screen's top edge, from wherever the chat has the stage.
-        val offScreen: ((LiveRect) -> LiveRect)? = when {
-            endedSide == null && endedKey[0] != null -> { r -> r.copy(y = -(r.h + top + origin[1] + 4 * top)) }
-            // Their tile out of the joined video, sideways.
-            endedSide != null -> taken[0]?.let { t -> { r -> EndedVideo.away(r, t.mine) } }
-            else -> null
-        }
+        val small = with(density) { 16.dp.toPx() }
         frame.longValue
         // A pill (or the chip) not measured yet (it is, a frame from now): the row waits for it, so nothing moves twice.
         val chipSize = if (chip != null) pills[LiveGroupLayout.MORE] else null
-        val joinedSize = if (joining) pills[JOINED] else null
-        val joinReady = !joining || joinedSize != null
-        // The joined ones are one item, in the first one's place; the others rest where it does (LiveMotion glides them there).
-        val host = joined.firstOrNull()
-        fun folded(placed: Map<String, LiveRect>): Map<String, LiveRect> =
-            if (!joining || host == null) placed else placed + joined.drop(1).mapNotNull { k -> placed[host]?.let { k to it } }
-        val laid = sides.filter { !joining || it.key == host || it.key !in joined }
+        val laid = sides
         // The other chats' pills: measured first (a frame from now), then given their room beside the row's own.
         val othersReady = otherKeys.all { pills[it] != null }
         val othersW = if (otherKeys.isEmpty()) 0f else otherKeys.sumOf { (pills[it]?.width ?: 0).toDouble() }.toFloat() + gap * otherKeys.size
-        fun withShell(placed: Map<String, LiveRect>): Map<String, LiveRect> {
-            val mine = placed[LiveLayout.MINE]
-            return if (taken[0] != null && endedSide != null && mine != null && EndedVideo.SHELL in motion.rects) placed + (EndedVideo.SHELL to mine) else placed
-        }
         fun withOthers(placed: Map<String, LiveRect>): Map<String, LiveRect> {
             if (otherKeys.isEmpty()) return placed
             val own = placed.values
@@ -744,22 +549,20 @@ internal fun LiveStage(
             }
             return out
         }
-        if (group && othersReady && joinReady && sides.all { it.video || pills[it.key] != null } && (chip == null || chipSize != null)) {
+        if (group && othersReady && sides.all { it.video || pills[it.key] != null } && (chip == null || chipSize != null)) {
             val full = with(density) { boxHeight.toPx() }
             val (bw, bh) = LiveGroupLayout.boxSize(sides.count { it.video }, full, groupShape, width - 2 * side - othersW, gap)
             val slots = laid.map { s ->
                 if (s.video) LiveSlot(s.key, true).also { boxes[s.key] = bw to bh }
-                else if (joining && s.key == host) joinedSize!!.let { LiveSlot(s.key, false, it.width.toFloat(), it.height.toFloat(), faceW = it.width.toFloat(), mark = s.mark) }
-                else pills.getValue(s.key).let { LiveSlot(s.key, false, wide(s, it), it.height.toFloat(), mark = s.mark) }
+                else pills.getValue(s.key).let { LiveSlot(s.key, false, wide(s, it), it.height.toFloat()) }
             }
             motion.target(
-                withOthers(folded(LiveGroupLayout.place(slots, width - 2 * side - othersW, gap, full, groupShape, rtl, left = side, chip = chipSize?.let { it.width.toFloat() to it.height.toFloat() }))),
-                offTop = top + with(density) { 12.dp.toPx() }, small = small, away = offScreen, from = handedBack(handoff, origin, top),
+                withOthers((LiveGroupLayout.place(slots, width - 2 * side - othersW, gap, full, groupShape, rtl, left = side, chip = chipSize?.let { it.width.toFloat() to it.height.toFloat() }))),
+                offTop = top + with(density) { 12.dp.toPx() }, small = small, from = handedBack(handoff, origin, top),
             )
-        } else if (!group && othersReady && joinReady && sides.all { it.video || pills[it.key] != null }) {
-            // The joined pill at its own width.
-            fun pillW(s: LiveSide) = if (joining && s.key == host) joinedSize!!.width.toFloat() else wide(s, pills.getValue(s.key))
-            fun pillH(s: LiveSide) = (if (joining && s.key == host) joinedSize!! else pills.getValue(s.key)).height.toFloat()
+        } else if (!group && othersReady && sides.all { it.video || pills[it.key] != null }) {
+            fun pillW(s: LiveSide) = wide(s, pills.getValue(s.key))
+            fun pillH(s: LiveSide) = pills.getValue(s.key).height.toFloat()
             // A video is a pill round its picture (VideoPill): padding on the top and sides, the clock's row under.
             val padPx = with(density) { VideoPill.PAD.dp.toPx() }
             val clockPx = with(density) { VideoPill.CLOCK_ROW.dp.toPx() }
@@ -768,22 +571,15 @@ internal fun LiveStage(
                 laid.filter { !it.video }.map { pillW(it) }, width - 2 * side, gap, padPx,
             )
             laid.filter { it.video }.forEach { boxes[it.key] = h * it.shape to h }
-            if (vjoining) {
-                val parts = laid.map { s -> VideoPill.Part(s.key, if (s.video) h * s.shape else pillW(s), s.video) }
-                val jt = VideoPill.joined(parts, h, width - othersW, rtl, 0f, padPx, clockPx)
-                joint[0] = jt
-                motion.target(withOthers(jt.cells), offTop = top + with(density) { 12.dp.toPx() }, small = small, away = offScreen, from = handedBack(handoff, origin, top))
-            } else {
-                val items = laid.map { s ->
-                    if (s.video) VideoPill.size(h * s.shape, h, padPx, clockPx).let { (w, ph) -> LiveItem(s.key, w, ph, true) }
-                    else LiveItem(s.key, pillW(s), pillH(s), false, mark = s.mark, guest = s.guest)
-                }
-                // From above the stage's top edge, the shadow too.
-                motion.target(withShell(withOthers(folded(LiveLayout.place(items, width - othersW, gap, rtl, guestMiddle = padPx + h / 2)))), offTop = top + with(density) { 12.dp.toPx() }, small = small, away = offScreen, from = handedBack(handoff, origin, top))
+            val items = laid.map { s ->
+                if (s.video) VideoPill.size(h * s.shape, h, padPx, clockPx).let { (w, ph) -> LiveItem(s.key, w, ph, true) }
+                else LiveItem(s.key, pillW(s), pillH(s), false)
             }
+            // From above the stage's top edge, the shadow too.
+            motion.target(withOthers(LiveLayout.place(items, width - othersW, gap, rtl, guestMiddle = padPx + h / 2)), offTop = top + with(density) { 12.dp.toPx() }, small = small, from = handedBack(handoff, origin, top))
         }
         androidx.compose.runtime.SideEffect {
-            if (handoff) com.chencohen.ptt.talk.live.LiveHandoff.chatRow(origin[0], origin[1] + top, motion.goals.filterKeys { !motion.leaving(it) && it != EndedVideo.SHELL })
+            if (handoff) com.chencohen.ptt.talk.live.LiveHandoff.chatRow(origin[0], origin[1] + top, motion.goals.filterKeys { !motion.leaving(it) })
             if (motion.running && running[0]?.isActive != true) {
                 running[0] = scope.launch {
                     // The system's animation speed (Remove animations: at once), as the app's other animations.
@@ -800,47 +596,11 @@ internal fun LiveStage(
             }
         }
         val rects = motion.rects
-        val shown = (sides.map { it.key } + otherKeys + rects.keys).distinct().filter { it != LiveGroupLayout.MORE && it != EndedVideo.SHELL } + listOfNotNull(LiveGroupLayout.MORE.takeIf { chip != null || it in rects }) +
-            listOfNotNull(JOINED.takeIf { joining })
-        // A video join's shell goes under the frames, its clock and names over them.
-        val unionRect = if (vKeys.isEmpty()) null else VideoPill.union(rects, vKeys)
-        // The ended video's grey, under the frames, its clock and names fading out over them as their tile goes.
-        val shellRect = taken[0]?.let { rects[EndedVideo.SHELL] }
-        val gone = taken[0]?.let { EndedVideo.gone(it.theirs, rects[it.them]) } ?: 0f
-        val withUnion = when {
-            unionRect != null -> listOf(UNION) + shown + UNION_ROW
-            shellRect != null -> listOf(UNION) + shown + UNION_ROW
-            else -> shown
-        }
-        val rectOf: (String) -> LiveRect? = { k -> if (k == UNION || k == UNION_ROW) unionRect ?: shellRect else rects[k] }
+        val withUnion = (sides.map { it.key } + otherKeys + rects.keys).distinct().filter { it != LiveGroupLayout.MORE } + listOfNotNull(LiveGroupLayout.MORE.takeIf { chip != null || it in rects })
+        val rectOf: (String) -> LiveRect? = { k -> rects[k] }
         androidx.compose.ui.layout.Layout(
             content = {
                 withUnion.forEach { k ->
-                    if (k == UNION) {
-                        // The joined video pill's own grey and shadow: the frames' fade as it comes (one pill, not two).
-                        androidx.compose.runtime.key(k) {
-                            val round = RoundedCornerShape(VIDEO_PILL_CORNER)
-                            val whole = unionRect == null
-                            Box(Modifier.testTag("live-union").graphicsLayer { alpha = if (whole) 1f else merge }.shadow(6.dp, round).clip(round).background(pillGrey()))
-                        }
-                        return@forEach
-                    }
-                    if (k == UNION_ROW) {
-                        androidx.compose.runtime.key(k) {
-                            val t = taken[0]
-                            if (unionRect != null) VideoJoinRow(vKeys.mapNotNull { known[it] }, joint[0], rects, unionRect, merge, with(density) { VideoPill.PAD.dp.toPx() }, rtl)
-                            // As it was, fading where it was: the names stay put, the clock goes with the grey's bottom.
-                            else if (t != null && shellRect != null) VideoJoinRow(t.sides, joint[0], t.from, shellRect, 1f - gone, with(density) { VideoPill.PAD.dp.toPx() }, rtl, joinedAt = 1f)
-                        }
-                        return@forEach
-                    }
-                    if (k == JOINED) {
-                        // The joined pill at its own size, only measured: its first one's frame shows it.
-                        androidx.compose.runtime.key(k) {
-                            Box(Modifier.wrapContentSize(unbounded = true).onSizeChanged { pills[k] = it }) { joinedPill?.invoke() }
-                        }
-                        return@forEach
-                    }
                     if (k.startsWith(OTHER_CHAT)) {
                         // Another chat's pill, at its own size; as it last was while it goes up.
                         androidx.compose.runtime.key(k) {
@@ -867,39 +627,17 @@ internal fun LiveStage(
                         val size = boxes[k]
                         val joined = if (k == LiveLayout.MINE) myJoined else 1f
                         val line = androidx.compose.ui.graphics.lerp(dashInk, ring(s), joined).copy(alpha = 1f - (if (pillVideo) 0f else 0.6f) * p)
-                        // In a joined pill: the first one's frame is the pill, its line going from each one's colour at
-                        // its end (each one's bubble colour); the others fade as they glide into it.
-                        val inJoin = k in joinedKeys
-                        val inVideoJoin = k in vKeys
-                        // Of an ended video join: their tile keeps its joined look as it goes; my frame shows only the
-                        // one narrowing grey, its picture leaving its slot as it shrinks.
-                        val leaver = taken[0]?.them == k
-                        val shrinker = taken[0] != null && k == endedSide?.key && EndedVideo.SHELL in rects
-                        val slotted = when {
-                            inVideoJoin -> merge
-                            leaver -> 1f
-                            shrinker -> p
-                            else -> 0f
-                        }
-                        val hostHere = inJoin && k == joinedKeys.first()
-                        val fade = if (leaver) 1f - gone else if (inJoin && !hostHere) 1f - merge else 1f
-                        val ends = if (hostHere) joinedKeys.mapNotNull { known[it] }.let { j -> listOf(ring(j.first()), ring(j.last())) }.let { if (rtl) it.reversed() else it } else null
-                        val brush = ends?.let { (a, b) ->
-                            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.lerp(line, a, merge), androidx.compose.ui.graphics.lerp(line, b, merge)))
-                        }
-                        // The shell (shadow and grey) of a frame in a video join gives way to the one pill's.
-                        val shellAlpha = if (leaver || shrinker) 0f else if (inVideoJoin) 1f - merge else 1f
-                        Box(Modifier.testTag("live-$k").graphicsLayer { alpha = fade }) {
+                        Box(Modifier.testTag("live-$k")) {
                             // A neutral grey of its own, no coloured outline (2026-11-29, hen picked "A"); only my push
-                            // pill has no dashes either (2026-12-08). A video pill stays this grey (no black).
+                            // pill has no dashes either (2026-12-08). A video pill stays this grey (no black). Its
+                            // shadow in its own shape, in one layer (no rectangle: docs/screens/style.md).
                             Box(
-                                Modifier.fillMaxSize().graphicsLayer { alpha = shellAlpha }.shadow(6.dp, shape).clip(shape)
+                                Modifier.fillMaxSize().graphicsLayer { shadowElevation = 6.dp.toPx(); this.shape = shape; clip = true }
                                     .background(if (pillVideo) pillGrey() else androidx.compose.ui.graphics.lerp(pillGrey(), Color.Black, p)),
                             )
                             Box(
                                 Modifier.fillMaxSize().clip(shape).then(
                                     if (joined < 1f) Modifier.joiningBorder(line, androidx.compose.ui.unit.lerp(32.dp, if (pillVideo) VIDEO_PILL_CORNER else 18.dp, p), joined)
-                                    else if (PILL_OUTLINE && brush != null) Modifier.border(1.dp, brush, shape)
                                     else if (PILL_OUTLINE) Modifier.border(1.dp, line, shape)
                                     else Modifier,
                                 ),
@@ -912,15 +650,11 @@ internal fun LiveStage(
                                     if (!pillVideo) box(s, bw, bh, p)
                                     else {
                                         // The picture inset evenly as the frame grows, filling what the rim leaves
-                                        // (VideoPill.opening: one move, the same on both sides); in a join, toward its
-                                        // slot's own insets.
+                                        // (VideoPill.opening: one move, the same on both sides).
                                         val pad = with(density) { VideoPill.PAD.dp.toPx() }
                                         val clockRowPx = with(density) { VideoPill.CLOCK_ROW.dp.toPx() }
-                                        val cell = joint[0]?.cells?.get(k)
-                                        val pic = joint[0]?.pictures?.get(k)
-                                        val m = if (cell != null && pic != null) slotted else 0f
-                                        val lead = if (m > 0f) pad + (pic!!.x - cell!!.x - pad) * m else pad
-                                        val trail = if (m > 0f) pad + (cell!!.x + cell.w - pic!!.x - pic.w - pad) * m else pad
+                                        val lead = pad
+                                        val trail = pad
                                         val fw = rect?.w ?: (size.first + 2 * pad)
                                         val fh = rect?.h ?: (size.second + pad + clockRowPx)
                                         val open = VideoPill.opening(fw, fh, p, lead, trail, pad, clockRowPx)
@@ -934,11 +668,11 @@ internal fun LiveStage(
                                         ) {
                                             Box(Modifier.requiredSize(bw, bh).graphicsLayer { scaleX = scale; scaleY = scale }) { box(s, bw, bh, p) }
                                         }
-                                        // The call time under the picture: its own clock; the joined pill's takes over.
+                                        // The push's time under the picture.
                                         Text(
                                             com.chencohen.ptt.ui.talk.ticking(s.clock), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
                                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = (VideoPill.CLOCK_ROW.dp - 14.dp) / 2)
-                                                .graphicsLayer { alpha = if (leaver || shrinker) 0f else p * (1f - (if (inVideoJoin) merge else 0f)) },
+                                                .graphicsLayer { alpha = p },
                                         )
                                     }
                                 }
@@ -947,47 +681,22 @@ internal fun LiveStage(
                                     // In a group, a frame narrower than the pill (face only: the names don't fit) keeps its face,
                                     // at the language's start side, in view: the pill slides to that edge, the frame covering
                                     // the words (less so as it grows into a box).
-                                    // The hands-free disc as far as the frame's move has filled it by now.
-                                    val mark = (rects[k]?.mark ?: if (s.mark) 1f else 0f).coerceIn(0f, 1f)
                                     val frameW = rects[k]?.w ?: 0f
                                     val full = pills[k]?.width?.toFloat() ?: 0f
                                     val own = full
                                     val fit = if (group && frameW in 0.5f..<own) frameW + (own - frameW) * p else own
                                     val slide = if (full > 0f) (full - fit) / 2 * (if (rtl) -1 else 1) else 0f
                                     if (rect != null && p <= 0f) restCentre[k] = rect.centreX
-                                    val hold = if (rect != null && p > 0f && !inJoin && !inVideoJoin && !leaver && !shrinker) (restCentre[k] ?: rect.centreX) - rect.centreX else 0f
+                                    val hold = if (rect != null && p > 0f) (restCentre[k] ?: rect.centreX) - rect.centreX else 0f
                                     // At the frame's top (its top edge stays put in every move): a pill growing down for its
                                     // timer, or shrinking back, keeps its face where it is.
                                     Box(
                                         Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).onSizeChanged { pills[k] = it }
                                             .graphicsLayer {
-                                                alpha = (1f - p) * (if (leaver) 0f else if (inJoin || inVideoJoin) 1f - merge else 1f)
+                                                alpha = 1f - p
                                                 translationX = slide + hold
-                                                // My voice face comes up from its slot half way down their video.
-                                                val down = taken[0]?.faceDown
-                                                if (shrinker && down != null) translationY = (down - 28.dp.toPx()).coerceAtLeast(0f) * (1f - gone)
                                             },
-                                    ) { pill(s, mark) }
-                                    // The joined pill comes in as its own pills go, in the first one's frame.
-                                    if (hostHere) {
-                                        Box(Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).graphicsLayer { alpha = merge }) {
-                                            (joinedPill ?: lastJoinedPill[0])?.invoke()
-                                        }
-                                    }
-                                    // A voice beside a video in one pill: its face alone, its circle filled, in the picture's slot.
-                                    if ((inVideoJoin || leaver) && !s.video && face != null) {
-                                        val merge = if (leaver) 1f else merge
-                                        val pic = joint[0]?.let { j -> j.pictures[k]?.let { pic -> j.cells[k]?.let { c -> pic to c } } }
-                                        val faceBox = with(density) { 52.dp.toPx() }
-                                        val cx = if (pic != null) (pic.first.centreX - pic.second.x) else (rect?.w ?: 0f) / 2
-                                        val cy = if (pic != null) (pic.first.y + pic.first.h / 2) else with(density) { 28.dp.toPx() }
-                                        val fx = (rect?.w ?: 0f) / 2 + (cx - (rect?.w ?: 0f) / 2) * merge
-                                        val fy = with(density) { 28.dp.toPx() } + (cy - with(density) { 28.dp.toPx() }) * merge
-                                        Box(
-                                            Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).absoluteOffset { androidx.compose.ui.unit.IntOffset(kotlin.math.round(fx - faceBox / 2).toInt(), kotlin.math.round(fy - faceBox / 2).toInt()) }
-                                                .graphicsLayer { alpha = merge },
-                                        ) { face(s, merge) }
-                                    }
+                                    ) { pill(s) }
                                 }
                             }
                         }
@@ -996,8 +705,7 @@ internal fun LiveStage(
             },
             // Cut at the stage's top edge: a side comes out from under the header, not over it.
             modifier = Modifier.drawWithContent {
-                val cut = if (endedSide == null && endedKey[0]?.let { motion.leaving(it) } == true) -(origin[1] + 4 * top) else 0f
-                clipRect(left = -size.width, top = cut, right = 2 * size.width, bottom = size.height + 4 * top) { this@drawWithContent.drawContent() }
+                clipRect(left = -size.width, top = 0f, right = 2 * size.width, bottom = size.height + 4 * top) { this@drawWithContent.drawContent() }
             },
         ) { measurables, constraints ->
             val placed = measurables.mapIndexed { i, m ->
@@ -1022,65 +730,8 @@ internal fun LiveStage(
     }
 }
 
-/**
- * A joined video pill as the call-ended pill took it over: [them] the other side's key, their frame ([theirs]) and
- * mine as they stood, the joined pill's [union], every frame then ([from]) with its [sides] for the names, and where my
- * face stood if I was the voice beside their video ([faceDown], px from the top).
- */
-private class TakenVideo(
-    val them: String, val theirs: LiveRect, val mine: LiveRect, val union: LiveRect,
-    val from: Map<String, LiveRect>, val sides: List<LiveSide>, val faceDown: Float?,
-)
-
-/** The joined pill's key, for measuring it (LiveStage's [joined]). */
-private const val JOINED = "joined"
-
-/** A video join's shell (under the frames) and its clock and names (over them). */
-private const val UNION = "union"
-private const val UNION_ROW = "union-row"
-
 /** The video pill's corners and its picture's (2026-12-01, hen: "make both videos with rounded corners"). */
 private val VIDEO_PILL_CORNER = 28.dp
-private val VIDEO_PICTURE_CORNER = 22.dp
-
-/**
- * A joined video pill's bottom row: the one clock centred under all, and between two videos a name under each picture,
- * ellipsized short of the clock; as far as [merge] has them (2026-12-01, hen). [sides] the joined ones in reading order.
- */
-@Composable
-private fun VideoJoinRow(sides: List<LiveSide>, joint: VideoPill.Joint?, rects: Map<String, LiveRect>, union: LiveRect?, merge: Float, pad: Float, rtl: Boolean, joinedAt: Float = merge) {
-    if (union == null || sides.isEmpty()) return
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    // The first of their hands-free starts: the call's time.
-    val since = com.chencohen.ptt.talk.HandsFreeClock.joined(sides.map { it.clock to it.clock })
-    val names = sides.size == 2 && sides.all { it.video }
-    val rowH = with(density) { VideoPill.CLOCK_ROW.dp.toPx() }
-    val clockW = with(density) { 44.dp.toPx() }
-    Box(Modifier.testTag("live-union-row").graphicsLayer { alpha = merge }) {
-        Text(
-            com.chencohen.ptt.ui.talk.ticking(since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = (VideoPill.CLOCK_ROW.dp - 14.dp) / 2),
-        )
-        if (names && joint != null) sides.forEach { side ->
-            val pic = joint.pictures[side.key]
-            val cell = joint.cells[side.key]
-            val at = rects[side.key]
-            if (pic != null && cell != null && at != null) {
-                // Centred under its picture where the picture is now (the slot's place in its frame, as far as it has glided).
-                val x = at.x + pad + (pic.x - cell.x - pad) * joinedAt + pic.w / 2 - union.x
-                val room = (kotlin.math.abs(x - union.w / 2) * 2 - clockW).coerceAtLeast(0f)
-                val w = minOf(pic.w, room)
-                Text(
-                    side.name, color = LibraryColors.OnBackground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center, style = LibraryType.Small.copy(textDirection = layoutTextDirection()),
-                    modifier = Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft)
-                        .absoluteOffset { androidx.compose.ui.unit.IntOffset(kotlin.math.round(x - w / 2).toInt(), -kotlin.math.round((rowH - with(density) { 14.dp.toPx() }) / 2).toInt()) }
-                        .requiredSize(with(density) { w.toDp() }, 14.dp),
-                )
-            }
-        }
-    }
-}
 
 /**
  * Where an item the floating window just handed back starts in the chat's stage (its top left on the screen [origin],
@@ -1143,22 +794,7 @@ private fun BigFace(side: VoiceSide) {
 /** Someone pushing voice in the chat, for the [VoiceBar]: their face ("" is mine), name, and when they started. */
 internal data class VoiceSide(
     val user: String, val name: String, val mine: Boolean, val since: Long,
-    /** Their push (or mine) goes on hands-free: the ring fills into a disc; two hands-free voices join (JoinedPillRow). */
-    val handsFree: Boolean = false,
-    /** When it went hands-free (Talker.handsFreeSince, TalkUiState.myHandsFreeSince; 0 unknown): the joined pill's clock. */
-    val handsFreeSince: Long = 0L,
-    /** My call-ended pill (CallEnded): they ended the call while I was live. */
-    val ended: EndedLook? = null,
 )
-
-/** The call-ended pill, of the call ended [at] (HungUp.at); [tap] sends it away at once. */
-internal data class EndedLook(val at: Long, val tap: () -> Unit)
-
-/**
- * What the call-ended pill of the end [at] starts from: the other faces of the joined pill I was in ([others], none: my
- * own pill alone) and the clock it showed (from [clock]; 0: none, a held push).
- */
-internal data class EndedFrom(val at: Long, val others: List<VoiceSide>, val clock: Long)
 
 /**
  * My own push is still connecting (2026-11-27, hen: "livekit only, show connection indication without words, only
@@ -1292,53 +928,18 @@ internal fun bubbleRings(): (mine: Boolean, user: String?) -> Color {
 
 /**
  * A voice pill's inside: the face in its glowing ring; no name and no time (2026-11-29, hen: "remove the text and time
- * from pills"). The face's description says who. Hands-free, the ring fills into a disc of its colour under the face
- * (2026-11-29, hen picked "B": no handset; "the face have transparent background, it should be on top the color").
+ * from pills"). The face's description says who. A push only: hands-free is the call's (CallOfLive.onTop).
  */
 @Composable
-private fun VoicePillRow(
-    side: VoiceSide, ring: Color,
-    /**
-     * In the live row (LiveStage): how far hands-free shows by now, 0 to 1 (LiveRect.mark), carried by the row's own
-     * move: the timer fades in as the pill grows down for it. Null: a pill on its own, as it is.
-     */
-    filled: Float? = null,
-) {
-    val connecting = side.mine && LocalMyPushConnecting.current
-    val handsFree = side.handsFree && !connecting
-    val fill = filled ?: if (handsFree) 1f else 0f
-    // Hands-free (2026-11-29, hen picked "A"): the face as always, thin ring and all, and its timer just below it, in
-    // the pill: from that person's own hands-free start (HandsFreeClock.single). Holding Push: the face only.
-    // The pill's size says only where it is going (the timer's room while hands-free); the timer itself is drawn as
-    // far as the move has it (its alpha), its room left out of the size, so hands-free ending fades it out while the
-    // frame shrinks over it in the same move, never an empty bottom (2026-11-29).
-    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (PILL_TIMER.fontSize * PILL_TIMER_LINE).toDp() }
+private fun VoicePillRow(side: VoiceSide, ring: Color) {
     Column(
-        Modifier.testTag(if (side.mine) "live-pill-mine" else "live-pill-theirs-${side.user}")
-            .padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = if (handsFree && HANDS_FREE_TIMER) JOINED_CLOCK_BOTTOM else PILL_PAD),
+        Modifier.testTag(if (side.mine) "live-pill-mine" else "live-pill-theirs-${side.user}").padding(PILL_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
-        if (HANDS_FREE_TIMER && (handsFree || fill > 0f)) {
-            Text(
-                com.chencohen.ptt.ui.talk.ticking(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
-                color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
-                modifier = Modifier.notCounted().offset(y = PILL_TIMER_UP).graphicsLayer { alpha = fill },
-            )
-        }
-        if (HANDS_FREE_TIMER && handsFree) androidx.compose.foundation.layout.Spacer(Modifier.height(room))
+        TalkingFace(side, ring)
         if (side.mine) UnheardRow()
     }
 }
-
-/** Drawn where it is, at its own size, but counted as no height in what holds it (VoicePillRow's timer). */
-private fun Modifier.notCounted(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-    layout(placeable.width, 0) { placeable.place(0, 0) }
-}
-
-/** A timer line's height for its type size (the room it takes under the face). */
-private const val PILL_TIMER_LINE = 1.2f
 
 /**
  * The pill's own grey (2026-11-29, hen picked "A": "no colour of its own", a neutral bar grey): #24272B on the dark
@@ -1350,73 +951,21 @@ internal fun pillGrey(): Color = if (LibraryColors.Background.luminance() > 0.5f
 /** A voice pill's coloured outline (before 2026-11-29, hen's "A": none). */
 private const val PILL_OUTLINE = false
 
-/** The hands-free timer under a face (hen's "A"), and its type: 11.5 sp, semibold, digits all one width. */
-internal const val HANDS_FREE_TIMER = true
+/** A video pill's push time: 11.5 sp, semibold, digits all one width. */
 private val PILL_TIMER = androidx.compose.ui.text.TextStyle(
     fontSize = androidx.compose.ui.unit.TextUnit(11.5f, androidx.compose.ui.unit.TextUnitType.Sp),
     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFeatureSettings = "tnum",
 )
-
-/** The timer sits just below the face's ring: up into the face box's room under the ring. */
-private val PILL_TIMER_UP = (-4).dp
 
 /** A voice pill's corners and the room around its face. */
 private val PILL_CORNER = 32.dp
 private val PILL_PAD = 2.dp
 
 /**
- * Hands-free shows as the face's ring filled into a disc of its colour (2026-11-29, hen picked "B", no handset); false
- * keeps the thin ring while hands-free too.
- */
-internal const val HANDS_FREE_FILL = false
-
-/** How many faces a joined pill shows; the rest are "+N". */
-private const val JOINED_FACES = 4
-
-/**
- * Two or more people live hands-free on voice, mine among them, in one pill (2026-11-29, hen: "one pill with both
- * avatars"; "avatars must not overlap"): each face side by side in its filled disc, theirs first, and under them one
- * clock, the call's time (hen: "add timer centered below the avatars, time starting from the last hands free, this is
- * the call time"): from the moment the pill joined, the latest of their hands-free starts ([VoiceSide.handsFreeSince]).
+ * A face in a voice pill: a ring around it that glows with the voice (brightness, glow, thickness; 60 ms up, 200 down).
  */
 @Composable
-internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
-    if (sides.isEmpty()) return
-    Column(Modifier.testTag("live-pill-joined").padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = JOINED_CLOCK_BOTTOM), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Rings 6 dp apart: the face's box is wider than its ring, so its edge comes in.
-            Row(horizontalArrangement = Arrangement.spacedBy(JOINED_FACE_GAP), verticalAlignment = Alignment.CenterVertically) {
-                sides.take(JOINED_FACES).forEach { TalkingFace(it, ring(it), if (HANDS_FREE_FILL) 1f else 0f) }
-            }
-            if (sides.size > JOINED_FACES) {
-                Text("+${sides.size - JOINED_FACES}", color = LibraryColors.Muted, style = LibraryType.Small, modifier = Modifier.padding(horizontal = 6.dp))
-            }
-        }
-        Text(
-            com.chencohen.ptt.ui.talk.ticking(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
-            modifier = Modifier.offset(y = PILL_TIMER_UP),
-        )
-        // Mine is one of its faces (mine = ""): the members who can't hear me, below all of them.
-        if (sides.any { it.mine }) UnheardRow()
-    }
-}
-
-/**
- * A joined pill's timer: from the FIRST of its faces' hands-free starts, when the call began (2026-11-29, hen's "A";
- * it was the later one), each its push's start if none is known (HandsFreeClock.joined).
- */
-internal fun joinedSince(sides: List<VoiceSide>): Long = com.chencohen.ptt.talk.HandsFreeClock.joined(sides.map { it.handsFreeSince to it.since })
-
-/** The joined pill's faces' overlap (their boxes are wider than their rings), and the room under its clock. */
-private val JOINED_FACE_GAP = (-10).dp
-private val JOINED_CLOCK_BOTTOM = 2.dp
-
-/**
- * A face in a voice pill: a ring around it that glows with the voice (brightness, glow, thickness; 60 ms up, 200 down),
- * [fill] of the way filled into a disc of the ring's colour under the face (hands-free).
- */
-@Composable
-private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f, quiet: Float = 0f) {
+private fun TalkingFace(side: VoiceSide, color: Color) {
     val face = com.chencohen.ptt.ui.face.faceOf(if (side.mine) "" else side.user)
     val voice by voiceLevel(side.mine)
     // Mine while my push connects or the other end doesn't play it yet (LocalMyHeard), theirs while they can't hear me
@@ -1427,8 +976,7 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f, quiet: 
     Box(
         Modifier.size(FACE_BOX).drawBehind {
             val r = RING_RADIUS.toPx()
-            // [quiet]: the call ended (the call-ended pill): no more glow, the ring dimmed.
-            val level = voice * joined * (1f - quiet)
+            val level = voice * joined
             val thick = (2f + 2.5f * level).dp.toPx()
             val glow = 7.dp.toPx() * level
             var g = glow
@@ -1436,12 +984,10 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f, quiet: 
                 drawCircle(color.copy(alpha = 0.35f * level * (1 - g / (glow + 0.01f))), radius = r + thick / 2 + g, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
                 g -= 1.5.dp.toPx()
             }
-            // Hands-free: the whole circle in the colour, the face drawn on it.
-            if (fill > 0f) drawCircle(color.copy(alpha = fill.coerceIn(0f, 1f)), radius = r + thick / 2)
             val period = (2 * Math.PI * r / 12).toFloat()
             val on = period * (0.53f + 0.47f * joined)
             drawCircle(
-                androidx.compose.ui.graphics.lerp(dashInk, color, joined).copy(alpha = (0.55f + 0.45f * level + 0.35f * (1f - joined)) * (1f - (1f - ENDED_RING) * quiet)),
+                androidx.compose.ui.graphics.lerp(dashInk, color, joined).copy(alpha = 0.55f + 0.45f * level + 0.35f * (1f - joined)),
                 radius = r,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(
                     width = thick,
@@ -1452,9 +998,9 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f, quiet: 
         contentAlignment = Alignment.Center,
     ) {
         if (face != null) {
-            androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(FACE_PHOTO).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } })
+            androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(FACE_PHOTO))
         } else {
-            Box(Modifier.size(FACE_LETTER).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } }.background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(FACE_LETTER).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
                 Text(com.chencohen.ptt.messaging.FaceLetter.of(side.name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
             }
         }        // Their shared battery at 10% or less (2026-11-30, hen: "only on low battery, not faded"): a small battery at
@@ -1480,75 +1026,12 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f, quiet: 
     }
 }
 
-/** The call-ended pill's ring: this much of an idle ring's strength. */
-internal const val ENDED_RING = 0.55f
-
-/** The crossed microphone's filled circle in the call-ended pill, and the microphone in it, dp. */
-internal const val ENDED_BADGE_DP = 16
-internal const val ENDED_MIC_DP = 11
-
-/**
- * The call-ended pill's inside (2026-12-01, hen, "B": no words; CallEnded): they ended the call while I was live. My
- * face stays, its ring dimmed, and where the clock was below it a crossed-out microphone in a filled circle of my
- * bubble colour. From the joined pill ([from]) the other faces slide out their side and fade while mine glides to the
- * middle, in the 300 ms and curve of the row narrowing round it: one move. A tap sends it away at once. Offsets are
- * absolute, counted from the language's order, so nothing is mirrored twice. The floating window's EndedPill is this.
- */
-@Composable
-private fun EndedPillRow(side: VoiceSide, from: EndedFrom?, ring: (VoiceSide) -> Color) {
-    val end = side.ended ?: return
-    val t = remember(end.at) { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(end.at) { t.animateTo(1f, rowMove()) }
-    val started = from?.takeIf { it.at == end.at }
-    val others = started?.others.orEmpty().take(JOINED_FACES - 1)
-    // Where each face was in the joined pill, from its middle: theirs from the language's start side, mine last.
-    val toEnd = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
-    fun was(i: Int): Dp = (FACE_BOX + JOINED_FACE_GAP) * ((i - others.size / 2f) * toEnd)
-    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (PILL_TIMER.fontSize * PILL_TIMER_LINE).toDp() }
-    val mine = ring(side)
-    Column(
-        Modifier.testTag("live-pill-call-ended")
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = end.tap)
-            .padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = JOINED_CLOCK_BOTTOM),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            others.forEachIndexed { i, him ->
-                // Out the side it was on, as far again, fading.
-                Box(Modifier.absoluteOffset(x = was(i) * (1f + t.value)).graphicsLayer { alpha = 1f - t.value }) { TalkingFace(him, ring(him)) }
-            }
-            Box(Modifier.absoluteOffset(x = was(others.size) * (1f - t.value))) { TalkingFace(side, mine, quiet = t.value) }
-        }
-        // The clock's slot: the clock fades out as the crossed microphone fades in.
-        Box(Modifier.notCounted().offset(y = PILL_TIMER_UP), contentAlignment = Alignment.TopCenter) {
-            val clock = started?.clock ?: 0L
-            if (clock > 0L && t.value < 1f) {
-                Text(com.chencohen.ptt.ui.talk.ticking(clock), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER, modifier = Modifier.graphicsLayer { alpha = 1f - t.value })
-            }
-            Box(Modifier.graphicsLayer { alpha = t.value }.size(ENDED_BADGE_DP.dp).background(mine, CircleShape), contentAlignment = Alignment.Center) {
-                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(ENDED_MIC_DP.dp))
-            }
-        }
-        androidx.compose.foundation.layout.Spacer(Modifier.height(room))
-    }
-}
-
 /** A voice pill's face: its box, the ring's radius, the photo and the letter circle (the floating window's are the same). */
 private val FACE_BOX = 52.dp
 private val RING_RADIUS = 18.dp
-/**
- * The face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"): held, the inside of the thin
- * ring (its 18 dp radius less half its 2 dp line: 34 dp); hands-free, the filled disc (19 dp) less 1 dp: 36 dp, the
- * colour showing only through the picture's clear parts. Drawn at [FACE_PHOTO] and scaled with the fill ([faceScale]),
- * in the same move. It was 32 dp (the letter circle 30). The floating window's are the same (FACE_PHOTO_DP).
- */
+/** The face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"). */
 private val FACE_PHOTO = 36.dp
 private val FACE_LETTER = 36.dp
-
-/** The face's scale for a disc [fill] of the way filled: 34 dp held, 36 dp hands-free. */
-internal fun faceScale(fill: Float): Float = (FACE_HELD_DP + (FACE_FILLED_DP - FACE_HELD_DP) * fill.coerceIn(0f, 1f)) / FACE_FILLED_DP
-internal const val FACE_HELD_DP = 34f
-internal const val FACE_FILLED_DP = 36f
 
 /** Theirs as it plays, or mine from the microphone, smoothed as on the Talk button. */
 @Composable
@@ -1568,13 +1051,6 @@ internal fun voiceLevel(mine: Boolean): androidx.compose.runtime.State<Float> {
     return level
 }
 
-
-/**
- * The live row's own length and curve (LiveMotion: 300 ms, slow at both ends), for what comes and goes with a move of
- * the row: the chips under it came in 200 ms and went in 150 beside the row's 300 (2026-11-29, hen: "fix animations";
- * what moves together is one move, one length, one curve).
- */
-private fun <T> rowMove() = tween<T>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
 
 /**
  * A push-to-talk burst the chat doesn't keep (2026-11-24, hen: its "Keep voice / videos in chat" off): one muted,
