@@ -212,4 +212,57 @@ class MergedCardTest {
         assertTrue(l.videoHers.right < 0f && l.videoMine.x > 0f)
         assertEquals(8f, l.videoMine.x - l.videoHers.right)
     }
+    // ---- The face bar at the top (2026-12-10): her face with "···" beside it, the menu a row under it ----------------
+
+    private fun face(her: SideState, me: SideState, menu: Boolean, chatOpen: Boolean = false) =
+        MergedCard.layout(MergedInput(her, me, chatOpen, 0f, screenW, screenH, faceMenu = menu))
+
+    @Test
+    fun theFaceBarAtRestIsHerFaceWithMoreBesideIt() {
+        val l = face(QUIET, QUIET, menu = false)
+        assertEquals(MRect.circle(0f, 28f, 48f), l.face)
+        assertEquals(MRect(32f, 17f, 42f, 22f, 1f, 11f), l.more)
+        assertEquals(0f, l.menu)
+        assertEquals(0f, l.silence.alpha)
+        assertEquals(0f, l.chatButton.alpha)
+        // The card is as quiet as before: 64 dp.
+        assertEquals(64f, l.card.h)
+    }
+
+    @Test
+    fun theMenuIsARowUnderTheFaceAndTheFaceStaysPut() {
+        val shut = face(QUIET, QUIET, menu = false)
+        val out = face(QUIET, QUIET, menu = true)
+        assertEquals(shut.face, out.face)
+        assertEquals(1f, out.menu)
+        assertEquals(0f, out.more.alpha)
+        val y = 28f + 24f + 8f + 20f
+        assertEquals(MRect.circle(-50f, y, 40f), out.silence)
+        assertEquals(MRect.circle(0f, y, 40f), out.chatButton)
+        assertEquals(MRect.circle(50f, y, 40f, MergedCard.HANG_FAINT), out.hang)
+        // The card grows down only, by the row.
+        assertEquals(0f, out.card.y)
+        assertEquals(shut.card.h + 48f, out.card.h)
+    }
+
+    @Test
+    fun inACallTheMenuRowIsUnderTheCallsTimer() {
+        val l = face(HANDS_FREE, HANDS_FREE, menu = true)
+        assertEquals(l.rowY + 24f + 8f + 20f, l.silence.centreY)
+        assertEquals(1f, l.hang.alpha)
+        assertTrue(l.timer.alpha > 0f)
+    }
+
+    @Test
+    fun heldTheMenuIsAwayAndTheHandsFreeTargetIsWhereSilenceWas() {
+        val l = face(QUIET, HOLD, menu = true)
+        assertEquals(0f, l.menu)
+        assertEquals(0f, l.more.alpha)
+        assertEquals(MRect.circle(-50f, l.rowY, 40f), l.sideTarget)
+    }
+
+    @Test
+    fun withTheChatOpenTheMenuIsAway() {
+        assertEquals(0f, face(QUIET, QUIET, menu = true, chatOpen = true).menu)
+    }
 }

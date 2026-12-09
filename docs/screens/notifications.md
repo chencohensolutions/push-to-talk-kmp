@@ -587,6 +587,27 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   them. With the call's pill, its video card or a push's pill drawn there, the bar is one row under it: Push's face,
   Silence, Chat, Hang up (mock B3's "At the top" for voice and video; a voice push's own pill stays as it is).
 
+**In the app over other apps** (2026-12-10; `FloatingFace`, hooked into `FloatingBar` and `FloatingMerged`):
+
+- **On a side or the bottom** the bar is the face (Push, 60 dp: the chat's picture or its letter; coral, teal while I'm
+  hands-free; Push's ring as before) with "···" (42 by 22 dp, lying flat on every edge) after it. Opened, Silence ·
+  Chat · Hang up follow the face, or come before it near the screen's bottom (on the bottom edge, near its end): the
+  window's place is kept by Push's own position (`FloatingWindows.barStart`), so the face doesn't move. Push keeps its
+  one size: it no longer shrinks while their voice plays. A tap on the teal face stops my hands-free (as Stop did).
+  The Stop pill, the faces of several chats and Chat's face are not on the bar any more.
+- **Their voice** is a clip of theirs playing in the chat or anyone pushing in it now (the live view's talkers): the
+  menu comes out, and folds 3 s after. When the bar itself came only for their push, it goes with it, as before.
+- **A tap elsewhere** folds the menu (the window watches outside touches; they still reach the app beneath).
+- **At the top**, the merged card (`MergedInput.faceMenu`, `MergedCardTest`): her face in the middle with "···" 8 dp to
+  its right, the card 160 by 64 dp as before; the menu a row 8 dp under her face (Silence, Chat, Hang up, 50 dp apart),
+  the card growing 48 dp downward. Timer, videos, my rim and her face's circle as before, so in a call the row is under
+  the call. Held, the menu is away and the hands-free target is where Silence was on the row (`PushOffer.MERGED_TOP`
+  unchanged); with the chat open in the card it is away too. Chat in the menu opens the chat in the card there; a tap
+  on her face still does.
+- **Several chats** (the minimal choice): the face is the bar's own chat, the one it already follows; other chats'
+  faces are not on the bar, their voice pills stay at the top as before, and Hang up in the menu keeps its menu of
+  calls when two or more are live.
+
 ## Quick reply window
 
 **Since 2026-12-01 it is one drawer from the top** ("The floating chat as a drawer from the top", below); what this

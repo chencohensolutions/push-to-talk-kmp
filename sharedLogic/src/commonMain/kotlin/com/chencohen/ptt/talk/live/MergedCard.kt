@@ -42,6 +42,12 @@ data class MergedInput(
     val chatWant: Float,
     val screenW: Float,
     val screenH: Float,
+    /**
+     * The face bar at the top (FaceBar, 2026-12-10, hen: "implement just the bar and how the merged bar with calls at
+     * the top"): her face alone on the row with "···" beside it, and Silence · Chat · Hang up a row under it while the
+     * menu is out (true) or put away (false). Null: the row of Silence · her face · Hang up, as before.
+     */
+    val faceMenu: Boolean? = null,
 )
 
 /** Every part's place in one state; a move between two states takes each part in a straight line from one to the other. */
@@ -64,6 +70,12 @@ data class MergedLayout(
     val chat: MRect,
     /** The row's centre y. */
     val rowY: Float,
+    /** The face bar's "···" (alpha 0 and no size without it). */
+    val more: MRect = MRect(0f, 0f, 0f, 0f, 0f),
+    /** The face bar's Chat, in the menu row (alpha 0 and no size without it). */
+    val chatButton: MRect = MRect(0f, 0f, 0f, 0f, 0f),
+    /** How far the menu row is out (0..1): Silence, Chat and Hang up drawn that much. 1 without the face bar. */
+    val menu: Float = 1f,
 ) {
     companion object {
         /**
@@ -76,6 +88,7 @@ data class MergedLayout(
                 at(a.card, b.card), at(a.silence, b.silence), at(a.face, b.face), at(a.hang, b.hang), at(a.handle, b.handle),
                 at(a.timer, b.timer), b.timerKind, at(a.videoHers, b.videoHers), at(a.videoMine, b.videoMine), at(a.lock, b.lock),
                 at(a.sideTarget, b.sideTarget), at(a.chat, b.chat), if (f >= 1f) b.rowY else a.rowY + (b.rowY - a.rowY) * f,
+                at(a.more, b.more), at(a.chatButton, b.chatButton), if (f >= 1f) b.menu else a.menu + (b.menu - a.menu) * f,
             )
         }
     }
@@ -104,6 +117,12 @@ object MergedCard {
     const val SIDE_MARGIN = 8f
     const val CHAT_MAX_SHARE = 0.55f
     const val RADIUS = 26f
+
+    /** The face bar's "···" beside her face, and its menu row's gap under the face. */
+    const val MORE_W = 42f
+    const val MORE_H = 22f
+    const val MORE_GAP = 8f
+    const val MENU_GAP = 8f
 
     private const val VIDEO_RADIUS = 16f
     private const val TIMER_TOP = 7f
@@ -140,9 +159,16 @@ object MergedCard {
         }
         val rowY = above + FACE / 2
 
-        val silence = MRect.circle(-BUTTON_X, rowY, BUTTON)
         val face = MRect.circle(0f, rowY, if (held) FACE_HELD else FACE)
-        val hang = MRect.circle(BUTTON_X, rowY, BUTTON, if (herHf) 1f else HANG_FAINT)
+        // The face bar: the menu row under the face, out unless a push is held or the chat is open in the card.
+        val bar = i.faceMenu != null
+        val out = i.faceMenu == true && !held && !i.chatOpen
+        val menuY = rowY + FACE / 2 + MENU_GAP + BUTTON / 2
+        val menuD = if (out) BUTTON else BUTTON * 0.6f
+        val silence = if (bar) MRect.circle(-BUTTON_X, menuY, menuD, if (out) 1f else 0f) else MRect.circle(-BUTTON_X, rowY, BUTTON)
+        val hang = if (bar) MRect.circle(BUTTON_X, menuY, menuD, if (herHf) 1f else HANG_FAINT) else MRect.circle(BUTTON_X, rowY, BUTTON, if (herHf) 1f else HANG_FAINT)
+        val chatButton = if (bar) MRect.circle(0f, menuY, menuD, if (out) 1f else 0f) else MRect(0f, 0f, 0f, 0f, 0f)
+        val more = if (bar) MRect(FACE / 2 + MORE_GAP, rowY - MORE_H / 2, MORE_W, MORE_H, if (out || held) 0f else 1f, MORE_H / 2) else MRect(0f, 0f, 0f, 0f, 0f)
 
         // Hers on the left, mine on the right, in both languages.
         val noVideo = MRect.circle(0f, rowY, FACE, 0f)
@@ -164,10 +190,11 @@ object MergedCard {
         )
 
         val lock = if (held) MRect.circle(0f, rowY + LOCK_BELOW, LOCK) else MRect.circle(0f, rowY + FACE / 2, 0f, 0f)
-        val sideTarget = if (held) silence else MRect.circle(-BUTTON_X, rowY, 0f, 0f)
+        // Held, the hands-free target is where Silence was on the row (PushOffer.MERGED_TOP), the face bar's too.
+        val sideTarget = if (held) MRect.circle(-BUTTON_X, rowY, BUTTON) else MRect.circle(-BUTTON_X, rowY, 0f, 0f)
 
-        // The card's bottom with the chat closed; a held push makes room for the video target.
-        var below = rowY + FACE / 2 + 4f + (if (held) 40f else 0f) + 8f
+        // The card's bottom with the chat closed; a held push makes room for the video target, the menu for its row.
+        var below = rowY + FACE / 2 + 4f + (if (held) 40f else 0f) + (if (out) MENU_GAP + BUTTON else 0f) + 8f
         val width = maxOf(WIDTH, videosWidth + 2 * SIDE_MARGIN)
         var cardX = -width / 2
         var cardW = width
@@ -188,6 +215,9 @@ object MergedCard {
         }
         val card = MRect(cardX, 0f, cardW, below, 1f, if (below <= 70f) below / 2 else RADIUS)
 
-        return MergedLayout(card, silence, face, hang, handle, timer, timerKind, videoHers, videoMine, lock, sideTarget, chat, rowY)
+        return MergedLayout(
+            card, silence, face, hang, handle, timer, timerKind, videoHers, videoMine, lock, sideTarget, chat, rowY,
+            more, chatButton, if (!bar || out) 1f else 0f,
+        )
     }
 }

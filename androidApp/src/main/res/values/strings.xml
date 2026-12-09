@@ -1050,6 +1050,7 @@
     <string name="talk_call_no_room">Can\u2019t make this a call right now</string>
     <string name="talk_stop_sending">Stop sending</string>
     <string name="talk_silence">Silence</string>
+    <string name="float_menu">More: Silence, Chat, Hang up</string>
     <string name="talk_unsilence">Unsilence</string>
     <string name="talk_hang_up_with">Hang up with %1$s</string>
     <string name="talk_hang_up_menu">Hang up, %1$d calls</string>
