@@ -477,7 +477,9 @@ internal object FloatingBar {
             /** A button's round touch area, in dp from the bar's top left; null when it isn't shown. */
             private fun circle(v: View?): com.chencohen.ptt.talk.live.BarCircle? {
                 v ?: return null
-                if (v.visibility != View.VISIBLE || v.alpha < 0.3f || v.width == 0) return null
+                // A faint button (Hang up with nobody to hang up on) is still a button where it is drawn: held, it is
+                // not the bar's empty part, so it doesn't lift the bar (2026-12-09, hen).
+                if (v.visibility != View.VISIBLE || v.alpha < 0.1f || v.width == 0) return null
                 val d = v.width * v.scaleX
                 return com.chencohen.ptt.talk.live.BarCircle(
                     (v.left + v.translationX + v.width / 2f) / density, (v.top + v.translationY + v.height / 2f) / density, d / 2f / density,

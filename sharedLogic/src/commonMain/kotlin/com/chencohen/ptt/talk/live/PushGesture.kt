@@ -351,8 +351,8 @@ class PushGesture(private val offer: PushOffer) {
 }
 
 /**
- * The floating bar's own touches, beside Push's (notifications.md, "Moving the bar", "Folding"): a hold anywhere but
- * Push ([LONG_PRESS_MS]) or a drag from anywhere but Push lifts it to move ([FloatDock.dragLifts]); a swipe toward its
+ * The floating bar's own touches, beside Push's (notifications.md, "Moving the bar", "Folding"): a hold on its empty
+ * part ([LONG_PRESS_MS]; not on a button) or a drag from anywhere but Push lifts it to move ([FloatDock.dragLifts]); a swipe toward its
  * edge folds it or sends it away ([FloatDock.drop]); folded, a tap or a swipe in brings it out; the grip (just past its
  * inside edge) lifts it at the first move. Distances in dp from where the finger went down, [slop] the platform's
  * touch slop in dp.
@@ -436,7 +436,10 @@ class BarTouch(private val slop: Float) {
         ox = 0f
         oy = 0f
         mode = if (folded) Mode.FOLDED else Mode.PRESSED
-        longPressAt = if (!folded && !grip && !onPush && canLift) at + LONG_PRESS_MS else -1L
+        // A hold lifts the bar only from its own empty part: a button pressed a little long (Hang up, Stop, Chat) is
+        // that button's press, and the bar stays exactly where it is (2026-12-09, hen: "when I push the red button on
+        // floating layout the bar get moved slightly"). A drag past the slop still moves it from anywhere but Push.
+        longPressAt = if (!folded && !grip && !onPush && canLift && spot == BarSpot.EMPTY) at + LONG_PRESS_MS else -1L
     }
 
     /** [dx], [dy] dp from where it went down; [canLift] as at [down]; [canSwipe]: not while Push talks or a call rings. */

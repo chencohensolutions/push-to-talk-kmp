@@ -519,7 +519,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     starts in the grip or the bar's empty part is the bar's from the down (the bar takes the touch, Push never sees it):
     a drag lifts it, a swipe toward the edge folds it, a tap does nothing. The log says what each touch went down on
     (`touch down on the bar: PUSH / BUTTON / GRIP / EMPTY`).
-  - **Moving the bar:** hold it (anywhere but Push) for 400 ms and it lifts, or drag it from anywhere on it but Push at
+  - **Moving the bar:** hold its empty part (not a button; 2026-12-09, hen: a button pressed a little long moved the bar) for 400 ms and it lifts, or drag it from anywhere on it but Push at
     once (2026-11-30, hen: a fast drag from the bar's empty middle did nothing; the bar had the touch itself there and
     only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
     but toward its edge (that swipe folds it or sends it away) lifts it, from its empty part or from a button (Chat, a
