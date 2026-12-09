@@ -552,7 +552,11 @@ private fun ConversationScreenIn(
                     .using(androidx.compose.animation.SizeTransform(clip = false))
             },
             label = "header or selection",
-            modifier = Modifier.onGloballyPositioned { headerTop = it.positionInWindow().y; headerBottom = headerTop + it.size.height }
+            modifier = Modifier.onGloballyPositioned {
+                headerTop = it.positionInWindow().y; headerBottom = headerTop + it.size.height
+                // The call at the top of the app hangs under this header (CallTop), the app's own chat only.
+                if (split == null && stage == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.chatLine = headerBottom / navDensity.density
+            }
                 .graphicsLayer { if (talkMove != null && pageMove != null) translationY = ((if (pageMove.closing) TalkTabMove.rowTops[user] ?: talkMove else talkMove) - headerTop) * (1f - pageMove.shown) },
         ) { selecting ->
             if (selecting) {
@@ -787,7 +791,13 @@ private fun ConversationScreenIn(
             LaunchedEffect(here.cantHearBuzz) {
                 if (here.cantHearBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
             }
-            if (liveElsewhere) {
+            // Someone hands-free here (2026-12-09, hen: the lab's call in the app): the call at the top of every screen
+            // draws this chat's people (CallTop, over the app), push-only ones beside it; the row draws nothing.
+            val callOnTop = !liveElsewhere && split == null && stage == null && !embedded &&
+                com.chencohen.ptt.talk.live.CallOfLive.plan(here).kind != com.chencohen.ptt.talk.live.CallCard.Kind.NONE
+            if (callOnTop) {
+                // CallTop draws it.
+            } else if (liveElsewhere) {
                 // The floating chat (2026-11-25, hen: "the video and pills should appear from the top of the screen,
                 // not in the chat floating window"): nothing is drawn here; the floating window's row draws this chat's
                 // items from the shared FloatingView (refactor step 3: nothing is told by hand).
@@ -1239,7 +1249,7 @@ private fun ConversationScreenIn(
                 floatingMayShow = actions.floatingAllowed?.invoke() == true, appLeft = keep,
             ) ?: return
             say("$why while hands-free: " + when (leave) {
-                com.chencohen.ptt.talk.live.HandsFreeLeave.GOES_ON -> if (actions.floatingChat) "goes on (floating chat)" else "goes on in the floating window"
+                com.chencohen.ptt.talk.live.HandsFreeLeave.GOES_ON -> if (actions.floatingChat) "goes on (floating chat)" else if (keep) "goes on in the floating window" else "goes on (the call at the top)"
                 com.chencohen.ptt.talk.live.HandsFreeLeave.STAYS_HERE -> "goes on here"
                 com.chencohen.ptt.talk.live.HandsFreeLeave.ENDS -> "ends"
             })
@@ -1841,7 +1851,9 @@ private fun ConversationScreenIn(
           val boxOut = boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed
           var boxSettling by remember { mutableStateOf(false) }
           LaunchedEffect(boxOut) { if (boxOut) boxSettling = true else { delay(500); boxSettling = false } }
-          val chatRoom = remember(density, split) { LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE) { 11.dp + with(density) { floatingPx().toDp() } } }
+          val chatRoom = remember(density, split) {
+              LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE) { 11.dp + with(density) { floatingPx().toDp() } }
+          }
           val chatRoomPx: () -> Float = { with(density) { chatRoom.last.toPx() } }
           androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
             // The Talk tab: its stage where the messages are, clear of the strip.
@@ -1849,6 +1861,9 @@ private fun ConversationScreenIn(
             if (stage != null) Box(Modifier.fillMaxSize().roomBelow(floatingPx)) { stage(videoPanel || myPanel) { liveOverlay() } } else
             LazyColumn(
                 Modifier.fillMaxSize()
+                    // The call at the top (CallTop) hangs under the header: the messages start under it, wherever the
+                    // list is scrolled (a top content padding only moved the first message).
+                    .padding(top = if (split == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp)
                     // Send's one move: laid out where it ends, drawn from where it was (boxShift), clipped to its place. Its rows
                     // stand on its bottom less the room it just measured under them.
                     .clipToBounds()

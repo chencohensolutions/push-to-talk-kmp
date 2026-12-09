@@ -308,6 +308,14 @@ again puts them back, in one move. Only bursts that beat are watched: an older a
 comes back from a drop, floors with no beat in the last 3 s go, and an end of mine that couldn't be sent goes then. The
 server sends ENDED (DROPPED) to the listeners 3 s after a floor holder's connection closes, unless it connects again.
 
+**A lock seen at once** (2026-12-09): a beat goes out at once when what it says changes (the lock to hands-free,
+the camera on or off: `TalkBeat.Says`, `TalkBeat.due`), not with the next second's, and the beats of a push that
+started before its room was there wait up to 30 s for the room instead of giving up for the whole push (before, the
+other phone saw that lock only with the renewal, 25 s later on the emulators). With both phones in the room, the
+other one shows the call pill within a moment of the lock (`FloatingCall` follows the talk state itself, not the
+floating window's slower step). A listener not in the room yet sees it once it has joined: the beats go only through
+the room, and the floor (/ws) carries no hands-free word (that would be a .proto change).
+
 **A real stop and a renewal** (2026-12-01, hen: "sometimes her pill goes away and returns as not handsfree and the
 video return without she done anything", then "i want the real stop will be seen instantly"). A hands-free push is
 renewed every 55 s: its floor ends and the next starts under a second later, and the floor's end says the same as for a

@@ -269,6 +269,8 @@ private fun StageAndList(
     val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            // The call at the top of the app hangs under the header (CallTop): the stage and the list start under it.
+            Spacer(Modifier.height(com.chencohen.ptt.ui.live.CallTopRoom.room.dp))
             val stage = u.byChat[u.chosen]
             if (stage != null) {
                 androidx.compose.animation.AnimatedContent(

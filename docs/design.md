@@ -873,6 +873,14 @@ from outside the chat (the floating window) publishes it at the press. Android m
 that end in no notification: the app logs each push's priority as sent and as delivered. The `TalkDelay` log says
 whether the phone was in the room before a push.
 
+## The hands-free call at the top (2026-12-09, hen)
+
+The UI lab's call (docs/screens/ui-lab.md) built into the app: two or more hands-free in a chat are a call, drawn by
+one layer over every screen (`ui/live/CallTop.kt`) from shared rules (`talk/live/CallCard.kt`, `CallOfLive.kt`), the
+pill or the one-row card under the header, growing into the full screen with its one bar. Leaving the chat inside
+the app keeps my hands-free run (`HandsFreeLeave`); Push while hands-free is the teal live microphone. The floating
+window and iOS still draw their own (ios.md). Details: calls.md, "The call at the top".
+
 ## Live in the chat (2026-11-24, hen)
 
 - Presence is per chat only: the viewing signal (`ViewingContent`, every 20 s while the chat is open and in view, from

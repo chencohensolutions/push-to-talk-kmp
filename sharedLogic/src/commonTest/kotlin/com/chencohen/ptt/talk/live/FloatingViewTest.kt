@@ -96,7 +96,8 @@ class FloatingViewTest {
             myHandsFreeSince = mapOf(group to 1_000L),
         )
         val store = FloatingStore()
-        assertEquals(group, store.update(view(talk, 2_000), inApp, 2_000).bar?.chat, "on the chat list: my run floats")
+        // On the chat list my hands-free run is the call at the top of the app's screens (2026-12-09): nothing floats.
+        assertFalse(store.update(view(talk, 2_000), inApp, 2_000).showing, "on the chat list: the call at the top draws it")
         val inB = store.update(view(talk, 2_100), open("testbot"), 2_100)
         assertFalse(inB.showing, "nothing over the open chat")
         assertEquals(listOf(group), OtherChatPills.inChat(view(talk, 2_100), "testbot").map { it.chat })
@@ -339,5 +340,16 @@ class FloatingViewTest {
         val home = store.update(view(mine(4_000), 5_000), open("testbot").with(FrontEvent.AppFront(false)), 5_000)
         assertEquals("testbot", home.bar?.chat)
         assertTrue(home.bar!!.mine!!.handsFree)
+    }
+
+    @Test
+    fun theAppInFrontWithAHandsFreeCallFloatsNothing() {
+        // 2026-12-09: the call at the top of the app's screens draws it; the floating bar stayed over the Talk screen.
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))))
+        val store = FloatingStore()
+        assertFalse(store.update(view(call, 2_000), inApp, 2_000).showing)
+        // A push only, off screen, still floats over the app's other pages.
+        assertTrue(FloatingStore().update(view(theyTalk, 2_000), inApp, 2_000).showing)
+        assertTrue(store.update(view(call, 2_100), Front(), 2_100).showing, "the app left: it floats")
     }
 }

@@ -24,9 +24,10 @@ class HandsFreeLeaveTest {
     }
 
     @Test
-    fun withoutTheFloatingWindowTheAppGoingStaysAndTheChatClosingEnds() {
+    fun withoutTheFloatingWindowTheAppGoingStaysAndTheChatClosingGoesOnInTheApp() {
         assertEquals(HandsFreeLeave.STAYS_HERE, of(appLeft = true))
-        assertEquals(HandsFreeLeave.ENDS, of())
+        // 2026-12-09, hen: the call stays on over the app's other screens (CallOfLive draws it at the top).
+        assertEquals(HandsFreeLeave.GOES_ON, of())
     }
 
     @Test

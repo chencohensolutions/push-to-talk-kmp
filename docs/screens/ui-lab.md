@@ -1,0 +1,88 @@
+# UI lab (debug builds only)
+
+A pretend phone for feeling a new design in motion before it is wired into the app (2026-12-08, hen: "create ui-lab
+app that I can click on buttons and simulate how it will feel without really talking to testbot. I want to feel the
+animations"). Nothing in it is real: no server, enrollment, microphone, camera or LiveKit. Its first subject is the
+hands-free call at the top of every screen (mocks: `docs/screens/mocks/handsfree-call/` mock4 and mock5).
+
+## Opening it
+
+Install a debug build (`./gradlew :androidApp:assembleDebug`, `adb install -r androidApp/build/outputs/apk/debug/…`).
+The phone's home screen then has a second icon, **Talk UI lab** (Talk's icon on a teal ground). It is
+`UiLabActivity` in `androidApp/src/debug/kotlin/com/chencohen/ptt/uilab/`, declared only in the debug manifest, in a
+process of its own (`:uilab`) where `TalkApp` starts nothing: no services, sockets or permission prompts, and the real
+app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.uilab.UiLabActivity`.
+
+## What it shows
+
+- **The pretend phone** (top): a chat (Family, or Dana one to one) with its header, a few bubbles, the writing row, Push
+  (hold it: my push, voice only) and Hang up beside it while I'm in the call; a second chat (Noa); the Talk home list.
+  The call stays at the top, centred, on all of them. **Outside the app** (`lab-go-outside`): a pretend phone home
+  screen with Talk's floating window over it: the same pill or card at the top centre, 4 dp under the status bar, and
+  the floating bar (Chat, Push or the grey stop-my-sending microphone while I'm hands-free, Hang up while I'm in the
+  call) on its dock: the bottom edge by default, or upright on the side (`lab-bar-dock`). Its Chat goes back into
+  the chat; the call glides between its two places in one move.
+- **The call** follows the shared rules in `sharedLogic` `talk/live/CallCard.kt` (tested in `CallCardTest`), the lab
+  only draws them:
+  - two or more hands-free are a call; one alone is a single pill with no handset, but its time already runs: the
+    call's time starts with the first hands-free and whoever joins joins it, the handset coming in with the join
+    (`CallCard.started`; it goes on while anyone is still hands-free);
+  - voice only: a small pill of every face (theirs in the order they joined, mine last), a teal handset and one call
+    time, half over the header's line;
+  - any camera: the pill grows down into a card under the header, one row of tiles (84 x 112 with a camera, 56 wide
+    without), smaller down to 72 x 96, then three tiles and "+N"; the time is a chip on its bottom edge;
+  - someone only holding Push: a small round pill with a ring in their colour beside the call (under it when there is
+    no room), no clock; it never moves the call, and glides into it as a tile when they go hands-free;
+  - a tap on the pill or card grows it into the full call screen; the chevron or Back shrinks it back, the call still
+    on. Its grid is for cameras only (2026-12-08, hen: hands-free audio mustn't take a video's room): one video the
+    whole screen, two halves, three or four the group grid, mine the small window beside one or two other videos.
+    With anyone on voice the videos end above the voice strip, so its faces sit on their edge and never cover a
+    video. Everyone without a camera is in the voice strip just above the buttons (44 dp circles with names, 36 dp when
+    they don't fit, then "+N"), and whoever only holds Push at its end after a gap, lighter. No camera at all: the
+    faces big in the middle. Chevron, title, time, Mute, Camera, Hang up;
+  - Push as the real one: held, my push (voice); held and slid sideways onto the teal microphone, hands-free voice;
+    slid up onto the camera, hands-free video. While I'm hands-free it is the calm teal live button (a white
+    microphone, a ring breathing with my voice; hen chose it over a red Stop): a tap takes me out of hands-free, the
+    others carry on and the time runs on. Only Hang up is red, and only it ends the call;
+  - Hang up: the call-ended pill (my face, a crossed microphone, the others sliding out), then up past the top.
+- Every item has a frame worked out by `CallCard` and they all move together on one clock (`LabMotion`): 300 ms,
+  FastOutSlowIn, straight lines; what comes grows from its centre, what goes shrinks into it. Pretend videos are each
+  person's colour with a soft moving silhouette; pretend voices make the faces glow.
+
+## The control panel
+
+Under the pretend phone (never over its top), folded and unfolded by its handle (`lab-panel-handle`):
+
+| Control | Tag |
+|---|---|
+| Presets: 1:1 voice call, 1:1 both video, Mix (2 video + 1 voice + 1 push), 4 videos, 6 people | `lab-preset-0` … `lab-preset-4` |
+| One to one / group, "+2 more" (Eli and Maya: five or six people) | `lab-chat-one`, `lab-chat-group`, `lab-more` |
+| Slow motion (every move x4) | `lab-slow` |
+| Each person (Dana, Noa, Avi, Eli, Maya, You): Off, Push (held), Hands-free voice, Hands-free video | `lab-<user>-off/-push/-voice/-video` (`me` for You) |
+| Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (bottom or side) | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock` |
+| Full screen, Hang up, Mute | `lab-full`, `lab-hangup`, `lab-mute` |
+| Keyboard up/down (focuses the writing field) | `lab-keyboard` |
+
+In the pretend phone: `lab-call-shell` (the pill or card), `lab-person-<user>`, `lab-clock`, `lab-more`, `lab-push`,
+`lab-hangup-chat`, `lab-writing`, `lab-floating-bar`, `lab-floating-chat`, `lab-floating-push`, `lab-floating-hangup`, `lab-full-close`, `lab-full-mute`, `lab-full-camera`, `lab-full-hangup`.
+
+In the lab, Hang up ends the call for everyone in it (the pretend people go Off); push-only people go on.
+
+One thing the lab can't stop: Android 15+ sends the app its boot broadcast when it leaves the stopped state (after an
+install, an update or a force stop), whichever of its screens opens first; the real app's `RightsOnBoot` then starts
+Talk is ready in the main process, as on any update. Opening the lab otherwise starts nothing of the app's.
+
+## Full screen as a bar (2026-12-09)
+
+- The videos take the whole screen, edge to edge, with the system bars hidden.
+- All the controls sit in one solid bar: along the bottom in portrait, upright on the right in landscape. It holds the chevron, the name and time, Mute, Camera and Hang up.
+- A tap on the videos hides or shows the bar. The bar slides out and the videos grow into its room in the same 300 ms move.
+- The voice faces are a band on the video side of the bar: 44 dp with names when the bar shows, 32 dp without names when it is hidden (at the very bottom in portrait, the very right in landscape).
+- The tiles' split gives the biggest tiles: two videos are stacked in portrait and side by side in landscape.
+- My camera is always the small window, the size of the card's video tile. Drag it anywhere. It stays where it is let go and keeps that place, relative to the video area, through the bar toggle and rotation.
+- A long press on the videos opens the lab's controls as a sheet. The lab rotates with the phone; in landscape the panel sits at the right.
+- Rules: `CallCard.placeFull`, `grid`, `strip`, `smallWindow` and `smallFraction`, with tests.
+
+## The voice pill below the header (2026-12-09)
+
+hen asked for the voice pill to hang just below the header, like the video card does. It keeps the card's top gap (`HANG`), so a pill grows into the card from its top edge. The chat and the Talk home screen make room for it. Outside the app, it stays under the status bar.

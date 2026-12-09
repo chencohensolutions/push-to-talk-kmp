@@ -155,7 +155,44 @@ call's history is its entries in its chat, and a missed call of theirs, while it
 chat's row's line on the [Talk screen](quick-talk.md), in red (`TalkList.missedCall`). `CallsList` (the tab's list,
 until then: every call newest first, with call-back and Share buttons) is no longer shown.
 
-## Live talk full screen (2026-11-27, hen)
+## The call at the top, and its full screen (2026-12-09, hen)
+
+The UI lab's design (ui-lab.md, `talk/live/CallCard.kt`) in the app: hen, "build this up for the real app after
+ui-lab ready". `ui/live/CallTop.kt` draws it over every screen of the app (HomeApp), `talk/live/CallOfLive.kt` says who
+is in it (`CallOfLiveTest`).
+
+- **Who.** A chat's people as the call sees them (`CallOfLive.people`): each one talking to me, hands-free on voice,
+  with their camera, or only holding Push; and me from my push there. Two or more hands-free are a call; one alone is
+  a single pill with the call time already running (`CallCard.started`, the chat's `TalkUiState.callSince` first).
+  Someone's renewal gap (2 to 3 s between two of their bursts, up to 7 s on a slow emulator) is held (`CallHold`, 8 s; the call itself too, while nobody is live that moment), so the pill doesn't shrink
+  and grow back; mine and a hang up aren't.
+- **Where.** Centred just under the header of the screen showing (the chat's header, the Talk screen's), the content
+  making room under it (`CallTopRoom.room`: the chat's list, the Talk screen's stage and list), on every screen of the
+  app: the chat it is in if anyone is hands-free there, else the call the app shows (`CallOfLive.shown`: the chat I am
+  hands-free in, else the earliest call, else one person alone). Voice: the pill of faces with one time and the
+  handset; any camera: the one-row card, a video tile per camera (their pictures through the talk room, mine the
+  room's track or the camera's preview), a face tile for the others, the time on a chip on its edge. Push-only talkers
+  are small round pills beside it (under it when there is no room). While someone is hands-free in the open chat its
+  own live row draws nothing (the old pills and boxes are for pushes held with nobody hands-free).
+- **Full screen.** A tap on the pill or card opens it (`Messaging.openFullScreen`); it replaces `LiveFullScreen` (the
+  call screen's look): the card grows into the whole screen in one 300 ms move, the system bars hidden, any rotation.
+  One solid bar: along the bottom in portrait, upright on the right in landscape: the chevron (`call-full-close`), the
+  chat's name and the time, Mute (`call-full-mute`), Camera (`call-full-camera`), Hang up (`call-full-hangup`, red, the
+  only red). A tap on the videos hides or shows the bar. The videos fill everything else edge to edge; voices and
+  push-only talkers are the slim band beside the bar (smaller, no names, while it is hidden). My camera is always the
+  small window, the card tile's size, dragged anywhere and left there (`call-full-mine`; its place kept while the app
+  runs). No other camera: the faces big in the middle. Mute and Camera are my hands-free run there (`FullScreen.media`,
+  as before); the chevron or Back shrinks it back to the pill, the call going on (`closeFullScreen(keepRun = true)`;
+  before, it ended my sending when it came from the chat); from the floating window, the app goes to the back.
+  Hang up is End call (`Talk.endCall`), as before.
+- **Hang up outside full screen** is the chat's Hang up beside Push, as before.
+- **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
+  "A hands-free call at the top"), its tap opening full screen.
+
+The ordinary call screen (`CallScreen`, a dialled call, and `RoomCallScreen`) is unchanged: nothing of call
+signalling moved, and its own layout stays until hen asks.
+
+## Live talk full screen (2026-11-27, hen; replaced 2026-12-09 by the above)
 
 "Make it a call" is gone from the chat and the floating window (hen: "it's not 'make it a call', because two people
 speaking is already a call, just in a floating layout; I want to navigate to the call screen and out to the floating

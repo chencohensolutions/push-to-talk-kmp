@@ -1789,6 +1789,20 @@ class TalkTest {
     }
 
     @Test
+    fun aLockToHandsFreeIsBeatenAtOnceNotWithTheNextBeat() {
+        // 2026-12-09: the other phone saw my lock only with the next beat (and, after a start, only with the renewal):
+        // a change of what the beat says goes out at once.
+        val held = TalkBeat.Says(handsFree = false, video = false)
+        val free = TalkBeat.Says(handsFree = true, video = false)
+        val video = TalkBeat.Says(handsFree = true, video = true)
+        assertTrue(TalkBeat.due(null, 0L, held, 10_000), "the first beat")
+        assertFalse(TalkBeat.due(held, 10_000, held, 10_300), "the same a moment later: the next one in its second")
+        assertTrue(TalkBeat.due(held, 10_000, free, 10_300), "locked: at once")
+        assertTrue(TalkBeat.due(free, 10_300, video, 10_400), "the camera on: at once")
+        assertTrue(TalkBeat.due(video, 10_400, video, 11_400), "a second later: the periodic one")
+    }
+
+    @Test
     fun beatsSealAndOpenOnlyWithTheTalkersKey() {
         val key = ByteArray(32) { it.toByte() }
         val sealed = TalkBeat.seal(key, burstX, Random(3))

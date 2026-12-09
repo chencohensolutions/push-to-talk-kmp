@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.contacts
 
+import com.chencohen.ptt.ui.style.LibraryIcons
+import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.animation.AnimatedVisibility
@@ -1590,7 +1592,7 @@ internal const val FACE_FILLED_DP = 36f
 
 /** Theirs as it plays, or mine from the microphone, smoothed as on the Talk button. */
 @Composable
-private fun voiceLevel(mine: Boolean): androidx.compose.runtime.State<Float> {
+internal fun voiceLevel(mine: Boolean): androidx.compose.runtime.State<Float> {
     val level = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     LaunchedEffect(mine) {
         var last = 0L
@@ -1684,26 +1686,36 @@ private const val LRI = "\u2066"
 private const val PDI = "\u2069"
 
 /**
- * Locked, hands-free: the big button's place shows Stop sending, the floating bar's own (2026-11-30, hen: "the mute
- * icon should be in the chat screen also, not a stop button"): calm grey (BarButtons.STOP_GREY) with the crossed
- * microphone, no words, no red. A tap stops my sending.
+ * Locked, hands-free: Push's place shows my live microphone (2026-12-09, hen chose "Teal microphone that stops": "the
+ * stop red button, it is alarming with no reason"): calm teal (Accent, the colour of "live") with a white microphone, a
+ * soft ring breathing with my voice. A tap stops my sending (I leave the call, it goes on without me); Mute's slides
+ * for the camera are [touch]'s as before. Only Hang up is red.
  */
 @Composable
 internal fun StopSending(size: Dp, stop: () -> Unit, touch: Modifier) {
     val label = stringResource(R.string.talk_stop_sending)
-    Box(
-        Modifier.size(size).shadow(10.dp, CircleShape).background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
-            .testTag("chat-stop-sending")
-            .then(touch)
-            // The finger's tap and slides are [touch]'s (the shared MuteGesture); this is TalkBack's click.
-            .semantics {
-                contentDescription = label
-                role = Role.Button
-                onClick(label) { stop(); true }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(size * 0.42f))
+    val voice by voiceLevel(true)
+    val breath by androidx.compose.animation.core.animateFloatAsState(voice.coerceIn(0f, 1f), tween(180), label = "my voice")
+    Box(contentAlignment = Alignment.Center) {
+        // The soft ring that breathes with my voice.
+        Box(
+            Modifier.size(size).graphicsLayer { val k = 1.06f + 0.18f * breath; scaleX = k; scaleY = k; alpha = 0.25f + 0.35f * breath }
+                .background(LibraryColors.Accent, CircleShape),
+        )
+        Box(
+            Modifier.size(size).shadow(10.dp, CircleShape).background(LibraryColors.Accent, CircleShape)
+                .testTag("chat-stop-sending")
+                .then(touch)
+                // The finger's tap and slides are [touch]'s (the shared MuteGesture); this is TalkBack's click.
+                .semantics {
+                    contentDescription = label
+                    role = Role.Button
+                    onClick(label) { stop(); true }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(size * 0.42f))
+        }
     }
 }
 

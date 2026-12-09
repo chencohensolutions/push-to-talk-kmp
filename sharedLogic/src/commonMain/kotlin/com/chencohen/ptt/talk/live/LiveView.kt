@@ -455,6 +455,12 @@ object BarButtons {
     /** Stop sending's grey (no red), on every surface, as ARGB. */
     const val STOP_GREY: Int = 0xFF3A3940.toInt()
 
+    /**
+     * My live microphone in Push's place while I send hands-free (2026-12-09, hen chose "Teal microphone that stops"):
+     * the library's teal, the colour of "live"; a tap stops my sending. It was Stop's calm grey with a crossed microphone.
+     */
+    const val LIVE_TEAL: Int = 0xFF1F5F5B.toInt()
+
     val NONE: Shown = Shown(Main.PUSH, Silence.OFF)
 
     /**

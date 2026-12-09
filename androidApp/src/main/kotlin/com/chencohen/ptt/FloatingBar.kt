@@ -649,7 +649,8 @@ internal object FloatingBar {
         }.also { push.addView(it, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), Gravity.CENTER)) }
         push.addView(button, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), Gravity.CENTER))
         pushBox = push
-        // Hands-free: the push button's place shows a coral "■ Stop" (upright: "■" over "Stop"); a tap stops. No time
+        // Hands-free: the push button's place shows my live microphone, teal (2026-12-09, hen chose "Teal microphone
+        // that stops"; it was a grey crossed microphone, before that a coral "■ Stop"); a tap stops. No time
         // (2026-11-29, hen: "remove the timer from the stop button"): the pills at the top have it.
         stopWidth = dp(PUSH_DP)
         fun white(res: Int) = ImageView(context).apply {
@@ -658,11 +659,11 @@ internal object FloatingBar {
             setPadding(dp(17), dp(17), dp(17), dp(17))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        stopIcon = white(R.drawable.ic_bubble_mic_off)
+        stopIcon = white(R.drawable.ic_bubble_mic)
         stopPill = FrameLayout(context).apply {
             id = R.id.float_stop
             visibility = View.INVISIBLE
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.LIVE_TEAL) }
             addView(stopIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             contentDescription = context.getString(R.string.talk_stop_sending)
             setOnClickListener {
