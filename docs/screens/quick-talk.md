@@ -106,6 +106,12 @@ the chosen row.
 The top bar is home's (the profile circle, "Talk", Offline); the cards (Register again, pair requests, linking) stay
 on Chats. Talk mode from a conversation is unchanged.
 
+## The call at the top (2026-12-09, hen)
+
+While a hands-free call (or someone alone hands-free) is on, the Talk screen shows it centred just under its header,
+as every screen of the app does (calls.md, "The call at the top"), and the stage and the list start under it. A tap
+opens its full screen. Push while I send hands-free is the teal live microphone (conversation.md).
+
 ## Before the faces row (until 2026-11-26)
 
 The page as it was, kept for its history; the stage above replaced it.

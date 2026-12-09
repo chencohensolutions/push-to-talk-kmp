@@ -576,7 +576,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   `HangUpButton`, `BarButtons`; notifications.md, "One Hang up"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
   (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
   2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
-  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). **Mute's slide** (2026-12-01, hen; the chat, the Talk tab and the
+  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; closing the chat inside the app keeps it going too (2026-12-09, hen: the call at the top of every screen draws it, calls.md, "The call at the top"; before, closing the chat stopped it when the floating window couldn't show), and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). **Mute's slide** (2026-12-01, hen; the chat, the Talk tab and the
   floating chat; design.md, "Mute's slide"): while I send hands-free voice, hold Stop sending and slide up: a camera
   shows above it (`chat-mute-camera-on`), filling faintly as the thumb nears, full only on it, with one buzz; let go
   there and the push goes on as hands-free video. On hands-free video, slide left (in either language) onto the
@@ -585,6 +585,13 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   camera warms as the slide up starts; without it allowed, it is asked once per press. There is no Voice | Video switch any more, and no
   hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it (once per
   press since 2026-11-30; it asked again at every move past it).
+- **My live microphone** (2026-12-09, hen chose "Teal microphone that stops": the grey Stop with its crossed
+  microphone, and before it the coral "■ Stop", were "alarming with no reason"): while I send hands-free, Push's place
+  is a teal circle with a white microphone and a soft ring breathing with my voice (`chat-stop-sending`); a tap stops
+  my sending (I leave the call, it goes on without me), Mute's slides for the camera as below. Only Hang up is red. The
+  Talk screen and the floating bar (`float_stop`, teal, no breathing ring there) show the same.
+- **Someone hands-free here** (2026-12-09, hen): the call at the top (calls.md, "The call at the top") draws this
+  chat's people centred just under the header, the messages starting under it; the chat's own live row draws nothing.
 - **One gesture everywhere** (2026-11-30, refactor step 8's B13): the chat's Push, the Talk tab's (the chat's own
   screen) and the floating chat's draw the shared `PushGesture` (`talk/live/PushGesture.kt`, `PushGestureTest`): the
   side target and the lock at 72 dp, the camera warming past 16 dp up, a thumb more sideways than up never reaching the

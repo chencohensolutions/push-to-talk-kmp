@@ -1,0 +1,79 @@
+package com.chencohen.ptt.talk.live
+
+/**
+ * The hands-free call drawn at the top of every screen (CallCard), from the live view (2026-12-09, hen: "build this up
+ * for the real app"): a chat's people as CallCard sees them, and which chat's call the app shows over its other
+ * screens.
+ */
+object CallOfLive {
+    /** My own key among a chat's people (the user ids never are empty). */
+    const val ME = ""
+
+    /**
+     * [live]'s people for CallCard: each one talking to me (by user; their newest push), hands-free on voice or with
+     * their camera, or only holding Push; and me ([ME]) from my push there (a paused or refused run is no one).
+     * Hands-free people come in the order they went hands-free; push-only ones by their press.
+     */
+    fun people(live: ChatLive): List<CallCard.Person> {
+        val them = live.talkers.groupBy { it.user }.map { (user, pushes) ->
+            val t = pushes.maxBy { it.since }
+            val way = when {
+                !t.handsFree -> CallCard.Way.PUSH
+                t.video -> CallCard.Way.VIDEO
+                else -> CallCard.Way.VOICE
+            }
+            CallCard.Person(user, way, if (t.handsFree && t.handsFreeSince > 0) t.handsFreeSince else t.since)
+        }
+        val mine = live.mine?.takeIf { !live.paused }?.let { m ->
+            val way = when {
+                !m.handsFree -> CallCard.Way.PUSH
+                m.mode == PushMode.HANDS_FREE_VIDEO -> CallCard.Way.VIDEO
+                else -> CallCard.Way.VOICE
+            }
+            CallCard.Person(ME, way, if (m.handsFree) live.myHandsFreeSince ?: m.handsFreeSince.takeIf { it > 0 } ?: m.since else m.since, mine = true)
+        }
+        return them + listOfNotNull(mine)
+    }
+
+    /** [live]'s plan (CallCard.plan of [people]). */
+    fun plan(live: ChatLive): CallCard.Plan = CallCard.plan(people(live))
+
+    /**
+     * The chat whose call the app draws over its other screens: the one where I am hands-free, else one where two or
+     * more are (the earliest call), else one where someone alone is hands-free to me. Null: none.
+     */
+    fun shown(view: LiveView): String? {
+        val plans = view.chats.values.associate { it.chat to plan(it) }
+        fun since(c: String) = view.chats[c]?.callSince ?: Long.MAX_VALUE
+        return plans.entries.firstOrNull { (_, p) -> p.tiles.any { it.mine } }?.key
+            ?: plans.entries.filter { it.value.call }.minByOrNull { since(it.key) }?.key
+            ?: plans.entries.filter { it.value.kind == CallCard.Kind.SOLO }.minByOrNull { since(it.key) }?.key
+    }
+
+    /** The call's time in [live]: the chat's call time, else the first hands-free start (CallCard.started). */
+    fun since(live: ChatLive): Long? = live.callSince ?: CallCard.started(null, people(live))
+}
+
+/**
+ * Someone's hands-free push renews every so often and is gone between two bursts for a moment (2 to 3 s on the
+ * emulators): the call keeps them through that gap ([HOLD_MS]) so the pill or card doesn't shrink and grow back. Mine
+ * isn't held (my Stop takes me out at once), nor someone who hung up ([hungUpAt]: their End call after they were
+ * last seen), nor a push-only press. One per screen that draws the call.
+ */
+class CallHold {
+    private val seen = LinkedHashMap<String, Pair<CallCard.Person, Long>>()
+
+    /** [people] now at [now], with the others hands-free a moment ago still in. */
+    fun people(people: List<CallCard.Person>, now: Long, hungUpAt: (String) -> Long? = { null }): List<CallCard.Person> {
+        for (p in people) if (!p.mine && p.handsFree) seen[p.user] = p to now
+        val here = people.map { it.user }.toSet()
+        seen.entries.removeAll { (user, s) ->
+            user !in here && (now - s.second > HOLD_MS || (hungUpAt(user) ?: Long.MIN_VALUE) >= s.second - 1_000)
+        }
+        return people + seen.filterKeys { it !in here }.values.map { it.first }
+    }
+
+    companion object {
+        const val HOLD_MS = 4_000L
+    }
+}

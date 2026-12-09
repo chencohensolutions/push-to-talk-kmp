@@ -118,7 +118,7 @@ fun UiLab(state: LabState) {
     val writing = remember { FocusRequester() }
     val ime = WindowInsets.isImeVisible
     // Full screen is the whole of the phone, immersive (no system bars); the lab's panel steps aside.
-    val activity = androidx.compose.ui.platform.LocalContext.current as android.app.Activity
+    val activity = androidx.activity.compose.LocalActivity.current!!
     LaunchedEffect(state.full) {
         val bars = androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         if (state.full) {

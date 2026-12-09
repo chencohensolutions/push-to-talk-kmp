@@ -15,7 +15,7 @@ import kotlin.math.min
  * - Push is always voice; a camera only hands-free. Someone only holding Push is heard but not in the call: a small
  *   round pill of their own beside the call (under it when there is no room beside), no clock. It never moves the call.
  * - Voice only: a small pill, every face in it (theirs first in the order they joined, mine last) and ONE call time,
- *   centred, half over the header's bottom line.
+ *   centred, hanging just under the header as the card does (2026-12-09, hen).
  * - Any camera on: the pill grows down into a card hanging centred under the header, one row always: a video tile with
  *   a camera, a narrow face tile without; tiles shrink when the row is too wide, then three tiles and "+N".
  * - Full screen: the card grown to the whole screen (the group grid; one to one theirs big and mine small).
@@ -193,8 +193,10 @@ object CallCard {
     }
 
     /** [plan] placed on [screen]: at the top ([full] false) or grown into the full call screen. */
-    fun place(plan: Plan, screen: Screen, full: Boolean = false, ui: Boolean = true, mine: Pair<Float, Float>? = null): Placement {
-        val placed = if (full && plan.call) placeFull(plan, screen, ui, mine) else placeTop(plan, screen)
+    fun place(plan: Plan, screen: Screen, full: Boolean = false, ui: Boolean = true, mine: Pair<Float, Float>? = null, allowAlone: Boolean = false): Placement {
+        // Full screen is for a call; once open, it stays while anyone (me too) is still hands-free in it (the call's
+        // other side left, or opened on my own run from the floating window), and with nobody it is its bar alone.
+        val placed = if (full && (plan.call || allowAlone)) placeFull(plan, screen, ui, mine) else placeTop(plan, screen)
         return if (screen.rtl) mirror(placed, screen.width) else placed
     }
 

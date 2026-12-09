@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.home
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import kotlinx.coroutines.launch
 import com.chencohen.ptt.talk.live.hearOf
 import androidx.activity.compose.BackHandler
@@ -1237,52 +1239,61 @@ fun HomeApp(
                     callPermissions(true) { messaging.acceptCall() }
                 }
             }
-            // The live talk full screen (2026-11-27, hen): the same room, I start muted; the chevron or Back goes back to
-            // the floating layout (the app to the back) or the chat it came from. A view of my hands-free run in the
-            // chat (refactor step 6): what it opens on, what its buttons do and what it shows are the store's
-            // (MessagingState.fullScreen, FullScreen); it holds no flag, no loop and no timer.
-            messagingState.fullScreen?.let { open ->
-                val live = open.chat
-                val chatLive = com.chencohen.ptt.liveView(context, messagingState).chat(live)
-                // Back to the floating window (2026-11-29, hen: "when entering full screen and exiting, the floating
-                // window should appear with the call staying on"): the run as it is, live staying live and muted muted.
-                // Only Hang up ends it. Not when the floating window can't show (back to the chat, my sending ending).
+            // The hands-free call at the top of every screen, and the full screen it grows into (2026-12-09, hen: the
+            // UI lab's call in the app; docs/screens/calls.md, "The call at the top"): the chat open if someone is
+            // hands-free there, else the call the app shows (CallOfLive.shown); full screen is the store's
+            // (MessagingState.fullScreen, FullScreen): what it opens on and what its buttons do are decided there.
+            val liveNow = com.chencohen.ptt.liveView(context, messagingState)
+            val openChat = chatPage?.removePrefix("chat/")
+            val callChat = messagingState.fullScreen?.chat
+                ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.plan(liveNow.chat(it)).kind != com.chencohen.ptt.talk.live.CallCard.Kind.NONE }
+                ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow)
+            if (callChat != null && messagingState.call == null && messagingState.talk.roomCall == null && !inPip) {
+                val open = messagingState.fullScreen?.takeIf { it.chat == callChat }
                 fun floatingAllowed(): Boolean = com.chencohen.ptt.TalkBubble.allowed(context)
+                // Shrinking keeps the call (2026-12-09, hen: the chevron goes back to the pill); from the floating
+                // window, back to it (the app to the back), the run as it is.
                 val minimize = {
-                    val kept = com.chencohen.ptt.talk.live.FullScreen.keepsRun(open, floatingAllowed())
-                    messaging.closeFullScreen(keepRun = kept)
-                    if (open.fromFloating) (context as? android.app.Activity)?.moveTaskToBack(true)
+                    messaging.closeFullScreen(keepRun = true)
+                    if (open?.fromFloating == true && floatingAllowed()) (context as? android.app.Activity)?.moveTaskToBack(true)
                 }
-                BackHandler { minimize() }
-                // Home (the app to the back) while full screen shows: the same, the floating window draws the run.
-                androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                    if ((context as? android.app.Activity)?.isChangingConfigurations == true) return@LifecycleEventEffect
-                    if (messaging.currentState.fullScreen?.chat != live) return@LifecycleEventEffect
-                    if (floatingAllowed()) messaging.closeFullScreen(keepRun = true)
+                if (open != null) {
+                    BackHandler { minimize() }
+                    // Home (the app to the back) while full screen shows: the floating window draws the run.
+                    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                        if ((context as? android.app.Activity)?.isChangingConfigurations == true) return@LifecycleEventEffect
+                        if (messaging.currentState.fullScreen?.chat != callChat) return@LifecycleEventEffect
+                        if (floatingAllowed()) messaging.closeFullScreen(keepRun = true)
+                    }
                 }
-                com.chencohen.ptt.ui.calls.LiveFullScreen(
-                    open = open,
-                    live = chatLive,
-                    title = chatName(live),
-                    me = state.device?.user.orEmpty(),
+                val line = when {
+                    chatPage != null -> com.chencohen.ptt.ui.live.CallTopRoom.chatLine
+                    page == null -> com.chencohen.ptt.ui.live.CallTopRoom.homeLine
+                    else -> null
+                } ?: (androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value + 64f)
+                com.chencohen.ptt.ui.live.CallTop(
+                    chat = callChat,
+                    live = liveNow.chat(callChat),
+                    title = chatName(callChat),
                     nameOf = nameOf,
-                    statsAllowed = messagingState.talkSettings.videoStats,
-                    // Microphone on: hands-free here (or the camera switched on or off: the same run, voice into video
-                    // and back); off: my sending stops (FullScreen.media). The camera is asked for first.
+                    line = line,
+                    full = open != null,
+                    onOpen = { messaging.openFullScreen(callChat, fromFloating = false) },
+                    onClose = minimize,
+                    // Hang up is the floating bar's End call (D16; 2026-11-30, hen: "end call, no mute"): mine ends,
+                    // the room is left, they are told; nobody is muted. Then back to where it came from.
+                    onHangUp = {
+                        if (open != null) {
+                            val after = com.chencohen.ptt.talk.live.FullScreen.afterHangUp(open, floatingAllowed())
+                            messaging.hangUpFullScreen()
+                            if (after == com.chencohen.ptt.talk.live.FullScreen.After.TO_BACK) (context as? android.app.Activity)?.moveTaskToBack(true)
+                        } else messaging.endCall(callChat)
+                    },
+                    // Microphone on: hands-free there (or the camera switched on or off: the same run); off: my
+                    // sending stops (FullScreen.media). The camera is asked for first.
                     setOpen = { mic, cam ->
                         if (mic) callPermissions(cam) { allowed -> messaging.fullScreenMedia(true, cam && allowed) }
                         else messaging.fullScreenMedia(false, false)
-                    },
-                    minimize = minimize,
-                    // Hang up is the floating bar's End call (D16; 2026-11-30, hen: "end call, no mute"): mine ends,
-                    // the room is left, they are told; nobody is muted. Then back to where it came from.
-                    end = {
-                        val after = com.chencohen.ptt.talk.live.FullScreen.afterHangUp(open, floatingAllowed())
-                        messaging.hangUpFullScreen()
-                        when (after) {
-                            com.chencohen.ptt.talk.live.FullScreen.After.TO_BACK -> (context as? android.app.Activity)?.moveTaskToBack(true)
-                            com.chencohen.ptt.talk.live.FullScreen.After.CHAT -> if (stack.lastOrNull() != "chat/$live") push("chat/$live")
-                        }
                     },
                 )
             }
@@ -1368,6 +1379,9 @@ internal fun HomeScreen(state: HomeState, actions: HomeActions) {
             kotlinx.coroutines.delay(2_000)
             waited = true
         }
+        // The call at the top of the app hangs under the profile's row here (CallTop), and the chats start under it.
+        // (The Talk screen's header: 56 dp, QuickTalkHome's Header; the stage and list make the room.)
+        androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.live.CallTopRoom.homeLine = insets.calculateTopPadding().value + 8f + 56f }
         Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding() + 8.dp, bottom = insets.calculateBottomPadding())) {
             val nowMs = System.currentTimeMillis()
             com.chencohen.ptt.ui.talk.QuickTalkHome(

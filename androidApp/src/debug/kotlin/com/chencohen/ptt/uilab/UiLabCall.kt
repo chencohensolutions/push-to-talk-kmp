@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.talk.live.CallCard
 import com.chencohen.ptt.talk.live.LiveRect
+import com.chencohen.ptt.ui.live.at
 import com.chencohen.ptt.ui.contacts.HangUpDisc
 import com.chencohen.ptt.ui.contacts.pillGrey
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -72,104 +73,18 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
-/**
- * How one thing of the call looks at one moment: its frame (dp, from the screen's top left), corners, how seen it is,
- * how much a video ([video]), a tile in a card ([mark]) and a push-only pill with its ring ([ring]).
- */
-data class Look(
-    val x: Float, val y: Float, val w: Float, val h: Float,
-    val corner: Float = 0f, val alpha: Float = 1f, val video: Float = 0f, val mark: Float = 0f, val ring: Float = 0f,
-) {
-    fun rect() = LiveRect(x, y, w, h, video, mark)
+/** The call's looks and its one clock are the app's (ui/live/CallMotion.kt), so the lab feels what the app does. */
+typealias Look = com.chencohen.ptt.ui.live.CallLook
+typealias LabMotion = com.chencohen.ptt.ui.live.CallMotion
 
-    companion object {
-        fun of(r: LiveRect, corner: Float, alpha: Float = 1f, ring: Float = 0f, mark: Float = r.mark) =
-            Look(r.x, r.y, r.w, r.h, corner, alpha, r.video, mark, ring)
+fun labTargets(placed: CallCard.Placement, ending: CallCard.Ended?, @Suppress("UNUSED_PARAMETER") width: Float): Map<String, Look> =
+    com.chencohen.ptt.ui.live.CallMotion.targets(placed, ending, LabState.ME)
 
-        fun lerp(a: Look, b: Look, t: Float): Look {
-            fun l(x: Float, y: Float) = x + (y - x) * t
-            return Look(l(a.x, b.x), l(a.y, b.y), l(a.w, b.w), l(a.h, b.h), l(a.corner, b.corner), l(a.alpha, b.alpha), l(a.video, b.video), l(a.mark, b.mark), l(a.ring, b.ring))
-        }
-    }
-}
-
-/** Coming or going where nothing was: smaller round its centre, unseen. */
-private fun Look.away(): Look = copy(x = x + w * 0.2f, y = y + h * 0.2f, w = w * 0.6f, h = h * 0.6f, corner = corner * 0.6f, alpha = 0f)
-
-/**
- * The call's one clock (docs/screens/style.md "Placed by number, not by a row"): every item has a frame worked out by
- * CallCard and they all move to their new frames together, from wherever they are, in one move (300 ms,
- * FastOutSlowIn; x4 in slow motion). An item that comes grows from its frame's centre, one that goes shrinks into it.
- */
-class LabMotion {
-    var from by mutableStateOf<Map<String, Look>>(emptyMap())
-    var to by mutableStateOf<Map<String, Look>>(emptyMap())
-    val t = Animatable(1f)
-
-    fun now(): Map<String, Look> {
-        val p = t.value
-        return (from.keys + to.keys).associateWith { k ->
-            val a = from[k]
-            val b = to[k]
-            when {
-                a != null && b != null -> Look.lerp(a, b, p)
-                else -> (a ?: b)!!
-            }
-        }
-    }
-
-    /** [key] held at [look] (a finger drags it): no move, whatever the clock. */
-    fun pin(key: String, look: Look) {
-        if (from[key] == look && to[key] == look) return
-        from = from + (key to look)
-        to = to + (key to look)
-    }
-
-    suspend fun go(target: Map<String, Look>, ms: Int) {
-        val current = now()
-        val keys = current.keys + target.keys
-        from = keys.associateWith { current[it] ?: target.getValue(it).away() }
-        to = keys.associateWith { target[it] ?: current.getValue(it).let { c -> if (c.alpha == 0f) c else c.away() } }
-        t.snapTo(0f)
-        t.animateTo(1f, tween(ms, easing = FastOutSlowInEasing))
-        from = target
-        to = target
-    }
-}
-
-/** The frames CallCard gives (or the call-ended pill's), as the items' looks. */
-fun labTargets(placed: CallCard.Placement, ending: CallCard.Ended?, width: Float): Map<String, Look> {
-    val out = LinkedHashMap<String, Look>()
-    if (ending != null) {
-        out[SHELL] = Look.of(ending.shell, ending.shell.h / 2)
-        out[ME_KEY] = Look.of(ending.face, ending.face.w / 2)
-        ending.gone.forEach { (u, r) -> out["p:$u"] = Look.of(r, if (r.mark == 0f) r.w / 2 else CallCard.TILE_CORNER, alpha = 0f) }
-        out[CLOCK] = Look.of(ending.mark, 0f, alpha = 0f)
-        out[ENDED] = Look.of(ending.mark, ending.mark.w / 2)
-    } else {
-        placed.shell?.let { out[SHELL] = Look.of(it, placed.corner, mark = if (placed.full) 1f else 0f) }
-        placed.bar?.let { out[BAR] = Look.of(it, 0f) }
-        placed.tiles.forEach { (u, r) ->
-            val corner = when {
-                r.mark == 0f -> r.w / 2
-                // Full screen: videos edge to edge, square; my small window round.
-                placed.full && u != LabState.ME -> 0f
-                else -> CallCard.TILE_CORNER
-            }
-            out["p:$u"] = Look.of(r, corner)
-        }
-        placed.more?.let { out[MORE] = Look.of(it, if (it.mark == 0f) it.w / 2 else CallCard.TILE_CORNER) }
-        placed.clock?.let { out[CLOCK] = Look.of(it, it.h / 2, mark = if (placed.clockAt == CallCard.Clock.CARD) 1f else 0f) }
-    }
-    placed.pushers.forEach { (u, r) -> out["p:$u"] = Look.of(r, r.w / 2, ring = 1f) }
-    return out
-}
-
-const val SHELL = "shell"
-const val BAR = "bar"
-const val CLOCK = "clock"
-const val MORE = "more"
-const val ENDED = "ended"
+const val SHELL = com.chencohen.ptt.ui.live.CallMotion.SHELL
+const val BAR = com.chencohen.ptt.ui.live.CallMotion.BAR
+const val CLOCK = com.chencohen.ptt.ui.live.CallMotion.CLOCK
+const val MORE = com.chencohen.ptt.ui.live.CallMotion.MORE
+const val ENDED = com.chencohen.ptt.ui.live.CallMotion.ENDED
 const val ME_KEY = "p:${LabState.ME}"
 
 /** A person's colour: their chat hue in this theme, mine my bubbles'. */
@@ -304,7 +219,6 @@ private fun BoxScope.FullSheet(state: LabState) {
     ) { LabControls(state) }
 }
 
-private fun Modifier.at(l: Look): Modifier = this.offset(l.x.dp, l.y.dp).size(l.w.dp.coerceAtLeast(0.dp), l.h.dp.coerceAtLeast(0.dp))
 
 /** The call page's own ground: the card's grey deepening into the call screen's dark. */
 private val FullGround = Color(0xFF0E1312)

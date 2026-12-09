@@ -273,6 +273,8 @@ class CallCardTest {
     fun soloIsNeverFullScreen() {
         val plan = CallCard.plan(listOf(p("dana", Way.VOICE)))
         assertTrue(!CallCard.place(plan, screen, full = true).full)
+        // Already open (the app's full screen on my run alone): it stays.
+        assertTrue(CallCard.place(plan, screen, full = true, allowAlone = true).full)
     }
 
     @Test

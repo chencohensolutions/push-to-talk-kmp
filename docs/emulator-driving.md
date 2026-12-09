@@ -58,14 +58,17 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `quick-header`, `quick-messages`, `quick-bubble-<message id>`, `quick-handle` | the floating chat's drawer: the sender, the message list, a bubble, the handle |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
+| `call-top`, `call-person-<user>` (`call-person-me`), `call-time`, `call-more` | the hands-free call at the top of every screen (its pill or card; a tap opens full screen) |
+| `call-full-bar`, `call-full-close`, `call-full-mute`, `call-full-camera`, `call-full-hangup`, `call-full-mine` | its full screen: the bar, its chevron and buttons, my small window (drag it) |
 | `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
 | `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Silence, Hang up |
 | `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |
 | `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up, Silence, Decline) |
 | `float_dismiss`, `lock-push`, `lock-push-video` | the lock view: Dismiss (in Chat's place), its black screen, their video on it. Lock the emulator (`input keyevent 223`), then `-a wake --es chat <testbot> --es push voice\|video` pretends it (Open Talk when someone talks to me on) |
 
-Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
-removed on 2026-12-01 and nothing in the app opens it now (docs/screens/calls.md).
+Full screen opens with a tap on `call-top` (calls.md, "The call at the top"). While the call shows, its faces' glow
+keeps the screen from ever idling, so `ui` may fail: tap by coordinates then (`adb shell input tap x y`), and the
+floating bar's Push takes a slide only as `input motionevent DOWN`, a pause, `MOVE`s and `UP`.
 
 ## Maestro
 
