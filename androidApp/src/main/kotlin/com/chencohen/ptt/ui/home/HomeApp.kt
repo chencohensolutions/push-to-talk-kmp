@@ -1248,7 +1248,7 @@ fun HomeApp(
             var callTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             val openChat = chatPage?.removePrefix("chat/")
             val found = messagingState.fullScreen?.chat
-                ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.plan(liveNow.chat(it)).kind != com.chencohen.ptt.talk.live.CallCard.Kind.NONE }
+                ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.onTop(liveNow.chat(it)) }
                 ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow)
             // A call gone for a renewal's gap (nobody live that moment) stays a moment (CallHold), unless hung up.
             val callNow = System.currentTimeMillis()
@@ -1258,6 +1258,9 @@ fun HomeApp(
                 if (found == null && callChat != null) { kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.CallHold.HOLD_MS + 100); callTick++ }
             }
             @Suppress("UNUSED_EXPRESSION") callTick
+            val callDrawn = callChat?.takeIf { messagingState.call == null && messagingState.talk.roomCall == null && !inPip }
+            // The chat it is drawn for: its own live row draws nothing then, whatever its own state says a moment later.
+            androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.live.CallTopRoom.chat = callDrawn }
             if (callChat != null && messagingState.call == null && messagingState.talk.roomCall == null && !inPip) {
                 val open = messagingState.fullScreen?.takeIf { it.chat == callChat }
                 fun floatingAllowed(): Boolean = com.chencohen.ptt.TalkBubble.allowed(context)

@@ -269,9 +269,12 @@ private fun StageAndList(
     val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // The call at the top of the app hangs under the header (CallTop): the stage and the list start under it.
-            Spacer(Modifier.height(com.chencohen.ptt.ui.live.CallTopRoom.room.dp))
+            // The call at the top of the app hangs under the header (CallTop). The stage, which doesn't scroll, starts
+            // under it; with no stage the list scrolls under it, its room only the list's top padding (2026-12-09, hen:
+            // no band behind the pill).
             val stage = u.byChat[u.chosen]
+            val callRoom = com.chencohen.ptt.ui.live.CallTopRoom.room
+            if (stage != null) Spacer(Modifier.height(callRoom.dp))
             if (stage != null) {
                 androidx.compose.animation.AnimatedContent(
                     stage,
@@ -290,7 +293,7 @@ private fun StageAndList(
                     )
                 }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(top = 4.dp + (if (stage == null) callRoom else 0f).dp, bottom = 12.dp)) {
                 item(key = "cards") { cards() }
                 val rows = ui.value.rows
                 items(rows, key = { it }) { c -> ListRow(ui, c, ROW_FACE, me, nameOf, choose, open, Modifier.animateItem()) }

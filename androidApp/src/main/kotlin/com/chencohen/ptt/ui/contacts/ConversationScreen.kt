@@ -791,10 +791,12 @@ private fun ConversationScreenIn(
             LaunchedEffect(here.cantHearBuzz) {
                 if (here.cantHearBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
             }
-            // Someone hands-free here (2026-12-09, hen: the lab's call in the app): the call at the top of every screen
-            // draws this chat's people (CallTop, over the app), push-only ones beside it; the row draws nothing.
+            // Someone hands-free here, or a push held with nobody hands-free (2026-12-09, hen: the lab's call in the
+            // app; then "there is still the legacy chat pill sometimes"): the call at the top draws this chat's people
+            // (CallTop, over the app), and the row draws nothing, also while the call at the top still holds it a
+            // moment (a renewal's gap, CallHold) though this chat's own state no longer says so.
             val callOnTop = !liveElsewhere && split == null && stage == null && !embedded &&
-                com.chencohen.ptt.talk.live.CallOfLive.plan(here).kind != com.chencohen.ptt.talk.live.CallCard.Kind.NONE
+                (com.chencohen.ptt.talk.live.CallOfLive.onTop(here) || com.chencohen.ptt.ui.live.CallTopRoom.chat == user)
             if (callOnTop) {
                 // CallTop draws it.
             } else if (liveElsewhere) {
@@ -1852,7 +1854,7 @@ private fun ConversationScreenIn(
           var boxSettling by remember { mutableStateOf(false) }
           LaunchedEffect(boxOut) { if (boxOut) boxSettling = true else { delay(500); boxSettling = false } }
           val chatRoom = remember(density, split) {
-              LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE) { 11.dp + with(density) { floatingPx().toDp() } }
+              LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE, topMore = { if (split == null && stage == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp }) { 11.dp + with(density) { floatingPx().toDp() } }
           }
           val chatRoomPx: () -> Float = { with(density) { chatRoom.last.toPx() } }
           androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
@@ -1861,9 +1863,6 @@ private fun ConversationScreenIn(
             if (stage != null) Box(Modifier.fillMaxSize().roomBelow(floatingPx)) { stage(videoPanel || myPanel) { liveOverlay() } } else
             LazyColumn(
                 Modifier.fillMaxSize()
-                    // The call at the top (CallTop) hangs under the header: the messages start under it, wherever the
-                    // list is scrolled (a top content padding only moved the first message).
-                    .padding(top = if (split == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp)
                     // Send's one move: laid out where it ends, drawn from where it was (boxShift), clipped to its place. Its rows
                     // stand on its bottom less the room it just measured under them.
                     .clipToBounds()
@@ -3325,7 +3324,8 @@ private fun WroteFromRow(row: ChatRow.WroteFrom, name: (String) -> String, modif
  */
 internal fun androidx.compose.foundation.lazy.LazyListState.unreadLineRoom(density: androidx.compose.ui.unit.Density): Int {
     val info = layoutInfo
-    val room = info.viewportSize.height - info.beforeContentPadding - with(density) { (UNREAD_LINE_HEIGHT + UNREAD_LINE_TOP).roundToPx() }
+    // Under the call at the top too, when it shows (its room is the list's top padding: afterContentPadding, reversed).
+    val room = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding - with(density) { (UNREAD_LINE_HEIGHT + UNREAD_LINE_TOP).roundToPx() }
     return room.coerceAtLeast(0)
 }
 

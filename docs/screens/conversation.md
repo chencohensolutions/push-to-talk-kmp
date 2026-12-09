@@ -592,7 +592,18 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   my sending (I leave the call, it goes on without me), Mute's slides for the camera as below. Only Hang up is red. The
   Talk screen and the floating bar (`float_stop`, teal, no breathing ring there) show the same.
 - **Someone hands-free here** (2026-12-09, hen): the call at the top (calls.md, "The call at the top") draws this
-  chat's people centred just under the header, the messages starting under it; the chat's own live row draws nothing.
+  chat's people centred just under the header; the chat's own live row draws nothing. **No band behind it**
+  (2026-12-09, hen: "the background behind the chat pill"): the pill or card floats over the chat with only its own
+  shape and shadow, the messages scrolling under it and seen round it up to the header; its room is only the list's
+  top padding (`LiveRoom.topMore`), so the oldest message can be scrolled clear of it. Before, the list started under
+  it, a band of the screen's ground cutting off a picture under it. The unread line the chat opens on sits under it.
+- **A held push is one round pill** (2026-12-09, hen: "there is still the legacy chat pill sometimes"): with nobody
+  hands-free, a push held here (mine or theirs) is one small round pill at the same place under the header (its face,
+  its ring in the person's colour, no clock), drawn by the call at the top, and locking grows it into the hands-free
+  pill with the clock in one move; with someone hands-free it is the small pill beside theirs (`CallOfLive.onTop`,
+  `CallOfLiveTest`). A push with its camera on stays the row's video box. Before, the row drew my pill while the call
+  at the top still held the person who had been hands-free a moment ago (a renewal's gap, `CallHold`): two round
+  shapes on top of each other. The row now steps aside for any chat the call at the top draws (`CallTopRoom.chat`).
 - **One gesture everywhere** (2026-11-30, refactor step 8's B13): the chat's Push, the Talk tab's (the chat's own
   screen) and the floating chat's draw the shared `PushGesture` (`talk/live/PushGesture.kt`, `PushGestureTest`): the
   side target and the lock at 72 dp, the camera warming past 16 dp up, a thumb more sideways than up never reaching the

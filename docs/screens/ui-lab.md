@@ -85,4 +85,4 @@ Talk is ready in the main process, as on any update. Opening the lab otherwise s
 
 ## The voice pill below the header (2026-12-09)
 
-hen asked for the voice pill to hang just below the header, like the video card does. It keeps the card's top gap (`HANG`), so a pill grows into the card from its top edge. The chat and the Talk home screen make room for it. Outside the app, it stays under the status bar.
+hen asked for the voice pill to hang just below the header, like the video card does. It keeps the card's top gap (`HANG`), so a pill grows into the card from its top edge. The chat and the Talk home screen make room for it as their list's top padding only: the list scrolls under it, no band behind it (2026-12-09, hen; the same in the app). Outside the app, it stays under the status bar.

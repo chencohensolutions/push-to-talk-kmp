@@ -88,6 +88,9 @@ internal object CallTopRoom {
     var chatLine by mutableStateOf<Float?>(null)
     var homeLine by mutableStateOf<Float?>(null)
 
+    /** The chat whose call (or held push) the call at the top draws now: its chat's own live row draws nothing. */
+    var chat by mutableStateOf<String?>(null)
+
     /** How far the call hangs under the header now (dp, 0 when none), for the screen's content to start under it. */
     var room by mutableStateOf(0f)
 
