@@ -58,6 +58,11 @@ internal class ServerFinder(
         internal var lastRound: TimeSource.Monotonic.ValueTimeMark? = null
         internal var lastDht: TimeSource.Monotonic.ValueTimeMark? = null
 
+        /** New addresses came (a push's record): the next failure tries them at once, not after [addressesEvery]. */
+        internal fun forgetRound() {
+            lastRound = null
+        }
+
         companion object {
             val process = Shared()
         }
@@ -133,6 +138,23 @@ internal suspend fun firstToAnswer(origins: List<String>, stagger: Duration, pro
         }
         winner.await().also { coroutineContext.cancelChildren() }
     }
+}
+
+/**
+ * Where the server is now, from a push (2026-12-08, hen): every push carries the server's record sealed as in the DHT
+ * (`data.where`, standard base64; ptt-server's docs/discovery.md, "Telling the phones"), and the server pushes `moved`
+ * when its address changes. The record opens only with the kept fingerprint; its addresses go first in the kept list,
+ * and the next request that fails tries them at once. Answers the addresses, or null when there was nothing to take.
+ */
+internal fun takePushedRecord(settings: PttSettings, where: String, shared: ServerFinder.Shared = ServerFinder.Shared.process): List<String>? {
+    val kept = settings.serverDiscovery ?: return null
+    val sealed = runCatching { kotlin.io.encoding.Base64.decode(where) }.getOrNull() ?: return null
+    val record = DhtRecord.open(sealed, kept.fingerprint) ?: return null
+    val addresses = record.addresses.mapNotNull(KeptDiscovery::originOf).distinct()
+    if (addresses.isEmpty()) return null
+    settings.serverDiscovery = kept.withFound(addresses)
+    shared.forgetRound()
+    return addresses
 }
 
 /** Marks a request the fallback leaves alone: the finder's own probes. */

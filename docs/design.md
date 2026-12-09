@@ -56,6 +56,12 @@ for the server again by itself (`ServerFinder`, behind `ServerHttp` on network e
    `ptt dht seal v1`, and the salt is the AAD, so only who knows the server's fingerprint can read its addresses
    (`DhtRecord`, `Seal`). The DHT is asked at most every 2 minutes, and the addresses in the record are tried as in 2.
 
+**Pushes** (2026-12-08, hen) are quicker than the DHT: every FCM push carries the same sealed record in `data.where`
+(base64), and the server pushes `moved` to every phone when its address changes. `takePushedRecord` opens it with the
+kept fingerprint, puts its addresses first in the kept list (step 2), and lets the next failure try them at once;
+the push then connects as any push does. A phone finds a moved server within seconds of the push instead of after
+the DHT's 2 minutes (and the server's own 5-minute check).
+
 The address that answers becomes `serverUrl` and goes first in the kept list. The finder runs only once a fingerprint
 is kept: then the mTLS client pins the server's key, so any address that answers is the server.
 `DhtRecordTest.opensTheRecordSealedByPttServersOwnTest` opens a record sealed by the server's own test, so the two
@@ -291,8 +297,8 @@ for at most 8 s (`TYPING_FOR`).
 `androidApp/build.gradle.kts` makes out of `google-services.json` (the google-services plugin isn't used); its
 analytics are off. `Push.register` gives the server the FCM token and whether notifications are on
 (`registerPush`, only when one of them changed, kept as `PttSettings.pushRegistered`): when the app comes to the
-front, after enrolling, and when FCM makes a new token. `TalkMessagingService.onMessageReceived` gets only
-`{"kind": …}` and calls `Messaging.wake`: open `/ws` unless the app is on screen, take the queue, send the outbox and
+front, after enrolling, and when FCM makes a new token. `TalkMessagingService.onMessageReceived` gets
+`{"kind": …, "where": …}` (`where`: the server's sealed address record, "Finding the server") and calls `Messaging.wake`: open `/ws` unless the app is on screen, take the queue, send the outbox and
 pending receipts, close again (at most ~20 s). A wake-up that ends while another still holds the connection (a
 burst playing, its reply time, a warm room) leaves it open: the last one closes it (2026-11-27: the server also
 pushes a connected phone that is slow to say it plays a burst, so a run of pushes left a line of wake-ups, and each

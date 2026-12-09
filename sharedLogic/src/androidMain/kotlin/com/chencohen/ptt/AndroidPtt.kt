@@ -716,6 +716,12 @@ suspend fun chatName(context: Context, chat: String): String {
     }
 }
 
+/** A push's `where`: the server's sealed record of where it is now, kept first among the addresses tried. */
+fun serverRecordFromPush(context: Context, where: String) {
+    com.chencohen.ptt.discovery.takePushedRecord(settings(context), where)
+        ?.let { android.util.Log.i("Push", "the server is at ${it.joinToString()}") }
+}
+
 /** A push came: connects, takes the queue, sends the outbox, and closes again unless the app is on screen. */
 suspend fun wakeForPush(context: Context) {
     val messaging = hub(context)
