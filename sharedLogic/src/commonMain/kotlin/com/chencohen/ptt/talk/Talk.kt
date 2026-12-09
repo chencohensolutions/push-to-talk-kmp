@@ -172,6 +172,12 @@ data class TalkUiState(
      * lock for that chat when it changes, and show who hung up.
      */
     val hungUp: Map<String, HungUp> = emptyMap(),
+    /**
+     * Who said they really stopped their push (TalkBeat's "I stopped", never sent for a renewal), by chat: user to when
+     * (this phone's clock). The call lets them go at once, as the UI lab does, instead of holding them through what
+     * could have been a renewal's gap (CallHold; 2026-12-09, hen: "not exactly animation logic as the ui-lab").
+     */
+    val stoppedAt: Map<String, Map<String, Long>> = emptyMap(),
     val playing: NowPlaying? = null,
     /**
      * Pushes from other chats playing at the same time as [playing], mixed (2026-11-29, hen: "two chats talking to me
@@ -1347,6 +1353,18 @@ internal class Talk(
     /** [identity] says [burstId] really stopped: off the live row now, held or not, and its floor's end holds nothing. */
     private fun theyStopped(identity: String, burstId: String) {
         saidStopped[burstId] = identity
+        // Told to the screens, by chat: the call lets them go at once (TalkUiState.stoppedAt).
+        val stoppedIn = held[burstId]?.chat ?: cleared[burstId]?.first
+            ?: _state.value.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId } }?.key
+        stoppedIn?.let { c ->
+            val user = identity.substringBefore('.')
+            val at = now()
+            // Only the last minute's are any use (the hold is seconds).
+            _state.update { s ->
+                val kept = s.stoppedAt.mapValues { (_, m) -> m.filterValues { at - it < 60_000 } }.filterValues { it.isNotEmpty() }
+                s.copy(stoppedAt = kept + (c to ((kept[c] ?: emptyMap()) + (user to at))))
+            }
+        }
         stopsDue.remove(burstId)?.cancel()
         if (saidStopped.size > 50) saidStopped.remove(saidStopped.keys.first())
         held[burstId]?.let { h ->

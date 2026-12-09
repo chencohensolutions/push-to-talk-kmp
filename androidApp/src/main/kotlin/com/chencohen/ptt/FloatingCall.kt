@@ -30,7 +30,6 @@ import com.chencohen.ptt.FloatingWindows.onHost
 import com.chencohen.ptt.talk.live.CallCard
 import com.chencohen.ptt.talk.live.CallChatKeep
 import com.chencohen.ptt.talk.live.CallEnded
-import com.chencohen.ptt.talk.live.CallHold
 import com.chencohen.ptt.talk.live.CallOfLive
 
 /**
@@ -41,12 +40,11 @@ import com.chencohen.ptt.talk.live.CallOfLive
  * (FloatingRow.refreshTop). A tap on the call opens full screen in the app, as the merged card's video did.
  *
  * It shows while the floating bar does, for the call the app would show (CallOfLive.shown) among the bar's and the
- * row's chats; a call that stops being one for a renewal's gap is kept a moment ([KEEP_MS]). On the lock view the same, in a
+ * row's chats; a call that stops being one for a renewal's gap is kept a moment (CallChatKeep). On the lock view the same, in a
  * window inside the lock view's (LockHost), where a tap is only a touch (nothing opens the app there).
  */
 internal object FloatingCall {
     private const val TAG = "FloatingCall"
-    private const val KEEP_MS = CallHold.HOLD_MS
 
     /** The chat drawn now (null: none). */
     var chat: String? = null
@@ -109,13 +107,15 @@ internal object FloatingCall {
         val call = if (!shows) null else
             CallOfLive.shown(live)?.takeIf { it in chats }
                 ?: chats.firstOrNull { CallOfLive.plan(live.chat(it)).kind != CallCard.Kind.NONE }
+                ?: chats.firstOrNull { CallOfLive.onTop(live.chat(it)) }
         val keep = keeping.at(
             call, now,
             theirs = { CallChatKeep.theirs(live.chat(it)) },
             keepable = { shows && it in chats && !CallChatKeep.over(live.chat(it), now) },
+            over = { CallChatKeep.ended(live.chat(it), now) },
         )
         main.removeCallbacks(again)
-        if (keeping.holding) main.postDelayed(again, KEEP_MS)
+        if (keeping.holding) main.postDelayed(again, keeping.nextLook(now))
         // Its call-ended pill drawn: looked at again once it has left.
         keep?.let { CallEnded.drawn(live.chat(it), now) }?.let { end ->
             main.postDelayed(again, (end.at + CallEnded.SHOW_MS + CallEnded.LATE_MS + CallEnded.LEAVE_MS + 50 - now).coerceAtLeast(0L))

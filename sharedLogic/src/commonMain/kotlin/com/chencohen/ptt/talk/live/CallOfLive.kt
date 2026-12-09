@@ -56,14 +56,22 @@ object CallOfLive {
 
     /**
      * The chat whose call the app draws over its other screens: the one where I am hands-free, else one where two or
-     * more are (the earliest call), else one where someone alone is hands-free to me. Null: none.
+     * more are (the earliest call), else one where someone alone is hands-free to me, else (with [pushes]) a voice push
+     * alone, mine first. Null: none.
      */
-    fun shown(view: LiveView): String? {
+    fun shown(view: LiveView, pushes: Boolean = true): String? {
         val plans = view.chats.values.associate { it.chat to plan(it) }
         fun since(c: String) = view.chats[c]?.callSince ?: Long.MAX_VALUE
+        // A push alone (no one hands-free anywhere) is the call's too, its round pill, on every screen as in the UI
+        // lab (2026-12-09, hen: "I don't think it is exactly animation logic as the ui-lab"): mine first, else the
+        // newest of theirs. Not a push with a camera on: that is the chat's video box.
+        // [pushes] false: a screen where the floating bar draws pushes (the app's other screens while it floats there).
+        val alone = if (!pushes) emptyList() else view.chats.values.filter { plans.getValue(it.chat).kind == CallCard.Kind.NONE && onTop(it) }
         return plans.entries.firstOrNull { (_, p) -> p.tiles.any { it.mine } }?.key
             ?: plans.entries.filter { it.value.call }.minByOrNull { since(it.key) }?.key
             ?: plans.entries.filter { it.value.kind == CallCard.Kind.SOLO }.minByOrNull { since(it.key) }?.key
+            ?: alone.firstOrNull { it.mine != null }?.chat
+            ?: alone.maxByOrNull { c -> c.talkers.maxOfOrNull { it.since } ?: 0L }?.chat
     }
 
     /** The call's time in [live]: the chat's call time, else the first hands-free start (CallCard.started). */
@@ -108,18 +116,30 @@ class CallChatKeep {
         private set
     private var goneAt = 0L
     private var theirsWere = false
+    /** Gone because the call there is over (nothing of it left to draw): kept [LEAVE_MS] for its leaving move. */
+    private var leaving = false
 
     /** The chat to draw at [now]: [found], else the one drawn before for the rest of its hold. */
-    fun at(found: String?, now: Long, theirs: (String) -> Boolean = { true }, keepable: (String) -> Boolean = { true }): String? {
+    fun at(
+        found: String?, now: Long, theirs: (String) -> Boolean = { true }, keepable: (String) -> Boolean = { true },
+        over: (String) -> Boolean = { false },
+    ): String? {
         if (found != null) {
             goneAt = 0L
+            leaving = false
             // Someone else in it since it was found (their hang-up's last moment may no longer list them).
             theirsWere = theirs(found) || (found == chat && theirsWere)
             chat = found
             return found
         }
-        if (chat != null && goneAt == 0L) goneAt = now
-        chat = chat?.takeIf { theirsWere && now - goneAt < CallHold.HOLD_MS && keepable(it) }
+        if (chat != null && goneAt == 0L) {
+            goneAt = now
+            leaving = over(chat!!)
+        }
+        chat = chat?.takeIf {
+            val gone = now - goneAt
+            (leaving && gone < LEAVE_MS) || (theirsWere && gone < CallHold.HOLD_MS && keepable(it))
+        }
         if (chat == null) forget()
         return chat
     }
@@ -129,6 +149,13 @@ class CallChatKeep {
         chat = null
         goneAt = 0L
         theirsWere = false
+        leaving = false
+    }
+
+    /** How long from [now] until a kept chat should be looked at again (its leaving move or its hold over). */
+    fun nextLook(now: Long): Long {
+        val gone = now - goneAt
+        return (if (leaving && gone < LEAVE_MS) LEAVE_MS - gone else CallHold.HOLD_MS - gone).coerceAtLeast(0L) + 50
     }
 
     /** Kept though not found: look again when the hold ends. */
@@ -142,6 +169,23 @@ class CallChatKeep {
          * The call in [live] is over at [now]: it ended (hung up by me or by them) and no call-ended pill of it is
          * drawn any more (CallEnded.drawn): nothing of it is kept.
          */
-        fun over(live: ChatLive, now: Long): Boolean = live.hungUp != null && CallEnded.drawn(live, now) == null
+        fun over(live: ChatLive, now: Long): Boolean =
+            (live.hungUp != null && CallEnded.drawn(live, now) == null) ||
+                // They said they stopped (not a renewal): nothing to ride over.
+                (!CallOfLive.onTop(live) && live.stoppedAt.values.any { now - it < CallHold.HOLD_MS })
+
+        /** When [user] said they stopped, or hung up, in [live] (null: neither): CallHold lets them go then. */
+        fun leftAt(live: ChatLive, user: String): Long? =
+            listOfNotNull(live.hungUp?.takeIf { it.by == user || it.by.isEmpty() }?.at, live.stoppedAt[user]).maxOrNull()
+
+        /**
+         * How long a call that is over everywhere (the last one stopped, hung up, or left: nothing of it to draw)
+         * stays drawn, so its people leave and its pill goes in the one 300 ms move, as in the UI lab (2026-12-09, hen:
+         * "when stopping hands-free there is no fade-out like in ui-lab"), whoever ended it.
+         */
+        const val LEAVE_MS = 350L
+
+        /** Nothing of [live]'s call is left to draw (no one hands-free, no voice push, no call-ended pill). */
+        fun ended(live: ChatLive, now: Long): Boolean = !CallOfLive.onTop(live) && CallEnded.drawn(live, now) == null
     }
 }

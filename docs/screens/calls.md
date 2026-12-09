@@ -194,6 +194,16 @@ is in it (`CallOfLiveTest`).
 - **With the floating bar docked at the top** (its merged card) the call over other apps hangs just under the card,
   not under the status bar, and the card shows no time of its own: one clock, the call's. When the card folds into the
   top edge or comes out of it, the call slides with it in the same move (FloatingMerged.shape → FloatingCall.followBar).
+- **The same moves as the UI lab** (2026-12-09, hen: "I don't think it is exactly animation logic as the ui-lab"):
+  - A voice push alone is the call's round pill on every screen (CallOfLive.shown), not only in its chat, unless the
+    floating bar draws it over that screen.
+  - A call that is over (my Stop, their Stop, the last one leaving, a Hang up) stays drawn CallChatKeep.LEAVE_MS (350
+    ms) so its people leave and its pill goes in the one move; before, it vanished.
+  - Someone who said they really stopped (TalkBeat's "stopped", TalkUiState.stoppedAt) leaves at once, as Off does in
+    the lab; only a floor that ends without that word is held through what may be a renewal's gap (CallHold, 8 s).
+  - Checked by trace, not by eye: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a call_trace` (the app)
+    and `--ez trace true` on the UI lab's activity log every move's targets (CallTrace). Hold, lock, the other side's
+    push and lock, their Stop, my Stop gave the same sequence in both, step for step, names aside.
 - **Only the call draws hands-free.** The chat's live row (in the app, the floating chat's split card and its
   drawer) and the floating window's top row draw nothing of a chat in a call (CallOfLive.onTop) and no call-ended pill;
   the call over other apps shows wherever the floating window shows anything (the bar, the floating chat, or the top

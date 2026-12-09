@@ -37,7 +37,11 @@ class CallOfLiveTest {
     @Test
     fun theCallShownIsMineElseTheEarliestElseOneAlone() {
         val onlyPush = TalkUiState(talking = mapOf("avi" to listOf(Talker("avi", 1, "a", 1_000))))
-        assertNull(CallOfLive.shown(LiveView.of(onlyPush, LiveInputs(me, 2_000))))
+        // A push alone is the call's round pill on every screen, as in the UI lab (2026-12-09, hen).
+        assertEquals("avi", CallOfLive.shown(LiveView.of(onlyPush, LiveInputs(me, 2_000))))
+        // Not a push with its camera on: that is the chat's video box.
+        val videoPush = TalkUiState(talking = mapOf("avi" to listOf(Talker("avi", 1, "a", 1_000))))
+        assertNull(CallOfLive.shown(LiveView.of(videoPush, LiveInputs(me, 2_000, arriving = setOf("avi.1")))))
         val alone = TalkUiState(talking = mapOf("dana" to listOf(free("dana", 1_000))))
         assertEquals(CallCard.Kind.SOLO, CallOfLive.plan(LiveView.of(alone, LiveInputs(me, 2_000)).chat("dana")).kind)
         assertEquals("dana", CallOfLive.shown(LiveView.of(alone, LiveInputs(me, 2_000))))
@@ -117,7 +121,7 @@ class CallChatKeepTest {
         assertNull(keep.at(null, 30_000))
         // Hung up (or no longer shown there): gone at once.
         keep.at("noa", 40_000)
-        assertNull(keep.at(null, 40_500) { false })
+        assertNull(keep.at(null, 40_500, keepable = { false }))
         // Another chat found: that one.
         keep.at("noa", 50_000)
         assertEquals("avi", keep.at("avi", 50_100))
@@ -141,10 +145,17 @@ class CallChatKeepTest {
         fun live(t: TalkUiState) = ChatLive.of("dana", t, LiveInputs(me, 2_000))
         assertTrue(CallChatKeep.theirs(live(both)))
         assertFalse(CallChatKeep.theirs(live(alone)))
-        // Alone, then my Stop or Hang up: gone at once.
+        // Alone, then my Stop or Hang up: not held; only its leaving move (2026-12-09, hen: "when stopping hands-free
+        // there is no fade-out like in ui-lab"), then gone.
         val k = CallChatKeep()
         k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(alone)) })
         assertNull(k.at(null, 2_100))
+        k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(alone)) })
+        assertTrue(CallChatKeep.ended(live(TalkUiState()), 2_100))
+        assertEquals("dana", k.at(null, 2_100, over = { true }), "leaving")
+        assertEquals(CallChatKeep.LEAVE_MS + 50, k.nextLook(2_100))
+        assertEquals("dana", k.at(null, 2_100 + CallChatKeep.LEAVE_MS - 1))
+        assertNull(k.at(null, 2_100 + CallChatKeep.LEAVE_MS))
         // With Dana, then I hang up: the call there ended, gone at once.
         val hung = TalkUiState(hungUp = mapOf("dana" to HungUp("", 2_050)))
         assertTrue(CallChatKeep.over(live(hung), 2_100))

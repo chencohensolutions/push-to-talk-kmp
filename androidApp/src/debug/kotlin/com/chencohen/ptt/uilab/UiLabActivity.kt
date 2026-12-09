@@ -113,36 +113,11 @@ class UiLabActivity : ComponentActivity() {
         grabFrames(intent)
     }
 
-    /**
-     * Every frame the screen really shows, for [ms] from now (`adb shell am start -n …/.uilab.UiLabActivity --el frames
-     * 8000`): a PixelCopy of the window each frame into files/frames/NNNN.png, to check a move frame by frame (the
-     * emulator's screen recorders skip most frames). Debug builds only.
-     */
+    /** Every frame shown for `--el frames <ms>` (DebugFrames). */
     private fun grabFrames(intent: android.content.Intent?) {
-        val ms = intent?.getLongExtra("frames", 0L) ?: 0L
-        if (ms <= 0L) return
-        val dir = java.io.File(getExternalFilesDir(null), "frames").apply { deleteRecursively(); mkdirs() }
-        val until = android.os.SystemClock.uptimeMillis() + ms
-        val worker = android.os.HandlerThread("frames").apply { start() }
-        val handler = android.os.Handler(worker.looper)
-        var n = 0
-        val main = android.view.Choreographer.getInstance()
-        val each = object : android.view.Choreographer.FrameCallback {
-            override fun doFrame(frameTimeNanos: Long) {
-                if (android.os.SystemClock.uptimeMillis() > until) { worker.quitSafely(); return }
-                val v = window.decorView
-                val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height / 3, android.graphics.Bitmap.Config.ARGB_8888)
-                val at = n++
-                android.view.PixelCopy.request(window, android.graphics.Rect(0, 0, v.width, v.height / 3), bmp, { r ->
-                    if (r == android.view.PixelCopy.SUCCESS) {
-                        java.io.File(dir, "%04d.png".format(at)).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                    }
-                    bmp.recycle()
-                }, handler)
-                main.postFrameCallback(this)
-            }
-        }
-        main.postFrameCallback(each)
+        com.chencohen.ptt.DebugFrames.grab(this, intent?.getLongExtra("frames", 0L) ?: 0L)
+        // `--ez trace true`: the lab's moves in the log, as the app's (DebugFrames.trace).
+        if (intent?.hasExtra("trace") == true) com.chencohen.ptt.DebugFrames.trace(intent.getBooleanExtra("trace", true))
     }
 }
 
@@ -212,7 +187,7 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
     LaunchedEffect(state.full) { if (state.full) state.fullUi = true }
     val shown = if (state.endingAway) state.ending?.away() else state.ending
     val target = labTargets(placed, shown, screen.width)
-    val motion = remember { LabMotion() }
+    val motion = remember { LabMotion("lab") }
     LaunchedEffect(target, ms) { motion.go(target, ms) }
     // My small window under a finger: it is where the finger puts it, at once (no glide behind it).
     state.mineDrag?.let { (x, y) -> motion.pin(ME_KEY, Look(x, y, CallCard.SMALL_W, CallCard.SMALL_H, CallCard.TILE_CORNER, 1f, 1f, 1f)) }

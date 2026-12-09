@@ -1249,16 +1249,18 @@ fun HomeApp(
             val openChat = chatPage?.removePrefix("chat/")
             val found = messagingState.fullScreen?.chat
                 ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.onTop(liveNow.chat(it)) }
-                ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow)
+                // A push alone too, as in the UI lab, unless the floating bar draws it over this screen.
+                ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow, pushes = com.chencohen.ptt.FloatingWindows.floating.bar == null)
             // A call gone for their renewal's gap stays a moment (CallChatKeep); never after a hang-up or my own Stop alone.
             val callNow = System.currentTimeMillis()
             val callChat = callKeep.at(
                 found, callNow,
                 theirs = { com.chencohen.ptt.talk.live.CallChatKeep.theirs(liveNow.chat(it)) },
                 keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.over(liveNow.chat(it), callNow) },
+                over = { com.chencohen.ptt.talk.live.CallChatKeep.ended(liveNow.chat(it), callNow) },
             )
-            LaunchedEffect(callKeep.holding) {
-                if (callKeep.holding) { kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.CallHold.HOLD_MS + 100); callTick++ }
+            LaunchedEffect(callKeep.holding, callTick) {
+                if (callKeep.holding) { kotlinx.coroutines.delay(callKeep.nextLook(System.currentTimeMillis())); callTick++ }
             }
             // Its call-ended pill drawn (CallEnded.drawn): looked at again once it has left.
             val endedAt = callChat?.let { com.chencohen.ptt.talk.live.CallEnded.drawn(liveNow.chat(it), callNow)?.at }

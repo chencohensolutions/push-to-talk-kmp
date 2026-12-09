@@ -21,6 +21,18 @@ import kotlinx.coroutines.launch
 class DebugTriggers : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "transcribe") return transcribe(context, intent)
+        // `-a frames --el ms 8000`: every frame the app shows, for comparing a move with the UI lab's (DebugFrames).
+        if (intent.action == "frames") {
+            val ms = intent.getLongExtra("ms", 4000L)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { DebugFrames.front()?.let { DebugFrames.grab(it, ms) } ?: Log.i("DebugFrames", "no activity in front") }
+            return
+        }
+        // `-a call_trace --ez on true|false`: every move the call's motion is asked for, in the log (CallTrace), the
+        // app's and the UI lab's alike, to compare their sequences (CallMotion.trace).
+        if (intent.action == "call_trace") {
+            DebugFrames.trace(intent.getBooleanExtra("on", true))
+            return
+        }
         if (intent.action == "state") {
             Log.i(TalkStateLog.TAG, TalkStateLog.line(context.applicationContext as TalkApp))
             return

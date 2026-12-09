@@ -272,7 +272,7 @@ class FloatingStore {
         away.removeAll { front.onScreen(it) }
         // The app in front while a hands-free call is on anywhere: the call at the top of its screens draws it
         // (CallOfLive; 2026-12-09, hen), so nothing floats over the app for any chat either.
-        val covered = front.chatScreen != null || (front.appOn && !front.lockView && CallOfLive.shown(live) != null)
+        val covered = front.chatScreen != null || (front.appOn && !front.lockView && CallOfLive.shown(live, pushes = false) != null)
         if (covered) stays = null
         val candidates = (theirs + mineChats).distinct().filter { !front.onScreen(it) && it !in away }
         val floatingChat = front.floatingChat

@@ -134,8 +134,8 @@ internal fun CallTop(
     var holdTick by remember(chat) { androidx.compose.runtime.mutableIntStateOf(0) }
     val people = CallOfLive.people(live)
     @Suppress("UNUSED_EXPRESSION") holdTick
-    // (Hung up by them, or by me: "" is mine.)
-    val held = hold.people(people, System.currentTimeMillis()) { u -> live.hungUp?.takeIf { it.by == u || it.by.isEmpty() }?.at }
+    // Not someone who hung up (by them, or by me: "" is mine) or said they stopped: as in the UI lab, they leave at once.
+    val held = hold.people(people, System.currentTimeMillis()) { u -> com.chencohen.ptt.talk.live.CallChatKeep.leftAt(live, u) }
     val plan = CallCard.plan(held)
     // Looked at again once what is held would be let go.
     LaunchedEffect(held.size != people.size, holdTick) { if (held.size != people.size) { kotlinx.coroutines.delay(CallHold.HOLD_MS + 100); holdTick++ } }
@@ -168,7 +168,7 @@ internal fun CallTop(
     var ui by remember(chat) { mutableStateOf(true) }
     LaunchedEffect(full) { if (full) ui = true }
     var dragAt by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-    val motion = remember { CallMotion() }
+    val motion = remember { CallMotion(if (inWindow == null) "app" else "window") }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
@@ -294,12 +294,13 @@ internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (St
         chat.takeIf { CallOfLive.onTop(live) }, now,
         theirs = { com.chencohen.ptt.talk.live.CallChatKeep.theirs(live) },
         keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.over(live, now) },
+        over = { com.chencohen.ptt.talk.live.CallChatKeep.ended(live, now) },
     )
-    // Looked at again once a gap's hold, or the call-ended pill, would be over.
+    // Looked at again once its leaving move, a gap's hold, or the call-ended pill would be over.
     val end = CallEnded.drawn(live, now)
-    LaunchedEffect(keep.holding, end?.at) {
+    LaunchedEffect(keep.holding, end?.at, tick) {
         val wait = end?.let { it.at + CallEnded.SHOW_MS + CallEnded.LATE_MS + CallEnded.LEAVE_MS + 50 - System.currentTimeMillis() }
-            ?: if (keep.holding) CallHold.HOLD_MS + 50 else return@LaunchedEffect
+            ?: if (keep.holding) keep.nextLook(System.currentTimeMillis()) else return@LaunchedEffect
         kotlinx.coroutines.delay(wait.coerceAtLeast(0L))
         tick++
     }

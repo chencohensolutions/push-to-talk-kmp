@@ -47,7 +47,10 @@ internal fun Modifier.at(l: CallLook): Modifier = this.offset(l.x.dp, l.y.dp).si
  * FastOutSlowIn). An item that comes grows from its frame's centre, one that goes shrinks into it; the call's shell
  * grows out of the push pill it becomes and shrinks back into it ([becomes]).
  */
-class CallMotion {
+class CallMotion(
+    /** Whose motion it is, in the trace ([trace]): the app's call ("app"), the floating window's, the lab's. */
+    val name: String = "",
+) {
     var from by mutableStateOf<Map<String, CallLook>>(emptyMap())
     var to by mutableStateOf<Map<String, CallLook>>(emptyMap())
     val t = Animatable(1f)
@@ -72,6 +75,7 @@ class CallMotion {
     }
 
     suspend fun go(target: Map<String, CallLook>, ms: Int) {
+        trace?.invoke(name, target)
         val current = now()
         val keys = current.keys + target.keys
         from = keys.associateWith { current[it] ?: becomes(it, current, target) ?: target.getValue(it).away() }
@@ -83,6 +87,12 @@ class CallMotion {
     }
 
     companion object {
+        /**
+         * Each move's target as it is asked for (debug builds turn it on: DebugTriggers `-a call_trace`), to compare
+         * the app's sequence of moves with the UI lab's step by step. Null: off.
+         */
+        var trace: ((name: String, target: Map<String, CallLook>) -> Unit)? = null
+
         /**
          * The pill a push-only pill becomes, or comes back to (2026-12-09, hen: "going from push to hands-free voice the
          * animation seems to flicker"): the call's shell that comes as someone's push pill turns hands-free grows out of

@@ -167,6 +167,8 @@ data class ChatLive(
     val cantHear: List<String>,
     /** The last call end here (2026-11-30, End call): who hung up ("" this user) and when. */
     val hungUp: HungUp?,
+    /** Who here said they really stopped their push, and when (TalkUiState.stoppedAt). */
+    val stoppedAt: Map<String, Long> = emptyMap(),
     /** The floating bar's buttons for this chat ([BarButtons]). */
     val bar: BarButtons.Shown,
     /**
@@ -314,6 +316,7 @@ data class ChatLive(
                 mutedBy = mutedBy,
                 cantHear = cantHear,
                 hungUp = talk.hungUp[chat],
+                stoppedAt = talk.stoppedAt[chat].orEmpty(),
                 bar = BarButtons.decide(myHandsFree != null, mutedUntil != null),
                 call = talk.roomCall?.takeIf { it.chat == chat },
                 myUser = me.user,
