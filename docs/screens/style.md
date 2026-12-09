@@ -117,6 +117,10 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
   item that moves or fades draws its fade, its shadow and its clip in one layer with its own rounded shape
   (`callLayer` in the app, `labLayer` in the UI lab), so the shadow is the rounded outline at every frame of the
   move. A shadow drawn in a layer under a fading one was cut to that layer's rectangle while it faded.
+- **A push pill that goes hands-free only reshapes** (2026-12-09, hen: "when going from push to hands-free voice the
+  animation seems to flicker"). The person keeps their item from the push pill to the call's pill or card, and the
+  call's grey shell grows out of that very pill, round and seen, and shrinks back into it the other way
+  (`CallMotion.becomes`), never growing from a point over it or fading in under it (CallMotionTest).
 - **No size guessed and corrected.** A box grows straight to its final size (its picture's shape known before it
   grows), so it never moves a second time.
 - **What comes with a move is in the move** (2026-11-29, hen: "fix animations", from a screen recording). A mark that
