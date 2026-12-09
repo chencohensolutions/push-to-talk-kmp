@@ -363,10 +363,10 @@ private fun CallMore(look: CallLook, count: Int) {
 private fun CallClock(look: CallLook, since: Long, fullT: Float, call: Boolean) {
     val time = com.chencohen.ptt.ui.talk.ticking(since)
     val chip = look.mark
-    val ink = lerp(lerp(LibraryColors.OnBackground, Color(0xFF06201E), chip), Color.White, fullT)
+    val ink = lerp(lerp(LibraryColors.OnBackground, LibraryColors.OnLiveChip, chip), Color.White, fullT)
     Box(
         Modifier.at(look).graphicsLayer { alpha = look.alpha }.testTag("call-time")
-            .background(LibraryColors.Accent.copy(alpha = chip), RoundedCornerShape(look.corner.dp)),
+            .background(LibraryColors.LiveChip.copy(alpha = chip), RoundedCornerShape(look.corner.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -375,7 +375,7 @@ private fun CallClock(look: CallLook, since: Long, fullT: Float, call: Boolean) 
             val handset = if (chip > 0.5f || fullT > 0.5f) joined else ((look.w - solo) / CallCard.HANDSET_W).coerceIn(0f, 1f)
             if (handset > 0.01f) {
                 Icon(
-                    LibraryIcons.Call, null, tint = lerp(LibraryColors.Accent, Color(0xFF06201E), chip),
+                    LibraryIcons.Call, null, tint = lerp(LibraryColors.Accent, LibraryColors.OnLiveChip, chip),
                     modifier = Modifier.size((12f * handset).dp).graphicsLayer { alpha = handset },
                 )
             }

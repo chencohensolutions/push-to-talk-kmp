@@ -22,6 +22,10 @@ system's light or dark theme.
 | `Muted` | Second lines, notes, section labels, outlines, a control that isn't there yet | |
 | `Raised` | Cards and tiles on `Background` | |
 
+The call's time chip on the card (`LiveChip`, its handset and time `OnLiveChip` #06201E; 2026-12-09, hen: "on light
+theme, the teal colour with the black text seems too dark, make the teal brighter"): a clear light teal #6FC8BD on the
+light page (8.7:1 with its ink; the deep teal was 2.3:1), the deep teal on the dark page as before.
+
 Material mapping: primary = Inverse (onPrimary = OnInverse), secondary and tertiary = Accent, surface and background
 = Background, surfaceContainer* = Raised, onSurface = OnBackground, onSurfaceVariant and outline = Muted, error = Error.
 
