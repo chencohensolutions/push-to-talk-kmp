@@ -22,6 +22,10 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   the floating bar (Chat, Push or the grey stop-my-sending microphone while I'm hands-free, Hang up while I'm in the
   call) on its dock: the bottom edge by default, or upright on the side (`lab-bar-dock`). Its Chat goes back into
   the chat; the call glides between its two places in one move.
+- **The call is drawn by the app's own code** (2026-12-09, hen: "the animations in UI lab seem good, use the same"):
+  `ui/live/CallItems.kt` (the shell, each person, the time, "+N", the call-ended mark, full screen's bar, the small
+  window's drag) moved by `CallMotion`, the same code the app's `CallTop` draws with; the lab only feeds it pretend
+  people (a letter face, a pretend video, pretend voices) and its own taps (a long press for its sheet).
 - **The call** follows the shared rules in `sharedLogic` `talk/live/CallCard.kt` (tested in `CallCardTest`), the lab
   only draws them:
   - two or more hands-free are a call; one alone is a single pill with no handset, but its time already runs: the

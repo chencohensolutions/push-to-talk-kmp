@@ -199,32 +199,31 @@ internal fun CallTop(
         }
 
         val looks = motion.now()
-        val order = listOf(CallMotion.SHELL) +
-            looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
-            looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED)
         val rings = bubbleRings()
         val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
         val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsStateWithLifecycle()
         val mic by voiceLevel(true)
         val heard by voiceLevel(false)
         val me = youLabel(live.mine?.urgent == true)
-        for (key in order.distinct()) {
-            val look = looks[key] ?: continue
-            if (look.alpha <= 0.001f) continue
-            when {
-                key == CallMotion.SHELL -> CallShell(look, fullT, plan.call || ending != null, onTap = {
-                    when {
-                        ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
-                        full -> ui = !ui
-                        plan.call -> onOpen()
-                    }
-                })
-                key == CallMotion.ENDED -> EndedMark(look)
-                key == CallMotion.MORE -> CallMore(look, placed.moreCount)
-                key == CallMotion.BAR -> CallBar(look, fullT, screen.landscape, title, live, onClose, onHangUp, setOpen)
-                key == CallMotion.CLOCK -> CallClock(look, since, fullT, plan.call)
-                key.startsWith("p:") -> {
-                    val user = key.removePrefix("p:")
+        val microphone = FullScreen.microphone(live)
+        val camera = FullScreen.camera(live)
+        CallItems(
+            looks, fullT, since, plan.call, placed.moreCount, shellEnabled = plan.call || ending != null,
+            onShellTap = {
+                when {
+                    ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
+                    full -> ui = !ui
+                    plan.call -> onOpen()
+                }
+            },
+            bar = { look ->
+                CallBar(
+                    look, fullT, screen.landscape, title, microphone, camera, onClose, onHangUp,
+                    onMicrophone = { com.chencohen.ptt.calls.MicCamera.microphone(!microphone, camera).let { setOpen(it.mic, it.camera) } },
+                    onCamera = { com.chencohen.ptt.calls.MicCamera.camera(!camera).let { setOpen(it.mic, it.camera) } },
+                )
+            },
+        ) { user, look ->
                     val mine = user == CallOfLive.ME
                     val identity = live.talkers.lastOrNull { it.user == user }?.identity
                     val theirs = identity?.let { arriving[it] }
@@ -246,8 +245,6 @@ internal fun CallTop(
                             dragAt = null
                         })
                     }
-                }
-            }
         }
         // Nobody to show in full screen (my run alone, muted): the chat's face in the middle, as the call screen did.
         if (placed.full && placed.tiles.isEmpty()) {
@@ -279,252 +276,6 @@ private fun FullWindow(full: Boolean) {
     }
 }
 
-/**
- * One layer for an item of the call: its fade, its shadow ([elevation] dp) in its own [shape] and its clip, together,
- * so the shadow follows the shape as it moves and is never cut by a fading layer around it.
- */
-internal fun Modifier.callLayer(alpha: Float, elevation: Float, shape: androidx.compose.ui.graphics.Shape, clip: Boolean = false, scale: Float = 1f): Modifier =
-    graphicsLayer {
-        this.alpha = alpha
-        scaleX = scale
-        scaleY = scale
-        shadowElevation = elevation.coerceAtLeast(0f) * density
-        this.shape = shape
-        this.clip = clip
-    }
-
-/** The call screen's own ground: the card's grey deepening into it. */
-private val FullGround = Color(0xFF0E1312)
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CallShell(look: CallLook, fullT: Float, call: Boolean, onTap: () -> Unit) {
-    val shape = RoundedCornerShape(look.corner.dp)
-    val grey = pillGrey()
-    Box(
-        // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
-        // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
-        Modifier.at(look).callLayer(look.alpha, 6f * (1f - look.mark), shape, clip = true)
-            .background(lerp(grey, FullGround, look.mark))
-            .testTag("call-top")
-            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = call || fullT > 0.5f, onClick = onTap),
-    ) {
-        if (fullT > 0f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = fullT }.background(Brush.radialGradient(listOf(Color(0xFF1D2B29), FullGround))))
-        }
-    }
-}
-
-/**
- * One person in the call: their face in its ring (glowing with the voice), on a tile's ground in the card, their
- * [video] over it while their camera is on (as far as [CallLook.video]), their name on a tile; a push-only pill: the
- * pill's grey round the face, its ring in their colour.
- */
-@Composable
-private fun CallPerson(
-    user: String, mine: Boolean, name: String, look: CallLook, ring: Color, level: Float, dragged: Boolean,
-    video: @Composable (Modifier) -> Unit,
-) {
-    val lift by animateFloatAsState(if (dragged) 1f else 0f, tween(150), label = "lift")
-    val voice by animateFloatAsState(level.coerceIn(0f, 1f), tween(if (level > 0f) 90 else 220), label = "voice")
-    val shape = RoundedCornerShape(look.corner.dp)
-    val tileGround = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)
-    val face = CallCard.faceSize(look.rect())
-    Box(
-        // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
-        // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
-        // My small window in full screen floats over the others' video.
-        Modifier.at(look).callLayer(
-            look.alpha, if (mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f && look.w < 200f) 6f + 10f * lift else 6f * look.ring,
-            shape, scale = 1f + 0.04f * lift,
-        )
-            .testTag("call-person-${user.ifEmpty { "me" }}")
-            .semantics { contentDescription = name },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (look.ring > 0f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = look.ring }.clip(shape).background(pillGrey()).drawBehind {
-                drawCircle(ring, radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(2.5.dp.toPx()))
-            })
-        }
-        if (look.mark > 0f) Box(Modifier.fillMaxSize().clip(shape).graphicsLayer { alpha = look.mark }.background(tileGround))
-        val faceDp = (face - 10f * look.ring).coerceAtLeast(0f)
-        Box(
-            Modifier.size(faceDp.dp).drawBehind {
-                val r = size.minDimension / 2
-                val glow = 7.dp.toPx() * voice
-                var g = glow
-                while (g > 0.5.dp.toPx()) {
-                    drawCircle(ring.copy(alpha = 0.35f * voice * (1 - g / (glow + 0.01f))), radius = r + g, style = Stroke(2.dp.toPx()))
-                    g -= 1.5.dp.toPx()
-                }
-                drawCircle(ring.copy(alpha = 0.55f + 0.45f * voice), radius = r - 1.dp.toPx(), style = Stroke((1.5f + 2f * voice).dp.toPx()))
-            }.padding(3.dp),
-            contentAlignment = Alignment.Center,
-        ) { Avatar(user, (faceDp - 6f).coerceAtLeast(1f).dp, name) }
-        if (look.video > 0.01f) Box(Modifier.fillMaxSize().clip(shape).graphicsLayer { alpha = look.video }) { video(Modifier.fillMaxSize()) }
-        if (look.mark > 0.05f && look.h > 60f) {
-            Text(
-                name, color = Color.White, style = LibraryType.Tiny, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 5.dp).graphicsLayer { alpha = look.mark }
-                    .background(Color(0x66000000), RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
-            )
-        }
-    }
-}
-
-/** The call-ended pill's crossed microphone, where the time was (CallEnded). */
-@Composable
-private fun EndedMark(look: CallLook) {
-    Box(
-        Modifier.at(look).graphicsLayer { alpha = look.alpha }.background(LibraryColors.Muted, CircleShape).testTag("call-ended"),
-        contentAlignment = Alignment.Center,
-    ) { Icon(LibraryIcons.MicOff, null, tint = Color.White, modifier = Modifier.size((look.w * 0.65f).dp)) }
-}
-
-/** A name under its face in full screen's band. */
-@Composable
-private fun BandName(name: String, look: CallLook, alpha: Float) {
-    Text(
-        name, color = Color.White.copy(alpha = 0.85f), style = LibraryType.Tiny, maxLines = 1,
-        modifier = Modifier.at(CallLook(look.x - 12f, look.y + look.h + 2f, look.w + 24f, CallCard.STRIP_NAME)).graphicsLayer { this.alpha = alpha * look.alpha },
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
-}
-
-@Composable
-private fun CallMore(look: CallLook, count: Int) {
-    Box(
-        Modifier.at(look).graphicsLayer { alpha = look.alpha }.clip(RoundedCornerShape(look.corner.dp))
-            .background(if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)).testTag("call-more"),
-        contentAlignment = Alignment.Center,
-    ) { Text("+${count.coerceAtLeast(1)}", color = LibraryColors.OnBackground, style = LibraryType.Small, fontWeight = FontWeight.Bold) }
-}
-
-/** The call time: a handset and m:ss beside the faces, a chip on the card's edge ([CallLook.mark]), white in full screen. */
-@Composable
-private fun CallClock(look: CallLook, since: Long, fullT: Float, call: Boolean) {
-    val time = com.chencohen.ptt.ui.talk.ticking(since)
-    val chip = look.mark
-    val ink = lerp(lerp(LibraryColors.OnBackground, LibraryColors.OnLiveChip, chip), Color.White, fullT)
-    Box(
-        Modifier.at(look).graphicsLayer { alpha = look.alpha }.testTag("call-time")
-            .background(LibraryColors.LiveChip.copy(alpha = chip), RoundedCornerShape(look.corner.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            val joined by animateFloatAsState(if (call) 1f else 0f, tween(300), label = "handset")
-            val solo = CallCard.PILL_CLOCK_W - CallCard.HANDSET_W - 4f
-            val handset = if (chip > 0.5f || fullT > 0.5f) joined else ((look.w - solo) / CallCard.HANDSET_W).coerceIn(0f, 1f)
-            if (handset > 0.01f) {
-                Icon(
-                    LibraryIcons.Call, null, tint = lerp(LibraryColors.Accent, LibraryColors.OnLiveChip, chip),
-                    modifier = Modifier.size((12f * handset).dp).graphicsLayer { alpha = handset },
-                )
-            }
-            Text(time, color = ink, maxLines = 1, style = LibraryType.Tiny.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"))
-        }
-    }
-}
-
-/**
- * Full screen's one solid bar (2026-12-08, hen: "the ui is a bar, not floating"): along the bottom in portrait, upright
- * on the right in landscape; the chevron, the chat's name (portrait), Mute, Camera and Hang up (red, the only red). The
- * time is its own item placed in it (CallClock). It slides out past its edge when the bar is hidden.
- */
-@Composable
-private fun CallBar(
-    look: CallLook, t: Float, landscape: Boolean, title: String, live: ChatLive,
-    onClose: () -> Unit, onHangUp: () -> Unit, setOpen: (Boolean, Boolean) -> Unit,
-) {
-    val microphone = FullScreen.microphone(live)
-    val camera = FullScreen.camera(live)
-    val buttons: @Composable () -> Unit = {
-        BarButton(
-            if (microphone) LibraryIcons.Mic else LibraryIcons.MicOff,
-            stringResource(if (microphone) R.string.call_mute else R.string.call_unmute), "call-full-mute", !microphone,
-        ) { com.chencohen.ptt.calls.MicCamera.microphone(!microphone, camera).let { setOpen(it.mic, it.camera) } }
-        BarButton(
-            if (camera) LibraryIcons.Video else LibraryIcons.VideoOff,
-            stringResource(if (camera) R.string.call_camera_off else R.string.call_camera_on), "call-full-camera", !camera,
-        ) { com.chencohen.ptt.calls.MicCamera.camera(!camera).let { setOpen(it.mic, it.camera) } }
-        HangUpDisc(48.dp, "call-full-hangup", stringResource(R.string.call_hang_up), null, onHangUp)
-    }
-    val chevron: @Composable () -> Unit = {
-        val words = stringResource(R.string.talk_minimize)
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).testTag("call-full-close").clickable(onClick = onClose)
-                .semantics { contentDescription = words },
-            contentAlignment = Alignment.Center,
-        ) { Icon(LibraryIcons.ChevronDown, null, tint = Color.White) }
-    }
-    Box(
-        Modifier.at(look).graphicsLayer { alpha = t * look.alpha }.background(Color(0xFF151A19)).testTag("call-full-bar")
-            .drawBehind {
-                val edge = Color.White.copy(alpha = 0.08f)
-                if (landscape) drawLine(edge, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
-                else drawLine(edge, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-            }
-            .clickable(remember { MutableInteractionSource() }, null) {},
-    ) {
-        if (landscape) {
-            Column(
-                Modifier.fillMaxSize().padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                chevron()
-                Spacer(Modifier.weight(1f))
-                buttons()
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().height(CallCard.BAR.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                chevron()
-                // The name over the time (the time is the clock item, placed under it).
-                Box(Modifier.weight(1f).height(CallCard.BAR.dp)) {
-                    Text(title, color = Color.White, style = LibraryType.RowTitle, maxLines = 1, modifier = Modifier.padding(top = 12.dp, start = 2.dp))
-                }
-                buttons()
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, off: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).background(if (off) Color.White else Color(0x1FFFFFFF)).testTag(tag).clickable(onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = if (off) Color(0xFF151A19) else Color.White) }
-}
-
-/** Drags my small window: it follows the finger, and is left where it is let go (kept inside [area]). */
-@Composable
-private fun SmallWindowTouch(look: CallLook, area: LiveRect, onTap: () -> Unit, drag: (Pair<Float, Float>?) -> Unit, left: (Float, Float) -> Unit) {
-    val latest = rememberUpdatedState(look)
-    val areaNow = rememberUpdatedState(area)
-    val at = remember { floatArrayOf(0f, 0f) }
-    Box(
-        Modifier.at(look).testTag("call-full-mine")
-            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { at[0] = latest.value.x; at[1] = latest.value.y; drag(at[0] to at[1]) },
-                    onDragEnd = { left(at[0], at[1]) },
-                    onDragCancel = { left(at[0], at[1]) },
-                ) { change, d ->
-                    change.consume()
-                    val a = areaNow.value
-                    at[0] = (at[0] + d.x / density).coerceIn(a.x + CallCard.SMALL_INSET, a.x + a.w - CallCard.SMALL_INSET - CallCard.SMALL_W)
-                    at[1] = (at[1] + d.y / density).coerceIn(a.y + CallCard.SMALL_INSET, a.y + a.h - CallCard.SMALL_INSET - CallCard.SMALL_H)
-                    drag(at[0] to at[1])
-                }
-            },
-    )
-}
 
 /**
  * The call in the floating chat over other apps (2026-12-09, hen: every screen on the new call pill): its drawer draws
