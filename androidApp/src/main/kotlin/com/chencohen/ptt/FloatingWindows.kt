@@ -247,6 +247,12 @@ internal object FloatingWindows {
 
     /** The window as [next] says, from what it showed ([floating]). Main thread. */
     internal fun draw(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front, titles: Map<String, String>) {
+        drawBar(app, next, front, titles)
+        // The hands-free call over other apps, as the bar now stands (FloatingCall).
+        FloatingCall.sync(app)
+    }
+
+    private fun drawBar(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front, titles: Map<String, String>) {
         val prev = floating
         val prevFront = frontNow
         floating = next
@@ -1552,6 +1558,7 @@ internal object FloatingWindows {
         if (window == null || context == null) return
         QuickReplyWindow.dropCard(context)
         pillWindow = null
+        FloatingCall.sync(context)
         pill = null
         pillParams = null
         main.removeCallbacks(longPress)

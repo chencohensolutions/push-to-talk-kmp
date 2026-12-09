@@ -116,6 +116,12 @@ internal fun CallTop(
     onClose: () -> Unit,
     onHangUp: () -> Unit,
     setOpen: (microphone: Boolean, camera: Boolean) -> Unit,
+    /**
+     * Drawn in the floating window over other apps (FloatingCall), not in the app: no room is made under it, the
+     * system bars stay as they are, and where it rests now and goes next is said ([inWindow], dp on the screen), for
+     * the window to take only that much of the screen.
+     */
+    inWindow: ((left: Float, top: Float, right: Float, bottom: Float) -> Unit)? = null,
 ) {
     // Their renewals' gaps held (CallHold), so the call doesn't shrink and grow back between two bursts.
     val hold = remember(chat) { CallHold() }
@@ -145,9 +151,17 @@ internal fun CallTop(
         // The room the call takes under the header, for the screen under it (none in full screen).
         val room = if (placed.full) 0f else listOfNotNull(placed.shell, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
         val roomNow by animateFloatAsState(room.coerceAtLeast(0f), tween(300, easing = FastOutSlowInEasing), label = "room")
-        SideEffect { CallTopRoom.room = roomNow }
-        DisposableEffect(Unit) { onDispose { CallTopRoom.room = 0f } }
-        FullWindow(full)
+        if (inWindow == null) {
+            SideEffect { CallTopRoom.room = roomNow }
+            DisposableEffect(Unit) { onDispose { CallTopRoom.room = 0f } }
+            FullWindow(full)
+        } else {
+            // What the window must hold: the call where it rests now and where it goes, a margin for the shadow.
+            val all = listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray())
+            if (all.isNotEmpty()) SideEffect {
+                inWindow(all.minOf { it.x } - 12f, all.minOf { it.y } - 12f, all.maxOf { it.x + it.w } + 12f, all.maxOf { it.bottom } + 12f)
+            }
+        }
 
         val looks = motion.now()
         val order = listOf(CallMotion.SHELL) +

@@ -151,6 +151,16 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     it until Stop is all there, so the red never thins on the way (and back the same way at Stop, the microphone
     showing through as Stop goes); the lock, the side target and its label fade out, and Chat's face back in, in
     the same 300 ms and curve (`shapePill`, `showLockHint`, `showMode`).
+  - **A hands-free call at the top** (2026-12-09, hen: the floating window's top row draws the same pill or one-row
+    card as the app's call at the top, calls.md "The call at the top"): while someone is hands-free in a chat of the
+    bar or the row (one alone too), the call shows just under the status bar, centred, as the app draws it (the same
+    `CallTop` from `CallCard`, `FloatingCall`): the pill of faces with one time and the handset on voice, the one-row
+    card with a tile per camera (mine the camera's picture) and the time on a chip at its edge, push-only people as
+    small round pills beside it. Its window holds only the call (growing at once for a change, shrinking once the
+    300 ms move is done), so touches around it reach the app under it. A tap on a call opens full screen in the app,
+    my run going on there; Back or the chevron there brings the floating window and the call back. While it shows,
+    the row's own pills and boxes below stay away for every chat. A renewal's gap (nobody live a moment, up to 7 s on
+    a slow emulator) keeps it 8 s (`CallHold`); a hang up takes it away at once. On the lock view the row stays as below.
   - **Voice** (2026-11-24, hen, "B, a slim pill at the top"): a slim pill at the top centre, entering like the video
     box (from the top edge, resting just below the status bar): their face in a teal ring (still since 2026-12-01, hen:
     "dont change the border": one 2 dp width at full colour, whatever the voice does; it glowed with the voice before;

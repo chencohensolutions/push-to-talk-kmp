@@ -55,8 +55,8 @@ object CallOfLive {
 }
 
 /**
- * Someone's hands-free push renews every so often and is gone between two bursts for a moment (2 to 3 s on the
- * emulators): the call keeps them through that gap ([HOLD_MS]) so the pill or card doesn't shrink and grow back. Mine
+ * Someone's hands-free push renews every so often and is gone between two bursts for a moment (2 to 3 s on a phone,
+ * up to 7 s on a slow emulator): the call keeps them through that gap ([HOLD_MS]) so the pill or card doesn't shrink and grow back. Mine
  * isn't held (my Stop takes me out at once), nor someone who hung up ([hungUpAt]: their End call after they were
  * last seen), nor a push-only press. One per screen that draws the call.
  */
@@ -74,6 +74,6 @@ class CallHold {
     }
 
     companion object {
-        const val HOLD_MS = 4_000L
+        const val HOLD_MS = 8_000L
     }
 }

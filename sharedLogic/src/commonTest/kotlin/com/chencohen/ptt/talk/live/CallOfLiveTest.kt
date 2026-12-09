@@ -56,9 +56,9 @@ class CallHoldTest {
         // Between two of Dana's bursts: still in; my Stop and Avi's let go are at once.
         assertEquals(listOf("dana"), hold.people(emptyList(), 12_000).map { it.user })
         // Gone longer: out.
-        assertEquals(emptyList(), hold.people(emptyList(), 14_500).map { it.user })
-        hold.people(listOf(p("noa", CallCard.Way.VIDEO)), 20_000)
+        assertEquals(emptyList(), hold.people(emptyList(), 18_500).map { it.user })
+        hold.people(listOf(p("noa", CallCard.Way.VIDEO)), 30_000)
         // Noa hung up: out at once.
-        assertEquals(emptyList(), hold.people(emptyList(), 20_500) { u -> if (u == "noa") 20_400L else null }.map { it.user })
+        assertEquals(emptyList(), hold.people(emptyList(), 30_500) { u -> if (u == "noa") 30_400L else null }.map { it.user })
     }
 }

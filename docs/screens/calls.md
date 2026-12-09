@@ -164,7 +164,7 @@ is in it (`CallOfLiveTest`).
 - **Who.** A chat's people as the call sees them (`CallOfLive.people`): each one talking to me, hands-free on voice,
   with their camera, or only holding Push; and me from my push there. Two or more hands-free are a call; one alone is
   a single pill with the call time already running (`CallCard.started`, the chat's `TalkUiState.callSince` first).
-  Someone's renewal gap (2 to 3 s between two of their bursts) is held (`CallHold`, 4 s), so the pill doesn't shrink
+  Someone's renewal gap (2 to 3 s between two of their bursts, up to 7 s on a slow emulator) is held (`CallHold`, 8 s; the call itself too, while nobody is live that moment), so the pill doesn't shrink
   and grow back; mine and a hang up aren't.
 - **Where.** Centred just under the header of the screen showing (the chat's header, the Talk screen's), the content
   making room under it (`CallTopRoom.room`: the chat's list, the Talk screen's stage and list), on every screen of the
@@ -186,6 +186,8 @@ is in it (`CallOfLiveTest`).
   before, it ended my sending when it came from the chat); from the floating window, the app goes to the back.
   Hang up is End call (`Talk.endCall`), as before.
 - **Hang up outside full screen** is the chat's Hang up beside Push, as before.
+- **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
+  "A hands-free call at the top"), its tap opening full screen.
 
 The ordinary call screen (`CallScreen`, a dialled call, and `RoomCallScreen`) is unchanged: nothing of call
 signalling moved, and its own layout stays until hen asks.

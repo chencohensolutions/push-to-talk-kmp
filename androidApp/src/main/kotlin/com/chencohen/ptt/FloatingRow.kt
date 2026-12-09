@@ -1046,20 +1046,22 @@ internal object FloatingRow {
     internal fun refreshTop(context: Context) {
         val ended = endedNow(context)
         if (ended != null) beginEnded(context, ended)
+        // The hands-free call over other apps draws its chat (FloatingCall): none of the row's own pills and boxes then.
+        val callDrawn = FloatingCall.chat != null
         // With the call-ended pill, only it shows of this chat.
-        val out = outside.takeIf { ended == null }
+        val out = outside.takeIf { ended == null && !callDrawn }
         // Their video shows once its picture's shape is known: until then their pill stays, so the pill grows once,
         // straight to the right size (2026-11-25, hen: "the video size aspect ratio that comes in delay").
         val theirWasPill = theirCell?.let { it.on && !it.video } == true
         // A group's row shows every member live as their own cell (groupCells), not the window's one burst.
         val group = groupRow()
-        val everyone = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
+        val everyone = if (callDrawn) emptyList() else if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
         // On the lock view their video is the full screen behind the window: no box or pill of it in the row.
         val members = if (lockHost == null) everyone else everyone.filterNot { it.video }
         // On the lock view their pill stays until their picture is there to fill the screen: never black with nothing.
         // Her video held over the gap between her pushes, on the merged card: her cell stays, with its last picture.
         val theirHeld = FloatingMerged.holdsHerVideo && cardRow()
-        val theirOn = !group && ended == null && (burstLive || theirHeld || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
+        val theirOn = !group && !callDrawn && ended == null && (burstLive || theirHeld || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
             !(lockHost != null && theirVideoWanted() && theirPictureShows(context))
         val theirsVideo = theirOn && lockHost == null && (theirHeld || (theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)))
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
@@ -1070,10 +1072,10 @@ internal object FloatingRow {
         val voiceLock = locked && (urgent || sideVoice) && !sendingVideo
         // The box grows open only once the camera's first picture is there (2026-12-01, hen); until then my pill stays
         // (topTick asks again), and a camera that fails never grows it.
-        val mineWanted = ended == null && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
+        val mineWanted = ended == null && !callDrawn && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
         val cameraFrame = myPictureReady()
         val mine = mineWanted && cameraFrame
-        val myVoice = ended != null || (!mine && !topPutAway && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice))
+        val myVoice = ended != null || (!mine && !topPutAway && !callDrawn && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice))
         // A push of mine shows again: a pill of a push. (An ended pill going up keeps its look.)
         if (ended == null && (mine || myVoice)) {
             endTaken()
