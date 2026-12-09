@@ -416,7 +416,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Nothing over an open chat** (2026-11-30, hen: with hands-free in one chat and another chat open, the bar sat over
     its Talk button and took its touches): while a chat's screen (or full screen, or the Talk tab: hen's "A") is in
     front, the floating window shows nothing, for any chat; the open chat's live row shows the other chats as small
-    pills instead (conversation.md, "The other chats' pills"; on the Talk tab, the rows: quick-talk.md). Back on the chat list (or another tab), the bar comes back for them.
+    pills instead (conversation.md, "The other chats' pills"; on the Talk tab, the rows: quick-talk.md). Back on the chat list (or another tab), the bar comes back for them. While a
+    hands-free call is on anywhere, nothing floats over any screen of the app (2026-12-09): the call at the top of its
+    screens draws it (calls.md, "The call at the top"); the floating window comes back when the app goes to the back.
+    Hands-free, the bar's Push is the teal live microphone (`float_stop`; a tap stops my sending).
   - **The bar stays for a reply** after a push or a hands-free call ended off screen (`FloatingView.barStays`), until it
     is swiped away or closed, its chat comes on screen, a chat screen opens, or the app comes to the front with nothing
     live elsewhere. Swiped away, nothing of its chats shows until their next push or until its chat is opened in the app.

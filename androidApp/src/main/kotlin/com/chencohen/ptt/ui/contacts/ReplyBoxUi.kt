@@ -594,16 +594,10 @@ internal fun Modifier.roomBelow(px: () -> Int): Modifier = this.layout { measura
 }
 
 /** A list's content padding whose bottom is read as the list is measured ([bottom]), so a change of it only measures the list again. */
-internal class LiveRoom(
-    private val side: androidx.compose.ui.unit.Dp,
-    private val top: androidx.compose.ui.unit.Dp,
-    /** More room over the rows, read as the list measures (the call at the top hanging under the header: CallTopRoom). */
-    private val topMore: () -> androidx.compose.ui.unit.Dp = { 0.dp },
-    private val bottom: () -> androidx.compose.ui.unit.Dp,
-) : androidx.compose.foundation.layout.PaddingValues {
+internal class LiveRoom(private val side: androidx.compose.ui.unit.Dp, private val top: androidx.compose.ui.unit.Dp, private val bottom: () -> androidx.compose.ui.unit.Dp) : androidx.compose.foundation.layout.PaddingValues {
     override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
     override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
-    override fun calculateTopPadding() = top + topMore()
+    override fun calculateTopPadding() = top
     override fun calculateBottomPadding() = bottom().also { last = it }
 
     /** The bottom as the list last measured it (what its rows stand on now). */

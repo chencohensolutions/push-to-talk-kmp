@@ -1852,7 +1852,7 @@ private fun ConversationScreenIn(
           var boxSettling by remember { mutableStateOf(false) }
           LaunchedEffect(boxOut) { if (boxOut) boxSettling = true else { delay(500); boxSettling = false } }
           val chatRoom = remember(density, split) {
-              LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE, topMore = { if (split == null && stage == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp }) { 11.dp + with(density) { floatingPx().toDp() } }
+              LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE) { 11.dp + with(density) { floatingPx().toDp() } }
           }
           val chatRoomPx: () -> Float = { with(density) { chatRoom.last.toPx() } }
           androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
@@ -1861,6 +1861,9 @@ private fun ConversationScreenIn(
             if (stage != null) Box(Modifier.fillMaxSize().roomBelow(floatingPx)) { stage(videoPanel || myPanel) { liveOverlay() } } else
             LazyColumn(
                 Modifier.fillMaxSize()
+                    // The call at the top (CallTop) hangs under the header: the messages start under it, wherever the
+                    // list is scrolled (a top content padding only moved the first message).
+                    .padding(top = if (split == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp)
                     // Send's one move: laid out where it ends, drawn from where it was (boxShift), clipped to its place. Its rows
                     // stand on its bottom less the room it just measured under them.
                     .clipToBounds()
