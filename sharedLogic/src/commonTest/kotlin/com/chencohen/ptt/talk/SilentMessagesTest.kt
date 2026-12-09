@@ -139,7 +139,9 @@ class SilentMessagesTest {
     }
 
     @Test
-    fun aQuietPushPlaysLiveWhereItsChatIsOpen() = runTest {
+    fun aQuietPushIsSavedEvenWhereItsChatIsOpen() = runTest {
+        // 2026-12-08, hen: "it will be streamed but not playing at the other end, the other end will transcribe it and
+        // be able to play it later" (it played live where the chat was open before).
         val (_, hen, bot) = pairedPhones("testbot")
         bot.messaging.openChat = "hen"
         advanceTimeBy(1_000)
@@ -149,8 +151,9 @@ class SilentMessagesTest {
         hen.mic.say(0, 10)
         hen.work.launch { hen.talk.release() }
         advanceTimeBy(3_000)
-        assertEquals(1, bot.speaker.played.size, "on screen, it plays as usual")
-        assertTrue(HeardStatus.SAVED_QUIET !in bot.host.notifiedWhy)
+        assertTrue(bot.speaker.played.isEmpty(), "on screen too, not out loud")
+        assertEquals(listOf(HeardStatus.SAVED_QUIET), bot.host.notifiedWhy, "kept, with a silent notice")
+        assertEquals(true, bot.chat("hen").single().clip?.missed, "a saved push, to play later")
         hen.stop()
         bot.stop()
     }

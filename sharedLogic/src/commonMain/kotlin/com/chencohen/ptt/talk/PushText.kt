@@ -100,10 +100,13 @@ internal class PushTexts(
     /** One at a time: the model is one. */
     private val running = Mutex()
 
+    /** Whether a clip [durationMs] long would be written out here (a model, the setting on, long enough). */
+    fun wants(durationMs: Long): Boolean = speech != null && enabled() && durationMs >= MIN_MS
+
     /** Clip [id] (from [from], [durationMs] long) shows as a bubble in [chat] here: written out and kept on it. */
     fun bubble(id: String, chat: String, from: String, durationMs: Long) {
         val speech = speech ?: return
-        if (!enabled() || durationMs < MIN_MS) return
+        if (!wants(durationMs)) return
         scope.launch {
             try {
                 val spoken = running.withLock {

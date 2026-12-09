@@ -544,7 +544,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   It goes back up under the header when the talking ends. The header's "talking" line is gone (the bar or the panel says it); the
   line under the header is kept only for the rest (busy, refused, offline, recording a voice message, my other phone).
 - **Not kept by default.** A push-to-talk burst stays in the chat as a voice or video message only when the chat's
-  "Keep voice in chat" / "Keep videos in chat" is on (contact or group page, In the chat; both off by default). Off,
+  "Keep voice in chat" / "Keep videos in chat" is on (contact or group page, In the chat; both off by default), or it
+  was written out (a voice push held, not hands-free, 2026-12-08: design.md, "Pushes as text"). Off,
   nothing shows while it is live (the panel does), and once it ends a muted centred line stays: "hen sent live video ·
   0:07", "You talked · 0:03", not playable. Bursts back and forth from both sides with nothing else between (ten
   minutes apart at most) are one line per session: "Push-to-talk · hen ×5, you ×4 · 21:40–21:45". A tap lists each one
@@ -1511,8 +1512,10 @@ corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`C
 **Pushes**: Send urgent makes a push urgent (the red bell, as sliding onto it) and Send quietly sends it as a **quiet push**:
 no talk wake-up (a message push), `quiet` on its clip start. Its listeners never hear it out loud off that chat's screen: it
 is saved as a voice message with a silent notice and Play (the Do Not Disturb path, `HeardStatus.SAVED_QUIET`, "Saved: sent
-quietly" for the talker); where the chat is open it plays live as usual. A quiet push heard by someone already in the room
-may leak its first moments before its clip start says it is quiet, then it is silenced.
+quietly" for the talker), written out as its words. The same where the chat is open (2026-12-08, hen: "it will be streamed
+but not playing at the other end, the other end will transcribe it and be able to play it later"; it played live there
+before): a phone in the room keeps it from what the room brings, silenced, as a muted chat's push is kept. A quiet push
+heard by someone already in the room may leak its first moments before its clip start says it is quiet, then it is silenced.
 
 The iPhone's conversation has no **+** and no options button yet; the shared rules (`ChatOptions`, `ChatTones`) are ready for it.
 

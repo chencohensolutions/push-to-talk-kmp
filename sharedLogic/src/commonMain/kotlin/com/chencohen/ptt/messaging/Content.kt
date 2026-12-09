@@ -747,16 +747,23 @@ internal data class ClipContent(
      */
     @ProtoNumber(8) val saveBattery: Boolean = false,
     /**
-     * A quiet push (2026-12-01, hen: Send quietly): never played out loud away from its chat's screen: kept for them as a
-     * saved push with a silent notice (HeardStatus.SAVED_QUIET), unless this chat is open there. Never with [urgent].
+     * A quiet push (2026-12-01, hen: Send quietly): never played out loud: kept for them as a saved push with a silent
+     * notice (HeardStatus.SAVED_QUIET), written out, to play later; since 2026-12-08 also where the chat is open there.
+     * Never with [urgent].
      */
     @ProtoNumber(9) val quiet: Boolean = false,
     /** A voice message: what the writer's phone had of the chat as they recorded it ([TextContent.seen]). */
     @ProtoNumber(10) val seen: SeenContent? = null,
+    /**
+     * A push that went hands-free (2026-12-08): from its start (a hands-free run's renewal), or told again with its
+     * clip start once locked. Listeners write out only pushes held all along (PushTexts).
+     */
+    @ProtoNumber(11) val handsFree: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
-        urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet && seen == other.seen
+        urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet && seen == other.seen &&
+        handsFree == other.handsFree
 
     override fun hashCode(): Int = id.hashCode()
 
