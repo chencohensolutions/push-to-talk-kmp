@@ -24,7 +24,10 @@ system's light or dark theme.
 
 The call's time chip on the card (`LiveChip`, its handset and time `OnLiveChip` #06201E; 2026-12-09, hen: "on light
 theme, the teal colour with the black text seems too dark, make the teal brighter"): a clear light teal #6FC8BD on the
-light page (8.7:1 with its ink; the deep teal was 2.3:1), the deep teal on the dark page as before.
+light page (8.7:1 with its ink; the deep teal was 2.3:1), the deep teal on the dark page as before. Its ink follows the
+theme (2026-12-09, hen: "dark teal with white text on dark theme and light teal with black text on light theme"): #06201E
+on the light teal, white on the dark teal #1F5F5B (7.4:1). One pair (`LiveChip`/`OnLiveChip`) for the app, the floating
+window, the lock view and the UI lab, which all draw it with CallItems.
 
 Material mapping: primary = Inverse (onPrimary = OnInverse), secondary and tertiary = Accent, surface and background
 = Background, surfaceContainer* = Raised, onSurface = OnBackground, onSurfaceVariant and outline = Muted, error = Error.

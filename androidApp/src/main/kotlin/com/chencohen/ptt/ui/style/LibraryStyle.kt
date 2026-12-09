@@ -82,10 +82,11 @@ internal class LibraryPalette(
     /**
      * The call's teal chip with dark ink on it (the card's time; 2026-12-09, hen: "on light theme, the teal colour with
      * the black text seems too dark, make the teal brighter"): a clear light teal on the light page, the page's teal
-     * on the dark one. [OnLiveChip]: its handset and time.
+     * on the dark one. [OnLiveChip]: its handset and time, black on the light teal (8.7:1) and white on the dark teal
+     * (7.4:1) (2026-12-09, hen: "dark teal with white text on dark theme and light teal with black text on light theme").
      */
     val LiveChip: Color get() = if (Background.luminance() > 0.5f) LIVE_CHIP_LIGHT else Accent
-    val OnLiveChip = Color(0xFF06201E)
+    val OnLiveChip: Color get() = if (Background.luminance() > 0.5f) Color(0xFF06201E) else Color.White
     val BadgeScrim = Color(0x990F1413)
     val PillScrim = Color(0xB30F1413)
     val PhotoText = Color.White
