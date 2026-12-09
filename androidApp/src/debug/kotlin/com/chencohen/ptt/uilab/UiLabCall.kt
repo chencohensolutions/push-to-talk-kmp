@@ -12,6 +12,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +118,13 @@ class LabMotion {
         }
     }
 
+    /** [key] held at [look] (a finger drags it): no move, whatever the clock. */
+    fun pin(key: String, look: Look) {
+        if (from[key] == look && to[key] == look) return
+        from = from + (key to look)
+        to = to + (key to look)
+    }
+
     suspend fun go(target: Map<String, Look>, ms: Int) {
         val current = now()
         val keys = current.keys + target.keys
@@ -133,11 +148,12 @@ fun labTargets(placed: CallCard.Placement, ending: CallCard.Ended?, width: Float
         out[ENDED] = Look.of(ending.mark, ending.mark.w / 2)
     } else {
         placed.shell?.let { out[SHELL] = Look.of(it, placed.corner, mark = if (placed.full) 1f else 0f) }
+        placed.bar?.let { out[BAR] = Look.of(it, 0f) }
         placed.tiles.forEach { (u, r) ->
             val corner = when {
                 r.mark == 0f -> r.w / 2
-                // Square only where it fills the screen; above the voice strip's band it keeps its rounded corners.
-                placed.full && r.w >= width - 1f && placed.strip.isEmpty() && placed.pushers.isEmpty() -> 0f
+                // Full screen: videos edge to edge, square; my small window round.
+                placed.full && u != LabState.ME -> 0f
                 else -> CallCard.TILE_CORNER
             }
             out["p:$u"] = Look.of(r, corner)
@@ -150,6 +166,7 @@ fun labTargets(placed: CallCard.Placement, ending: CallCard.Ended?, width: Float
 }
 
 const val SHELL = "shell"
+const val BAR = "bar"
 const val CLOCK = "clock"
 const val MORE = "more"
 const val ENDED = "ended"
@@ -187,7 +204,8 @@ fun rememberVoices(state: LabState): Map<String, Float> {
 
 /**
  * The call over every screen: its items at the frames [motion] gives them now. A tap on the pill or card grows it into
- * full screen ([onOpen]); the chevron shrinks it back ([onClose]).
+ * full screen ([onOpen]); there a tap on the videos hides or shows the bar ([onToggleUi]), a long press opens the lab's
+ * sheet ([onSheet]), my small window is dragged where I want it, and the bar's chevron shrinks it back ([onClose]).
  */
 @Composable
 fun CallLayer(
@@ -199,16 +217,20 @@ fun CallLayer(
     moreCount: Int,
     fullT: Float,
     screen: CallCard.Screen,
-    strip: Set<String>,
+    placed: CallCard.Placement,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onHangUp: () -> Unit,
     onEndedTap: () -> Unit,
+    onToggleUi: () -> Unit,
+    onSheet: () -> Unit,
 ) {
     val looks = motion.now()
-    // People drawn biggest first, so a whole-screen video never hides the strip's faces or the small window.
+    val strip = placed.strip
+    // People drawn biggest first, so a whole-area video never hides the band's faces or the small window; the bar
+    // over them, the time in the bar.
     val order = listOf(SHELL) + looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
-        listOf(MORE, CLOCK, ENDED) + looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f }
+        looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(MORE, BAR, CLOCK, ENDED)
     Box(Modifier.fillMaxSize()) {
         for (key in order.distinct()) {
             val look = looks[key] ?: continue
@@ -217,22 +239,69 @@ fun CallLayer(
                 key == SHELL -> Shell(look, fullT, onTap = {
                     when {
                         state.ending != null -> onEndedTap()
-                        plan.call && !state.full -> onOpen()
+                        state.full -> onToggleUi()
+                        plan.call -> onOpen()
                     }
-                })
+                }, onLongPress = { if (state.full) onSheet() })
                 key == MORE -> More(look, moreCount)
+                key == BAR -> FullBar(state, look, fullT, screen, onClose, onHangUp)
                 key == CLOCK -> ClockItem(look, callSince, fullT, plan.call)
                 key == ENDED -> EndedMark(look)
                 key.startsWith("p:") -> {
                     val p = state.person(key.removePrefix("p:"))
-                    PersonItem(p, look, voices[p.user] ?: 0f, state.muted && p.mine, hueOf(p))
-                    // Full screen's voice strip: each circle's name under it; a push-only person's lighter.
-                    if (fullT > 0.01f && (p.user in strip || look.ring > 0.5f)) StripName(p, look, fullT * if (look.ring > 0.5f) 0.6f else 1f)
+                    val dragged = p.mine && state.mineDrag != null
+                    PersonItem(p, look, voices[p.user] ?: 0f, state.muted && p.mine, hueOf(p), lifted = dragged)
+                    // The band's names under the faces while the bar shows; a push-only person's lighter.
+                    if (fullT > 0.01f && placed.names && (p.user in strip || look.ring > 0.5f)) StripName(p, look, fullT * if (look.ring > 0.5f) 0.6f else 1f)
+                    // My small window in full screen: dragged anywhere; a tap is a tap on the videos.
+                    if (p.mine && placed.full && look.video > 0.5f && placed.area != null) SmallWindowTouch(state, look, placed.area!!, onToggleUi, onSheet)
                 }
             }
         }
-        if (fullT > 0.001f) FullChrome(state, fullT, screen, strip.isNotEmpty() || looks.any { it.key.startsWith("p:") && it.value.ring > 0.5f }, onClose, onHangUp)
+        if (state.full && state.fullSheet) FullSheet(state)
     }
+}
+
+/** Drags my small window: it follows the finger, and is left where it is let go (kept inside [area]). */
+@Composable
+private fun SmallWindowTouch(state: LabState, look: Look, area: com.chencohen.ptt.talk.live.LiveRect, onTap: () -> Unit, onLongPress: () -> Unit) {
+    val latest = androidx.compose.runtime.rememberUpdatedState(look)
+    val areaNow = androidx.compose.runtime.rememberUpdatedState(area)
+    Box(
+        Modifier.at(look).testTag("lab-small-window")
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() })
+            }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { state.mineDrag = latest.value.x to latest.value.y },
+                    onDragEnd = {
+                        state.mineDrag?.let { (x, y) -> state.mineAt = CallCard.smallFraction(areaNow.value, x, y) }
+                        state.mineDrag = null
+                    },
+                    onDragCancel = { state.mineDrag = null },
+                ) { change, drag ->
+                    change.consume()
+                    val a = areaNow.value
+                    state.mineDrag = state.mineDrag?.let { (x, y) ->
+                        (x + drag.x / density).coerceIn(a.x + CallCard.SMALL_INSET, a.x + a.w - CallCard.SMALL_INSET - CallCard.SMALL_W) to
+                            (y + drag.y / density).coerceIn(a.y + CallCard.SMALL_INSET, a.y + a.h - CallCard.SMALL_INSET - CallCard.SMALL_H)
+                    }
+                }
+            },
+    )
+}
+
+/** The lab's controls over full screen (a long press): presets and each person's way, without leaving it. */
+@Composable
+private fun BoxScope.FullSheet(state: LabState) {
+    Box(Modifier.matchParentSize().background(Color(0x66000000)).clickable(remember { MutableInteractionSource() }, null) { state.fullSheet = false })
+    Box(
+        Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth().heightIn(max = 420.dp)
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(LibraryColors.Raised)
+            .clickable(remember { MutableInteractionSource() }, null) {}
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(12.dp).testTag("lab-full-sheet"),
+    ) { LabControls(state) }
 }
 
 private fun Modifier.at(l: Look): Modifier = this.offset(l.x.dp, l.y.dp).size(l.w.dp.coerceAtLeast(0.dp), l.h.dp.coerceAtLeast(0.dp))
@@ -241,7 +310,8 @@ private fun Modifier.at(l: Look): Modifier = this.offset(l.x.dp, l.y.dp).size(l.
 private val FullGround = Color(0xFF0E1312)
 
 @Composable
-private fun Shell(look: Look, fullT: Float, onTap: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Shell(look: Look, fullT: Float, onTap: () -> Unit, onLongPress: () -> Unit) {
     val shape = RoundedCornerShape(look.corner.dp)
     val grey = pillGrey()
     Box(
@@ -250,7 +320,7 @@ private fun Shell(look: Look, fullT: Float, onTap: () -> Unit) {
             .clip(shape)
             .background(lerp(grey, FullGround, look.mark))
             .testTag("lab-call-shell")
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap),
+            .combinedClickable(remember { MutableInteractionSource() }, indication = null, onLongClick = onLongPress, onClick = onTap),
     ) {
         if (fullT > 0f) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = fullT }.background(Brush.radialGradient(listOf(Color(0xFF1D2B29), FullGround))))
@@ -259,14 +329,17 @@ private fun Shell(look: Look, fullT: Float, onTap: () -> Unit) {
 }
 
 @Composable
-private fun PersonItem(p: LabPerson, look: Look, level: Float, muted: Boolean, hue: Color) {
+private fun PersonItem(p: LabPerson, look: Look, level: Float, muted: Boolean, hue: Color, lifted: Boolean = false) {
+    val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(150), label = "lift")
     val voice by animateFloatAsState(level, tween(if (level > 0f) 90 else 220), label = "voice ${p.user}")
     val shape = RoundedCornerShape(look.corner.dp)
     val tileGround = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)
     val face = CallCard.faceSize(look.rect())
     Box(
-        Modifier.at(look).graphicsLayer { alpha = look.alpha }.testTag("lab-person-${p.user}")
-            .then(if (look.ring > 0f) Modifier.shadow((6f * look.ring).dp, shape) else Modifier),
+        Modifier.at(look).graphicsLayer { alpha = look.alpha; scaleX = 1f + 0.04f * lift; scaleY = scaleX }.testTag("lab-person-${p.user}")
+            .then(if (look.ring > 0f) Modifier.shadow((6f * look.ring).dp, shape) else Modifier)
+            // My small window in full screen floats over the others' video.
+            .then(if (p.mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f) Modifier.shadow((6f + 10f * lift).dp, shape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         // A push-only pill: the pill's grey round the face, its ring in their colour.
@@ -390,41 +463,62 @@ private fun EndedMark(look: Look) {
     ) { Icon(LibraryIcons.MicOff, null, tint = Color.White, modifier = Modifier.size((look.w * 0.65f).dp)) }
 }
 
-/** The full call screen's own parts, in as the card grows ([t]): chevron, title, Mute, Camera, Hang up. */
+/**
+ * Full screen's one solid bar (2026-12-08, hen: "the ui is a bar, not floating"): along the bottom in portrait, upright
+ * on the right in landscape; the chevron, the chat's name (portrait), Mute, Camera and Hang up. The time is its own
+ * item placed in it (ClockItem). It slides out past its edge when the UI is hidden, on the call's clock.
+ */
 @Composable
-private fun BoxScope.FullChrome(state: LabState, t: Float, screen: CallCard.Screen, scrim: Boolean, onClose: () -> Unit, onHangUp: () -> Unit) {
-    // The soft scrim under the buttons where they float over a video.
-    // Over a video the buttons get a soft scrim; with the voice strip's band there is no video under them, so none.
-    val scrimT by animateFloatAsState(if (scrim) 0f else 0.6f, tween(300), label = "scrim")
-    Box(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).graphicsLayer { alpha = t * scrimT }
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))),
-    )
-    Box(Modifier.matchParentSize().graphicsLayer { alpha = t }) {
-        Row(
-            Modifier.fillMaxWidth().padding(top = screen.top.dp + 8.dp, start = 12.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(Color(0x26FFFFFF)).testTag("lab-full-close").clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) { Icon(LibraryIcons.ChevronDown, "Shrink", tint = Color.White) }
-            Text(
-                state.callChatName, color = Color.White, style = LibraryType.RowTitle,
-                modifier = Modifier.weight(1f).padding(end = 40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+private fun FullBar(state: LabState, look: Look, t: Float, screen: CallCard.Screen, onClose: () -> Unit, onHangUp: () -> Unit) {
+    val land = screen.landscape
+    val me = state.person(LabState.ME)
+    val video = me.way == CallCard.Way.VIDEO
+    val buttons: @Composable () -> Unit = {
+        RoundButton(if (state.muted) LibraryIcons.MicOff else LibraryIcons.Mic, "Mute", "lab-full-mute", state.muted) { state.muted = !state.muted }
+        RoundButton(if (video) LibraryIcons.Video else LibraryIcons.VideoOff, "Camera", "lab-full-camera", !video) {
+            state.set(LabState.ME, if (video) CallCard.Way.VOICE else CallCard.Way.VIDEO)
         }
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp),
-            horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val me = state.person(LabState.ME)
-            RoundButton(if (state.muted) LibraryIcons.MicOff else LibraryIcons.Mic, "Mute", "lab-full-mute", state.muted) { state.muted = !state.muted }
-            val video = me.way == CallCard.Way.VIDEO
-            RoundButton(if (video) LibraryIcons.Video else LibraryIcons.VideoOff, "Camera", "lab-full-camera", !video) {
-                state.set(LabState.ME, if (video) CallCard.Way.VOICE else CallCard.Way.VIDEO)
+        HangUpDisc(48.dp, "lab-full-hangup", "Hang up", null, onHangUp)
+    }
+    val chevron: @Composable () -> Unit = {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).testTag("lab-full-close").clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) { Icon(LibraryIcons.ChevronDown, "Shrink", tint = Color.White) }
+    }
+    Box(
+        Modifier.at(look).graphicsLayer { alpha = t * look.alpha }.background(Color(0xFF151A19)).testTag("lab-full-bar")
+            .drawBehind {
+                val line = Color.White.copy(alpha = 0.08f)
+                if (land) drawLine(line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+                else drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
             }
-            HangUpDisc(58.dp, "lab-full-hangup", "Hang up", null, onHangUp)
+            .clickable(remember { MutableInteractionSource() }, null) {},
+    ) {
+        if (land) {
+            Column(
+                Modifier.fillMaxSize().padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                chevron()
+                Spacer(Modifier.weight(1f))
+                buttons()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().height(CallCard.BAR.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                chevron()
+                // The name over the time (the time is the clock item, placed under it).
+                Box(Modifier.weight(1f).height(CallCard.BAR.dp)) {
+                    Text(
+                        state.callChatName, color = Color.White, style = LibraryType.RowTitle, maxLines = 1,
+                        modifier = Modifier.padding(top = 12.dp, start = 2.dp),
+                    )
+                }
+                buttons()
+            }
         }
     }
 }
@@ -433,7 +527,7 @@ private fun BoxScope.FullChrome(state: LabState, t: Float, screen: CallCard.Scre
 private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, off: Boolean, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(58.dp).clip(CircleShape).background(if (off) Color.White else Color(0x1FFFFFFF)).testTag(tag).clickable(onClick = onClick),
+            Modifier.size(48.dp).clip(CircleShape).background(if (off) Color.White else Color(0x1FFFFFFF)).testTag(tag).clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, label, tint = if (off) Color(0xFF17201F) else Color.White) }
     }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -116,23 +117,52 @@ fun UiLab(state: LabState) {
     val focus = LocalFocusManager.current
     val writing = remember { FocusRequester() }
     val ime = WindowInsets.isImeVisible
-    Column(Modifier.fillMaxSize().imePadding()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
+    // Full screen is the whole of the phone, immersive (no system bars); the lab's panel steps aside.
+    val activity = androidx.compose.ui.platform.LocalContext.current as android.app.Activity
+    LaunchedEffect(state.full) {
+        val bars = androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        if (state.full) {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            state.fullSheet = false
+        }
+    }
+    val phone: @Composable (Modifier) -> Unit = { modifier ->
+        BoxWithConstraints(modifier.clip(RoundedCornerShape(0.dp))) {
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
-            // Outside the app there is no header: the floating window's call sits just under the status bar.
+            // Outside the app there is no header: the floating window's call sits just under the status bar
             // (the pill 4 dp under it, the card hanging from it the same).
             val line = when {
                 state.screen != LabScreen.OUTSIDE -> top + HEADER
                 state.plan().video -> top - CallCard.HANG + 4f
                 else -> top + CallCard.PILL_H / 2 + 4f
             }
-            val screen = CallCard.Screen(maxWidth.value, maxHeight.value, top, line)
+            val bottom = if (state.full) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value else 0f
+            val screen = CallCard.Screen(maxWidth.value, maxHeight.value, top, line, bottom = bottom)
             PretendPhone(state, screen, writing)
         }
+    }
+    val panel: @Composable (Boolean) -> Unit = { side ->
         LaunchedEffect(ime) { if (!ime) state.panelOverKeyboard = false }
-        LabPanel(state, open = if (ime) state.panelOverKeyboard else state.panelOpen, ime = ime, keyboard = {
+        LabPanel(state, open = if (ime) state.panelOverKeyboard else state.panelOpen, ime = ime, side = side, keyboard = {
             if (ime) { focus.clearFocus(); keyboard?.hide() } else { writing.requestFocus(); keyboard?.show() }
         })
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val landscape = maxWidth > maxHeight
+        when {
+            state.full -> phone(Modifier.fillMaxSize())
+            landscape -> Row(Modifier.fillMaxSize().imePadding()) {
+                phone(Modifier.weight(1f).fillMaxHeight())
+                panel(true)
+            }
+            else -> Column(Modifier.fillMaxSize().imePadding()) {
+                phone(Modifier.weight(1f).fillMaxWidth())
+                panel(false)
+            }
+        }
     }
 }
 
@@ -140,12 +170,15 @@ fun UiLab(state: LabState) {
 private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: FocusRequester) {
     val ms = if (state.slow) 1200 else 300
     val plan = state.plan()
-    val placed = CallCard.place(plan, screen, state.full && plan.call)
+    val placed = CallCard.place(plan, screen, state.full && plan.call, state.fullUi, state.mineAt)
     if (!plan.call && state.full) state.full = false
+    LaunchedEffect(state.full) { if (state.full) state.fullUi = true }
     val shown = if (state.endingAway) state.ending?.away() else state.ending
     val target = labTargets(placed, shown, screen.width)
     val motion = remember { LabMotion() }
     LaunchedEffect(target, ms) { motion.go(target, ms) }
+    // My small window under a finger: it is where the finger puts it, at once (no glide behind it).
+    state.mineDrag?.let { (x, y) -> motion.pin(ME_KEY, Look(x, y, CallCard.SMALL_W, CallCard.SMALL_H, CallCard.TILE_CORNER, 1f, 1f, 1f)) }
     val fullT by animateFloatAsState(if (placed.full) 1f else 0f, tween(ms, easing = FastOutSlowInEasing), label = "full")
     val voices = rememberVoices(state)
     // The call's time: from the first hands-free, joined by the others (CallCard.started).
@@ -201,8 +234,9 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
             }
         }
         CallLayer(
-            state, motion, plan, voices, callSince, moreCount[0], fullT, screen, placed.strip,
+            state, motion, plan, voices, callSince, moreCount[0], fullT, screen, placed,
             onOpen = { state.full = true }, onClose = { state.full = false }, onHangUp = hangUp,
+            onToggleUi = { state.fullUi = !state.fullUi }, onSheet = { state.fullSheet = true },
             onEndedTap = { scope.launch { state.endingAway = true } },
         )
     }
@@ -377,11 +411,14 @@ private fun PretendHome(state: LabState, plan: CallCard.Plan, cardRoom: Float) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun LabPanel(state: LabState, open: Boolean, ime: Boolean, keyboard: () -> Unit) {
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+private fun LabPanel(state: LabState, open: Boolean, ime: Boolean, side: Boolean, keyboard: () -> Unit) {
+    val nav = WindowInsets.navigationBars.asPaddingValues()
+    // Under the phone in portrait; beside it on the right in landscape.
     Column(
-        Modifier.fillMaxWidth().shadow(12.dp, LibraryShapes.Sheet).clip(LibraryShapes.Sheet).background(LibraryColors.Raised)
-            .padding(bottom = if (ime) 0.dp else nav),
+        (if (side) Modifier.width(if (open) 340.dp else 200.dp).fillMaxHeight().background(LibraryColors.Raised)
+            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), end = nav.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr))
+        else Modifier.fillMaxWidth().shadow(12.dp, LibraryShapes.Sheet).clip(LibraryShapes.Sheet).background(LibraryColors.Raised)
+            .padding(bottom = if (ime) 0.dp else nav.calculateBottomPadding())),
     ) {
         Row(
             Modifier.fillMaxWidth().clickable { if (ime) state.panelOverKeyboard = !state.panelOverKeyboard else state.panelOpen = !state.panelOpen }.testTag("lab-panel-handle").padding(horizontal = 14.dp, vertical = 6.dp),
@@ -395,13 +432,23 @@ private fun LabPanel(state: LabState, open: Boolean, ime: Boolean, keyboard: () 
             SmallButton(if (ime) "Keyboard ↓" else "Keyboard ↑", "lab-keyboard", false, keyboard)
         }
         if (!open) return@Column
-        val density = LocalDensity.current
         Column(
-            Modifier.fillMaxWidth().height(if (ime) 200.dp else 330.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 8.dp),
+            (if (side) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(if (ime) 200.dp else 330.dp)).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            LabControls(state)
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** The presets, the chat's kind, slow motion and each person's way: the panel's and full screen's sheet's. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun LabControls(state: LabState, compact: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                LabState.presets.forEachIndexed { i, (name, apply) -> SmallButton(name, "lab-preset-$i", false) { apply(state) } }
+            LabState.presets.forEachIndexed { i, (name, apply) -> SmallButton(name, "lab-preset-$i", false) { apply(state) } }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallButton("1:1", "lab-chat-one", !state.group) { state.chatKind(false) }
@@ -432,8 +479,6 @@ private fun LabPanel(state: LabState, open: Boolean, ime: Boolean, keyboard: () 
                 }
                 SmallButton(if (state.muted) "Unmute" else "Mute", "lab-mute", state.muted) { state.muted = !state.muted }
             }
-            Spacer(Modifier.height(with(density) { 4.dp }))
-        }
     }
 }
 

@@ -71,3 +71,14 @@ In the lab, Hang up ends the call for everyone in it (the pretend people go Off)
 One thing the lab can't stop: Android 15+ sends the app its boot broadcast when it leaves the stopped state (after an
 install, an update or a force stop), whichever of its screens opens first; the real app's `RightsOnBoot` then starts
 Talk is ready in the main process, as on any update. Opening the lab otherwise starts nothing of the app's.
+
+## Full screen as a bar (2026-12-09)
+
+- The videos take the whole screen, edge to edge, with the system bars hidden.
+- All the controls sit in one solid bar: along the bottom in portrait, upright on the right in landscape. It holds the chevron, the name and time, Mute, Camera and Hang up.
+- A tap on the videos hides or shows the bar. The bar slides out and the videos grow into its room in the same 300 ms move.
+- The voice faces are a band on the video side of the bar: 44 dp with names when the bar shows, 32 dp without names when it is hidden (at the very bottom in portrait, the very right in landscape).
+- The tiles' split gives the biggest tiles: two videos are stacked in portrait and side by side in landscape.
+- My camera is always the small window, the size of the card's video tile. Drag it anywhere. It stays where it is let go and keeps that place, relative to the video area, through the bar toggle and rotation.
+- A long press on the videos opens the lab's controls as a sheet. The lab rotates with the phone; in landscape the panel sits at the right.
+- Rules: `CallCard.placeFull`, `grid`, `strip`, `smallWindow` and `smallFraction`, with tests.

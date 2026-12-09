@@ -143,7 +143,10 @@ object CallCard {
     }
 
     /** The screen the call is placed on: its size, the status bar's height ([top]) and the header's line. */
-    data class Screen(val width: Float, val height: Float, val top: Float, val headerBottom: Float, val rtl: Boolean = false)
+    data class Screen(val width: Float, val height: Float, val top: Float, val headerBottom: Float, val rtl: Boolean = false, val bottom: Float = 0f) {
+        /** Wider than high: full screen's bar stands on the right edge. */
+        val landscape: Boolean get() = width > height
+    }
 
     /** Where the call's time shows: nowhere, beside the faces in the pill, on the card's edge, under the full title. */
     enum class Clock { NONE, PILL, CARD, FULL }
@@ -166,6 +169,12 @@ object CallCard {
         val full: Boolean = false,
         /** Full screen: who is in the voice strip (their names under their circles). */
         val strip: Set<String> = emptySet(),
+        /** Full screen: its one solid bar (shown, or just past its edge while the UI is hidden). */
+        val bar: LiveRect? = null,
+        /** Full screen: the voice faces' names under them (only while the UI shows). */
+        val names: Boolean = false,
+        /** Full screen: the videos' area (where my small window may be dragged). */
+        val area: LiveRect? = null,
     ) {
         /** Every frame, the shell's first, for a check that nothing sits past the screen. */
         val all: List<LiveRect> get() = listOfNotNull(shell, more, clock) + tiles.values + pushers.values
@@ -184,8 +193,8 @@ object CallCard {
     }
 
     /** [plan] placed on [screen]: at the top ([full] false) or grown into the full call screen. */
-    fun place(plan: Plan, screen: Screen, full: Boolean = false): Placement {
-        val placed = if (full && plan.call) placeFull(plan, screen) else placeTop(plan, screen)
+    fun place(plan: Plan, screen: Screen, full: Boolean = false, ui: Boolean = true, mine: Pair<Float, Float>? = null): Placement {
+        val placed = if (full && plan.call) placeFull(plan, screen, ui, mine) else placeTop(plan, screen)
         return if (screen.rtl) mirror(placed, screen.width) else placed
     }
 
@@ -276,138 +285,198 @@ object CallCard {
         return out
     }
 
-    /** The full call screen's frames: the title's room at the top and the buttons' at the bottom. */
-    const val FULL_TITLE = 64f
-    const val FULL_BUTTONS = 150f
-    const val SMALL_W = 104f
-    const val SMALL_H = 140f
+    /**
+     * The full call screen (2026-12-08, hen: "make videos take as much screen space as possible, the UI should be
+     * togglable by tap, when UI hidden the voices' faces are at the bottom on portrait and on the right on landscape;
+     * the UI is a bar, not floating"):
+     * - ONE solid bar holds every control: along the bottom in portrait ([BAR] plus the navigation room), upright
+     *   along the right edge in landscape (physical right, also in Hebrew). Hidden, it waits just past its edge.
+     * - The voice faces (the call's people without a camera, then whoever only holds Push) are a slim band on the
+     *   videos' side of the bar: [BAND_FACE] with names while the UI shows, [BAND_FACE_HIDDEN] without once hidden.
+     * - The videos take everything else, edge to edge with a [SEAM]: the split (rows x columns) that gives the
+     *   biggest tiles closest to a camera's 3:4. My camera is always the small window ([smallWindow], the card's tile
+     *   size, dragged anywhere). No other camera: the faces big in the middle.
+     */
+    const val BAR = 72f
+    const val SEAM = 2f
+    /** My own video in full screen: always the small window, the card's video tile's size (2026-12-08, hen). */
+    const val SMALL_W = VIDEO_W
+    const val SMALL_H = VIDEO_H
+    /** The room it keeps from the video area's edges wherever it is dragged. */
+    const val SMALL_INSET = 8f
 
-    /** The full screen's voice strip: its circles, smaller when they don't fit, the gap before push-only people. */
-    const val STRIP_FACE = 44f
+    /**
+     * My small window in [area] at [at]: where it was left, as a fraction (0..1 across, 0..1 down) of the room it can
+     * move in, so it keeps its relative place when the area changes (the bar, the band, a rotation); null: the
+     * corner away from the bar (top end in portrait, top left in landscape). Always inside, [SMALL_INSET] from edges.
+     */
+    fun smallWindow(area: LiveRect, at: Pair<Float, Float>?, landscape: Boolean): LiveRect {
+        val f = at ?: ((if (landscape) 0f else 1f) to 0f)
+        val roomW = (area.w - 2 * SMALL_INSET - SMALL_W).coerceAtLeast(0f)
+        val roomH = (area.h - 2 * SMALL_INSET - SMALL_H).coerceAtLeast(0f)
+        return LiveRect(area.x + SMALL_INSET + roomW * f.first.coerceIn(0f, 1f), area.y + SMALL_INSET + roomH * f.second.coerceIn(0f, 1f), SMALL_W, SMALL_H, 1f, 1f)
+    }
+
+    /** Where a small window dragged to [x], [y] (its top left) is left: the fraction [smallWindow] takes, clamped. */
+    fun smallFraction(area: LiveRect, x: Float, y: Float): Pair<Float, Float> {
+        val roomW = area.w - 2 * SMALL_INSET - SMALL_W
+        val roomH = area.h - 2 * SMALL_INSET - SMALL_H
+        val fx = if (roomW <= 0f) 0f else ((x - area.x - SMALL_INSET) / roomW).coerceIn(0f, 1f)
+        val fy = if (roomH <= 0f) 0f else ((y - area.y - SMALL_INSET) / roomH).coerceIn(0f, 1f)
+        return fx to fy
+    }
+    /** The band's faces with the UI, and once it is hidden. */
+    const val BAND_FACE = 44f
+    const val BAND_FACE_HIDDEN = 32f
+    const val BAND_PAD = 8f
     const val STRIP_FACE_MIN = 36f
     const val STRIP_GAP = 10f
     const val STRIP_PUSH_GAP = 12f
-    /** The room under a strip circle for its name. */
+    /** The room under a band face for its name. */
     const val STRIP_NAME = 18f
-    /** The room between the videos' bottom edge and the strip's circles. */
-    const val STRIP_EDGE = 10f
     /** The voice-only call screen's big faces: two side by side, three or more in a centred wrap. */
     const val BIG_FACE_TWO = 120f
     const val BIG_FACE = 96f
     const val BIG_GAP = 28f
+    /** A phone camera's picture, width over height: what the tiles' split is chosen for. */
+    const val CAMERA_SHAPE = 3f / 4f
+
+    /** The band's thickness for faces of [size] ([names] under them in a row). */
+    fun bandThickness(size: Float, names: Boolean, vertical: Boolean): Float =
+        size + 2 * BAND_PAD + if (names && !vertical) STRIP_NAME else 0f
 
     /**
-     * The voice strip (2026-12-08, hen: "on full screen, don't show handsfree audio the same real estate as video"): the
-     * call's people without a camera ([voices], in call order) and then, [STRIP_PUSH_GAP] further, the push-only ones
-     * ([pushers]), in one centred row of [STRIP_FACE] circles, [STRIP_FACE_MIN] when that doesn't fit in [width], then
-     * the last voices behind "+N" (mine kept last). Null when both are empty.
+     * The voice faces along a band: the call's people without a camera ([voices], in call order) and then,
+     * [STRIP_PUSH_GAP] further, the push-only ones ([pushers]), centred along [length] from [start], their other
+     * coordinate [cross]; down a column when [vertical]. [size] each, [STRIP_FACE_MIN] when they don't fit (never
+     * bigger than asked), then the last voices behind "+N" (mine kept last). Null when both are empty.
      */
-    fun strip(voices: List<Tile>, pushers: List<String>, width: Float, y: Float): Strip? {
+    fun strip(
+        voices: List<Tile>, pushers: List<String>, start: Float, length: Float, cross: Float,
+        size: Float = BAND_FACE, names: Boolean = true, vertical: Boolean = false,
+    ): Strip? {
         if (voices.isEmpty() && pushers.isEmpty()) return null
-        val room = width - 2 * MARGIN
-        fun span(faces: Int, more: Boolean, size: Float): Float {
+        val room = length - 2 * MARGIN
+        fun span(faces: Int, more: Boolean, sz: Float): Float {
             val n = faces + pushers.size + if (more) 1 else 0
+            val unit = sz + if (vertical && names) STRIP_NAME else 0f
             val gaps = (n - 1).coerceAtLeast(0) * STRIP_GAP + if (pushers.isNotEmpty() && faces + (if (more) 1 else 0) > 0) STRIP_PUSH_GAP - STRIP_GAP else 0f
-            return n * size + gaps
+            return n * unit + gaps
         }
-        var size = STRIP_FACE
+        var sz = size
         var shown = voices
-        if (span(voices.size, false, size) > room) size = STRIP_FACE_MIN
-        if (span(voices.size, false, size) > room) {
+        if (span(voices.size, false, sz) > room) sz = min(size, STRIP_FACE_MIN)
+        if (span(voices.size, false, sz) > room) {
             val mine = voices.filter { it.mine }
             var keep = voices.size - 1
-            while (keep > mine.size && span(keep, true, size) > room) keep--
+            while (keep > mine.size && span(keep, true, sz) > room) keep--
             shown = voices.filter { !it.mine }.take(keep - mine.size) + mine
         }
         val more = voices.size - shown.size
-        val total = span(shown.size, more > 0, size)
-        var x = width / 2 - total / 2
+        val step = sz + (if (vertical && names) STRIP_NAME else 0f) + STRIP_GAP
+        var a = start + length / 2 - span(shown.size, more > 0, sz) / 2
+        fun at(): LiveRect = if (vertical) LiveRect(cross, a, sz, sz, 0f, 0f) else LiveRect(a, cross, sz, sz, 0f, 0f)
         val faces = LinkedHashMap<String, LiveRect>()
         var moreRect: LiveRect? = null
         shown.forEachIndexed { i, t ->
-            if (more > 0 && t.mine && i == shown.size - 1) {
-                moreRect = LiveRect(x, y, size, size, 0f, 0f); x += size + STRIP_GAP
-            }
-            faces[t.user] = LiveRect(x, y, size, size, 0f, 0f); x += size + STRIP_GAP
+            if (more > 0 && t.mine && i == shown.size - 1) { moreRect = at(); a += step }
+            faces[t.user] = at(); a += step
         }
-        if (more > 0 && moreRect == null) { moreRect = LiveRect(x, y, size, size, 0f, 0f); x += size + STRIP_GAP }
-        if (pushers.isNotEmpty() && (shown.isNotEmpty() || more > 0)) x += STRIP_PUSH_GAP - STRIP_GAP
+        if (more > 0 && moreRect == null) { moreRect = at(); a += step }
+        if (pushers.isNotEmpty() && (shown.isNotEmpty() || more > 0)) a += STRIP_PUSH_GAP - STRIP_GAP
         val push = LinkedHashMap<String, LiveRect>()
-        pushers.forEach { u -> push[u] = LiveRect(x, y, size, size, 0f, 0f); x += size + STRIP_GAP }
-        return Strip(faces, moreRect, more, push, size)
+        pushers.forEach { u -> push[u] = at(); a += step }
+        return Strip(faces, moreRect, more, push, sz)
     }
 
-    /** The voice strip's frames: the voices' circles, "+N", the push-only circles, and the circles' [size]. */
+    /** The voice band's frames: the voices' faces, "+N", the push-only faces, and the faces' [size]. */
     data class Strip(val faces: Map<String, LiveRect>, val more: LiveRect?, val moreCount: Int, val pushers: Map<String, LiveRect>, val size: Float)
 
     /**
-     * The full call screen (2026-12-08, hen): the grid is for cameras only, each video tile sharing all the room (one:
-     * the whole screen; two: two halves; three or four: the group grid), mine the small window while my camera is on
-     * and one or two other videos show (with three others, mine is in the grid). Everyone without a camera, and then whoever only holds Push, is in the voice strip just
-     * above the buttons. No camera at all: the faces big and centred, no strip (push-only people still in it).
+     * [count] equal tiles in [area], [SEAM] apart: the rows x columns whose tiles are biggest once a camera's
+     * picture ([CAMERA_SHAPE]) is cropped to them: area times how close the tile's shape is to it. A last row with
+     * fewer tiles is centred. Two in portrait: one over the other; two in landscape: side by side.
      */
-    private fun placeFull(plan: Plan, screen: Screen): Placement {
+    fun grid(count: Int, area: LiveRect): List<LiveRect> {
+        if (count <= 0) return emptyList()
+        var best = 1
+        var bestScore = -1f
+        for (cols in 1..count) {
+            val rows = (count + cols - 1) / cols
+            val w = (area.w - SEAM * (cols - 1)) / cols
+            val h = (area.h - SEAM * (rows - 1)) / rows
+            if (w <= 0f || h <= 0f) continue
+            val shape = w / h
+            val fit = min(shape / CAMERA_SHAPE, CAMERA_SHAPE / shape)
+            val score = w * h * fit
+            if (score > bestScore + 0.01f) { best = cols; bestScore = score }
+        }
+        val cols = best
+        val rows = (count + cols - 1) / cols
+        val w = (area.w - SEAM * (cols - 1)) / cols
+        val h = (area.h - SEAM * (rows - 1)) / rows
+        return (0 until count).map { i ->
+            val r = i / cols
+            val inRow = if (r == rows - 1) count - r * cols else cols
+            val x0 = area.x + (area.w - (inRow * w + (inRow - 1) * SEAM)) / 2
+            LiveRect(x0 + (i % cols) * (w + SEAM), area.y + r * (h + SEAM), w, h, 0f)
+        }
+    }
+
+    private fun placeFull(plan: Plan, screen: Screen, ui: Boolean, at: Pair<Float, Float>?): Placement {
         val w = screen.width
         val h = screen.height
-        val top = screen.top + FULL_TITLE
-        val buttons = h - FULL_BUTTONS
-        val tiles = LinkedHashMap<String, LiveRect>()
+        val land = screen.landscape
+        // The bar, and the edge it leaves the screen at.
+        val barH = BAR + screen.bottom
+        val bar = when {
+            land -> LiveRect(if (ui) w - BAR else w, 0f, BAR, h, 0f)
+            else -> LiveRect(0f, if (ui) h - barH else h, w, barH, 0f)
+        }
+        val edge = if (land) bar.x else bar.y
         val videos = plan.tiles.filter { it.video }
-        val voices = plan.tiles.filter { !it.video }
-        var more: LiveRect? = null
-        var moreCount = 0
-        var pushers: Map<String, LiveRect> = emptyMap()
+        // The band is for voices beside someone else's video; with no other camera they are the big faces.
+        val voices = if (videos.none { !it.mine }) emptyList() else plan.tiles.filter { !it.video }
+        // The faces' band on the videos' side of the bar.
+        val faceSize = if (ui) BAND_FACE else BAND_FACE_HIDDEN
+        val banded = voices.isNotEmpty() || plan.pushers.isNotEmpty()
+        val band = if (banded) bandThickness(faceSize, ui, land) else 0f
+        val s = if (!banded) null else if (land) {
+            strip(voices, plan.pushers, 0f, h, edge - band + BAND_PAD, faceSize, ui, vertical = true)
+        } else {
+            strip(voices, plan.pushers, 0f, w, edge - band + BAND_PAD, faceSize, ui, vertical = false)
+        }
+        val area = if (land) LiveRect(0f, 0f, edge - band, h, 0f) else LiveRect(0f, 0f, w, edge - band, 0f)
+        val tiles = LinkedHashMap<String, LiveRect>()
         val strip = mutableSetOf<String>()
-        if (videos.isEmpty()) {
-            // A voice call: big faces in the middle.
-            val size = if (voices.size <= 2) BIG_FACE_TWO else BIG_FACE
-            val cols = if (voices.size <= 2) voices.size else min(3, ((w - 2 * MARGIN + BIG_GAP) / (size + BIG_GAP)).toInt().coerceAtLeast(1))
-            val rows = (voices.size + cols - 1) / cols
+        s?.let { tiles.putAll(it.faces); strip += it.faces.keys }
+        val mine = videos.firstOrNull { it.mine }
+        val others = videos.filter { !it.mine }
+        if (others.isEmpty()) {
+            // No one else's camera: the faces big in the middle of the area (mine among them unless my camera is on).
+            val faces = plan.tiles.filter { it != mine }
+            val size = if (faces.size <= 2) BIG_FACE_TWO else BIG_FACE
+            val cols = if (faces.size <= 2) faces.size.coerceAtLeast(1) else min(3, ((area.w - 2 * MARGIN + BIG_GAP) / (size + BIG_GAP)).toInt().coerceAtLeast(1))
+            val rows = (faces.size + cols - 1) / cols
             val blockH = rows * size + (rows - 1) * BIG_GAP
-            val y0 = top + (buttons - top) / 2 - blockH / 2 - 24f
-            voices.forEachIndexed { i, t ->
+            val y0 = area.y + area.h / 2 - blockH / 2
+            faces.forEachIndexed { i, t ->
                 val r = i / cols
-                val inRow = if (r == rows - 1) voices.size - r * cols else cols
-                val x0 = w / 2 - (inRow * size + (inRow - 1) * BIG_GAP) / 2
+                val inRow = if (r == rows - 1) faces.size - r * cols else cols
+                val x0 = area.x + area.w / 2 - (inRow * size + (inRow - 1) * BIG_GAP) / 2
                 tiles[t.user] = LiveRect(x0 + (i % cols) * (size + BIG_GAP), y0 + r * (size + BIG_GAP), size, size, 0f, 0f)
             }
-            strip(emptyList(), plan.pushers, w, buttons - STRIP_FACE - STRIP_NAME - 8f)?.let { pushers = it.pushers }
         } else {
-            val s = strip(voices, plan.pushers, w, buttons - STRIP_FACE - STRIP_NAME - 8f)
-            val stripTop = s?.let { buttons - it.size - STRIP_NAME - 8f } ?: buttons
-            s?.let {
-                tiles.putAll(it.faces); strip += it.faces.keys
-                more = it.more; moreCount = it.moreCount; pushers = it.pushers
-            }
-            val mine = videos.firstOrNull { it.mine }
-            // Mine is the small window beside one or two other videos; with three or more it takes its place in the grid.
-            val small = mine != null && videos.size in 2..3
-            val grid = if (small) videos.filter { !it.mine } else videos
-            fun put(t: Tile, r: LiveRect) { tiles[t.user] = r.copy(video = 1f, mark = 1f) }
-            // With a voice strip the videos end above it, so its faces sit on the videos' edge and never cover one
-            // (2026-12-08, hen: "it is distracting to cover a video with the voices faces").
-            val floor = if (s != null) stripTop - STRIP_EDGE else h
-            when (grid.size) {
-                1 -> put(grid[0], LiveRect(0f, 0f, w, floor, 0f))
-                2 -> grid.forEachIndexed { i, t -> put(t, LiveRect(0f, i * floor / 2, w, floor / 2, 0f)) }
-                else -> {
-                    val cols = 2
-                    val rows = (grid.size + 1) / 2
-                    val bottom = if (s != null) stripTop - STRIP_EDGE else buttons - GAP
-                    val cellW = (w - 2 * MARGIN - GAP) / cols
-                    val cellH = (bottom - top - GAP * (rows - 1)) / rows
-                    grid.forEachIndexed { i, t ->
-                        val r = i / cols
-                        val inRow = if (r == rows - 1) grid.size - r * cols else cols
-                        val x0 = MARGIN + (w - 2 * MARGIN - (inRow * cellW + (inRow - 1) * GAP)) / 2
-                        put(t, LiveRect(x0 + (i % cols) * (cellW + GAP), top + r * (cellH + GAP), cellW, cellH, 0f))
-                    }
-                }
-            }
-            if (small) put(mine!!, LiveRect(w - MARGIN - SMALL_W, stripTop - SMALL_H - MARGIN, SMALL_W, SMALL_H, 0f))
+            grid(others.size, area).forEachIndexed { i, r -> tiles[others[i].user] = r.copy(video = 1f, mark = 1f) }
         }
-        val clock = LiveRect(w / 2 - 40f, screen.top + 34f, 80f, 20f, 0f)
-        return Placement(LiveRect(0f, 0f, w, h, 0f), 0f, tiles, more, moreCount, clock, Clock.FULL, pushers, full = true, strip = strip)
+        // My camera: always the small window over the others, where I left it.
+        if (mine != null) tiles[mine.user] = smallWindow(area, at, land)
+        // The time in the bar: beside the chevron and the name in portrait, under the chevron in landscape.
+        val clock = if (land) LiveRect(bar.x + 4f, bar.y + 64f, BAR - 8f, 18f, 0f) else LiveRect(bar.x + 60f, bar.y + 38f, 72f, 18f, 0f)
+        return Placement(
+            LiveRect(0f, 0f, w, h, 0f), 0f, tiles, s?.more, s?.moreCount ?: 0, clock, Clock.FULL, s?.pushers ?: emptyMap(),
+            full = true, strip = strip, bar = bar, names = ui, area = area,
+        )
     }
 
     /** How big a face is drawn in [r]: the frame itself for a bare face, else inside its tile, at most [FULL_FACE]. */

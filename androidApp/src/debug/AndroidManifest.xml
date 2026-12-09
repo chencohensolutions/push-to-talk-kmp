@@ -16,7 +16,9 @@
             android:process=":uilab"
             android:taskAffinity="com.chencohen.ptt.uilab"
             android:theme="@style/Theme.Talk"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="fullSensor">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -32,6 +32,14 @@ class LabState {
     var more by mutableStateOf(false)
     var screen by mutableStateOf(LabScreen.CALL_CHAT)
     var full by mutableStateOf(false)
+    /** Full screen's bar shown (a tap on the videos hides or shows it). */
+    var fullUi by mutableStateOf(true)
+    /** Full screen's sheet of lab controls (a long press on the videos). */
+    var fullSheet by mutableStateOf(false)
+    /** Where my small window was left in full screen (CallCard.smallFraction), null: its corner. */
+    var mineAt by mutableStateOf<Pair<Float, Float>?>(null)
+    /** My small window's top left while a finger drags it (dp), null when not dragged. */
+    var mineDrag by mutableStateOf<Pair<Float, Float>?>(null)
     var slow by mutableStateOf(false)
     var muted by mutableStateOf(false)
     var panelOpen by mutableStateOf(true)
