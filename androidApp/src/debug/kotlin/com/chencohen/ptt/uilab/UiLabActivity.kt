@@ -105,6 +105,44 @@ class UiLabActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.background(LibraryColors.Background)) { UiLab(state) }
             }
         }
+        grabFrames(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        grabFrames(intent)
+    }
+
+    /**
+     * Every frame the screen really shows, for [ms] from now (`adb shell am start -n …/.uilab.UiLabActivity --el frames
+     * 8000`): a PixelCopy of the window each frame into files/frames/NNNN.png, to check a move frame by frame (the
+     * emulator's screen recorders skip most frames). Debug builds only.
+     */
+    private fun grabFrames(intent: android.content.Intent?) {
+        val ms = intent?.getLongExtra("frames", 0L) ?: 0L
+        if (ms <= 0L) return
+        val dir = java.io.File(getExternalFilesDir(null), "frames").apply { deleteRecursively(); mkdirs() }
+        val until = android.os.SystemClock.uptimeMillis() + ms
+        val worker = android.os.HandlerThread("frames").apply { start() }
+        val handler = android.os.Handler(worker.looper)
+        var n = 0
+        val main = android.view.Choreographer.getInstance()
+        val each = object : android.view.Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (android.os.SystemClock.uptimeMillis() > until) { worker.quitSafely(); return }
+                val v = window.decorView
+                val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height / 3, android.graphics.Bitmap.Config.ARGB_8888)
+                val at = n++
+                android.view.PixelCopy.request(window, android.graphics.Rect(0, 0, v.width, v.height / 3), bmp, { r ->
+                    if (r == android.view.PixelCopy.SUCCESS) {
+                        java.io.File(dir, "%04d.png".format(at)).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    }
+                    bmp.recycle()
+                }, handler)
+                main.postFrameCallback(this)
+            }
+        }
+        main.postFrameCallback(each)
     }
 }
 
