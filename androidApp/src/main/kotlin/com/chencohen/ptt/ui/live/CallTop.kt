@@ -245,6 +245,20 @@ private fun FullWindow(full: Boolean) {
     }
 }
 
+/**
+ * One layer for an item of the call: its fade, its shadow ([elevation] dp) in its own [shape] and its clip, together,
+ * so the shadow follows the shape as it moves and is never cut by a fading layer around it.
+ */
+internal fun Modifier.callLayer(alpha: Float, elevation: Float, shape: androidx.compose.ui.graphics.Shape, clip: Boolean = false, scale: Float = 1f): Modifier =
+    graphicsLayer {
+        this.alpha = alpha
+        scaleX = scale
+        scaleY = scale
+        shadowElevation = elevation.coerceAtLeast(0f) * density
+        this.shape = shape
+        this.clip = clip
+    }
+
 /** The call screen's own ground: the card's grey deepening into it. */
 private val FullGround = Color(0xFF0E1312)
 
@@ -254,9 +268,9 @@ private fun CallShell(look: CallLook, fullT: Float, call: Boolean, onTap: () -> 
     val shape = RoundedCornerShape(look.corner.dp)
     val grey = pillGrey()
     Box(
-        Modifier.at(look).graphicsLayer { alpha = look.alpha }
-            .shadow((6f * (1f - look.mark)).dp, shape)
-            .clip(shape)
+        // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
+        // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
+        Modifier.at(look).callLayer(look.alpha, 6f * (1f - look.mark), shape, clip = true)
             .background(lerp(grey, FullGround, look.mark))
             .testTag("call-top")
             .clickable(remember { MutableInteractionSource() }, indication = null, enabled = call || fullT > 0.5f, onClick = onTap),
@@ -283,12 +297,15 @@ private fun CallPerson(
     val tileGround = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)
     val face = CallCard.faceSize(look.rect())
     Box(
-        Modifier.at(look).graphicsLayer { alpha = look.alpha; scaleX = 1f + 0.04f * lift; scaleY = scaleX }
+        // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
+        // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
+        // My small window in full screen floats over the others' video.
+        Modifier.at(look).callLayer(
+            look.alpha, if (mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f && look.w < 200f) 6f + 10f * lift else 6f * look.ring,
+            shape, scale = 1f + 0.04f * lift,
+        )
             .testTag("call-person-${user.ifEmpty { "me" }}")
-            .semantics { contentDescription = name }
-            .then(if (look.ring > 0f) Modifier.shadow((6f * look.ring).dp, shape) else Modifier)
-            // My small window in full screen floats over the others' video.
-            .then(if (mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f && look.w < 200f) Modifier.shadow((6f + 10f * lift).dp, shape) else Modifier),
+            .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
         if (look.ring > 0f) {

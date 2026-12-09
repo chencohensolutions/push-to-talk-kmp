@@ -109,6 +109,10 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
 - **Several at once is still one move** (2026-11-25, hen, several talking in a group): one joining or leaving, a
   fifth pushing out the quietest (the rest closing up), boxes narrowing from one to four, pills turning face-only:
   all are the same single move, every size worked out before it starts.
+- **A shadow is its item's own, in its shape** (2026-12-09, hen: "the shadow seems rectangle for a brief time"). An
+  item that moves or fades draws its fade, its shadow and its clip in one layer with its own rounded shape
+  (`callLayer` in the app, `labLayer` in the UI lab), so the shadow is the rounded outline at every frame of the
+  move. A shadow drawn in a layer under a fading one was cut to that layer's rectangle while it faded.
 - **No size guessed and corrected.** A box grows straight to its final size (its picture's shape known before it
   grows), so it never moves a second time.
 - **What comes with a move is in the move** (2026-11-29, hen: "fix animations", from a screen recording). A mark that
