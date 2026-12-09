@@ -1535,6 +1535,19 @@ window with its sound only when it opens it, or the shade; posted silently when 
 over) and its `answered` flag `QuickReplyAnswer` (answered, more came, switching away or closing on a chat left
 unanswered; `QuickReplyHoldTest`).
 
+## The call management refactor (2026-12-09, hen: "refactor everything that related to call management, remove unused code, make it better")
+
+The hands-free call at the top (`CallCard`, `CallOfLive`; drawn by `CallTop` in the app and `FloatingCall` over other
+apps) is the design; the layers that grew before it are trimmed to what still draws. No change anyone sees but the
+double shapes it removes. In steps, each building and passing:
+
+**Step 1, what nothing calls any more, removed:** `LiveFullScreen` (the call screen as the live full screen; the new
+full screen replaced it) with `FullScreen.view` and `FullScreen.keepsRun` (closing full screen says `keepRun` itself);
+`TalkTabGuests` (the Talk tab's guest rows, gone since every chat is on its list) with its test; the chat's
+`LiveBoxes`, private `VoicePill` and `LocalLiveBoxHeight` (never provided); the Android `ui/live/LiveLayout` alias
+(the chat reads the shared `talk/live/LiveLayout`). Kept: `LiveVideos` and `CallScreen`'s `live`, `minimize` and
+`canFlip` (an ordinary call's screen; for hen to decide).
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

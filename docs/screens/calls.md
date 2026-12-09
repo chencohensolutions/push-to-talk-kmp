@@ -174,8 +174,8 @@ is in it (`CallOfLiveTest`).
   room's track or the camera's preview), a face tile for the others, the time on a chip on its edge. Push-only talkers
   are small round pills beside it (under it when there is no room). While someone is hands-free in the open chat its
   own live row draws nothing (the old pills and boxes are for pushes held with nobody hands-free).
-- **Full screen.** A tap on the pill or card opens it (`Messaging.openFullScreen`); it replaces `LiveFullScreen` (the
-  call screen's look): the card grows into the whole screen in one 300 ms move, the system bars hidden, any rotation.
+- **Full screen.** A tap on the pill or card opens it (`Messaging.openFullScreen`); it replaced `LiveFullScreen` (the
+  call screen's look; removed on 2026-12-09, with `FullScreen.view` and `keepsRun`): the card grows into the whole screen in one 300 ms move, the system bars hidden, any rotation.
   One solid bar: along the bottom in portrait, upright on the right in landscape: the chevron (`call-full-close`), the
   chat's name and the time, Mute (`call-full-mute`), Camera (`call-full-camera`), Hang up (`call-full-hangup`, red, the
   only red). A tap on the videos hides or shows the bar. The videos fill everything else edge to edge; voices and

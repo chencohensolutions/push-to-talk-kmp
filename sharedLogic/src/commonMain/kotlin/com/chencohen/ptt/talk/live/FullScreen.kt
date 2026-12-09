@@ -1,7 +1,5 @@
 package com.chencohen.ptt.talk.live
 
-import com.chencohen.ptt.calls.CallPhase
-import com.chencohen.ptt.calls.CallUi
 
 /**
  * The live talk full screen open on [chat] (2026-11-27, hen: "Full screen is enough"; refactor step 6: it was the
@@ -43,13 +41,6 @@ object FullScreen {
         else -> listOf(PushEvent.PushDown(chat, camera), PushEvent.Lock(if (camera) LockKind.VIDEO else LockKind.VOICE))
     }
 
-    /**
-     * Leaving it (Back, the chevron, or the app going to the back): back to the floating window with the run as it is
-     * when it came from there and the floating window can show (2026-11-29, hen: "the floating window should appear
-     * with the call staying on"); otherwise back to the chat, my sending there ending first.
-     */
-    fun keepsRun(open: FullScreenOpen, floatingAllowed: Boolean): Boolean = open.fromFloating && floatingAllowed
-
     /** Where Hang up goes afterwards: back to where full screen came from. */
     enum class After {
         /** The app to the back: the floating window shows the chat again ("Dana hung up", Push and End call as left). */
@@ -67,19 +58,4 @@ object FullScreen {
     fun afterHangUp(open: FullScreenOpen, floatingAllowed: Boolean): After =
         if (open.fromFloating && floatingAllowed) After.TO_BACK else After.CHAT
 
-    /**
-     * What the call screen draws ([CallUi], as for a call): the chat, me as the caller, on, video; its time the chat's
-     * call time (TalkUiState.callSince) while a hands-free call is on, else from when it opened; the others those whose
-     * pictures arrive ([theirs], by user), else the chat; my microphone and camera as [microphone] and [camera] say.
-     */
-    fun view(open: FullScreenOpen, live: ChatLive, me: String, theirs: List<String>, ownAspect: Float): CallUi {
-        val since = live.callSince ?: open.openedAt
-        return CallUi(
-            id = "live:${open.chat}", chat = open.chat, caller = me, incoming = false, video = true, phase = CallPhase.ACTIVE,
-            startedAt = since, connectedAt = since,
-            others = theirs.distinct().ifEmpty { listOf(open.chat) },
-            microphone = microphone(live), camera = camera(live),
-            ownAspect = ownAspect,
-        )
-    }
 }

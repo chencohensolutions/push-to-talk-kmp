@@ -1,7 +1,5 @@
 package com.chencohen.ptt.talk.live
 
-import com.chencohen.ptt.calls.CallPhase
-import com.chencohen.ptt.talk.Talker
 import com.chencohen.ptt.talk.TalkUiState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,9 +36,6 @@ class FullScreenTest {
     fun leavingAndHangingUpGoBackToWhereItCameFrom() {
         val floating = FullScreenOpen("testbot", fromFloating = true, openedAt = 0)
         val chat = floating.copy(fromFloating = false)
-        assertTrue(FullScreen.keepsRun(floating, floatingAllowed = true))
-        assertFalse(FullScreen.keepsRun(floating, floatingAllowed = false))
-        assertFalse(FullScreen.keepsRun(chat, floatingAllowed = true))
         // D16: Hang up is the bar's End call, and leaves me where I was, as the bar does.
         assertEquals(FullScreen.After.TO_BACK, FullScreen.afterHangUp(floating, floatingAllowed = true))
         assertEquals(FullScreen.After.CHAT, FullScreen.afterHangUp(floating, floatingAllowed = false))
@@ -48,26 +43,11 @@ class FullScreenTest {
     }
 
     @Test
-    fun itDrawsMyRunAsTheCallScreensCall() {
-        val open = FullScreenOpen("testbot", fromFloating = false, openedAt = 5_000)
-        // Muted there (nothing of mine): the time from when it opened, the chat as the other.
-        val quiet = ChatLive.of("testbot", TalkUiState(), LiveInputs(me, 6_000))
-        val q = FullScreen.view(open, quiet, "hen", emptyList(), 0.75f)
-        assertEquals(CallPhase.ACTIVE, q.phase)
-        assertEquals(5_000L, q.startedAt)
-        assertEquals(listOf("testbot"), q.others)
-        assertFalse(q.microphone || q.camera)
-        // My hands-free video run, their hands-free since 2 s: the chat's call time, mine on.
-        val talk = TalkUiState(
-            talking = mapOf("testbot" to listOf(Talker("testbot", 1, "b1", 2_000, handsFree = true, handsFreeSince = 2_000))),
-            runs = mapOf("testbot" to run(PushMode.HANDS_FREE_VIDEO)),
-            myHandsFreeSince = mapOf("testbot" to 1_000L),
-            callSince = mapOf("testbot" to 1_000L),
-        )
-        val v = FullScreen.view(open, ChatLive.of("testbot", talk, LiveInputs(me, 6_000)), "hen", listOf("testbot", "testbot"), 0.75f)
-        assertEquals(1_000L, v.startedAt)
-        assertEquals(listOf("testbot"), v.others)
-        assertTrue(v.microphone && v.camera)
+    fun myRunShowsAsMicrophoneAndCamera() {
+        val talk = TalkUiState(myHandsFreeSince = mapOf("testbot" to 1_000L))
+        // My hands-free video run: microphone and camera on.
+        val on = ChatLive.of("testbot", talk.copy(runs = mapOf("testbot" to run(PushMode.HANDS_FREE_VIDEO))), LiveInputs(me, 6_000))
+        assertTrue(FullScreen.microphone(on) && FullScreen.camera(on))
         // Paused for a push elsewhere: shown muted.
         val paused = talk.copy(runs = mapOf("testbot" to run(PushMode.HANDS_FREE_VOICE, PushState.PAUSED)))
         assertFalse(FullScreen.microphone(ChatLive.of("testbot", paused, LiveInputs(me, 6_000))))

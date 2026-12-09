@@ -98,36 +98,6 @@ private fun LiveTag(text: String, modifier: Modifier = Modifier) {
 /** The live videos' height: this share of the screen's (2026-11-24, hen: the same size as the floating window). */
 internal const val LIVE_VIDEO_SHARE = 0.236f
 
-/**
- * Boxes of the given shapes (width for 1 high), [LIVE_VIDEO_SHARE] of the screen high, side by side and centred, 6 dp
- * apart; all shrunk together only if they'd be wider than the space. [content] gets each box's index.
- */
-@Composable
-internal fun LiveBoxes(
-    shapes: List<Float>,
-    modifier: Modifier = Modifier,
-    /** Beside the boxes, top-aligned (a voice pill beside a video; 2026-11-24, hen): before them and after. */
-    before: @Composable () -> Unit = {},
-    after: @Composable () -> Unit = {},
-    content: @Composable (Int, Modifier) -> Unit,
-) {
-    val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-        val gap = 6.dp
-        var h = screen * LIVE_VIDEO_SHARE
-        val wide = h * shapes.sum() + gap * (shapes.size - 1).coerceAtLeast(0)
-        if (wide > maxWidth) h *= (maxWidth - gap * (shapes.size - 1).coerceAtLeast(0)) / (h * shapes.sum())
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            before()
-            shapes.forEachIndexed { i, shape ->
-                val box = RoundedCornerShape(18.dp)
-                content(i, Modifier.size(h * shape, h).shadow(6.dp, box).clip(box).background(Color.Black))
-            }
-            after()
-        }
-    }
-}
-
 /** A side of a chat that is live now, for a live row drawn outside the chat (ChatLive.liveRow). */
 enum class LiveKind { None, Voice, Video }
 
@@ -215,9 +185,6 @@ internal val LocalFaceRings = androidx.compose.runtime.compositionLocalOf<(Strin
 private fun ringJoined(mine: Boolean, cantHear: Boolean): Float =
     if (mine) myFaceJoined()
     else androidx.compose.animation.core.animateFloatAsState(if (cantHear) 0f else 1f, tween(300), label = "can't hear ring").value
-
-/** The Talk tab's stage (2026-11-26, hen): a video box as tall as the stage gives, in place of a share of the screen. */
-internal val LocalLiveBoxHeight = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 
 /**
  * Live in the chat, floating over it just below the header (2026-11-24, hen: "the video and pills should be floating,
@@ -346,7 +313,7 @@ internal fun LivePanel(
     if (ending == null) wasJoined[0] = voiceJoin
     LiveStage(
         sides,
-        boxHeight = LocalLiveBoxHeight.current ?: (screen * LIVE_VIDEO_SHARE),
+        boxHeight = screen * LIVE_VIDEO_SHARE,
         ring = { if (it.key == LiveLayout.MINE) myRing else theirRing },
         handoff = true,
         joined = if (voiceJoin) listOf(LiveLayout.THEIRS, LiveLayout.MINE) else emptyList(),
@@ -436,7 +403,7 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
     val voiceOf: (GroupTalker) -> VoiceSide = { t -> VoiceSide(if (t.mine) "" else t.user, if (t.mine) me else t.name, t.mine, t.since, t.handsFree, t.handsFreeSince, t.ended) }
     LiveStage(
         sides,
-        boxHeight = LocalLiveBoxHeight.current ?: (screen * LIVE_VIDEO_SHARE),
+        boxHeight = screen * LIVE_VIDEO_SHARE,
         ring = { ringOf(it.key) },
         handoff = true,
         group = true,
@@ -1302,13 +1269,6 @@ internal fun Modifier.joiningBorder(color: Color, corner: Dp, joined: Float): Mo
             pathEffect = if (joined < 1f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(on, period - on)) else null,
         ),
     )
-}
-
-@Composable
-private fun VoicePill(side: VoiceSide) {
-    val ring = bubbleRings()(side.mine, side.user)
-    val shape = RoundedCornerShape(PILL_CORNER)
-    Box(Modifier.shadow(6.dp, shape).clip(shape).background(pillGrey())) { VoicePillRow(side, ring) }
 }
 
 /**

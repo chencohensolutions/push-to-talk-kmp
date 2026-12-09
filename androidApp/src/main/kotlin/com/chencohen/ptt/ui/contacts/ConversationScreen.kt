@@ -812,14 +812,14 @@ private fun ConversationScreenIn(
                     GroupTalker(t.identity, t.user, t.user, t.video, t.since, handsFree = t.handsFree, handsFreeSince = here.callSince ?: t.handsFreeSince)
                 } + pretendMembers.map { GroupTalker("${it.user}.1", it.user, it.user, it.video, it.since, handsFree = true) }
                 val mine = when {
-                    myPanel || pretendMine == LiveKind.Video -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, true, mySinceNow, mine = true)
-                    myVoice != null -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, myVoice.since, mine = true, handsFree = myVoice.handsFree, handsFreeSince = myVoice.handsFreeSince)
-                    pretendMine == LiveKind.Voice -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, mySinceNow, mine = true)
+                    myPanel || pretendMine == LiveKind.Video -> GroupTalker(com.chencohen.ptt.talk.live.LiveLayout.MINE, "", me, true, mySinceNow, mine = true)
+                    myVoice != null -> GroupTalker(com.chencohen.ptt.talk.live.LiveLayout.MINE, "", me, false, myVoice.since, mine = true, handsFree = myVoice.handsFree, handsFreeSince = myVoice.handsFreeSince)
+                    pretendMine == LiveKind.Voice -> GroupTalker(com.chencohen.ptt.talk.live.LiveLayout.MINE, "", me, false, mySinceNow, mine = true)
                     else -> null
                 }
                 if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard, LocalMyUnheard provides (myUnheard && group == null), LocalMyUnheardFaces provides (if (group != null) here.unheardBy.toList() else emptyList())) {
                     GroupLivePanel(
-                        if (endedPill != null) listOf(GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", endedLabel, false, endedPill.at, mine = true, ended = endedPill))
+                        if (endedPill != null) listOf(GroupTalker(com.chencohen.ptt.talk.live.LiveLayout.MINE, "", endedLabel, false, endedPill.at, mine = true, ended = endedPill))
                         else heldTalkers(user, others + listOfNotNull(mine)),
                         myUrgent = myUrgent,
                     )
