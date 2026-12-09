@@ -147,11 +147,28 @@ class CallChatKeepTest {
         assertNull(k.at(null, 2_100))
         // With Dana, then I hang up: the call there ended, gone at once.
         val hung = TalkUiState(hungUp = mapOf("dana" to HungUp("", 2_050)))
-        assertTrue(CallChatKeep.ended(live(hung)))
+        assertTrue(CallChatKeep.over(live(hung), 2_100))
         k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(both)) })
-        assertNull(k.at(null, 2_100, keepable = { !CallChatKeep.ended(live(hung)) }))
+        assertNull(k.at(null, 2_100, keepable = { !CallChatKeep.over(live(hung), 2_100) }))
         // With Dana, her renewal's gap: held.
         k.at("dana", 3_000, theirs = { CallChatKeep.theirs(live(both)) })
-        assertEquals("dana", k.at(null, 3_100, keepable = { !CallChatKeep.ended(live(TalkUiState())) }))
+        assertEquals("dana", k.at(null, 3_100, keepable = { !CallChatKeep.over(live(TalkUiState()), 3_100) }))
+    }
+
+    @Test
+    fun theirHangUpKeepsTheCallDrawnForItsEndedPillThenGoes() {
+        // 2026-12-09: the call-ended pill is drawn by the call at the top: kept while it shows and leaves up.
+        val me = LiveMe("hen", 1)
+        val ended = TalkUiState(hungUp = mapOf("dana" to HungUp("dana", 10_000, wasLive = true)))
+        fun live(now: Long) = ChatLive.of("dana", ended, LiveInputs(me, now))
+        assertEquals(10_000L, CallEnded.drawn(live(10_100), 10_100)?.at)
+        assertFalse(CallChatKeep.over(live(10_100), 10_100))
+        assertEquals(10_000L, CallEnded.drawn(live(12_100), 12_100)?.at, "leaving up")
+        assertEquals(10_000L, CallEnded.drawn(live(14_200), 14_200)?.at, "first drawn late: its whole time")
+        assertNull(CallEnded.drawn(live(14_300), 14_300))
+        assertTrue(CallChatKeep.over(live(14_300), 14_300))
+        // Mine (my Hang up): no pill, over at once.
+        val mine = TalkUiState(hungUp = mapOf("dana" to HungUp("", 10_000, wasLive = true)))
+        assertTrue(CallChatKeep.over(ChatLive.of("dana", mine, LiveInputs(me, 10_100)), 10_100))
     }
 }

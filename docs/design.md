@@ -1554,7 +1554,7 @@ being found (a renewal's gap), unless hung up or no longer shown there. The app'
 `CallChatKeep` (`talk/live/CallOfLive.kt`, `CallChatKeepTest`). The hold only rides over someone else's gap (2026-12-09:
 "full screen closes at once when I hang up"): it keeps a chat only if someone other than me was hands-free in it when
 last found (`CallChatKeep.theirs`), and never once the call there ended, hung up by me or by them
-(`CallChatKeep.ended`, so neither after my own Hang up nor after the call-ended pill), nor after my own Stop alone. Which chat each surface draws stays its own
+(`CallChatKeep.over`, so not after my own Hang up, and after theirs only while its call-ended pill shows), nor after my own Stop alone. Which chat each surface draws stays its own
 (the app: full screen's, else the open chat when `CallOfLive.onTop`, else `CallOfLive.shown`; over other apps: the
 shown call among the floating window's chats). One clock: the chat's call time (`TalkUiState.callSince`, `CallStarts`),
 else the first hands-free start (`CallOfLive.since`); `HandsFreeClock` is left only to the old rows that still draw

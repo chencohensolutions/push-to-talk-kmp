@@ -186,6 +186,11 @@ is in it (`CallOfLiveTest`).
   before, it ended my sending when it came from the chat); from the floating window, the app goes to the back.
   Hang up is End call (`Talk.endCall`), as before.
 - **Hang up outside full screen** is the chat's Hang up beside Push, as before.
+- **The call-ended pill** (2026-12-09, hen: every screen on the new pill) is the call's own: when someone else ends a
+  call I was in (`CallEnded.drawn`), the pill or card narrows to my face with a crossed microphone where the time was,
+  the others leaving sideways (`CallCard.ended`, `EndedVideo.away`), stays `CallEnded.SHOW_MS` (2 s) from when it is
+  first drawn (the end may reach a busy screen up to `CallEnded.LATE_MS` late), then leaves up past the top; a tap sends
+  it up at once. The screen keeps the call drawn for it (`CallChatKeep.over`). My own Hang up shows none: the call goes.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
   "A hands-free call at the top"), its tap opening full screen.
 

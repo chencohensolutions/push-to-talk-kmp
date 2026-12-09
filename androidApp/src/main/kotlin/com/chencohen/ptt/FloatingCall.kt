@@ -29,6 +29,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.chencohen.ptt.FloatingWindows.onHost
 import com.chencohen.ptt.talk.live.CallCard
 import com.chencohen.ptt.talk.live.CallChatKeep
+import com.chencohen.ptt.talk.live.CallEnded
 import com.chencohen.ptt.talk.live.CallHold
 import com.chencohen.ptt.talk.live.CallOfLive
 
@@ -78,10 +79,14 @@ internal object FloatingCall {
         val keep = keeping.at(
             call, now,
             theirs = { CallChatKeep.theirs(live.chat(it)) },
-            keepable = { shows && it in chats && !CallChatKeep.ended(live.chat(it)) },
+            keepable = { shows && it in chats && !CallChatKeep.over(live.chat(it), now) },
         )
         main.removeCallbacks(again)
         if (keeping.holding) main.postDelayed(again, KEEP_MS)
+        // Its call-ended pill drawn: looked at again once it has left.
+        keep?.let { CallEnded.drawn(live.chat(it), now) }?.let { end ->
+            main.postDelayed(again, (end.at + CallEnded.SHOW_MS + CallEnded.LATE_MS + CallEnded.LEAVE_MS + 50 - now).coerceAtLeast(0L))
+        }
         if (keep == chat) return
         val was = chat
         chat = keep

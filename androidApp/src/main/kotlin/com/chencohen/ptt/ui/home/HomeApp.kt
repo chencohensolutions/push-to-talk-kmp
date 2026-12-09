@@ -1251,13 +1251,22 @@ fun HomeApp(
                 ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.onTop(liveNow.chat(it)) }
                 ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow)
             // A call gone for their renewal's gap stays a moment (CallChatKeep); never after a hang-up or my own Stop alone.
+            val callNow = System.currentTimeMillis()
             val callChat = callKeep.at(
-                found, System.currentTimeMillis(),
+                found, callNow,
                 theirs = { com.chencohen.ptt.talk.live.CallChatKeep.theirs(liveNow.chat(it)) },
-                keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.ended(liveNow.chat(it)) },
+                keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.over(liveNow.chat(it), callNow) },
             )
             LaunchedEffect(callKeep.holding) {
                 if (callKeep.holding) { kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.CallHold.HOLD_MS + 100); callTick++ }
+            }
+            // Its call-ended pill drawn (CallEnded.drawn): looked at again once it has left.
+            val endedAt = callChat?.let { com.chencohen.ptt.talk.live.CallEnded.drawn(liveNow.chat(it), callNow)?.at }
+            LaunchedEffect(endedAt) {
+                if (endedAt != null) {
+                    kotlinx.coroutines.delay((endedAt + com.chencohen.ptt.talk.live.CallEnded.SHOW_MS + com.chencohen.ptt.talk.live.CallEnded.LATE_MS + com.chencohen.ptt.talk.live.CallEnded.LEAVE_MS + 50 - System.currentTimeMillis()).coerceAtLeast(0L))
+                    callTick++
+                }
             }
             @Suppress("UNUSED_EXPRESSION") callTick
             val callDrawn = callChat?.takeIf { messagingState.call == null && messagingState.talk.roomCall == null && !inPip }

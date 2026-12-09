@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.R
 import com.chencohen.ptt.talk.live.CallCard
+import com.chencohen.ptt.talk.live.CallEnded
 import com.chencohen.ptt.talk.live.CallHold
 import com.chencohen.ptt.talk.live.CallOfLive
 import com.chencohen.ptt.talk.live.ChatLive
@@ -136,7 +137,32 @@ internal fun CallTop(
     val plan = CallCard.plan(held)
     // Looked at again once what is held would be let go.
     LaunchedEffect(held.size != people.size, holdTick) { if (held.size != people.size) { kotlinx.coroutines.delay(CallHold.HOLD_MS + 100); holdTick++ } }
-    val since = CallOfLive.since(live) ?: System.currentTimeMillis()
+    // The call's time; kept through the moment its end clears it (no 0:00 flash before the call-ended pill).
+    val sinceKept = remember(chat) { longArrayOf(0L) }
+    val since = CallOfLive.since(live)?.also { sinceKept[0] = it } ?: sinceKept[0].takeIf { it > 0L && held.isNotEmpty() } ?: System.currentTimeMillis()
+    // They ended the call I was in (CallEnded; 2026-12-09, hen: the call-ended pill on the new pill, every screen): the
+    // call narrows to my face with a crossed microphone where the time was, the others leaving sideways, then it leaves
+    // up past the top after CallEnded.SHOW_MS or at a tap.
+    val end = CallEnded.drawn(live, System.currentTimeMillis())
+    // Its time counts from when it is first drawn here (CallEnded.LATE_MS: the end can reach the screen late).
+    val endSeen = remember(chat, end?.at) { System.currentTimeMillis() }
+    var endTapped by remember(chat, end?.at) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val awayAt = end?.let { e -> endTapped.takeIf { it > 0L } ?: minOf(endSeen + CallEnded.SHOW_MS, e.at + CallEnded.SHOW_MS + CallEnded.LATE_MS) }
+    var endTick by remember(chat) { androidx.compose.runtime.mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") endTick
+    LaunchedEffect(awayAt) {
+        val at = awayAt ?: return@LaunchedEffect
+        kotlinx.coroutines.delay((at - System.currentTimeMillis()).coerceAtLeast(0L))
+        endTick++
+        kotlinx.coroutines.delay(CallEnded.LEAVE_MS + 50)
+        endTick++
+    }
+    val endNow = System.currentTimeMillis()
+    val endAway = awayAt != null && endNow >= awayAt
+    // Left up: nothing of it any more.
+    val endGone = awayAt != null && endNow >= awayAt + CallEnded.LEAVE_MS
+    // Where the call last was with me in it: where its ended pill starts.
+    val lastWithMe = remember(chat) { arrayOfNulls<CallCard.Placement>(1) }
     var ui by remember(chat) { mutableStateOf(true) }
     LaunchedEffect(full) { if (full) ui = true }
     var dragAt by remember { mutableStateOf<Pair<Float, Float>?>(null) }
@@ -147,12 +173,15 @@ internal fun CallTop(
         val bottom = if (full) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value else 0f
         val screen = CallCard.Screen(maxWidth.value, maxHeight.value, top, line, rtl, bottom)
         val placed = CallCard.place(plan, screen, full, ui, CallTopRoom.mineAt, allowAlone = true)
-        val target = CallMotion.targets(placed, null, CallOfLive.ME)
+        if (end == null && CallOfLive.ME in placed.tiles) lastWithMe[0] = placed
+        val ending = end?.takeIf { !endGone }?.let { lastWithMe[0] }?.let { CallCard.ended(it, CallOfLive.ME, screen) }?.let { if (endAway) it.away() else it }
+        val target = CallMotion.targets(placed, ending, CallOfLive.ME)
         LaunchedEffect(target) { motion.go(target, 300) }
         dragAt?.let { (x, y) -> motion.pin(CallMotion.person(CallOfLive.ME), CallLook(x, y, CallCard.SMALL_W, CallCard.SMALL_H, CallCard.TILE_CORNER, 1f, 1f, 1f)) }
         val fullT by animateFloatAsState(if (placed.full) 1f else 0f, tween(300, easing = FastOutSlowInEasing), label = "full")
         // The room the call takes under the header, for the screen under it (none in full screen).
-        val room = if (placed.full) 0f else listOfNotNull(placed.shell, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
+        val room = if (ending != null) (if (endAway) 0f else ending.shell.bottom - line + 8f)
+            else if (placed.full) 0f else listOfNotNull(placed.shell, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
         val roomNow by animateFloatAsState(room.coerceAtLeast(0f), tween(300, easing = FastOutSlowInEasing), label = "room")
         if (inWindow == null) {
             SideEffect { CallTopRoom.room = roomNow }
@@ -160,7 +189,8 @@ internal fun CallTop(
             FullWindow(full)
         } else {
             // What the window must hold: the call where it rests now and where it goes, a margin for the shadow.
-            val all = listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray())
+            val all = if (ending != null) listOf(ending.shell, ending.copy().away().shell)
+                else listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray())
             if (all.isNotEmpty()) SideEffect {
                 inWindow(all.minOf { it.x } - 12f, all.minOf { it.y } - 12f, all.maxOf { it.x + it.w } + 12f, all.maxOf { it.bottom } + 12f)
             }
@@ -169,7 +199,7 @@ internal fun CallTop(
         val looks = motion.now()
         val order = listOf(CallMotion.SHELL) +
             looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
-            looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK)
+            looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED)
         val rings = bubbleRings()
         val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
         val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsStateWithLifecycle()
@@ -180,12 +210,14 @@ internal fun CallTop(
             val look = looks[key] ?: continue
             if (look.alpha <= 0.001f) continue
             when {
-                key == CallMotion.SHELL -> CallShell(look, fullT, plan.call, onTap = {
+                key == CallMotion.SHELL -> CallShell(look, fullT, plan.call || ending != null, onTap = {
                     when {
+                        ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
                         full -> ui = !ui
                         plan.call -> onOpen()
                     }
                 })
+                key == CallMotion.ENDED -> EndedMark(look)
                 key == CallMotion.MORE -> CallMore(look, placed.moreCount)
                 key == CallMotion.BAR -> CallBar(look, fullT, screen.landscape, title, live, onClose, onHangUp, setOpen)
                 key == CallMotion.CLOCK -> CallClock(look, since, fullT, plan.call)
@@ -337,6 +369,15 @@ private fun CallPerson(
             )
         }
     }
+}
+
+/** The call-ended pill's crossed microphone, where the time was (CallEnded). */
+@Composable
+private fun EndedMark(look: CallLook) {
+    Box(
+        Modifier.at(look).graphicsLayer { alpha = look.alpha }.background(LibraryColors.Muted, CircleShape).testTag("call-ended"),
+        contentAlignment = Alignment.Center,
+    ) { Icon(LibraryIcons.MicOff, null, tint = Color.White, modifier = Modifier.size((look.w * 0.65f).dp)) }
 }
 
 /** A name under its face in full screen's band. */

@@ -26,6 +26,27 @@ object CallEnded {
         return end
     }
 
+    /** Its leaving up past the top, after [SHOW_MS] or a tap: one move of the call's (CallMotion). */
+    const val LEAVE_MS = 300L
+
+    /**
+     * How late a screen may first draw it after [HungUp.at] (a busy moment as the call's room closes): it still shows
+     * its whole [SHOW_MS] from when it is first drawn, within this.
+     */
+    const val LATE_MS = 2_000L
+
+    /**
+     * The call's end the call at the top draws in [chat] at [now] (2026-12-09, hen: every screen on the new pill): as
+     * [showing], a tap aside, until it has left up ([SHOW_MS] from
+     * when first drawn, at most [LATE_MS] late, then [LEAVE_MS]). The screen keeps the chat's call drawn
+     * that long (CallChatKeep.over), and the pill leaves up at [SHOW_MS] or at a tap.
+     */
+    fun drawn(chat: ChatLive, now: Long): HungUp? {
+        val end = chat.hungUp ?: return null
+        if (now - end.at >= SHOW_MS + LATE_MS + LEAVE_MS) return null
+        return showing(chat, end.at, tapped = -1L)?.takeIf { chat.mine?.let { it.since > end.at } != true }
+    }
+
     /** How long from [now] until [end]'s pill is over by itself. */
     fun left(end: HungUp, now: Long): Long = (end.at + SHOW_MS - now).coerceAtLeast(0L)
 }

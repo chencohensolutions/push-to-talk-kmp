@@ -98,7 +98,7 @@ class CallHold {
  * Which chat a screen draws the call for, kept through a renewal's gap: one rule for the app's call at the top
  * (HomeApp) and the call over other apps (FloatingCall), which each carried their own copy (2026-12-09, the call
  * refactor). A chat found now is drawn; one that stops being found stays [CallHold.HOLD_MS] only to ride over someone
- * else's gap: only if someone other than me was hands-free in it when last found ([theirs]), and never once the call
+ * else's gap: only if someone other than me was hands-free in it while it was found ([theirs]), and never once the call
  * there ended ([keepable] false: hung up by me or by them, so after my own Hang up and after the call-ended pill;
  * 2026-12-09: "full screen closes at once when I hang up"), nor once it is no longer shown there.
  */
@@ -113,8 +113,9 @@ class CallChatKeep {
     fun at(found: String?, now: Long, theirs: (String) -> Boolean = { true }, keepable: (String) -> Boolean = { true }): String? {
         if (found != null) {
             goneAt = 0L
+            // Someone else in it since it was found (their hang-up's last moment may no longer list them).
+            theirsWere = theirs(found) || (found == chat && theirsWere)
             chat = found
-            theirsWere = theirs(found)
             return found
         }
         if (chat != null && goneAt == 0L) goneAt = now
@@ -137,7 +138,10 @@ class CallChatKeep {
         /** Someone other than me is hands-free in [live]: a gap of theirs is worth riding over. */
         fun theirs(live: ChatLive): Boolean = CallOfLive.people(live).any { !it.mine && it.handsFree }
 
-        /** The call in [live] ended (hung up by me or by them): nothing of it is kept. */
-        fun ended(live: ChatLive): Boolean = live.hungUp != null
+        /**
+         * The call in [live] is over at [now]: it ended (hung up by me or by them) and no call-ended pill of it is
+         * drawn any more (CallEnded.drawn): nothing of it is kept.
+         */
+        fun over(live: ChatLive, now: Long): Boolean = live.hungUp != null && CallEnded.drawn(live, now) == null
     }
 }
