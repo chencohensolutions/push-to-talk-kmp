@@ -1250,8 +1250,12 @@ fun HomeApp(
             val found = messagingState.fullScreen?.chat
                 ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.onTop(liveNow.chat(it)) }
                 ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow)
-            // A call gone for a renewal's gap (nobody live that moment) stays a moment (CallChatKeep), unless hung up.
-            val callChat = callKeep.at(found, System.currentTimeMillis()) { liveNow.chat(it).hungUp == null }
+            // A call gone for their renewal's gap stays a moment (CallChatKeep); never after a hang-up or my own Stop alone.
+            val callChat = callKeep.at(
+                found, System.currentTimeMillis(),
+                theirs = { com.chencohen.ptt.talk.live.CallChatKeep.theirs(liveNow.chat(it)) },
+                keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.ended(liveNow.chat(it)) },
+            )
             LaunchedEffect(callKeep.holding) {
                 if (callKeep.holding) { kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.CallHold.HOLD_MS + 100); callTick++ }
             }

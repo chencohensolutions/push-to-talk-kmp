@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk.live
 
+import com.chencohen.ptt.talk.HungUp
 import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.talk.Talker
 import kotlin.test.Test
@@ -121,5 +122,36 @@ class CallChatKeepTest {
         keep.at("noa", 50_000)
         assertEquals("avi", keep.at("avi", 50_100))
     }
-}
 
+    @Test
+    fun myOwnHangUpOrStopIsNeverHeld() {
+        // 2026-12-09: full screen (and the call at the top) closes at once when I hang up; the hold only rides over
+        // someone else's gap.
+        val me = LiveMe("hen", 1)
+        fun free(user: String) = Talker(user, 1, "$user@1", 1_000, handsFree = true, handsFreeSince = 1_000)
+        val both = TalkUiState(
+            talking = mapOf("dana" to listOf(free("dana"))),
+            runs = mapOf("dana" to MyRun("dana", PushState.LIVE, PushMode.HANDS_FREE_VOICE, urgent = false, since = 1_000, handsFreeSince = 1_000, video = false)),
+            myHandsFreeSince = mapOf("dana" to 1_000L),
+        )
+        val alone = TalkUiState(
+            runs = mapOf("dana" to MyRun("dana", PushState.LIVE, PushMode.HANDS_FREE_VOICE, urgent = false, since = 1_000, handsFreeSince = 1_000, video = false)),
+            myHandsFreeSince = mapOf("dana" to 1_000L),
+        )
+        fun live(t: TalkUiState) = ChatLive.of("dana", t, LiveInputs(me, 2_000))
+        assertTrue(CallChatKeep.theirs(live(both)))
+        assertFalse(CallChatKeep.theirs(live(alone)))
+        // Alone, then my Stop or Hang up: gone at once.
+        val k = CallChatKeep()
+        k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(alone)) })
+        assertNull(k.at(null, 2_100))
+        // With Dana, then I hang up: the call there ended, gone at once.
+        val hung = TalkUiState(hungUp = mapOf("dana" to HungUp("", 2_050)))
+        assertTrue(CallChatKeep.ended(live(hung)))
+        k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(both)) })
+        assertNull(k.at(null, 2_100, keepable = { !CallChatKeep.ended(live(hung)) }))
+        // With Dana, her renewal's gap: held.
+        k.at("dana", 3_000, theirs = { CallChatKeep.theirs(live(both)) })
+        assertEquals("dana", k.at(null, 3_100, keepable = { !CallChatKeep.ended(live(TalkUiState())) }))
+    }
+}

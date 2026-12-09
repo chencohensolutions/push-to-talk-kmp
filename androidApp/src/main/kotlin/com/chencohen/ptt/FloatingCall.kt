@@ -28,6 +28,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.chencohen.ptt.FloatingWindows.onHost
 import com.chencohen.ptt.talk.live.CallCard
+import com.chencohen.ptt.talk.live.CallChatKeep
 import com.chencohen.ptt.talk.live.CallHold
 import com.chencohen.ptt.talk.live.CallOfLive
 
@@ -56,7 +57,7 @@ internal object FloatingCall {
     /** Where the window really is on the screen (px): the call is drawn that much to the left and up. */
     private var origin by mutableStateOf(IntOffset(0, 0))
     /** The chat the call is drawn for, kept a moment through a renewal's gap. */
-    private val keeping = com.chencohen.ptt.talk.live.CallChatKeep()
+    private val keeping = CallChatKeep()
     private var target: android.graphics.Rect? = null
     private val main = Handler(Looper.getMainLooper())
     private val shrink = Runnable { target?.let { fit(it) } }
@@ -74,7 +75,11 @@ internal object FloatingCall {
         val call = if (!shows) null else
             CallOfLive.shown(live)?.takeIf { it in chats }
                 ?: chats.firstOrNull { CallOfLive.plan(live.chat(it)).kind != CallCard.Kind.NONE }
-        val keep = keeping.at(call, now) { shows && it in chats && live.chat(it).hungUp == null }
+        val keep = keeping.at(
+            call, now,
+            theirs = { CallChatKeep.theirs(live.chat(it)) },
+            keepable = { shows && it in chats && !CallChatKeep.ended(live.chat(it)) },
+        )
         main.removeCallbacks(again)
         if (keeping.holding) main.postDelayed(again, KEEP_MS)
         if (keep == chat) return
