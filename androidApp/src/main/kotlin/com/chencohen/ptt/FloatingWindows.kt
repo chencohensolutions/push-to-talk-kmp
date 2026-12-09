@@ -187,7 +187,14 @@ internal object FloatingWindows {
                 com.chencohen.ptt.talk.LiveTalkVideo.arriving.map { it.keys }.distinctUntilChanged(),
             ) { _, _ -> Unit }.conflate().collect { step(app) }
         }
+        // The hands-free call over other apps follows the talk state on its own, at once: a step can take seconds on
+        // a slow phone (the names read first), and someone going hands-free came that much late (2026-12-09).
+        if (callFollowing?.isActive != true) callFollowing = app.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            messagingState(app).map { it.talk }.distinctUntilChanged().conflate().collect { FloatingCall.sync(app) }
+        }
     }
+
+    private var callFollowing: kotlinx.coroutines.Job? = null
 
     /** The last view couldn't be drawn (not [allowed] then, or quiet): the next step draws it whatever it says. */
     private var blocked = false

@@ -41,6 +41,16 @@ object TalkBeat {
     /** How often the sender beats. */
     const val EVERY_MS = 1_000L
 
+    /**
+     * What a sender's beat says of its run: hands-free or held, voice or video. A change of it is beaten at once, not
+     * at the next [EVERY_MS] (2026-12-09: a lock to hands-free reached the other phone with the next beat only, and
+     * the call pill came late for it).
+     */
+    data class Says(val handsFree: Boolean, val video: Boolean)
+
+    /** The sender's next beat is due: none said yet, what it says changed ([now] said), or [EVERY_MS] passed. */
+    fun due(said: Says?, saidAt: Long, now: Says, at: Long): Boolean = said == null || said != now || at - saidAt >= EVERY_MS
+
     /** No sign of a talker this long (and it had shown signs): their live state ends. */
     const val LOST_MS = 3_000L
 

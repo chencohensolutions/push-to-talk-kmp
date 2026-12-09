@@ -160,7 +160,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     300 ms move is done), so touches around it reach the app under it. A tap on a call opens full screen in the app,
     my run going on there; Back or the chevron there brings the floating window and the call back. While it shows,
     the row's own pills and boxes below stay away for every chat. A renewal's gap (nobody live a moment, up to 7 s on
-    a slow emulator) keeps it 8 s (`CallHold`); a hang up takes it away at once. On the lock view the row stays as below.
+    a slow emulator) keeps it 8 s (`CallHold`); a hang up takes it away at once. It follows the talk state itself (not the floating
+    window's step, which reads the names first and could take seconds): someone going hands-free shows at once. On the lock view the row stays as below.
   - **Voice** (2026-11-24, hen, "B, a slim pill at the top"): a slim pill at the top centre, entering like the video
     box (from the top edge, resting just below the status bar): their face in a teal ring (still since 2026-12-01, hen:
     "dont change the border": one 2 dp width at full colour, whatever the voice does; it glowed with the voice before;

@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -1410,6 +1411,7 @@ internal class Talk(
             _state.update { st ->
                 val hit = st.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId && (!it.handsFree || it.handsFreeSince != since) } } ?: return@update st
                 val t = hit.value.first { it.clip == burstId }
+                if (!t.handsFree) runCatching { host?.log("theirs ${burstId.takeLast(6)} $identity: hands-free now (their beat)") }
                 st.withTalker(hit.key, t.copy(handsFree = true, handsFreeSince = since))
             }
         }
@@ -1508,11 +1510,31 @@ internal class Talk(
             // room yet (the push started before the join, as from the Talk tab), it keeps trying: stopping at the first
             // miss left a whole push without beats, so its hands-free never reached the other side until the next
             // renewal (2026-11-29: testbot hands-free, hen saw "theirs voice" without hands-free for 52 s).
+            // A change of what it says (the lock to hands-free, voice to video and back) is beaten at once, not with the
+            // next beat (2026-12-09: the other phone saw the lock only then, its call pill late).
+            fun says(st: TalkUiState) = TalkBeat.Says(runs.handsFreeIn(out.chat), st.runs[out.chat]?.mode == com.chencohen.ptt.talk.live.PushMode.HANDS_FREE_VIDEO)
+            var said: TalkBeat.Says? = null
+            var saidAt = 0L
+            var waited = 0
             while (outgoing === out && out.granted && !out.released && !out.finished) {
-                // No room path at all (no transport, or the server has no live talk): nothing to keep trying for.
-                if (live?.takesVoice != true) break
-                runCatching { live?.beat(out.chat, out.id, handsFree = runs.handsFreeIn(out.chat), handsFreeAgeMs = runs.handsFreeSinceIn(out.chat)?.let { now() - it }) }
-                delay(TalkBeat.EVERY_MS)
+                // No room path yet (no transport, or the server's live talk not known yet, as just after the app
+                // started): it waits for one. Before, it gave up for the whole push, so its hands-free reached the other
+                // side only with the renewal (2026-12-09: 25 s after the lock on the emulators).
+                if (live?.takesVoice != true) {
+                    // No room path at all (no live talk, or the server's is off), or none for half a minute: nothing to
+                    // keep trying for.
+                    if (live?.mayTakeVoice != true || ++waited > ROOM_WAIT_TRIES) break
+                    delay(TalkBeat.EVERY_MS)
+                    continue
+                }
+                val saying = says(_state.value)
+                if (TalkBeat.due(said, saidAt, saying, now())) {
+                    val sent = runCatching { live?.beat(out.chat, out.id, handsFree = saying.handsFree, handsFreeAgeMs = runs.handsFreeSinceIn(out.chat)?.let { now() - it }) }.getOrNull() == true
+                    // Not in the room yet: tried again next time round, what it says not yet said.
+                    if (sent && said != null && said != saying) runCatching { host?.log("push ${out.id.takeLast(6)}: beat says $saying at once") }
+                    if (sent) { said = saying; saidAt = now() } else { said = null }
+                }
+                kotlinx.coroutines.withTimeoutOrNull(TalkBeat.EVERY_MS) { _state.first { says(it) != saying } }
             }
         }
     }
@@ -2797,6 +2819,9 @@ internal class Talk(
         /** Someone's floor shown at most this long (the server's 60 s limit, and some): a lost end can't block it. */
         /** How long a hands-free or video talker stays on the live row after their floor, for its renewal. */
         const val RENEW_HOLD_MS = 1_500L
+
+        /** How many seconds my push's beats wait for the room to come (just after the app started) before giving up. */
+        const val ROOM_WAIT_TRIES = 30
         /** How long an off-screen push waits for its clip start, which says whether it is quiet (Send quietly). */
         const val CLIP_WAIT_MS = 600L
         const val STALE_TALKER_MS = 75_000L
