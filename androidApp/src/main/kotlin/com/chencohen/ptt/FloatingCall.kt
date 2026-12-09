@@ -55,8 +55,8 @@ internal object FloatingCall {
     private var chatState by mutableStateOf<String?>(null)
     /** Where the window really is on the screen (px): the call is drawn that much to the left and up. */
     private var origin by mutableStateOf(IntOffset(0, 0))
-    /** When the call drawn stopped being one (0: it is one): kept a moment for a renewal's gap. */
-    private var goneAt = 0L
+    /** The chat the call is drawn for, kept a moment through a renewal's gap. */
+    private val keeping = com.chencohen.ptt.talk.live.CallChatKeep()
     private var target: android.graphics.Rect? = null
     private val main = Handler(Looper.getMainLooper())
     private val shrink = Runnable { target?.let { fit(it) } }
@@ -74,10 +74,9 @@ internal object FloatingCall {
         val call = if (!shows) null else
             CallOfLive.shown(live)?.takeIf { it in chats }
                 ?: chats.firstOrNull { CallOfLive.plan(live.chat(it)).kind != CallCard.Kind.NONE }
-        if (call != null) goneAt = 0L else if (chat != null && goneAt == 0L) goneAt = now
-        val keep = call ?: chat?.takeIf { shows && it in chats && now - goneAt < KEEP_MS && live.chat(it).hungUp == null }
+        val keep = keeping.at(call, now) { shows && it in chats && live.chat(it).hungUp == null }
         main.removeCallbacks(again)
-        if (keep != null && call == null) main.postDelayed(again, KEEP_MS)
+        if (keeping.holding) main.postDelayed(again, KEEP_MS)
         if (keep == chat) return
         val was = chat
         chat = keep
@@ -173,6 +172,7 @@ internal object FloatingCall {
             .onFailure {
                 o.stop()
                 chat = null
+                keeping.forget()
                 Log.w(TAG, "can't show the call over other apps", it)
             }
     }

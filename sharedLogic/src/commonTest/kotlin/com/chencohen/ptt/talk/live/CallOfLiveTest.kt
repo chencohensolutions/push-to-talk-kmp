@@ -94,3 +94,32 @@ class CallHoldTest {
         assertEquals(emptyList(), hold.people(emptyList(), 30_500) { u -> if (u == "noa") 30_400L else null }.map { it.user })
     }
 }
+
+/** One rule for keeping the chat a call is drawn for through a renewal's gap (HomeApp and FloatingCall). */
+class CallChatKeepTest {
+    @Test
+    fun aCallGoneForAGapStaysItsHoldUnlessItCantBeKept() {
+        val keep = CallChatKeep()
+        assertNull(keep.at(null, 0))
+        assertEquals("dana", keep.at("dana", 1_000))
+        assertFalse(keep.holding)
+        // Gone a moment (a renewal's gap): still drawn, for the hold.
+        assertEquals("dana", keep.at(null, 2_000))
+        assertTrue(keep.holding)
+        assertEquals("dana", keep.at(null, 2_000 + CallHold.HOLD_MS - 1))
+        // Back before the hold ends: drawn again, the hold starting over next time.
+        assertEquals("dana", keep.at("dana", 9_000))
+        assertEquals("dana", keep.at(null, 10_000))
+        assertEquals("dana", keep.at(null, 10_000 + CallHold.HOLD_MS - 1))
+        // The hold over: gone, and stays gone.
+        assertNull(keep.at(null, 10_000 + CallHold.HOLD_MS))
+        assertNull(keep.at(null, 30_000))
+        // Hung up (or no longer shown there): gone at once.
+        keep.at("noa", 40_000)
+        assertNull(keep.at(null, 40_500) { false })
+        // Another chat found: that one.
+        keep.at("noa", 50_000)
+        assertEquals("avi", keep.at("avi", 50_100))
+    }
+}
+

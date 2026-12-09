@@ -1548,6 +1548,15 @@ full screen replaced it) with `FullScreen.view` and `FullScreen.keepsRun` (closi
 (the chat reads the shared `talk/live/LiveLayout`). Kept: `LiveVideos` and `CallScreen`'s `live`, `minimize` and
 `canFlip` (an ordinary call's screen; for hen to decide).
 
+**Step 2, one keep-through-a-gap rule:** the chat a call is drawn for stays `CallHold.HOLD_MS` (8 s) after it stops
+being found (a renewal's gap), unless hung up or no longer shown there. The app's call at the top (`HomeApp`, its
+`CallKept`) and the call over other apps (`FloatingCall`, its `goneAt`) each had a copy; both are now
+`CallChatKeep` (`talk/live/CallOfLive.kt`, `CallChatKeepTest`). Which chat each surface draws stays its own
+(the app: full screen's, else the open chat when `CallOfLive.onTop`, else `CallOfLive.shown`; over other apps: the
+shown call among the floating window's chats). One clock: the chat's call time (`TalkUiState.callSince`, `CallStarts`),
+else the first hands-free start (`CallOfLive.since`); `HandsFreeClock` is left only to the old rows that still draw
+(the lock view, push video, split views).
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

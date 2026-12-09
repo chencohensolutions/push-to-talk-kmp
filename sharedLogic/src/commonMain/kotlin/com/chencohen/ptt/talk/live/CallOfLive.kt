@@ -93,3 +93,39 @@ class CallHold {
         const val HOLD_MS = 8_000L
     }
 }
+
+/**
+ * Which chat a screen draws the call for, kept through a renewal's gap: one rule for the app's call at the top
+ * (HomeApp) and the call over other apps (FloatingCall), which each carried their own copy (2026-12-09, the call
+ * refactor). A chat found now is drawn; one that stops being found stays [CallHold.HOLD_MS] while [keepable] says so
+ * (still shown there, not hung up), then goes.
+ */
+class CallChatKeep {
+    /** The chat drawn now (after the last [at]). */
+    var chat: String? = null
+        private set
+    private var goneAt = 0L
+
+    /** The chat to draw at [now]: [found], else the one drawn before for the rest of its hold. */
+    fun at(found: String?, now: Long, keepable: (String) -> Boolean = { true }): String? {
+        if (found != null) {
+            goneAt = 0L
+            chat = found
+            return found
+        }
+        if (chat != null && goneAt == 0L) goneAt = now
+        chat = chat?.takeIf { now - goneAt < CallHold.HOLD_MS && keepable(it) }
+        if (chat == null) goneAt = 0L
+        return chat
+    }
+
+    /** Drawn nowhere after all (its window couldn't open): nothing kept. */
+    fun forget() {
+        chat = null
+        goneAt = 0L
+    }
+
+    /** Kept though not found: look again when the hold ends. */
+    val holding: Boolean get() = chat != null && goneAt != 0L
+}
+
