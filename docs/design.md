@@ -1557,6 +1557,11 @@ shown call among the floating window's chats). One clock: the chat's call time (
 else the first hands-free start (`CallOfLive.since`); `HandsFreeClock` is left only to the old rows that still draw
 (the lock view, push video, split views).
 
+**Step 3, the words nothing says any more:** 16 strings no code reads (in both languages, and iOS's from
+`tools/ios-strings.py`): the old live panel's "live" and "live, hands-free", the old bar's "You're talking" and "%1$s
+and you are talking", the old talk screen's Talk, Hold the button to talk, Back to the chat, Full chat, Video on and
+off, the old call screen's End, Fit and Fill, and three old debug lines.
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.
