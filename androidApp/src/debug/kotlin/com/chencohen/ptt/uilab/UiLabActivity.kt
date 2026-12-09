@@ -388,8 +388,9 @@ private fun PretendHome(state: LabState, plan: CallCard.Plan, cardRoom: Float) {
             Triple("Noa", "Later then", LabScreen.OTHER_CHAT),
             Triple("Avi", "See you", null),
         )
-        Spacer(Modifier.height((12f + cardRoom).dp))
-        rows.forEach { (name, line, go) ->
+        // The list scrolls under the call; its room is only the list's top padding (2026-12-09, hen: no band).
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = (12f + cardRoom).dp)) {
+        items(rows) { (name, line, go) ->
             val p = state.people.firstOrNull { it.name == name }
             Row(
                 Modifier.fillMaxWidth().clickable { go?.let { state.screen = it } }.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -402,6 +403,7 @@ private fun PretendHome(state: LabState, plan: CallCard.Plan, cardRoom: Float) {
                     Text(line, style = LibraryType.Caption, color = if (line == "In a call") LibraryColors.Accent else LibraryColors.Muted, maxLines = 1)
                 }
             }
+        }
         }
     }
 }

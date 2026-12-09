@@ -39,6 +39,22 @@ object CallOfLive {
     fun plan(live: ChatLive): CallCard.Plan = CallCard.plan(people(live))
 
     /**
+     * The call at the top draws [live] in its chat (2026-12-09, hen: "there is still the legacy chat pill sometimes":
+     * two pills overlapping): anyone hands-free, or a push held with nobody hands-free (mine or theirs: one small round
+     * pill there, its face and ring, no clock, growing into the hands-free pill with the clock at the lock). The chat's
+     * own live row then draws nothing. Only a push with its camera on (push-to-video) is still the row's, its video
+     * box: the call has no tile for a push.
+     */
+    fun onTop(live: ChatLive): Boolean {
+        val plan = plan(live)
+        if (plan.kind != CallCard.Kind.NONE) return true
+        if (plan.pushers.isEmpty()) return false
+        val theirVideo = live.talkers.any { !it.handsFree && it.video }
+        val myVideo = live.mine?.let { !it.handsFree && it.video } == true
+        return !theirVideo && !myVideo
+    }
+
+    /**
      * The chat whose call the app draws over its other screens: the one where I am hands-free, else one where two or
      * more are (the earliest call), else one where someone alone is hands-free to me. Null: none.
      */

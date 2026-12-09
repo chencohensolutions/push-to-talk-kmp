@@ -4,7 +4,9 @@ import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.talk.Talker
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The hands-free call at the top of every screen from the live view (CallOfLive; 2026-12-09, hen). */
 class CallOfLiveTest {
@@ -43,6 +45,36 @@ class CallOfLiveTest {
             myHandsFreeSince = mapOf("noa" to 1_500L),
         )
         assertEquals("noa", CallOfLive.shown(LiveView.of(mine, LiveInputs(me, 2_000))))
+    }
+
+    @Test
+    fun aHeldPushIsOneRoundPillAtTheTopNeverTheRowsToo() {
+        // 2026-12-09, hen: "there is still the legacy chat pill sometimes": my held push drew the row's pill under the
+        // call's own. Which one draws, state by state: the call at the top (onTop), else the chat's row.
+        fun live(talk: TalkUiState, chat: String) = ChatLive.of(chat, talk, LiveInputs(me, 5_000))
+        val nobody = TalkUiState()
+        assertFalse(CallOfLive.onTop(live(nobody, "dana")), "nothing live: nothing")
+        // Mine held, nobody hands-free: one round pill at the top, no clock (no tile, no call).
+        val myHold = TalkUiState(runs = mapOf("dana" to run("dana", PushMode.HELD, 4_000)))
+        assertTrue(CallOfLive.onTop(live(myHold, "dana")))
+        assertEquals(CallCard.Kind.NONE, CallOfLive.plan(live(myHold, "dana")).kind)
+        assertEquals(listOf(CallOfLive.ME), CallOfLive.plan(live(myHold, "dana")).pushers)
+        // Theirs held: the same.
+        val theirHold = TalkUiState(talking = mapOf("dana" to listOf(Talker("dana", 1, "d", 4_000))))
+        assertTrue(CallOfLive.onTop(live(theirHold, "dana")))
+        assertEquals(listOf("dana"), CallOfLive.plan(live(theirHold, "dana")).pushers)
+        // Locked: the same person (the same key) is the hands-free pill with the clock now.
+        val locked = TalkUiState(runs = mapOf("dana" to run("dana", PushMode.HANDS_FREE_VOICE, 4_000)), myHandsFreeSince = mapOf("dana" to 4_000L))
+        assertEquals(CallCard.Kind.SOLO, CallOfLive.plan(live(locked, "dana")).kind)
+        assertEquals(listOf(CallOfLive.ME), CallOfLive.plan(live(locked, "dana")).tiles.map { it.user })
+        // Mine held while they are hands-free: the small pill beside their pill.
+        val beside = TalkUiState(talking = mapOf("dana" to listOf(free("dana", 1_000))), runs = mapOf("dana" to run("dana", PushMode.HELD, 4_000)))
+        assertTrue(CallOfLive.onTop(live(beside, "dana")))
+        assertEquals(listOf("dana"), CallOfLive.plan(live(beside, "dana")).tiles.map { it.user })
+        assertEquals(listOf(CallOfLive.ME), CallOfLive.plan(live(beside, "dana")).pushers)
+        // A held push with its camera on (push-to-video) stays the row's video box.
+        val myVideo = TalkUiState(runs = mapOf("dana" to MyRun("dana", PushState.LIVE, PushMode.HELD, urgent = false, since = 4_000, handsFreeSince = 0, video = true)))
+        assertFalse(CallOfLive.onTop(live(myVideo, "dana")))
     }
 }
 

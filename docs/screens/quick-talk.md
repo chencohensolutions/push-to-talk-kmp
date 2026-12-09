@@ -109,7 +109,8 @@ on Chats. Talk mode from a conversation is unchanged.
 ## The call at the top (2026-12-09, hen)
 
 While a hands-free call (or someone alone hands-free) is on, the Talk screen shows it centred just under its header,
-as every screen of the app does (calls.md, "The call at the top"), and the stage and the list start under it. A tap
+as every screen of the app does (calls.md, "The call at the top"). The stage (which doesn't scroll) starts under it;
+with no stage the list scrolls under it, its room only the list's top padding (2026-12-09, hen: no band behind it). A tap
 opens its full screen. Push while I send hands-free is the teal live microphone (conversation.md).
 
 ## Before the faces row (until 2026-11-26)
