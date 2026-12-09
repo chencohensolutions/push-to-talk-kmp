@@ -99,7 +99,11 @@ internal object FloatingCall {
         val floatingChat = FloatingWindows.frontNow.floatingChat
         val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat } + listOfNotNull(floatingChat)).distinct()
         // On the lock view too (2026-12-09, hen: every screen on the new call pill), a window inside the lock view's (onHost).
-        val shows = (FloatingWindows.pillWindow != null || floatingChat != null) && (!TalkPlaying.quiet || FloatingWindows.lockHost != null) && chats.isNotEmpty()
+        // Wherever the floating window shows anything: the bar, the floating chat, or the top row alone (the bar swiped
+        // away; the row draws no call of its own, FloatingRow.refreshTop).
+        val shows = (FloatingWindows.pillWindow != null || floatingChat != null || view.row.isNotEmpty()) &&
+            !FloatingWindows.frontNow.appOn.and(FloatingWindows.lockHost == null) &&
+            (!TalkPlaying.quiet || FloatingWindows.lockHost != null) && chats.isNotEmpty()
         val live = liveView(app)
         val now = System.currentTimeMillis()
         val call = if (!shows) null else

@@ -194,6 +194,10 @@ is in it (`CallOfLiveTest`).
 - **With the floating bar docked at the top** (its merged card) the call over other apps hangs just under the card,
   not under the status bar, and the card shows no time of its own: one clock, the call's. When the card folds into the
   top edge or comes out of it, the call slides with it in the same move (FloatingMerged.shape → FloatingCall.followBar).
+- **Only the call draws hands-free.** The chat's live row (in the app, the floating chat's split card and its
+  drawer) and the floating window's top row draw nothing of a chat in a call (CallOfLive.onTop) and no call-ended pill;
+  the call over other apps shows wherever the floating window shows anything (the bar, the floating chat, or the top
+  row alone after the bar was swiped away), never over the app, which draws its own (CallTop).
 - **On the lock view** (LockWake) the call is the same pill or card at the top centre under the status bar, as over
   other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the

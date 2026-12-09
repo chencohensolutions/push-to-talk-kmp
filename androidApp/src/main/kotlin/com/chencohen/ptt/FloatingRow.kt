@@ -1044,10 +1044,12 @@ internal object FloatingRow {
      * both-live chip under two boxes). Whatever changed, everything moves to its new place in one move ([placeTop]).
      */
     internal fun refreshTop(context: Context) {
-        val ended = endedNow(context)
-        if (ended != null) beginEnded(context, ended)
+        // The call-ended pill is the call's (FloatingCall, CallEnded), never the row's.
+        val ended: com.chencohen.ptt.talk.HungUp? = null
         // The hands-free call over other apps draws its chat (FloatingCall): none of the row's own pills and boxes then.
-        val callDrawn = FloatingCall.chat != null
+        // Nor for a chat in a call, ever (2026-12-09, hen: the old row goes): only the call draws hands-free.
+        val callDrawn = FloatingCall.chat != null ||
+            rowChat()?.let { com.chencohen.ptt.talk.live.CallOfLive.onTop(view(context).chat(it)) } == true
         // With the call-ended pill, only it shows of this chat.
         val out = outside.takeIf { ended == null && !callDrawn }
         // Their video shows once its picture's shape is known: until then their pill stays, so the pill grows once,

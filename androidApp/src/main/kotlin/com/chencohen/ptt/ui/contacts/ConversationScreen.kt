@@ -795,10 +795,11 @@ private fun ConversationScreenIn(
             // app; then "there is still the legacy chat pill sometimes"): the call at the top draws this chat's people
             // (CallTop, over the app), and the row draws nothing, also while the call at the top still holds it a
             // moment (a renewal's gap, CallHold) though this chat's own state no longer says so.
-            val callOnTop = !liveElsewhere && split == null && stage == null && !embedded &&
-                (com.chencohen.ptt.talk.live.CallOfLive.onTop(here) || com.chencohen.ptt.ui.live.CallTopRoom.chat == user)
+            // Every screen (2026-12-09, hen: "move them all"): the floating chat's split card and its drawer too, where
+            // the call over other apps (FloatingCall, under the bar) or the drawer's own (CallInChat) draws it.
+            val callOnTop = com.chencohen.ptt.talk.live.CallOfLive.onTop(here) || com.chencohen.ptt.ui.live.CallTopRoom.chat == user
             if (callOnTop) {
-                // CallTop draws it.
+                // The call draws it.
             } else if (liveElsewhere) {
                 // The floating chat (2026-11-25, hen: "the video and pills should appear from the top of the screen,
                 // not in the chat floating window"): nothing is drawn here; the floating window's row draws this chat's
