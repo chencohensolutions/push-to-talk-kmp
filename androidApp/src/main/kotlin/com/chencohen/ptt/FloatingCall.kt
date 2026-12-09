@@ -41,7 +41,8 @@ import com.chencohen.ptt.talk.live.CallOfLive
  * (FloatingRow.refreshTop). A tap on the call opens full screen in the app, as the merged card's video did.
  *
  * It shows while the floating bar does, for the call the app would show (CallOfLive.shown) among the bar's and the
- * row's chats; a call that stops being one for a renewal's gap is kept a moment ([KEEP_MS]).
+ * row's chats; a call that stops being one for a renewal's gap is kept a moment ([KEEP_MS]). On the lock view the same, in a
+ * window inside the lock view's (LockHost), where a tap is only a touch (nothing opens the app there).
  */
 internal object FloatingCall {
     private const val TAG = "FloatingCall"
@@ -75,7 +76,8 @@ internal object FloatingCall {
         // The floating chat stands in for the bar while it shows (its chat's call drawn in it, CallInChat).
         val floatingChat = FloatingWindows.frontNow.floatingChat
         val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat } + listOfNotNull(floatingChat)).distinct()
-        val shows = (FloatingWindows.pillWindow != null || floatingChat != null) && FloatingWindows.lockHost == null && !TalkPlaying.quiet && chats.isNotEmpty()
+        // On the lock view too (2026-12-09, hen: every screen on the new call pill), a window inside the lock view's (onHost).
+        val shows = (FloatingWindows.pillWindow != null || floatingChat != null) && (!TalkPlaying.quiet || FloatingWindows.lockHost != null) && chats.isNotEmpty()
         val live = liveView(app)
         val now = System.currentTimeMillis()
         val call = if (!shows) null else
@@ -221,12 +223,23 @@ internal object FloatingCall {
 
     /** A tap on the call: full screen in the app, my run going on there, as the merged card's video did. */
     internal fun openFull(context: Context, chat: String) {
+        // On the lock view nothing opens the app: a tap is a touch on its pieces, as the old row's was.
+        FloatingWindows.lockHost?.let { it.touched(); return }
         Log.i(TAG, "full screen from the call over other apps: $chat")
         if (FloatingBar.chat == chat) FloatingBar.openFull(context)
         else {
             openFullScreen(context, chat, fromFloating = true)
             FloatingBar.openChat(context, chat)
         }
+    }
+
+    /** The window goes at once (the lock view comes or goes: it comes again in the right host at the next sync). */
+    fun drop() {
+        main.removeCallbacks(again)
+        close()
+        chat = null
+        drawnInChat = false
+        keeping.forget()
     }
 
     private fun close() {

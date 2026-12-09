@@ -418,6 +418,7 @@ internal object FloatingWindows {
         pretending = false
         remove()
         removeTop()
+        FloatingCall.drop()
     }
 
     private fun showAfresh(context: Context) {
