@@ -44,7 +44,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
@@ -547,7 +546,7 @@ private fun MarkFace(mark: ReadMarks.Mark, host: String, slot: Int, homes: MarkH
     ) { MemberHue(mark.who) { MarkPicture(mark.who, mark.read) } }
 }
 
-/** The face itself: with a whole green ring (read up to here), or faint in a dashed circle (their phone has up to here). */
+/** The face itself: with a whole ring (read up to here), or a little faint in a dashed circle (their phone has up to here), in its colours either way. */
 @Composable
 internal fun MarkPicture(who: String, read: Boolean) {
     val face = com.chencohen.ptt.ui.face.faceOf(who)
@@ -576,7 +575,8 @@ internal fun MarkPicture(who: String, read: Boolean) {
         if (face != null) {
             Image(
                 face, null, contentScale = ContentScale.Fit,
-                colorFilter = if (read) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.2f) }),
+                // In its own colours, read or not (2026-12-10, hen: "make the faces normal color, not grayscale"): not
+                // read yet is told by the dashed ring and the face a little faint.
                 // Faint by the picture's own alpha, not a see-through layer round it (2026-11-29, hen: "the scroll is
                 // still janky"): that layer was drawn apart, off screen, and laid over the chat in every frame, for
                 // each face not yet read.

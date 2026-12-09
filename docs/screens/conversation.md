@@ -881,7 +881,9 @@ shades as in a one-to-one chat.
 
 The small faces between messages take their person's colour too (2026-11-27, hen: "the small avatar between messages
 should respect the colors"): the dashed circle (their phone has it) and the whole ring (read) in their colour, a letter
-face filled with it once read; in a group each member's own. Without chosen colours they stay green as before.
+face filled with it once read; in a group each member's own. Without chosen colours they stay green as before. A photo face is in its own colours either way
+(2026-12-10, hen: "make the faces normal color, not grayscale"; not read yet had been drained to near grey): not read
+yet is told by the dashed circle instead of the whole ring, and the face at 60% (a little faint).
 
 **Bubble brightness** (2026-11-27, hen: "set the brightness of the bubble", then "make it from white to black slider,
 the brightness, default at center"): on Settings' chat colours card, under the two rows, "Bubble brightness" for the
