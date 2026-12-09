@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -522,4 +524,48 @@ private fun SmallWindowTouch(look: CallLook, area: LiveRect, onTap: () -> Unit, 
                 }
             },
     )
+}
+
+/**
+ * The call in the floating chat over other apps (2026-12-09, hen: every screen on the new call pill): its drawer draws
+ * [chat]'s call itself, the same pill or card as at the top of
+ * the app, centred under their own header at [line] (dp from the top of this box), floating over the messages (no
+ * room made, no band). Sized by CallCard for this box's width; kept through a renewal's gap and for its call-ended
+ * pill as the app keeps it (CallChatKeep). A tap opens full screen in the app ([onOpen]).
+ */
+@Composable
+internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (String) -> String, line: Float, onOpen: () -> Unit) {
+    val keep = remember(chat) { com.chencohen.ptt.talk.live.CallChatKeep() }
+    var tick by remember(chat) { androidx.compose.runtime.mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") tick
+    val now = System.currentTimeMillis()
+    val drawn = keep.at(
+        chat.takeIf { CallOfLive.onTop(live) }, now,
+        theirs = { com.chencohen.ptt.talk.live.CallChatKeep.theirs(live) },
+        keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.over(live, now) },
+    )
+    // Looked at again once a gap's hold, or the call-ended pill, would be over.
+    val end = CallEnded.drawn(live, now)
+    LaunchedEffect(keep.holding, end?.at) {
+        val wait = end?.let { it.at + CallEnded.SHOW_MS + CallEnded.LATE_MS + CallEnded.LEAVE_MS + 50 - System.currentTimeMillis() }
+            ?: if (keep.holding) CallHold.HOLD_MS + 50 else return@LaunchedEffect
+        kotlinx.coroutines.delay(wait.coerceAtLeast(0L))
+        tick++
+    }
+    if (drawn == null) return
+    // Placed as on a phone-tall screen of the chat's width: the floating chat is short, and CallCard would read it as
+    // a landscape screen. The window shows what falls in it.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val tall = maxOf(maxHeight.value, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat())
+        Box(
+            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(maxWidth, tall.dp),
+        ) {
+            CallTop(
+                chat = chat, live = live, title = title, nameOf = nameOf, line = line, full = false,
+                onOpen = onOpen, onClose = {}, onHangUp = {}, setOpen = { _, _ -> },
+                // No room made under it, the system bars left as they are.
+                inWindow = { _, _, _, _ -> },
+            )
+        }
+    }
 }

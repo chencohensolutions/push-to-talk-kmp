@@ -51,6 +51,9 @@ internal object FloatingCall {
     var chat: String? = null
         private set
 
+    /** [chat] is drawn by the floating chat showing it (CallInChat), not by this window. */
+    private var drawnInChat = false
+
     private var window: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var owner: QuickReplyWindow.Owner? = null
@@ -69,8 +72,10 @@ internal object FloatingCall {
         val app = context.applicationContext
         val view = FloatingWindows.floating
         val bar = view.bar
-        val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat }).distinct()
-        val shows = FloatingWindows.pillWindow != null && FloatingWindows.lockHost == null && !TalkPlaying.quiet && chats.isNotEmpty()
+        // The floating chat stands in for the bar while it shows (its chat's call drawn in it, CallInChat).
+        val floatingChat = FloatingWindows.frontNow.floatingChat
+        val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat } + listOfNotNull(floatingChat)).distinct()
+        val shows = (FloatingWindows.pillWindow != null || floatingChat != null) && FloatingWindows.lockHost == null && !TalkPlaying.quiet && chats.isNotEmpty()
         val live = liveView(app)
         val now = System.currentTimeMillis()
         val call = if (!shows) null else
@@ -87,11 +92,14 @@ internal object FloatingCall {
         keep?.let { CallEnded.drawn(live.chat(it), now) }?.let { end ->
             main.postDelayed(again, (end.at + CallEnded.SHOW_MS + CallEnded.LATE_MS + CallEnded.LEAVE_MS + 50 - now).coerceAtLeast(0L))
         }
-        if (keep == chat) return
+        // The floating chat showing it draws it under its own header (CallInChat): no window of it here then.
+        val inChat = keep != null && keep == floatingChat
+        if (keep == chat && inChat == drawnInChat) return
         val was = chat
         chat = keep
-        Log.i(TAG, "call over other apps: ${keep ?: "none"} (was ${was ?: "none"})")
-        if (keep == null) close() else if (window == null) open(app, keep) else chatState = keep
+        drawnInChat = inChat
+        Log.i(TAG, "call over other apps: ${keep ?: "none"}${if (inChat) " (in the floating chat)" else ""} (was ${was ?: "none"})")
+        if (keep == null || inChat) close() else if (window == null) open(app, keep) else chatState = keep
         // The top row's own items for it come or go.
         FloatingRow.refreshTop(app)
     }
@@ -212,7 +220,7 @@ internal object FloatingCall {
     }
 
     /** A tap on the call: full screen in the app, my run going on there, as the merged card's video did. */
-    private fun openFull(context: Context, chat: String) {
+    internal fun openFull(context: Context, chat: String) {
         Log.i(TAG, "full screen from the call over other apps: $chat")
         if (FloatingBar.chat == chat) FloatingBar.openFull(context)
         else {

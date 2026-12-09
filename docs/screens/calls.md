@@ -191,6 +191,10 @@ is in it (`CallOfLiveTest`).
   the others leaving sideways (`CallCard.ended`, `EndedVideo.away`), stays `CallEnded.SHOW_MS` (2 s) from when it is
   first drawn (the end may reach a busy screen up to `CallEnded.LATE_MS` late), then leaves up past the top; a tap sends
   it up at once. The screen keeps the call drawn for it (`CallChatKeep.over`). My own Hang up shows none: the call goes.
+- **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer): the
+  same pill or card, centred just under the drawer's header, floating over its messages (no band); kept through a
+  renewal's gap and for the call-ended pill as in the app; a tap opens full screen in the app. The call over other
+  apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
   "A hands-free call at the top"), its tap opening full screen.
 
