@@ -191,6 +191,9 @@ is in it (`CallOfLiveTest`).
   the others leaving sideways (`CallCard.ended`, `EndedVideo.away`), stays `CallEnded.SHOW_MS` (2 s) from when it is
   first drawn (the end may reach a busy screen up to `CallEnded.LATE_MS` late), then leaves up past the top; a tap sends
   it up at once. The screen keeps the call drawn for it (`CallChatKeep.over`). My own Hang up shows none: the call goes.
+- **With the floating bar docked at the top** (its merged card) the call over other apps hangs just under the card,
+  not under the status bar, and the card shows no time of its own: one clock, the call's. When the card folds into the
+  top edge or comes out of it, the call slides with it in the same move (FloatingMerged.shape → FloatingCall.followBar).
 - **On the lock view** (LockWake) the call is the same pill or card at the top centre under the status bar, as over
   other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the

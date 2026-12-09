@@ -101,6 +101,7 @@ internal object FloatingMerged {
 
     /** The bar's window went: its views with it. */
     fun forget() {
+        FloatingCall.followBar(null, 0)
         move?.cancel()
         move = null
         moveFrom = null
@@ -188,8 +189,9 @@ internal object FloatingMerged {
             c.show(faceCircle, color, FloatingBar.urgent && FloatingBar.talking, level)
         }
         greyFace(faceCircle == FaceCircle.CANT_HEAR)
-        // A held push has no timer, though it shows a video.
-        if (!herHandsFree && !(FloatingBar.talking && FloatingBar.locked)) target = target.copy(timer = target.timer.copy(alpha = 0f))
+        // A held push has no timer, though it shows a video. Nor while the call shows under the card (FloatingCall):
+        // one clock, the call's (2026-12-09, hen: every screen on the new call pill).
+        if ((!herHandsFree && !(FloatingBar.talking && FloatingBar.locked)) || FloatingCall.drawnHere) target = target.copy(timer = target.timer.copy(alpha = 0f))
         showTimer(target, m?.timerSince?.takeIf { it > 0 } ?: live?.callSince?.takeIf { herHandsFree } ?: 0L, me)
         paintWords(context)
         val videos = listOfNotNull("hers".takeIf { herVideo }, "mine".takeIf { myVideo }).joinToString("+").ifEmpty { "none" }
@@ -433,6 +435,7 @@ internal object FloatingMerged {
     fun leave(context: Context) {
         if (!shown) return
         shown = false
+        FloatingCall.followBar(null, 0)
         QuickReplyWindow.dropCard(context)
         move?.cancel()
         move = null
@@ -506,6 +509,11 @@ internal object FloatingMerged {
             row.layoutParams = lp
         }
         corners(context, l.card.radius * density)
+        // The call over other apps hangs just under the card at rest, and slides with it as it folds.
+        FloatingWindows.pillWindow?.let { holder ->
+            val at = IntArray(2).also { holder.getLocationOnScreen(it) }
+            FloatingCall.followBar((at[1] + holder.paddingTop + l.card.h * density) / density + 6f, row.translationY.roundToInt())
+        }
         // The rim: mine while my audio goes out, a wider faint stroke under it for the glow.
         val rim = ColorUtils.blendARGB(RIM, mine, look.rim)
         val thick = (rimPx(context) + (RIM_DP * density - rimPx(context)) * look.rim).roundToInt()

@@ -55,6 +55,28 @@ internal object FloatingCall {
     /** [chat] is drawn by the floating chat showing it (CallInChat), not by this window. */
     private var drawnInChat = false
 
+    /** The call shows here now, in its own window (not drawn by the floating chat). */
+    val drawnHere: Boolean get() = chat != null && !drawnInChat
+
+    /**
+     * Under the bar docked at the top (FloatingMerged.shape): the line the call hangs under (dp on the screen; null:
+     * the status bar's), and how far the bar is slid now (px; its fold): the call slides with it, in the same move.
+     */
+    private var underBar by mutableStateOf<Float?>(null)
+    private var barShift by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** The bar docked at the top stands so ([line] null: not docked there). Main thread, each frame of its moves. */
+    fun followBar(line: Float?, shift: Int) {
+        val l = line?.let { kotlin.math.round(it * 2f) / 2f }
+        if (l != underBar) { underBar = l; android.util.Log.i("FloatingCall", "under the bar: $l") }
+        if (shift != barShift) {
+            barShift = shift
+            target?.let { fit(shifted(it)) }
+        }
+    }
+
+    private fun shifted(r: android.graphics.Rect) = android.graphics.Rect(r).apply { offset(0, barShift) }
+
     private var window: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var owner: QuickReplyWindow.Owner? = null
@@ -65,7 +87,7 @@ internal object FloatingCall {
     private val keeping = CallChatKeep()
     private var target: android.graphics.Rect? = null
     private val main = Handler(Looper.getMainLooper())
-    private val shrink = Runnable { target?.let { fit(it) } }
+    private val shrink = Runnable { target?.let { fit(shifted(it)) } }
     private val again = Runnable { window?.context?.let { sync(it) } }
 
     /** As the floating window stands now (main thread): shown for its call, or gone. */
@@ -131,7 +153,7 @@ internal object FloatingCall {
             setCanPlayMoveAnimation(false)
             title = "Talk call"
         }
-        val line = FloatingLook.statusBarHeight(context) / density
+        val statusLine = FloatingLook.statusBarHeight(context) / density
         val compose = ComposeView(context).apply {
             setContent {
                 com.chencohen.ptt.ui.TalkTheme {
@@ -141,7 +163,7 @@ internal object FloatingCall {
                     if (c != null) Box(Modifier.fillMaxSize()) {
                         Box(
                             Modifier.wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)
-                                .absoluteOffset { IntOffset(-at.x, -at.y) }
+                                .absoluteOffset { IntOffset(-at.x, -at.y + barShift) }
                                 .requiredSize((screen.width() / density).dp, (screen.height() / density).dp),
                         ) {
                             com.chencohen.ptt.ui.live.CallTop(
@@ -149,7 +171,7 @@ internal object FloatingCall {
                                 live = liveView(context, state).chat(c),
                                 title = com.chencohen.ptt.messaging.ChatNames.chat(state, c, c),
                                 nameOf = { u -> com.chencohen.ptt.messaging.ChatNames.user(state, u) },
-                                line = line,
+                                line = underBar ?: statusLine,
                                 full = false,
                                 onOpen = { openFull(context, c) },
                                 onClose = {},
@@ -203,8 +225,8 @@ internal object FloatingCall {
         val before = target
         target = rect
         main.removeCallbacks(shrink)
-        if (before == null) fit(rect) else {
-            fit(android.graphics.Rect(before).apply { union(rect) })
+        if (before == null) fit(shifted(rect)) else {
+            fit(shifted(android.graphics.Rect(before).apply { union(rect) }))
             main.postDelayed(shrink, 400)
         }
     }
