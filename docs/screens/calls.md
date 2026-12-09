@@ -194,6 +194,11 @@ is in it (`CallOfLiveTest`).
 - **With the floating bar docked at the top** (its merged card) the call over other apps hangs just under the card,
   not under the status bar, and the card shows no time of its own: one clock, the call's. When the card folds into the
   top edge or comes out of it, the call slides with it in the same move (FloatingMerged.shape → FloatingCall.followBar).
+- **Each ring in that person's bubble colour, on every screen** (2026-12-10, hen: "my ring color should be my bubble
+  color in chat, also for all other members in the chat or group"): the call at the top reads the chat's own colours
+  and its group's member hues (`PillRings`, `callRings`), not the screen's palette, so on the Talk home and over
+  other apps the rings are what they are in the chat (they fell back to the default green and teal there). The grey
+  dashed states are unchanged.
 - **The pill's faces are 34 dp** (2026-12-10, hen: "make the faces in the pill a little bigger"; were 30), the pill 44
   dp high and a push-only person's own round pill 44 (was 40): `CallCard.PILL_FACE`, `CallCard.PUSHER`.
 - **The same moves as the UI lab** (2026-12-09, hen: "I don't think it is exactly animation logic as the ui-lab"):

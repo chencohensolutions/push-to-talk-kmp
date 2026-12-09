@@ -199,7 +199,10 @@ internal fun CallTop(
         }
 
         val looks = motion.now()
-        val rings = bubbleRings()
+        // Each one's ring in their bubbles' colour in this chat, on every screen and over other apps alike (2026-12-10,
+        // hen: "my ring color should be my bubble color in chat, also for all other members"): PillRings, the chat's
+        // own colours and the group's member hues, not the screen's palette (only the chat itself provides those).
+        val rings = callRings(chat)
         val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
         val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsStateWithLifecycle()
         val mic by voiceLevel(true)
@@ -319,5 +322,20 @@ internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (St
                 inWindow = { _, _, _, _ -> },
             )
         }
+    }
+}
+
+/** [chat]'s bubble colours as the call's rings ([PillRings]): mine my bubbles', each other one's theirs in the chat. */
+@Composable
+internal fun callRings(chat: String): (mine: Boolean, user: String?) -> androidx.compose.ui.graphics.Color {
+    val context = LocalContext.current
+    val flow = remember(context) { com.chencohen.ptt.messagingState(context.applicationContext) }
+    val state by flow.collectAsStateWithLifecycle()
+    val light = com.chencohen.ptt.ui.style.LibraryColors.Background.luminance() > 0.5f
+    val me = remember(context) { com.chencohen.ptt.myUser(context.applicationContext) }
+    val members = remember(state.groups, chat) { PillRings.membersOf(state, chat) }
+    val settings = state.talkSettings
+    return remember(settings, members, light, chat, me) {
+        { mine, user -> androidx.compose.ui.graphics.Color(PillRings.ringOf(settings, chat, mine, user, members, me, light)) }
     }
 }
