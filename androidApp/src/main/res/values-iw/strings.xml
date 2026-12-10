@@ -1572,6 +1572,8 @@
     <string name="ready_overlay">דיבור מעל יישומונים אחרים</string>
     <string name="ready_overlay_body">כפתור הדיבור צף מעל יישומונים אחרים בזמן הדיבור.</string>
     <string name="ready_overlay_how">אנדרואיד יפתח רשימת יישומונים. למצוא את Talk, להפעיל את \"הצגה מעל אפליקציות אחרות\" (כך זה נקרא באנדרואיד) ולחזור.</string>
+    <string name="ready_battery">לקבל הודעות מיד</string>
+    <string name="ready_battery_body">מאפשר ל־Talk לפעול ברקע, כדי שהודעות ודיבור יגיעו גם כשהטלפון במצב שינה.</string>
     <string name="ready_open_settings">פתיחת ההגדרות</string>
     <string name="ready_turn_on">הפעלה</string>
     <string name="ready_say_hi">להגיד שלום ל%1$s</string>
@@ -1670,6 +1672,9 @@
     <string name="settings_profile_body">התמונה, כתובת הדוא״ל, ואיך Talk פונה אליך</string>
     <string name="settings_section_talk_chats">דיבור והתכתבויות</string>
     <string name="settings_section_phone">הטלפון הזה</string>
+    <string name="settings_battery_title">פעולה ברקע</string>
+    <string name="settings_battery_on">ללא הגבלה: הודעות מגיעות מיד</string>
+    <string name="settings_battery_off">מוגבל: הודעות עלולות להגיע באיחור. לחיצה כדי לאפשר</string>
     <string name="settings_privacy_body">חיבור, הקלדה חיה, סימני קריאה, מצב</string>
     <string name="settings_chat_colors_body">הבועות שלך ושלהם, בהירות</string>
     <string name="settings_linked_short">הטלפונים שלך בחשבון הזה</string>

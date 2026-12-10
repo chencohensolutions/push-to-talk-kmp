@@ -1464,6 +1464,8 @@
 "ready_overlay" = "Talk over other apps";
 "ready_overlay_body" = "The Push button floats over other apps while you talk.";
 "ready_overlay_how" = "Android opens a list of apps. Find Talk and turn on \"Allow display over other apps\", then come back.";
+"ready_battery" = "Get messages right away";
+"ready_battery_body" = "Lets Talk run in the background, so messages and talk reach you even while the phone sleeps.";
 "ready_open_settings" = "Open settings";
 "ready_turn_on" = "Turn on";
 "ready_say_hi" = "Say hi to %1$@";
@@ -1558,6 +1560,9 @@
 "settings_profile_body" = "Your picture, email, how Talk refers to you";
 "settings_section_talk_chats" = "Talk and chats";
 "settings_section_phone" = "This phone";
+"settings_battery_title" = "Run in background";
+"settings_battery_on" = "Unrestricted: messages arrive right away";
+"settings_battery_off" = "Restricted: messages may come late. Tap to allow";
 "settings_privacy_body" = "Online, live typing, read marks, status";
 "settings_chat_colors_body" = "Your bubbles and theirs, brightness";
 "settings_linked_short" = "Your phones on this account";
