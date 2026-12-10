@@ -12,7 +12,9 @@ changes.
   **Notifications and sounds** ("Sounds, floating windows, the lock screen"; `NotificationSettingsScreen.kt`), **Talk**
   ("Hearing, talking, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
   card as a chat's, on its own page), **Storage**.
-- **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **App updates** (its state:
+- **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **Run in background**
+  (2026-12-10, hen: "Unrestricted: messages arrive right away" or "Restricted: messages may come late. Tap to allow";
+  a tap shows Android's dialog, or once allowed opens Talk's App info, where Battery is), **App updates** (its state:
   "Talk is up to date", "Talk 1.5.0 is available"…; its own page), **Your server** ("Connected · 203.0.113.7"; its own
   page), **Advanced** (`AdvancedSettingsScreen.kt`).
 - **Register again** and **Delete my account** in red, then the app's version.

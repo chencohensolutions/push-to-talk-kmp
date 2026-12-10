@@ -985,12 +985,12 @@
 "face_not_quite" = "לפי הטלפון זה לא ממש נראה %1$@. אפשר להשאיר או לצלם שוב.";
 "talk_session" = "לחיצה לדיבור";
 "talk_panel_you" = "אני";
-"talk_hands_free_mark" = "ללא ידיים";
 "talk_more_talking" = "+%1$ld מדברים · %2$@";
 "talk_minimize" = "חזרה לתצוגה הקטנה";
 "talk_call_no_room" = "אי אפשר להפוך לשיחה כרגע";
 "talk_stop_sending" = "הפסקת שידור";
 "talk_silence" = "השתקה";
+"float_menu" = "עוד: השתקה, צ׳אט, ניתוק";
 "talk_unsilence" = "ביטול ההשתקה";
 "talk_hang_up_with" = "סיום השיחה עם %1$@";
 "talk_hang_up_menu" = "ניתוק, %1$ld שיחות";
@@ -1463,6 +1463,8 @@
 "ready_overlay" = "דיבור מעל יישומונים אחרים";
 "ready_overlay_body" = "כפתור הדיבור צף מעל יישומונים אחרים בזמן הדיבור.";
 "ready_overlay_how" = "אנדרואיד יפתח רשימת יישומונים. למצוא את Talk, להפעיל את \"הצגה מעל אפליקציות אחרות\" (כך זה נקרא באנדרואיד) ולחזור.";
+"ready_battery" = "לקבל הודעות מיד";
+"ready_battery_body" = "מאפשר ל־Talk לפעול ברקע, כדי שהודעות ודיבור יגיעו גם כשהטלפון במצב שינה.";
 "ready_open_settings" = "פתיחת ההגדרות";
 "ready_turn_on" = "הפעלה";
 "ready_say_hi" = "להגיד שלום ל%1$@";
@@ -1557,6 +1559,9 @@
 "settings_profile_body" = "התמונה, כתובת הדוא״ל, ואיך Talk פונה אליך";
 "settings_section_talk_chats" = "דיבור והתכתבויות";
 "settings_section_phone" = "הטלפון הזה";
+"settings_battery_title" = "פעולה ברקע";
+"settings_battery_on" = "ללא הגבלה: הודעות מגיעות מיד";
+"settings_battery_off" = "מוגבל: הודעות עלולות להגיע באיחור. לחיצה כדי לאפשר";
 "settings_privacy_body" = "חיבור, הקלדה חיה, סימני קריאה, מצב";
 "settings_chat_colors_body" = "הבועות שלך ושלהם, בהירות";
 "settings_linked_short" = "הטלפונים שלך בחשבון הזה";

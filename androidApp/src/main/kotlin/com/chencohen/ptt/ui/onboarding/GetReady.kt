@@ -56,9 +56,10 @@ import kotlinx.coroutines.launch
  * Get ready to talk (docs/screens/enrollment.md, "Get ready to talk"; 2026-12-06, hen): right after this phone joins,
  * one checklist for what Android must allow before family can be heard, each with why, in place of asks that came in a
  * pile (notifications, over other apps) or never (the microphone until the first Push), with Your avatar first (an
- * illustrated avatar from one photo, hen 2026-12-06: "a selfie is too demanding"). Four steps only: waking the
- * screen and the battery are asked later, on phones that need them (hen). It ends with saying hi to whoever invited
- * this phone, in their chat, where Push is.
+ * illustrated avatar from one photo, hen 2026-12-06: "a selfie is too demanding"). Get messages right away (the
+ * battery's Unrestricted) is a step too since 2026-12-10 (hen, after a Samsung that put Talk to sleep woke for pushes
+ * minutes late); waking the screen is still asked later. It ends with saying hi to whoever invited this phone, in
+ * their chat, where Push is.
  */
 object GetReady {
     private fun prefs(context: Context) = context.getSharedPreferences("onboarding", Context.MODE_PRIVATE)
@@ -96,6 +97,22 @@ object GetReady {
     internal fun overlayOn(context: Context): Boolean = Settings.canDrawOverlays(context)
 
     internal fun photoOn(context: Context): Boolean = com.chencohen.ptt.ui.face.PictureAsked.chosen(context)
+
+    /** Android lets Talk run in the background unrestricted (battery optimization off; Samsung's "Unrestricted"). */
+    internal fun batteryOn(context: Context): Boolean =
+        context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+    /**
+     * Asks Android to let Talk run unrestricted (its own "Allow" dialog); once it does, opens Talk's App info, where
+     * Battery is, so the choice can be seen or undone. Falls back to the list of apps' battery settings.
+     */
+    internal fun openBattery(context: Context) {
+        val app = Uri.parse("package:${context.packageName}")
+        val intent = if (batteryOn(context)) Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
+        else Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app)
+        runCatching { context.startActivity(intent) }
+            .recoverCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    }
 }
 
 /**
@@ -114,6 +131,7 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
     val notifications = remember(resumed) { GetReady.notificationsOn(context) }
     val mic = remember(resumed) { GetReady.micOn(context) }
     val overlay = remember(resumed) { GetReady.overlayOn(context) }
+    val battery = remember(resumed) { GetReady.batteryOn(context) }
     // Your avatar (2026-12-06, hen: an illustrated avatar, "a selfie is too demanding"): the Your picture page over this one.
     var takingPhoto by remember { mutableStateOf(false) }
     val photo = remember(resumed, takingPhoto) { GetReady.photoOn(context) }
@@ -124,14 +142,15 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
     }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { resumed++ }
     var explainOverlay by remember { mutableStateOf(false) }
-    val done = listOf(photo, notifications, mic, overlay).count { it }
+    val steps = listOf(photo, notifications, mic, overlay, battery)
+    val done = steps.count { it }
 
     Column(Modifier.fillMaxSize().background(LibraryColors.Background).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(40.dp))
             Text(stringResource(R.string.getready_title), color = LibraryColors.OnBackground, style = LibraryType.ScreenTitle)
             Text(
-                stringResource(R.string.getready_body, done, 4),
+                stringResource(R.string.getready_body, done, steps.size),
                 color = LibraryColors.Muted, style = LibraryType.Body, modifier = Modifier.padding(top = 8.dp),
             )
             Column(Modifier.padding(top = 24.dp).fillMaxWidth().background(LibraryColors.Raised, LibraryShapes.Card)) {
@@ -144,8 +163,11 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
                 Step(LibraryIcons.Mic, R.string.ready_mic, R.string.ready_mic_body, mic, "ready_mic") {
                     askMic.launch(Manifest.permission.RECORD_AUDIO)
                 }
-                Step(LibraryIcons.Stack, R.string.ready_overlay, R.string.ready_overlay_body, overlay, "ready_overlay", last = true) {
+                Step(LibraryIcons.Stack, R.string.ready_overlay, R.string.ready_overlay_body, overlay, "ready_overlay") {
                     explainOverlay = true
+                }
+                Step(LibraryIcons.Clock, R.string.ready_battery, R.string.ready_battery_body, battery, "ready_battery", last = true) {
+                    GetReady.openBattery(context)
                 }
             }
         }
@@ -161,7 +183,7 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
             } else {
                 PrimaryButton(stringResource(R.string.ready_done), { GetReady.done(context); finish() }, Modifier.fillMaxWidth().testTag("ready_done"))
             }
-            if (done < 4) {
+            if (done < steps.size) {
                 TextButton(onClick = { GetReady.done(context); finish() }) { Text(stringResource(R.string.ready_later)) }
             }
         }

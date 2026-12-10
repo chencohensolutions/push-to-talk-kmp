@@ -1549,6 +1549,8 @@
     <string name="ready_overlay">Talk over other apps</string>
     <string name="ready_overlay_body">The Push button floats over other apps while you talk.</string>
     <string name="ready_overlay_how">Android opens a list of apps. Find Talk and turn on \"Allow display over other apps\", then come back.</string>
+    <string name="ready_battery">Get messages right away</string>
+    <string name="ready_battery_body">Lets Talk run in the background, so messages and talk reach you even while the phone sleeps.</string>
     <string name="ready_open_settings">Open settings</string>
     <string name="ready_turn_on">Turn on</string>
     <string name="ready_say_hi">Say hi to %1$s</string>
@@ -1647,6 +1649,10 @@
     <string name="settings_profile_body">Your picture, email, how Talk refers to you</string>
     <string name="settings_section_talk_chats">Talk and chats</string>
     <string name="settings_section_phone">This phone</string>
+    <!-- Run in background (2026-12-10, hen): the battery's Unrestricted, in Settings › This phone. -->
+    <string name="settings_battery_title">Run in background</string>
+    <string name="settings_battery_on">Unrestricted: messages arrive right away</string>
+    <string name="settings_battery_off">Restricted: messages may come late. Tap to allow</string>
     <string name="settings_privacy_body">Online, live typing, read marks, status</string>
     <string name="settings_chat_colors_body">Your bubbles and theirs, brightness</string>
     <string name="settings_linked_short">Your phones on this account</string>
