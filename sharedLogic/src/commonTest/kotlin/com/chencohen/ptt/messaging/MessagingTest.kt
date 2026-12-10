@@ -913,6 +913,22 @@ class MessagingTest {
     }
 
     @Test
+    fun pushingFromOutsideTheChatReadsIt() = runTest {
+        // 2026-12-10 (hen): Yaakov pushed from the floating bar and his face stayed up the chat.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val sent = hen.messaging.sendText("dana", "hi")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.DELIVERED, hen.store.message(sent.id)!!.status)
+        dana.messaging.pushedIn("hen")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.READ, hen.store.message(sent.id)!!.status)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun waitingInvitesAreListedAndCanBeCanceled() = runTest {
         // 2026-11-24 (hen): Invite a friend's waiting list.
         val server = FakeServer()

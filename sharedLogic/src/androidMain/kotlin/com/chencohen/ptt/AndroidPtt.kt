@@ -391,6 +391,7 @@ suspend fun talkButton(context: Context, down: Boolean): Boolean {
             return@withContext true
         }
         val chat = TalkReply.chat() ?: messaging.talkSettings().takeIf { it.hardwareButtons }?.defaultChat ?: return@withContext false
+        messaging.pushedIn(chat)
         messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(chat, null))
         true
     }
@@ -402,7 +403,10 @@ suspend fun talkBack(context: Context, chat: String?, down: Boolean, send: Boole
     // Connected for the burst (the wake-up's own /ws may have closed), without waiting for it here.
     if (down) background.launch { messaging.wake() }
     withContext(messagingWork) {
-        if (down) chat?.let { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, video)) } else messaging.talk.letGo(send)
+        if (down) chat?.let {
+            messaging.pushedIn(it)
+            messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, video))
+        } else messaging.talk.letGo(send)
     }
 }
 
@@ -452,7 +456,10 @@ suspend fun carTalk(context: Context, chat: String?, capture: com.chencohen.ptt.
     withContext(messagingWork) {
         if (down) {
             messaging.talk.captureOverride = capture
-            chat?.let { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, null)) }
+            chat?.let {
+                messaging.pushedIn(it)
+                messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, null))
+            }
         } else {
             messaging.talk.letGo(send)
             messaging.talk.captureOverride = null

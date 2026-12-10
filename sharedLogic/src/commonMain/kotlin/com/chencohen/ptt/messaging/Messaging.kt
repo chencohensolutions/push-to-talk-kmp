@@ -3825,6 +3825,16 @@ internal class Messaging(
     }
 
     /**
+     * My push in [chat] from outside its screen (the floating bar's face, the floating chat, a notification's Talk back,
+     * a talk button, the car) reads it, as writing does (2026-12-10, hen: Yaakov pushed from the floating bar and his
+     * face stayed up the chat; PR 300 had covered only the floating chat's own Push). The receipt goes on its own, so
+     * the push never waits for it.
+     */
+    fun pushedIn(chat: String) {
+        scope.launch { markRead(chat) }
+    }
+
+    /**
      * The conversation with [user] is on screen: its texts are read. A read receipt goes to them (and, as a copy, to
      * this user's other phones, which take their notifications down).
      */
