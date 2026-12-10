@@ -3847,6 +3847,13 @@ internal class Messaging(
         setTalkSettings(ChatOptions.withSilence(talkNow, chat, next, at))
     }
 
+    /**
+     * How a text from [from] in [chat], sent with [tone], is notified now ([ChatSilences.noticeTone]): quiet while
+     * the chat's messages or its voice are silenced here, urgent only where let through Do Not Disturb.
+     */
+    fun noticeTone(chat: String, from: String, tone: Int): Int =
+        ChatSilences.noticeTone(talkSettings(), chat, from, tone, talk.dismissedUntil(chat), now())
+
     /** A message or push in [chat] used its tone: "just the next one" is over. */
     internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
 

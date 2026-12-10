@@ -648,6 +648,9 @@ fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSett
     background.launch { messaging.setTalkSettings(talk) }
 }
 
+/** How a text's notification sounds now ([com.chencohen.ptt.messaging.Messaging.noticeTone]). */
+fun noticeTone(context: Context, chat: String, from: String, tone: Int): Int = hub(context).noticeTone(chat, from, tone)
+
 fun messagingState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.messaging.MessagingState> = hub(context).state
 
 /** The call on this phone now (its state flow), for background work such as auto-downloading a saved call. */

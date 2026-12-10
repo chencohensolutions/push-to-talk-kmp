@@ -79,12 +79,12 @@ class Notifications(private val context: Context) : MessageNotifier {
 
     /**
      * How the newest unread is notified (the shared ChatSilences.noticeTone): quiet when sent quietly or while the
-     * chat's messages are silenced (the options card's Messages tile), urgent only for a contact the user lets through
+     * chat's messages or voice are silenced (the options card's tiles, Silence beside Push, Dismiss), urgent only for a contact the user lets through
      * Do Not Disturb ([chat] or [from] being the contact; an urgent one is never quieted), else ordinary.
      */
     private fun toneOf(unread: List<TextMessage>, chat: String, from: String): Int {
         val tone = unread.lastOrNull()?.tone ?: return Tone.NORMAL
-        return com.chencohen.ptt.messaging.ChatSilences.noticeTone(messagingState(context).value.talkSettings, chat, from, tone, System.currentTimeMillis())
+        return noticeTone(context, chat, from, tone)
     }
 
     /** The newest unread was sent urgent and its writer may ring loudly here (UrgentRing.ringsLoud). */

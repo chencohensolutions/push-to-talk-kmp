@@ -843,3 +843,9 @@ quiet one, whatever it was sent with: the Silent messages channel, silent, "🌙
 window, still counted as unread. An **urgent** text from them is not quieted: it sounds as urgent (through Do Not Disturb
 where the contact is let through) or as an ordinary message. The rule is shared: `ChatSilences.noticeTone`, read by
 `Notifications.toneOf`. The silence is this phone's only; the sender isn't told about it.
+
+**Their voice silenced** (2026-12-10, hen: "when hadar set me on silent for 5 minutes she still see my messages as
+notifications, i want that to be silent notification also"): while a chat's voice is muted here (Silence beside Push,
+Dismiss · 5 min, Mute 1 h, the options card's Voice tile; `Talk.dismiss`), its texts are notified the same quiet way as
+above, until the mute ends; urgent ones still sound. `Messaging.noticeTone` passes the mute's end to
+`ChatSilences.noticeTone`.
