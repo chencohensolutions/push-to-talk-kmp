@@ -1325,6 +1325,10 @@ internal class Messaging(
         scope.launch { media.answerRequests(chat, now, decline) }
     }
 
+    // Declared before the init below that watches it (2026-12-10: declared further down, it was still null there and
+    // that watch died at every start with a NullPointerException).
+    private val _mediaSends = MutableStateFlow<Set<String>>(emptySet())
+
     init {
         // The last original got (or given up) with the app in the back: the connection kept for it closes (2026-12-01).
         scope.launch {
@@ -3843,6 +3847,13 @@ internal class Messaging(
         setTalkSettings(ChatOptions.withSilence(talkNow, chat, next, at))
     }
 
+    /**
+     * How a text from [from] in [chat], sent with [tone], is notified now ([ChatSilences.noticeTone]): quiet while
+     * the chat's messages or its voice are silenced here, urgent only where let through Do Not Disturb.
+     */
+    fun noticeTone(chat: String, from: String, tone: Int): Int =
+        ChatSilences.noticeTone(talkSettings(), chat, from, tone, talk.dismissedUntil(chat), now())
+
     /** A message or push in [chat] used its tone: "just the next one" is over. */
     internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
 
@@ -3946,8 +3957,6 @@ internal class Messaging(
         }
         return updated
     }
-
-    private val _mediaSends = MutableStateFlow<Set<String>>(emptySet())
 
     /**
      * My messages with media whose clips are being made and previews uploaded now, before the message goes (2026-12-06,

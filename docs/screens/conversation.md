@@ -1486,7 +1486,8 @@ between them:
 
 **When Dana sends to me** (כש… שולח / שולחת לי, by Dana's gender; neutral "כשמגיע לי מ…"; Dana's face before it):
 - Two amber tiles, either or both on: **Voice** (the crossed speaker; their pushes are saved to listen later: the chat's
-  voice mute, `Talk.dismiss`, which tells them as any mute does; `chat-options-silence-voice`) and **Messages** (the chat
+  voice mute, `Talk.dismiss`, which tells them as any mute does, and their texts come silently while it lasts
+  (2026-12-10, hen; notifications.md); `chat-options-silence-voice`) and **Messages** (the chat
   bubble; their notifications come without sound: the quiet notification path, notifications.md;
   `chat-options-silence-messages`).
 - One duration for both, while either is on: **Until I turn it off** (first, and its start, 2026-12-02, hen), 5 min,

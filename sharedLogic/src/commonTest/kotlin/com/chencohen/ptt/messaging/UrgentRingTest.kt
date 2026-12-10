@@ -17,7 +17,7 @@ class UrgentRingTest {
         // Through Do Not Disturb alone: urgent, but the usual sound.
         val through = ChatSwitches.with(TalkSettings(), ChatSwitch.URGENT_THROUGH_DND, "hen", true)
         assertFalse(UrgentRing.ringsLoud(through, "hen", "hen", Tone.URGENT))
-        assertEquals(Tone.URGENT, ChatSilences.noticeTone(through, "hen", "hen", Tone.URGENT, 0L))
+        assertEquals(Tone.URGENT, ChatSilences.noticeTone(through, "hen", "hen", Tone.URGENT, 0L, 0L))
     }
 
     @Test
@@ -32,7 +32,7 @@ class UrgentRingTest {
         // Ring loudly on turns the urgent switch on; the urgent switch off takes Ring loudly with it.
         var s = ChatSwitches.with(TalkSettings(), ChatSwitch.URGENT_LOUD, "hen", true)
         assertTrue(ChatSwitches.isOn(s, ChatSwitch.URGENT_THROUGH_DND, "hen"))
-        assertEquals(Tone.URGENT, ChatSilences.noticeTone(s, "hen", "hen", Tone.URGENT, 0L))
+        assertEquals(Tone.URGENT, ChatSilences.noticeTone(s, "hen", "hen", Tone.URGENT, 0L, 0L))
         s = ChatSwitches.with(s, ChatSwitch.URGENT_LOUD, "hen", false)
         assertTrue(ChatSwitches.isOn(s, ChatSwitch.URGENT_THROUGH_DND, "hen"))
         s = ChatSwitches.with(s, ChatSwitch.URGENT_LOUD, "hen", true)
