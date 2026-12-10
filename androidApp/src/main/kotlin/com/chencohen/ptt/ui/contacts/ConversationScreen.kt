@@ -3406,7 +3406,8 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 val cant = hears.any { com.chencohen.ptt.ui.talk.cantHearNow(it) }
                 val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
                 // "With Sharon" while someone here is next to me (Together.kt, 2026-12-10, hen).
-                val with = group.members.filter { it in com.chencohen.ptt.ui.talk.LocalTogether.current }
+                val togetherHere = com.chencohen.ptt.ui.talk.LocalTogether.current
+                val with = group.members.filter { it in togetherHere }
                 Text(
                     if (thread != null) (threadSubtitle ?: stringResource(R.string.chat_thread)) else if (cant) stringResource(R.string.hear_group_count, can, all)
                     else if (with.isNotEmpty()) stringResource(R.string.together_with, with.joinToString(", ") { memberName(it) }) else group.line,
