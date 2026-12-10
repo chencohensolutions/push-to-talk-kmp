@@ -1545,6 +1545,19 @@ heard by someone already in the room may leak its first moments before its clip 
 
 The iPhone's conversation has no **+** and no options button yet; the shared rules (`ChatOptions`, `ChatTones`) are ready for it.
 
+## Who's with me? (2026-12-10, hen: "maybe a quick way to set the people near me"; Fable's mock, near-silence/)
+
+The options drawer's first row, **Who's with me?**, with two linked rings and who is next to me now ("With Sharon",
+or "Nobody next to me"), opens a sheet: the chat's other people as big faces to tick ("seems near" under any the echo
+pointed at), **Until**: We leave this Wi-Fi (the default) / 2 hours / I turn it off, and **Done**. Ticked people's
+phones don't play my voice and mine doesn't play theirs (docs/design.md, "Together"). A group header's faces carry the
+rings (top end, white on ink) for them, and its line says "With Sharon". A note over the writing row for six seconds
+says when it begins or ends: "Sharon is next to you · Not playing your voice on her phone · Undo" (the echo caught, or
+set here), "hen is next to you · hen's voice isn't played here · Play here" (set by the other phone), "Sharon is no
+longer with you" (a Wi-Fi left, the time up); an echo from one of several phones: "A phone near you echoed" with
+**Who's with me?**. Test tags: `chat-options-together`, `together-sheet`, `together-pick-<user>`,
+`together-until-wifi|hours|off`, `together-done`, `together-note`, `together-note-action`, `together-mark`.
+
 ## On iOS (2026-11-28; docs/ios.md, "Live talk")
 
 The iPhone's conversation has push-to-talk, voice only, in the foreground:

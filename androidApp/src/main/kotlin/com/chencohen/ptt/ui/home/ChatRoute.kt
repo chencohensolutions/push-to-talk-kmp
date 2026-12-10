@@ -11,7 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.R
@@ -360,7 +362,15 @@ internal fun ChatRoute(
         }
     }
     val optionsName = groupChat?.name ?: contact?.name ?: chat
-    val chatOptions = remember(batterySettings, toneNow, voiceUntil, chat, optionsName, messaging, host) {
+    // Who's with me? (Together.kt, 2026-12-10, hen): this chat's people I may be next to, those I am, and the note.
+    val togetherAll by remember(messaging) { messaging.state.map { it.together }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyMap())
+    val togetherNote by remember(messaging) { messaging.state.map { it.togetherNote }.distinctUntilChanged() }.collectAsStateWithLifecycle(null)
+    val candidates = same(com.chencohen.ptt.talk.TogetherRules.candidates(if (isGroup) groupChat?.members.orEmpty() else listOf(chat), me))
+    val nameOfPerson = { u: String -> slice.memberNames[u] ?: if (u == chat) contact?.name ?: u else u }
+    var togetherOpen by remember(chat) { mutableStateOf(false) }
+    var togetherNear by remember(chat) { mutableStateOf(emptySet<String>()) }
+    val togetherHere = same(candidates.filter { it in togetherAll }.map(nameOfPerson))
+    val chatOptions = remember(batterySettings, toneNow, voiceUntil, chat, optionsName, messaging, host, togetherHere, candidates) {
         if (writeHint != null) null else com.chencohen.ptt.ui.contacts.ChatOptionsUi(
             view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow, voiceUntil),
             name = optionsName,
@@ -373,6 +383,8 @@ internal fun ChatRoute(
             setLength = { length -> messaging.setToneLength(chat, length) },
             setSilence = { voice, messages, length -> messaging.setSilence(chat, voice, messages, length) },
             more = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
+            together = togetherHere,
+            openTogether = if (candidates.isEmpty()) null else ({ togetherNear = emptySet(); togetherOpen = true }),
         )
     }
     CompositionLocalProvider(
@@ -385,7 +397,9 @@ internal fun ChatRoute(
         com.chencohen.ptt.ui.talk.LocalHear provides hear,
         com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil,
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,
+        com.chencohen.ptt.ui.talk.LocalTogether provides togetherAll.keys,
     ) {
+      androidx.compose.foundation.layout.Box {
         ConversationScreen(
             user = chat,
             embeddedHeader = steadyHeader,
@@ -418,6 +432,39 @@ internal fun ChatRoute(
             talk = slice.talk,
             playing = playing,
             talkLine = com.chencohen.ptt.ui.talk.talkLine(chat, slice.talk, { u -> talkNames[u] ?: u }, me),
+        )
+        // The note that together began or ended (the echo caught, the other phone set it), for someone in this chat;
+        // over the writing row, a few seconds.
+        val note = togetherNote?.takeIf { n -> if (n.user.isEmpty()) n.chat == chat else n.user in candidates }
+        androidx.compose.animation.AnimatedVisibility(
+            note != null,
+            modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 96.dp),
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+            exit = androidx.compose.animation.fadeOut(),
+        ) {
+            val shown = remember { arrayOfNulls<com.chencohen.ptt.talk.TogetherNote>(1) }
+            if (note != null) shown[0] = note
+            shown[0]?.let { n ->
+                com.chencohen.ptt.ui.talk.TogetherNoteBar(
+                    n, nameOfPerson,
+                    undo = { messaging.endTogether(n.user) },
+                    pick = { togetherNear = emptySet(); togetherOpen = true },
+                    close = { messaging.dismissTogetherNote() },
+                )
+            }
+        }
+      }
+    }
+    if (togetherOpen) {
+        com.chencohen.ptt.ui.talk.TogetherSheet(
+            candidates = candidates,
+            nameOf = nameOfPerson,
+            face = { u, size -> com.chencohen.ptt.ui.contacts.Avatar(u, size, nameOfPerson(u)) },
+            current = togetherAll,
+            near = togetherNear,
+            // Only this chat's people change: who I'm next to elsewhere stays.
+            done = { users, end -> messaging.setTogether(togetherAll.keys.filter { it !in candidates }.toSet() + users, end) },
+            close = { togetherOpen = false },
         )
     }
 }

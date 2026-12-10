@@ -3405,8 +3405,11 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 val hears = group.members.map(hearOf)
                 val cant = hears.any { com.chencohen.ptt.ui.talk.cantHearNow(it) }
                 val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
+                // "With Sharon" while someone here is next to me (Together.kt, 2026-12-10, hen).
+                val with = group.members.filter { it in com.chencohen.ptt.ui.talk.LocalTogether.current }
                 Text(
-                    if (thread != null) (threadSubtitle ?: stringResource(R.string.chat_thread)) else if (cant) stringResource(R.string.hear_group_count, can, all) else group.line,
+                    if (thread != null) (threadSubtitle ?: stringResource(R.string.chat_thread)) else if (cant) stringResource(R.string.hear_group_count, can, all)
+                    else if (with.isNotEmpty()) stringResource(R.string.together_with, with.joinToString(", ") { memberName(it) }) else group.line,
                     color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1,
                 )
             }
@@ -3425,6 +3428,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
 private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<String>) {
     if (members.isEmpty()) return
     val sorted = members.sortedBy { if (it in here) 0 else if (it in inRoom) 1 else 2 }
+    val together = com.chencohen.ptt.ui.talk.LocalTogether.current
     // A little bigger, with a little room between them (2026-11-25, hen).
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 196.dp).fillMaxHeight()) {
         val step = 46.dp
@@ -3450,6 +3454,8 @@ private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<St
                                 Avatar(member, inner)
                                 com.chencohen.ptt.ui.talk.StatusFaceBadge(status, (inner * 0.42f).coerceIn(12.dp, 22.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft))
                                 com.chencohen.ptt.ui.talk.BatteryBadge(battery, 11.dp, Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).testTag("group-face-battery"), inked = true)
+                                // Next to me (Together.kt, 2026-12-10, hen): the linked rings at the top end.
+                                if (member in together) com.chencohen.ptt.ui.talk.TogetherMark((inner * 0.42f).coerceIn(12.dp, 18.dp), Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
                             }
                         }
                     }

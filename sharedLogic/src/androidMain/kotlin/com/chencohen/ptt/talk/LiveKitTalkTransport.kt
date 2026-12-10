@@ -909,8 +909,32 @@ class LiveKitTalkTransport(
         Log.i(TAG, "$identity: live audio silenced (its clip plays)")
     }
 
+    /** Users next to this phone (Together.kt): every device of theirs stays at 0 here. */
+    private val heldUsers = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun userOf(identity: String): String = com.chencohen.ptt.messaging.Identity.user(identity)
+
+    override fun holdUsers(users: Set<String>) {
+        val before = synchronized(heldUsers) { heldUsers.toSet() }
+        synchronized(heldUsers) {
+            heldUsers.clear()
+            heldUsers += users
+        }
+        val room = room ?: return
+        room.remoteParticipants.values.forEach { p ->
+            val who = p.identity?.value ?: return@forEach
+            val user = userOf(who)
+            if (user !in users && user !in before) return@forEach
+            val gain = if (user in users || who in silenced) 0.0 else roomGain()
+            p.audioTrackPublications.forEach { (_, track) -> (track as? RemoteAudioTrack)?.setVolume(gain) }
+            volumes[who] = gain
+            Log.i(TAG, "$who: ${if (user in users) "together: not played here" else "no longer together: heard again"}")
+        }
+    }
+
     override fun unsilence(identity: String) {
         if (!silenced.remove(identity)) return
+        if (userOf(identity) in heldUsers) return
         val room = room ?: return
         val volume = roomGain()
         room.remoteParticipants.values.filter { it.identity?.value == identity }.forEach { p ->
@@ -955,7 +979,7 @@ class LiveKitTalkTransport(
                     // Live already as they are first heard here, during this phone's own press: as media too.
                     if (!event.publication.muted) SpeakerphoneMic.yieldToTalk(appContext)
                     // Silenced for this burst (its clip plays) before their track was here: still not played over it.
-                    val gain = if (who in silenced) 0.0 else roomGain()
+                    val gain = if (who in silenced || userOf(who) in heldUsers) 0.0 else roomGain()
                     if (gain != 1.0) it.setVolume(gain)
                     volumes[who] = gain
                 }
@@ -1125,6 +1149,8 @@ class LiveKitTalkTransport(
                     for (c in 0 until channels) sum += pcm.get(i * channels + c)
                     frame[filled++] = (sum / channels).toShort()
                     if (filled == frame.size) {
+                        // The echo catch hears it too (Together.kt).
+                        MicTap.sink?.invoke(frame, frame.size)
                         enc.encode(frame).forEach(out)
                         filled = 0
                     }
