@@ -175,4 +175,13 @@ class FaceBarTest {
         assertEquals(FaceBar.PAD_DP + 3 * (48f + FaceBar.GAP_DP), back.faceStart)
         assertEquals(back.faceStart - FaceBar.GAP_DP - 48f, back.items[0])
     }
+
+    @Test
+    fun theWindowHoldsTheHeldBarBeforeTheFaceSoAHoldNeverMovesItsStart() {
+        val before = FaceBar.heldBefore(false, 60f, 48f, 22f)
+        for (held in listOf(0f, 0.3f, 1f)) for (menu in listOf(0f, 1f)) {
+            assertTrue(along(menu = menu, held = held).faceCentre <= before, "held $held menu $menu")
+        }
+        assertEquals(FaceBar.PAD_DP + 48f + FaceBar.HOLD_GAP_DP + 30f, before)
+    }
 }

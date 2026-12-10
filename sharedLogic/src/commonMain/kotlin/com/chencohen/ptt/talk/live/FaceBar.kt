@@ -135,6 +135,14 @@ object FaceBar {
         return Along(PAD_DP + before + push + after + PAD_DP, faceStart, push, faceStart + push + GAP_DP, itemAt, faceStart - HOLD_GAP_DP - item)
     }
 
+    /**
+     * How far the bar reaches before the face's centre while Push is held (dp; [along] fully held, the menu away). The
+     * floating window always holds this much before the face, so a hold grows the bar inside the window and the
+     * window's start never moves: Android shows a window's old drawing at its new place for a few frames, and the face
+     * jumped up and back on every hold (2026-12-10, hen's video on the S25).
+     */
+    fun heldBefore(back: Boolean, push: Float, item: Float, more: Float): Float = along(0f, back, 1f, push, item, more).faceCentre
+
     /** A menu opened by hand folds by itself after this long untouched (ms), while no voice comes in. */
     const val HAND_MS = 5_000L
 

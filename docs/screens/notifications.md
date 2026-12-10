@@ -580,6 +580,11 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   finger on the bar and no voice coming in (a touch on the bar waits again). Folded by hand while a voice still comes
   in, it stays folded until the next voice. A tap outside the bar reaches the bar's window as an outside touch
   (`FLAG_WATCH_OUTSIDE_TOUCH`; checked on the emulator) and folds it, the tap still going to the app beneath.
+- **The window never moves for a hold** (2026-12-10, hen's video on the S25: the face jumped about 40 px up and back
+  on every hold): Android shows a window's old drawing at its new place for a few frames when its start moves, so the
+  face bar's window always holds the hold's slot before the face (`FaceBar.heldBefore`), the label's room round it and
+  the hold targets' room beside it. A hold only grows the bar inside the window. The cost: taps just before the bar
+  (the slot's room, about 60 dp) go to the bar's window, not the app beneath.
 - **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
 - **At the top: one capsule** (2026-12-10, hen: "isn't it supposed to be merged?"; `FaceBarMergedTop`, MergedCard's
   face bar mode): her face (Push) in the top centre, then the call's other faces (34 dp, each in their ring colour: me

@@ -1173,7 +1173,8 @@ internal object FloatingBar {
             main.removeCallbacks(sideWatch)
             main.postDelayed({
                 if (hintsOn) return@postDelayed
-                hintsRoom?.visibility = View.GONE
+                // The face bar keeps the room (its window never moves for a hold: FloatingWindows.fitBar).
+                if (!FloatingFace.shape() || mergedTop()) hintsRoom?.visibility = View.GONE
                 // Faded out: the window back to the bar and its shadow.
                 pillWindow?.let { fitBar(it.context) }
             }, 320)

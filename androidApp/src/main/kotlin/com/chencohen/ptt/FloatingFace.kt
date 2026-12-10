@@ -100,6 +100,12 @@ internal object FloatingFace {
 
     private fun px(context: Context, v: Float): Float = v * context.resources.displayMetrics.density
 
+    /** How far the held bar reaches before the face's centre (px; FaceBar.heldBefore): the window always holds it. */
+    fun heldBefore(context: Context): Float = px(
+        context,
+        FaceBar.heldBefore(back, FloatingLook.PUSH_DP.toFloat(), ITEM.toFloat(), moreAlong(context) / context.resources.displayMetrics.density),
+    )
+
     /** The bar's length along its edge with the menu [m] out (0..1), in whole even pixels. */
     fun length(context: Context, m: Float): Int = (px(context, along(context, m).length) / 2).toInt() * 2
 
