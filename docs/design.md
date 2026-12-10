@@ -1007,6 +1007,12 @@ from the asker's first message there; the owner: all of it), in `HistoryContent`
 item's `author` (field 10); the asker keeps what it doesn't have. Only a reader on the key the owner named is answered
 or taken from. (`GroupsTest.aReinstalledMemberGetsTheGroupAndItsHistoryBack`,
 `aNewMemberGetsNoHistoryFromBeforeTheyJoined`.)
+The owner's change naming the new key goes once; if it is missed (2026-12-10, Yaakov: the owner's phone trusted his
+new key but his phone kept the group empty through every restart), the member's phone, holding a group only from the
+server's list, asks the owner on each refresh (a group `HistoryRequestContent`, once a minute at most). The owner's
+phone answers a member with the group's signed state first, then the history; a member on a key the group doesn't
+name yet is named first when it is the key the owner trusts for them as a paired contact.
+(`aReinstalledMemberWhoMissedTheOwnersChangeAsksForTheGroup`.)
 
 ## Who holds what (2026-11-28, hen)
 
