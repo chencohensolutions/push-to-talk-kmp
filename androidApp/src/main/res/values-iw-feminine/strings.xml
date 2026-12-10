@@ -10,4 +10,5 @@
     <string name="media_original_get_quality">הורידי את המקור · %1$s</string>
     <string name="media_original_get_plain">הורידי את המקור</string>
     <string name="fold_collapse">כווצי</string>
+    <string name="talk_push_words_body">מה שאני אומרת בזמן שאני מחזיקה את כפתור הדיבור נכתב בטלפון הזה ונשלח תוך כדי, כמו הקלדה חיה, עם הקול לניגון. לא בדיבור חופשי ולא בווידאו. כל צ\'אט יכול לבחור לעצמו בעמוד שלו.</string>
 </resources>

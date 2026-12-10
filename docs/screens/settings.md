@@ -12,7 +12,9 @@ changes.
   **Notifications and sounds** ("Sounds, floating windows, the lock screen"; `NotificationSettingsScreen.kt`), **Talk**
   ("Hearing, talking, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
   card as a chat's, on its own page), **Storage**.
-- **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **App updates** (its state:
+- **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **Run in background**
+  (2026-12-10, hen: "Unrestricted: messages arrive right away" or "Restricted: messages may come late. Tap to allow";
+  a tap shows Android's dialog, or once allowed opens Talk's App info, where Battery is), **App updates** (its state:
   "Talk is up to date", "Talk 1.5.0 is available"…; its own page), **Your server** ("Connected · 203.0.113.7"; its own
   page), **Advanced** (`AdvancedSettingsScreen.kt`).
 - **Register again** and **Delete my account** in red, then the app's version.
@@ -95,7 +97,7 @@ Status) and **On this phone** (Show in Android Contacts, below).
 
 Settings › Talk (`TalkSettingsScreen.kt`) is grouped by the moment since 2026-12-06 (hen): **When someone talks to me**
 (Catch up to live, Play voice on, Talk volume (only on the media volume), Boost voice, Lower other audio, Follow face in video talk), **When I talk** (Keep the
-microphone ready, Talk with a button, Buttons talk in, Stay connected) and **Voice as text** (Write out voice bubbles,
+microphone ready, Talk with a button, Buttons talk in, Stay connected) and **Voice as text** (Send my pushes as text, Write out voice bubbles,
 Speech language, Speech models). Catch up to live, Buttons talk in, Speech language and Speech models are one row
 each, showing the choice. What follows describes each; a few now live on other pages, as said at each.
 
@@ -211,7 +213,13 @@ battery is low and Turn the screen off right after talk). The two floating windo
   microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
   turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
   still shows ready (the track is published muted).
-- **Talk › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): the
+- **Talk › Send my pushes as text** (on by default; 2026-12-10, hen: "it should be enabled on the sender", "and it on
+  by default"): what I say while I hold Push is written out on this phone, fills my writing box, and goes to the chat
+  as my live draft marked as voice (a teal mic for its caret), landing as a text with a voice chip on release. Not
+  hands-free or video. A chat's own **My pushes as text** (its page, its options drawer) wins (design.md, "My pushes
+  as live words").
+- **Talk › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): a push that
+  came without its talker's words (their Send my pushes as text off, or hands-free) as a fallback (2026-12-10, hen), the
   pushes I miss, the voice messages I send or get and my pushes kept for someone away are written out on this phone (in the Speech language below: Hebrew with ivrit.ai's Zipformer, English with icefall's;
   on the S25's NPU, on the CPU on any other phone), with Play to hear them. Nothing is sent: the talker's words and mine may
   differ a little. It needs the speech model of the language, below (design.md, "Pushes as text").

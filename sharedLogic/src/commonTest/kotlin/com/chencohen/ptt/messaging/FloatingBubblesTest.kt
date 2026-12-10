@@ -70,4 +70,16 @@ class FloatingBubblesTest {
         assertFalse(QuickReply.closesOnBlur("hi", talking = false))
         assertFalse(QuickReply.closesOnBlur("", talking = true))
     }
+
+    @Test
+    fun theFloatingChatCountsWhatItDidntReveal() {
+        // 2026-12-10 (hen, option A): half a bubble in the list is revealed; the rest of theirs unread is the pill's.
+        assertTrue(FloatingReads.shows(start = 0, end = 100, top = 50, bottom = 500))
+        assertFalse(FloatingReads.shows(start = 0, end = 100, top = 51, bottom = 500))
+        val m = (1..5).map { TextMessage("m$it", "dana", outgoing = false, body = "$it", at = it.toLong()) } + TextMessage("mine", "dana", outgoing = true, body = "x", at = 6)
+        val unseen = FloatingReads.unseen(m, revealed = setOf("m4", "m5"))
+        assertEquals(listOf("m1", "m2", "m3"), unseen.map { it.id })
+        assertEquals(FloatingReads.Jump.ToItem(1), FloatingReads.jump(unseen, listed = listOf("m0", "m1", "m2")))
+        assertEquals(FloatingReads.Jump.OpenChat, FloatingReads.jump(unseen, listed = listOf("m4", "m5")))
+    }
 }

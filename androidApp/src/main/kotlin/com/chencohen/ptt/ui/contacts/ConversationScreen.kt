@@ -278,6 +278,8 @@ internal fun ConversationScreen(
     embeddedHeader: (@Composable () -> Unit)? = null,
     seeThrough: Float = 1f,
     draftCarets: Map<String, Pair<Int, Int>> = emptyMap(),
+    /** Each live writer's draft that is a push's words (who, "" one-to-one): how long the push is so far (ByChat.voices). */
+    draftVoices: Map<String, Long> = emptyMap(),
     /** What each live writer's draft answers (who, "" one-to-one): it shows in that thread. */
     draftReplies: Map<String, com.chencohen.ptt.messaging.ReplyRef> = emptyMap(),
     liveEdits: Map<String, com.chencohen.ptt.messaging.LiveEdit> = emptyMap(),
@@ -320,7 +322,7 @@ internal fun ConversationScreen(
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues, LocalMemberNames provides memberNames) {
-            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
+            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftVoices, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
           }
         }
     }
@@ -353,6 +355,8 @@ private fun ConversationScreenIn(
     seeThrough: Float = 1f,
     /** Where each live writer's caret is (who, "" in a one-to-one chat; start to end). */
     draftCarets: Map<String, Pair<Int, Int>> = emptyMap(),
+    /** Each live writer's draft that is a push's words (who, "" one-to-one): how long the push is so far (ByChat.voices). */
+    draftVoices: Map<String, Long> = emptyMap(),
     /** What each live writer's draft answers (who, "" in a one-to-one chat): it shows in that thread. */
     draftReplies: Map<String, com.chencohen.ptt.messaging.ReplyRef> = emptyMap(),
     /** Who has this chat in view now (MessagingState.viewing): the contact, or a group's members. */
@@ -398,6 +402,8 @@ private fun ConversationScreenIn(
             playing = { (playing ?: talkPlaying).value },
         )
     }
+    // A push sent as words (2026-12-10, hen's B): its voice chip plays the push it came from, in a bubble or a live one.
+    val voicePlay = remember(bubbleCalls) { VoicePlay(bubbleCalls.playing, { latestActions.value.playClip(it) }, { latestActions.value.stopClip() }) }
     // Send (2026-11-24, hen): the pinned draft flies into its place at the end of the chat.
     val flight = remember(user) { SendFlight() }
     // Editing one of my sent texts (2026-11-24, hen): a double tap on it.
@@ -899,9 +905,12 @@ private fun ConversationScreenIn(
         // What each draft answers, kept while a draft that ended is held, so it stays in its thread until its reply lands.
         val heldReplies = remember(user) { HashMap<String, com.chencohen.ptt.messaging.ReplyRef?>() }
         drafts.forEach { (w, _) -> heldReplies[w.orEmpty()] = draftReplies[w.orEmpty()] }
+        // A push's words keep their mic while the draft is held for its message.
+        val heldVoices = remember(user) { HashMap<String, Long>() }
+        drafts.forEach { (w, _) -> draftVoices[w.orEmpty()]?.let { heldVoices[w.orEmpty()] = it } ?: heldVoices.remove(w.orEmpty()) }
         val draftLines = liveDrafts.map { (who, text) ->
             val w = who.orEmpty()
-            com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[w], if (drafts.any { it.first == who }) draftReplies[w] else heldReplies[w])
+            com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[w], if (drafts.any { it.first == who }) draftReplies[w] else heldReplies[w], voiceMs = heldVoices[w] ?: -1L)
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
         // What was unread as the chat opened (2026-12-07, hen): a line over each run of it, the chat opening at the first
@@ -1887,7 +1896,7 @@ private fun ConversationScreenIn(
                         // Their draft and the message it became: one row, so the draft fills into the message in place.
                         row is ChatRow.LiveDraft || row is ChatRow.Landed -> Isolated {
                             val line = when (row) {
-                                is ChatRow.LiveDraft -> LiveLine.Draft(row.who, row.text, row.caret, row.time)
+                                is ChatRow.LiveDraft -> LiveLine.Draft(row.who, row.text, row.caret, row.time, row.voiceMs)
                                 is ChatRow.Landed -> LiveLine.Message(row.message, row.who, row.lastDraft, row.time)
                             }
                             // A draft that comes grows in from nothing as it fades in, so the messages above slide up by its height
@@ -1899,7 +1908,7 @@ private fun ConversationScreenIn(
                             // belonged under it waited in the gap above, which looked as if nobody had it).
                             val landed = (row as? ChatRow.Landed)?.message?.takeIf { gapUnder(it) }
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (landed != null && marks[landed.id].orEmpty().isNotEmpty()) 1f else 0f).rowSpace(row)) {
-                                Box(Modifier.growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { MemberHue(who) { LiveBubble(line, group != null) } }
+                                Box(Modifier.growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
                                 if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi)
                             }
                         }
@@ -2525,7 +2534,7 @@ private fun ConversationScreenIn(
                         chipKey = chipKey,
                         liveRow = { line, itemModifier ->
                             val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
-                            Box(itemModifier) { MemberHue(who) { LiveBubble(line, group != null) } }
+                            Box(itemModifier) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
                         },
                         top = {
                             if (ref.item.isNotEmpty() && root.media?.items?.any { it.id == ref.item } == true) {
@@ -2691,7 +2700,7 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) } }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, said = talk.own?.takeIf { it.chat == user }?.words, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) } }
                         }
                     }
                 }
@@ -3405,8 +3414,13 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 val hears = group.members.map(hearOf)
                 val cant = hears.any { com.chencohen.ptt.ui.talk.cantHearNow(it) }
                 val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
+                // "With Sharon" while someone here is next to me (Together.kt, 2026-12-10, hen).
+                val togetherHere = com.chencohen.ptt.ui.talk.LocalTogether.current
+                val names = LocalMemberNames.current
+                val with = group.members.filter { it in togetherHere }.map { names[it] ?: it }
                 Text(
-                    if (thread != null) (threadSubtitle ?: stringResource(R.string.chat_thread)) else if (cant) stringResource(R.string.hear_group_count, can, all) else group.line,
+                    if (thread != null) (threadSubtitle ?: stringResource(R.string.chat_thread)) else if (cant) stringResource(R.string.hear_group_count, can, all)
+                    else if (with.isNotEmpty()) stringResource(R.string.together_with, with.joinToString(", ")) else group.line,
                     color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1,
                 )
             }
@@ -3425,6 +3439,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
 private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<String>) {
     if (members.isEmpty()) return
     val sorted = members.sortedBy { if (it in here) 0 else if (it in inRoom) 1 else 2 }
+    val together = com.chencohen.ptt.ui.talk.LocalTogether.current
     // A little bigger, with a little room between them (2026-11-25, hen).
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 196.dp).fillMaxHeight()) {
         val step = 46.dp
@@ -3450,6 +3465,8 @@ private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<St
                                 Avatar(member, inner)
                                 com.chencohen.ptt.ui.talk.StatusFaceBadge(status, (inner * 0.42f).coerceIn(12.dp, 22.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft))
                                 com.chencohen.ptt.ui.talk.BatteryBadge(battery, 11.dp, Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).testTag("group-face-battery"), inked = true)
+                                // Next to me (Together.kt, 2026-12-10, hen): the linked rings at the top end.
+                                if (member in together) com.chencohen.ptt.ui.talk.TogetherMark((inner * 0.42f).coerceIn(12.dp, 18.dp), Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
                             }
                         }
                     }
@@ -3630,6 +3647,10 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                     modifier = Modifier.onGloballyPositioned { textPlace[1] = it }
                         .then(if (liveEdit?.text != null && liveEdit.selEnd >= 0) Modifier.liveCaret(textLayout, liveEdit.selStart, liveEdit.selEnd) else Modifier),
                 )
+                // A push sent as words (2026-12-10, hen picked B): the voice chip that plays it, under the words.
+                message.voice?.let { v ->
+                    com.chencohen.ptt.ui.talk.VoiceChip(v, calls.playing(), actions.playClip, actions.stopClip, if (mine) LibraryColors.OnMine.copy(alpha = 0.75f) else LibraryColors.OnTheirsMuted)
+                }
             }
             // What became of my push at each listener (2026-11-25, hen): "Saved: Do Not Disturb", "URGENT ✓ Heard…".
             if (mine && !message.deleted) message.clip?.let { c ->
@@ -3674,7 +3695,7 @@ private fun Note(text: String) {
 
 /** What their live item shows: their draft, or the message the draft became; [time] as ChatRows wrote it. */
 internal sealed interface LiveLine {
-    data class Draft(val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String) : LiveLine
+    data class Draft(val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val voiceMs: Long = -1) : LiveLine
     data class Message(val message: TextMessage, val who: String?, val lastDraft: String?, val time: String) : LiveLine
 }
 
@@ -3716,7 +3737,7 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
             // (2026-11-26, hen's recording at 23.35 s: a bar added at the draft's end pushed a full line's last word onto
             // a second line as the message landed). Then the message: if it differs from the last draft, it crossfades.
             if (message == null) {
-                LiveWords(text, (line as LiveLine.Draft).caret, s)
+                LiveWords(text, (line as LiveLine.Draft).caret, s, voice = line.voiceMs >= 0)
             } else {
                 val differs = message.body != (line as LiveLine.Message).lastDraft
                 androidx.compose.animation.AnimatedContent(
@@ -3732,10 +3753,32 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
                     Text(t, color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message)
                 }
             }
-            LiveTime(time, group)
+            // Their push said as words (2026-12-10, hen picked B, "just like typing"): while they hold, the seconds in
+            // teal by the time; once it lands, the voice chip that plays it.
+            val voiceMs = (line as? LiveLine.Draft)?.voiceMs ?: -1L
+            val voice = message?.voice
+            if (voice != null) {
+                val play = LocalVoicePlay.current
+                Box(Modifier.align(Alignment.End).padding(top = 2.dp)) {
+                    com.chencohen.ptt.ui.talk.VoiceChip(voice, play?.playing?.invoke(), { play?.play?.invoke(it) }, { play?.stop?.invoke() }, LibraryColors.OnTheirsMuted)
+                }
+            }
+            if (voiceMs >= 0) {
+                Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(com.chencohen.ptt.ui.talk.clipLength(voiceMs), color = LibraryColors.Accent, style = LibraryType.Tiny, maxLines = 1)
+                    Text(" · $time", color = if (group) LibraryColors.OnTheirs else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, maxLines = 1)
+                }
+            } else {
+                LiveTime(time, group)
+            }
         }
     }
 }
+
+/** A voice chip's play, the chat's own: what plays now, and playing or stopping a push. */
+internal class VoicePlay(val playing: () -> NowPlaying?, val play: (String) -> Unit, val stop: () -> Unit)
+
+internal val LocalVoicePlay = androidx.compose.runtime.staticCompositionLocalOf<VoicePlay?> { null }
 
 /**
  * Their words as they write them, in a live bubble (a draft, or the caption of pictures they sent first: 2026-11-30,
@@ -3743,15 +3786,42 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
  * and their [caret] where it is, else at the end, drawn over the text. [settled]: 0 while it is written, 1 once sent.
  */
 @Composable
-internal fun LiveWords(text: String, caret: Pair<Int, Int>?, settled: Float) {
+internal fun LiveWords(text: String, caret: Pair<Int, Int>?, settled: Float, voice: Boolean = false) {
     val caretNow = caret?.takeIf { it.second >= 0 } ?: (text.length to text.length)
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     Text(
         text,
         color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * settled), style = LibraryType.Message,
         onTextLayout = { layout = it },
-        modifier = Modifier.smoothHeight().liveCaret(layout, caretNow.first, caretNow.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
+        modifier = Modifier.smoothHeight().then(
+            if (voice) Modifier.voiceCaret(layout, caretNow.second) else Modifier.liveCaret(layout, caretNow.first, caretNow.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
+        ),
     )
+}
+
+/**
+ * Words said into Push, live (2026-12-10, hen picked B): a small teal mic where the caret is, breathing instead of
+ * blinking, so the words read as voice. At the line's start side in Hebrew as the caret is.
+ */
+@Composable
+internal fun Modifier.voiceCaret(layout: androidx.compose.ui.text.TextLayoutResult?, end: Int): Modifier {
+    val mic = androidx.compose.ui.graphics.vector.rememberVectorPainter(LibraryIcons.Mic)
+    val breath by androidx.compose.animation.core.rememberInfiniteTransition(label = "voice caret").animateFloat(
+        1f, 0.45f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "breath",
+    )
+    val accent = LibraryColors.Accent
+    if (layout == null) return this
+    val at = end.coerceIn(0, layout.layoutInput.text.length)
+    val rect = layout.getCursorRect(at)
+    val rtl = layout.getBidiRunDirection((at - 1).coerceAtLeast(0)) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+    return this.drawWithContent {
+        drawContent()
+        val size = rect.height.coerceAtMost(16.dp.toPx())
+        val left = if (rtl) rect.left - size - 1.dp.toPx() else rect.left + 1.dp.toPx()
+        translate(left, rect.top + (rect.height - size) / 2) {
+            with(mic) { draw(androidx.compose.ui.geometry.Size(size, size), alpha = breath, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent)) }
+        }
+    }
 }
 
 /** A live bubble's time (the clock's now), from the start where and as a message's (in a group the name's colour, 2026-11-27, hen). */
@@ -4365,6 +4435,8 @@ private fun PinnedDraft(
     opens: (() -> Unit)? = null,
     /** Pictures sent from their writing box: a picture of it and where it was, to fly into the chat. */
     flyMedia: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    /** My push's words while I hold Push (2026-12-10, hen: "my words fill my writing box while I hold"); null: not now. */
+    said: String? = null,
     sent: (String, androidx.compose.ui.geometry.Rect?) -> Unit,
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -4489,6 +4561,7 @@ private fun PinnedDraft(
         },
         hint = hint,
         opens = opens != null,
+        said = said,
         focused = writing,
         modifier = Modifier.graphicsLayer {
             alpha = appear.value * draft.bubbleShown()

@@ -20,6 +20,24 @@
 			<string>%ld הודעות שלא נקראו</string>
 		</dict>
 	</dict>
+	<key>float_unread_above</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>הודעה אחת שלא נקראה למעלה</string>
+			<key>two</key>
+			<string>%ld שלא נקראו למעלה</string>
+			<key>other</key>
+			<string>%ld שלא נקראו למעלה</string>
+		</dict>
+	</dict>
 	<key>chat_unread_replies</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

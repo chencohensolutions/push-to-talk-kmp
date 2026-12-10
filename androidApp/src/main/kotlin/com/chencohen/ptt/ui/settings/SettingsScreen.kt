@@ -110,6 +110,8 @@ internal fun SettingsScreen(
                 onClick = linkPhone,
             )
             RowDivider()
+            BatteryRow()
+            RowDivider()
             val selfUpdate = androidx.compose.ui.res.booleanResource(R.bool.self_update)
             InfoRow(stringResource(R.string.update_title), if (selfUpdate) updatesLine(updates) else playUpdateLine(playUpdate), onClick = openUpdates)
             RowDivider()
@@ -129,6 +131,28 @@ internal fun SettingsScreen(
             DeleteAccountRow()
         }
         AppVersionLine()
+    }
+}
+
+/**
+ * Run in background (2026-12-10, hen): whether Android lets Talk run unrestricted, read again each time Settings comes
+ * back; a tap asks Android for it, or once allowed opens Talk's App info, where Battery is (GetReady.openBattery).
+ */
+@Composable
+private fun BatteryRow() {
+    val context = LocalContext.current
+    var resumed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        resumed++
+        onPauseOrDispose {}
+    }
+    val on = remember(resumed) { com.chencohen.ptt.ui.onboarding.GetReady.batteryOn(context) }
+    androidx.compose.foundation.layout.Box(Modifier.testTag("settings-battery")) {
+        InfoRow(
+            stringResource(R.string.settings_battery_title),
+            stringResource(if (on) R.string.settings_battery_on else R.string.settings_battery_off),
+            onClick = { com.chencohen.ptt.ui.onboarding.GetReady.openBattery(context) },
+        )
     }
 }
 

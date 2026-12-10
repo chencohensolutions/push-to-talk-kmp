@@ -269,6 +269,8 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
         device = EnrolledDevice(user, 1, "Pixel")
         // Live typing is on by default (2026-12-04): off here, as the tests that use it turn it on.
         liveTyping = false
+        // My pushes as text is on by default (2026-12-10): off here, as the tests that use it turn it on.
+        pushWords = false
     }
     val address = DeviceAddress(user, 1)
     private val job = SupervisorJob()

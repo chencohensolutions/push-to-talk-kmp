@@ -396,6 +396,11 @@ suspend fun talkButton(context: Context, down: Boolean): Boolean {
     }
 }
 
+/** A push from the floating bar's face reads [chat], as sending from the floating chat does (Messaging.pushedIn). */
+fun pushedFromWindow(context: Context, chat: String) {
+    hub(context).pushedIn(chat)
+}
+
 /** Talk back from a notification: start talking in [chat], or end it ([send] false drops it). */
 suspend fun talkBack(context: Context, chat: String?, down: Boolean, send: Boolean = true, video: Boolean? = null) {
     val messaging = hub(context)
@@ -789,13 +794,28 @@ suspend fun leaveGroupFromNotification(context: Context, group: String) {
     withContext(messagingWork) { messaging.groups.leave(group) }
 }
 
-/** Mark as read, from a notification. */
+/** Mark as read, from a notification: all of the chat, whatever the floating chat revealed. */
 suspend fun markReadFromNotification(context: Context, user: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        messaging.markAllRead(user)
+        messaging.wake()
+    }
+}
+
+/** Sending or talking from the floating chat reads [user]'s chat: only what it revealed (Messaging.floatingRevealed). */
+suspend fun readFromWindow(context: Context, user: String) {
     val messaging = hub(context)
     withContext(messagingWork) {
         messaging.markRead(user)
         messaging.wake()
     }
+}
+
+/** The floating chat shows [chat] (null: none) and has revealed [ids] of it: what it sends reads only those. */
+fun floatingRevealed(context: Context, chat: String?, ids: Set<String>) {
+    val messaging = hub(context)
+    background.launch { messaging.floatingRevealed(chat, ids) }
 }
 
 /** Keys, /ws, contacts and pair requests (docs/screens/contacts.md). */

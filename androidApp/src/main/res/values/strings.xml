@@ -207,6 +207,11 @@
         <item quantity="one">%d unread message</item>
         <item quantity="other">%d unread messages</item>
     </plurals>
+    <!-- The floating chat's pill over its list: theirs still unread that it hasn't shown (2026-12-10). -->
+    <plurals name="float_unread_above">
+        <item quantity="one">%d unread above</item>
+        <item quantity="other">%d unread above</item>
+    </plurals>
     <plurals name="chat_unread_replies">
         <item quantity="one">%d unread reply</item>
         <item quantity="other">%d unread replies</item>
@@ -781,7 +786,17 @@
     <string name="talk_keep_mic_body">Push goes live at once. The microphone is open, and Android\'s green dot stays on, while Push shows. Nothing is sent until you press.</string>
     <string name="talk_lower_others">Lower other audio while someone talks</string>
     <string name="talk_write_out">Write out voice bubbles</string>
-    <string name="talk_write_out_body">Pushes I miss and voice messages are written out as text on this phone with Play to hear them. Nothing is sent: each phone writes its own words. It needs a speech model for the language, below.</string>
+    <string name="talk_write_out_body">Written out on this phone when the other side sent no words with their push (Send my pushes as text off there, or hands-free), and for pushes I miss and voice messages, with Play to hear them. Nothing is sent. It needs a speech model for the language, below.</string>
+    <string name="talk_push_words">Send my pushes as text</string>
+    <string name="talk_push_words_body">What I say while I hold Push is written out on this phone and sent as I say it, like live typing, with the voice to play. Not hands-free or video. Each chat\'s page can choose its own.</string>
+    <string name="contact_push_words_title">My pushes as text</string>
+    <string name="contact_push_words_on">On</string>
+    <string name="contact_push_words_on_body">My pushes here are sent as text too, as I say them</string>
+    <string name="contact_push_words_off">Off</string>
+    <string name="contact_push_words_off_body">Voice only in this chat</string>
+    <string name="contact_push_words_follow_on">Now: on</string>
+    <string name="contact_push_words_follow_off">Now: off</string>
+    <string name="chat_voice_words">Said as voice</string>
     <string name="speech_model_title">Speech model</string>
     <string name="speech_models_title">Speech models</string>
     <string name="speech_model_for">%1$s model</string>
@@ -1549,6 +1564,8 @@
     <string name="ready_overlay">Talk over other apps</string>
     <string name="ready_overlay_body">The Push button floats over other apps while you talk.</string>
     <string name="ready_overlay_how">Android opens a list of apps. Find Talk and turn on \"Allow display over other apps\", then come back.</string>
+    <string name="ready_battery">Get messages right away</string>
+    <string name="ready_battery_body">Lets Talk run in the background, so messages and talk reach you even while the phone sleeps.</string>
     <string name="ready_open_settings">Open settings</string>
     <string name="ready_turn_on">Turn on</string>
     <string name="ready_say_hi">Say hi to %1$s</string>
@@ -1647,6 +1664,10 @@
     <string name="settings_profile_body">Your picture, email, how Talk refers to you</string>
     <string name="settings_section_talk_chats">Talk and chats</string>
     <string name="settings_section_phone">This phone</string>
+    <!-- Run in background (2026-12-10, hen): the battery's Unrestricted, in Settings › This phone. -->
+    <string name="settings_battery_title">Run in background</string>
+    <string name="settings_battery_on">Unrestricted: messages arrive right away</string>
+    <string name="settings_battery_off">Restricted: messages may come late. Tap to allow</string>
     <string name="settings_privacy_body">Online, live typing, read marks, status</string>
     <string name="settings_chat_colors_body">Your bubbles and theirs, brightness</string>
     <string name="settings_linked_short">Your phones on this account</string>
@@ -1692,4 +1713,26 @@
     <string name="chat_option_home">When I’m home</string>
     <string name="chat_option_driving">When I’m driving</string>
     <string name="chat_colors_own">Its own colours</string>
+    <!-- Together (2026-12-10, hen; talk/Together.kt): who is next to me, so neither phone plays the other's voice. -->
+    <string name="together_title">Who\'s with me?</string>
+    <string name="together_explain">Their phones won\'t play your voice, and yours won\'t play theirs. Everyone still gets the words.</string>
+    <string name="together_seems_near">seems near</string>
+    <string name="together_until">Until</string>
+    <string name="together_until_wifi">We leave this Wi-Fi</string>
+    <string name="together_until_hours">2 hours</string>
+    <string name="together_until_off">I turn it off</string>
+    <string name="together_done">Done</string>
+    <string name="together_echo_title">A phone near you echoed</string>
+    <string name="together_echo_line">Tick who\'s with you, and their phone stays quiet.</string>
+    <string name="together_echo_pick">Who\'s with me?</string>
+    <string name="together_next_to_you">%1$s is next to you</string>
+    <string name="together_not_playing_there">Not playing your voice on %1$s\'s phone</string>
+    <string name="together_not_playing_here">%1$s\'s voice won\'t play here</string>
+    <string name="together_undo">Undo</string>
+    <string name="together_play_here">Play here</string>
+    <string name="together_ended">%1$s is no longer with you</string>
+    <string name="together_ended_line">Your voices play on each other\'s phones again.</string>
+    <string name="together_with">With %1$s</string>
+    <string name="together_nobody">Nobody next to me</string>
+    <string name="heard_in_person">Heard in person</string>
 </resources>

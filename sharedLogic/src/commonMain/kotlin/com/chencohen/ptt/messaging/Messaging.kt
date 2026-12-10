@@ -131,6 +131,10 @@ data class MessagingState(
     val status: Map<String, PeerStatus> = emptyMap(),
     /** This phone's own status and Wi-Fi, for Settings › Status. */
     val ownStatus: OwnStatus = OwnStatus(null, false, 0, 0),
+    /** Who this phone is next to now (talk/Together.kt, 2026-12-10, hen): neither plays the other's voice. */
+    val together: Map<String, com.chencohen.ptt.talk.Together> = emptyMap(),
+    /** A short note that "together" began or ended (the echo caught, the other phone set it), shown for a few seconds. */
+    val togetherNote: com.chencohen.ptt.talk.TogetherNote? = null,
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -200,6 +204,13 @@ data class TalkSettings(
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
     val writeOutPushes: Boolean = true,
+    /**
+     * Settings › Talk › Send my pushes as text (on by default; 2026-12-10, hen: "it should be enabled on the sender"):
+     * while I hold Push my phone writes my words and sends them live, and on release they land as a text with my voice.
+     */
+    val pushWords: Boolean = true,
+    /** A chat's own My pushes as text (its page and options drawer); a chat not in it follows [pushWords]. */
+    val pushWordsFor: Map<String, Boolean> = emptyMap(),
     /** Settings › Talk › Speech language: [com.chencohen.ptt.talk.SpeechLanguages.PHONE] (the phone's language, the default; 2026-12-01, hen), or a language's code. */
     val speechLanguage: String = com.chencohen.ptt.talk.SpeechLanguages.PHONE,
     /** A chat's own Speech language (its page; a chat not in it follows [speechLanguage]): a language's code. */
@@ -500,6 +511,9 @@ data class TalkSettings(
 
     fun liveTypingTo(chat: String): Boolean = liveTypingFor[chat] ?: (liveTyping && chat !in liveTypingKnown)
 
+    /** Whether my held pushes in [chat] go out as text too: its own choice, else Settings › Talk › Send my pushes as text. */
+    fun pushWordsTo(chat: String): Boolean = pushWordsFor[chat] ?: pushWords
+
     /** Whether a message in [chat] may open the floating chat: its own choice, else Settings › Talk › Quick reply window. */
     fun quickReplyIn(chat: String): Boolean = quickReplyFor[chat] ?: quickReply
 
@@ -566,7 +580,8 @@ data class LiveEdit(val text: String?, val at: Long, val selStart: Int = -1, val
 internal data class LiveText(val text: String, val start: Int = -1, val end: Int = -1, val replyTo: ReplyRef? = null)
 
 /** Someone's live draft as of [at], their caret (-1: not said), and what it answers ([replyTo]; null: a plain message). */
-data class Draft(val text: String, val at: Long, val selStart: Int = -1, val selEnd: Int = -1, val replyTo: ReplyRef? = null) {
+/** [voiceMs]: the words of a push being said, this long so far (2026-12-10, hen: B, a microphone for the caret); -1: typed. */
+data class Draft(val text: String, val at: Long, val selStart: Int = -1, val selEnd: Int = -1, val replyTo: ReplyRef? = null, val voiceMs: Long = -1) {
     companion object {
         /** A live draft fades this long after its last word. */
         const val FRESH_MS = 20_000L
@@ -1151,6 +1166,7 @@ internal class Messaging(
         onTalkKey = { group, identity, key -> live.takeKey(group.chat, identity, key) },
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
+        onTogether = { author, together -> takeTogether(author, together, viaGroup = true) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
         onRead = onRead@{ group, author, ids, at ->
@@ -1250,6 +1266,9 @@ internal class Messaging(
     ).also {
         it.hearNow = { hearNow }
         it.texts.enabled = { settings.writeOutPushes }
+        it.pushWords = { chat -> _state.value.talkSettings.pushWordsTo(chat) }
+        it.sendVoiceDraft = { chat, text, ms -> sendVoiceDraft(chat, text, ms) }
+        it.sendVoiceText = { chat, words, clip, ms -> sendVoiceText(chat, words, clip, ms) }
         it.texts.language = { chat -> _state.value.talkSettings.speechLanguageIn(chat, phoneLanguage()) }
     }
 
@@ -1509,6 +1528,17 @@ internal class Messaging(
         audience = { chat -> talkAudience(chat) },
         keyStore = store.store,
     )
+
+    init {
+        // Who this phone is next to, kept across a restart (Together.kt); the first Wi-Fi word checks it again.
+        val kept = runCatching { settings.together }.getOrDefault(emptyMap())
+        if (kept.isNotEmpty()) {
+            _state.update { it.copy(together = kept) }
+            live.holdUsers(kept.keys)
+        }
+        talk.togetherWith = { user -> isTogether(user) }
+        talk.onEcho = { chat, users -> echoCaught(chat, users) }
+    }
 
     /**
      * Who reads what this phone sends to [chat], for its talk key (LiveTalk): a group's readers and the devices its
@@ -1959,6 +1989,7 @@ internal class Messaging(
             wifiNow = name
             wifiHidden = hidden
             placeChanged()
+            checkTogether()
             if (joined) runCatching { media.conditionsChanged() }
         }
     }
@@ -2031,6 +2062,152 @@ internal class Messaging(
                 } catch (_: Exception) {
                 }
             }
+        }
+    }
+
+    // Together (talk/Together.kt; 2026-12-10, hen: "suggest smart way to prevent my voice on her phone in a group when
+    // we near each other", then chose "Echo catch + quick picker"). Kept here, by user; Talk asks [isTogether] for each
+    // push, LiveTalk keeps their voice silent in every room. Told end to end, never a push.
+
+    /** Whether this phone is next to [user] now (their pushes aren't played here). */
+    fun isTogether(user: String): Boolean =
+        _state.value.together[user]?.let { com.chencohen.ptt.talk.TogetherRules.holds(it, now(), wifiNow, wifiHidden) } == true
+
+    private var togetherTimer: Job? = null
+
+    private fun putTogether(all: Map<String, com.chencohen.ptt.talk.Together>) {
+        settings.together = all
+        _state.update { it.copy(together = all) }
+        live.holdUsers(all.keys)
+        // The next one whose time is up ends by itself then.
+        togetherTimer?.cancel()
+        val next = all.values.map { it.until }.filter { it > 0 }.minOrNull() ?: return
+        togetherTimer = scope.launch {
+            kotlinx.coroutines.delay((next - now()).coerceAtLeast(0) + 1)
+            checkTogether()
+        }
+    }
+
+    private fun noteTogether(user: String, on: Boolean, echo: Boolean, mine: Boolean) {
+        val note = com.chencohen.ptt.talk.TogetherNote(user, on, echo, mine, now())
+        _state.update { it.copy(togetherNote = note) }
+        scope.launch {
+            kotlinx.coroutines.delay(com.chencohen.ptt.talk.TogetherRules.NOTE_MS)
+            _state.update { if (it.togetherNote == note) it.copy(togetherNote = null) else it }
+        }
+    }
+
+    /** The note is closed by hand. */
+    fun dismissTogetherNote() {
+        _state.update { it.copy(togetherNote = null) }
+    }
+
+    /**
+     * Who's with me? (the sheet's Done): this phone is together with [users] from now, for [end]; anyone left out is
+     * no longer. Each one told, theirs set the same.
+     */
+    fun setTogether(users: Set<String>, end: com.chencohen.ptt.talk.TogetherEnd) {
+        scope.launch {
+            val me = device()?.user
+            val picked = users.filter { it != me }.toSet()
+            val before = _state.value.together
+            val at = now()
+            val wifi = wifiNow.takeIf { !wifiHidden }
+            val next = picked.associateWith { com.chencohen.ptt.talk.TogetherRules.begin(it, end, at, wifi) }
+            putTogether(next)
+            println("TalkTogether: with ${picked.sorted()} (${end.name}), ended ${(before.keys - picked).sorted()}")
+            for ((user, t) in next) tellTogether(user, com.chencohen.ptt.talk.TogetherRules.told(t, at))
+            for (user in before.keys - picked) tellTogether(user, com.chencohen.ptt.talk.TogetherContent(on = false))
+        }
+    }
+
+    /** No longer next to [user] (Undo, Play here, the sheet): their voice plays here again, and theirs is told. */
+    fun endTogether(user: String) {
+        scope.launch {
+            val all = _state.value.together
+            if (user !in all) return@launch
+            putTogether(all - user)
+            println("TalkTogether: ended with $user by hand")
+            tellTogether(user, com.chencohen.ptt.talk.TogetherContent(on = false))
+        }
+    }
+
+    /**
+     * My push's echo came back from a phone nearby (Talk's EchoCatch): [users] are the listeners who could have played
+     * it. One: together with them now (until we leave this Wi-Fi), with a note and Undo. More than one can't be told
+     * apart: the note asks who's with me instead.
+     */
+    private fun echoCaught(chat: String, users: List<String>) {
+        scope.launch {
+            val fresh = users.filter { !isTogether(it) }
+            println("TalkTogether: echo in $chat, could be ${users.sorted()}")
+            if (fresh.size != 1) {
+                if (fresh.size > 1) {
+                    val note = com.chencohen.ptt.talk.TogetherNote("", on = true, echo = true, mine = true, at = now(), chat = chat)
+                    _state.update { it.copy(togetherNote = note) }
+                    kotlinx.coroutines.delay(com.chencohen.ptt.talk.TogetherRules.NOTE_MS * 2)
+                    _state.update { if (it.togetherNote == note) it.copy(togetherNote = null) else it }
+                }
+                return@launch
+            }
+            val user = fresh.single()
+            val at = now()
+            val t = com.chencohen.ptt.talk.TogetherRules.begin(user, com.chencohen.ptt.talk.TogetherEnd.WIFI, at, wifiNow.takeIf { !wifiHidden }, echo = true)
+            putTogether(_state.value.together + (user to t))
+            noteTogether(user, on = true, echo = true, mine = true)
+            tellTogether(user, com.chencohen.ptt.talk.TogetherRules.told(t, at))
+        }
+    }
+
+    /** Tells [user] ([content]): in our one-to-one chat, else through each group we share (no chat between us). */
+    private suspend fun tellTogether(user: String, content: com.chencohen.ptt.talk.TogetherContent) {
+        try {
+            val contact = store.contact(user)?.takeIf { it.paired && !it.blocked }
+            if (contact != null) {
+                sender.send(contact.user, Content(together = content), pushKind = PushKind.NONE)
+                return
+            }
+            val shared = store.groups().filter { g -> !g.gone && g.members.any { it.user == user } }
+            for (g in shared) {
+                runCatching { groups.send(g.id, Content(together = content.copy(users = listOf(user))), PushKind.NONE) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("TalkTogether: $user not told: $e")
+        }
+    }
+
+    /** [from] says we're together now, or not any more ([viaGroup]: through a group, for its [TogetherContent.users]). */
+    internal fun takeTogether(from: String, content: com.chencohen.ptt.talk.TogetherContent, viaGroup: Boolean) {
+        val me = device()?.user ?: return
+        if (viaGroup && me !in content.users) return
+        if (from == me) return
+        val all = _state.value.together
+        if (content.on) {
+            val had = from in all
+            putTogether(all + (from to com.chencohen.ptt.talk.TogetherRules.taken(from, content, now(), wifiNow.takeIf { !wifiHidden })))
+            if (!had) noteTogether(from, on = true, echo = content.echo, mine = false)
+            println("TalkTogether: $from says together${if (content.echo) " (echo)" else ""}")
+        } else if (from in all) {
+            putTogether(all - from)
+            noteTogether(from, on = false, echo = false, mine = false)
+            println("TalkTogether: $from says no longer together")
+        }
+    }
+
+    /** Ends each "together" that no longer holds (a Wi-Fi left, its time up), and tells them. */
+    private fun checkTogether() {
+        val all = _state.value.together
+        if (all.isEmpty()) return
+        val at = now()
+        val ended = all.filterValues { !com.chencohen.ptt.talk.TogetherRules.holds(it, at, wifiNow, wifiHidden) }.keys
+        if (ended.isEmpty()) return
+        putTogether(all - ended)
+        println("TalkTogether: ended with ${ended.sorted()} (Wi-Fi left, or time up)")
+        for (user in ended) {
+            noteTogether(user, on = false, echo = false, mine = true)
+            scope.launch { tellTogether(user, com.chencohen.ptt.talk.TogetherContent(on = false)) }
         }
     }
 
@@ -2229,6 +2406,8 @@ internal class Messaging(
         unmuteForTalk = settings.unmuteForTalk,
         lowerOthersForTalk = settings.lowerOthersForTalk,
         writeOutPushes = settings.writeOutPushes,
+        pushWords = settings.pushWords,
+        pushWordsFor = settings.pushWordsFor,
         speechLanguage = settings.speechLanguage,
         speechLanguageFor = settings.speechLanguageFor,
         talkVolume = settings.talkVolume,
@@ -2317,6 +2496,8 @@ internal class Messaging(
         settings.unmuteForTalk = talk.unmuteForTalk
         settings.lowerOthersForTalk = talk.lowerOthersForTalk
         settings.writeOutPushes = talk.writeOutPushes
+        settings.pushWords = talk.pushWords
+        if (talk.pushWordsFor != before.pushWordsFor) settings.pushWordsFor = talk.pushWordsFor
         settings.speechLanguage = talk.speechLanguage
         if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
@@ -3725,7 +3906,7 @@ internal class Messaging(
             val going = store.message(message.id) ?: message
             sentMedia = going.media
             val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
-            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent()), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
+            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent()), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -3825,15 +4006,62 @@ internal class Messaging(
     }
 
     /**
-     * The conversation with [user] is on screen: its texts are read. A read receipt goes to them (and, as a copy, to
-     * this user's other phones, which take their notifications down).
+     * The floating chat shows [chat] and has revealed [ids] of its messages (FloatingReads); null: it shows none. While
+     * it does, what reads that chat there reads only those (2026-12-10, hen: "mark only the revealed messages on screen
+     * as read so that if there are many messages that opt out up of the window ... he know that he missed messages";
+     * Fable's option A, docs/screens/notifications.md): sending, a push, live typing. The chat's own screen in front,
+     * a notification's Mark as read, still read it all ([markAllRead]).
+     */
+    fun floatingRevealed(chat: String?, ids: Set<String>) {
+        floatingSeen = chat?.let { it to ids }
+    }
+
+    private var floatingSeen: Pair<String, Set<String>>? = null
+
+    /** What [markRead] in [chat] may read: null everything, else only these ids (the floating chat's revealed ones). */
+    private fun readLimit(chat: String): Set<String>? =
+        floatingSeen?.takeIf { it.first == chat && !(openChat == chat && foreground) }?.second
+
+    /**
+     * My push in [chat] from the floating bar's face reads it, as sending from the floating chat does (2026-12-10, hen:
+     * Yaakov pushed from the bar and his face stayed up the chat): only what the floating chat revealed, so nothing
+     * when it isn't open on that chat. The receipt goes on its own, so the push never waits for it.
+     */
+    fun pushedIn(chat: String) {
+        scope.launch { markReadOnly(chat, floatingSeen?.takeIf { it.first == chat }?.second ?: emptySet()) }
+    }
+
+    /**
+     * The conversation with [user] is read: its texts, or, while the floating chat shows it, only those it revealed
+     * ([floatingRevealed]). A read receipt goes to them (and, as a copy, to this user's other phones, which take their
+     * notifications down).
      */
     suspend fun markRead(user: String) {
+        val limit = readLimit(user)
+        if (limit == null) markAllRead(user) else markReadOnly(user, limit)
+    }
+
+    /** All of [user]'s chat is read (on screen, a notification's Mark as read), whatever the floating chat revealed. */
+    suspend fun markAllRead(user: String) {
         val unread = store.messagesWith(user).filter { !it.outgoing && !it.read }
         if (unread.isEmpty()) return
         unread.forEach { store.putMessage(it.copy(read = true)) }
         publish()
         notifier?.read(user)
+        sendReceipt(user, read = true, unread.map { it.id })
+    }
+
+    /**
+     * Only [ids] of [user]'s chat are read: the receipt names them alone, so their faces on the writers' phones stop
+     * there and what was skipped shows as not read yet (ReadMarks). Its notification stays while some are left unread.
+     */
+    suspend fun markReadOnly(user: String, ids: Set<String>) {
+        val all = store.messagesWith(user).filter { !it.outgoing && !it.read }
+        val unread = all.filter { it.id in ids }
+        if (unread.isEmpty()) return
+        unread.forEach { store.putMessage(it.copy(read = true)) }
+        publish()
+        if (unread.size == all.size) notifier?.read(user)
         sendReceipt(user, read = true, unread.map { it.id })
     }
 
@@ -4012,7 +4240,7 @@ internal class Messaging(
                 }
             }
         }
-        _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd, typing.replyTo?.toRef())) }
+        _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd, typing.replyTo?.toRef(), if (typing.voice) typing.voiceMs else -1L)) }
         if (!typing.typing) return
         val until = _state.value.typing[key]
         scope.launch {
@@ -4035,9 +4263,9 @@ internal class Messaging(
         _state.update { it.copy(typing = it.typing.filterKeys { k -> !theirs(k) }, drafts = it.drafts.filterKeys { k -> !theirs(k) }) }
     }
 
-    private fun withDraft(drafts: Map<String, Draft>, key: String, typing: Boolean, draft: String?, selStart: Int = -1, selEnd: Int = -1, replyTo: ReplyRef? = null): Map<String, Draft> = when {
+    private fun withDraft(drafts: Map<String, Draft>, key: String, typing: Boolean, draft: String?, selStart: Int = -1, selEnd: Int = -1, replyTo: ReplyRef? = null, voiceMs: Long = -1): Map<String, Draft> = when {
         !typing || draft?.isEmpty() == true -> drafts - key
-        draft != null -> drafts + (key to Draft(draft.take(4_000), now(), selStart, selEnd, replyTo))
+        draft != null -> drafts + (key to Draft(draft.take(4_000), now(), selStart, selEnd, replyTo, voiceMs))
         else -> drafts
     }
 
@@ -4088,6 +4316,41 @@ internal class Messaging(
                 draftWanted.remove(user)
             }
         }
+    }
+
+    /**
+     * The words of my push in [chat] so far (2026-12-10, hen: "when I push voice i will send the text, it will look
+     * resemble to live typing but with indication that this is voice"): sent as a live draft marked as voice ([voiceMs]:
+     * how long the push has gone on), where Live typing goes to [chat]; "" ends it. Ephemeral, as typing's drafts.
+     */
+    suspend fun sendVoiceDraft(chat: String, text: String, voiceMs: Long) {
+        if (!talkSettings().liveTypingTo(chat)) return
+        if (savesBattery(chat) || ownBatteryLowFor(chat)) return
+        if (socket.state.value !is SocketState.Live) return
+        val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, voice = true, voiceMs = voiceMs))
+        try {
+            Group.idOf(chat)?.let { id ->
+                groups.send(id, content, PushKind.NONE, ephemeral = true)
+                return
+            }
+            val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return
+            sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * My push [clip] in [chat] ended, held, and these are its [words] (2026-12-10, hen: "when i release the push button
+     * the message will commit"): a text of mine with the push's voice on its chip ([TextMessage.voice]), sent as any
+     * text (its live draft lands in it over there).
+     */
+    suspend fun sendVoiceText(chat: String, words: String, clip: String, durationMs: Long): TextMessage {
+        val message = TextMessage(newId(), chat, outgoing = true, body = words, at = now(), status = MessageStatus.PENDING, tone = takeTone(chat), voice = VoiceRef(clip, durationMs))
+        store.putMessage(message)
+        publish()
+        return deliver(message)
     }
 
     /** Every contact and group chat this phone has now. */
@@ -4551,7 +4814,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef()))
                 // A face made on another phone of this user: this one's page waits for their answer too.
                 if (content.faceGift != null) store.contact(to)?.let { store.putContact(it.copy(faceGiftAt = now())) }
             }
@@ -4581,7 +4844,7 @@ internal class Messaging(
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef()))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
@@ -4653,6 +4916,7 @@ internal class Messaging(
         content.battery?.let { takeBattery(contact.user, it) }
         content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
         content.status?.let { takeStatus(contact.user, it) }
+        content.together?.let { takeTogether(contact.user, it, viaGroup = false) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {

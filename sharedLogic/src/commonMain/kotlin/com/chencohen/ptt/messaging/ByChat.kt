@@ -32,6 +32,14 @@ object ByChat {
             drafts[chat]?.takeIf { it.selEnd >= 0 }?.let { mapOf("" to (it.selStart to it.selEnd)) } ?: emptyMap()
         }
 
+    /** Each live writer's draft in [chat] that is a push's words: by who ("" one-to-one), how long the push is so far. */
+    fun voices(drafts: Map<String, Draft>, chat: String, group: Boolean): Map<String, Long> =
+        if (group) {
+            drafts.filter { (k, d) -> k.startsWith("$chat/") && d.voiceMs >= 0 }.map { (k, d) -> k.substringAfter('/') to d.voiceMs }.toMap()
+        } else {
+            drafts[chat]?.takeIf { it.voiceMs >= 0 }?.let { mapOf("" to it.voiceMs) } ?: emptyMap()
+        }
+
     /** What each live writer's draft answers in [chat] (who, "" one-to-one): only those writing a reply ([Draft.replyTo]). */
     fun replies(drafts: Map<String, Draft>, chat: String, group: Boolean): Map<String, ReplyRef> =
         if (group) {

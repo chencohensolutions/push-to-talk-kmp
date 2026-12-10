@@ -23,12 +23,14 @@ object FloatingBubbles {
      */
     fun shown(messages: List<TextMessage>, now: Long, keepVoice: Boolean, keepVideo: Boolean, live: Set<String>): List<TextMessage> {
         val out = ArrayList<TextMessage>()
+        // A push that came as words shows as its text with the voice chip, not again as a voice bubble (2026-12-10).
+        val voiced = messages.mapNotNullTo(HashSet()) { it.voice?.clip }
         for (i in messages.indices.reversed()) {
             val m = messages[i]
             if (!fresh(m, now) || m.deleted || m.call != null) continue
             val clip = m.clip
             if (clip != null) {
-                if (clip.id in live) continue
+                if (clip.id in live || m.id in voiced) continue
                 val kept = clip.kind == ClipKind.VOICE || clip.missed || clip.text != null || (if (clip.video) keepVideo else keepVoice)
                 if (!kept) continue
             }

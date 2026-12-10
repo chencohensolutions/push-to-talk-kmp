@@ -36,6 +36,9 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- The reply bubble over other apps (Settings › Talk, off by default). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Get messages right away / Run in background (2026-12-10, hen): Android's own "let it always run in the
+         background?" dialog, so a phone that puts apps to sleep (Samsung) doesn't wake for pushes minutes late. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- An urgent push gets past Do Not Disturb: without this the app isn't listed in Android's Do Not Disturb
          access at all, so the access asked for can't be given (2026-11-29, hen: "i don't see talk app in android do
          not disturb permission settings"). -->

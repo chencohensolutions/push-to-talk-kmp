@@ -53,6 +53,12 @@ shows the writer's face beside its first bubble ([groups.md](groups.md)).
 - **The microphone by the text field is push-to-talk** (2026-11-22, hen): hold it to talk live to them, as on the Talk
   screen (the floor, the burst in the chat); slide away to cancel. It no longer records a voice message.
 
+**Pushes as live words** (2026-12-10, hen picked B, "just like typing, mic caret"; design.md, "My pushes as live
+words"): while I hold Push with Send my pushes as text on, my words fill my writing box with a breathing teal mic at
+their end (`chat-input-said`), and over there they are my live draft as below, with the teal mic where the caret is
+and the push's seconds in teal before the time. On release they land as a text with a small voice chip under it
+(`voice-chip`: mic, Play or Pause, length) that plays the push; the push itself isn't shown again.
+
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
 at the bottom as an outlined bubble laid out exactly like the message it will be (2026-11-30, hen picked option A; no
 "Writing…" any more): in a group their name on top, their text with their caret blinking where it is (at the end when
@@ -181,8 +187,11 @@ with the caret in view. Their live draft follows its text at once too; only its 
 place, and the row's folding, come straight from the keyboard's animated insets, frame by frame.
 
 **Typing reads** (2026-11-24, hen): typing or a live draft to them marks what they wrote read first, the receipt before
-the draft (Messaging.sendTyping, draft). In the quick-reply window, opening the draft, talking or sending reads them;
-only showing the window doesn't.
+the draft (Messaging.sendTyping, draft). In the floating window only sending reads them, and only those it revealed
+(notifications.md, "Only what it showed is read") (2026-12-10, hen: "only if
+the user will interact and send message from the floating"): a text sent, a push from its Push or the floating bar's
+face, or the live typing that goes out as they write; opening the draft, a reaction, playing or only showing the
+window doesn't.
 
 
 **Editing a sent text** (2026-11-24, hen): a double tap on one of my texts turns it in place (200 ms) into the writing
@@ -548,7 +557,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   line under the header is kept only for the rest (busy, refused, offline, recording a voice message, my other phone).
 - **Not kept by default.** A push-to-talk burst stays in the chat as a voice or video message only when the chat's
   "Keep voice in chat" / "Keep videos in chat" is on (contact or group page, In the chat; both off by default), or it
-  was written out (a voice push held, not hands-free, 2026-12-08: design.md, "Pushes as text"). Off,
+  was written out (my own voice push held, not hands-free, 2026-12-08; a listener's phone writes out only a push it
+  missed: design.md, "Pushes as text"). Off,
   nothing shows while it is live (the panel does), and once it ends a muted centred line stays: "hen sent live video ·
   0:07", "You talked · 0:03", not playable. Bursts back and forth from both sides with nothing else between (ten
   minutes apart at most) are one line per session: "Push-to-talk · hen ×5, you ×4 · 21:40–21:45". A tap lists each one
@@ -1541,6 +1551,19 @@ before): a phone in the room keeps it from what the room brings, silenced, as a 
 heard by someone already in the room may leak its first moments before its clip start says it is quiet, then it is silenced.
 
 The iPhone's conversation has no **+** and no options button yet; the shared rules (`ChatOptions`, `ChatTones`) are ready for it.
+
+## Who's with me? (2026-12-10, hen: "maybe a quick way to set the people near me"; Fable's mock, near-silence/)
+
+The options drawer's first row, **Who's with me?**, with two linked rings and who is next to me now ("With Sharon",
+or "Nobody next to me"), opens a sheet: the chat's other people as big faces to tick ("seems near" under any the echo
+pointed at), **Until**: We leave this Wi-Fi (the default) / 2 hours / I turn it off, and **Done**. Ticked people's
+phones don't play my voice and mine doesn't play theirs (docs/design.md, "Together"). A group header's faces carry the
+rings (top end, white on ink) for them, and its line says "With Sharon". A note over the writing row for six seconds
+says when it begins or ends: "Sharon is next to you · Not playing your voice on her phone · Undo" (the echo caught, or
+set here), "hen is next to you · hen's voice isn't played here · Play here" (set by the other phone), "Sharon is no
+longer with you" (a Wi-Fi left, the time up); an echo from one of several phones: "A phone near you echoed" with
+**Who's with me?**. Test tags: `chat-options-together`, `together-sheet`, `together-pick-<user>`,
+`together-until-wifi|hours|off`, `together-done`, `together-note`, `together-note-action`, `together-mark`.
 
 ## On iOS (2026-11-28; docs/ios.md, "Live talk")
 

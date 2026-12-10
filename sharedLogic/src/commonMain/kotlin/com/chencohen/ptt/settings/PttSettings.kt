@@ -283,6 +283,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_PEER_STATUS)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_PEER_STATUS, json.encodeToString(value))
 
+    /** Who this phone is next to now (talk/Together.kt, 2026-12-10, hen), by user. */
+    var together: Map<String, com.chencohen.ptt.talk.Together>
+        get() = store.getString(KEY_TOGETHER)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.talk.Together>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TOGETHER, json.encodeToString(value))
+
     var keepVideoChats: Set<String>
         get() = store.getString(KEY_KEEP_VIDEO)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_KEEP_VIDEO, json.encodeToString(value.sorted()))
@@ -389,6 +394,16 @@ internal class PttSettings(private val store: KeyValueStore) {
     var writeOutPushes: Boolean
         get() = store.getString(KEY_WRITE_OUT_PUSHES) != "false"
         set(value) = store.putString(KEY_WRITE_OUT_PUSHES, value.toString())
+
+    /** Settings › Talk › Send my pushes as text: on unless turned off (2026-12-10, hen: "it should be enabled on the sender", "on by default"). */
+    var pushWords: Boolean
+        get() = store.getString(KEY_PUSH_WORDS) != "false"
+        set(value) = store.putString(KEY_PUSH_WORDS, value.toString())
+
+    /** Each chat's own My pushes as text (TalkSettings.pushWordsFor). */
+    var pushWordsFor: Map<String, Boolean>
+        get() = store.getString(KEY_PUSH_WORDS_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_PUSH_WORDS_FOR, json.encodeToString(value))
 
     /** Settings › Talk › Speech language (TalkSettings.speechLanguage): "phone" unless a language was chosen. */
     var speechLanguage: String
@@ -602,6 +617,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_CONTACT_SCREENS = "contact_screens"
         private const val KEY_LIVE_TYPING = "live_typing"
         private const val KEY_LIVE_TYPING_FOR = "live_typing_for"
+        private const val KEY_PUSH_WORDS = "push_words"
+        private const val KEY_PUSH_WORDS_FOR = "push_words_for"
         private const val KEY_CHAT_TONES = "chat_tones"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
@@ -663,6 +680,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_HOME_SHARE = "status_home_share"
         private const val KEY_DRIVING_SHARE = "status_driving_share"
         private const val KEY_HOME_WIFI = "status_home_wifi"
+        private const val KEY_TOGETHER = "talk_together"
         private const val KEY_OWN_STATUS = "status_own"
         private const val KEY_STATUS_TOLD = "status_told"
         private const val KEY_PEER_STATUS = "status_peers"

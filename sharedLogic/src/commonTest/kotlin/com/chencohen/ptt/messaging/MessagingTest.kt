@@ -913,6 +913,38 @@ class MessagingTest {
     }
 
     @Test
+    fun theFloatingChatReadsOnlyWhatItRevealed() = runTest {
+        // 2026-12-10 (hen): sending, or a push from the bar's face, reads only the messages the floating chat showed.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val above = hen.messaging.sendText("dana", "above the window")
+        val shown = hen.messaging.sendText("dana", "in the window")
+        advanceTimeBy(1_000)
+        // The bar's face with no floating chat on it revealed nothing: nothing is read.
+        dana.messaging.pushedIn("hen")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.DELIVERED, hen.store.message(shown.id)!!.status)
+        dana.messaging.floatingRevealed("hen", setOf(shown.id))
+        dana.messaging.pushedIn("hen")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.READ, hen.store.message(shown.id)!!.status)
+        assertEquals(MessageStatus.DELIVERED, hen.store.message(above.id)!!.status, "above the window: not read")
+        assertEquals(1, dana.state.unread["hen"], "still unread on her phone")
+        // Writing from it reads only what it revealed too.
+        dana.messaging.sendText("hen", "on my way")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.DELIVERED, hen.store.message(above.id)!!.status)
+        // The chat itself (or Mark as read) reads it all.
+        dana.messaging.floatingRevealed(null, emptySet())
+        dana.messaging.markRead("hen")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.READ, hen.store.message(above.id)!!.status)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun waitingInvitesAreListedAndCanBeCanceled() = runTest {
         // 2026-11-24 (hen): Invite a friend's waiting list.
         val server = FakeServer()

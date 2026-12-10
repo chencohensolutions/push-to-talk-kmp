@@ -1,7 +1,7 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING, PUSH_WORDS }
 
 /** What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). */
 enum class OptionChipKind { QUIET, URGENT, SILENCE }
@@ -46,6 +46,8 @@ data class ChatOptionsView(
     /** Share when I'm home and Share when I'm driving with this contact (2026-12-05, hen; Status.kt); a group: never. */
     val shareHome: Boolean,
     val shareDriving: Boolean,
+    /** My pushes go to them as words too (2026-12-10, hen: on the sender, on by default; [TalkSettings.pushWordsTo]). */
+    val pushWords: Boolean = true,
     /** The button's pill: empty at Normal (the round button), my tone first, then the silence. */
     val chips: List<OptionChip>,
 ) {
@@ -77,6 +79,7 @@ object ChatOptions {
             voiceSilenced = silence.voiceUntil > 0, messagesSilenced = silence.messagesUntil > 0,
             silenceLength = silence.length, tellMuted = talk.tellsMuted(chat),
             shareHome = chat in talk.homeShare, shareDriving = chat in talk.drivingShare,
+            pushWords = talk.pushWordsTo(chat),
             chips = chips(mode, length, endsAt, silence, now),
         )
     }
@@ -114,6 +117,8 @@ object ChatOptions {
         ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now))
         ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now))
         ChatOption.SHOW_READ -> ChatSwitches.withShowRead(talk, chat, on)
+        // The same as Settings: the chat follows Settings again (its page then says "As in Settings").
+        ChatOption.PUSH_WORDS -> ChatSwitches.withPushWords(talk, chat, on.takeIf { it != talk.pushWords })
         ChatOption.SHOW_PUSH -> talk.copy(hidePush = if (on) talk.hidePush - chat else talk.hidePush + chat)
         // On: the second choice, the opposite of Settings now; off: back to "As in Settings".
         ChatOption.FLOATING_OWN -> talk.copy(quickReplyFor = if (on) talk.quickReplyFor + (chat to !talk.quickReply) else talk.quickReplyFor - chat)

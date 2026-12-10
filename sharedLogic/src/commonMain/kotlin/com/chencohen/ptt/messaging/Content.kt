@@ -152,6 +152,11 @@ internal data class Content(
      * Let contacts make me a face off. Sent with a [text] that older apps show. Older apps skip it.
      */
     @ProtoNumber(45) val faceGift: FaceGiftContent? = null,
+    /**
+     * The sender and the receiver are next to each other now, or not any more (2026-12-10, hen; talk/Together.kt):
+     * neither phone plays the other's voice. Queued, never a push. Older apps skip it.
+     */
+    @ProtoNumber(46) val together: com.chencohen.ptt.talk.TogetherContent? = null,
 )
 
 /** A drawn face for the receiver ([picture], a small WebP with a clear background) and its expressions ([faces]). */
@@ -695,7 +700,20 @@ internal data class TextContent(
     @ProtoNumber(5) val tone: Int = 0,
     /** What the writer's phone had of the chat as they wrote it ([WroteFrom]); null: not said (older apps). */
     @ProtoNumber(6) val seen: SeenContent? = null,
+    /**
+     * A push's words (2026-12-10, hen: "when I push voice i will send the text"): [body] is what the talker's phone
+     * heard them say in push [VoiceContent.clip], which plays from the text's voice chip. Older apps see the words only.
+     */
+    @ProtoNumber(7) val voice: VoiceContent? = null,
 )
+
+/** The push a text's words were said in: its clip (the burst's id) and its length. */
+@Serializable
+internal data class VoiceContent(@ProtoNumber(1) val clip: String = "", @ProtoNumber(2) val durationMs: Long = 0) {
+    fun toRef(): VoiceRef? = clip.takeIf { it.isNotEmpty() }?.let { VoiceRef(it, durationMs) }
+}
+
+internal fun VoiceRef.toContent(): VoiceContent = VoiceContent(clip, durationMs)
 
 /**
  * The newest message the writer's phone had in the chat when they sent this one (2026-12-07, hen: show a message that
@@ -759,11 +777,16 @@ internal data class ClipContent(
      * clip start once locked. Listeners write out only pushes held all along (PushTexts).
      */
     @ProtoNumber(11) val handsFree: Boolean = false,
+    /**
+     * Its talker's phone sends this push's words as a text (2026-12-10, hen; [TextContent.voice]): listeners keep its
+     * voice for the text's Play and don't write it out themselves.
+     */
+    @ProtoNumber(12) val words: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
         urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet && seen == other.seen &&
-        handsFree == other.handsFree
+        handsFree == other.handsFree && words == other.words
 
     override fun hashCode(): Int = id.hashCode()
 
@@ -846,6 +869,13 @@ internal data class TypingContent(
      * be; null: a plain message. Older apps skip it and show the draft at the chat's end.
      */
     @ProtoNumber(5) val replyTo: ReplyToContent? = null,
+    /**
+     * The words of a push being said (2026-12-10, hen: "it will look resemble to live typing but with indication that
+     * this is voice"): [draft] is what the talker's phone has heard so far, [voiceMs] how long the push has gone on.
+     * Older apps show it as typing.
+     */
+    @ProtoNumber(6) val voice: Boolean = false,
+    @ProtoNumber(7) val voiceMs: Long = 0,
 )
 
 /**

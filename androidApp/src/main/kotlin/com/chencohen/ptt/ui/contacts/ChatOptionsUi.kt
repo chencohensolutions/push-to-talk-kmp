@@ -81,6 +81,9 @@ internal class ChatOptionsUi(
     val setSilence: (voice: Boolean, messages: Boolean, length: Int) -> Unit,
     /** "More about <name>": the contact's or group's page, with mute, colour, direction and search. */
     val more: () -> Unit,
+    /** Who's with me? (Together.kt, 2026-12-10, hen): who is next to me among this chat's people, and the sheet. */
+    val together: List<String> = emptyList(),
+    val openTogether: (() -> Unit)? = null,
 )
 
 internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalOf<ChatOptionsUi?> { null }
@@ -210,6 +213,10 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.testTag("chat-options-card")
                     .verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             ) {
+                ui.openTogether?.let { open ->
+                    TogetherRow(ui.together, open = { close(); open() })
+                    Divider()
+                }
                 MyHalf(ui)
                 Divider()
                 TheirHalf(ui)
@@ -219,6 +226,8 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 Heading(stringResource(R.string.chat_page_they_see, ui.name))
                 OptionRow(stringResource(R.string.chat_option_live_typing), view.liveTyping, "chat-options-live-typing") { ui.set(ChatOption.LIVE_TYPING, it) }
                 OptionRow(stringResource(R.string.chat_option_show_read), view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
+                // My pushes as text (2026-12-10, hen: on the sender, on by default), as the chat's page has it.
+                OptionRow(stringResource(R.string.contact_push_words_title), view.pushWords, "chat-options-push-words") { ui.set(ChatOption.PUSH_WORDS, it) }
                 // Share my status with them (2026-12-05, hen: "it could be disabled from quick menu in chat"): the same
                 // two switches as their page. One-to-one chats only.
                 if (ui.user != null) {
@@ -243,6 +252,31 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 }
             }
         }
+    }
+}
+
+/** Who's with me?: the rings, who is next to me now, and the sheet on a tap. */
+@Composable
+private fun TogetherRow(names: List<String>, open: () -> Unit) {
+    val title = stringResource(R.string.together_title)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("chat-options-together")
+            .clickable(role = Role.Button, onClick = open)
+            .semantics { contentDescription = title }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(32.dp).background(LibraryColors.Inverse, CircleShape), contentAlignment = Alignment.Center) {
+            com.chencohen.ptt.ui.talk.TogetherRings(24.dp, LibraryColors.OnInverse)
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+            Text(
+                if (names.isEmpty()) stringResource(R.string.together_nobody) else stringResource(R.string.together_with, names.joinToString(", ")),
+                color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(LibraryIcons.ChevronRight, null, tint = LibraryColors.Muted, modifier = Modifier.size(18.dp))
     }
 }
 

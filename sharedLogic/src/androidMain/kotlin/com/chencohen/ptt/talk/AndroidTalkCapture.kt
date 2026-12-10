@@ -181,6 +181,8 @@ class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : Ta
 
     private fun encode(sink: Sink, frame: ShortArray, count: Int) {
         TalkAudio.micLevel = VoiceLevel.fromRms(VoiceLevel.rms(frame, count))
+        // The echo catch hears it too (Together.kt).
+        MicTap.sink?.invoke(frame, count)
         if (sink.levelSamples < TalkAudioFormat.SAMPLE_RATE) {
             for (i in 0 until count) sink.levelSum += frame[i].toDouble() * frame[i]
             sink.levelSamples += count

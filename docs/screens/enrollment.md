@@ -42,7 +42,7 @@ onboarding folder). Most people join by an invite and type only their name.
 ## Get ready
 
 `ui/onboarding/GetReady.kt`, over home right after joining (`GetReady.begin` marks it pending; Later or Done ends
-it). "Get ready to talk", "1 of 4 done", and four rows, each with its button until it is done:
+it). "Get ready to talk", "1 of 5 done", and five rows, each with its button until it is done:
 
 - **Your avatar** (2026-12-06, hen: a step for the avatar; it is said as an illustrated avatar, since "a selfie is too
   demanding"): "One quick photo, and Talk draws you an illustrated avatar. The photo isn't
@@ -53,11 +53,13 @@ it). "Get ready to talk", "1 of 4 done", and four rows, each with its button unt
 - **Microphone**: "So you can push to talk and send voice messages."
 - **Talk over other apps**: "The Push button floats over other apps while you talk." Turn on first explains that
   Android opens a list of apps where Talk's "Allow display over other apps" is turned on, then opens it.
+- **Get messages right away** (2026-12-10, hen, after Sharon's Samsung woke for pushes minutes late): "Lets Talk run in
+  the background, so messages and talk reach you even while the phone sleeps." Turn on shows Android's own "let it
+  always run in the background?" dialog (battery optimization off, Samsung's Unrestricted).
 
 Then **Say hi to <inviter>** (ink; "Hold Push and say something. They hear it right away.") opens the inviter's chat;
-without an inviter (a setup code) it is **Done**. **Later** closes it. Wake the screen (full-screen notifications) and
-Keep Talk running (battery) are not asked here (hen, 2026-12-06): they are asked later, only on phones that need
-them. The startup notification ask is skipped while Get ready is pending.
+without an inviter (a setup code) it is **Done**. **Later** closes it. Wake the screen (full-screen notifications) is
+not asked here (hen, 2026-12-06): it is asked later, only on phones that need it. The startup notification ask is skipped while Get ready is pending.
 
 ## Linking a phone
 

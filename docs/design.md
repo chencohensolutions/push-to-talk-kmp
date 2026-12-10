@@ -1185,10 +1185,11 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`), one sent (`Talk.finish`)
   and a live push of mine the server kept for someone away (`Talk.addKept` or `Talk.finish`, whichever comes last).
   **Held pushes too** (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"):
-  a voice push held all along, never hands-free, is written out on every phone, heard or not: on the talker's from its
-  own clip (`Talk.finish`), on a listener's from what it played (`Talk.keep`) or, heard live in the room, from what the
-  room brought (`Talk.writeOutHeard`: the voice kept as it came, `LiveTalk.recordVoice`, sealed with the clip's key and
-  kept as its clip, so Play works). A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
+  a voice push held all along, never hands-free, is written out on the talker's phone from its own clip
+  (`Talk.finish`). On a listener's phone that heard or played it, only as a fallback, when its talker sent no words
+  ("My pushes as live words", below; 2026-12-10, hen: "keep both settings, the local transcribing of incoming voice is
+  as fallback and could be disabled"): from what it played, or from what the room brought (`Talk.keepHeard`, which keeps
+  that as the push's clip). A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
   `ChatSlice.keeps`, `Replies.shownAsBubble`, `FloatingBubbles`). Hands-free is known by the talker's run
   (`Outgoing.handsFree`) and told to the listeners in the clip start (`ClipContent.handsFree`, field 11: from the start
   for a hands-free renewal, sent again at the lock), and by the room's hands-free beats. Hands-free pushes (and video
@@ -1196,6 +1197,25 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
+- **My pushes as live words** (2026-12-10, hen: "when I push voice i will send the text, it will look resemble to live
+  typing but with indication that this is voice", "and when i release the push button the message will commit"; Fable's
+  mocks `push-to-text-live/` in the project files, hen picked B, "just like typing, mic caret"). With **Send my pushes as
+  text** on (Settings › Talk, on by default; a chat's own **My pushes as text**, As in Settings / On / Off, on its page
+  and in its options drawer: `TalkSettings.pushWords`, `pushWordsFor`, `pushWordsTo`; hen: "it should be enabled on the
+  sender"), a voice push I hold (not hands-free, not video, not a voice message) with a speech model here is written out
+  on my phone as I say it (`Outgoing.words`, `Talk.hearMore`: again each 1.2 s more of it, from its Opus packets,
+  `PushTexts.hear`). What it heard shows in my writing box (`OwnTalk.words`) and goes to the chat as my live draft marked
+  as voice (`Messaging.sendVoiceDraft`: `TypingContent.voice`, field 6, and `voiceMs`, field 7, the push's length so
+  far; only with Live typing on for the chat, as typed drafts). Over there it is a live draft like a typed one, with a
+  small teal mic where the caret is and the seconds in teal by the time (`Draft.voiceMs`, `ChatRow.LiveDraft.voiceMs`).
+  On release it is written out once more, whole (`Talk.commitWords`), and sent as an ordinary text of mine
+  (`Messaging.sendVoiceText`) carrying the push (`TextContent.voice`, field 7: its clip id and length;
+  `TextMessage.voice`), which lands in the draft as a typed message does and shows a small voice chip (mic, Play,
+  length) that plays the push. The clip start says so (`ClipContent.words`, field 12): the listener doesn't write that
+  push out, keeps what the room brought of it as its clip for the chip's Play (`Talk.keepHeard`), and the chat shows
+  the text, not the push again (`ChatRows.build` and `FloatingBubbles.shown` leave out a clip a text's `voice` names).
+  Going hands-free takes the live words back (an empty draft), as does a push cancelled, refused or under 1 s; nothing
+  heard leaves it a push. The text follows the chat's quiet and urgent as any text.
 - **The language** (2026-12-01, hen: "the model language should be selected per chat, default as system language and
   allowed to change in global settings"): `SpeechLanguage` (Hebrew, English; sharedLogic `talk/SpeechLanguage.kt`) and
   `SpeechLanguages.of`: the chat's own choice (`TalkSettings.speechLanguageFor`, set by `ChatSwitches.withSpeechLanguage`,
@@ -1564,6 +1584,37 @@ else the first hands-free start (`CallOfLive.since`); `HandsFreeClock` is left o
 `tools/ios-strings.py`): the old live panel's "live" and "live, hands-free", the old bar's "You're talking" and "%1$s
 and you are talking", the old talk screen's Talk, Hold the button to talk, Back to the chat, Full chat, Video on and
 off, the old call screen's End, Fit and Fill, and three old debug lines.
+
+## Together: no echo from a phone next to me (2026-12-10, hen)
+
+hen: "when i near Sharon and i push voice there is echo from her phone. suggest smart way to prevent my voice on her
+phone in a group when we near each other", then "maybe a quick way to set the people near me", "or a way to identify
+the echo and stop the voice on other phone"; chose **Echo catch + quick picker** from Fable's mocks (project files
+`near-silence/`). Shared rules in `talk/Together.kt` and `talk/EchoCatch.kt`; `TogetherTest`.
+
+- **Together** is one state for a pair, both ways, in every chat the two share: neither phone plays the other's voice,
+  live or as a clip, because each hears the other in person. The push is still kept there, written out, with Play
+  (`HeardStatus.IN_PERSON`, "Heard in person" for the talker, counted as heard; no notice, marked read). Kept by user
+  in `PttSettings.together` (`Messaging.isTogether`, `setTogether`, `endTogether`); Talk asks `togetherWith` for each
+  push; `LiveTalk.holdUsers` keeps every device of theirs at 0 in every room from the first word (Android:
+  `LiveKitTalkTransport.holdUsers`; iOS has only the per-push silencing so far).
+- **Told end to end** as `Content.together` (`TogetherContent`: on, minutes, Wi-Fi, echo), queued, never a push: in our
+  one-to-one chat, else through each group we share with `users` naming who it is for.
+- **How it ends:** "We leave this Wi-Fi" (the default): each phone watches only its own Wi-Fi, the one it was on when it
+  began, and ends it for both when it leaves (nothing about a Wi-Fi leaves the phone; on none, or its name hidden, two
+  hours instead); "2 hours"; "I turn it off"; or by hand (Undo, Play here, the sheet).
+- **Who's with me?** (the chat's options drawer, first row): the chat's other people as faces to tick, then how long.
+  Their faces in a group's header carry two linked rings, and its line says "With Sharon".
+- **The echo catch:** while I push, `EchoCatch` listens to my own microphone (`MicTap`, fed by both capture paths) for
+  my voice coming back from a nearby phone's speaker: between my words, what the microphone hears has the spectral
+  shape of what I said a fixed moment earlier (160 ms to 1.5 s). Each frame's 16 bands, less the voice's long-term
+  shape, are compared at every lag; a lag that holds for 200 ms, clearly more alike than the rest and than the lags
+  80 ms either side (a room's reverb spreads, an echo is sharp), is the echo. Pushes in one chat within two minutes
+  add up. Who it came from: the listeners playing my push live (HEARING, or in the room). One: together with them now,
+  a note "Sharon is next to you · Not playing your voice on her phone · Undo", and theirs says "hen is next to you ·
+  hen's voice isn't played here · Play here". Several can't be told apart yet: the note asks Who's with me?. Each
+  release logs what it saw ("echo caught at 380 ms; best likeness …") for tuning on phones; the thresholds are a first
+  guess from made-up speech.
 
 ## Next
 

@@ -184,6 +184,8 @@ data class TextMessage(
      * arrived the device? will it be in info?"). Shown in its Info only; null: not known (older messages, mine).
      */
     val arrivedAt: Long? = null,
+    /** A push's words sent as a text (2026-12-10, hen): the push they were said in, which its voice chip plays. */
+    val voice: VoiceRef? = null,
 )
 
 /** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */
@@ -209,6 +211,10 @@ data class Seen(val id: String, val at: Long)
  */
 @Serializable
 data class ReplyRef(val id: String, val item: String = "")
+
+/** The push a text's words were said in ([TextMessage.voice]): the burst's [clip] id and its length. */
+@Serializable
+data class VoiceRef(val clip: String, val durationMs: Long)
 
 /** How a call went, for the chat and the Calls tab. */
 enum class CallOutcome {
