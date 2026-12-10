@@ -571,7 +571,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 
 hen: "implement just the bar and how the merged bar with calls at the top"; the call's pill, video card and voice-push
 pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic talk/live, tested); the drawing is
-`FaceBarCapsule` / `FaceBarUnderCall` (ui/live/FaceBarItems.kt), the same in the UI lab's "Outside the app".
+`FaceBarCapsule` / `FaceBarMergedTop` (ui/live/FaceBarItems.kt), the same in the UI lab's "Outside the app".
 
 - **The face is Push and only Push:** the chat's face (a group's face for a group). Hold = talk (PushGesture, slides to
   hands-free or video as ever), drag = move the bar, a short tap does nothing. While I'm hands-free it wears the teal
@@ -583,9 +583,14 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   during a call. It folds on a tap elsewhere, on "···" again, or when what opened it ends. Folded by hand while a
   voice still comes in, it stays folded until the next voice.
 - **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
-- **At the top:** with nothing drawn there, the face and "···" side by side in the top centre, the menu a row under
-  them. With the call's pill, its video card or a push's pill drawn there, the bar is one row under it: Push's face,
-  Silence, Chat, Hang up (mock B3's "At the top" for voice and video; a voice push's own pill stays as it is).
+- **At the top: one capsule** (2026-12-10, hen: "isn't it supposed to be merged?"; `FaceBarMergedTop`, MergedCard's
+  face bar mode): her face (Push) in the top centre, then the call's other faces (34 dp, each in their ring colour: me
+  while I'm hands-free, anyone else hands-free), the call's time and "⋮" (22 by 42 dp, upright), all in one row; the
+  menu a row under her face; videos above the row in the same capsule. A push-only talker's pill stays beside it.
+  There is never a separate call pill at the top. Folded it hugs what it holds (8 dp round, no handle); it grows over
+  300 ms round a face that never moves. Too many faces for the room left to the screen's edge overlap (down to 20 dp
+  apart), and past that the last are left out (the time still says a call is on). A call doesn't keep the menu out
+  here: "⋮" opens it.
 
 **In the app over other apps** (2026-12-10; `FloatingFace`, hooked into `FloatingBar` and `FloatingMerged`):
 
@@ -598,12 +603,12 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
 - **Their voice** is a clip of theirs playing in the chat or anyone pushing in it now (the live view's talkers): the
   menu comes out, and folds 3 s after. When the bar itself came only for their push, it goes with it, as before.
 - **A tap elsewhere** folds the menu (the window watches outside touches; they still reach the app beneath).
-- **At the top**, the merged card (`MergedInput.faceMenu`, `MergedCardTest`): her face in the middle with "···" 8 dp to
-  its right, the card 160 by 64 dp as before; the menu a row 8 dp under her face (Silence, Chat, Hang up, 50 dp apart),
-  the card growing 48 dp downward. Timer, videos, my rim and her face's circle as before, so in a call the row is under
-  the call. Held, the menu is away and the hands-free target is where Silence was on the row (`PushOffer.MERGED_TOP`
-  unchanged); with the chat open in the card it is away too. Chat in the menu opens the chat in the card there; a tap
-  on her face still does.
+- **At the top**, the merged card is that one capsule (`MergedInput.faceMenu`, `callFaces`, `clock`; `MergedCardTest`):
+  x 0 is her face's centre, on the screen's middle to the pixel (the row's margins are whole pixels; her face takes up
+  the rest). The call's pill (`FloatingCall`) isn't drawn for the bar's chat while the merged card shows it; my face and
+  the other hands-free faces join the row, the time after them. Held, the menu and "⋮" are away and the hands-free
+  target is where Silence was on the row (`PushOffer.MERGED_TOP` unchanged); with the chat open in the card the menu is
+  away too. Chat in the menu opens the chat in the card there; a tap on her face still does.
 - **Several chats** (the minimal choice): the face is the bar's own chat, the one it already follows; other chats'
   faces are not on the bar, their voice pills stay at the top as before, and Hang up in the menu keeps its menu of
   calls when two or more are live.

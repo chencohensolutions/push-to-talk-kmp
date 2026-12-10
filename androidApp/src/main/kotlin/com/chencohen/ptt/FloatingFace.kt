@@ -106,6 +106,19 @@ internal object FloatingFace {
         drawnOut = false
     }
 
+    /** "···" lying flat beside the face on an edge, or standing ("⋮", 22 by 42 dp) beside her face on the top's card. */
+    fun standMore(context: Context, v: TextView, standing: Boolean) {
+        val text = if (standing) "⋮" else "···"
+        if (v.text.toString() != text) v.text = text
+        val (w, h) = if (standing) dp(context, MORE_ALONG) to dp(context, MORE_ACROSS) else dp(context, MORE_ACROSS) to dp(context, MORE_ALONG)
+        val lp = v.layoutParams ?: return
+        if (lp.width != w || lp.height != h) {
+            lp.width = w
+            lp.height = h
+            v.layoutParams = lp
+        }
+    }
+
     fun forget() {
         more = null
         badge = null
@@ -250,6 +263,7 @@ internal object FloatingFace {
         FloatingBar.chatButton?.let { chatIcon(context, it) }
         FloatingBar.muteButton?.let { (it.background as? GradientDrawable)?.setColor(if (FloatingBar.chatMuted) AMBER else FloatingLook.MUTE_FILL) }
         more?.let {
+            standMore(context, it, false)
             val upright = FloatingWindows.dock.edge.upright
             put(it, faceAt + face + gap, if (upright) dp(context, MORE_ACROSS) else dp(context, MORE_ALONG))
             it.alpha = (1f - m) * shown
@@ -277,4 +291,26 @@ internal object FloatingFace {
 
     private const val TEAL = 0xFF2FA79E.toInt()
     private const val AMBER = 0xFFF2B84B.toInt()
+
+    // ---- Where the bar is, for finding a jump (debug builds only: one "TalkBubble: pose" line per change) ----------
+
+    private var posed: String? = null
+
+    /** The bar's window and the face (Push) on the screen, logged when either changed; [why] says what drew it. */
+    fun trace(context: Context, why: String) {
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        val holder = FloatingWindows.pillWindow ?: return
+        val push = FloatingBar.pushBox ?: return
+        val row = FloatingBar.pill ?: return
+        val w = IntArray(2).also { holder.getLocationOnScreen(it) }
+        val f = IntArray(2).also { push.getLocationOnScreen(it) }
+        val r = IntArray(2).also { row.getLocationOnScreen(it) }
+        val face = "${f[0] + push.width / 2},${f[1] + push.height / 2}"
+        val line = "window ${w[0]},${w[1]} ${holder.width}x${holder.height} bar ${r[0]},${r[1]} ${row.width}x${row.height} " +
+            "face $face ${push.width}x${push.height} scale ${FloatingBar.button?.scaleX} menu ${menuOut()} held ${FloatingBar.heldHere()} " +
+            "dock ${FloatingWindows.dock.edge}"
+        if (line == posed) return
+        posed = line
+        android.util.Log.d("TalkBubble", "pose ($why): $line")
+    }
 }

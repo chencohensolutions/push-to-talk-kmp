@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,13 +117,6 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
         LabDock.BOTTOM -> com.chencohen.ptt.talk.live.DockEdge.BOTTOM
         LabDock.TOP -> com.chencohen.ptt.talk.live.DockEdge.TOP
     }
-    // The face's own place on the screen (its centre): it stays there whatever the menu does.
-    val shell = state.lastPlaced?.shell
-    // At the top, whatever the call draws there (a call, a push's pill, someone alone hands-free): the bar is the row
-    // under it, one capsule with it; nothing drawn there: the face and "···" alone in the top centre.
-    val placed = state.lastPlaced
-    val drawn = listOfNotNull(shell, placed?.clock) + placed?.pushers?.values.orEmpty()
-    val atTopUnderCall = edge == com.chencohen.ptt.talk.live.DockEdge.TOP && drawn.isNotEmpty()
     val faceX = when (edge) {
         com.chencohen.ptt.talk.live.DockEdge.RIGHT -> w - 6f - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
         else -> w / 2
@@ -149,16 +143,15 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
     val chat: () -> Unit = { state.faceMenu.tapElsewhere(); state.menuTick++; state.screen = LabScreen.CALL_CHAT; Unit }
     val hang: () -> Unit = { hangUp?.invoke(); state.faceMenu.tapElsewhere(); state.menuTick++; Unit }
     // A tap anywhere else folds the menu.
-    if (menuOut && !call) {
+    if (menuOut && !call && edge != com.chencohen.ptt.talk.live.DockEdge.TOP) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.faceMenu.tapElsewhere(); state.menuTick++ } })
     }
-    if (atTopUnderCall) {
-        // Under the call's pill or card: one row, Push's face first, as one capsule with the call.
-        // Under the call and its time chip where it hangs below the card.
-        val y = drawn.maxOf { it.y + it.h } + 6f
-        Box(Modifier.fillMaxWidth().offset(y = y.dp), contentAlignment = Alignment.TopCenter) {
-            FaceBarRow(look, chatFace, faceGesture, silence, chat, hang, ms, Modifier)
-        }
+    if (edge == com.chencohen.ptt.talk.live.DockEdge.TOP) {
+        // At the top a call doesn't keep the menu out (the capsule holds the call): "⋮" opens it, as the app's.
+        val topOut = state.faceMenu.shown(now, false)
+        if (topOut) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.faceMenu.tapElsewhere(); state.menuTick++ } })
+        val topMore: () -> Unit = { state.faceMenu.tapMore(state.faceMenu.shown(System.currentTimeMillis(), false)); state.menuTick++; Unit }
+        TopCapsule(state, look.copy(menu = topOut), chatFace, faceGesture, topMore, silence, chat, hang, ms, w, statusBar, topOut)
         return
     }
     val spec = tween<Float>(ms, easing = FastOutSlowInEasing)
@@ -174,10 +167,60 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
     FaceBarCapsule(look, chatFace, faceGesture, more, silence, chat, hang, ms, Modifier.offset(x.dp, topY.dp).testTag("lab-floating-bar"))
 }
 
-/** At the top with a call: Push's face and the menu in one row under the call. */
+/**
+ * Docked at the top: one capsule with the call (FaceBarMergedTop, MergedCard's face bar mode), as the floating
+ * window's merged card. Dana's face is Push; my face while I'm hands-free and each other one in the chat who is
+ * hands-free or holding Push follow it, then the call's time and "⋮"; videos above. The call's own pill isn't drawn
+ * here (CallLayer leaves the outside to this capsule at the top).
+ */
 @Composable
-private fun FaceBarRow(
-    look: FaceBar.Look, face: @Composable () -> Unit, gesture: Modifier, silence: () -> Unit, chat: () -> Unit, hang: () -> Unit, ms: Int, modifier: Modifier,
+private fun TopCapsule(
+    state: LabState, look: FaceBar.Look, chatFace: @Composable () -> Unit, faceGesture: Modifier,
+    more: () -> Unit, silence: () -> Unit, chat: () -> Unit, hang: () -> Unit, ms: Int, w: Float, statusBar: Float, menuOut: Boolean,
 ) {
-    com.chencohen.ptt.ui.live.FaceBarUnderCall(look, face, gesture, silence, chat, hang, ms, modifier.testTag("lab-floating-bar"))
+    val dana = state.person("dana")
+    val me = state.person(LabState.ME)
+    fun side(way: Way, mine: Boolean) = when (way) {
+        Way.VIDEO -> com.chencohen.ptt.talk.live.SideState.VIDEO
+        Way.VOICE -> com.chencohen.ptt.talk.live.SideState.HANDS_FREE
+        Way.PUSH -> if (mine) com.chencohen.ptt.talk.live.SideState.HOLD else com.chencohen.ptt.talk.live.SideState.QUIET
+        Way.OFF -> com.chencohen.ptt.talk.live.SideState.QUIET
+    }
+    // In a group the face is the group's: everyone else in the call is a face in the row.
+    val her = if (state.group) com.chencohen.ptt.talk.live.SideState.QUIET else side(dana.way, false)
+    val mine = side(me.way, true)
+    val others = state.chatPeople.filter { !it.mine && (state.group || it.user != "dana") && it.way != Way.OFF && it.way != Way.VIDEO }
+    val faces = listOfNotNull(me.takeIf { it.way == Way.VOICE }) + others
+    val free = state.chatPeople.filter { it.way == Way.VOICE || it.way == Way.VIDEO }
+    val clock = free.isNotEmpty()
+    val target = com.chencohen.ptt.talk.live.MergedCard.layout(
+        com.chencohen.ptt.talk.live.MergedInput(
+            her, mine, false, 0f, w, 800f, faceMenu = menuOut, callFaces = faces.size, clock = clock,
+        ),
+    )
+    // The call's time, ticking.
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(clock) {
+        while (clock) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
+    }
+    val since = free.minOfOrNull { it.since }
+    val time = since?.let { val s = ((now - it) / 1000).coerceAtLeast(0); "%d:%02d".format(s / 60, s % 60) }
+    val tile: @Composable (LabPerson) -> Unit = { p ->
+        Box(Modifier.fillMaxSize().background(hueOf(p).copy(alpha = 0.85f)), contentAlignment = Alignment.BottomStart) {
+            Text(if (p.mine) "You" else p.name, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(8.dp))
+        }
+    }
+    com.chencohen.ptt.ui.live.FaceBarMergedTop(
+        target, w / 2, statusBar + 8f, look, chatFace, faceGesture,
+        calls = faces.map { p ->
+            hueOf(p) to @Composable {
+                Box(Modifier.fillMaxSize().background(hueOf(p)), contentAlignment = Alignment.Center) {
+                    Text(if (p.mine) "Y" else p.name.first().toString(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        },
+        time = time,
+        hers = { tile(dana) }, mine = { tile(me) },
+        onMore = more, onSilence = silence, onChat = chat, onHangUp = hang, ms = ms, tag = "lab-floating-bar",
+    )
 }

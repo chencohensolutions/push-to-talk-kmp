@@ -955,6 +955,7 @@ internal object FloatingBar {
     internal var pushGesture: com.chencohen.ptt.talk.live.PushGesture? = null
 
     internal fun touch(context: Context, v: View, e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_UP) FloatingFace.trace(context, "push ${MotionEvent.actionToString(e.actionMasked)}")
         // Ringing: the button answers.
         ringing?.let {
             if (e.actionMasked == MotionEvent.ACTION_UP) answer(context)

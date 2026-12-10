@@ -650,6 +650,7 @@ internal object FloatingWindows {
             holder.viewTreeObserver.addOnPreDrawListener {
                 if (pill === row) {
                     touchBar()
+                    FloatingFace.trace(context, "frame")
                     // The merged card's videos go with it however it moves.
                     FloatingMerged.follow(context)
                 }
@@ -702,6 +703,8 @@ internal object FloatingWindows {
             // The videos may rest beside the bar ([anchorTop]).
             holder.post { if (pillWindow === holder) anchorTop(context) }
             Log.i(TAG, "shown at ${dock.save()}")
+            // At the top the call joins the bar's card (FloatingMerged), elsewhere it is its own pill again.
+            FloatingCall.sync(context)
             main.removeCallbacks(pulse)
             main.post(pulse)
             // Android stacks windows of one type in the order they were added: the row's window goes over the new bar

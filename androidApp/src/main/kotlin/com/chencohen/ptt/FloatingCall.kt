@@ -104,14 +104,18 @@ internal object FloatingCall {
             (!TalkPlaying.quiet || FloatingWindows.lockHost != null) && chats.isNotEmpty()
         val live = liveView(app)
         val now = System.currentTimeMillis()
-        val call = if (!shows) null else
+        val called = if (!shows) null else
             CallOfLive.shown(live)?.takeIf { it in chats }
                 ?: chats.firstOrNull { CallOfLive.plan(live.chat(it)).kind != CallCard.Kind.NONE }
                 ?: chats.firstOrNull { CallOfLive.onTop(live.chat(it)) }
+        // The bar docked at the top holds its own chat's call in its card: one capsule, no pill under it (2026-12-10,
+        // hen: "isn't it supposed to be merged?"; FloatingMerged).
+        val merged = FloatingBar.mergedTop() && FloatingWindows.pillWindow != null && floatingChat == null
+        val call = called?.takeUnless { merged && it == FloatingBar.chat }
         val keep = keeping.at(
             call, now,
             theirs = { CallChatKeep.theirs(live.chat(it)) },
-            keepable = { shows && it in chats && !CallChatKeep.over(live.chat(it), now) },
+            keepable = { shows && it in chats && !(merged && it == FloatingBar.chat) && !CallChatKeep.over(live.chat(it), now) },
             over = { CallChatKeep.ended(live.chat(it), now) },
         )
         main.removeCallbacks(again)

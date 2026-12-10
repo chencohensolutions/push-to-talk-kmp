@@ -213,7 +213,7 @@ internal object FloatingRow {
         val top: Float
         val lifted = com.chencohen.ptt.FloatingWindows.pillParams
         if (com.chencohen.ptt.FloatingWindows.moving && lifted != null) {
-            centre = lifted.x + row.left + row.width / 2f
+            centre = lifted.x + row.left + com.chencohen.ptt.FloatingMerged.faceInRow(context, row.width)
             top = (lifted.y + row.top).toFloat()
         } else {
             // The card is centred on the screen and rests at its window's padding: asked of the layout, not of the
