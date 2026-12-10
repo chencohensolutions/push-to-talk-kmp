@@ -3825,9 +3825,9 @@ internal class Messaging(
     }
 
     /**
-     * My push in [chat] from outside its screen (the floating bar's face, the floating chat, a notification's Talk back,
-     * a talk button, the car) reads it, as writing does (2026-12-10, hen: Yaakov pushed from the floating bar and his
-     * face stayed up the chat; PR 300 had covered only the floating chat's own Push). The receipt goes on its own, so
+     * My push in [chat] from the floating bar's face reads it, as sending from the floating chat does (2026-12-10, hen:
+     * Yaakov pushed from the bar and his face stayed up the chat; "only if the user will interact and send message
+     * from the floating then the previous messages on his window will mark as read"). The receipt goes on its own, so
      * the push never waits for it.
      */
     fun pushedIn(chat: String) {
