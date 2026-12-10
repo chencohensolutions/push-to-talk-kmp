@@ -1730,4 +1730,26 @@
     <string name="chat_option_home">כשאני בבית</string>
     <string name="chat_option_driving">כשאני בנסיעה</string>
     <string name="chat_colors_own">צבעים משלה</string>
+    <!-- Together (2026-12-10, hen; talk/Together.kt) -->
+    <string name="together_title">מי איתי?</string>
+    <string name="together_explain">הטלפונים שלהם לא ישמיעו את הקול שלך, והטלפון שלך לא ישמיע את שלהם. המילים עדיין מגיעות לכולם.</string>
+    <string name="together_seems_near">נראה קרוב</string>
+    <string name="together_until">עד</string>
+    <string name="together_until_wifi">שנעזוב את הרשת הזאת</string>
+    <string name="together_until_hours">שעתיים</string>
+    <string name="together_until_off">שאכבה</string>
+    <string name="together_done">סיום</string>
+    <string name="together_echo_title">טלפון לידך השמיע הד</string>
+    <string name="together_echo_line">אפשר לסמן מי איתך, והטלפון שלהם ישתוק.</string>
+    <string name="together_echo_pick">מי איתי?</string>
+    <string name="together_next_to_you">%1$s לידך</string>
+    <string name="together_not_playing_there">הקול שלך לא מושמע בטלפון של %1$s</string>
+    <string name="together_not_playing_here">הקול של %1$s לא מושמע כאן</string>
+    <string name="together_undo">ביטול</string>
+    <string name="together_play_here">להשמיע כאן</string>
+    <string name="together_ended">%1$s כבר לא לידך</string>
+    <string name="together_ended_line">הקולות שלכם מושמעים שוב זה אצל זה.</string>
+    <string name="together_with">עם %1$s</string>
+    <string name="together_nobody">אף אחד לא לידי</string>
+    <string name="heard_in_person">נשמע פנים אל פנים</string>
 </resources>

@@ -647,6 +647,15 @@ class MessagingController internal constructor(
     /** The options card's switch [option] of [chat] (2026-12-01, hen); Quiet and Urgent turn each other off. */
     fun setChatOption(chat: String, option: ChatOption, on: Boolean) = onWork { messaging.setChatOption(chat, option, on) }
 
+    /** Who's with me? (talk/Together.kt): together with [users] from now, for [end]; anyone else no longer. */
+    fun setTogether(users: Set<String>, end: com.chencohen.ptt.talk.TogetherEnd) = onWork { messaging.setTogether(users, end) }
+
+    /** No longer together with [user] (Undo, Play here): their voice plays here again. */
+    fun endTogether(user: String) = onWork { messaging.endTogether(user) }
+
+    /** The together note closed by hand. */
+    fun dismissTogetherNote() = onWork { messaging.dismissTogetherNote() }
+
     /** The duration of [chat]'s Quiet or Urgent ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
 

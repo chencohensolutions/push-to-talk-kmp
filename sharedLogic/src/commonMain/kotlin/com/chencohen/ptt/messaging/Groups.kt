@@ -61,6 +61,8 @@ internal class Groups(
     private val onTalkHeard: (author: String, heard: TalkHeardContent) -> Unit = { _, _ -> },
     /** A member dismissed the group's pushes for a while, or ended that (TalkDismissContent). */
     private val onTalkDismissed: (group: Group, author: String, dismiss: TalkDismissContent) -> Unit = { _, _, _ -> },
+    /** "Together" sent through the group (no one-to-one chat between the two; talk/Together.kt): its users say for whom. */
+    private val onTogether: (author: String, together: com.chencohen.ptt.talk.TogetherContent) -> Unit = { _, _ -> },
     /** A member ended the group's call (Content.talkHungUp). */
     private val onTalkHungUp: (group: Group, author: String) -> Unit = { _, _ -> },
     /** A call's signalling in the group, from [author]. */
@@ -845,6 +847,7 @@ internal class Groups(
         content.talkKey?.let { onTalkKey(group, "$author.${envelope.senderDevice}", it) }
         content.talkHeard?.let { onTalkHeard(author, it) }
         content.talkDismissed?.let { onTalkDismissed(group, author, it) }
+        content.together?.let { if (author != self.user) onTogether(author, it) }
         content.talkHungUp?.let { onTalkHungUp(group, author) }
         content.call?.let { onCall(group, author, it, envelope.serverTimestamp) }
     }

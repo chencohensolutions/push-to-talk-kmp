@@ -1585,6 +1585,37 @@ else the first hands-free start (`CallOfLive.since`); `HandsFreeClock` is left o
 and you are talking", the old talk screen's Talk, Hold the button to talk, Back to the chat, Full chat, Video on and
 off, the old call screen's End, Fit and Fill, and three old debug lines.
 
+## Together: no echo from a phone next to me (2026-12-10, hen)
+
+hen: "when i near Sharon and i push voice there is echo from her phone. suggest smart way to prevent my voice on her
+phone in a group when we near each other", then "maybe a quick way to set the people near me", "or a way to identify
+the echo and stop the voice on other phone"; chose **Echo catch + quick picker** from Fable's mocks (project files
+`near-silence/`). Shared rules in `talk/Together.kt` and `talk/EchoCatch.kt`; `TogetherTest`.
+
+- **Together** is one state for a pair, both ways, in every chat the two share: neither phone plays the other's voice,
+  live or as a clip, because each hears the other in person. The push is still kept there, written out, with Play
+  (`HeardStatus.IN_PERSON`, "Heard in person" for the talker, counted as heard; no notice, marked read). Kept by user
+  in `PttSettings.together` (`Messaging.isTogether`, `setTogether`, `endTogether`); Talk asks `togetherWith` for each
+  push; `LiveTalk.holdUsers` keeps every device of theirs at 0 in every room from the first word (Android:
+  `LiveKitTalkTransport.holdUsers`; iOS has only the per-push silencing so far).
+- **Told end to end** as `Content.together` (`TogetherContent`: on, minutes, Wi-Fi, echo), queued, never a push: in our
+  one-to-one chat, else through each group we share with `users` naming who it is for.
+- **How it ends:** "We leave this Wi-Fi" (the default): each phone watches only its own Wi-Fi, the one it was on when it
+  began, and ends it for both when it leaves (nothing about a Wi-Fi leaves the phone; on none, or its name hidden, two
+  hours instead); "2 hours"; "I turn it off"; or by hand (Undo, Play here, the sheet).
+- **Who's with me?** (the chat's options drawer, first row): the chat's other people as faces to tick, then how long.
+  Their faces in a group's header carry two linked rings, and its line says "With Sharon".
+- **The echo catch:** while I push, `EchoCatch` listens to my own microphone (`MicTap`, fed by both capture paths) for
+  my voice coming back from a nearby phone's speaker: between my words, what the microphone hears has the spectral
+  shape of what I said a fixed moment earlier (160 ms to 1.5 s). Each frame's 16 bands, less the voice's long-term
+  shape, are compared at every lag; a lag that holds for 200 ms, clearly more alike than the rest and than the lags
+  80 ms either side (a room's reverb spreads, an echo is sharp), is the echo. Pushes in one chat within two minutes
+  add up. Who it came from: the listeners playing my push live (HEARING, or in the room). One: together with them now,
+  a note "Sharon is next to you · Not playing your voice on her phone · Undo", and theirs says "hen is next to you ·
+  hen's voice isn't played here · Play here". Several can't be told apart yet: the note asks Who's with me?. Each
+  release logs what it saw ("echo caught at 380 ms; best likeness …") for tuning on phones; the thresholds are a first
+  guess from made-up speech.
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

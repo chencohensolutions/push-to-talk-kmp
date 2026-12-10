@@ -100,13 +100,18 @@ object HeardStatus {
     const val SAVED_LOW_BATTERY = 11
     /** Saved: the talker sent it quietly and the chat wasn't open (2026-12-01, hen: Send quietly). */
     const val SAVED_QUIET = 12
+    /**
+     * Heard in person: the talker is next to them (talk/Together.kt, 2026-12-10, hen), so their phone didn't play it
+     * (no echo); kept there, written out, to play later. Counts as heard.
+     */
+    const val IN_PERSON = 13
 
     /** The highest known. */
-    const val LAST = SAVED_QUIET
+    const val LAST = IN_PERSON
 
     /** It reached their ears. */
     fun heard(status: Int): Boolean =
-        status == HEARING || status == HEARD_URGENT_DND || status == HEARD_URGENT_SILENT || status == HEARD_URGENT_DISMISSED
+        status == HEARING || status == HEARD_URGENT_DND || status == HEARD_URGENT_SILENT || status == HEARD_URGENT_DISMISSED || status == IN_PERSON
 }
 
 /** How a push that came in is to be heard here. */

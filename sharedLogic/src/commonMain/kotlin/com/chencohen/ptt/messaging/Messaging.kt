@@ -131,6 +131,10 @@ data class MessagingState(
     val status: Map<String, PeerStatus> = emptyMap(),
     /** This phone's own status and Wi-Fi, for Settings › Status. */
     val ownStatus: OwnStatus = OwnStatus(null, false, 0, 0),
+    /** Who this phone is next to now (talk/Together.kt, 2026-12-10, hen): neither plays the other's voice. */
+    val together: Map<String, com.chencohen.ptt.talk.Together> = emptyMap(),
+    /** A short note that "together" began or ended (the echo caught, the other phone set it), shown for a few seconds. */
+    val togetherNote: com.chencohen.ptt.talk.TogetherNote? = null,
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -1162,6 +1166,7 @@ internal class Messaging(
         onTalkKey = { group, identity, key -> live.takeKey(group.chat, identity, key) },
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
+        onTogether = { author, together -> takeTogether(author, together, viaGroup = true) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
         onRead = onRead@{ group, author, ids, at ->
@@ -1523,6 +1528,17 @@ internal class Messaging(
         audience = { chat -> talkAudience(chat) },
         keyStore = store.store,
     )
+
+    init {
+        // Who this phone is next to, kept across a restart (Together.kt); the first Wi-Fi word checks it again.
+        val kept = runCatching { settings.together }.getOrDefault(emptyMap())
+        if (kept.isNotEmpty()) {
+            _state.update { it.copy(together = kept) }
+            live.holdUsers(kept.keys)
+        }
+        talk.togetherWith = { user -> isTogether(user) }
+        talk.onEcho = { chat, users -> echoCaught(chat, users) }
+    }
 
     /**
      * Who reads what this phone sends to [chat], for its talk key (LiveTalk): a group's readers and the devices its
@@ -1973,6 +1989,7 @@ internal class Messaging(
             wifiNow = name
             wifiHidden = hidden
             placeChanged()
+            checkTogether()
             if (joined) runCatching { media.conditionsChanged() }
         }
     }
@@ -2045,6 +2062,152 @@ internal class Messaging(
                 } catch (_: Exception) {
                 }
             }
+        }
+    }
+
+    // Together (talk/Together.kt; 2026-12-10, hen: "suggest smart way to prevent my voice on her phone in a group when
+    // we near each other", then chose "Echo catch + quick picker"). Kept here, by user; Talk asks [isTogether] for each
+    // push, LiveTalk keeps their voice silent in every room. Told end to end, never a push.
+
+    /** Whether this phone is next to [user] now (their pushes aren't played here). */
+    fun isTogether(user: String): Boolean =
+        _state.value.together[user]?.let { com.chencohen.ptt.talk.TogetherRules.holds(it, now(), wifiNow, wifiHidden) } == true
+
+    private var togetherTimer: Job? = null
+
+    private fun putTogether(all: Map<String, com.chencohen.ptt.talk.Together>) {
+        settings.together = all
+        _state.update { it.copy(together = all) }
+        live.holdUsers(all.keys)
+        // The next one whose time is up ends by itself then.
+        togetherTimer?.cancel()
+        val next = all.values.map { it.until }.filter { it > 0 }.minOrNull() ?: return
+        togetherTimer = scope.launch {
+            kotlinx.coroutines.delay((next - now()).coerceAtLeast(0) + 1)
+            checkTogether()
+        }
+    }
+
+    private fun noteTogether(user: String, on: Boolean, echo: Boolean, mine: Boolean) {
+        val note = com.chencohen.ptt.talk.TogetherNote(user, on, echo, mine, now())
+        _state.update { it.copy(togetherNote = note) }
+        scope.launch {
+            kotlinx.coroutines.delay(com.chencohen.ptt.talk.TogetherRules.NOTE_MS)
+            _state.update { if (it.togetherNote == note) it.copy(togetherNote = null) else it }
+        }
+    }
+
+    /** The note is closed by hand. */
+    fun dismissTogetherNote() {
+        _state.update { it.copy(togetherNote = null) }
+    }
+
+    /**
+     * Who's with me? (the sheet's Done): this phone is together with [users] from now, for [end]; anyone left out is
+     * no longer. Each one told, theirs set the same.
+     */
+    fun setTogether(users: Set<String>, end: com.chencohen.ptt.talk.TogetherEnd) {
+        scope.launch {
+            val me = device()?.user
+            val picked = users.filter { it != me }.toSet()
+            val before = _state.value.together
+            val at = now()
+            val wifi = wifiNow.takeIf { !wifiHidden }
+            val next = picked.associateWith { com.chencohen.ptt.talk.TogetherRules.begin(it, end, at, wifi) }
+            putTogether(next)
+            println("TalkTogether: with ${picked.sorted()} (${end.name}), ended ${(before.keys - picked).sorted()}")
+            for ((user, t) in next) tellTogether(user, com.chencohen.ptt.talk.TogetherRules.told(t, at))
+            for (user in before.keys - picked) tellTogether(user, com.chencohen.ptt.talk.TogetherContent(on = false))
+        }
+    }
+
+    /** No longer next to [user] (Undo, Play here, the sheet): their voice plays here again, and theirs is told. */
+    fun endTogether(user: String) {
+        scope.launch {
+            val all = _state.value.together
+            if (user !in all) return@launch
+            putTogether(all - user)
+            println("TalkTogether: ended with $user by hand")
+            tellTogether(user, com.chencohen.ptt.talk.TogetherContent(on = false))
+        }
+    }
+
+    /**
+     * My push's echo came back from a phone nearby (Talk's EchoCatch): [users] are the listeners who could have played
+     * it. One: together with them now (until we leave this Wi-Fi), with a note and Undo. More than one can't be told
+     * apart: the note asks who's with me instead.
+     */
+    private fun echoCaught(chat: String, users: List<String>) {
+        scope.launch {
+            val fresh = users.filter { !isTogether(it) }
+            println("TalkTogether: echo in $chat, could be ${users.sorted()}")
+            if (fresh.size != 1) {
+                if (fresh.size > 1) {
+                    val note = com.chencohen.ptt.talk.TogetherNote("", on = true, echo = true, mine = true, at = now(), chat = chat)
+                    _state.update { it.copy(togetherNote = note) }
+                    kotlinx.coroutines.delay(com.chencohen.ptt.talk.TogetherRules.NOTE_MS * 2)
+                    _state.update { if (it.togetherNote == note) it.copy(togetherNote = null) else it }
+                }
+                return@launch
+            }
+            val user = fresh.single()
+            val at = now()
+            val t = com.chencohen.ptt.talk.TogetherRules.begin(user, com.chencohen.ptt.talk.TogetherEnd.WIFI, at, wifiNow.takeIf { !wifiHidden }, echo = true)
+            putTogether(_state.value.together + (user to t))
+            noteTogether(user, on = true, echo = true, mine = true)
+            tellTogether(user, com.chencohen.ptt.talk.TogetherRules.told(t, at))
+        }
+    }
+
+    /** Tells [user] ([content]): in our one-to-one chat, else through each group we share (no chat between us). */
+    private suspend fun tellTogether(user: String, content: com.chencohen.ptt.talk.TogetherContent) {
+        try {
+            val contact = store.contact(user)?.takeIf { it.paired && !it.blocked }
+            if (contact != null) {
+                sender.send(contact.user, Content(together = content), pushKind = PushKind.NONE)
+                return
+            }
+            val shared = store.groups().filter { g -> !g.gone && g.members.any { it.user == user } }
+            for (g in shared) {
+                runCatching { groups.send(g.id, Content(together = content.copy(users = listOf(user))), PushKind.NONE) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("TalkTogether: $user not told: $e")
+        }
+    }
+
+    /** [from] says we're together now, or not any more ([viaGroup]: through a group, for its [TogetherContent.users]). */
+    internal fun takeTogether(from: String, content: com.chencohen.ptt.talk.TogetherContent, viaGroup: Boolean) {
+        val me = device()?.user ?: return
+        if (viaGroup && me !in content.users) return
+        if (from == me) return
+        val all = _state.value.together
+        if (content.on) {
+            val had = from in all
+            putTogether(all + (from to com.chencohen.ptt.talk.TogetherRules.taken(from, content, now(), wifiNow.takeIf { !wifiHidden })))
+            if (!had) noteTogether(from, on = true, echo = content.echo, mine = false)
+            println("TalkTogether: $from says together${if (content.echo) " (echo)" else ""}")
+        } else if (from in all) {
+            putTogether(all - from)
+            noteTogether(from, on = false, echo = false, mine = false)
+            println("TalkTogether: $from says no longer together")
+        }
+    }
+
+    /** Ends each "together" that no longer holds (a Wi-Fi left, its time up), and tells them. */
+    private fun checkTogether() {
+        val all = _state.value.together
+        if (all.isEmpty()) return
+        val at = now()
+        val ended = all.filterValues { !com.chencohen.ptt.talk.TogetherRules.holds(it, at, wifiNow, wifiHidden) }.keys
+        if (ended.isEmpty()) return
+        putTogether(all - ended)
+        println("TalkTogether: ended with ${ended.sorted()} (Wi-Fi left, or time up)")
+        for (user in ended) {
+            noteTogether(user, on = false, echo = false, mine = true)
+            scope.launch { tellTogether(user, com.chencohen.ptt.talk.TogetherContent(on = false)) }
         }
     }
 
@@ -4753,6 +4916,7 @@ internal class Messaging(
         content.battery?.let { takeBattery(contact.user, it) }
         content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
         content.status?.let { takeStatus(contact.user, it) }
+        content.together?.let { takeTogether(contact.user, it, viaGroup = false) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {

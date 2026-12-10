@@ -152,6 +152,11 @@ internal data class Content(
      * Let contacts make me a face off. Sent with a [text] that older apps show. Older apps skip it.
      */
     @ProtoNumber(45) val faceGift: FaceGiftContent? = null,
+    /**
+     * The sender and the receiver are next to each other now, or not any more (2026-12-10, hen; talk/Together.kt):
+     * neither phone plays the other's voice. Queued, never a push. Older apps skip it.
+     */
+    @ProtoNumber(46) val together: com.chencohen.ptt.talk.TogetherContent? = null,
 )
 
 /** A drawn face for the receiver ([picture], a small WebP with a clear background) and its expressions ([faces]). */
