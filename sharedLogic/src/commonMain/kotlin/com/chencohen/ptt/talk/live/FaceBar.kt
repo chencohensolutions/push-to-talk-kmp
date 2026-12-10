@@ -105,8 +105,8 @@ object FaceBar {
     /**
      * The floating window's face bar along its edge (dp from its start: left, or top upright), the one rule its window
      * and views follow (2026-12-10, hen: "the bar is still jumping when tapping"; FloatingFace). The face is [push]
-     * long; the menu ([menu] out, 0..1) is three [item]s [GAP_DP] apart after the face or, [back], before it; "···" is
-     * [more] long after the face while the menu is folded, and gives way to it as it opens (2026-12-10, hen: "remove the
+     * long; the menu ([menu] out, 0..1) is three [item]s [GAP_DP] apart after the face or, [back], before it; the menu
+     * button's half moon ([Moon]) takes [more] after the face while the menu is folded, and gives way to it as it opens (2026-12-10, hen: "remove the
      * menu button when expanded, it was better before"). While Push is held ([held], 0..1, the hold targets' share) the slide target takes a slot
      * [item] long, [HOLD_GAP_DP] before the face (Chat's place, as the old bar had it), and the menu is away. Whatever
      * comes or goes, it comes before or after the face: the window is placed by the face ([faceCentre]), so the face
@@ -122,17 +122,44 @@ object FaceBar {
 
     const val HOLD_GAP_DP = 12f
 
-    fun along(menu: Float, back: Boolean, held: Float, push: Float, item: Float, more: Float): Along {
+    fun along(menu: Float, back: Boolean, held: Float, push: Float, item: Float, more: Float = Moon.D_DP): Along {
         val items = (item + GAP_DP) * 3 * menu
-        val folded = (GAP_DP + more) * (1f - menu)
+        val folded = more * (1f - menu)
         val slot = (item + HOLD_GAP_DP) * held
         val before = slot + if (back) items else 0f
         val after = if (back) folded else maxOf(items, folded)
-        val faceStart = PAD_DP + before
+        // The capsule's ends are [Moon.G_DP] from what they hold (the face in one round end, the moon or the menu in
+        // the other); the hold's slot gets [PAD_DP] before it.
+        val startPad = Moon.G_DP + (PAD_DP - Moon.G_DP) * held
+        val endPad = Moon.G_DP
+        val faceStart = startPad + before
         val itemAt = (0 until 3).map { k ->
             if (back) faceStart - (GAP_DP + item) * (k + 1) * menu else faceStart + push + GAP_DP + (item + GAP_DP) * k * menu
         }
-        return Along(PAD_DP + before + push + after + PAD_DP, faceStart, push, faceStart + push + GAP_DP, itemAt, faceStart - HOLD_GAP_DP - item)
+        return Along(startPad + before + push + after + endPad, faceStart, push, faceStart + push, itemAt, faceStart - HOLD_GAP_DP - item)
+    }
+
+    /**
+     * The menu button as a half moon in the folded capsule's far end (2026-12-10, hen: "make the menu button a bit
+     * slimmer with rounded edges"; docs/screens/notifications.md). The capsule is 2 (r + [G_DP]) across, r the face's
+     * outer radius with its ring; the face sits in one round end and the far end's centre is [D_DP] from the face's
+     * centre. The moon's outer edge is a circle of radius r round the far end's centre, its inner edge the circle of
+     * r + [G_DP] round the face's centre, so it is [THICK_DP] thick on the axis, [G_DP] from the face's ring and from the
+     * capsule's edge; its tips are rounded ([TIP_DP]); three dots [DOT_DEG] apart lie on its middle arc.
+     */
+    object Moon {
+        const val G_DP = 4f
+        const val THICK_DP = 14f
+        const val D_DP = THICK_DP + G_DP
+        const val TIP_DP = 3f
+        const val DOT_DEG = 14f
+        const val DOT_DP = 3.4f
+
+        /** The capsule's width round a face of outer radius [r]. */
+        fun width(r: Float): Float = 2 * (r + G_DP)
+
+        /** The dots' distance from the face's centre: the middle of the moon on the axis. */
+        fun dotsFromFace(r: Float): Float = r + G_DP + THICK_DP / 2
     }
 
     /**
@@ -141,7 +168,7 @@ object FaceBar {
      * window's start never moves: Android shows a window's old drawing at its new place for a few frames, and the face
      * jumped up and back on every hold (2026-12-10, hen's video on the S25).
      */
-    fun heldBefore(back: Boolean, push: Float, item: Float, more: Float): Float = along(0f, back, 1f, push, item, more).faceCentre
+    fun heldBefore(back: Boolean, push: Float, item: Float, more: Float = Moon.D_DP): Float = along(0f, back, 1f, push, item, more).faceCentre
 
     /** A menu opened by hand folds by itself after this long untouched (ms), while no voice comes in. */
     const val HAND_MS = 5_000L

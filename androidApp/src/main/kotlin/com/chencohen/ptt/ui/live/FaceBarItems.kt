@@ -73,26 +73,28 @@ fun FaceBarCapsule(
 ) {
     val spec = tween<Float>(ms, easing = FastOutSlowInEasing)
     val open by animateFloatAsState(if (look.menu) 1f else 0f, spec, label = "face bar menu")
-    val shape = RoundedCornerShape(40.dp)
+    val shape = RoundedCornerShape(percent = 50)
     val items: @Composable (Boolean) -> Unit = { reversed ->
         val list = FaceBar.Item.entries.let { if (reversed) it.reversed() else it }
         for (item in list) {
             MenuItem(item, look, open, onSilence, onChat, onHangUp)
         }
     }
-    val faceView: @Composable () -> Unit = { Face(look, face, faceGesture, ms) }
-    // "···" only while folded: the open menu takes its place (2026-12-10, hen: "remove the menu button when expanded").
-    val more: @Composable () -> Unit = { More(1f - open, onMore) }
-    Box(modifier.shadow(12.dp, shape).clip(shape).background(FaceBarColors.Capsule).testTag("face-bar")) {
+    val faceView: @Composable () -> Unit = { Face(look, face, faceGesture, ms, badgeLeft = look.grow == FaceBar.Grow.ROW) }
+    // The half moon only while folded: the open menu takes its place (2026-12-10, hen: "remove the menu button when
+    // expanded"). Its far end is the capsule's, D after the face's centre (FaceBar.Moon).
+    val more: @Composable () -> Unit = { MoonAfterFace(1f - open, onMore, horizontal = false) }
+    // Not clipped: the face's badge may stand over the round end's edge, as the app's does.
+    Box(modifier.shadow(12.dp, shape, clip = false).background(FaceBarColors.Capsule, shape).testTag("face-bar")) {
         when (look.grow) {
             FaceBar.Grow.ROW -> Column(
-                Modifier.padding(FaceBar.PAD_DP.dp),
+                Modifier.padding(FaceBar.Moon.G_DP.dp),
                 // The face keeps its place: the row grows down and toward the end.
                 horizontalAlignment = Alignment.Start,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FaceBar.GAP_DP.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     faceView()
-                    More(1f, onMore)
+                    MoonAfterFace(1f - open, onMore, horizontal = true)
                 }
                 if (open > 0.01f) {
                     Row(
@@ -102,7 +104,7 @@ fun FaceBarCapsule(
                 }
             }
             FaceBar.Grow.DOWN -> Column(
-                Modifier.padding(FaceBar.PAD_DP.dp),
+                Modifier.padding(FaceBar.Moon.G_DP.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy((FaceBar.GAP_DP * open).dp),
             ) {
@@ -111,7 +113,7 @@ fun FaceBarCapsule(
                 if (open < 0.99f) more()
             }
             FaceBar.Grow.UP -> Column(
-                Modifier.padding(FaceBar.PAD_DP.dp),
+                Modifier.padding(FaceBar.Moon.G_DP.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy((FaceBar.GAP_DP * open).dp),
             ) {
@@ -125,7 +127,7 @@ fun FaceBarCapsule(
 
 /** The face: Push. Its ring (coral, teal in a call, grey dashed when nobody can hear) and its corner badge. */
 @Composable
-private fun Face(look: FaceBar.Look, face: @Composable () -> Unit, gesture: Modifier, ms: Int, d: Float = FaceBar.FACE_DP) {
+private fun Face(look: FaceBar.Look, face: @Composable () -> Unit, gesture: Modifier, ms: Int, d: Float = FaceBar.FACE_DP, badgeLeft: Boolean = false) {
     val ring by animateColorAsState(
         when (look.ring) {
             FaceBar.Ring.REST -> FaceBarColors.Coral
@@ -156,24 +158,59 @@ private fun Face(look: FaceBar.Look, face: @Composable () -> Unit, gesture: Modi
             FaceBar.Badge.SILENCED -> Triple(FaceBarColors.Amber, LibraryIcons.BellOff, FaceBarColors.OnAmber)
         }
         Box(
-            Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(24.dp).background(FaceBarColors.Capsule, CircleShape).padding(2.dp)
+            // On the face's far side from the half moon, never over it.
+            Modifier.align(if (badgeLeft) Alignment.TopStart else Alignment.TopEnd).offset(if (badgeLeft) (-3).dp else 3.dp, (-3).dp).size(24.dp).background(FaceBarColors.Capsule, CircleShape).padding(2.dp)
                 .background(fill, CircleShape).testTag("face-bar-badge-${look.badge.name.lowercase()}"),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, tint = ink, modifier = Modifier.size(13.dp)) }
     }
 }
 
-/** "···": opens the menu, and fades as the menu takes its place. */
+/**
+ * The half moon after the face (FaceBar.Moon): a box [FaceBar.Moon.D_DP] long after the face, the moon drawn round the
+ * capsule's far end beyond it. It fades as the menu takes its place. Its touch is the box: the face's circle stays Push.
+ */
 @Composable
-private fun More(shown: Float, onMore: () -> Unit) {
+private fun MoonAfterFace(shown: Float, onMore: () -> Unit, horizontal: Boolean) {
+    if (shown <= 0.01f) return
+    val r = FaceBar.FACE_DP / 2
+    val along = FaceBar.Moon.D_DP
     Box(
-        Modifier.graphicsLayer { alpha = shown }.size(FaceBar.MORE_W_DP.dp, FaceBar.MORE_H_DP.dp).clip(RoundedCornerShape(11.dp))
-            .background(FaceBarColors.Button)
+        (if (horizontal) Modifier.size(along.dp, FaceBar.FACE_DP.dp) else Modifier.size(FaceBar.FACE_DP.dp, along.dp))
+            .graphicsLayer { alpha = shown }
+            .drawBehind {
+                // The face's centre is r before the box; the far end's D after the face's.
+                val face = if (horizontal) Offset(-r.dp.toPx(), size.height / 2) else Offset(size.width / 2, -r.dp.toPx())
+                drawMoon(face, horizontal, r.dp.toPx())
+            }
             .clickable(role = Role.Button, onClickLabel = "Menu", onClick = onMore)
             .semantics { contentDescription = "Menu" }
             .testTag("face-bar-more"),
-        contentAlignment = Alignment.Center,
-    ) { Text("···", color = FaceBarColors.OnButton, fontSize = 15.sp, letterSpacing = 1.sp) }
+    )
+}
+
+/**
+ * Draws the half moon (FaceBar.Moon) for a face of outer radius [r] px centred at [face]: its outer edge the circle of
+ * r round the far end's centre (D after the face's along the axis, [horizontal] or down), its inner edge the face's
+ * circle of r + g, its tips rounded, three dots on its middle arc.
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMoon(face: Offset, horizontal: Boolean, r: Float) {
+    val g = FaceBar.Moon.G_DP.dp.toPx()
+    val tip = FaceBar.Moon.TIP_DP.dp.toPx()
+    val d = FaceBar.Moon.D_DP.dp.toPx()
+    val far = if (horizontal) Offset(face.x + d, face.y) else Offset(face.x, face.y + d)
+    val outer = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(far, r - tip)) }
+    val inner = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(face, r + g + tip)) }
+    val moon = androidx.compose.ui.graphics.Path().apply { op(outer, inner, androidx.compose.ui.graphics.PathOperation.Difference) }
+    // Drawn smaller by the tip's radius and stroked round by it: the same outline with its tips rounded.
+    drawPath(moon, FaceBarColors.Button)
+    drawPath(moon, FaceBarColors.Button, style = Stroke(2 * tip, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    val at = FaceBar.Moon.dotsFromFace(r / density).dp.toPx()
+    for (k in -1..1) {
+        val a = Math.toRadians((k * FaceBar.Moon.DOT_DEG).toDouble())
+        val (dx, dy) = if (horizontal) Math.cos(a) to Math.sin(a) else Math.sin(a) to Math.cos(a)
+        drawCircle(FaceBarColors.OnButton, FaceBar.Moon.DOT_DP.dp.toPx() / 2, Offset(face.x + (at * dx).toFloat(), face.y + (at * dy).toFloat()))
+    }
 }
 
 @Composable
@@ -276,13 +313,18 @@ fun FaceBarMergedTop(
         ) { Text(time, color = Color.White, fontSize = 13.sp) }
     }
     if (l.more.alpha > 0f) {
+        // The half moon in the capsule's far end (FaceBar.Moon): the square round the far end's centre, the moon's
+        // inner circle D before it. Its touch is the square less that circle (Push's beyond it).
         Box(
-            Modifier.at(l.more).graphicsLayer { alpha = l.more.alpha }.clip(RoundedCornerShape(11.dp)).background(FaceBarColors.Button)
+            Modifier.at(l.more).graphicsLayer { alpha = l.more.alpha }
+                .drawBehind {
+                    val r = size.height / 2 - FaceBar.Moon.G_DP.dp.toPx()
+                    drawMoon(Offset(size.width / 2 - FaceBar.Moon.D_DP.dp.toPx(), size.height / 2), true, r)
+                }
                 .clickable(role = Role.Button, onClickLabel = "Menu", onClick = onMore)
                 .semantics { contentDescription = "Menu" }
                 .testTag("face-bar-more"),
-            contentAlignment = Alignment.Center,
-        ) { Text("⋮", color = FaceBarColors.OnButton, fontSize = 17.sp) }
+        )
     }
     for ((item, r) in listOf(FaceBar.Item.SILENCE to l.silence, FaceBar.Item.CHAT to l.chatButton, FaceBar.Item.HANG_UP to l.hang)) {
         Box(Modifier.at(r), contentAlignment = Alignment.Center) { MenuItem(item, look, l.menu, onSilence, onChat, onHangUp) }

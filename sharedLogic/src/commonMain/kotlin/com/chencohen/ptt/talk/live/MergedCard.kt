@@ -136,14 +136,14 @@ object MergedCard {
     const val CHAT_MAX_SHARE = 0.55f
     const val RADIUS = 26f
 
-    /** The face bar's "···" beside her face, and its menu row's gap under the face. */
-    const val MORE_W = 22f
-    const val MORE_H = 42f
-    const val MORE_GAP = 6f
+    /** The face bar's menu row's gap under the face. */
     const val MENU_GAP = 8f
-    /** The face bar's padding round what it holds, its row's top margin, and the call's faces in its row. */
-    const val BAR_PAD = 8f
-    const val BAR_TOP = 8f
+    /**
+     * The face bar's padding round what it holds and its row's top margin: the half moon's gap (FaceBar.Moon), so her
+     * face sits in the capsule's round end; and the call's faces in its row.
+     */
+    const val BAR_PAD = FaceBar.Moon.G_DP
+    const val BAR_TOP = FaceBar.Moon.G_DP
     const val CALL_FACE = 34f
     const val CALL_GAP = 6f
 
@@ -209,7 +209,7 @@ object MergedCard {
         // The call's faces fit between her face and the screen's edge, beside the time and "⋮": too many for a row
         // 6 dp apart and they overlap (down to CALL_STEP_MIN apart), more than that and the last are left out.
         val room = i.screenW / 2 - SIDE_MARGIN - BAR_PAD - FACE / 2 - CALL_GAP -
-            (if (clockOn && videos == 0) CALL_GAP + TIMER_W else 0f) - MORE_GAP - MORE_W
+            (if (clockOn && videos == 0) CALL_GAP + TIMER_W else 0f) - FaceBar.Moon.D_DP
         val fitting = if (room < CALL_FACE) 0 else minOf(i.callFaces, 1 + ((room - CALL_FACE) / CALL_STEP_MIN).toInt())
         val step = if (fitting < 2) CALL_FACE + CALL_GAP else minOf(CALL_FACE + CALL_GAP, (room - CALL_FACE) / (fitting - 1))
         val callFaces = if (!bar) emptyList() else (0 until fitting).map { k ->
@@ -232,7 +232,12 @@ object MergedCard {
         val more = if (bar) {
             // Seen only while the menu is folded (2026-12-10, hen: "remove the menu button when expanded"); its room
             // stays, so the capsule and the face never move as the menu opens.
-            MRect(end + MORE_GAP, rowY - MORE_H / 2, MORE_W, MORE_H, if (held || out) 0f else 1f, MORE_W / 2).also { if (!held) end += MORE_GAP + MORE_W }
+            // The half moon (FaceBar.Moon) in the capsule's far end: a square the capsule's height round the far end's
+            // centre, D from the last thing's end less her face's radius (so with her face alone its inner edge is
+            // concentric with her face; what follows her face, the time or a call face, stays inside that circle).
+            val far = end + FaceBar.Moon.D_DP - FACE / 2
+            val half = FACE / 2 + BAR_PAD
+            MRect(far - half, rowY - half, 2 * half, 2 * half, if (held || out) 0f else 1f, half).also { if (!held) end = far + FACE / 2 }
         } else {
             MRect(0f, 0f, 0f, 0f, 0f)
         }

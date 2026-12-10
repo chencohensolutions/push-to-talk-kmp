@@ -1675,7 +1675,7 @@ internal object FloatingBar {
     private fun shapeFace(row: FrameLayout) {
         val context = row.context
         val upright = dock.edge.upright
-        val bar = dp(context, BAR_DP)
+        val bar = FloatingFace.barAcross(context)
         val length = FloatingFace.length(context, pillChat)
         fitBar(context, length)
         placeRow(context, length)
