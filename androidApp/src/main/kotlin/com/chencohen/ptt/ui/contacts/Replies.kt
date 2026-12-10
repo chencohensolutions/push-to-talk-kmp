@@ -745,7 +745,7 @@ internal fun ThreadPage(
                         val d = e.draft
                         // A draft, or the reply a draft became: the same item, drawn the one way.
                         val line = when {
-                            d != null -> LiveLine.Draft(d.who, d.text, d.caret, d.time)
+                            d != null -> LiveLine.Draft(d.who, d.text, d.caret, d.time, d.voiceMs)
                             m != null && e.key != m.id -> LiveLine.Message(m, m.author, m.body, remember(m.shownAt) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.shownAt)) })
                             else -> null
                         }

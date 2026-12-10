@@ -725,3 +725,21 @@ private fun SwatchRow(title: String, chosen: Int, global: Boolean, choose: (Int)
         }
     }
 }
+
+/**
+ * A push's words sent as a text (2026-12-10, hen picked B in `push-to-text-live/`): a small voice chip by the text's
+ * time, the microphone, Play or Pause, and the length (how far it played while it plays). A tap plays the push's voice
+ * ([voice]'s clip), or stops it.
+ */
+@Composable
+internal fun VoiceChip(voice: com.chencohen.ptt.messaging.VoiceRef, playing: NowPlaying?, play: (String) -> Unit, stop: () -> Unit, tint: androidx.compose.ui.graphics.Color) {
+    val now = playing?.clip == voice.clip
+    Row(
+        Modifier.clickable(role = Role.Button) { if (now) stop() else play(voice.clip) }.padding(start = 6.dp).testTag("voice-chip"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LibraryIcons.Mic, stringResource(R.string.chat_voice_words), tint = LibraryColors.Accent, modifier = Modifier.size(12.dp))
+        Icon(if (now) LibraryIcons.Pause else LibraryIcons.Play, stringResource(if (now) R.string.clip_stop else R.string.clip_play), tint = tint, modifier = Modifier.size(12.dp).padding(start = 1.dp))
+        Text(clipLength(if (now) playing!!.playedMs else voice.durationMs), color = tint, style = LibraryType.Tiny, modifier = Modifier.padding(start = 2.dp))
+    }
+}

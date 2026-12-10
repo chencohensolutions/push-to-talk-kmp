@@ -395,6 +395,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_WRITE_OUT_PUSHES) != "false"
         set(value) = store.putString(KEY_WRITE_OUT_PUSHES, value.toString())
 
+    /** Settings › Talk › Send my pushes as text: on unless turned off (2026-12-10, hen: "it should be enabled on the sender", "on by default"). */
+    var pushWords: Boolean
+        get() = store.getString(KEY_PUSH_WORDS) != "false"
+        set(value) = store.putString(KEY_PUSH_WORDS, value.toString())
+
+    /** Each chat's own My pushes as text (TalkSettings.pushWordsFor). */
+    var pushWordsFor: Map<String, Boolean>
+        get() = store.getString(KEY_PUSH_WORDS_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_PUSH_WORDS_FOR, json.encodeToString(value))
+
     /** Settings › Talk › Speech language (TalkSettings.speechLanguage): "phone" unless a language was chosen. */
     var speechLanguage: String
         get() = store.getString(KEY_SPEECH_LANGUAGE) ?: com.chencohen.ptt.talk.SpeechLanguages.PHONE
@@ -607,6 +617,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_CONTACT_SCREENS = "contact_screens"
         private const val KEY_LIVE_TYPING = "live_typing"
         private const val KEY_LIVE_TYPING_FOR = "live_typing_for"
+        private const val KEY_PUSH_WORDS = "push_words"
+        private const val KEY_PUSH_WORDS_FOR = "push_words_for"
         private const val KEY_CHAT_TONES = "chat_tones"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"

@@ -53,6 +53,12 @@ shows the writer's face beside its first bubble ([groups.md](groups.md)).
 - **The microphone by the text field is push-to-talk** (2026-11-22, hen): hold it to talk live to them, as on the Talk
   screen (the floor, the burst in the chat); slide away to cancel. It no longer records a voice message.
 
+**Pushes as live words** (2026-12-10, hen picked B, "just like typing, mic caret"; design.md, "My pushes as live
+words"): while I hold Push with Send my pushes as text on, my words fill my writing box with a breathing teal mic at
+their end (`chat-input-said`), and over there they are my live draft as below, with the teal mic where the caret is
+and the push's seconds in teal before the time. On release they land as a text with a small voice chip under it
+(`voice-chip`: mic, Play or Pause, length) that plays the push; the push itself isn't shown again.
+
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
 at the bottom as an outlined bubble laid out exactly like the message it will be (2026-11-30, hen picked option A; no
 "Writing…" any more): in a group their name on top, their text with their caret blinking where it is (at the end when
@@ -551,7 +557,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   line under the header is kept only for the rest (busy, refused, offline, recording a voice message, my other phone).
 - **Not kept by default.** A push-to-talk burst stays in the chat as a voice or video message only when the chat's
   "Keep voice in chat" / "Keep videos in chat" is on (contact or group page, In the chat; both off by default), or it
-  was written out (a voice push held, not hands-free, 2026-12-08: design.md, "Pushes as text"). Off,
+  was written out (my own voice push held, not hands-free, 2026-12-08; a listener's phone writes out only a push it
+  missed: design.md, "Pushes as text"). Off,
   nothing shows while it is live (the panel does), and once it ends a muted centred line stays: "hen sent live video ·
   0:07", "You talked · 0:03", not playable. Bursts back and forth from both sides with nothing else between (ten
   minutes apart at most) are one line per session: "Push-to-talk · hen ×5, you ×4 · 21:40–21:45". A tap lists each one

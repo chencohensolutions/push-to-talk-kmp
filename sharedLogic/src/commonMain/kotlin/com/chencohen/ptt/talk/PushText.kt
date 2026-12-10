@@ -100,6 +100,15 @@ internal class PushTexts(
     /** One at a time: the model is one. */
     private val running = Mutex()
 
+    /**
+     * The words in [opus] as said in [chat] now, one at a time with the bubbles' (the model is one): a push of mine being
+     * said, or just said (2026-12-10, hen: Send my pushes as text). Null: no model, or it can't now.
+     */
+    suspend fun hear(opus: List<ByteArray>, chat: String): Spoken? {
+        val speech = speech ?: return null
+        return running.withLock { speech.transcribe(opus, language(chat)) }
+    }
+
     /** Whether a clip [durationMs] long would be written out here (a model, the setting on, long enough). */
     fun wants(durationMs: Long): Boolean = speech != null && enabled() && durationMs >= MIN_MS
 

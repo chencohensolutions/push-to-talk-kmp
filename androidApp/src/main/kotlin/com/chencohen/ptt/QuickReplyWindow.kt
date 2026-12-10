@@ -1710,6 +1710,7 @@ object QuickReplyWindow {
                     liveElsewhere = !calm,
                 ),
                 draftCarets = liveCarets(state.drafts, current, Group.idOf(current) != null),
+                draftVoices = com.chencohen.ptt.messaging.ByChat.voices(state.drafts, current, Group.idOf(current) != null),
                 draftReplies = liveReplies(state.drafts, current, Group.idOf(current) != null),
                 warmCamera = { which -> preview(context, which) },
                 group = Group.idOf(current)?.let {

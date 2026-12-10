@@ -54,6 +54,7 @@ import com.chencohen.ptt.talk.live.MyRun
 import com.chencohen.ptt.talk.live.PushEngine
 import com.chencohen.ptt.talk.live.PushEvent
 import com.chencohen.ptt.talk.live.PushRuns
+import com.chencohen.ptt.util.locked
 
 /** Where this phone's own talking stands. */
 enum class TalkPhase {
@@ -93,6 +94,11 @@ data class OwnTalk(
     val urgent: Boolean = false,
     /** It sends my camera too (the camera opened for it). */
     val video: Boolean = false,
+    /**
+     * It goes out as text too (2026-12-10, hen: B, my words fill my writing box while I hold Push): what my phone heard
+     * so far ("" nothing yet); null: voice only.
+     */
+    val words: String? = null,
 ) {
     /**
      * Pressed before the chat's room could take it: the room is being joined, and nothing is recorded or sent yet
@@ -539,6 +545,15 @@ internal class Talk(
     /** [chat] is open here, in front (or answered in its window): a quiet push still plays live in it. */
     var chatOnScreen: (chat: String) -> Boolean = { false }
 
+    /** Whether my held pushes in [chat] go out as text too (TalkSettings.pushWordsTo; 2026-12-10, hen). */
+    var pushWords: (chat: String) -> Boolean = { false }
+
+    /** Sends my push's words so far to [chat] as a live draft marked as voice (Messaging.sendVoiceDraft). */
+    var sendVoiceDraft: suspend (chat: String, text: String, voiceMs: Long) -> Unit = { _, _, _ -> }
+
+    /** Sends my push [clip]'s words to [chat] as a text with its voice (Messaging.sendVoiceText). */
+    var sendVoiceText: suspend (chat: String, words: String, clip: String, durationMs: Long) -> Unit = { _, _, _, _ -> }
+
     /** This phone's own battery is low and shared with [chat]: a push there may be one its talker saves. */
     var ownBatteryLow: (chat: String) -> Boolean = { false }
     /** A push from [chat] going on now is saved for this phone's battery, or its clip start isn't here yet to say. */
@@ -772,6 +787,20 @@ internal class Talk(
         var urgent = false
         /** Hands-free at some point (locked, or a hands-free run's renewal): not written out ([PushTexts]). */
         var handsFree = false
+        /**
+         * Its words go out as I say them and land as a text on release (2026-12-10, hen: "when I push voice i will send
+         * the text"; Send my pushes as text): a voice push, held, with a speech model here.
+         */
+        var words = false
+        /** Its voice so far, the Opus packets, for its words ([words] only). */
+        val said = ArrayList<ByteArray>()
+        val saidLock = com.chencohen.ptt.util.SyncLock()
+        /** What my phone heard so far ([words] only). */
+        var heard: Spoken? = null
+        var wordsJob: Job? = null
+        /** How much of its voice ([said], ms) was last written out; what was last sent as its draft. */
+        var heardMs = 0L
+        var draftSent = ""
     }
 
     private var outgoing: Outgoing? = null
@@ -783,10 +812,12 @@ internal class Talk(
     private fun markHandsFree(out: Outgoing) {
         if (out.handsFree) return
         out.handsFree = true
+        // Hands-free stays voice only (nobody holds Push or watches the box): its words so far go.
+        if (out.words) stopWords(out)
         if (!out.granted || out.voiceOnly) return
         scope.launch {
             runCatching {
-                sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = true)), PushKind.NONE)
+                sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = true, words = false)), PushKind.NONE)
             }
         }
     }
@@ -893,6 +924,7 @@ internal class Talk(
             return refuse(chat, OwnTalk.MIC)
         }
         outgoing = out
+        out.words = !voiceOnly && !out.video && !out.handsFree && pushWords(chat) && texts.speech != null
         if (!voiceOnly) {
             startEchoCatch(out)
             live?.burst(chat, null)
@@ -1062,6 +1094,10 @@ internal class Talk(
                     out.pending += item.bytes
                     out.pendingBytes += item.bytes.size
                     if (item.audio) {
+                        if (out.words) {
+                            out.saidLock.locked { out.said += item.bytes }
+                            hearMore(out)
+                        }
                         out.frames++
                         out.pendingAudio++
                     }
@@ -1156,12 +1192,87 @@ internal class Talk(
         clearOwnLater()
     }
 
+    /** Words heard again, and sent as a live draft, this often while I hold Push ([Outgoing.words]). */
+    private val wordsEvery = 1_200L
+
+    /**
+     * Writes out [out] again once [wordsEvery] more of it was said and the last writing out is done, and sends what
+     * changed as my live draft marked as voice. Driven by its voice coming, so nothing runs once it stops.
+     */
+    private fun hearMore(out: Outgoing) {
+        if (!out.words || out.released || out.cancelled || out.wordsJob?.isActive == true) return
+        val voice = out.saidLock.locked { out.said.toList() }
+        val ms = voice.size.toLong() * TalkAudioFormat.FRAME_MS
+        if (ms < 500 || ms - out.heardMs < wordsEvery) return
+        out.heardMs = ms
+        out.wordsJob = scope.launch {
+            val heard = try {
+                texts.hear(voice, out.chat)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            if (!out.words || out.released || out.cancelled) return@launch
+            out.heard = heard
+            if (_state.value.own?.clip == out.id) showOwn(out)
+            if (heard.text != out.draftSent && out.granted) {
+                out.draftSent = heard.text
+                runCatching { sendVoiceDraft(out.chat, heard.text, ms) }
+            }
+        }
+    }
+
+    /** [out]'s words don't go after all (hands-free, cancelled, too short): their live draft goes, here and over there. */
+    private fun stopWords(out: Outgoing) {
+        if (!out.words) return
+        out.words = false
+        out.wordsJob?.cancel()
+        val shown = out.draftSent.isNotEmpty()
+        out.heard = null
+        if (_state.value.own?.clip == out.id) showOwn(out)
+        if (shown) scope.launch { runCatching { sendVoiceDraft(out.chat, "", 0) } }
+    }
+
+    /**
+     * [out] went out held and ended (2026-12-10, hen: "when i release the push button the message will commit"): its
+     * words, written out whole, go as a text of mine with its voice ([sendVoiceText]); its clip keeps them too. Nothing
+     * heard: its live draft goes, and it stays a push.
+     */
+    private suspend fun commitWords(out: Outgoing, durationMs: Long) {
+        out.wordsJob?.cancel()
+        out.words = false
+        val voice = out.saidLock.locked { out.said.toList() }
+        val heard = try {
+            texts.hear(voice, out.chat)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: out.heard
+        if (heard == null || heard.text.isBlank()) {
+            if (out.heard != null) runCatching { sendVoiceDraft(out.chat, "", 0) }
+            return
+        }
+        store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(text = heard.text, textStarts = heard.starts))) } }
+        publish()
+        try {
+            sendVoiceText(out.chat, heard.text, out.id, durationMs)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("PushWords: push ${out.id.takeLast(6)}'s words not sent: $e")
+        }
+    }
+
     private suspend fun finish(out: Outgoing) {
         if (!out.finished) return
         // Still waiting for the server's answer: finished once it comes (or GRANT_WAIT passes).
         if (!out.decided) return
         if (outgoing === out) outgoing = null
         val duration = out.frames.toLong() * TalkAudioFormat.FRAME_MS
+        // Words go only for a push that went out held: anything else takes back its live words.
+        if (out.words && (!out.granted || out.cancelled || out.handsFree || duration < PushTexts.MIN_MS || out.phase == TalkPhase.BUSY || out.phase == TalkPhase.REFUSED)) stopWords(out)
         when {
             out.phase == TalkPhase.BUSY || out.phase == TalkPhase.REFUSED -> Unit
             out.cancelled || duration < MIN_CLIP_MS && !out.granted || !out.granted && !out.voiceOnly -> {
@@ -1184,8 +1295,14 @@ internal class Talk(
                 // its voice is here whole. A voice push held, never hands-free, is written out too (2026-12-08, hen:
                 // "every voice that pushes without handsfree will also be get as voice to text"), and so shows as its
                 // words whatever the chat's Keep voice says.
-                if (runs.handsFreeIn(out.chat)) out.handsFree = true
-                if (!kept?.clip?.keptBlobs.isNullOrEmpty() || !out.handsFree && !out.video) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
+                if (runs.handsFreeIn(out.chat)) {
+                    out.handsFree = true
+                    stopWords(out)
+                }
+                // Its words go as a text (Send my pushes as text): written out once more, whole, and sent; its live
+                // draft lands in it over there.
+                if (out.words) scope.launch { commitWords(out, duration) }
+                else if (!kept?.clip?.keptBlobs.isNullOrEmpty() || !out.handsFree && !out.video) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -1281,7 +1398,7 @@ internal class Talk(
                 if (out.urgent || quiet) toneUsed(out.chat)
                 sendContent(
                     out.chat,
-                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save, quiet = quiet, handsFree = out.handsFree)),
+                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save, quiet = quiet, handsFree = out.handsFree, words = out.words)),
                     if (save || quiet) PushKind.MESSAGE else PushKind.TALK,
                 )
             } catch (e: CancellationException) {
@@ -1316,7 +1433,7 @@ internal class Talk(
     }
 
     private fun showOwn(out: Outgoing) {
-        _state.update { it.copy(own = OwnTalk(out.chat, out.id, out.phase, out.startedAt, urgent = out.urgent, video = out.video)) }
+        _state.update { it.copy(own = OwnTalk(out.chat, out.id, out.phase, out.startedAt, urgent = out.urgent, video = out.video, words = out.heard?.text ?: "".takeIf { out.words })) }
     }
 
     private fun clearOwnLater() {
@@ -1817,6 +1934,8 @@ internal class Talk(
         var recording = false
         /** Its talker went hands-free during it (a hands-free beat, or it showed so): not written out ([PushTexts]). */
         var handsFree = false
+        /** Its talker's phone sends its words as a text ([ClipContent.words]): kept for that text's Play, not written out here. */
+        var words = false
         /**
          * Muted partway through while heard in the room (2026-11-29, hen: "so I could hear the start of the message"):
          * the room is kept, silent, for it until it ends, and what was kept of its voice becomes its saved push, whole.
@@ -1893,26 +2012,27 @@ internal class Talk(
         if (!burst.recording) return
         burst.recording = false
         val packets = live?.takeVoice("${burst.from}.${burst.device}").orEmpty()
-        if (!burst.keepWhole) return writeOutHeard(burst, packets)
+        if (!burst.keepWhole) return keepHeard(burst, packets)
         burst.keepWhole = false
         saveRecorded(burst, packets)
         holdOffWhenKept(burst.chat)
     }
 
     /**
-     * A voice push heard live through the room, held all along (never hands-free): kept here from what came through the
-     * room ([packets], sealed with its clip's key as its own segments would be) and written out, so it shows as its
-     * words with Play (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text").
-     * Not a video push, nor one whose key isn't here, nor one shorter than [PushTexts.MIN_MS].
+     * A voice push heard live through the room, kept here from what came through the room ([packets], sealed with its
+     * clip's key as its own segments would be): when its talker sends its words ([Incoming.words]), for their text's Play;
+     * else, held all along, written out here as a fallback when Write out voice bubbles is on (2026-12-10, hen: "the local
+     * transcribing of incoming voice is as fallback and could be disabled"). Not a video push, nor one whose key isn't here.
      */
-    private fun writeOutHeard(burst: Incoming, packets: List<ByteArray>) {
-        if (!burst.heardLive || burst.handsFree || burst.video || packets.isEmpty()) return
+    private fun keepHeard(burst: Incoming, packets: List<ByteArray>) {
+        if (!burst.heardLive || burst.video || packets.isEmpty()) return
         val duration = packets.size.toLong() * TalkAudioFormat.FRAME_MS
-        if (!texts.wants(duration)) return
+        val fallback = !burst.words && !burst.handsFree && texts.wants(duration)
+        if (!burst.words && !fallback) return
         val key = burst.key ?: return
         val message = store.message(burst.id) ?: return
         val clip = message.clip ?: return
-        if (clip.video || clip.text != null) return
+        if (clip.video) return
         if (!clip.kept) {
             val records = packets.chunked(TalkAudioFormat.FRAMES_PER_SEGMENT).let { chunks ->
                 chunks.mapIndexed { i, chunk ->
@@ -1924,7 +2044,7 @@ internal class Talk(
             store.putMessage(message.copy(clip = clip.copy(kept = true, durationMs = clip.durationMs.takeIf { it > 0 } ?: duration)))
             publish()
         }
-        texts.bubble(burst.id, burst.chat, burst.from, duration)
+        if (fallback) texts.bubble(burst.id, burst.chat, burst.from, duration)
     }
 
     /** [chat] is muted: its room is left, once no push being kept whole for the mute is still going in it. */
@@ -2183,6 +2303,7 @@ internal class Talk(
         burst.saveBattery = clip.saveBattery
         burst.sentQuietly = clip.quiet && !clip.urgent
         if (clip.handsFree) burst.handsFree = true
+        burst.words = clip.words
         if (burst.awaitsClip) {
             burst.awaitsClip = false
             // Not one to save after all: its room is joined now.
@@ -2766,9 +2887,10 @@ internal class Talk(
             // Heard in person (Together.kt): kept to play later, but read: nothing waits here unheard.
             val inPerson = burst.told == HeardStatus.IN_PERSON
             store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive || inPerson))
-            // A missed one, and one played here that its talker held all along (2026-12-08, hen: "every voice that
-            // pushes without handsfree will also be get as voice to text").
-            if (missed || !burst.handsFree && !burst.video) texts.bubble(burst.id, burst.chat, burst.from, duration)
+            // Its talker's words come as a text: not written out here. Else a missed one, and, as a fallback (2026-12-10,
+            // hen: "the local transcribing of incoming voice is as fallback and could be disabled"), one played here
+            // that its talker held all along.
+            if (!burst.words && (missed || !burst.handsFree && !burst.video)) texts.bubble(burst.id, burst.chat, burst.from, duration)
         }
         publish()
     }

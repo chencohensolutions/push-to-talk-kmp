@@ -127,6 +127,11 @@ internal fun ComposeBubble(
     openBy: Float? = null,
     /** Drawn right beside the bubble on its start side (+, the chat's writing line), moving with it as it grows. */
     beside: (@Composable () -> Unit)? = null,
+    /**
+     * My push's words while I hold Push (2026-12-10, hen picked B, "just like typing"): shown in the box in place of
+     * what I typed, with the teal mic where the caret is, as the other side sees them; null: not pushing with words.
+     */
+    said: String? = null,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -139,7 +144,7 @@ internal fun ComposeBubble(
     // keyboard's easing (2026-11-24, hen); with text in it, it stays writing. Same size in both (no jump), anchored on
     // my side, no label.
     val openOwn by androidx.compose.animation.core.animateFloatAsState(
-        if (editing || text.isNotEmpty()) 1f else 0f,
+        if (editing || text.isNotEmpty() || said != null) 1f else 0f,
         tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "writing",
     )
     val open = openBy ?: openOwn
@@ -149,7 +154,7 @@ internal fun ComposeBubble(
     // From 38.2% of the row (1 − 0.618, the golden ratio) growing with the text, at once, up to 85%, then wrapping;
     // past 6 lines it scrolls inside with the caret in view.
     // Never narrower than its resting words (2026-11-24: "Write a message…" was cut to "Write a" in English).
-    val width = maxOf(draftWidth(text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
+    val width = maxOf(draftWidth(said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
     val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
     val line = LocalDraftBorder.current ?: coral
@@ -186,7 +191,14 @@ internal fun ComposeBubble(
                 .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BasicTextField(
+            if (said != null) {
+                // What I say, read only, the mic breathing at its end; what I typed comes back on release.
+                var saidLayout by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                Text(
+                    said, style = style, maxLines = 6, onTextLayout = { saidLayout = it },
+                    modifier = Modifier.weight(1f).testTag("chat-input-said").voiceCaret(saidLayout, said.length),
+                )
+            } else BasicTextField(
                 value = field,
                 onValueChange = { v ->
                     val before = field

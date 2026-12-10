@@ -72,7 +72,8 @@ sealed interface ChatRow {
      * will be (2026-11-30, hen picked option A: no "Writing…"): their text, the caret, and under it [time], the clock's
      * time now as a message's time is written, which moves on as the minute turns while it shows ([ChatRows.nextMinute]).
      */
-    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false, val box: Boolean = false) : ChatRow {
+    /** [voiceMs]: the words of a push being said, that long so far: a microphone where the caret is, the length by the time; -1: typed. */
+    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false, val box: Boolean = false, val voiceMs: Long = -1) : ChatRow {
         override val type: String get() = "live"
     }
 
@@ -338,7 +339,8 @@ sealed interface ChatRow {
  * Someone's live draft as it stands ([who]: null one to one), with their caret (start to end) when they said, and what
  * it answers ([replyTo]; null: a plain message, or an older app's).
  */
-data class ChatDraftLine(val who: String?, val text: String, val caret: Pair<Int, Int>?, val replyTo: ReplyRef?)
+/** [voiceMs]: a push's words being said, that long so far (2026-12-10, hen: B, a microphone for the caret); -1: typed. */
+data class ChatDraftLine(val who: String?, val text: String, val caret: Pair<Int, Int>?, val replyTo: ReplyRef?, val voiceMs: Long = -1)
 
 /**
  * A live draft written in a thread (2026-11-30, hen: "if someone live-types inside a thread, I want to see it live in
@@ -504,7 +506,10 @@ class ChatRows private constructor(
             // Pictures sent first whose caption box closed by itself (2026-11-30, hen's S25): from here on a message
             // like any other; the first still open says when the rows are worked out again.
             var captionClosesAt: Long? = null
-            val messages = if (input.messages.none { it.media?.quiet == true }) input.messages else input.messages.map { m ->
+            // A push whose words came as a text (2026-12-10, hen: B): the text is it, with its voice on the chip.
+            val voiced = input.messages.mapNotNullTo(HashSet()) { it.voice?.clip }
+            val shownMessages = if (voiced.isEmpty()) input.messages else input.messages.filter { it.id !in voiced }
+            val messages = if (shownMessages.none { it.media?.quiet == true }) shownMessages else shownMessages.map { m ->
                 val signal = input.liveEdits[m.id]?.at
                 val closes = com.chencohen.ptt.media.MediaSharing.captionClosesAt(m, signal) ?: return@map m
                 if (input.now >= closes) com.chencohen.ptt.media.MediaSharing.shownAt(m, signal, input.now)
@@ -623,7 +628,7 @@ class ChatRows private constructor(
                 }
             }
             val draftRows = (if (members == null) shownDrafts.take(1) else shownDrafts).map { line ->
-                line to ChatRow.LiveDraft(draftKey(line.who), line.who, line.text, line.caret, clock)
+                line to ChatRow.LiveDraft(draftKey(line.who), line.who, line.text, line.caret, clock, voiceMs = line.voiceMs)
             } + boxLines
             // A draft written in a thread (a reply being written) shows in the thread, where its reply will land: at the
             // end of its latest run (its latest later part, else under the message) when nothing came after it, else

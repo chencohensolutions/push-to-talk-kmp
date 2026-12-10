@@ -140,7 +140,15 @@ internal fun TalkSettingsScreen(
         }
         SectionTitle(stringResource(R.string.talk_section_text))
         SettingsCard {
+            // My pushes sent as words (2026-12-10, hen: "it should be enabled on the sender", "and it on by default"):
+            // what I say while I hold Push is written out here and sent as I say it, like live typing.
+            SwitchRow(stringResource(R.string.talk_push_words), stringResource(R.string.talk_push_words_body), settings.pushWords) {
+                change(settings.copy(pushWords = it))
+            }
+            RowDivider()
             // Voice bubbles as text (2026-11-30, hen; on by default): each phone writes out its own; nothing is sent.
+            // Since 2026-12-10 a fallback for pushes that came without words (hen: "the local transcribing of incoming
+            // voice is as fallback and could be disabled").
             SwitchRow(stringResource(R.string.talk_write_out), stringResource(R.string.talk_write_out_body), settings.writeOutPushes) {
                 change(settings.copy(writeOutPushes = it))
             }
