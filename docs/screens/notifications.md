@@ -574,9 +574,9 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves
   or resizes when it opens, closes, or when Push is pressed.
 - **It opens by itself** while a voice comes in and stays `FaceBar.AFTER_VOICE_MS` (3 s) after it ends; it stays out
-  during a call. It folds on a tap elsewhere, on "···" again (2026-12-10, hen: "how to collapse the bar after
-  extending?": "···" stays right after the face when the menu is out, the menu after it, so the second tap is on the
-  same spot), or when what opened it ends. Opened by hand, it folds by itself after `FaceBar.HAND_MS` (5 s) with no
+  during a call. "···" is there only while it is folded: the open menu takes its place (2026-12-10, hen: "remove the
+  menu button when expanded, it was better before"; for a day "···" had stayed for a second tap to fold it). It folds
+  on a tap elsewhere (hen: "onblur is good for collapsing"), or when what opened it ends. Opened by hand, it folds by itself after `FaceBar.HAND_MS` (5 s) with no
   finger on the bar and no voice coming in (a touch on the bar waits again). Folded by hand while a voice still comes
   in, it stays folded until the next voice. A tap outside the bar reaches the bar's window as an outside touch
   (`FLAG_WATCH_OUTSIDE_TOUCH`; checked on the emulator) and folds it, the tap still going to the app beneath.

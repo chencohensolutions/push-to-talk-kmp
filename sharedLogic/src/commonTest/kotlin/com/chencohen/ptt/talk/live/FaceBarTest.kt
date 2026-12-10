@@ -35,9 +35,6 @@ class FaceBarTest {
         assertTrue(m.shown(10_000, call = false))
         m.tapElsewhere()
         assertFalse(m.shown(10_000, call = false))
-        m.tapMore(false, 10_000)
-        m.tapMore(true, 10_000)
-        assertFalse(m.shown(10_000, call = false))
     }
 
     @Test
@@ -69,21 +66,16 @@ class FaceBarTest {
         assertFalse(late.shown(FaceBar.HAND_MS + 10, false))
         late.tapMore(late.shown(FaceBar.HAND_MS + 20, false), FaceBar.HAND_MS + 20)
         assertTrue(late.shown(FaceBar.HAND_MS + 30, false))
-        // "···" again folds it at once.
-        val again = FaceBar.Menu()
-        again.tapMore(false, 0)
-        again.tapMore(again.shown(100, false), 100)
-        assertFalse(again.shown(100, false))
     }
 
     @Test
-    fun moreStaysPutSoASecondTapFoldsIt() {
+    fun theOpenMenuTakesTheMoreButtonsPlace() {
+        // "···" gives way to the menu as it opens (2026-12-10, hen: "remove the menu button when expanded").
         val folded = FaceBar.along(0f, false, 0f, 60f, 48f, 22f)
         val out = FaceBar.along(1f, false, 0f, 60f, 48f, 22f)
-        val back = FaceBar.along(1f, true, 0f, 60f, 48f, 22f)
-        assertEquals(folded.more - folded.faceStart, out.more - out.faceStart)
-        assertEquals(folded.more - folded.faceStart, back.more - back.faceStart)
-        assertEquals(out.more + 22f + FaceBar.GAP_DP, out.items[0])
+        assertEquals(folded.more, out.items[0])
+        assertEquals(FaceBar.PAD_DP + 60f + 3 * (48f + FaceBar.GAP_DP) + FaceBar.PAD_DP, out.length)
+        assertEquals(FaceBar.PAD_DP + 60f + FaceBar.GAP_DP + 22f + FaceBar.PAD_DP, folded.length)
     }
 
     @Test
@@ -178,7 +170,7 @@ class FaceBarTest {
     fun theMenuGrowsAwayFromTheFace() {
         val out = along(menu = 1f)
         assertEquals(along().faceStart, out.faceStart)
-        assertEquals(out.more + 22f + FaceBar.GAP_DP, out.items[0])
+        assertEquals(out.faceStart + 60f + FaceBar.GAP_DP, out.items[0])
         val back = along(menu = 1f, back = true)
         assertEquals(FaceBar.PAD_DP + 3 * (48f + FaceBar.GAP_DP), back.faceStart)
         assertEquals(back.faceStart - FaceBar.GAP_DP - 48f, back.items[0])

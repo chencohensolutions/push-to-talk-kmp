@@ -105,8 +105,9 @@ object FaceBar {
     /**
      * The floating window's face bar along its edge (dp from its start: left, or top upright), the one rule its window
      * and views follow (2026-12-10, hen: "the bar is still jumping when tapping"; FloatingFace). The face is [push]
-     * long; "···" is [more] long right after it, always there; the menu ([menu] out, 0..1) is three [item]s [GAP_DP]
-     * apart after "···" or, [back], before the face. While Push is held ([held], 0..1, the hold targets' share) the slide target takes a slot
+     * long; the menu ([menu] out, 0..1) is three [item]s [GAP_DP] apart after the face or, [back], before it; "···" is
+     * [more] long after the face while the menu is folded, and gives way to it as it opens (2026-12-10, hen: "remove the
+     * menu button when expanded, it was better before"). While Push is held ([held], 0..1, the hold targets' share) the slide target takes a slot
      * [item] long, [HOLD_GAP_DP] before the face (Chat's place, as the old bar had it), and the menu is away. Whatever
      * comes or goes, it comes before or after the face: the window is placed by the face ([faceCentre]), so the face
      * never moves.
@@ -123,23 +124,22 @@ object FaceBar {
 
     fun along(menu: Float, back: Boolean, held: Float, push: Float, item: Float, more: Float): Along {
         val items = (item + GAP_DP) * 3 * menu
+        val folded = (GAP_DP + more) * (1f - menu)
         val slot = (item + HOLD_GAP_DP) * held
         val before = slot + if (back) items else 0f
-        // "···" stays right after the face, open or not (a second tap there folds the menu); the menu follows it.
-        val after = GAP_DP + more + if (back) 0f else items
+        val after = if (back) folded else maxOf(items, folded)
         val faceStart = PAD_DP + before
-        val moreAt = faceStart + push + GAP_DP
         val itemAt = (0 until 3).map { k ->
-            if (back) faceStart - (GAP_DP + item) * (k + 1) * menu else moreAt + more + GAP_DP + (item + GAP_DP) * k * menu
+            if (back) faceStart - (GAP_DP + item) * (k + 1) * menu else faceStart + push + GAP_DP + (item + GAP_DP) * k * menu
         }
-        return Along(PAD_DP + before + push + after + PAD_DP, faceStart, push, moreAt, itemAt, faceStart - HOLD_GAP_DP - item)
+        return Along(PAD_DP + before + push + after + PAD_DP, faceStart, push, faceStart + push + GAP_DP, itemAt, faceStart - HOLD_GAP_DP - item)
     }
 
     /** A menu opened by hand folds by itself after this long untouched (ms), while no voice comes in. */
     const val HAND_MS = 5_000L
 
     /**
-     * The menu's state: opened by a tap on "···" (until a tap on "···" again or elsewhere, or [HAND_MS] untouched
+     * The menu's state: opened by a tap on "···" (until a tap elsewhere, or [HAND_MS] untouched
      * while quiet: 2026-12-10, hen: "how to collapse the bar after extending?"), by an incoming voice (while it comes
      * in and [AFTER_VOICE_MS] after), or by a call (while it lasts). Times in ms.
      */

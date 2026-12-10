@@ -280,8 +280,9 @@ class MergedCardTest {
         val shut = face(QUIET, QUIET, menu = false)
         val out = face(QUIET, QUIET, menu = true)
         assertEquals(1f, out.menu)
-        // "⋮" stays, to fold it again.
-        assertEquals(1f, out.more.alpha)
+        // "⋮" goes while the menu is out (hen: "remove the menu button when expanded"); its room stays, so nothing moves.
+        assertEquals(0f, out.more.alpha)
+        assertEquals(shut.more.x, out.more.x)
         val y = 32f + 24f + 8f + 20f
         assertEquals(MRect.circle(-50f, y, 40f), out.silence)
         assertEquals(MRect.circle(0f, y, 40f), out.chatButton)

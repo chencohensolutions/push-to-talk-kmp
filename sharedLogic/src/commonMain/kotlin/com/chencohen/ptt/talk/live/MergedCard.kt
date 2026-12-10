@@ -230,7 +230,9 @@ object MergedCard {
             )
         }
         val more = if (bar) {
-            MRect(end + MORE_GAP, rowY - MORE_H / 2, MORE_W, MORE_H, if (held) 0f else 1f, MORE_W / 2).also { if (!held) end += MORE_GAP + MORE_W }
+            // Seen only while the menu is folded (2026-12-10, hen: "remove the menu button when expanded"); its room
+            // stays, so the capsule and the face never move as the menu opens.
+            MRect(end + MORE_GAP, rowY - MORE_H / 2, MORE_W, MORE_H, if (held || out) 0f else 1f, MORE_W / 2).also { if (!held) end += MORE_GAP + MORE_W }
         } else {
             MRect(0f, 0f, 0f, 0f, 0f)
         }

@@ -81,8 +81,8 @@ fun FaceBarCapsule(
         }
     }
     val faceView: @Composable () -> Unit = { Face(look, face, faceGesture, ms) }
-    // "···" stays right after the face, open or not: a second tap on it folds the menu (2026-12-10, hen).
-    val more: @Composable () -> Unit = { More(1f, onMore) }
+    // "···" only while folded: the open menu takes its place (2026-12-10, hen: "remove the menu button when expanded").
+    val more: @Composable () -> Unit = { More(1f - open, onMore) }
     Box(modifier.shadow(12.dp, shape).clip(shape).background(FaceBarColors.Capsule).testTag("face-bar")) {
         when (look.grow) {
             FaceBar.Grow.ROW -> Column(
@@ -107,8 +107,8 @@ fun FaceBarCapsule(
                 verticalArrangement = Arrangement.spacedBy((FaceBar.GAP_DP * open).dp),
             ) {
                 faceView()
-                more()
                 if (open > 0.01f) items(false)
+                if (open < 0.99f) more()
             }
             FaceBar.Grow.UP -> Column(
                 Modifier.padding(FaceBar.PAD_DP.dp),
@@ -117,7 +117,7 @@ fun FaceBarCapsule(
             ) {
                 if (open > 0.01f) items(true)
                 faceView()
-                more()
+                if (open < 0.99f) more()
             }
         }
     }
@@ -163,7 +163,7 @@ private fun Face(look: FaceBar.Look, face: @Composable () -> Unit, gesture: Modi
     }
 }
 
-/** "···": opens or folds the menu; always there, right after the face. */
+/** "···": opens the menu, and fades as the menu takes its place. */
 @Composable
 private fun More(shown: Float, onMore: () -> Unit) {
     Box(
