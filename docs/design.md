@@ -1013,6 +1013,10 @@ server's list, asks the owner on each refresh (a group `HistoryRequestContent`, 
 phone answers a member with the group's signed state first, then the history; a member on a key the group doesn't
 name yet is named first when it is the key the owner trusts for them as a paired contact.
 (`aReinstalledMemberWhoMissedTheOwnersChangeAsksForTheGroup`.)
+A member's sender key and requests are taken on the key the group names, or on the key this user accepted for them as
+a paired contact; in the second case this phone asks the owner for the group's state again (2026-12-10: Sharon paired
+with Hadar and Yaakov on their new keys but still held the group naming their old ones, and nothing of theirs opened).
+(`aMemberPairedOnTheNewKeyOpensTheGroupThoughTheOwnersChangeWasMissed`.)
 
 ## Who holds what (2026-11-28, hen)
 

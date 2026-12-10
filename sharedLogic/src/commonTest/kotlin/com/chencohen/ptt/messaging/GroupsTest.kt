@@ -308,6 +308,29 @@ class GroupsTest {
         listOf(hen, noa, again).forEach { it.stop() }
     }
 
+    @Test
+    fun aMemberPairedOnTheNewKeyOpensTheGroupThoughTheOwnersChangeWasMissed() = runTest {
+        // 2026-12-10 (hen): Hadar and Yaakov started over; Sharon, in the group but paired with neither, missed the
+        // owner's change naming their new keys, then paired with both on their new keys. Her phone still dropped their
+        // sender keys (her copy of the group named the old keys), so nothing of theirs opened in the group.
+        val clock = 1_000_000L
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        val oldKey = Base64.encode(dana.engine.identityKey()!!)
+        val again = danaStartsOver(server, hen, dana) { clock }
+        // Noa's copy of the group still names Dana's old key, as if the owner's change never came.
+        val held = noa.store.group(id)!!
+        noa.store.putGroup(held.copy(members = held.members.map { if (it.user == "dana") it.copy(identityKey = oldKey) else it }))
+        pair(again, noa)
+
+        again.messaging.sendText(Group.chatOf(id), "Can you see me?")
+        advanceUntilIdle()
+        assertTrue(noa.chat(id).any { it.body == "Can you see me?" }, "her paired contact's key opens the group")
+        assertEquals(Base64.encode(again.engine.identityKey()!!), noa.group(id).member("dana")!!.identityKey, "and the owner's state came again")
+        listOf(hen, noa, again).forEach { it.stop() }
+    }
+
     /** Dana starts over on a new install (number 2) and Hen, the owner, accepts her new key. */
     private suspend fun TestScope.danaStartsOver(server: FakeServer, hen: GroupPhone, dana: GroupPhone, clock: () -> Long): GroupPhone {
         dana.stop()
