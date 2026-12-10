@@ -296,6 +296,8 @@ class GroupsTest {
         hen.store.putContact(hen.store.contact("dana")!!.copy(identityKey = Base64.encode(newKey), changedKey = null))
         assertEquals(0L, again.store.group(id)?.version ?: 0L, "only the server's list of it")
 
+        // Her phone asked when it started, before Hen's trusted her key (that went unopened); it asks again a minute on.
+        clock += 120_000
         again.messaging.groups.refresh()
         advanceUntilIdle()
 
