@@ -181,8 +181,10 @@ with the caret in view. Their live draft follows its text at once too; only its 
 place, and the row's folding, come straight from the keyboard's animated insets, frame by frame.
 
 **Typing reads** (2026-11-24, hen): typing or a live draft to them marks what they wrote read first, the receipt before
-the draft (Messaging.sendTyping, draft). In the quick-reply window, opening the draft, talking or sending reads them;
-only showing the window doesn't.
+the draft (Messaging.sendTyping, draft). In the floating window only sending reads them (2026-12-10, hen: "only if
+the user will interact and send message from the floating"): a text sent, a push from its Push or the floating bar's
+face, or the live typing that goes out as they write; opening the draft, a reaction, playing or only showing the
+window doesn't.
 
 
 **Editing a sent text** (2026-11-24, hen): a double tap on one of my texts turns it in place (200 ms) into the writing

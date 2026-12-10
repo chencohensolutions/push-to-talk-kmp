@@ -1649,22 +1649,17 @@ object QuickReplyWindow {
                     floatingChat = true,
                     // No face of mine to send here (2026-11-29, hen: "remove my avatar button from there").
                     sendFace = null,
-                    // Any of these in the window reads the chat, as writing does (2026-12-07, hen: "if he interacted
-                    // from the floating window it should mark the messages as read").
-                    react = { id, code ->
-                        readNow(context, current)
-                        com.chencohen.ptt.react(context, id, code)
-                    },
-                replyTo = { id, item ->
-                    if (id != null) readNow(context, current)
-                    com.chencohen.ptt.replyTo(context, current, id, item)
-                },
+                    // Only sending from the window (a text, or Push) reads what came before (2026-12-10, hen: "only if
+                    // the user will interact and send message from the floating then the previous messages on his
+                    // window will mark as read"); a reaction, a reply's start or playing doesn't (they did from
+                    // 2026-12-07).
+                    react = { id, code -> com.chencohen.ptt.react(context, id, code) },
+                replyTo = { id, item -> com.chencohen.ptt.replyTo(context, current, id, item) },
                 replying = state.replying[current],
                 foldReplies = { id, item, folded -> com.chencohen.ptt.foldReplies(context, id, item, folded) },
                     send = { body ->
                         typed.value = ""
-                        answer.answer()
-                        notifications?.answered(current)
+                        readNow(context, current)
                         CoroutineScope(Dispatchers.Default).launch { runCatching { replyFromNotification(context, current, body) } }
                     },
                     retry = { openChat(context, current) },
@@ -1674,7 +1669,6 @@ object QuickReplyWindow {
                         sendDraft(context, current, text, s, e)
                     },
                     playClip = { id ->
-                        readNow(context, current)
                         CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } }
                     },
                     stopClip = { CoroutineScope(Dispatchers.Default).launch { runCatching { stopTalkPlayback(context) } } },
@@ -1711,8 +1705,8 @@ object QuickReplyWindow {
                     },
                     shareCall = { openChat(context, current) },
                     playKept = { openChat(context, current) },
-                    // Writing back reads them (2026-11-24, hen); only showing the window doesn't.
-                    answering = { readNow(context, current) },
+                    // Starting to write doesn't read them; sending does (send, above; 2026-12-10, hen).
+                    answering = { answer.answer() },
                     edit = { id, body -> editText(context, id, body) },
                     editLive = { id, text, s, e -> editLive(context, id, text, s, e) },
                     delete = { ids, everyone -> deleteMessages(context, ids, everyone) },

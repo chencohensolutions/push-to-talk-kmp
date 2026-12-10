@@ -2180,6 +2180,8 @@ internal object FloatingBar {
     internal fun startTalk(context: Context, video: Boolean) {
         val chat = chat ?: return
         app = context.applicationContext
+        // A push from the face is sending from the floating window: it reads what came before (2026-12-10, hen).
+        pushedFromWindow(context, chat)
         // Video (hands-free): the camera too, unless a call has it (then voice only).
         val wantVideo = video && cameraAllowed(context)
         val callOn = messagingState(context).value.callStage.going

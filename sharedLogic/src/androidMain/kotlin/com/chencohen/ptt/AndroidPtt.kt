@@ -396,6 +396,11 @@ suspend fun talkButton(context: Context, down: Boolean): Boolean {
     }
 }
 
+/** A push from the floating bar's face reads [chat], as sending from the floating chat does (Messaging.pushedIn). */
+fun pushedFromWindow(context: Context, chat: String) {
+    hub(context).pushedIn(chat)
+}
+
 /** Talk back from a notification: start talking in [chat], or end it ([send] false drops it). */
 suspend fun talkBack(context: Context, chat: String?, down: Boolean, send: Boolean = true, video: Boolean? = null) {
     val messaging = hub(context)

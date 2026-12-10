@@ -570,6 +570,10 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
 - **The face is Push and only Push:** the chat's face (a group's face for a group). Hold = talk (PushGesture, slides to
   hands-free or video as ever), a long press elsewhere on the bar then a drag = move it, a short tap does nothing. While I'm hands-free it wears the teal
   microphone and a tap stops my hands-free. Ring: coral at rest, teal in a call, grey dashed when nobody can hear.
+- **A push reads the chat** (2026-12-10, hen: Yaakov pushed from the bar and his face stayed up the chat): a hold on
+  the face sends a read receipt for what came before, as sending from the floating chat does (`Messaging.pushedIn`).
+  Only sending reads, from the bar or the floating chat (hen: "only if the user will interact and send message from
+  the floating"): a reaction, playing, or starting to write there doesn't.
 - **The menu button is a half moon** (2026-12-10, hen: "make the menu button a bit slimmer with rounded edges";
   `FaceBar.Moon`, `FloatingMoon`, `drawMoon`): the folded bar is a plain capsule 2 (r + 4) dp across, r the face's
   outer radius with its ring; the face sits in one round end, 4 dp from its edge, and the far end's centre is 18 dp
