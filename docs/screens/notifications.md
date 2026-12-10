@@ -510,25 +510,19 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from
     that edge"): videos resting at the bottom come in and go out through the bottom edge, ones dropped against a side
     partway down through that side, the rest through the top (`FloatingRow.awayEdge`).
-  - **The grip** (2026-12-01, hen: a drag from the grip must never start a push; shared `BarGrip`, `BarTouchTest`): the
-    handle drawn on the bar's inside edge (26 x 3 dp, 5 dp in) stays where it is; its touch area is bigger: the handle
-    plus 10 dp on every side inside the bar, and a strip 18 dp deep beyond the bar's inside edge along all of it
-    (`BarGrip.OUT_DP`; it was 18 dp but the window's own padding there was 8 dp, so only 8 dp worked: the holder now has
-    18 dp of room). Where the area meets Push, the grip wins the top 6 dp of Push under the handle; deeper into Push is
-    Push's. Push's touch area is its circle, not its square: its corners are the bar's empty part. A drag or a tap that
-    starts in the grip or the bar's empty part is the bar's from the down (the bar takes the touch, Push never sees it):
-    a drag lifts it, a swipe toward the edge folds it, a tap does nothing. The log says what each touch went down on
-    (`touch down on the bar: PUSH / BUTTON / GRIP / EMPTY`).
-  - **Moving the bar:** hold its empty part (not a button; 2026-12-09, hen: a button pressed a little long moved the bar) for 400 ms and it lifts, or drag it from anywhere on it but Push at
-    once (2026-11-30, hen: a fast drag from the bar's empty middle did nothing; the bar had the touch itself there and
-    only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
-    but toward its edge (that swipe folds it or sends it away) lifts it, from its empty part or from a button (Chat, a
-    face, Hang up: the button gets a cancel, not a click), as a hold does (`FloatDock.dragLifts`). A tap stays a tap,
-    and Push keeps its own touches (a hold talks, a slide locks). These touches are one shared rule, `BarTouch` (beside
-    Push's `PushGesture`; docs/design.md, "One Push gesture"); lifted by a hold and let go without moving, the bar now
-    settles where it is (before, it could stay lifted until the next touch). Just past its inside edge, 18 dp, an unseen grip moves
-    it too (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily";
-    `GRIP_OUT_DP`, `edgeTouch`). It moves while I talk hands-free too, Stop kept (hen: "when transmitting, I can't drag
+  - **No grip** (2026-12-10, hen: "remove the gripper"; until then a handle on the bar's inside edge and an unseen
+    18 dp strip past it moved the bar at the first move): nothing is drawn there and touches beside the open bar go to
+    the app beneath. What is under a finger is the shared `BarSpot.at`: Push (its circle), a button ("···", Silence,
+    Chat, Hang up), or the bar's empty part; the log says which (`touch down on the bar: PUSH / BUTTON / EMPTY`).
+  - **Moving the bar: a long press, then drag** (2026-12-10, hen: "the bar drag to move should be on long press"):
+    400 ms on anything but Push lifts it: its empty part, "···", the menu's background or a menu button (the button
+    then gets a cancel, never its click); it grows a little with a haptic tick, and follows the finger. A plain drag no
+    longer moves it (before, any drag past the touch slop from anywhere but Push lifted it, 2026-11-30); a swipe toward
+    its edge still folds it or sends it away. Lifted and let go without moving, its window goes back to exactly where it
+    was, no new window and no glide (`DropMove(cancelled)`; 2026-12-09, hen: a button pressed a little long moved the
+    bar slightly). A long press on Push is Push's (talking). These touches are one shared rule, `BarTouch` (`BarTouchTest`; beside
+    Push's `PushGesture`; docs/design.md, "One Push gesture").
+    It moves while I talk hands-free too, Stop kept (hen: "when transmitting, I can't drag
     the bar"); not while Push is held or a call rings. Drag it, and the four places light up,
     dashed teal: the top, the bottom, and anywhere along the left or right edge (filled where it would go now). Let go
     and it glides from there into the nearest place (250 ms); it is kept for next time. On a side edge it stands
@@ -574,7 +568,7 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
 `FaceBarCapsule` / `FaceBarMergedTop` (ui/live/FaceBarItems.kt), the same in the UI lab's "Outside the app".
 
 - **The face is Push and only Push:** the chat's face (a group's face for a group). Hold = talk (PushGesture, slides to
-  hands-free or video as ever), drag = move the bar, a short tap does nothing. While I'm hands-free it wears the teal
+  hands-free or video as ever), a long press elsewhere on the bar then a drag = move it, a short tap does nothing. While I'm hands-free it wears the teal
   microphone and a tap stops my hands-free. Ring: coral at rest, teal in a call, grey dashed when nobody can hear.
 - **"···" opens the menu:** Silence, Chat, Hang up (faint when there is nobody to hang up on). The menu grows away from
   the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves

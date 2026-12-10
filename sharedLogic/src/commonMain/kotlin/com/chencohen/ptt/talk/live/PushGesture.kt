@@ -351,11 +351,12 @@ class PushGesture(private val offer: PushOffer) {
 }
 
 /**
- * The floating bar's own touches, beside Push's (notifications.md, "Moving the bar", "Folding"): a hold on its empty
- * part ([LONG_PRESS_MS]; not on a button) or a drag from anywhere but Push lifts it to move ([FloatDock.dragLifts]); a swipe toward its
- * edge folds it or sends it away ([FloatDock.drop]); folded, a tap or a swipe in brings it out; the grip (just past its
- * inside edge) lifts it at the first move. Distances in dp from where the finger went down, [slop] the platform's
- * touch slop in dp.
+ * The floating bar's own touches, beside Push's (notifications.md, "Moving the bar", "Folding"): only a long press
+ * ([LONG_PRESS_MS]) anywhere but Push lifts it to move (2026-12-10, hen: "the bar drag to move should be on long
+ * press"): on its empty part, "···", the menu's background or a menu button (which then gets no click); a plain drag
+ * no longer moves it. Lifted and let go without moving, it stays exactly where it was. A swipe toward its edge folds it
+ * or sends it away ([FloatDock.drop]); folded, a tap or a swipe in brings it out. Distances in dp from where the finger
+ * went down, [slop] the platform's touch slop in dp.
  */
 class BarTouch(private val slop: Float) {
     enum class Mode {
@@ -398,13 +399,14 @@ class BarTouch(private val slop: Float) {
         private set
 
     /**
-     * The bar has the touch now (an Android parent intercepts it from its buttons): from the down for the grip and the
-     * bar's empty part, which no button takes (a tap there does nothing, a drag moves the bar), else once lifted or swiped.
+     * The bar has the touch now (an Android parent intercepts it from its buttons): from the down for the bar's empty
+     * part, which no button takes (a tap there does nothing), else once lifted or swiped (a button then gets a cancel,
+     * never its click).
      */
     val takes: Boolean get() = mode == Mode.FOLDED || mode == Mode.LIFTED || mode == Mode.SWIPING ||
-        (mode == Mode.PRESSED && (spot == BarSpot.GRIP || spot == BarSpot.EMPTY))
+        (mode == Mode.PRESSED && spot == BarSpot.EMPTY)
 
-    /** Push has this touch (never from the grip or the empty part, never folded): the surface lets Push's own gesture see it. */
+    /** Push has this touch (never from the empty part, never folded): the surface lets Push's own gesture see it. */
     val pushes: Boolean get() = mode != Mode.NONE && mode != Mode.FOLDED && spot == BarSpot.PUSH
 
     /** When a hold lifts the bar (ms; -1 none): the surface calls [time] then. */
@@ -414,32 +416,30 @@ class BarTouch(private val slop: Float) {
     private var edge = DockEdge.BOTTOM
     private var spot = BarSpot.EMPTY
     private var onPush = false
-    private var grip = false
     private var far = false
+    private var liftMoved = false
     private var unfolded = false
     private var ox = 0f
     private var oy = 0f
 
     /**
-     * Down at [at] on the bar at [edge]: [folded] (only its handle shows), [spot] (what is under the finger, [BarGrip.spot]:
-     * Push has its own gesture, a button its click, the grip and the empty part are the bar's own: a hold or a drag
-     * lifts it, a move toward its edge swipes it), [grip] (the unseen grip past its inside edge, which has no swipe),
-     * [canLift] (not while Push is held or a call rings).
+     * Down at [at] on the bar at [edge]: [folded] (only its edge shows), [spot] (what is under the finger, [BarSpot.at]:
+     * Push has its own gesture, a button its click, the empty part is the bar's own; a long press on any but Push
+     * lifts it, a move toward its edge swipes it), [canLift] (not while Push is held or a call rings).
      */
-    fun down(at: Long, edge: DockEdge, folded: Boolean, spot: BarSpot, grip: Boolean, canLift: Boolean) {
+    fun down(at: Long, edge: DockEdge, folded: Boolean, spot: BarSpot, canLift: Boolean) {
         this.edge = edge
         this.spot = if (folded) BarSpot.EMPTY else spot
         this.onPush = spot == BarSpot.PUSH
-        this.grip = grip
         far = false
+        liftMoved = false
         unfolded = false
         ox = 0f
         oy = 0f
         mode = if (folded) Mode.FOLDED else Mode.PRESSED
-        // A hold lifts the bar only from its own empty part: a button pressed a little long (Hang up, Stop, Chat) is
-        // that button's press, and the bar stays exactly where it is (2026-12-09, hen: "when I push the red button on
-        // floating layout the bar get moved slightly"). A drag past the slop still moves it from anywhere but Push.
-        longPressAt = if (!folded && !grip && !onPush && canLift && spot == BarSpot.EMPTY) at + LONG_PRESS_MS else -1L
+        // A long press lifts the bar from anywhere but Push, a button too (2026-12-10, hen); let go there without
+        // moving, the bar stays exactly where it was ([up]: 2026-12-09, hen, "the bar get moved slightly").
+        longPressAt = if (!folded && !onPush && canLift) at + LONG_PRESS_MS else -1L
     }
 
     /** [dx], [dy] dp from where it went down; [canLift] as at [down]; [canSwipe]: not while Push talks or a call rings. */
@@ -451,22 +451,22 @@ class BarTouch(private val slop: Float) {
         }
         return when (mode) {
             Mode.NONE -> emptyList()
-            Mode.LIFTED -> listOf(Step.Move(dx - ox, dy - oy))
+            Mode.LIFTED -> {
+                if (hypot(dx - ox, dy - oy) > slop) liftMoved = true
+                listOf(Step.Move(dx - ox, dy - oy))
+            }
             Mode.FOLDED -> if (-away > slop && !unfolded) {
                 unfolded = true
                 listOf(Step.Unfold)
             } else emptyList()
             Mode.SWIPING -> listOf(Step.Swipe(away - slop))
             Mode.PRESSED -> {
-                val swipes = !grip && canSwipe && away > slop && away > abs(across(dx, dy))
-                when {
-                    (if (grip) far && canLift else FloatDock.dragLifts(onPush, far, swipes, canLift)) -> lift(dx, dy)
-                    swipes -> {
-                        mode = Mode.SWIPING
-                        listOf(Step.Swipe(away - slop))
-                    }
-                    else -> emptyList()
-                }
+                // A plain drag doesn't move the bar (only a long press lifts it): a swipe toward its edge still folds it.
+                val swipes = !onPush && canSwipe && away > slop && away > abs(across(dx, dy))
+                if (swipes) {
+                    mode = Mode.SWIPING
+                    listOf(Step.Swipe(away - slop))
+                } else emptyList()
             }
         }
     }
@@ -484,22 +484,14 @@ class BarTouch(private val slop: Float) {
         if (hypot(dx, dy) > slop) far = true
         val steps = when (mode) {
             Mode.FOLDED -> if (!far && !cancelled && !unfolded) listOf(Step.Unfold) else emptyList()
-            Mode.LIFTED -> listOf(Step.DropMove(cancelled))
+            // Lifted by a long press and let go where it was: back exactly there, not re-placed.
+            Mode.LIFTED -> listOf(Step.DropMove(cancelled || !liftMoved))
             Mode.SWIPING -> listOf(Step.DropSwipe(away(dx, dy) - slop, cancelled))
             else -> emptyList()
         }
         mode = Mode.NONE
         longPressAt = -1L
         return steps
-    }
-
-    private fun lift(dx: Float, dy: Float): List<Step> {
-        mode = Mode.LIFTED
-        longPressAt = -1L
-        // Counted from here, so the bar doesn't jump by the slop.
-        ox = dx
-        oy = dy
-        return listOf(Step.Lift)
     }
 
     private fun away(dx: Float, dy: Float): Float = when (edge) {
@@ -512,7 +504,7 @@ class BarTouch(private val slop: Float) {
     private fun across(dx: Float, dy: Float): Float = if (edge.upright) dy else dx
 
     companion object {
-        /** A hold this long (ms) anywhere on the bar but Push lifts it. */
+        /** A long press this long (ms) anywhere on the bar but Push lifts it. */
         const val LONG_PRESS_MS = 400L
     }
 }
@@ -523,75 +515,19 @@ data class BarCircle(val cx: Float, val cy: Float, val r: Float) {
 }
 
 /** What is under a finger on the bar. */
-enum class BarSpot { PUSH, BUTTON, GRIP, EMPTY }
+enum class BarSpot {
+    PUSH, BUTTON, EMPTY;
 
-/**
- * The grip (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily"; 2026-12-01:
- * "a drag from the grip must never start a push"). The handle drawn on the side of the bar that faces the screen's inside
- * ([line]), and the touch area around it ([area]): [MORE_DP] more on every side inside the bar, and a strip [OUT_DP] deep
- * beyond the bar's inside edge along all of it. Where the area meets Push, the grip wins Push's top [PUSH_TOP_DP] under the
- * handle; Push's own touch area is its circle, not its square. All in dp, from the bar's top left, [w] by [h]; [edge] is the
- * edge the bar rests on (the handle is on its inside).
- */
-object BarGrip {
-    const val MORE_DP = 10f
-    const val OUT_DP = 18f
-    const val PUSH_TOP_DP = 6f
-
-    /** The drawn handle's length and thickness, and how far in from the bar's inside edge. */
-    const val LENGTH_DP = 26f
-    const val THICK_DP = 3f
-    const val IN_DP = 5f
-
-    /** The handle as drawn: [LENGTH_DP] by [THICK_DP], [IN_DP] in from the inside edge, centred along the bar. */
-    fun line(edge: DockEdge, w: Float, h: Float): ScreenRect = when (edge) {
-        DockEdge.BOTTOM -> ScreenRect((w - LENGTH_DP) / 2, IN_DP, (w + LENGTH_DP) / 2, IN_DP + THICK_DP)
-        DockEdge.TOP -> ScreenRect((w - LENGTH_DP) / 2, h - IN_DP - THICK_DP, (w + LENGTH_DP) / 2, h - IN_DP)
-        DockEdge.LEFT -> ScreenRect(w - IN_DP - THICK_DP, (h - LENGTH_DP) / 2, w - IN_DP, (h + LENGTH_DP) / 2)
-        DockEdge.RIGHT -> ScreenRect(IN_DP, (h - LENGTH_DP) / 2, IN_DP + THICK_DP, (h + LENGTH_DP) / 2)
-    }
-
-    /** The grip's touch area: the handle with [MORE_DP] on every side, and the outward strip along the whole bar. */
-    fun area(edge: DockEdge, w: Float, h: Float): List<ScreenRect> {
-        val l = line(edge, w, h)
-        val handle = ScreenRect(l.left - MORE_DP, l.top - MORE_DP, l.right + MORE_DP, l.bottom + MORE_DP)
-        val strip = when (edge) {
-            DockEdge.BOTTOM -> ScreenRect(0f, -OUT_DP, w, 0f)
-            DockEdge.TOP -> ScreenRect(0f, h, w, h + OUT_DP)
-            DockEdge.LEFT -> ScreenRect(w, 0f, w + OUT_DP, h)
-            DockEdge.RIGHT -> ScreenRect(-OUT_DP, 0f, 0f, h)
+    companion object {
+        /**
+         * What is under the finger at ([x], [y]), dp from the bar's top left: Push ([main], its circle; null when it
+         * isn't shown), else another button's circle ([others]), else the bar's empty part. (The grip went
+         * 2026-12-10, hen: "remove the gripper": a long press moves the bar from anywhere but Push.)
+         */
+        fun at(x: Float, y: Float, main: BarCircle?, others: List<BarCircle>): BarSpot = when {
+            main != null && main.contains(x, y) -> PUSH
+            others.any { it.contains(x, y) } -> BUTTON
+            else -> EMPTY
         }
-        return listOf(handle, strip)
-    }
-
-    private fun ScreenRect.has(x: Float, y: Float) = x >= left && x <= right && y >= top && y <= bottom
-
-    /** How far ([x], [y]) is from the circle's side that faces the bar's inside, into the circle (negative: not past it). */
-    private fun underHandle(x: Float, y: Float, edge: DockEdge, c: BarCircle): Float = when (edge) {
-        DockEdge.BOTTOM -> y - (c.cy - c.r)
-        DockEdge.TOP -> (c.cy + c.r) - y
-        DockEdge.LEFT -> (c.cx + c.r) - x
-        DockEdge.RIGHT -> x - (c.cx - c.r)
-    }
-
-    /**
-     * Is ([x], [y]) in the grip's touch area as it is with Push: [area]'s rectangles, but where they run into [main] (Push's
-     * circle) only its top [PUSH_TOP_DP] under the handle is the grip's; the rest of Push is Push's.
-     */
-    fun inArea(x: Float, y: Float, edge: DockEdge, w: Float, h: Float, main: BarCircle?): Boolean {
-        if (!area(edge, w, h).any { it.has(x, y) }) return false
-        return main == null || !main.contains(x, y) || underHandle(x, y, edge, main) < PUSH_TOP_DP
-    }
-
-    /**
-     * What is under the finger at ([x], [y]): the handle itself is always the grip; the grip area wins the top
-     * [PUSH_TOP_DP] of [main] (Push's circle; null when it isn't shown) under it; else Push, else another button's
-     * circle ([others]), else the grip's area, else the bar's empty part.
-     */
-    fun spot(x: Float, y: Float, edge: DockEdge, w: Float, h: Float, main: BarCircle?, others: List<BarCircle>): BarSpot {
-        if (line(edge, w, h).has(x, y)) return BarSpot.GRIP
-        if (inArea(x, y, edge, w, h, main)) return BarSpot.GRIP
-        if (main != null && main.contains(x, y)) return BarSpot.PUSH
-        return if (others.any { it.contains(x, y) }) BarSpot.BUTTON else BarSpot.EMPTY
     }
 }

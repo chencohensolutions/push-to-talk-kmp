@@ -83,7 +83,6 @@ internal object FloatingMerged {
     private var circle: FaceCircleView? = null
     private var timer: TextView? = null
     private var pushFill: android.graphics.drawable.Drawable? = null
-    private var grabParams: android.view.ViewGroup.LayoutParams? = null
     private var faceOf: String? = null
     /** The call's faces after hers in the row (the face bar), by user: each a ring round a face. */
     private val callViews = mutableListOf<Pair<String, FrameLayout>>()
@@ -119,7 +118,6 @@ internal object FloatingMerged {
         circle = null
         timer = null
         pushFill = null
-        grabParams = null
         faceOf = null
         herHold = com.chencohen.ptt.talk.live.HerHold()
         holdsHerVideo = false
@@ -475,12 +473,6 @@ internal object FloatingMerged {
         val time = timerView(context)
         row.addView(time, FrameLayout.LayoutParams(dp(context, MergedCard.TIMER_W.toInt()), dp(context, MergedCard.TIMER_H.toInt()), Gravity.LEFT or Gravity.TOP))
         timer = time
-        FloatingBar.grabLine?.let { g ->
-            grabParams = g.layoutParams
-            g.id = R.id.merged_handle
-            g.layoutParams = FrameLayout.LayoutParams(dp(context, MergedCard.HANDLE_W.toInt()), dp(context, MergedCard.HANDLE_H.toInt()), Gravity.LEFT or Gravity.TOP)
-            (g.background as? GradientDrawable)?.setColor(Color.WHITE)
-        }
         buttonSizes(context, dp(context, BUTTON_DP), dp(context, 9), dp(context, 8))
         FloatingBar.hangButton?.id = R.id.merged_hang
         listOf(FloatingBar.chatButton, FloatingBar.stopPill, FloatingBar.closeButton, FloatingBar.capsule, FloatingBar.divider)
@@ -535,14 +527,6 @@ internal object FloatingMerged {
             b.imageAlpha = 255
         }
         FloatingBar.pushBox?.alpha = 1f
-        FloatingBar.grabLine?.let { g ->
-            grabParams?.let { g.layoutParams = it }
-            g.id = View.NO_ID
-            g.translationX = 0f
-            g.translationY = 0f
-            g.alpha = 1f
-            (g.background as? GradientDrawable)?.setColor(0x66FFFFFF)
-        }
         buttonSizes(context, dp(context, 48), dp(context, 12), dp(context, 10))
         listOf(FloatingBar.micHint, FloatingBar.bellHint).forEach { (it as? ImageView)?.setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12)) }
         FloatingBar.hangButton?.let {
@@ -661,7 +645,6 @@ internal object FloatingMerged {
             (it.background as? GradientDrawable)?.setColor(HANG_RED)
             it.alpha = if (FloatingBar.hangSeveral) look.hang else 0f
         }
-        place(FloatingBar.grabLine, l.handle, l.handle.alpha, l.handle.alpha > 0f)
         callViews.forEachIndexed { k, (_, v) ->
             val r = l.callFaces.getOrNull(k)
             if (r == null) {
