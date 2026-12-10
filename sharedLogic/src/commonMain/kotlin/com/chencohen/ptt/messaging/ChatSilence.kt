@@ -83,11 +83,14 @@ object ChatSilences {
     /**
      * How a text's notification sounds ([Tone]), from the [tone] it was sent with in [chat] ([from] its writer): an
      * urgent one only where this user lets [chat] or [from] through Do Not Disturb (else ordinary), and never quieted
-     * by the silence; anything else quiet while [chat]'s messages are silenced.
+     * by the silence; anything else quiet while [chat]'s messages are silenced, or while its voice is ([voiceUntil],
+     * Talk's mute: Silence beside Push, Dismiss · 5 min, Mute 1 h, the Voice tile). 2026-12-10, hen: "when hadar set
+     * me on silent for 5 minutes she still see my messages as notifications, i want that to be silent notification
+     * also": a silenced talker's texts are silent too, still listed in the shade.
      */
-    fun noticeTone(talk: TalkSettings, chat: String, from: String, tone: Int, now: Long): Int {
+    fun noticeTone(talk: TalkSettings, chat: String, from: String, tone: Int, voiceUntil: Long, now: Long): Int {
         if (tone == Tone.URGENT) return if (chat in talk.urgentThroughDnd || from in talk.urgentThroughDnd) Tone.URGENT else Tone.NORMAL
-        if (messagesSilenced(talk, chat, now)) return Tone.QUIET
+        if (messagesSilenced(talk, chat, now) || voiceUntil > now) return Tone.QUIET
         return ChatTones.known(tone)
     }
 

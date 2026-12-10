@@ -112,13 +112,23 @@ class ChatOptionsMenuTest {
     @Test
     fun silencedMessagesAreQuietButAnUrgentOneStillSounds() {
         val talk = TalkSettings(silencedMessages = mapOf("dana" to now + five), urgentThroughDnd = setOf("dana"))
-        assertEquals(Tone.QUIET, ChatSilences.noticeTone(talk, "dana", "dana", Tone.NORMAL, now))
-        assertEquals(Tone.URGENT, ChatSilences.noticeTone(talk, "dana", "dana", Tone.URGENT, now), "urgent is heard")
-        assertEquals(Tone.NORMAL, ChatSilences.noticeTone(talk, "dana", "dana", Tone.NORMAL, now + five), "over")
+        assertEquals(Tone.QUIET, ChatSilences.noticeTone(talk, "dana", "dana", Tone.NORMAL, 0L, now))
+        assertEquals(Tone.URGENT, ChatSilences.noticeTone(talk, "dana", "dana", Tone.URGENT, 0L, now), "urgent is heard")
+        assertEquals(Tone.NORMAL, ChatSilences.noticeTone(talk, "dana", "dana", Tone.NORMAL, 0L, now + five), "over")
         // An urgent one from someone not let through DND is an ordinary message, still not quieted.
         val notLet = talk.copy(urgentThroughDnd = emptySet())
-        assertEquals(Tone.NORMAL, ChatSilences.noticeTone(notLet, "dana", "dana", Tone.URGENT, now))
-        assertEquals(Tone.QUIET, ChatSilences.noticeTone(TalkSettings(), "dana", "dana", Tone.QUIET, now), "sent quietly")
+        assertEquals(Tone.NORMAL, ChatSilences.noticeTone(notLet, "dana", "dana", Tone.URGENT, 0L, now))
+        assertEquals(Tone.QUIET, ChatSilences.noticeTone(TalkSettings(), "dana", "dana", Tone.QUIET, 0L, now), "sent quietly")
+    }
+
+    @Test
+    fun aSilencedTalkersMessagesAreQuietToo() {
+        // 2026-12-10, hen: their voice silenced here for 5 minutes (Silence beside Push), their texts come silently too.
+        val talk = TalkSettings(urgentThroughDnd = setOf("dana"))
+        assertEquals(Tone.QUIET, ChatSilences.noticeTone(talk, "dana", "dana", Tone.NORMAL, now + five, now))
+        assertEquals(Tone.URGENT, ChatSilences.noticeTone(talk, "dana", "dana", Tone.URGENT, now + five, now), "urgent is heard")
+        assertEquals(Tone.NORMAL, ChatSilences.noticeTone(talk, "dana", "dana", Tone.NORMAL, now + five, now + five), "over")
+        assertEquals(Tone.NORMAL, ChatSilences.noticeTone(talk, "dana", "dana", Tone.NORMAL, 0L, now), "not silenced")
     }
 
     @Test
