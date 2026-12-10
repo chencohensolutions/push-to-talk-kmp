@@ -215,6 +215,9 @@ internal object FloatingFace {
         return out != was
     }
 
+    /** The chat's picture last loaded for the face, by its key ("chat|title"). */
+    private var loaded: Pair<String, android.graphics.Bitmap>? = null
+
     /** The face on Push (the chat's picture or its letter), its ring's colour in a call, and its badge. */
     fun paint(context: Context) {
         val button = FloatingBar.button ?: return
@@ -241,13 +244,20 @@ internal object FloatingFace {
             button.scaleType = ImageView.ScaleType.CENTER_CROP
             button.clipToOutline = true
             button.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            button.setImageBitmap(FloatingBar.letterFace(context, title))
-            if (com.chencohen.ptt.messaging.Group.idOf(chat) == null) {
+            // The picture already loaded goes straight back: Push's own icons (the sent tick, hands-free's) put it away
+            // and its letter used to show for a few frames before the picture came again (2026-12-10, hen: "when
+            // changing to handfree there is flickering on the background of the face").
+            val kept = loaded?.takeIf { it.first == key }?.second
+            button.setImageBitmap(kept ?: FloatingBar.letterFace(context, title))
+            if (kept == null && com.chencohen.ptt.messaging.Group.idOf(chat) == null) {
                 val app = context.applicationContext as? TalkApp
                 app?.scope?.launch {
                     val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(chat) } }?.get(chat) ?: return@launch
-                    val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull() ?: return@launch
-                    FloatingLook.main.post { if (FloatingBar.button === button && faceOf == key) button.setImageBitmap(bitmap.asAndroidBitmap()) }
+                    val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull()?.asAndroidBitmap() ?: return@launch
+                    FloatingLook.main.post {
+                        loaded = key to bitmap
+                        if (FloatingBar.button === button && faceOf == key) button.setImageBitmap(bitmap)
+                    }
                 }
             }
         }
