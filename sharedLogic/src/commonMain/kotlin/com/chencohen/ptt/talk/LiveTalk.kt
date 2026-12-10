@@ -313,16 +313,16 @@ internal class LiveTalk(
             field = value
             value?.listener = events
             value?.msSinceShownLive = { msSinceShownLive() }
-            if (held.isNotEmpty()) value?.holdUsers(held)
+            if (heldUsers.isNotEmpty()) value?.holdUsers(heldUsers)
         }
 
     /** The users next to this phone ([holdUsers]): their voice isn't played in any room here. */
-    private var held: Set<String> = emptySet()
+    private var heldUsers: Set<String> = emptySet()
 
     /** Together with [users] now (Together.kt): their voice in every room here stays silent; anyone left out is heard again. */
     fun holdUsers(users: Set<String>) {
-        if (users == held) return
-        held = users
+        if (users == heldUsers) return
+        heldUsers = users
         (listOfNotNull(transport) + listening.values.map { it.transport } + spare).distinct().forEach { runCatching { it.holdUsers(users) } }
     }
 
@@ -659,7 +659,7 @@ internal class LiveTalk(
             val group = Group.idOf(chat)
             val token = tokens(if (group == null) chat else null, group)
             val t = spare.removeFirstOrNull() ?: make()
-            if (held.isNotEmpty()) runCatching { t.holdUsers(held) }
+            if (heldUsers.isNotEmpty()) runCatching { t.holdUsers(heldUsers) }
             runCatching { t.listenOnly(true) }
             // The chat's own key (nothing of mine goes out here; sent when it becomes Main).
             val own = ownKeyFor(chat).first
@@ -1100,7 +1100,7 @@ internal class LiveTalk(
      */
     fun unsilence(chat: String, identity: String) {
         // Someone next to this phone stays silent (Together.kt): heard in person.
-        if (com.chencohen.ptt.messaging.Identity.user(identity) in held) return
+        if (com.chencohen.ptt.messaging.Identity.user(identity) in heldUsers) return
         if (audio) transportIn(chat)?.unsilence(identity)
     }
 
