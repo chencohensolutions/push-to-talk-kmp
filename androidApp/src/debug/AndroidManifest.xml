@@ -5,6 +5,25 @@
              burst would, to test them without a second phone. -->
         <receiver android:name=".DebugTriggers" android:exported="true" />
         <!-- Logs the TalkState line (docs/emulator-driving.md). -->
+        <!-- The UI lab (docs/screens/ui-lab.md): pretend calls to feel the hands-free call's pill and card, its own
+             launcher entry and its own process, where TalkApp starts nothing (no services, sockets or permissions). -->
+        <activity
+            android:name=".uilab.UiLabActivity"
+            android:exported="true"
+            android:label="Talk UI lab"
+            android:icon="@mipmap/ic_ui_lab"
+            android:roundIcon="@mipmap/ic_ui_lab"
+            android:process=":uilab"
+            android:taskAffinity="com.chencohen.ptt.uilab"
+            android:theme="@style/Theme.Talk"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="fullSensor">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <provider android:name=".TalkStateLog" android:authorities="${applicationId}.talkstate" android:exported="false" />
     </application>
 </manifest>

@@ -94,6 +94,9 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
 - **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
   floating bar's iOS form, the Talk tab, hands-free and the urgent bell, talking from the background (the audio
   background mode and the PushToTalk framework, with notifications below).
+- **The hands-free call at the top** (Android since 2026-12-09, calls.md "The call at the top"): its rules are shared
+  (`CallCard`, `CallOfLive`, `CallHold`), the SwiftUI pill, card, full screen with its bar, and the teal live
+  microphone in Push's place are still to draw.
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that

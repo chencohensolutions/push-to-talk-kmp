@@ -308,6 +308,14 @@ again puts them back, in one move. Only bursts that beat are watched: an older a
 comes back from a drop, floors with no beat in the last 3 s go, and an end of mine that couldn't be sent goes then. The
 server sends ENDED (DROPPED) to the listeners 3 s after a floor holder's connection closes, unless it connects again.
 
+**A lock seen at once** (2026-12-09): a beat goes out at once when what it says changes (the lock to hands-free,
+the camera on or off: `TalkBeat.Says`, `TalkBeat.due`), not with the next second's, and the beats of a push that
+started before its room was there wait up to 30 s for the room instead of giving up for the whole push (before, the
+other phone saw that lock only with the renewal, 25 s later on the emulators). With both phones in the room, the
+other one shows the call pill within a moment of the lock (`FloatingCall` follows the talk state itself, not the
+floating window's slower step). A listener not in the room yet sees it once it has joined: the beats go only through
+the room, and the floor (/ws) carries no hands-free word (that would be a .proto change).
+
 **A real stop and a renewal** (2026-12-01, hen: "sometimes her pill goes away and returns as not handsfree and the
 video return without she done anything", then "i want the real stop will be seen instantly"). A hands-free push is
 renewed every 55 s: its floor ends and the next starts under a second later, and the floor's end says the same as for a
@@ -331,7 +339,8 @@ error), it stops saying so for good (remembered), so everyone sends it VP8 from 
 ## A push that is still connecting (2026-11-27, hen)
 
 A push goes through the chat's talk room and nowhere else ("livekit only"). Pressed before the room is ready, it waits
-for the room: my pill shows it in still grey dashes with no time and no words, and turns solid coral, glowing, with
+for the room: my pill shows it with my face's ring in still grey dashes (not the pill's outline, 2026-12-08), with
+no time and no words, and turns solid coral, glowing, with
 its time, the moment my voice is really going out (conversation.md, "Voice pills"). What is said before that isn't
 sent. The Push button itself doesn't change. There is no upload beside the room, and no setting for one (decision 9:
 "Send through the server when they're away" is gone); whoever isn't in the room gets the push from the server's
@@ -499,8 +508,8 @@ looking the same; the Talk tab's rows don't show it.
 
 The rule is shared (`CallEnded`, `CallEndedTest`): whether I was live is kept with the call's end
 (`HungUp.wasLive`, set by `takeHungUp` before my push is let go), `CallEnded.showing` says when the pill shows and
-when it is over, `FloatingView.ended` is the floating window's. The screens only draw it: `EndedPillRow` in
-`LivePanels.kt`, `VoicePill.end` in `FloatingPills.kt`. From the joined pill, my frame, which rested under the joined
+when it is over. Since 2026-12-09 (call refactor, step 7) only the call pill draws it (`CallCard`/`CallItems`, calls.md);
+the old live row's `EndedPillRow`, `VoicePill.end` and joined pill were deleted. Before that: from the joined pill, my frame, which rested under the joined
 one, takes over (`LiveMotion.drop` of the other) and draws his face leaving. Their push may end a moment before the
 word that they hung up comes: what each row holds of it stays joined meanwhile (about 1 s), so the pill doesn't come
 apart first. iOS doesn't draw the pill yet.

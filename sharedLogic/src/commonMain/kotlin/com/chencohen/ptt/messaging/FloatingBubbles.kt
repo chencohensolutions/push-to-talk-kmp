@@ -29,7 +29,7 @@ object FloatingBubbles {
             val clip = m.clip
             if (clip != null) {
                 if (clip.id in live) continue
-                val kept = clip.kind == ClipKind.VOICE || clip.missed || (if (clip.video) keepVideo else keepVoice)
+                val kept = clip.kind == ClipKind.VOICE || clip.missed || clip.text != null || (if (clip.video) keepVideo else keepVoice)
                 if (!kept) continue
             }
             out.add(m)

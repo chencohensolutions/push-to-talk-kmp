@@ -408,57 +408,6 @@ class LiveLayoutTest {
         assertEquals(600f, 2 * (h * 0.75f + 2 * pad) + 6f, 0.01f)
     }
 
-    private fun parts(rtl: Boolean = false) = listOf(VideoPill.Part(LiveLayout.THEIRS, 132f, true), VideoPill.Part(LiveLayout.MINE, 100f, true))
-
-    @Test
-    fun joinedCellsTileTheUnionWithTheGapAndPaddingBetweenPictures() {
-        for (rtl in listOf(false, true)) {
-            val j = VideoPill.joined(parts(), 180f, width, rtl, 0f, pad, row)
-            val first = j.cells.values.minBy { it.x }
-            val last = j.cells.values.maxBy { it.x }
-            assertEquals(j.union.x, first.x, 0.001f)
-            assertEquals(j.union.x + j.union.w, last.x + last.w, 0.001f)
-            assertEquals(first.x + first.w, last.x, 0.001f, "the cells abut")
-            assertEquals(132f + 100f + 3 * pad, j.union.w, 0.001f)
-            assertEquals(pad + 180f + row, j.union.h, 0.001f)
-            assertTrue(j.cells.values.all { it.h == j.union.h && it.y == 0f })
-            val pics = j.pictures.values.sortedBy { it.x }
-            assertEquals(pad, pics[0].x - j.union.x, 0.001f, "the pill's edge")
-            assertEquals(pad, pics[1].x - (pics[0].x + pics[0].w), 0.001f, "the gap is the padding")
-            assertEquals(pad, j.union.x + j.union.w - (pics[1].x + pics[1].w), 0.001f)
-            assertEquals(pad, pics[0].y, 0f)
-            assertEquals(width / 2, j.clockX, 0.001f, "the clock is at the union's centre")
-            assertEquals(pics[0].x + pics[0].w / 2, if (rtl) j.nameX(LiveLayout.MINE) else j.nameX(LiveLayout.THEIRS))
-        }
-    }
-
-    @Test
-    fun theFirstReadsAtTheLanguagesStartSideInAJoinedPill() {
-        val en = VideoPill.joined(parts(), 180f, width, false)
-        val he = VideoPill.joined(parts(), 180f, width, true)
-        assertTrue(en.cells.getValue(LiveLayout.THEIRS).x < en.cells.getValue(LiveLayout.MINE).x)
-        assertTrue(he.cells.getValue(LiveLayout.THEIRS).x > he.cells.getValue(LiveLayout.MINE).x)
-    }
-
-    @Test
-    fun aVoiceFaceTakesASlotAsHighAsThePicture() {
-        val j = VideoPill.joined(listOf(VideoPill.Part(LiveLayout.THEIRS, 132f, true), VideoPill.Part(LiveLayout.MINE, 56f, false)), 180f, width, false)
-        val face = j.pictures.getValue(LiveLayout.MINE)
-        assertEquals(180f, face.h, 0f)
-        assertEquals(0f, j.cells.getValue(LiveLayout.MINE).video, 0f)
-        assertEquals(1f, j.cells.getValue(LiveLayout.THEIRS).video, 0f)
-        assertEquals(width / 2, j.clockX, 0.001f)
-    }
-
-    @Test
-    fun unionIsTheBoundingFrameOfTheKeysThatAreThere() {
-        val u = VideoPill.union(mapOf("a" to LiveRect(10f, 0f, 20f, 30f, 1f), "b" to LiveRect(30f, 5f, 20f, 40f, 1f), "c" to LiveRect(900f, 0f, 1f, 1f, 0f)), listOf("a", "b", "x"))!!
-        assertEquals(10f, u.x, 0f)
-        assertEquals(40f, u.w, 0f)
-        assertEquals(45f, u.bottom, 0f)
-        assertNull(VideoPill.union(emptyMap(), listOf("a")))
-    }
-
     @Test
     fun aGuestBesideAVideoLeavesWithoutMovingTheVideo() {
         val video = LiveItem(LiveLayout.MINE, 150f, 200f, video = true)
@@ -486,43 +435,6 @@ class LiveLayoutTest {
         val video = LiveItem(LiveLayout.MINE, 1000f, 200f, video = true)
         val her = LiveItem(LiveLayout.THEIRS, 100f, 56f, video = false, guest = true)
         assertEquals(LiveLayout.place(listOf(her.copy(guest = false), video), width, gap, false), LiveLayout.place(listOf(her, video), width, gap, false))
-    }
-
-    @Test
-    fun twoPillsMergeInOneMoveAndTheUnionIsCentred() {
-        for (rtl in listOf(false, true)) {
-            val a = LiveItem(LiveLayout.THEIRS, 132f + 2 * pad, pad + 180f + row, video = true)
-            val b = LiveItem(LiveLayout.MINE, 100f + 2 * pad, pad + 180f + row, video = true)
-            val motion = resting(a, b, rtl = rtl)
-            val j = VideoPill.joined(parts(), 180f, width, rtl, 0f)
-            assertTrue(motion.target(j.cells, off))
-            val steps = frames(motion)
-            // Both arrive in the same frame, and each frame moves both.
-            val last = steps.last()
-            assertEquals(j.cells.getValue(LiveLayout.THEIRS), last.getValue(LiveLayout.THEIRS))
-            assertEquals(j.cells.getValue(LiveLayout.MINE), last.getValue(LiveLayout.MINE))
-            val u = VideoPill.union(last, last.keys)!!
-            assertEquals(width / 2, u.centreX, 0.01f)
-            // Reading order is the same in the join as before it.
-            assertEquals(a.let { place(a, b, rtl = rtl).getValue(LiveLayout.THEIRS).x < place(a, b, rtl = rtl).getValue(LiveLayout.MINE).x }, last.getValue(LiveLayout.THEIRS).x < last.getValue(LiveLayout.MINE).x)
-            assertTrue(steps.dropLast(1).all { it.getValue(LiveLayout.THEIRS) != it.getValue(LiveLayout.MINE) })
-        }
-    }
-
-    @Test
-    fun whenOneLeavesTheSurvivorIsCentredInOneMove() {
-        val a = LiveItem(LiveLayout.THEIRS, 132f + 2 * pad, pad + 180f + row, video = true)
-        val b = LiveItem(LiveLayout.MINE, 100f + 2 * pad, pad + 180f + row, video = true)
-        val motion = LiveMotion()
-        motion.target(VideoPill.joined(parts(), 180f, width, false, 0f).cells, off)
-        motion.frame(0)
-        motion.frame(1_000)
-        assertTrue(motion.target(LiveLayout.place(listOf(a), width, gap, false), off))
-        val steps = frames(motion)
-        assertEquals(width / 2, steps.last().getValue(LiveLayout.THEIRS).centreX, 0.01f)
-        assertTrue(steps.any { LiveLayout.MINE in it }, "mine goes up as it looked")
-        assertFalse(LiveLayout.MINE in steps.last())
-        assertEquals(b.w, b.w)
     }
 
     @Test
@@ -554,34 +466,5 @@ class LiveLayoutTest {
         assertEquals(1f, VideoPill.cover(end, 150f, 200f), 0.001f)
     }
 
-    @Test
-    fun aJoinedVideoEndsInOneMoveTheirTileOutItsOwnSideAndTheGreyRoundMine() {
-        for (rtl in listOf(false, true)) {
-            val joint = VideoPill.joined(listOf(VideoPill.Part(LiveLayout.THEIRS, 150f, true), VideoPill.Part(LiveLayout.MINE, 150f, true)), 200f, 400f, rtl)
-            val motion = LiveMotion()
-            motion.target(joint.cells, offTop = 5f, inPlace = true)
-            val theirs = joint.cells.getValue(LiveLayout.THEIRS)
-            val mine = joint.cells.getValue(LiveLayout.MINE)
-            val ended = LiveLayout.place(listOf(LiveItem(LiveLayout.MINE, 56f, 70f, false)), 400f, 6f, rtl).getValue(LiveLayout.MINE)
-            motion.place(EndedVideo.SHELL, joint.union)
-            motion.target(mapOf(LiveLayout.MINE to ended, EndedVideo.SHELL to ended), offTop = 5f, away = { EndedVideo.away(it, mine) })
-            var last = 0f
-            var t = 0L
-            while (motion.running) {
-                motion.frame(t)
-                t += 30
-                val gone = EndedVideo.gone(theirs, motion.rects[LiveLayout.THEIRS])
-                assertTrue(gone >= last - 0.001f, "their tile only goes ($rtl)")
-                last = gone
-                val now = motion.rects[LiveLayout.THEIRS] ?: continue
-                // Out its own side: left in English, right in Hebrew; level, never up or down.
-                assertTrue(if (rtl) now.x >= theirs.x else now.x <= theirs.x)
-                assertEquals(theirs.y, now.y, 0.001f)
-            }
-            assertEquals(1f, EndedVideo.gone(theirs, motion.rects[LiveLayout.THEIRS]), 0.001f)
-            assertEquals(ended, motion.rects[EndedVideo.SHELL], "the grey ends round my pill")
-            assertEquals(ended, motion.rects[LiveLayout.MINE])
-        }
-    }
 }
 

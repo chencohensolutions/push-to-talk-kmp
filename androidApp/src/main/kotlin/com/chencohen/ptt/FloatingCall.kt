@@ -1,0 +1,286 @@
+package com.chencohen.ptt
+
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Gravity
+import android.view.ViewTreeObserver
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.chencohen.ptt.FloatingWindows.onHost
+import com.chencohen.ptt.talk.live.CallCard
+import com.chencohen.ptt.talk.live.CallChatKeep
+import com.chencohen.ptt.talk.live.CallEnded
+import com.chencohen.ptt.talk.live.CallOfLive
+
+/**
+ * The hands-free call in the floating window, over other apps (2026-12-09, hen: the floating window's top row draws
+ * the same pill or one-row card as the app's call at the top, docs/screens/notifications.md): the app's own [CallTop]
+ * in a window of its own, just under the status bar, taking only the screen the call needs (the rest of the screen's
+ * touches go to the app under it). While it shows, the floating top row's own pills and boxes stay away
+ * (FloatingRow.refreshTop). A tap on the call opens full screen in the app, as the merged card's video did.
+ *
+ * It shows while the floating bar does, for the call the app would show (CallOfLive.shown) among the bar's and the
+ * row's chats; a call that stops being one for a renewal's gap is kept a moment (CallChatKeep). On the lock view the same, in a
+ * window inside the lock view's (LockHost), where a tap is only a touch (nothing opens the app there).
+ */
+internal object FloatingCall {
+    private const val TAG = "FloatingCall"
+
+    /** The chat drawn now (null: none). */
+    var chat: String? = null
+        private set
+
+    /** [chat] is drawn by the floating chat showing it (CallInChat), not by this window. */
+    private var drawnInChat = false
+
+    /** The call shows here now, in its own window (not drawn by the floating chat). */
+    val drawnHere: Boolean get() = chat != null && !drawnInChat
+
+    /**
+     * Under the bar docked at the top (FloatingMerged.shape): the line the call hangs under (dp on the screen; null:
+     * the status bar's), and how far the bar is slid now (px; its fold): the call slides with it, in the same move.
+     */
+    private var underBar by mutableStateOf<Float?>(null)
+    private var barShift by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** The bar docked at the top stands so ([line] null: not docked there). Main thread, each frame of its moves. */
+    fun followBar(line: Float?, shift: Int) {
+        val l = line?.let { kotlin.math.round(it * 2f) / 2f }
+        if (l != underBar) { underBar = l; android.util.Log.i("FloatingCall", "under the bar: $l") }
+        if (shift != barShift) {
+            barShift = shift
+            target?.let { fit(shifted(it)) }
+        }
+    }
+
+    private fun shifted(r: android.graphics.Rect) = android.graphics.Rect(r).apply { offset(0, barShift) }
+
+    private var window: FrameLayout? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var owner: QuickReplyWindow.Owner? = null
+    private var chatState by mutableStateOf<String?>(null)
+    /** Where the window really is on the screen (px): the call is drawn that much to the left and up. */
+    private var origin by mutableStateOf(IntOffset(0, 0))
+    /** The chat the call is drawn for, kept a moment through a renewal's gap. */
+    private val keeping = CallChatKeep()
+    private var target: android.graphics.Rect? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val shrink = Runnable { target?.let { fit(shifted(it)) } }
+    private val again = Runnable { window?.context?.let { sync(it) } }
+
+    /** As the floating window stands now (main thread): shown for its call, or gone. */
+    fun sync(context: Context) {
+        val app = context.applicationContext
+        val view = FloatingWindows.floating
+        val bar = view.bar
+        // The floating chat stands in for the bar while it shows (its chat's call drawn in it, CallInChat).
+        val floatingChat = FloatingWindows.frontNow.floatingChat
+        val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat } + listOfNotNull(floatingChat)).distinct()
+        // On the lock view too (2026-12-09, hen: every screen on the new call pill), a window inside the lock view's (onHost).
+        // Wherever the floating window shows anything: the bar, the floating chat, or the top row alone (the bar swiped
+        // away; the row draws no call of its own, FloatingRow.refreshTop).
+        val shows = (FloatingWindows.pillWindow != null || floatingChat != null || view.row.isNotEmpty()) &&
+            !FloatingWindows.frontNow.appOn.and(FloatingWindows.lockHost == null) &&
+            (!TalkPlaying.quiet || FloatingWindows.lockHost != null) && chats.isNotEmpty()
+        val live = liveView(app)
+        val now = System.currentTimeMillis()
+        val called = if (!shows) null else
+            CallOfLive.shown(live)?.takeIf { it in chats }
+                ?: chats.firstOrNull { CallOfLive.plan(live.chat(it)).kind != CallCard.Kind.NONE }
+                ?: chats.firstOrNull { CallOfLive.onTop(live.chat(it)) }
+        // The bar docked at the top holds its own chat's call in its card: one capsule, no pill under it (2026-12-10,
+        // hen: "isn't it supposed to be merged?"; FloatingMerged).
+        val merged = FloatingBar.mergedTop() && FloatingWindows.pillWindow != null && floatingChat == null
+        val call = called?.takeUnless { merged && it == FloatingBar.chat }
+        val keep = keeping.at(
+            call, now,
+            theirs = { CallChatKeep.theirs(live.chat(it)) },
+            keepable = { shows && it in chats && !(merged && it == FloatingBar.chat) && !CallChatKeep.over(live.chat(it), now) },
+            over = { CallChatKeep.ended(live.chat(it), now) },
+        )
+        main.removeCallbacks(again)
+        if (keeping.holding) main.postDelayed(again, keeping.nextLook(now))
+        // Its call-ended pill drawn: looked at again once it has left.
+        keep?.let { CallEnded.drawn(live.chat(it), now) }?.let { end ->
+            main.postDelayed(again, (end.at + CallEnded.SHOW_MS + CallEnded.LATE_MS + CallEnded.LEAVE_MS + 50 - now).coerceAtLeast(0L))
+        }
+        // The floating chat showing it draws it under its own header (CallInChat): no window of it here then.
+        val inChat = keep != null && keep == floatingChat
+        if (keep == chat && inChat == drawnInChat) return
+        val was = chat
+        chat = keep
+        drawnInChat = inChat
+        Log.i(TAG, "call over other apps: ${keep ?: "none"}${if (inChat) " (in the floating chat)" else ""} (was ${was ?: "none"})")
+        if (keep == null || inChat) close() else if (window == null) open(app, keep) else chatState = keep
+        // The top row's own items for it come or go.
+        FloatingRow.refreshTop(app)
+    }
+
+    private fun open(context: Context, first: String) {
+        val wm = context.getSystemService(WindowManager::class.java)
+        val screen = wm.currentWindowMetrics.bounds
+        val density = context.resources.displayMetrics.density
+        val o = QuickReplyWindow.Owner()
+        chatState = first
+        origin = IntOffset(0, 0)
+        target = null
+        val holder = FrameLayout(context)
+        val params = WindowManager.LayoutParams(
+            screen.width(), FloatingLook.statusBarHeight(context) + (120 * density).toInt(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).onHost().apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = 0
+            y = 0
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            fitInsetsTypes = 0
+            // Its moves are the call's own (FloatingRow's top window: Android's own slide jumped what showed).
+            setCanPlayMoveAnimation(false)
+            title = "Talk call"
+        }
+        val statusLine = FloatingLook.statusBarHeight(context) / density
+        val compose = ComposeView(context).apply {
+            setContent {
+                com.chencohen.ptt.ui.TalkTheme {
+                    val state by messagingState(context).collectAsState()
+                    val c = chatState
+                    val at = origin
+                    if (c != null) Box(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier.wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)
+                                .absoluteOffset { IntOffset(-at.x, -at.y + barShift) }
+                                .requiredSize((screen.width() / density).dp, (screen.height() / density).dp),
+                        ) {
+                            com.chencohen.ptt.ui.live.CallTop(
+                                chat = c,
+                                live = liveView(context, state).chat(c),
+                                title = com.chencohen.ptt.messaging.ChatNames.chat(state, c, c),
+                                nameOf = { u -> com.chencohen.ptt.messaging.ChatNames.user(state, u) },
+                                line = underBar ?: statusLine,
+                                full = false,
+                                onOpen = { openFull(context, c) },
+                                onClose = {},
+                                onHangUp = {},
+                                setOpen = { _, _ -> },
+                                inWindow = { l, t, r, b ->
+                                    wanted(android.graphics.Rect((l * density).toInt(), (t * density).toInt(), (r * density).toInt(), (b * density).toInt()))
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // Compose looks for its lifecycle from the window's root view.
+        holder.setViewTreeLifecycleOwner(o)
+        holder.setViewTreeSavedStateRegistryOwner(o)
+        holder.setViewTreeViewModelStoreOwner(o)
+        holder.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // Wherever the system really put the window, the call is drawn from there (the S25 put the top row's window
+        // elsewhere than asked, 2026-11-25).
+        holder.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val xy = IntArray(2).also { holder.getLocationOnScreen(it) }
+                val now = IntOffset(xy[0], xy[1])
+                if (now != origin) {
+                    origin = now
+                    return false
+                }
+                return true
+            }
+        })
+        o.start()
+        runCatching { wm.addView(holder, params) }
+            .onSuccess {
+                window = holder
+                this.params = params
+                owner = o
+            }
+            .onFailure {
+                o.stop()
+                chat = null
+                keeping.forget()
+                Log.w(TAG, "can't show the call over other apps", it)
+            }
+    }
+
+    /** Where the call rests and goes now (px on the screen): the window grows to hold it at once, and shrinks after the move. */
+    private fun wanted(rect: android.graphics.Rect) {
+        if (rect == target) return
+        val before = target
+        target = rect
+        main.removeCallbacks(shrink)
+        if (before == null) fit(shifted(rect)) else {
+            fit(shifted(android.graphics.Rect(before).apply { union(rect) }))
+            main.postDelayed(shrink, 400)
+        }
+    }
+
+    private fun fit(rect: android.graphics.Rect) {
+        val w = window ?: return
+        val p = params ?: return
+        val r = android.graphics.Rect(rect).apply { if (left < 0) left = 0; if (top < 0) top = 0 }
+        if (p.x == r.left && p.y == r.top && p.width == r.width() && p.height == r.height()) return
+        p.x = r.left
+        p.y = r.top
+        p.width = r.width().coerceAtLeast(1)
+        p.height = r.height().coerceAtLeast(1)
+        runCatching { w.context.getSystemService(WindowManager::class.java).updateViewLayout(w, p) }
+    }
+
+    /** A tap on the call: full screen in the app, my run going on there, as the merged card's video did. */
+    internal fun openFull(context: Context, chat: String) {
+        // On the lock view nothing opens the app: a tap is a touch on its pieces, as the old row's was.
+        FloatingWindows.lockHost?.let { it.touched(); return }
+        Log.i(TAG, "full screen from the call over other apps: $chat")
+        if (FloatingBar.chat == chat) FloatingBar.openFull(context)
+        else {
+            openFullScreen(context, chat, fromFloating = true)
+            FloatingBar.openChat(context, chat)
+        }
+    }
+
+    /** The window goes at once (the lock view comes or goes: it comes again in the right host at the next sync). */
+    fun drop() {
+        main.removeCallbacks(again)
+        close()
+        chat = null
+        drawnInChat = false
+        keeping.forget()
+    }
+
+    private fun close() {
+        main.removeCallbacks(shrink)
+        val w = window ?: return
+        window = null
+        params = null
+        target = null
+        chatState = null
+        runCatching { w.context.getSystemService(WindowManager::class.java).removeView(w) }
+        owner?.stop()
+        owner = null
+    }
+}

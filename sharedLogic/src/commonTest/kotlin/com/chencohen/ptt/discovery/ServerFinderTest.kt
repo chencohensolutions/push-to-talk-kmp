@@ -159,6 +159,29 @@ class ServerFinderTest {
     }
 
     @Test
+    fun aPushSaysWhereTheServerMovedTo() = realTime {
+        // The server moved while every way of finding it was just tried: the push's record is tried at once.
+        val settings = settings(listOf("https://old.example:56400", "https://203.0.113.9:56400"))
+        val shared = ServerFinder.Shared()
+        val finder = ServerFinder(settings, dht = { _, _ -> null }, shared = shared)
+        val http = ServerHttp(settings, server(up = setOf("198.51.100.7")), finder)
+        assertFailsWith<IOException> { http.client()!!.get(http.url("/query")) }
+
+        val record = ServerRecord(listOf("https://198.51.100.7:56400", "https://192.168.1.30:56400"), 1_765_000_000_000)
+        val where = kotlin.io.encoding.Base64.encode(DhtRecord.seal(record, fp, ByteArray(24) { it.toByte() }))
+        assertNull(takePushedRecord(settings, where.substring(0, 40) + (if (where[40] == 'A') 'B' else 'A') + where.substring(41), shared), "a record that doesn't open")
+        assertNull(takePushedRecord(PttSettings(MapStore()), where, shared), "no server kept")
+        val other = kotlin.io.encoding.Base64.encode(DhtRecord.seal(record, "ef".repeat(32), ByteArray(24)))
+        assertNull(takePushedRecord(settings, other, shared), "another server's record")
+        assertEquals(record.addresses, takePushedRecord(settings, where, shared))
+        assertEquals(record.addresses, settings.serverDiscovery!!.addresses.take(2))
+        assertEquals("https://old.example:56400", settings.serverDiscovery!!.enrolled)
+
+        assertEquals("ok:198.51.100.7", http.client()!!.get(http.url("/query")).bodyAsText())
+        assertEquals("https://198.51.100.7:56400/query", settings.serverUrl)
+    }
+
+    @Test
     fun offlineTheDhtIsAskedAtMostEveryTwoMinutes() = realTime {
         val settings = settings(listOf("https://old.example:56400", "https://203.0.113.9:56400"))
         var asked = 0

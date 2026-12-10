@@ -138,7 +138,10 @@ class Replies(
          */
         fun isTalk(m: TextMessage, bubble: (TextMessage) -> Boolean): Boolean = m.call != null || (m.clip?.kind == ClipKind.BURST && !bubble(m))
 
-        /** A push that is a bubble whatever the chat keeps: missed here, or one of mine the server kept for someone away. */
-        fun shownAsBubble(m: TextMessage): Boolean = m.clip?.let { it.missed || it.keptBlobs.isNotEmpty() } == true
+        /**
+         * A push that is a bubble whatever the chat keeps: missed here, one of mine the server kept for someone away, or
+         * one written out here (a push held, not hands-free; 2026-12-08).
+         */
+        fun shownAsBubble(m: TextMessage): Boolean = m.clip?.let { it.missed || it.keptBlobs.isNotEmpty() || it.text != null } == true
     }
 }

@@ -75,6 +75,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -1293,6 +1295,8 @@ object QuickReplyWindow {
         }
         var title by remember(current) { mutableStateOf(current) }
         LaunchedEffect(current) { title = runCatching { chatName(context, current) }.getOrDefault(current) }
+        // Where its header ends (dp from the drawer's top): the call hangs under it.
+        var headerBottom by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         val typingUntil = if (Group.idOf(current) != null) state.typing.filterKeys { it.startsWith("$current/") }.values.maxOrNull() else state.typing[current]
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(typingUntil) {
@@ -1384,7 +1388,8 @@ object QuickReplyWindow {
                         Spacer(Modifier.height(if (merged) 8.dp else top))
                         // In the card there is no header: her face is above.
                         if (!merged) Row(
-                            Modifier.fillMaxWidth().then(pull).padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                            Modifier.fillMaxWidth().then(pull).padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                                .then(Modifier.onGloballyPositioned { headerBottom = (it.positionInParent().y + it.size.height) / density.density }),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val open = stringResource(R.string.quick_reply_open)
@@ -1432,6 +1437,18 @@ object QuickReplyWindow {
                                 else Modifier.size(width = 38.dp, height = 4.dp).background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape),
                             )
                         }
+                    }
+                    // The call of the chat it shows (2026-12-09, hen: every screen on the new call pill): the same pill
+                    // or card as at the top of the app, centred under its header, floating over the messages; a tap
+                    // opens full screen in the app. The window over other apps leaves it to the drawer (FloatingCall).
+                    if (!merged && headerBottom > 0f) {
+                        val live = liveView(context, state).chat(current)
+                        com.chencohen.ptt.ui.live.CallInChat(
+                            chat = current, live = live, title = title,
+                            nameOf = { u -> com.chencohen.ptt.messaging.ChatNames.user(state, u) },
+                            line = headerBottom,
+                            onOpen = { FloatingCall.openFull(context, current) },
+                        )
                     }
                 }
             }

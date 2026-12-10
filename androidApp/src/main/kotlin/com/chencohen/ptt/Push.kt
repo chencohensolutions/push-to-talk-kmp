@@ -35,6 +35,8 @@ class TalkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The debug build's UI lab runs in a process of its own and uses none of this (docs/screens/ui-lab.md).
+        if (getProcessName().endsWith(":uilab")) return
         TalkMuteWatch.start(this)
         Notifications.createChannel(this)
         TalkNotifications.createChannels(this)
@@ -173,8 +175,9 @@ private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont 
 }
 
 /**
- * The server's pushes: a data message with only {"kind": ...} ("message", "sync"; "talk" and "call" come in phases
- * 5a and 6). Each one means "connect and take your queue": what came in is shown by Notifications as it is read.
+ * The server's pushes: a data message with {"kind": ...} ("message", "sync", "talk", "call", ...) and "where", the
+ * server's address record sealed for its phones. Each one means "connect and take your queue": what came in is shown
+ * by Notifications as it is read. "moved" (the server's address changed) only brings the new addresses and connects.
  */
 class TalkMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
@@ -183,6 +186,8 @@ class TalkMessagingService : FirebaseMessagingService() {
         Log.i("Push", "woken: $kind (priority ${message.priority}, sent ${message.originalPriority})")
         WakeTimeline.begin("push ($kind)")
         val app = applicationContext as TalkApp
+        // Where the server is now: kept first, so this wake-up (or the next try) reaches it even after it moved.
+        message.data["where"]?.let { runCatching { serverRecordFromPush(app, it) }.onFailure { e -> Log.w("Push", "where", e) } }
         // A new app release on the server's GitHub watch: no queue to take (docs/design.md, "App updates").
         if (kind == "app_update") {
             AppUpdates.onPush(app)

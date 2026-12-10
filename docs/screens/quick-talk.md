@@ -33,7 +33,7 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
 - **Someone live to me in a chat that isn't on the stage** (my push runs elsewhere, so the stage stays): its row's face
   glows and its line says who talks, with **Silence** and **Hang up** at the row's end (as the guest rows had); a
   chat I silenced keeps its lit Silence there for the 5 minutes. The guest rows themselves are gone: every chat is on
-  the list (`TalkTabGuests` is no longer used here).
+  the list (`TalkTabGuests`, unused since, was removed on 2026-12-09).
 - **Which one is on the stage** is as the chosen row was (`TalkTabChoice`): the chat someone just started talking to me
   in, unless my push runs; else the one touched, or the one on the stage last time (`TalkSettings.quickTalkPage`); else
   the latest.
@@ -106,6 +106,13 @@ the chosen row.
 The top bar is home's (the profile circle, "Talk", Offline); the cards (Register again, pair requests, linking) stay
 on Chats. Talk mode from a conversation is unchanged.
 
+## The call at the top (2026-12-09, hen)
+
+While a hands-free call (or someone alone hands-free) is on, the Talk screen shows it centred just under its header,
+as every screen of the app does (calls.md, "The call at the top"). The stage (which doesn't scroll) starts under it;
+with no stage the list scrolls under it, its room only the list's top padding (2026-12-09, hen: no band behind it). A tap
+opens its full screen. Push while I send hands-free is the teal live microphone (conversation.md).
+
 ## Before the faces row (until 2026-11-26)
 
 The page as it was, kept for its history; the stage above replaced it.
@@ -128,5 +135,5 @@ with Undo) and **Hang up** while it is live to me, the same grey button as besid
 to it, and like any chat someone starts talking in, it is chosen (never while my push runs), so Push talks back to it.
 The chosen guest stays after its push ended, for a reply, without the two buttons, until another row is chosen; one not
 chosen goes with its push (a hands-free one after a renewal's gap, `LiveRun.GAP_MS`). Hang up (or silencing one that isn't chosen) takes the row
-away. It is never kept as the tab's chat for next time. The rule is shared (`TalkTabGuests`, tested).
+away. It is never kept as the tab's chat for next time. The rule was shared (`TalkTabGuests`, removed on 2026-12-09 with the guest rows' last reader).
 

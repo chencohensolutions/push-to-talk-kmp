@@ -155,7 +155,85 @@ call's history is its entries in its chat, and a missed call of theirs, while it
 chat's row's line on the [Talk screen](quick-talk.md), in red (`TalkList.missedCall`). `CallsList` (the tab's list,
 until then: every call newest first, with call-back and Share buttons) is no longer shown.
 
-## Live talk full screen (2026-11-27, hen)
+## The call at the top, and its full screen (2026-12-09, hen)
+
+The UI lab's design (ui-lab.md, `talk/live/CallCard.kt`) in the app: hen, "build this up for the real app after
+ui-lab ready". `ui/live/CallTop.kt` draws it over every screen of the app (HomeApp), `talk/live/CallOfLive.kt` says who
+is in it (`CallOfLiveTest`).
+
+- **Who.** A chat's people as the call sees them (`CallOfLive.people`): each one talking to me, hands-free on voice,
+  with their camera, or only holding Push; and me from my push there. Two or more hands-free are a call; one alone is
+  a single pill with the call time already running (`CallCard.started`, the chat's `TalkUiState.callSince` first).
+  Someone's renewal gap (2 to 3 s between two of their bursts, up to 7 s on a slow emulator) is held (`CallHold`, 8 s; the call itself too, while nobody is live that moment), so the pill doesn't shrink
+  and grow back; mine and a hang up aren't.
+- **Where.** Centred just under the header of the screen showing (the chat's header, the Talk screen's), the content
+  making room under it (`CallTopRoom.room`: the chat's list, the Talk screen's stage and list), on every screen of the
+  app: the chat it is in if anyone is hands-free there, else the call the app shows (`CallOfLive.shown`: the chat I am
+  hands-free in, else the earliest call, else one person alone). Voice: the pill of faces with one time and the
+  handset; any camera: the one-row card, a video tile per camera (their pictures through the talk room, mine the
+  room's track or the camera's preview), a face tile for the others, the time on a chip on its edge. Push-only talkers
+  are small round pills beside it (under it when there is no room). While someone is hands-free in the open chat its
+  own live row draws nothing (the old pills and boxes are for pushes held with nobody hands-free).
+- **Full screen.** A tap on the pill or card opens it (`Messaging.openFullScreen`); it replaced `LiveFullScreen` (the
+  call screen's look; removed on 2026-12-09, with `FullScreen.view` and `keepsRun`): the card grows into the whole screen in one 300 ms move, the system bars hidden, any rotation.
+  One solid bar: along the bottom in portrait, upright on the right in landscape: the chevron (`call-full-close`), the
+  chat's name and the time, Mute (`call-full-mute`), Camera (`call-full-camera`), Hang up (`call-full-hangup`, red, the
+  only red). A tap on the videos hides or shows the bar. The videos fill everything else edge to edge; voices and
+  push-only talkers are the slim band beside the bar (smaller, no names, while it is hidden). My camera is always the
+  small window, the card tile's size, dragged anywhere and left there (`call-full-mine`; its place kept while the app
+  runs). No other camera: the faces big in the middle. Mute and Camera are my hands-free run there (`FullScreen.media`,
+  as before); the chevron or Back shrinks it back to the pill, the call going on (`closeFullScreen(keepRun = true)`;
+  before, it ended my sending when it came from the chat); from the floating window, the app goes to the back.
+  Hang up is End call (`Talk.endCall`), as before.
+- **Hang up outside full screen** is the chat's Hang up beside Push, as before.
+- **The call-ended pill** (2026-12-09, hen: every screen on the new pill) is the call's own: when someone else ends a
+  call I was in (`CallEnded.drawn`), the pill or card narrows to my face with a crossed microphone where the time was,
+  the others leaving sideways (`CallCard.ended`, `EndedVideo.away`), stays `CallEnded.SHOW_MS` (2 s) from when it is
+  first drawn (the end may reach a busy screen up to `CallEnded.LATE_MS` late), then leaves up past the top; a tap sends
+  it up at once. The screen keeps the call drawn for it (`CallChatKeep.over`). My own Hang up shows none: the call goes.
+- **With the floating bar docked at the top** (its merged card) the call over other apps hangs just under the card,
+  not under the status bar, and the card shows no time of its own: one clock, the call's. When the card folds into the
+  top edge or comes out of it, the call slides with it in the same move (FloatingMerged.shape → FloatingCall.followBar).
+- **Each ring in that person's bubble colour, on every screen** (2026-12-10, hen: "my ring color should be my bubble
+  color in chat, also for all other members in the chat or group"): the call at the top reads the chat's own colours
+  and its group's member hues (`PillRings`, `callRings`), not the screen's palette, so on the Talk home and over
+  other apps the rings are what they are in the chat (they fell back to the default green and teal there). The grey
+  dashed states are unchanged.
+- **The pill's faces are 34 dp** (2026-12-10, hen: "make the faces in the pill a little bigger"; were 30), the pill 44
+  dp high and a push-only person's own round pill 44 (was 40): `CallCard.PILL_FACE`, `CallCard.PUSHER`.
+- **The same moves as the UI lab** (2026-12-09, hen: "I don't think it is exactly animation logic as the ui-lab"):
+  - A voice push alone is the call's round pill on every screen (CallOfLive.shown), not only in its chat, unless the
+    floating bar draws it over that screen.
+  - A call that is over (my Stop, their Stop, the last one leaving, a Hang up) stays drawn CallChatKeep.LEAVE_MS (350
+    ms) so its people leave and its pill goes in the one move; before, it vanished.
+  - Someone who said they really stopped (TalkBeat's "stopped", TalkUiState.stoppedAt) leaves at once, as Off does in
+    the lab; only a floor that ends without that word is held through what may be a renewal's gap (CallHold, 8 s).
+  - Checked by trace, not by eye: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a call_trace` (the app)
+    and `--ez trace true` on the UI lab's activity log every move's targets (CallTrace). Hold, lock, the other side's
+    push and lock, their Stop, my Stop gave the same sequence in both, step for step, names aside.
+- **Only the call draws hands-free.** The chat's live row (in the app, the floating chat's split card and its
+  drawer) and the floating window's top row draw nothing of a chat in a call (CallOfLive.onTop) and no call-ended pill;
+  the call over other apps shows wherever the floating window shows anything (the bar, the floating chat, or the top
+  row alone after the bar was swiped away), never over the app, which draws its own (CallTop).
+  Their drawing of hands-free is deleted (step 7): the filled ring, the joined pill and its clock, the joined videos,
+  the row's call-ended pill (`Joined`, `VideoPill.joined`, `JoinedPill`, `UnionShell`, `EndedPillRow`, `FloatingRow`'s
+  join and ended code, the `talk_hands_free_mark` string). What stays of the old row: push-to-video's box with a voice
+  pill beside it, the other chats' pills, a group's row of pushes, and the merged card's videos; those are pushes, not calls.
+- **On the lock view** (LockWake) the call is the same pill or card at the top centre under the status bar, as over
+  other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
+  was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the
+  right window.
+- **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer): the
+  same pill or card, centred just under the drawer's header, floating over its messages (no band); kept through a
+  renewal's gap and for the call-ended pill as in the app; a tap opens full screen in the app. The call over other
+  apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
+- **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
+  "A hands-free call at the top"), its tap opening full screen.
+
+The ordinary call screen (`CallScreen`, a dialled call, and `RoomCallScreen`) is unchanged: nothing of call
+signalling moved, and its own layout stays until hen asks.
+
+## Live talk full screen (2026-11-27, hen; replaced 2026-12-09 by the above)
 
 "Make it a call" is gone from the chat and the floating window (hen: "it's not 'make it a call', because two people
 speaking is already a call, just in a floating layout; I want to navigate to the call screen and out to the floating

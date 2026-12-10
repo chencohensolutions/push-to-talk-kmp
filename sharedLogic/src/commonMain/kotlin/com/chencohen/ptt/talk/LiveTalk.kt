@@ -980,6 +980,9 @@ internal class LiveTalk(
      */
     val takesVoice: Boolean get() = transport != null && audio && liveOn != false
 
+    /** The room path may come: audio on and the server's live talk not known to be off (only the transport missing yet). */
+    val mayTakeVoice: Boolean get() = audio && liveOn != false
+
     /**
      * A press in [chat] before its room can take it (2026-11-27, hen: shown as connecting): the room is made Main
      * (RoomPlan: my push's chat), and its microphone's track published there, asked for again every PRESS_ASK while

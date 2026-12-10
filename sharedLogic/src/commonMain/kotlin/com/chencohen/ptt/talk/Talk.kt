@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -171,6 +172,12 @@ data class TalkUiState(
      * lock for that chat when it changes, and show who hung up.
      */
     val hungUp: Map<String, HungUp> = emptyMap(),
+    /**
+     * Who said they really stopped their push (TalkBeat's "I stopped", never sent for a renewal), by chat: user to when
+     * (this phone's clock). The call lets them go at once, as the UI lab does, instead of holding them through what
+     * could have been a renewal's gap (CallHold; 2026-12-09, hen: "not exactly animation logic as the ui-lab").
+     */
+    val stoppedAt: Map<String, Map<String, Long>> = emptyMap(),
     val playing: NowPlaying? = null,
     /**
      * Pushes from other chats playing at the same time as [playing], mixed (2026-11-29, hen: "two chats talking to me
@@ -635,6 +642,7 @@ internal class Talk(
         }
         override fun publish(runs: Map<String, MyRun>, handsFree: Map<String, Long>) {
             _state.update { if (it.runs == runs && it.myHandsFreeSince == handsFree) it else it.copy(runs = runs, myHandsFreeSince = handsFree) }
+            outgoing?.let { o -> if (runs[o.chat]?.handsFree == true) markHandsFree(o) }
             // My push moved, paused or resumed: the rooms follow (RoomPlan: my push's chat Main, a paused one Listening).
             live?.replan()
         }
@@ -719,9 +727,26 @@ internal class Talk(
         var tone = 0
         /** An urgent push (the red bell). */
         var urgent = false
+        /** Hands-free at some point (locked, or a hands-free run's renewal): not written out ([PushTexts]). */
+        var handsFree = false
     }
 
     private var outgoing: Outgoing? = null
+
+    /**
+     * [out] went hands-free (locked): it isn't written out here, and once its floor is given its listeners are told
+     * with its clip start again ([ClipContent.handsFree]), so they don't write it out either.
+     */
+    private fun markHandsFree(out: Outgoing) {
+        if (out.handsFree) return
+        out.handsFree = true
+        if (!out.granted || out.voiceOnly) return
+        scope.launch {
+            runCatching {
+                sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = true)), PushKind.NONE)
+            }
+        }
+    }
 
     /** The Talk button went down in [chat] (a user, or a group's chat). */
     /** [video]: this press's own choice (the floating window's slide up), over the chat's setting. */
@@ -744,7 +769,7 @@ internal class Talk(
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(urgent = true))) } }
         // The listeners decided at its start: its clip start again, urgent, lets a saved one through after all.
         if (out.granted) scope.launch {
-            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = true)), PushKind.NONE) }
+            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = true, handsFree = out.handsFree)), PushKind.NONE) }
         }
         return true
     }
@@ -764,7 +789,7 @@ internal class Talk(
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
         scope.launch {
             live?.talking(out.chat, true, true) { out.liveNow() }
-            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent, quiet = out.quiet && !out.urgent)), PushKind.NONE) }
+            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = out.handsFree)), PushKind.NONE) }
         }
         return true
     }
@@ -796,6 +821,7 @@ internal class Talk(
         // In the conversation's room, the room's microphone feeds the clip too.
         val mic = captureOverride ?: (if (voiceOnly) null else live?.captureFor(chat)) ?: capture ?: return refuse(chat, OwnTalk.MIC)
         val out = Outgoing(chat, voiceOnly, roomMode)
+        out.handsFree = runs.handsFreeIn(chat)
         val tone = pushTone(chat)
         out.urgent = (urgent || tone == com.chencohen.ptt.messaging.Tone.URGENT) && !voiceOnly
         out.quiet = tone == com.chencohen.ptt.messaging.Tone.QUIET && !out.urgent && !voiceOnly
@@ -1110,8 +1136,11 @@ internal class Talk(
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
                 publish()
                 // The server said it kept this push before it ended (onKept): a bubble of mine, written out now that
-                // its voice is here whole.
-                if (!kept?.clip?.keptBlobs.isNullOrEmpty()) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
+                // its voice is here whole. A voice push held, never hands-free, is written out too (2026-12-08, hen:
+                // "every voice that pushes without handsfree will also be get as voice to text"), and so shows as its
+                // words whatever the chat's Keep voice says.
+                if (runs.handsFreeIn(out.chat)) out.handsFree = true
+                if (!kept?.clip?.keptBlobs.isNullOrEmpty() || !out.handsFree && !out.video) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -1207,7 +1236,7 @@ internal class Talk(
                 if (out.urgent || quiet) toneUsed(out.chat)
                 sendContent(
                     out.chat,
-                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save, quiet = quiet)),
+                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save, quiet = quiet, handsFree = out.handsFree)),
                     if (save || quiet) PushKind.MESSAGE else PushKind.TALK,
                 )
             } catch (e: CancellationException) {
@@ -1276,6 +1305,7 @@ internal class Talk(
         }
         if (!keepOnRow) listenedOut(chat, burstId)
         bursts[burstId]?.let { burst ->
+            if (talker?.handsFree == true || talker == null) burst.handsFree = true
             finishRecording(burst)
             burst.ended = true
             // A saved one over: the bar's Push may hold its room again (savingFrom).
@@ -1323,6 +1353,18 @@ internal class Talk(
     /** [identity] says [burstId] really stopped: off the live row now, held or not, and its floor's end holds nothing. */
     private fun theyStopped(identity: String, burstId: String) {
         saidStopped[burstId] = identity
+        // Told to the screens, by chat: the call lets them go at once (TalkUiState.stoppedAt).
+        val stoppedIn = held[burstId]?.chat ?: cleared[burstId]?.first
+            ?: _state.value.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId } }?.key
+        stoppedIn?.let { c ->
+            val user = identity.substringBefore('.')
+            val at = now()
+            // Only the last minute's are any use (the hold is seconds).
+            _state.update { s ->
+                val kept = s.stoppedAt.mapValues { (_, m) -> m.filterValues { at - it < 60_000 } }.filterValues { it.isNotEmpty() }
+                s.copy(stoppedAt = kept + (c to ((kept[c] ?: emptyMap()) + (user to at))))
+            }
+        }
         stopsDue.remove(burstId)?.cancel()
         if (saidStopped.size > 50) saidStopped.remove(saidStopped.keys.first())
         held[burstId]?.let { h ->
@@ -1400,6 +1442,7 @@ internal class Talk(
         if (!known) return
         alive(burstId)
         if (handsFree) {
+            bursts[burstId]?.handsFree = true
             val at = now()
             // A new run of hands-free unless their last hands-free beat was a moment ago (a renewal).
             val last = handsFreeSeen[identity]
@@ -1410,6 +1453,7 @@ internal class Talk(
             _state.update { st ->
                 val hit = st.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId && (!it.handsFree || it.handsFreeSince != since) } } ?: return@update st
                 val t = hit.value.first { it.clip == burstId }
+                if (!t.handsFree) runCatching { host?.log("theirs ${burstId.takeLast(6)} $identity: hands-free now (their beat)") }
                 st.withTalker(hit.key, t.copy(handsFree = true, handsFreeSince = since))
             }
         }
@@ -1508,11 +1552,33 @@ internal class Talk(
             // room yet (the push started before the join, as from the Talk tab), it keeps trying: stopping at the first
             // miss left a whole push without beats, so its hands-free never reached the other side until the next
             // renewal (2026-11-29: testbot hands-free, hen saw "theirs voice" without hands-free for 52 s).
+            // A change of what it says (the lock to hands-free, voice to video and back) is beaten at once, not with the
+            // next beat (2026-12-09: the other phone saw the lock only then, its call pill late).
+            fun says(st: TalkUiState) = TalkBeat.Says(runs.handsFreeIn(out.chat), st.runs[out.chat]?.mode == com.chencohen.ptt.talk.live.PushMode.HANDS_FREE_VIDEO)
+            var said: TalkBeat.Says? = null
+            var saidAt = 0L
+            var waited = 0
             while (outgoing === out && out.granted && !out.released && !out.finished) {
-                // No room path at all (no transport, or the server has no live talk): nothing to keep trying for.
-                if (live?.takesVoice != true) break
-                runCatching { live?.beat(out.chat, out.id, handsFree = runs.handsFreeIn(out.chat), handsFreeAgeMs = runs.handsFreeSinceIn(out.chat)?.let { now() - it }) }
-                delay(TalkBeat.EVERY_MS)
+                // The burst's own hands-free word to the chat, once (main's: markHandsFree), whatever the room does.
+                if (runs.handsFreeIn(out.chat)) markHandsFree(out)
+                // No room path yet (no transport, or the server's live talk not known yet, as just after the app
+                // started): it waits for one. Before, it gave up for the whole push, so its hands-free reached the other
+                // side only with the renewal (2026-12-09: 25 s after the lock on the emulators).
+                if (live?.takesVoice != true) {
+                    // No room path at all (no live talk, or the server's is off), or none for half a minute: nothing to
+                    // keep trying for.
+                    if (live?.mayTakeVoice != true || ++waited > ROOM_WAIT_TRIES) break
+                    delay(TalkBeat.EVERY_MS)
+                    continue
+                }
+                val saying = says(_state.value)
+                if (TalkBeat.due(said, saidAt, saying, now())) {
+                    val sent = runCatching { live?.beat(out.chat, out.id, handsFree = saying.handsFree, handsFreeAgeMs = runs.handsFreeSinceIn(out.chat)?.let { now() - it }) }.getOrNull() == true
+                    // Not in the room yet: tried again next time round, what it says not yet said.
+                    if (sent && said != null && said != saying) runCatching { host?.log("push ${out.id.takeLast(6)}: beat says $saying at once") }
+                    if (sent) { said = saying; saidAt = now() } else { said = null }
+                }
+                kotlinx.coroutines.withTimeoutOrNull(TalkBeat.EVERY_MS) { _state.first { says(it) != saying } }
             }
         }
     }
@@ -1700,6 +1766,8 @@ internal class Talk(
         var heardLive = false
         /** Its voice is being kept as it comes through the room (LiveTalk.recordVoice), from its start. */
         var recording = false
+        /** Its talker went hands-free during it (a hands-free beat, or it showed so): not written out ([PushTexts]). */
+        var handsFree = false
         /**
          * Muted partway through while heard in the room (2026-11-29, hen: "so I could hear the start of the message"):
          * the room is kept, silent, for it until it ends, and what was kept of its voice becomes its saved push, whole.
@@ -1776,10 +1844,38 @@ internal class Talk(
         if (!burst.recording) return
         burst.recording = false
         val packets = live?.takeVoice("${burst.from}.${burst.device}").orEmpty()
-        if (!burst.keepWhole) return
+        if (!burst.keepWhole) return writeOutHeard(burst, packets)
         burst.keepWhole = false
         saveRecorded(burst, packets)
         holdOffWhenKept(burst.chat)
+    }
+
+    /**
+     * A voice push heard live through the room, held all along (never hands-free): kept here from what came through the
+     * room ([packets], sealed with its clip's key as its own segments would be) and written out, so it shows as its
+     * words with Play (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text").
+     * Not a video push, nor one whose key isn't here, nor one shorter than [PushTexts.MIN_MS].
+     */
+    private fun writeOutHeard(burst: Incoming, packets: List<ByteArray>) {
+        if (!burst.heardLive || burst.handsFree || burst.video || packets.isEmpty()) return
+        val duration = packets.size.toLong() * TalkAudioFormat.FRAME_MS
+        if (!texts.wants(duration)) return
+        val key = burst.key ?: return
+        val message = store.message(burst.id) ?: return
+        val clip = message.clip ?: return
+        if (clip.video || clip.text != null) return
+        if (!clip.kept) {
+            val records = packets.chunked(TalkAudioFormat.FRAMES_PER_SEGMENT).let { chunks ->
+                chunks.mapIndexed { i, chunk ->
+                    val last = i == chunks.lastIndex
+                    ClipRecords.record(i, last, ClipCrypto.seal(key, burst.id, i, last, chunk))
+                }
+            }
+            clips.write(burst.id, concat(records))
+            store.putMessage(message.copy(clip = clip.copy(kept = true, durationMs = clip.durationMs.takeIf { it > 0 } ?: duration)))
+            publish()
+        }
+        texts.bubble(burst.id, burst.chat, burst.from, duration)
     }
 
     /** [chat] is muted: its room is left, once no push being kept whole for the mute is still going in it. */
@@ -1823,7 +1919,7 @@ internal class Talk(
             if (pending.size >= TalkAudioFormat.FRAMES_PER_SEGMENT || pending.sumOf { it.size } > SEGMENT_BYTES) flush(last = false)
         }
         flush(last = true)
-        host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, HeardStatus.SAVED_DISMISSED)
+        host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, if (burst.told == HeardStatus.SAVED_QUIET) HeardStatus.SAVED_QUIET else HeardStatus.SAVED_DISMISSED)
     }
 
     /** [burst]'s key just came: a buffered push held for it (the store) becomes its clip now, a missed push to play. */
@@ -2035,6 +2131,7 @@ internal class Talk(
         }
         burst.saveBattery = clip.saveBattery
         burst.sentQuietly = clip.quiet && !clip.urgent
+        if (clip.handsFree) burst.handsFree = true
         if (burst.awaitsClip) {
             burst.awaitsClip = false
             // Not one to save after all: its room is joined now.
@@ -2072,8 +2169,10 @@ internal class Talk(
         val lowBattery = burst.saveBattery && !burst.urgent && live?.inRoom(burst.chat) != true
         val heard = CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true, dismissed)
         // Muted, Do Not Disturb or a call keep their own reason; low battery only saves what would have played.
-        // A quiet push (2026-12-01, hen: Send quietly) is never played out loud away from its chat's screen.
-        val quiet = burst.sentQuietly && !burst.urgent && !chatOnScreen(burst.chat)
+        // A quiet push (2026-12-01, hen: Send quietly) is never played out loud, not even with its chat on screen
+        // (2026-12-08, hen: "it will be streamed but not playing at the other end, the other end will transcribe it
+        // and be able to play it later"; before, it played live where the chat was open): saved, written out, Play.
+        val quiet = burst.sentQuietly && !burst.urgent
         val decision = when {
             quiet && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_QUIET)
             lowBattery && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_LOW_BATTERY)
@@ -2094,7 +2193,8 @@ internal class Talk(
                 if (burst.announced && live?.inRoom(burst.chat) == true) live?.silence(burst.chat, "${burst.from}.${burst.device}")
                 // Muted while this phone is still in the room (kept for a push muted partway through): the server
                 // keeps nothing for one who is there, so this one is kept whole here too.
-                if (d.status == HeardStatus.SAVED_DISMISSED && burst.recording && !burst.ended) burst.keepWhole = true
+                // A quiet one too: the room still carries it to this phone (silenced), so the server keeps none for it.
+                if ((d.status == HeardStatus.SAVED_DISMISSED || d.status == HeardStatus.SAVED_QUIET) && burst.recording && !burst.ended) burst.keepWhole = true
                 host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, d.status)
                 tell(burst, d.status)
                 drain(burst)
@@ -2355,10 +2455,11 @@ internal class Talk(
     /** Whether to play [burst] now, asked once its conversation is known. */
     private suspend fun consider(burst: Incoming) {
         if (burst.decidedPlay || burst.chat.isEmpty() || burst.awaitsClip) return
-        // Not out loud before its clip start says whether it was sent quietly (2026-12-01, hen: Send quietly): off its
-        // chat's screen a push by clip waits a moment for it (it comes right after the floor's news), never for long; one
-        // heard live in a room isn't held back: if its clip start then says quiet, it is silenced and saved (saveIfCantHear).
-        if (burst.key == null && !burst.urgent && burst.announced && live?.takesVoice != true && !chatOnScreen(burst.chat)) {
+        // Not out loud before its clip start says whether it was sent quietly (2026-12-01, hen: Send quietly): a push by
+        // clip waits a moment for it (it comes right after the floor's news), never for long, with its chat on screen too
+        // since 2026-12-08 (a quiet push never plays there either); one heard live in a room isn't held back: if its clip
+        // start then says quiet, it is silenced and saved (saveIfCantHear).
+        if (burst.key == null && !burst.urgent && burst.announced && live?.takesVoice != true) {
             var waited = 0L
             while (burst.key == null && waited < CLIP_WAIT_MS) {
                 delay(50)
@@ -2609,7 +2710,9 @@ internal class Talk(
             val missed = !burst.play && !burst.heardLive && !burst.playing
             val duration = burst.frames.toLong() * TalkAudioFormat.FRAME_MS
             store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
-            if (missed) texts.bubble(burst.id, burst.chat, burst.from, duration)
+            // A missed one, and one played here that its talker held all along (2026-12-08, hen: "every voice that
+            // pushes without handsfree will also be get as voice to text").
+            if (missed || !burst.handsFree && !burst.video) texts.bubble(burst.id, burst.chat, burst.from, duration)
         }
         publish()
     }
@@ -2797,6 +2900,9 @@ internal class Talk(
         /** Someone's floor shown at most this long (the server's 60 s limit, and some): a lost end can't block it. */
         /** How long a hands-free or video talker stays on the live row after their floor, for its renewal. */
         const val RENEW_HOLD_MS = 1_500L
+
+        /** How many seconds my push's beats wait for the room to come (just after the app started) before giving up. */
+        const val ROOM_WAIT_TRIES = 30
         /** How long an off-screen push waits for its clip start, which says whether it is quiet (Send quietly). */
         const val CLIP_WAIT_MS = 600L
         const val STALE_TALKER_MS = 75_000L

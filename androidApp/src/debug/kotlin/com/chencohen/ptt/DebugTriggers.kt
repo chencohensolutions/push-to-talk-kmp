@@ -15,12 +15,24 @@ import kotlinx.coroutines.launch
  * `-a end_call --es chat <user>` ends the call there (Talk.endCall).
  * `-a transcribe --es wav <file> --es engine npu|cpu` writes out a 16 kHz mono WAV in the app's files folder with the
  * push-to-text model (logcat PushSpeech: the words and the time). `-a row --es chat <user> --es theirs voice|video|none
- * --es mine voice|video|none [--ez theirFree true] [--ez myFree true] [--ef shape 0.75]` pretends both sides live in
+ * --es mine voice|video|none [--ef shape 0.75]` pretends both sides live in
  * the floating window's row (no camera, no sound, nothing sent), each hands-free or not: the video pill's cases.
  */
 class DebugTriggers : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "transcribe") return transcribe(context, intent)
+        // `-a frames --el ms 8000`: every frame the app shows, for comparing a move with the UI lab's (DebugFrames).
+        if (intent.action == "frames") {
+            val ms = intent.getLongExtra("ms", 4000L)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { DebugFrames.front()?.let { DebugFrames.grab(it, ms) } ?: Log.i("DebugFrames", "no activity in front") }
+            return
+        }
+        // `-a call_trace --ez on true|false`: every move the call's motion is asked for, in the log (CallTrace), the
+        // app's and the UI lab's alike, to compare their sequences (CallMotion.trace).
+        if (intent.action == "call_trace") {
+            DebugFrames.trace(intent.getBooleanExtra("on", true))
+            return
+        }
         if (intent.action == "state") {
             Log.i(TalkStateLog.TAG, TalkStateLog.line(context.applicationContext as TalkApp))
             return
@@ -81,8 +93,6 @@ class DebugTriggers : BroadcastReceiver() {
                     context.applicationContext, chat,
                     com.chencohen.ptt.ui.contacts.LiveNow(
                         theirs = kind("theirs"), mine = kind("mine"), theirUser = chat, theirName = chat, theirSince = now - 20_000, mySince = now - 6_000, bothLive = true,
-                        theirHandsFree = intent.getBooleanExtra("theirFree", false), myHandsFree = intent.getBooleanExtra("myFree", false),
-                        theirHandsFreeSince = now - 20_000, myHandsFreeSince = now - 6_000,
                     ),
                 )
             }

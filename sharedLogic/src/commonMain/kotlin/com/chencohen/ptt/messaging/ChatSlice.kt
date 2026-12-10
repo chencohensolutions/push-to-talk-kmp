@@ -80,7 +80,7 @@ data class ChatSlice(
     fun captionWaits(id: String): Boolean = messages.lastOrNull { it.id == id }?.let { it.outgoing && it.media?.quiet == true } == true
 
     /** Whether [clip]'s burst stays here as a message (TalkSettings.keeps). */
-    fun keeps(clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || (if (clip.video) keepVideo else keepVoice)
+    fun keeps(clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || clip.text != null || (if (clip.video) keepVideo else keepVoice)
 }
 
 /**
@@ -171,6 +171,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
                 callSince = only(talk.callSince),
                 roomCall = talk.roomCall?.takeIf { it.chat == chat },
                 hungUp = only(talk.hungUp),
+                stoppedAt = only(talk.stoppedAt),
                 playing = talk.playing?.let(::stillPlaying),
                 alsoPlaying = talk.alsoPlaying.map(::stillPlaying),
                 queued = emptyList(),

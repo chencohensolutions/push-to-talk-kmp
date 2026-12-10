@@ -35,11 +35,10 @@ internal object FloatingLook {
     /** Folded, the handle or tab takes touches this much further in than it shows. */
     internal const val PEEK_TOUCH_DP = 20
     /**
-     * The grip (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily"):
-     * a finger up to [GRIP_OUT_DP] beyond the bar's inside edge moves the bar at once, no hold, as a drag from anywhere on
-     * the bar but Push does (FloatDock.dragLifts; the grip's 18 dp inside the bar went with it, 2026-11-30).
+     * The window's room on the bar's inside edge (for its shadow and the side label). It held the grip's strip until the
+     * grip went (2026-12-10, hen: "remove the gripper"); touches there now go to the app beneath.
      */
-    internal const val GRIP_OUT_DP = com.chencohen.ptt.talk.live.BarGrip.OUT_DP.toInt()
+    internal const val INSIDE_ROOM_DP = 18
 
     internal val main = Handler(Looper.getMainLooper())
 
@@ -63,49 +62,25 @@ internal object FloatingLook {
 
     // ---- The bottom pill ----------------------------------------------------------------------------------------
 
-    // A voice pill's sizes, the chat's own (LivePanels: PILL_PAD, FACE_BOX, RING_RADIUS, FACE_PHOTO, FACE_LETTER,
-    // JOINED_FACE_GAP, JOINED_CLOCK_BOTTOM), in the same dp.
+    // A voice pill's sizes, the chat's own (LivePanels: PILL_PAD, FACE_BOX, RING_RADIUS, FACE_PHOTO, FACE_LETTER), in
+    // the same dp.
     internal const val PILL_PAD_DP = 2
     internal const val FACE_BOX_DP = 52
     internal const val RING_RADIUS_DP = 18f
     internal const val RING_THICK_DP = 2f
     internal const val FACE_PHOTO_DP = 36
     internal const val FACE_LETTER_DP = 36
-    internal const val JOINED_OVERLAP_DP = 10
-    internal const val JOINED_CLOCK_BOTTOM_DP = 2
-    /** The hands-free timer under a face: up into the face box's room under its ring. */
-    internal const val PILL_TIMER_UP_DP = 4
-    internal const val HANDS_FREE_TIMER = com.chencohen.ptt.ui.contacts.HANDS_FREE_TIMER
+    /** The face in the ring's inside: 34 of its 36 dp (2026-11-29, hen: "the face should be bigger"). */
+    internal const val FACE_HELD = 34f / 36f
     internal const val PILL_CORNER_DP = 32f
     /** The video pill (VideoPill, the chat's): the padding round the picture, the clock's row under it, the corners (2026-12-01, hen). */
     internal const val VIDEO_PILL_PAD_DP = 6
     internal const val VIDEO_CLOCK_ROW_DP = 24
     internal const val VIDEO_PILL_CORNER_DP = 28f
-    internal const val VIDEO_PICTURE_CORNER_DP = 22f
     /** The letter circle's letter on my bubbles' default green (LibraryPalette.OnMine). */
     internal const val LETTER_INK = 0xFFF2FBF5.toInt()
     /** How many faces of those who can't hear my push the floating pill shows before "+N" (the chat's UNHEARD_FACES). */
     internal const val UNHEARD_FACES = 4
-
-    /**
-     * Hands-free as the face's ring filled into a disc (LivePanels' HANDS_FREE_FILL), and as a handset beside the face:
-     * off (2026-11-29, hen: "keep the fill color circle, without handsfree icon"; the chat has no handset at all now).
-     * On, the handset comes back here with its room in the pill (markRoom) and in the joined pill.
-     */
-    internal const val HANDS_FREE_FILL = com.chencohen.ptt.ui.contacts.HANDS_FREE_FILL
-    internal const val HANDS_FREE_MARK = false
-
-    /** A voice pill's handset (the chat's HANDS_FREE_ICON), and the room after it (HANDS_FREE_GAP + HANDS_FREE_END). */
-    internal const val MARK_DP = 13
-    internal const val MARK_END_DP = 14
-
-    /** The hands-free mark: a small teal handset (ic_bubble_call), hidden until set. */
-    internal fun handsFreeMark(context: Context) = ImageView(context).apply {
-        setImageResource(R.drawable.ic_bubble_call)
-        imageTintList = android.content.res.ColorStateList.valueOf(TEAL)
-        contentDescription = context.getString(R.string.talk_hands_free_mark)
-        visibility = View.GONE
-    }
 
     internal const val PINK = 0xFFE9504F.toInt()
 
@@ -117,6 +92,8 @@ internal object FloatingLook {
     internal const val RAISED_LIGHT = 0xFFECEAEF.toInt()
     /** A voice pill's coloured outline (before 2026-11-29, hen's "A": none). */
     internal const val PILL_OUTLINE = false
+    /** My pill's outline in grey dashes while my push connects (before 2026-12-08, hen: only my face's ring shows it). */
+    internal const val PILL_DASHES = false
     internal const val ON_RAISED_DARK = 0xFFFFFFFF.toInt()
     internal const val ON_RAISED_LIGHT = 0xFF17201F.toInt()
 

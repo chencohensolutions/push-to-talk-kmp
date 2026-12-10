@@ -135,8 +135,6 @@
 "contact_rename_cancel" = "ביטול";
 "talk_mode_voice" = "קול";
 "talk_mode_video" = "וידאו";
-"talk_video_on" = "וידאו פועל";
-"talk_video_off" = "וידאו כבוי";
 "bubble_video" = "וידאו";
 "talk_action_chat" = "התכתבות";
 "calls_saving_section" = "שמירה";
@@ -191,8 +189,6 @@
 "call_stats" = "נתונים";
 "call_layout_normal" = "רגיל";
 "call_layout_maximized" = "מוגדל";
-"call_video_fit" = "התאמה";
-"call_video_fill" = "מילוי";
 "call_orientation_auto" = "סיבוב מעצמו";
 "call_orientation_portrait" = "לאורך";
 "call_orientation_landscape" = "לרוחב";
@@ -567,13 +563,8 @@
 "talk_channel" = "דיבור";
 "talk_channel_description" = "מישהו דיבר כשלא היה אפשר להשמיע";
 "talk_chosen" = "נבחר";
-"talk_close" = "חזרה לשיחה";
-"talk_debug_live" = "חי: נשמע %1$ld מ״ש אחרי הלחיצה";
-"talk_debug_live_room" = "חי: בחדר";
-"talk_debug_behind" = "השלמת פער: %1$ld מ״ש מאחור";
 "talk_default_title" = "הכפתורים מדברים אל";
 "talk_default_none" = "אף שיחה";
-"talk_hold" = "להחזיק את הכפתור כדי לדבר";
 "talk_last" = "דיבור אחרון";
 "talk_last_count" = "דיבור אחרון (%1$ld)";
 "talk_last_show" = "להציג את הדיבור האחרון";
@@ -602,7 +593,6 @@
 "talk_notify_play" = "השמעה";
 "talk_notify_reply" = "תשובה";
 "talk_offline" = "אין חיבור: לא נשלח";
-"talk_open" = "דיבור";
 "talk_other_phone" = "מדברים מהטלפון השני שלך";
 "talk_refused" = "אי אפשר לדבר כאן";
 "talk_requesting" = "מתחבר…";
@@ -655,7 +645,6 @@
 "talk_filter_hearing" = "שומעים עכשיו";
 "talk_filter_unread" = "לא נקראו";
 "talk_filter_groups" = "קבוצות";
-"talk_full_chat" = "להתכתבות המלאה";
 "talk_reply_to" = "הודעה אל %1$@";
 "talk_quick_got_it" = "קיבלתי";
 "talk_quick_on_my_way" = "בדרך";
@@ -977,6 +966,7 @@
 "settings_picture_title" = "התמונה שלך";
 "settings_picture_body" = "ציור של הפנים שלך, שנעשה בטלפון";
 "face_expressions" = "הפרצופים שלך, לשליחה בהתכתבויות";
+"face_turn_front" = "סיבוב הפנים אל המצלמה";
 "face_too_turned" = "הראש מסובב הרבה. תמונה מול המצלמה תיראה הכי טוב.";
 "face_motion" = "כמה: %@";
 "face_motion_tap" = "הקישו על פרצוף כדי לקבוע כמה הוא מובע";
@@ -993,12 +983,8 @@
 "face_real_selfie" = "לצלם אמיתי עבור %1$@";
 "face_made_one" = "לחזור למה שנוצר";
 "face_not_quite" = "לפי הטלפון זה לא ממש נראה %1$@. אפשר להשאיר או לצלם שוב.";
-"talk_panel_live" = "בשידור";
 "talk_session" = "לחיצה לדיבור";
-"talk_bar_you" = "הדיבור שלך משודר";
-"talk_bar_both" = "%1$@ ואני מדברים";
 "talk_panel_you" = "אני";
-"talk_panel_hands_free" = "בשידור, בלי ידיים";
 "talk_hands_free_mark" = "ללא ידיים";
 "talk_more_talking" = "+%1$ld מדברים · %2$@";
 "talk_minimize" = "חזרה לתצוגה הקטנה";
@@ -1031,7 +1017,6 @@
 "contact_keep_video_body" = "לחיצה לווידאו נשארת כהודעת וידאו. כבוי: מוצגת חי למעלה ונשארת רק שורה.";
 "contact_both_live_call" = "שניכם בשידור הופך לשיחה";
 "contact_both_live_call_body" = "כששניכם בשידור בלי ידיים, זה הופך לשיחת וידאו בהתכתבות אחרי 10 שניות, בלי לשאול.";
-"call_end" = "סיום";
 "urgent_dnd_section" = "דיבור דחוף";
 "urgent_dnd_title" = "לתת לדיבור דחוף לעבור את ״נא לא להפריע״";
 "urgent_dnd_body" = "הדיבור הדחוף מאיש הקשר הזה יושמע בקול גם כשהטלפון במצב ״נא לא להפריע״ או מושתק.";

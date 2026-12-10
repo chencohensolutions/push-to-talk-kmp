@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--bg:#0F1413;--raised:#1E2725;--on:#fff;--muted:#A9B4B1;--teal:#2FA79E;--tealc:#16403D;--mine:#23774A;--dana:#7a4bd1;--avi:#c9772b;--coral:#E9504F;--amber:#F2B84B;--line:#2a3533}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e8ebe9;font-family:Roboto,"Noto Sans",Arial,sans-serif;padding:28px;width:1560px;color:#17201F}
+h1{font-size:24px;margin-bottom:4px}h2{font-size:19px;margin:30px 0 4px}
+.sub{color:#5E6866;font-size:14px;margin-bottom:16px;line-height:1.4;max-width:1400px}
+.row{display:flex;gap:26px;align-items:flex-start}
+.col{width:280px}
+.cap{font-size:15.5px;font-weight:700;margin-bottom:4px}
+.capsub{font-size:12.5px;color:#5E6866;margin-bottom:10px;min-height:68px;line-height:1.35}
+.rec{display:inline-block;background:var(--amber);font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;margin-left:6px;vertical-align:2px}
+.phone{width:280px;height:540px;background:#1a1d22;border-radius:28px;border:7px solid #111;position:relative;overflow:hidden;color:var(--on)}
+.status{height:26px;display:flex;justify-content:space-between;align-items:center;padding:6px 16px 0;font-size:11px;color:#c8ccd2}
+/* the other app behind: a map */
+.app{position:absolute;inset:0;background:
+ linear-gradient(115deg,transparent 46%,#3b4250 46%,#3b4250 49%,transparent 49%),
+ linear-gradient(20deg,transparent 60%,#333a46 60%,#333a46 62%,transparent 62%),
+ linear-gradient(75deg,transparent 28%,#333a46 28%,#333a46 29.5%,transparent 29.5%),
+ linear-gradient(160deg,#20252c,#262c35)}
+.app .park{position:absolute;left:30px;top:300px;width:90px;height:70px;border-radius:18px;background:#22382f}
+.app .water{position:absolute;right:-20px;top:90px;width:110px;height:120px;border-radius:40px;background:#1d3145}
+.app .search{position:absolute;left:14px;right:14px;top:36px;height:38px;border-radius:19px;background:#2d333d;color:#9aa2ad;font-size:12.5px;display:flex;align-items:center;padding:0 14px}
+.app .dot{position:absolute;left:150px;top:250px;width:16px;height:16px;border-radius:50%;background:#5b9cf5;box-shadow:0 0 0 5px rgba(91,156,245,.25)}
+.app .sheet{position:absolute;left:0;right:0;bottom:0;height:70px;background:#2a2f38;border-radius:18px 18px 0 0;padding:12px 16px;font-size:12px;color:#aab1bb}
+.app .sheet b{display:block;color:#e6e9ee;font-size:13.5px}
+.nav{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:90px;height:4px;border-radius:2px;background:#6a7280;z-index:9}
+.face{width:34px;height:34px;border-radius:50%;background:var(--dana);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:none;color:#fff}
+.me{background:var(--mine)}.avi{background:var(--avi)}
+.sh{box-shadow:0 6px 18px rgba(0,0,0,.55)}
+/* call pill */
+.pill{position:absolute;top:34px;left:50%;transform:translateX(-50%);background:#1b2422;border-radius:30px;padding:6px 12px 6px 6px;display:flex;align-items:center;gap:7px;z-index:6;white-space:nowrap}
+.pill .face{width:32px;height:32px;font-size:14px;margin-left:-0px}
+.pill .face+.face{margin-left:-12px;box-shadow:0 0 0 2px #1b2422}
+.time{background:var(--tealc);color:#fff;border-radius:11px;padding:3px 8px;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+/* today's bar */
+.bar{position:absolute;left:50%;transform:translateX(-50%);bottom:84px;background:#1b2422;border-radius:40px;padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:6}
+.btn{width:44px;height:44px;border-radius:50%;background:#2a3432;display:flex;align-items:center;justify-content:center;flex:none}
+.btn svg{width:21px;height:21px;fill:#dfe6e4}
+.push{width:58px;height:58px;border-radius:50%;background:var(--coral);display:flex;align-items:center;justify-content:center;flex:none}
+.push svg{width:26px;height:26px;fill:#fff}
+.push.teal{background:var(--teal)}
+.hang{background:#3a1f1f}.hang svg{fill:#ff8a80}
+.ring{box-shadow:0 0 0 3px #1b2422,0 0 0 5px var(--coral)}
+.tag{position:absolute;background:var(--amber);color:#17201F;font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:8px;white-space:nowrap;z-index:8}
+/* A: open card */
+.card{position:absolute;top:34px;left:50%;transform:translateX(-50%);background:#1b2422;border-radius:26px;padding:10px 12px 12px;z-index:6;width:236px}
+.card .topl{display:flex;align-items:center;gap:7px;margin-bottom:10px}
+.card .topl .face{width:32px;height:32px;font-size:14px}
+.card .topl .face+.face{margin-left:-12px;box-shadow:0 0 0 2px #1b2422}
+.card .nm{font-size:13px;font-weight:600;flex:1}
+.card .ctl{display:flex;justify-content:space-between;align-items:center}
+.lbl{font-size:9.5px;color:var(--muted);text-align:center;margin-top:3px}
+/* B: bubble */
+.bub{position:absolute;right:8px;top:300px;z-index:6}
+.bub .push{width:62px;height:62px;background:var(--dana);font-weight:700;font-size:25px;color:#fff;box-shadow:0 0 0 3px var(--coral),0 6px 18px rgba(0,0,0,.55)}
+.bub .mic{position:absolute;right:-3px;bottom:-3px;width:24px;height:24px;border-radius:50%;background:var(--coral);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #1a1d22}
+.bub .mic svg{width:13px;height:13px;fill:#fff}
+.fan{position:absolute;right:8px;top:300px;z-index:6}
+.fan .btn{position:absolute;box-shadow:0 6px 18px rgba(0,0,0,.55);background:#1b2422}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:5}
+/* C: slim bar */
+.slim{position:absolute;right:8px;top:250px;background:#1b2422;border-radius:36px;padding:7px;display:flex;flex-direction:column;gap:9px;align-items:center;z-index:6}
+.slim .push{width:54px;height:54px}
+.notes{margin-top:22px;font-size:13.5px;line-height:1.5;max-width:1400px;color:#2c3634}
+.notes b{color:#17201F}
+</style><style>
+.stack{position:absolute;right:8px;z-index:6;display:flex;flex-direction:column;align-items:center;gap:9px;background:#1b2422;border-radius:40px;padding:8px 7px;box-shadow:0 6px 18px rgba(0,0,0,.55)}
+.stack .btn{width:42px;height:42px}
+.stack .more{width:42px;height:22px;border-radius:11px;background:#2a3432;color:#dfe6e4;font-size:15px;line-height:18px;text-align:center;letter-spacing:1px}
+.stack .f{width:62px;height:62px;border-radius:50%;background:var(--dana);font-weight:700;font-size:25px;color:#fff;display:flex;align-items:center;justify-content:center;position:relative}
+.stack .f .mic{position:absolute;right:-3px;bottom:-3px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #1b2422}
+.stack .f .mic svg{width:13px;height:13px;fill:#fff}
+.wave{box-shadow:0 0 0 3px var(--dana),0 0 0 9px rgba(122,75,209,.35),0 0 0 16px rgba(122,75,209,.15)}
+.on{background:var(--amber)!important}.on svg{fill:#17201F!important}
+.vp{position:absolute;top:34px;left:50%;transform:translateX(-50%);background:#1b2422;border-radius:30px;padding:6px;z-index:6}
+.vp .face{width:36px;height:36px}
+</style><style>
+.top{position:absolute;top:32px;left:50%;transform:translateX(-50%);z-index:6;background:#1b2422;border-radius:38px;padding:7px 8px;box-shadow:0 6px 18px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;gap:8px}
+.top .r{display:flex;align-items:center;gap:9px}
+.top .btn{width:42px;height:42px}
+.top .more{width:22px;height:42px;border-radius:11px;background:#2a3432;color:#dfe6e4;font-size:15px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;letter-spacing:1px}
+.top .f{width:58px;height:58px;border-radius:50%;background:var(--dana);font-weight:700;font-size:24px;color:#fff;display:flex;align-items:center;justify-content:center;position:relative;flex:none}
+.top .f .mic{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #1b2422}
+.top .f .mic svg{width:12px;height:12px;fill:#fff}
+.top .face{width:34px;height:34px}
+.top .time{margin-right:2px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.100A7 7 0 0 0 19 11z"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-4.500-5.800V4.500a1.500 1.500 0 0 0-3 0v.700A6 6 0 0 0 6 11v5l-2 2v1h16v-1z"/><path d="M3 4l18 17" stroke="#dfe6e4" stroke-width="2"/></symbol>
+<symbol id="end" viewBox="0 0 24 24"><path d="M12 9c-3.500 0-6.700 1.200-9.200 3.300a1 1 0 0 0-.100 1.500l2 2a1 1 0 0 0 1.300.100l2.300-1.700a1 1 0 0 0 .400-.800v-2a12 12 0 0 1 6.600 0v2a1 1 0 0 0 .400.800l2.300 1.700a1 1 0 0 0 1.300-.100l2-2a1 1 0 0 0-.100-1.500C18.700 10.200 15.500 9 12 9z"/></symbol>
+</defs></svg>
+
+<h1>B · The same design docked at the top</h1>
+<div class="sub">Over a map, dark theme. At the top the face joins the call's pill, so there is one capsule in the top centre instead of a pill plus a bar. Same rules as on the side: her face is only Push, everything else is in the menu, and the menu opens from ··· or by itself on a voice.</div>
+<div class="row"><div class="col"><div class="cap">1 · Quiet, at the top</div><div class="capsub">Dragged to the top it rests in the centre, where the call's pill lives: her face (Push) with the small ··· beside it instead of under it.</div><div class="phone"><div class="app"><div class="search" style="top:150px">Search here</div><div class="water" style="top:230px"></div><div class="park"></div><div class="dot"></div><div class="sheet"><b>Home · 14 min</b>Fastest route, light traffic</div></div><div class="status"><span>23:40</span><span>5G ▮</span></div><div class="top"><div class="r"><div class="f " style="box-shadow:0 0 0 3px var(--coral)">D<div class="mic" style="background:var(--coral)"><svg><use href="#mic"/></svg></div></div><div class="more">···</div></div></div><div class="nav"></div></div></div><div class="col"><div class="cap">2 · Menu opened</div><div class="capsub">··· opens Silence, Chat and Hang up as a row under the face. The face stays where it was; the capsule only grows downward.</div><div class="phone"><div class="app"><div class="search" style="top:150px">Search here</div><div class="water" style="top:230px"></div><div class="park"></div><div class="dot"></div><div class="sheet"><b>Home · 14 min</b>Fastest route, light traffic</div></div><div class="status"><span>23:40</span><span>5G ▮</span></div><div class="top"><div class="r"><div class="f " style="box-shadow:0 0 0 3px var(--coral)">D<div class="mic" style="background:var(--coral)"><svg><use href="#mic"/></svg></div></div><div class="more">···</div></div><div class="r"><div class="btn"><svg><use href="#bell"/></svg></div><div class="btn"><svg><use href="#chat"/></svg></div><div class="btn hang"><svg><use href="#end"/></svg></div></div></div><div class="nav"></div></div></div><div class="col"><div class="cap">3 · Silenced</div><div class="capsub">Menu folded back; her face dims and wears the amber crossed bell.</div><div class="phone"><div class="app"><div class="search" style="top:150px">Search here</div><div class="water" style="top:230px"></div><div class="park"></div><div class="dot"></div><div class="sheet"><b>Home · 14 min</b>Fastest route, light traffic</div></div><div class="status"><span>23:40</span><span>5G ▮</span></div><div class="top"><div class="r"><div class="f " style="box-shadow:0 0 0 3px #5a6563;opacity:.6">D<div class="mic" style="background:var(--amber)"><svg style="fill:#17201F"><use href="#bell"/></svg></div></div><div class="more">···</div></div></div><div class="nav"></div></div></div><div class="col"><div class="cap">4 · Dana pushes</div><div class="capsub">Her own face pulses, so there is no second voice pill beside it, and the menu row slides out by itself.</div><div class="phone"><div class="app"><div class="search" style="top:150px">Search here</div><div class="water" style="top:230px"></div><div class="park"></div><div class="dot"></div><div class="sheet"><b>Home · 14 min</b>Fastest route, light traffic</div></div><div class="status"><span>23:40</span><span>5G ▮</span></div><div class="top"><div class="r"><div class="f wave" style="">D<div class="mic" style="background:var(--coral)"><svg><use href="#mic"/></svg></div></div><div class="more">···</div></div><div class="r"><div class="btn"><svg><use href="#bell"/></svg></div><div class="btn"><svg><use href="#chat"/></svg></div><div class="btn hang"><svg><use href="#end"/></svg></div></div></div><div class="nav"></div></div></div><div class="col"><div class="cap">5 · Both hands-free: the call</div><div class="capsub">One piece: the call's pill and the bar are the same capsule. Her face with the teal microphone, my face, the time, and the menu row under them.</div><div class="phone"><div class="app"><div class="search" style="top:150px">Search here</div><div class="water" style="top:230px"></div><div class="park"></div><div class="dot"></div><div class="sheet"><b>Home · 14 min</b>Fastest route, light traffic</div></div><div class="status"><span>23:40</span><span>5G ▮</span></div><div class="top"><div class="r"><div class="f " style="box-shadow:0 0 0 3px var(--teal)">D<div class="mic" style="background:var(--teal)"><svg><use href="#mic"/></svg></div></div><div class="face me">H</div><span class="time">4:12</span></div><div class="r"><div class="btn"><svg><use href="#bell"/></svg></div><div class="btn"><svg><use href="#chat"/></svg></div><div class="btn hang"><svg><use href="#end"/></svg></div></div></div><div class="nav"></div></div></div></div>
+<div class="notes" style="max-width:1480px"><b>What differs from the side.</b> The ··· sits beside the face, and the menu is a row under it. In a call the capsule is the call's pill itself: a tap on my face or the time opens full screen, her face stays Push (teal microphone: a tap stops my hands-free). With cameras on, the video tiles take the place of the faces in the same capsule and the menu row stays under them. Dragging it back down to an edge turns it into the round face again.</div>
+</body></html>

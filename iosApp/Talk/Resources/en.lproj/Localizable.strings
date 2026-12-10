@@ -136,8 +136,6 @@
 "contact_rename_cancel" = "Cancel";
 "talk_mode_voice" = "Voice";
 "talk_mode_video" = "Video";
-"talk_video_on" = "Video on";
-"talk_video_off" = "Video off";
 "bubble_video" = "Video";
 "talk_action_chat" = "Chat";
 "calls_saving_section" = "Saving";
@@ -192,8 +190,6 @@
 "call_stats" = "Stats";
 "call_layout_normal" = "Normal";
 "call_layout_maximized" = "Maximized";
-"call_video_fit" = "Fit";
-"call_video_fill" = "Fill";
 "call_orientation_auto" = "Auto rotate";
 "call_orientation_portrait" = "Portrait";
 "call_orientation_landscape" = "Landscape";
@@ -568,13 +564,8 @@
 "talk_channel" = "Talk";
 "talk_channel_description" = "Someone talked while Talk couldn’t play it";
 "talk_chosen" = "Chosen";
-"talk_close" = "Back to the chat";
-"talk_debug_live" = "Live: heard %1$ld ms after the press";
-"talk_debug_live_room" = "Live: in the room";
-"talk_debug_behind" = "Catch-up: %1$ld ms behind";
 "talk_default_title" = "Buttons talk in";
 "talk_default_none" = "No conversation";
-"talk_hold" = "Hold the button to talk";
 "talk_last" = "Last talk";
 "talk_last_count" = "Recent talk (%1$ld)";
 "talk_last_show" = "Show recent talk";
@@ -603,7 +594,6 @@
 "talk_notify_play" = "Play";
 "talk_notify_reply" = "Reply";
 "talk_offline" = "Not connected: nothing was sent";
-"talk_open" = "Talk";
 "talk_other_phone" = "Talking on your other phone";
 "talk_refused" = "Talk isn’t possible here";
 "talk_requesting" = "Connecting…";
@@ -656,7 +646,6 @@
 "talk_filter_hearing" = "Hearing now";
 "talk_filter_unread" = "Unread";
 "talk_filter_groups" = "Groups";
-"talk_full_chat" = "Full chat";
 "talk_reply_to" = "Message to %1$@";
 "talk_quick_got_it" = "Got it";
 "talk_quick_on_my_way" = "On my way";
@@ -978,6 +967,7 @@
 "settings_picture_title" = "Your picture";
 "settings_picture_body" = "A drawing of your face, made on this phone";
 "face_expressions" = "Your faces, to send in chats";
+"face_turn_front" = "Turn to face the camera";
 "face_too_turned" = "The head is turned a lot. A photo facing the camera looks best.";
 "face_motion" = "How much: %@";
 "face_motion_tap" = "Tap a face to set how much it shows";
@@ -994,12 +984,8 @@
 "face_real_selfie" = "Take a real one for %1$@";
 "face_made_one" = "Use the made one";
 "face_not_quite" = "That doesn’t quite look like %1$@, as far as the phone can tell. Keep it, or take another.";
-"talk_panel_live" = "live";
 "talk_session" = "Push-to-talk";
-"talk_bar_you" = "You’re talking";
-"talk_bar_both" = "%1$@ and you are talking";
 "talk_panel_you" = "You";
-"talk_panel_hands_free" = "live, hands-free";
 "talk_hands_free_mark" = "Hands-free";
 "talk_more_talking" = "+%1$ld talking · %2$@";
 "talk_minimize" = "Back to the small view";
@@ -1032,7 +1018,6 @@
 "contact_keep_video_body" = "Push-to-video stays as a video message. Off: it shows live at the top and leaves only a line.";
 "contact_both_live_call" = "Both live becomes a call";
 "contact_both_live_call_body" = "When you’re both live hands-free, it turns into a video call in the chat after 10 seconds, without asking.";
-"call_end" = "End";
 "urgent_dnd_section" = "Urgent pushes";
 "urgent_dnd_title" = "Let urgent pushes through Do Not Disturb";
 "urgent_dnd_body" = "Their urgent pushes play out loud even when your phone is on Do Not Disturb or silent.";

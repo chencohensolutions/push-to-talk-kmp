@@ -56,6 +56,12 @@ for the server again by itself (`ServerFinder`, behind `ServerHttp` on network e
    `ptt dht seal v1`, and the salt is the AAD, so only who knows the server's fingerprint can read its addresses
    (`DhtRecord`, `Seal`). The DHT is asked at most every 2 minutes, and the addresses in the record are tried as in 2.
 
+**Pushes** (2026-12-08, hen) are quicker than the DHT: every FCM push carries the same sealed record in `data.where`
+(base64), and the server pushes `moved` to every phone when its address changes. `takePushedRecord` opens it with the
+kept fingerprint, puts its addresses first in the kept list (step 2), and lets the next failure try them at once;
+the push then connects as any push does. A phone finds a moved server within seconds of the push instead of after
+the DHT's 2 minutes (and the server's own 5-minute check).
+
 The address that answers becomes `serverUrl` and goes first in the kept list. The finder runs only once a fingerprint
 is kept: then the mTLS client pins the server's key, so any address that answers is the server.
 `DhtRecordTest.opensTheRecordSealedByPttServersOwnTest` opens a record sealed by the server's own test, so the two
@@ -291,8 +297,8 @@ for at most 8 s (`TYPING_FOR`).
 `androidApp/build.gradle.kts` makes out of `google-services.json` (the google-services plugin isn't used); its
 analytics are off. `Push.register` gives the server the FCM token and whether notifications are on
 (`registerPush`, only when one of them changed, kept as `PttSettings.pushRegistered`): when the app comes to the
-front, after enrolling, and when FCM makes a new token. `TalkMessagingService.onMessageReceived` gets only
-`{"kind": …}` and calls `Messaging.wake`: open `/ws` unless the app is on screen, take the queue, send the outbox and
+front, after enrolling, and when FCM makes a new token. `TalkMessagingService.onMessageReceived` gets
+`{"kind": …, "where": …}` (`where`: the server's sealed address record, "Finding the server") and calls `Messaging.wake`: open `/ws` unless the app is on screen, take the queue, send the outbox and
 pending receipts, close again (at most ~20 s). A wake-up that ends while another still holds the connection (a
 burst playing, its reply time, a warm room) leaves it open: the last one closes it (2026-11-27: the server also
 pushes a connected phone that is slow to say it plays a burst, so a run of pushes left a line of wake-ups, and each
@@ -761,7 +767,8 @@ calls). People without one keep the letter circle.
   the same face with no turn to the side, its eyes at FaceFrame's place, a ring around the head moving rigidly so the
   hair goes with it (`FaceTurn`). After hen's first try (2026-12-08: "making the face very distorted"): each axis keeps
   the model's own scale (one scale for both stretched every face), the nod is kept (its guess is rough), the inner lips
-  are left out of the spline, and at most 25° is made up. The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
+  are left out of the spline, and at most 25° is made up. A switch on the screen turns it off for a photo (2026-12-08,
+  hen: "togglable"; `FaceMaker.prepare(turn)`). The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
   drawn, with a muted line asking for a photo facing the camera. Its shape and expression bases derive from the Basel
   Face Model, which is non-commercial (hen chose it anyway, 2026-12-08: family use). Downloaded on first use from the
   release `face-models-2` (hen: "both models should be downloaded on first use"), checked by SHA-256; without it, a face
@@ -865,6 +872,14 @@ no privacy dot shows. The microphone is published, muted, only once that phone's
 from outside the chat (the floating window) publishes it at the press. Android may demote high-priority pushes
 that end in no notification: the app logs each push's priority as sent and as delivered. The `TalkDelay` log says
 whether the phone was in the room before a push.
+
+## The hands-free call at the top (2026-12-09, hen)
+
+The UI lab's call (docs/screens/ui-lab.md) built into the app: two or more hands-free in a chat are a call, drawn by
+one layer over every screen (`ui/live/CallTop.kt`) from shared rules (`talk/live/CallCard.kt`, `CallOfLive.kt`), the
+pill or the one-row card under the header, growing into the full screen with its one bar. Leaving the chat inside
+the app keeps my hands-free run (`HandsFreeLeave`); Push while hands-free is the teal live microphone. The floating
+window and iOS still draw their own (ios.md). Details: calls.md, "The call at the top".
 
 ## Live in the chat (2026-11-24, hen)
 
@@ -1169,7 +1184,15 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   bubble (`Clip.text`, `Clip.textStarts`). It runs for the clips this phone shows as bubbles: a push kept as missed
   (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`), one sent (`Talk.finish`)
   and a live push of mine the server kept for someone away (`Talk.addKept` or `Talk.finish`, whichever comes last).
-  A push heard live, or one of mine nobody missed, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
+  **Held pushes too** (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"):
+  a voice push held all along, never hands-free, is written out on every phone, heard or not: on the talker's from its
+  own clip (`Talk.finish`), on a listener's from what it played (`Talk.keep`) or, heard live in the room, from what the
+  room brought (`Talk.writeOutHeard`: the voice kept as it came, `LiveTalk.recordVoice`, sealed with the clip's key and
+  kept as its clip, so Play works). A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
+  `ChatSlice.keeps`, `Replies.shownAsBubble`, `FloatingBubbles`). Hands-free is known by the talker's run
+  (`Outgoing.handsFree`) and told to the listeners in the clip start (`ClipContent.handsFree`, field 11: from the start
+  for a hands-free renewal, sent again at the lock), and by the room's hands-free beats. Hands-free pushes (and video
+  pushes) stay the quiet line they were, unless missed or kept by the server for someone away; neither are clips of under 1 s or
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
@@ -1341,7 +1364,7 @@ speed, the fold rule, where the videos rest) moved to sharedLogic with its tests
 testbots: `oneclock-video/tests/step5-before`, `step5-after`. The quiet fold and its beat (`FloatDock.QUIET_MS`,
 `BarPose.beat`) were removed on 2026-11-30 (hen: "remove this auto hide feature"); the keyboard, full-screen and
 by-hand folds stay. Left: the bar's own drawing flags (`burstLive`, `talking`,
-`locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill), which
+`locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill, deleted 2026-12-09), which
 move other things than the bar's place. Next: step 6, calls and Telecom.
 
 **Step 6, calls and Telecom, done** (`calls/InCall.kt`, `calls/AudioOwner.kt`, `calls/CallHostOrder.kt`,
@@ -1511,6 +1534,36 @@ The quick reply window's holding is `messaging/QuickReplyHold` (a message held w
 window with its sound only when it opens it, or the shade; posted silently when left unanswered or the woken push is
 over) and its `answered` flag `QuickReplyAnswer` (answered, more came, switching away or closing on a chat left
 unanswered; `QuickReplyHoldTest`).
+
+## The call management refactor (2026-12-09, hen: "refactor everything that related to call management, remove unused code, make it better")
+
+The hands-free call at the top (`CallCard`, `CallOfLive`; drawn by `CallTop` in the app and `FloatingCall` over other
+apps) is the design; the layers that grew before it are trimmed to what still draws. No change anyone sees but the
+double shapes it removes. In steps, each building and passing:
+
+**Step 1, what nothing calls any more, removed:** `LiveFullScreen` (the call screen as the live full screen; the new
+full screen replaced it) with `FullScreen.view` and `FullScreen.keepsRun` (closing full screen says `keepRun` itself);
+`TalkTabGuests` (the Talk tab's guest rows, gone since every chat is on its list) with its test; the chat's
+`LiveBoxes`, private `VoicePill` and `LocalLiveBoxHeight` (never provided); the Android `ui/live/LiveLayout` alias
+(the chat reads the shared `talk/live/LiveLayout`). Kept: `LiveVideos` and `CallScreen`'s `live`, `minimize` and
+`canFlip` (an ordinary call's screen; for hen to decide).
+
+**Step 2, one keep-through-a-gap rule:** the chat a call is drawn for stays `CallHold.HOLD_MS` (8 s) after it stops
+being found (a renewal's gap), unless hung up or no longer shown there. The app's call at the top (`HomeApp`, its
+`CallKept`) and the call over other apps (`FloatingCall`, its `goneAt`) each had a copy; both are now
+`CallChatKeep` (`talk/live/CallOfLive.kt`, `CallChatKeepTest`). The hold only rides over someone else's gap (2026-12-09:
+"full screen closes at once when I hang up"): it keeps a chat only if someone other than me was hands-free in it when
+last found (`CallChatKeep.theirs`), and never once the call there ended, hung up by me or by them
+(`CallChatKeep.over`, so not after my own Hang up, and after theirs only while its call-ended pill shows), nor after my own Stop alone. Which chat each surface draws stays its own
+(the app: full screen's, else the open chat when `CallOfLive.onTop`, else `CallOfLive.shown`; over other apps: the
+shown call among the floating window's chats). One clock: the chat's call time (`TalkUiState.callSince`, `CallStarts`),
+else the first hands-free start (`CallOfLive.since`); `HandsFreeClock` is left only to the old rows that still draw
+(the lock view, push video, split views).
+
+**Step 3, the words nothing says any more:** 16 strings no code reads (in both languages, and iOS's from
+`tools/ios-strings.py`): the old live panel's "live" and "live, hands-free", the old bar's "You're talking" and "%1$s
+and you are talking", the old talk screen's Talk, Hold the button to talk, Back to the chat, Full chat, Video on and
+off, the old call screen's End, Fit and Fill, and three old debug lines.
 
 ## Next
 

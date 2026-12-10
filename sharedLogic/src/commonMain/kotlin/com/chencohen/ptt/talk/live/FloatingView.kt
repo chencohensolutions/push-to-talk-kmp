@@ -209,7 +209,8 @@ data class FloatingView(
  *
  * The rules (FloatingViewTest):
  * - A chat on the app's screen, and every chat while a chat screen, the Talk tab or full screen is in front, shows nothing here: its
- *   own row and buttons are there (the other chats as small pills in it: OtherChatPills).
+ *   own row and buttons are there (the other chats as small pills in it: OtherChatPills). So does every chat while the
+ *   app is in front with a hands-free call on (the call at the top of its screens draws it: CallOfLive).
  * - Every other chat live to me, and the chat of my push, shows: in the row, and on the bar (the target; faces when
  *   two or more). The floating chat's chat shows in the row only.
  * - The bar's chat that goes quiet off screen keeps the bar for a reply, until it is swiped away, its chat comes on
@@ -269,7 +270,9 @@ class FloatingStore {
         away.retainAll { it in theirs || it in mineChats || it in calls }
         // Opened in the app since: no longer away. Leaving it again is a new exit, and its run floats as any other.
         away.removeAll { front.onScreen(it) }
-        val covered = front.chatScreen != null
+        // The app in front while a hands-free call is on anywhere: the call at the top of its screens draws it
+        // (CallOfLive; 2026-12-09, hen), so nothing floats over the app for any chat either.
+        val covered = front.chatScreen != null || (front.appOn && !front.lockView && CallOfLive.shown(live, pushes = false) != null)
         if (covered) stays = null
         val candidates = (theirs + mineChats).distinct().filter { !front.onScreen(it) && it !in away }
         val floatingChat = front.floatingChat

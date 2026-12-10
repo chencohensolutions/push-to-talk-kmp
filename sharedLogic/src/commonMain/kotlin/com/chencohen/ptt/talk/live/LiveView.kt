@@ -159,8 +159,6 @@ data class ChatLive(
     /** Since when my push here goes on hands-free (TalkUiState.myHandsFreeSince), kept through its renewals; null: not. */
     val myHandsFreeSince: Long?,
     val callSince: Long?,
-    /** Both of us hands-free on voice here: one pill (2026-11-29, hen; [Joined]). */
-    val joined: Boolean,
     /** I muted this chat (Talk.dismiss): until when; null when not, or no more. */
     val mutedUntil: Long?,
     /** Who muted my pushes here: user to until when, only those still on. */
@@ -169,6 +167,8 @@ data class ChatLive(
     val cantHear: List<String>,
     /** The last call end here (2026-11-30, End call): who hung up ("" this user) and when. */
     val hungUp: HungUp?,
+    /** Who here said they really stopped their push, and when (TalkUiState.stoppedAt). */
+    val stoppedAt: Map<String, Long> = emptyMap(),
     /** The floating bar's buttons for this chat ([BarButtons]). */
     val bar: BarButtons.Shown,
     /**
@@ -182,7 +182,10 @@ data class ChatLive(
      * per-burst "their phone confirms playing" (2026-11-30, hen; HEARING is sent only when it really sounds).
      */
     val told: Map<String, Int> = emptyMap(),
-    /** Push before it is pressed (2026-11-30, hen; [PushRing]): in this chat's room or not yet, or someone can't hear. */
+    /**
+     * Push before it is pressed (2026-11-30, hen; [PushRing]): both of us in this chat's room (a group: me and someone
+     * else) or not, or someone can't hear.
+     */
     val pushRing: PushRing = PushRing.OUT_OF_ROOM,
     /**
      * While I hold Push here (not hands-free), my own face's ring in my pill ([HeardFace]): WAITING (grey dashes) until
@@ -309,19 +312,19 @@ data class ChatLive(
                 paused = run?.state == PushState.PAUSED,
                 myHandsFreeSince = myHandsFree,
                 callSince = callSince,
-                joined = Joined.of(
-                    theirs = talkers.any { it.handsFree && !it.video },
-                    mine = myHandsFree != null && mine != null && !mine.connecting && !mine.video,
-                ),
                 mutedUntil = mutedUntil,
                 mutedBy = mutedBy,
                 cantHear = cantHear,
                 hungUp = talk.hungUp[chat],
+                stoppedAt = talk.stoppedAt[chat].orEmpty(),
                 bar = BarButtons.decide(myHandsFree != null, mutedUntil != null),
                 call = talk.roomCall?.takeIf { it.chat == chat },
                 myUser = me.user,
                 told = told,
-                pushRing = PushRing.of(inputs.room == chat, cantHear.isNotEmpty()),
+                // In the room means both of us (2026-12-08, hen: "the push button should be without dashed grey circle
+                // if both of us in the room"): I'm in this chat's room and someone else is there with me; in a group,
+                // anyone else (a press then goes live to someone at once).
+                pushRing = PushRing.of(inputs.room == chat && present.any { it != me.user }, cantHear.isNotEmpty()),
                 heardMe = heardMe,
                 // Solid by presence alone is no news: the buzz is for a phone that said it plays.
                 heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe.takeIf { listeners.all { u -> HeardStatus.heard(told[u] ?: 0) } }, buzzedFor = null) },
@@ -378,33 +381,6 @@ enum class FaceCircle {
 }
 
 /**
- * Both of us hands-free on voice in a chat: their pill and mine join into one, both faces and one clock (2026-11-29,
- * hen). The one rule (refactor step 1, D7: the chat's live row and the floating window's each had it): each side's
- * push goes on hands-free and isn't video. A screen that holds a side a moment over a renewal's gap asks it with what
- * it shows.
- */
-object Joined {
-    fun of(theirs: Boolean, mine: Boolean): Boolean = theirs && mine
-
-    /** What joins (2026-12-01, hen): two voices (one pill, both faces), a video and a voice, or two videos (one pill). */
-    enum class Kind { NONE, VOICES, VIDEO_VOICE, VIDEOS }
-
-    /** One side as the row shows it: live ([on]), as a video box or a voice pill, hands-free or holding Push. */
-    data class Side(val on: Boolean, val video: Boolean, val handsFree: Boolean)
-
-    /**
-     * Joined only when both are on and both are hands-free; a push still held is its own pill (2026-12-01, hen: "video
-     * handsfree and another push should appear in separate pills, only both handsfree in one pill").
-     */
-    fun kind(theirs: Side, mine: Side): Kind = when {
-        !theirs.on || !mine.on || !theirs.handsFree || !mine.handsFree -> Kind.NONE
-        theirs.video && mine.video -> Kind.VIDEOS
-        theirs.video || mine.video -> Kind.VIDEO_VOICE
-        else -> Kind.VOICES
-    }
-}
-
-/**
  * Which talk buttons show for a chat, the floating bar's and the chat's (and iOS's later; the screens only draw it):
  * - while I send hands-free, only a calm grey "stop my sending" (a crossed microphone) in Push's place (2026-11-30,
  *   hen: one button in place of Stop and Hang up, "the red button is alarming"; "the mute icon should be in the chat
@@ -448,6 +424,12 @@ object BarButtons {
 
     /** Stop sending's grey (no red), on every surface, as ARGB. */
     const val STOP_GREY: Int = 0xFF3A3940.toInt()
+
+    /**
+     * My live microphone in Push's place while I send hands-free (2026-12-09, hen chose "Teal microphone that stops"):
+     * the library's teal, the colour of "live"; a tap stops my sending. It was Stop's calm grey with a crossed microphone.
+     */
+    const val LIVE_TEAL: Int = 0xFF1F5F5B.toInt()
 
     val NONE: Shown = Shown(Main.PUSH, Silence.OFF)
 

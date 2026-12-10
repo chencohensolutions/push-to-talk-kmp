@@ -139,7 +139,6 @@ internal object FloatingBar {
     internal fun mergedTop(): Boolean = dock.edge == DockEdge.TOP && lockHost == null && ringing == null
 
     /** The grab line (the merged card's handle). */
-    internal var grabLine: View? = null
 
     /** How long after a tap on the merged card's face the chat opens: the cancel of the tap's push goes first. */
     private const val TAP_CHAT_MS = 150L
@@ -300,7 +299,7 @@ internal object FloatingBar {
         pushSilenced = now
         button?.let { b ->
             (b.background as? GradientDrawable)?.setColor(if (now) com.chencohen.ptt.talk.live.BarButtons.STOP_GREY else if (urgent) URGENT else PINK)
-            if (ringing == null) b.setImageResource(if (now) R.drawable.ic_bubble_mic_off else R.drawable.ic_bubble_mic)
+            if (ringing == null && !FloatingFace.on()) b.setImageResource(if (now) R.drawable.ic_bubble_mic_off else R.drawable.ic_bubble_mic)
             b.contentDescription = context.getString(if (now) R.string.talk_unsilence else R.string.bubble_talk_hint)
         }
         if (now) return true
@@ -327,7 +326,7 @@ internal object FloatingBar {
         if (grey != pushGrey) {
             pushGrey = grey
             (button?.background as? GradientDrawable)?.setColor(if (grey) PushRingView.GREY else if (urgent) URGENT else PINK)
-            if (!urgent && ringing == null) button?.setImageResource(if (grey) R.drawable.ic_bubble_bell else R.drawable.ic_bubble_mic)
+            if (!urgent && ringing == null && !FloatingFace.on()) button?.setImageResource(if (grey) R.drawable.ic_bubble_bell else R.drawable.ic_bubble_mic)
         }
         if (now == pushRingNow) return
         pushRingNow = now
@@ -477,7 +476,9 @@ internal object FloatingBar {
             /** A button's round touch area, in dp from the bar's top left; null when it isn't shown. */
             private fun circle(v: View?): com.chencohen.ptt.talk.live.BarCircle? {
                 v ?: return null
-                if (v.visibility != View.VISIBLE || v.alpha < 0.3f || v.width == 0) return null
+                // A faint button (Hang up with nobody to hang up on) is still a button where it is drawn: held, it is
+                // not the bar's empty part, so it doesn't lift the bar (2026-12-09, hen).
+                if (v.visibility != View.VISIBLE || v.alpha < 0.1f || v.width == 0) return null
                 val d = v.width * v.scaleX
                 return com.chencohen.ptt.talk.live.BarCircle(
                     (v.left + v.translationX + v.width / 2f) / density, (v.top + v.translationY + v.height / 2f) / density, d / 2f / density,
@@ -485,18 +486,17 @@ internal object FloatingBar {
             }
 
             /**
-             * What is under the finger (the shared BarGrip.spot): Push (its circle, which has its own touches), another
-             * button, the grip (a drag or a tap there never starts a push) or the bar's empty part.
+             * What is under the finger (the shared BarSpot.at): Push (its circle, which has its own touches), another
+             * button ("···", the menu's), or the bar's empty part.
              */
             private fun spotAt(e: MotionEvent): com.chencohen.ptt.talk.live.BarSpot {
                 // Stop sending while its slide offers the camera is as Push: its own touches (MuteGesture), so a slide on
                 // it neither moves the bar nor swipes it. Hang up and Silence are buttons of their own.
                 // Not on the merged card: her face is Push there while I send too (a tap stops).
-                val slides = !mergedTop() && stopShown && muteOffer(context) != null
-                val others = listOfNotNull(chatButton, closeButton, muteButton, stopPill.takeIf { !slides }, hangButton) + faceViews.values.toList()
-                return com.chencohen.ptt.talk.live.BarGrip.spot(
-                    e.x / density, e.y / density, dock.edge, width / density, height / density,
-                    circle(if (slides) stopPill else pushBox), others.mapNotNull { circle(it) },
+                val slides = !mergedTop() && !FloatingFace.on() && stopShown && muteOffer(context) != null
+                val others = listOfNotNull(chatButton, closeButton, muteButton, stopPill.takeIf { !slides }, hangButton, FloatingFace.more) + faceViews.values.toList()
+                return com.chencohen.ptt.talk.live.BarSpot.at(
+                    e.x / density, e.y / density, circle(if (slides) stopPill else pushBox), others.mapNotNull { circle(it) },
                 )
             }
 
@@ -520,41 +520,11 @@ internal object FloatingBar {
                 return barTouch.takes
             }
 
-            /** The finger went down on the merged card's handle, and what it did there has been done. */
-            private var handleDown = false
-            private var handled = false
-
-            private fun openFromHandle() {
-                handled = true
-                handleDown = false
-                main.removeCallbacks(longPress)
-                barTouch.up(0f, 0f, true)
-                chat?.let { toggleCardChat(context, it) }
-            }
-
             private fun moved(e: MotionEvent): Boolean {
-                if (handled) return true
-                if (handleDown) {
-                    val dx = e.rawX - downX
-                    val dy = e.rawY - downY
-                    // Not decided yet: the bar waits. Down is the chat's; any other way the bar's, as ever.
-                    if (kotlin.math.hypot(dx, dy) <= slop) return true
-                    if (dy > kotlin.math.abs(dx)) {
-                        openFromHandle()
-                        return true
-                    }
-                    handleDown = false
-                }
                 return follow(e, barTouch.move((e.rawX - downX) / density, (e.rawY - downY) / density, canLift() && !moving, canSwipe()))
             }
 
             private fun ended(e: MotionEvent): Boolean {
-                if (handled) return true
-                if (handleDown && !moving && e.actionMasked == MotionEvent.ACTION_UP && e.eventTime - e.downTime < android.view.ViewConfiguration.getLongPressTimeout()) {
-                    openFromHandle()
-                    return true
-                }
-                handleDown = false
                 return follow(e, barTouch.up((e.rawX - downX) / density, (e.rawY - downY) / density, e.actionMasked == MotionEvent.ACTION_CANCEL))
             }
 
@@ -562,16 +532,14 @@ internal object FloatingBar {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         lockHost?.touched?.invoke()
+                        FloatingFace.touched()
                         QuickReplyWindow.ownTouch()
                         downX = e.rawX
                         downY = e.rawY
                         dragSample(awayAt(e), e.eventTime, first = true)
                         main.removeCallbacks(longPress)
                         val spot = spotAt(e)
-                        barTouch.down(e.eventTime, dock.edge, folded, spot, grip = false, canLift = canLift())
-                        // The merged card's handle: a tap or a pull down on it opens the chat.
-                        handleDown = mergedTop() && !folded && spot == com.chencohen.ptt.talk.live.BarSpot.GRIP && QuickReplyWindow.cardChat == null
-                        handled = false
+                        barTouch.down(e.eventTime, dock.edge, folded, spot, canLift = canLift())
                         Log.i(TAG, "touch down on the bar: ${if (folded) "folded" else spot.name}")
                         if (barTouch.longPressAt >= 0) main.postDelayed(longPress, barTouch.longPressAt - e.eventTime)
                         // Folded: the whole tab is one target, a tap or a swipe in.
@@ -621,7 +589,7 @@ internal object FloatingBar {
         }
         // On the lock view, Dismiss · 5 min has Chat's place (the chat doesn't open on a locked phone).
         chatButton = if (lockHost == null) {
-            round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { chat?.let { intoChat(context, it) } }.apply { id = R.id.float_chat }
+            round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { FloatingFace.fold(); chat?.let { if (mergedTop()) toggleCardChat(context, it) else intoChat(context, it) } }.apply { id = R.id.float_chat }
         } else {
             round(R.drawable.ic_bubble_mute, R.string.playing_dismiss, dp(48), 0x33FFFFFF) { dismissOnLock(context) }.apply { id = R.id.float_dismiss }
         }
@@ -649,7 +617,8 @@ internal object FloatingBar {
         }.also { push.addView(it, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), Gravity.CENTER)) }
         push.addView(button, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), Gravity.CENTER))
         pushBox = push
-        // Hands-free: the push button's place shows a coral "■ Stop" (upright: "■" over "Stop"); a tap stops. No time
+        // Hands-free: the push button's place shows my live microphone, teal (2026-12-09, hen chose "Teal microphone
+        // that stops"; it was a grey crossed microphone, before that a coral "■ Stop"); a tap stops. No time
         // (2026-11-29, hen: "remove the timer from the stop button"): the pills at the top have it.
         stopWidth = dp(PUSH_DP)
         fun white(res: Int) = ImageView(context).apply {
@@ -658,11 +627,11 @@ internal object FloatingBar {
             setPadding(dp(17), dp(17), dp(17), dp(17))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        stopIcon = white(R.drawable.ic_bubble_mic_off)
+        stopIcon = white(R.drawable.ic_bubble_mic)
         stopPill = FrameLayout(context).apply {
             id = R.id.float_stop
             visibility = View.INVISIBLE
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.LIVE_TEAL) }
             addView(stopIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             contentDescription = context.getString(R.string.talk_stop_sending)
             setOnClickListener {
@@ -692,7 +661,7 @@ internal object FloatingBar {
             contentDescription = context.getString(R.string.talk_silence)
             visibility = View.INVISIBLE
             addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            setOnClickListener { mute(context) }
+            setOnClickListener { mute(context); FloatingFace.fold() }
         }
         looksOf = null
         hangButton = hangView(context)
@@ -718,25 +687,8 @@ internal object FloatingBar {
             background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xC0000000.toInt()) }
             visibility = View.INVISIBLE
         }
-        // The grab line, on the side facing the screen's inside (what still shows when the bar is folded): the bar can
-        // be swiped toward its edge.
-        val grab = View(context).apply { background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(0x66FFFFFF) } }
-        grabLine = grab
+        // No grip (2026-12-10, hen: "remove the gripper"): a long press anywhere but Push moves the bar.
         val corner = Gravity.LEFT or Gravity.TOP
-        // The handle's size and place are the shared BarGrip's (its touch area is drawn around the same line).
-        val ref = 100f
-        val handle = com.chencohen.ptt.talk.live.BarGrip.line(edge, ref, ref)
-        val handleW = (handle.w * density).toInt()
-        val handleH = (handle.h * density).toInt()
-        row.addView(
-            grab,
-            when (edge) {
-                DockEdge.BOTTOM -> FrameLayout.LayoutParams(handleW, handleH, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (handle.top * density).toInt() }
-                DockEdge.TOP -> FrameLayout.LayoutParams(handleW, handleH, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = ((ref - handle.bottom) * density).toInt() }
-                DockEdge.LEFT -> FrameLayout.LayoutParams(handleW, handleH, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = ((ref - handle.right) * density).toInt() }
-                DockEdge.RIGHT -> FrameLayout.LayoutParams(handleW, handleH, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = (handle.left * density).toInt() }
-            },
-        )
         row.addView(chatButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         // Mute's camera-off target, in the Chat button's own place while Mute is held on video.
         cameraOffHint = ImageView(context).apply {
@@ -775,11 +727,13 @@ internal object FloatingBar {
             addView(lockHint, if (upright) FrameLayout.LayoutParams(dp(58), dp(42), Gravity.CENTER) else FrameLayout.LayoutParams(dp(42), dp(58), Gravity.CENTER))
         }
         hintsRoom = hints
+        FloatingFace.makeViews(context, row, push)
         return row to hints
     }
 
     /** The bar's window went ([FloatingWindows.remove]): its views, its moves and what it drew of my press go too. */
     internal fun forget(context: Context) {
+        FloatingFace.forget()
         // The camera first (2026-12-01, hen: the camera was on while nothing was pushed): nothing of the bar may keep
         // it warm, and its preview goes off, before the chat is let go of.
         warming = false
@@ -796,7 +750,6 @@ internal object FloatingBar {
         unsilencing = false
         FloatingHangMenu.close()
         FloatingMerged.forget()
-        grabLine = null
         hangButton = null
         hangBadge = null
         pillHang = 0f
@@ -894,6 +847,8 @@ internal object FloatingBar {
     internal fun showChatFace(context: Context) {
         // On the lock view that place is Dismiss, with its own icon.
         if (lockHost != null) return
+        // The face mode: the face is on Push (or the merged card's), Chat shows its bubble (FloatingFace).
+        if (FloatingFace.menuHere()) return
         val button = chatButton ?: return
         val chat = chat ?: return
         val key = "$chat|$title"
@@ -948,6 +903,7 @@ internal object FloatingBar {
     internal var pushGesture: com.chencohen.ptt.talk.live.PushGesture? = null
 
     internal fun touch(context: Context, v: View, e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_UP) FloatingFace.trace(context, "push ${MotionEvent.actionToString(e.actionMasked)}")
         // Ringing: the button answers.
         ringing?.let {
             if (e.actionMasked == MotionEvent.ACTION_UP) answer(context)
@@ -956,6 +912,14 @@ internal object FloatingBar {
         // Only a finger that went down on Push's own circle is Push's: the grip and the bar's empty part are the bar's, and
         // a drag or a tap that starts there never starts a push (2026-12-01, hen).
         if (e.actionMasked == MotionEvent.ACTION_DOWN && rowTouch?.pushes != true) return false
+        // The face while I'm hands-free (FloatingFace, its teal microphone): a tap stops my sending, as Stop did.
+        if (FloatingFace.on() && locked) {
+            val inside = e.x >= 0 && e.y >= 0 && e.x <= v.width && e.y <= v.height
+            if (e.actionMasked == MotionEvent.ACTION_UP && inside && e.eventTime - e.downTime < android.view.ViewConfiguration.getLongPressTimeout()) {
+                stopPill?.performClick()
+            }
+            return true
+        }
         // A silenced Push (BarButtons.Press.UNSILENCE): this whole touch sends nothing; let go on it, the silence goes.
         if (e.actionMasked == MotionEvent.ACTION_DOWN) unsilencing = !folded && chat?.let { silencedPush(context, it) } == true
         if (unsilencing) {
@@ -1209,7 +1173,8 @@ internal object FloatingBar {
             main.removeCallbacks(sideWatch)
             main.postDelayed({
                 if (hintsOn) return@postDelayed
-                hintsRoom?.visibility = View.GONE
+                // The face bar keeps the room (its window never moves for a hold: FloatingWindows.fitBar).
+                if (!FloatingFace.shape() || mergedTop()) hintsRoom?.visibility = View.GONE
                 // Faded out: the window back to the bar and its shadow.
                 pillWindow?.let { fitBar(it.context) }
             }, 320)
@@ -1443,6 +1408,7 @@ internal object FloatingBar {
      */
     internal fun placeSide() {
         if (mergedTop()) return FloatingMerged.placeSide()
+        if (FloatingFace.on()) return pill?.let { FloatingFace.placeSide(it.context) } ?: Unit
         val chat = chatButton ?: return
         val c = chat.context
         // From Chat's place to the one right left of Push: past Chat (or the faces) as far as Silence is there.
@@ -1522,6 +1488,8 @@ internal object FloatingBar {
                     pill?.let { row -> FloatingMerged.shape(row.context) }
                     return@addUpdateListener
                 }
+                // The face: its slide target's slot grows or goes before it, the face kept put.
+                if (FloatingFace.on()) return@addUpdateListener shapePill()
                 chatButton?.alpha = pillChat * barShown * (1f - hintsShown)
                 muteButton?.alpha = pillMute * barShown * (1f - hintsShown)
             }
@@ -1575,6 +1543,8 @@ internal object FloatingBar {
         val context = row.context
         if (mergedTop()) return FloatingMerged.shape(context)
         FloatingMerged.leave(context)
+        if (FloatingFace.shape()) return shapeFace(row)
+        FloatingFace.leave(context)
         val upright = dock.edge.upright
         val pad = dp(context, 8)
         val gap = dp(context, 12)
@@ -1696,6 +1666,38 @@ internal object FloatingBar {
         }
         // The side target, its label and the lock keep Chat's and Push's place as the card moves.
         if (hintsOn) {
+            placeSide()
+            placeLock()
+        }
+    }
+
+    /** [shapePill] in the face mode (FloatingFace): the window fitted, the row sized, the views put along the bar. */
+    private fun shapeFace(row: FrameLayout) {
+        val context = row.context
+        val upright = dock.edge.upright
+        val bar = FloatingFace.barAcross(context)
+        val length = FloatingFace.length(context, pillChat)
+        fitBar(context, length)
+        placeRow(context, length)
+        val lp = row.layoutParams
+        val (w, h) = if (upright) bar to length else length to bar
+        if (lp.width != w || lp.height != h) {
+            lp.width = w
+            lp.height = h
+            row.layoutParams = lp
+        }
+        hintsRoom?.translationY = 0f
+        divider?.visibility = View.INVISIBLE
+        FloatingFace.place(context, pillChat, barShown) { v, at, across ->
+            if (upright) {
+                v.translationX = (bar - across) / 2f
+                v.translationY = at
+            } else {
+                v.translationX = at
+                v.translationY = (bar - across) / 2f
+            }
+        }
+        if (hintsOn || hintsShown > 0f) {
             placeSide()
             placeLock()
         }
@@ -1995,21 +1997,32 @@ internal object FloatingBar {
     /** The pill to what it should be now (Push or Stop, with or without Chat), in one eased move. */
     internal fun morphPill() {
         // Stop sending in Push's place while I send hands-free.
-        val toStop = if (stopShown || barMain == com.chencohen.ptt.talk.live.BarButtons.Main.STOP_MINE) 1f else 0f
+        var toStop = if (stopShown || barMain == com.chencohen.ptt.talk.live.BarButtons.Main.STOP_MINE) 1f else 0f
         // A call rings: Answer (the push button) and Decline, no Chat.
-        val toChat = if (ringing == null) 1f else 0f
+        var toChat = if (ringing == null) 1f else 0f
         val toDecline = 1f - toChat
         // Silence and Hang up: never while a call rings (Decline is there).
-        val toMute = if (muteShown && ringing == null) 1f else 0f
+        var toMute = if (muteShown && ringing == null) 1f else 0f
         // While it comes in, it is already what it will be; while it goes, it stays what it was.
         val toMuted = if (muteShown) (if (chatMuted) 1f else 0f) else pillMuted
         if (pillMute == 0f && toMute > 0f) pillMuted = toMuted
-        val toHang = if (hangThere && ringing == null) 1f else 0f
+        var toHang = if (hangThere && ringing == null) 1f else 0f
         val toBadge = if (hangSeveral) 1f else 0f
         // While it comes in, its number is already there.
         if (pillHang == 0f && toHang > 0f) pillBadge = toBadge
-        val toFaces = facesGoal
+        var toFaces = facesGoal
         val toAt = capsuleGoal
+        // The face mode (FloatingFace): the menu's share is Chat's, Silence's and Hang up's; Push is the face, never
+        // Stop; held, the menu is away and the slide target's slot grows before the face with the hold targets
+        // (hintsShown), the face kept put.
+        if (FloatingFace.on()) {
+            val m = if (heldHere()) 0f else if (FloatingFace.menuOut()) 1f else 0f
+            toStop = 0f
+            toChat = m
+            toMute = m
+            toHang = m
+            toFaces = 0f
+        }
         pillMorph?.cancel()
         pillMorph = null
         // The merged card has its own move; the bar's numbers are only kept as they would be, for when it is the bar
@@ -2109,6 +2122,7 @@ internal object FloatingBar {
 
     /** The bar's length along its edge for these shares of its parts (shapePill's sum). */
     internal fun barLength(context: Context, stop: Float, chatShown: Float, decline: Float, mute: Float, faces: Float, hang: Float): Int {
+        if (FloatingFace.shape()) return FloatingFace.length(context, chatShown)
         val pad = dp(context, 8)
         val gap = dp(context, 12)
         val side = dp(context, 48)
@@ -2121,6 +2135,7 @@ internal object FloatingBar {
 
     /** Push's centre from the bar's centre, along its edge, for these shares of its parts. */
     internal fun pushFromCentre(context: Context, stop: Float, chatShown: Float, decline: Float, mute: Float, faces: Float, hang: Float): Float {
+        if (FloatingFace.shape()) return FloatingFace.pushFromCentre(context, chatShown)
         val pad = dp(context, 8)
         val gap = dp(context, 12)
         val side = dp(context, 48)
@@ -2277,7 +2292,8 @@ internal object FloatingBar {
             if (ringing != null) barFace?.setStroke((density * 1.5f).toInt().coerceAtLeast(rimPx(context)), HERE)
             else if (!merged) barFace?.setStroke(rimPx(context), RIM)
             // Whole while it rings (Answer) or is locked; else as its ring has it, and grown with my voice.
-            val scale = if (merged) 1f else (if (ringing != null || locked) 1f else pushScale) * (1f + 0.15f * (if (talking) level else 0f))
+            // The face (FloatingFace) keeps its one size: it never shrinks for their voice.
+            val scale = if (merged) 1f else (if (ringing != null || locked || FloatingFace.on()) 1f else pushScale) * (1f + 0.15f * (if (talking) level else 0f))
             button?.scaleX = scale
             button?.scaleY = scale
             updateStop()
@@ -2286,6 +2302,12 @@ internal object FloatingBar {
             followRun(context)
             updateHang(context)
             updatePushRing(context)
+            // Their voice here: a clip playing, or anyone pushing in this chat now (the live view's talkers).
+            if (FloatingFace.menuHere()) {
+                val voice = theirs != null || chat?.let { c -> liveView(context, state).chats[c]?.talkers?.isNotEmpty() } == true
+                if (FloatingFace.follow(context, voice) && !merged) morphPill()
+            }
+            FloatingFace.paint(context)
             FloatingMerged.update(context)
             main.postDelayed(this, 60)
         }
