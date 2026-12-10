@@ -571,9 +571,11 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   hands-free or video as ever), a long press elsewhere on the bar then a drag = move it, a short tap does nothing. While I'm hands-free it wears the teal
   microphone and a tap stops my hands-free. Ring: coral at rest, teal in a call, grey dashed when nobody can hear.
 - **A push reads the chat** (2026-12-10, hen: Yaakov pushed from the bar and his face stayed up the chat): a hold on
-  the face sends a read receipt for what came before, as sending from the floating chat does (`Messaging.pushedIn`).
-  Only sending reads, from the bar or the floating chat (hen: "only if the user will interact and send message from
-  the floating"): a reaction, playing, or starting to write there doesn't.
+  the face reads what the floating chat revealed of it (`Messaging.pushedIn`; nothing when it isn't open there; "Only
+  what it showed is read" under the drawer below). Only sending reads, from the bar or the floating chat (hen: "only
+  if the user will interact and send message from the floating"): a reaction, playing, or starting to write there
+  doesn't. **The face's other top corner counts the chat's unread messages** (coral, hidden at 0; `FloatingFace.unread`;
+  not on the merged capsule at the top).
 - **The menu button is a half moon** (2026-12-10, hen: "make the menu button a bit slimmer with rounded edges";
   `FaceBar.Moon`, `FloatingMoon`, `drawMoon`): the folded bar is a plain capsule 2 (r + 4) dp across, r the face's
   outer radius with its ring; the face sits in one round end, 4 dp from its edge, and the far end's centre is 18 dp
@@ -758,6 +760,17 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   push still being said (the live row has it), a push only where the chat keeps it as a bubble. A long text is cut at 8
   lines; shared media is a bubble of one line ("Picture", or its caption). A tap on a bubble opens the chat; a voice
   message's play button plays it there. With none left only the sender and the writing line show.
+- **Only what it showed is read** (2026-12-10, hen: "mark only the revealed messages on screen as read so that if
+  there are many messages that opt out up of the window that somehow he know that he missed messages"; Fable's option A,
+  project files `floating-read/`). Looking reads nothing; sending does (a text, Push, the bar's face, the live typing
+  going out), and then only the bubbles the drawer **revealed**: at least half of one inside its list for half a second,
+  the window landed and the screen on (`FloatingReads`, `QuickReplyWindow.Revealing`, `Messaging.floatingRevealed`).
+  The rest stays unread everywhere (the home list, the bar's face, the chat's unread line). The receipt names only what
+  was read, so on the writers' phones the reader's ringed face sits after the last one read and their dashed circle
+  stays under the last one they passed over (`ReadMarks`' skipped: messages left out of their last reading, after the
+  one they had read before it). **"↑ N unread above"** at the top of the list counts theirs still unread that it
+  hasn't revealed; a tap glides up to the first of them, or opens the chat (at its unread line) when the drawer doesn't
+  list it. The chat opened in the app, or a notification's Mark as read, reads it all (`Messaging.markAllRead`).
 - **Its height follows what it holds** up to about **55%** of the screen (`FloatingBubbles.mostHeight`), then the messages
   scroll; a new one scrolls into view. The window changes height in one 300 ms move (the first height at once).
   **The keyboard doesn't move it**: the keyboard comes up at the bottom; only a drawer too tall for what is left gives

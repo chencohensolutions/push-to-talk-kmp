@@ -116,6 +116,7 @@ import com.chencohen.ptt.ui.style.LibraryType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -177,6 +178,18 @@ object QuickReplyWindow {
     private var cardLayout: WindowManager.LayoutParams? = null
     /** The messages the drawer lists (FloatingBubbles.shown), oldest first. */
     private val drawerMessages = mutableStateOf<List<TextMessage>>(emptyList())
+
+    /**
+     * The messages of the chat it shows that the drawer revealed (FloatingReads: half a bubble in its list for half a
+     * second, landed, the screen on): what sending or a push from here reads (2026-12-10, hen, option A).
+     */
+    private val revealed = mutableStateOf<Set<String>>(emptySet())
+
+    /** It shows no chat any more (closed, another chat, the app's chat took over): nothing it revealed counts. */
+    private fun forgetRevealed(context: Context) {
+        revealed.value = emptySet()
+        floatingRevealed(context, null, emptySet())
+    }
     /** Debug builds only (DebugTriggers "bubble_add"): messages shown here and nowhere else, never sent or kept. */
     internal val debugMessages = mutableStateOf<List<TextMessage>>(emptyList())
     /** The floating chat's writing line and Push come from the conversation screen's composition; null: not floating. */
@@ -399,7 +412,10 @@ object QuickReplyWindow {
         }
         // Switching away from one left unanswered: its notification, silent.
         answer.switching(chat.value, which)?.let { notifications?.unanswered(it) }
-        if (chat.value != which) setWindowChat(context, null)
+        if (chat.value != which) {
+            setWindowChat(context, null)
+            forgetRevealed(context)
+        }
         typed.value = ""
         chat.value = which
         frontApp = context.applicationContext
@@ -808,6 +824,7 @@ object QuickReplyWindow {
     private fun leaving(app: Context) {
         val which = chat.value
         setWindowChat(app, null)
+        forgetRevealed(app)
         which?.let {
             if (typed.value.isNotBlank()) {
                 sendTyping(app, it, false)
@@ -831,6 +848,7 @@ object QuickReplyWindow {
         drawerAnim?.cancel()
         unwatchScreenOff(app)
         drawerMessages.value = emptyList()
+        forgetRevealed(app)
         split.value = null
         pulled = 0f
         drawerSized = false
@@ -1145,6 +1163,7 @@ object QuickReplyWindow {
         main.removeCallbacks(landLate)
         com.chencohen.ptt.ui.contacts.ChatHandover.onLanded = null
         setWindowChat(app, null)
+        forgetRevealed(app)
         Log.i(TAG, "the app's chat took over")
         card?.animate()?.alpha(0f)?.setDuration(120)?.start()
         v.animate().alpha(0f).setDuration(120).withEndAction { gone(app, v) }.start()
@@ -1223,13 +1242,16 @@ object QuickReplyWindow {
         }
     }
 
-    /** What [chat] wrote counts as read now (writing, talking or sending from the window): the receipt goes at once. */
+    /**
+     * Sending or talking from the window reads [chat]: only what the window revealed (Messaging.floatingRevealed); the
+     * receipt goes at once.
+     */
     private fun readNow(context: Context, chat: String) {
         // From here on, what comes in is read at once, and they're told it's in view (Messaging.windowChat).
         setWindowChat(context, chat)
         answer.answer()
         notifications?.answered(chat)
-        CoroutineScope(Dispatchers.Default).launch { runCatching { markReadFromNotification(context, chat) } }
+        CoroutineScope(Dispatchers.Default).launch { runCatching { readFromWindow(context, chat) } }
     }
 
     private fun startTalk(context: Context, chat: String, video: Boolean) {
@@ -1330,6 +1352,7 @@ object QuickReplyWindow {
         val messages = drawerMessages.value
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - 1) }
+        Revealing(context, current, list)
         // The card opens once there is a writing line and the messages are in: one move, to its real height.
         if (merged && composer != null && messages.isNotEmpty()) LaunchedEffect(Unit) {
             delay(CARD_SETTLE_MS)
@@ -1411,10 +1434,11 @@ object QuickReplyWindow {
                             }
                         }
                         val openLabel = stringResource(R.string.quick_reply_open)
+                        Box(Modifier.weight(1f, fill = false)) {
                         androidx.compose.foundation.lazy.LazyColumn(
                             state = list,
                             // In the card a tap on the empty part opens the chat, as the header does.
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier
                                 .then(if (merged) Modifier.heightIn(min = 36.dp).clickable(onClickLabel = openLabel) { openChat(context, current) } else Modifier)
                                 .testTag("quick-messages"),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 2.dp),
@@ -1423,6 +1447,8 @@ object QuickReplyWindow {
                             items(messages, key = { it.id }) { message ->
                                 Box(Modifier.animateItem()) { DrawerBubble(context, current, state, message) }
                             }
+                        }
+                        UnreadAbove(context, current, state, messages, list, Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
                         }
                         Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(0.5.dp).background(LibraryColors.OnBackground.copy(alpha = 0.10f)))
                         // The writing line and Push, from the conversation screen (kept as it was while the chat grows over it).
@@ -1452,6 +1478,67 @@ object QuickReplyWindow {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Follows what the drawer's [list] reveals of [current] (FloatingReads): a bubble at least half in the list for
+     * [FloatingReads.MS], the window landed and the screen on. Told to the shared logic as it grows.
+     */
+    @Composable
+    private fun Revealing(context: Context, current: String, list: androidx.compose.foundation.lazy.LazyListState) {
+        val power = remember { context.getSystemService(android.os.PowerManager::class.java) }
+        LaunchedEffect(current, list) {
+            floatingRevealed(context, current, revealed.value)
+            androidx.compose.runtime.snapshotFlow {
+                val info = list.layoutInfo
+                info.visibleItemsInfo
+                    .filter { com.chencohen.ptt.messaging.FloatingReads.shows(it.offset, it.offset + it.size, info.viewportStartOffset, info.viewportEndOffset) }
+                    .mapNotNull { it.key as? String }.toSet()
+            }.collectLatest { ids ->
+                if (ids.isEmpty()) return@collectLatest
+                delay(com.chencohen.ptt.messaging.FloatingReads.MS)
+                // Growing into the chat, or the screen off: not seen here (yet).
+                while (phase != Phase.Floating || power?.isInteractive == false) delay(250)
+                if (chat.value != current) return@collectLatest
+                val now = revealed.value + ids
+                if (now != revealed.value) {
+                    revealed.value = now
+                    floatingRevealed(context, current, now)
+                }
+            }
+        }
+    }
+
+    /**
+     * "↑ 6 unread above" at the top of the drawer's list (2026-12-10, hen, option A): theirs still unread that the drawer
+     * hasn't revealed, read or not. A tap glides up to the first of them, or opens the chat (at its unread line) when
+     * the drawer doesn't list it (older than its 15 minutes).
+     */
+    @Composable
+    private fun UnreadAbove(
+        context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, messages: List<TextMessage>,
+        list: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier,
+    ) {
+        val seen = revealed.value
+        val unseen = remember(state.conversations[current], seen) { com.chencohen.ptt.messaging.FloatingReads.unseen(state.conversations[current].orEmpty(), seen) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val count = unseen.size
+        androidx.compose.animation.AnimatedVisibility(count > 0, modifier = modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            val words = androidx.compose.ui.res.pluralStringResource(R.plurals.float_unread_above, count.coerceAtLeast(1), count.coerceAtLeast(1))
+            Text(
+                "↑ $words", color = LibraryColors.Accent,
+                style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                modifier = Modifier.shadow(3.dp, CircleShape).background(LibraryColors.Raised, CircleShape)
+                    .clickable(role = Role.Button) {
+                        when (val jump = com.chencohen.ptt.messaging.FloatingReads.jump(unseen, messages.map { it.id })) {
+                            is com.chencohen.ptt.messaging.FloatingReads.Jump.ToItem -> scope.launch { list.animateScrollToItem(jump.index) }
+                            com.chencohen.ptt.messaging.FloatingReads.Jump.OpenChat -> openChat(context, current)
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                    .testTag("quick-unread-above"),
+            )
         }
     }
 

@@ -207,6 +207,11 @@
         <item quantity="one">%d unread message</item>
         <item quantity="other">%d unread messages</item>
     </plurals>
+    <!-- The floating chat's pill over its list: theirs still unread that it hasn't shown (2026-12-10). -->
+    <plurals name="float_unread_above">
+        <item quantity="one">%d unread above</item>
+        <item quantity="other">%d unread above</item>
+    </plurals>
     <plurals name="chat_unread_replies">
         <item quantity="one">%d unread reply</item>
         <item quantity="other">%d unread replies</item>

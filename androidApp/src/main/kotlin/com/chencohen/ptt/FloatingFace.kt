@@ -35,6 +35,12 @@ internal object FloatingFace {
     var more: FloatingMoon? = null
     var badge: ImageView? = null
 
+    /**
+     * How many of the chat's messages are unread, on the face's other top corner (2026-12-10, hen, option A of
+     * floating-read: what the floating chat didn't reveal stays unread, and the face says so). Hidden at 0.
+     */
+    var unread: TextView? = null
+
     /** The face's bitmap is on Push for this chat and title. */
     private var faceOf: String? = null
 
@@ -134,6 +140,21 @@ internal object FloatingFace {
             rightMargin = -dp(context, 2)
             topMargin = -dp(context, 2)
         })
+        unread = TextView(context).apply {
+            id = R.id.float_face_unread
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            minWidth = dp(context, 20)
+            setPadding(dp(context, 5), 0, dp(context, 5), 0)
+            background = GradientDrawable().apply { cornerRadius = dp(context, 10).toFloat(); setColor(FloatingLook.PINK); setStroke(dp(context, 2), FloatingLook.BAR) }
+            visibility = View.INVISIBLE
+        }
+        push.addView(unread, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(context, 20), Gravity.LEFT or Gravity.TOP).apply {
+            leftMargin = -dp(context, 2)
+            topMargin = -dp(context, 2)
+        })
         faceOf = null
         drawnOut = false
     }
@@ -160,11 +181,23 @@ internal object FloatingFace {
                 b.layoutParams = blp
             }
         }
+        // The unread count on the other top corner.
+        unread?.let { u ->
+            val want = if (horizontal) Gravity.RIGHT or Gravity.TOP else Gravity.LEFT or Gravity.TOP
+            val ulp = u.layoutParams as? FrameLayout.LayoutParams ?: return
+            if (ulp.gravity != want) {
+                ulp.gravity = want
+                ulp.leftMargin = if (horizontal) 0 else -dp(context, 2)
+                ulp.rightMargin = if (horizontal) -dp(context, 2) else 0
+                u.layoutParams = ulp
+            }
+        }
     }
 
     fun forget() {
         more = null
         badge = null
+        unread = null
         faceOf = null
     }
 
@@ -227,6 +260,7 @@ internal object FloatingFace {
         val badge = badge ?: return
         if (!on()) {
             badge.visibility = View.INVISIBLE
+            unread?.visibility = View.INVISIBLE
             if (faceOf != null) {
                 faceOf = null
                 button.setImageResource(R.drawable.ic_bubble_mic)
@@ -281,6 +315,12 @@ internal object FloatingFace {
         badge.setColorFilter(if (look.badge == FaceBar.Badge.SILENCED) 0xFF17201F.toInt() else Color.WHITE)
         badge.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); setStroke(dp(context, 2), FloatingLook.BAR) }
         badge.visibility = View.VISIBLE
+        val count = messagingState(context).value.unread[chat] ?: 0
+        unread?.let { u ->
+            val words = if (count > 99) "99+" else count.toString()
+            if (u.text.toString() != words) u.text = words
+            u.visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
+        }
     }
 
     /**

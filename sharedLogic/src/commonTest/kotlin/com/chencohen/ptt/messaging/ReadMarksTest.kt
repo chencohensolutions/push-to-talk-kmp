@@ -72,6 +72,31 @@ class ReadMarksTest {
     }
 
     @Test
+    fun whatTheyPassedOverInTheFloatingChatKeepsTheirDashedCircle() {
+        // 2026-12-10 (hen): the floating chat read only the last two it revealed; the two above it stay unread there.
+        fun read(id: String, at: Long, readAt: Long) = mine(id, at, MessageStatus.READ).copy(readAt = readAt)
+        val chat = listOf(
+            read("a", 1, 100), mine("b", 2, MessageStatus.DELIVERED), mine("c", 3, MessageStatus.DELIVERED),
+            read("d", 4, 200), read("e", 5, 200),
+        )
+        val places = ReadMarks.places(chat)
+        assertEquals(setOf(ReadMarks.Place("sharon", read = true, at = 200, host = "e"), ReadMarks.Place("sharon", read = false, at = null, host = "c")), places.toSet())
+        // One reading named everything: no dashed circle up the chat.
+        val whole = listOf(read("a", 1, 100), read("b", 2, 200), read("c", 3, 200))
+        assertTrue(ReadMarks.places(whole).none { !it.read && it.host != "c" })
+        // An old one never told read (before their reading before last) isn't taken for skipped.
+        val old = listOf(mine("x", 0, MessageStatus.DELIVERED), read("a", 1, 100), read("b", 2, 200))
+        assertTrue(ReadMarks.places(old).none { !it.read && it.host == "x" })
+        // A group the same, each member by their own receipts.
+        val g = "group:x"
+        fun msg(id: String, at: Long, readBy: Map<String, Long>) = TextMessage(id, g, outgoing = true, body = id, at = at, readBy = readBy, status = MessageStatus.DELIVERED)
+        val group = listOf(msg("a", 1, mapOf("dana" to 100L)), msg("b", 2, emptyMap()), msg("c", 3, mapOf("dana" to 200L)))
+        val marks = ReadMarks.places(group, members = listOf("dana"))
+        assertTrue(ReadMarks.Place("dana", read = false, at = null, host = "b") in marks)
+        assertTrue(marks.any { it.read && it.host == "c" })
+    }
+
+    @Test
     fun overlappingVideosPairUpSideBySide() {
         fun video(id: String, out: Boolean, at: Long, ms: Long) = TextMessage(id, "sharon", outgoing = out, body = "", at = at, clip = Clip(id, "", ClipKind.BURST, ms, video = true))
         val a = video("a", false, 1_000, 5_000)

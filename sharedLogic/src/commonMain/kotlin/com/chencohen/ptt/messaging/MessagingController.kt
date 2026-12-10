@@ -321,7 +321,7 @@ class MessagingController internal constructor(
                 if (surface == com.chencohen.ptt.talk.live.Surface.CHAT) {
                     // Its talk room is joined while it is on screen (phase 5b).
                     if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) messaging.live.show(chat)
-                    if (chat != null) messaging.markRead(chat)
+                    if (chat != null) messaging.markAllRead(chat)
                 }
             }
         }

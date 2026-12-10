@@ -3825,25 +3825,62 @@ internal class Messaging(
     }
 
     /**
+     * The floating chat shows [chat] and has revealed [ids] of its messages (FloatingReads); null: it shows none. While
+     * it does, what reads that chat there reads only those (2026-12-10, hen: "mark only the revealed messages on screen
+     * as read so that if there are many messages that opt out up of the window ... he know that he missed messages";
+     * Fable's option A, docs/screens/notifications.md): sending, a push, live typing. The chat's own screen in front,
+     * a notification's Mark as read, still read it all ([markAllRead]).
+     */
+    fun floatingRevealed(chat: String?, ids: Set<String>) {
+        floatingSeen = chat?.let { it to ids }
+    }
+
+    private var floatingSeen: Pair<String, Set<String>>? = null
+
+    /** What [markRead] in [chat] may read: null everything, else only these ids (the floating chat's revealed ones). */
+    private fun readLimit(chat: String): Set<String>? =
+        floatingSeen?.takeIf { it.first == chat && !(openChat == chat && foreground) }?.second
+
+    /**
      * My push in [chat] from the floating bar's face reads it, as sending from the floating chat does (2026-12-10, hen:
-     * Yaakov pushed from the bar and his face stayed up the chat; "only if the user will interact and send message
-     * from the floating then the previous messages on his window will mark as read"). The receipt goes on its own, so
-     * the push never waits for it.
+     * Yaakov pushed from the bar and his face stayed up the chat): only what the floating chat revealed, so nothing
+     * when it isn't open on that chat. The receipt goes on its own, so the push never waits for it.
      */
     fun pushedIn(chat: String) {
-        scope.launch { markRead(chat) }
+        scope.launch { markReadOnly(chat, floatingSeen?.takeIf { it.first == chat }?.second ?: emptySet()) }
     }
 
     /**
-     * The conversation with [user] is on screen: its texts are read. A read receipt goes to them (and, as a copy, to
-     * this user's other phones, which take their notifications down).
+     * The conversation with [user] is read: its texts, or, while the floating chat shows it, only those it revealed
+     * ([floatingRevealed]). A read receipt goes to them (and, as a copy, to this user's other phones, which take their
+     * notifications down).
      */
     suspend fun markRead(user: String) {
+        val limit = readLimit(user)
+        if (limit == null) markAllRead(user) else markReadOnly(user, limit)
+    }
+
+    /** All of [user]'s chat is read (on screen, a notification's Mark as read), whatever the floating chat revealed. */
+    suspend fun markAllRead(user: String) {
         val unread = store.messagesWith(user).filter { !it.outgoing && !it.read }
         if (unread.isEmpty()) return
         unread.forEach { store.putMessage(it.copy(read = true)) }
         publish()
         notifier?.read(user)
+        sendReceipt(user, read = true, unread.map { it.id })
+    }
+
+    /**
+     * Only [ids] of [user]'s chat are read: the receipt names them alone, so their faces on the writers' phones stop
+     * there and what was skipped shows as not read yet (ReadMarks). Its notification stays while some are left unread.
+     */
+    suspend fun markReadOnly(user: String, ids: Set<String>) {
+        val all = store.messagesWith(user).filter { !it.outgoing && !it.read }
+        val unread = all.filter { it.id in ids }
+        if (unread.isEmpty()) return
+        unread.forEach { store.putMessage(it.copy(read = true)) }
+        publish()
+        if (unread.size == all.size) notifier?.read(user)
         sendReceipt(user, read = true, unread.map { it.id })
     }
 

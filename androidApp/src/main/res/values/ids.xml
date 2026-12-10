@@ -7,6 +7,7 @@
     <item name="float_stop" type="id" />
     <item name="float_more" type="id" />
     <item name="float_face_badge" type="id" />
+    <item name="float_face_unread" type="id" />
     <item name="float_decline" type="id" />
     <item name="float_mute" type="id" />
     <item name="float_hang" type="id" />
