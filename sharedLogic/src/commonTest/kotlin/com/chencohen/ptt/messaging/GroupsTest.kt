@@ -260,6 +260,52 @@ class GroupsTest {
         listOf(hen, noa, again).forEach { it.stop() }
     }
 
+    @Test
+    fun aReinstalledMemberWhoMissedTheOwnersChangeAsksForTheGroup() = runTest {
+        // 2026-12-10 (hen): Yaakov started over; the owner's phone opened his messages (it trusted his new key) but its
+        // one change naming that key never reached him, so his phone showed the group with no name, no members and no
+        // history, after every restart. His phone now asks the owner, whose phone names the key and sends the group.
+        var clock = 1_000_000L
+        val server = FakeServer()
+        val hen = GroupPhone(server, "hen", this, 1, clock = { clock })
+        val dana = GroupPhone(server, "dana", this, 2, clock = { clock })
+        val noa = GroupPhone(server, "noa", this, 3, clock = { clock })
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, dana)
+        pair(hen, noa)
+        val id = makeTrip(hen, dana, noa)
+        clock += 60_000
+        hen.messaging.sendText(Group.chatOf(id), "Hello trip")
+        advanceUntilIdle()
+        clock += 60_000
+        noa.messaging.sendText(Group.chatOf(id), "Hey")
+        advanceUntilIdle()
+        dana.stop()
+
+        clock += 86_400_000L
+        val again = GroupPhone(server, "dana", this, 9, number = 2, clock = { clock })
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        // Hen's phone trusts her new key, as an accepted contact, but its group still names the old one.
+        val newKey = again.engine.identityKey()!!
+        hen.engine.forget("dana")
+        hen.engine.trustIdentity("dana", newKey)
+        hen.store.putContact(hen.store.contact("dana")!!.copy(identityKey = Base64.encode(newKey), changedKey = null))
+        assertEquals(0L, again.store.group(id)?.version ?: 0L, "only the server's list of it")
+
+        again.messaging.groups.refresh()
+        advanceUntilIdle()
+
+        val g = again.group(id)
+        assertEquals(setOf("hen", "dana", "noa"), g.readers.map { it.user }.toSet(), "the group, with its members")
+        assertEquals(Base64.encode(newKey), hen.group(id).member("dana")!!.identityKey, "the owner named her new key")
+        assertEquals(setOf("Hello trip", "Hey"), again.chat(id).map { it.body }.toSet(), "and its history")
+        listOf(hen, noa, again).forEach { it.stop() }
+    }
+
     /** Dana starts over on a new install (number 2) and Hen, the owner, accepts her new key. */
     private suspend fun TestScope.danaStartsOver(server: FakeServer, hen: GroupPhone, dana: GroupPhone, clock: () -> Long): GroupPhone {
         dana.stop()

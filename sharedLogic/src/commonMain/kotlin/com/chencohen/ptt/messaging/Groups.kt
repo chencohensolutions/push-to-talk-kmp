@@ -141,6 +141,35 @@ internal class Groups(
             val group = store.group(server.id) ?: continue
             if (group.owner == self.user && group.version == 0L && !group.gone && server.members.any { it != self.user } && !wantsHistory(group.id)) wantHistory(group.id)
         }
+        // A member's new install that has a group only from the server's list (no name, no members): the owner's phone
+        // sends its signed state when it names the new key, but only that once (2026-12-10: Yaakov started over, the
+        // owner's one send didn't reach him, and the group stayed empty after every restart). Asked of the owner here.
+        for (server in listed) {
+            val group = store.group(server.id) ?: continue
+            if (group.owner != self.user && group.version == 0L && !group.gone && self.user in server.members) askOwnerForState(group)
+        }
+    }
+
+    /** When this phone last asked a group's owner for its signed state, by group id. */
+    private val stateAsked = mutableMapOf<String, Long>()
+
+    /**
+     * Asks [group]'s owner for the group (a history request: the owner's phone answers a member's with its signed state
+     * first, then the history), at most once a [ASK_AGAIN_MS]. The group's history is wanted from then on.
+     */
+    private suspend fun askOwnerForState(group: Group) {
+        val at = now()
+        if ((stateAsked[group.id] ?: Long.MIN_VALUE) > at - ASK_AGAIN_MS) return
+        stateAsked[group.id] = at
+        store.meta = store.meta.let { it.copy(groupHistoryWanted = it.groupHistoryWanted + group.id) }
+        try {
+            sender.send(group.owner, Content(historyRequest = HistoryRequestContent(group = group.id)), pushKind = PushKind.SYNC)
+            println("TalkHistory: asked ${group.owner} for group ${group.id}, held here only from the server's list")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("TalkHistory: couldn't ask ${group.owner} for group ${group.id}: $e")
+        }
     }
 
     /** The owner's side: the signed members follow the server's answers (accepted, left, declined). */
@@ -483,16 +512,37 @@ internal class Groups(
      */
     fun receiveHistoryRequest(from: DeviceAddress, sessionKey: ByteArray, request: HistoryRequestContent) {
         val self = me() ?: return
-        val group = store.group(request.group)?.takeIf { !it.gone && it.isReader(self.user) } ?: return
+        var group = store.group(request.group)?.takeIf { !it.gone && it.isReader(self.user) } ?: return
         if (from.user == self.user) return
         // The owner asking, from a new install: its session opened, so this user accepted the owner's new key. What
         // this phone holds goes back: the group's last state (re-signed there) and all of its history.
         val ownerAsks = from.user == group.owner && group.owner != self.user
-        if (!ownerAsks && (group.owner != self.user || !named(group, from.user, sessionKey) || !group.isReader(from.user))) return
+        if (!ownerAsks && (group.owner != self.user || !group.isReader(from.user))) return
         scope.launch {
             try {
-                if (ownerAsks) group.signedState?.let { state ->
-                    sender.send(from.user, Content(groupChange = GroupChangeContent(Base64.decode(state), ByteArray(0))), pushKind = PushKind.SYNC)
+                if (!ownerAsks && !named(group, from.user, sessionKey)) {
+                    // A member on a key this group doesn't name yet: named now when it is the key this user trusts for
+                    // them as a paired contact (accepted here: their session opened on it), so the group follows.
+                    val contact = store.contact(from.user)?.takeIf { it.paired && it.changedKey == null && it.identityKey == Base64.encode(sessionKey) }
+                    if (contact == null) {
+                        println("TalkHistory: group ${group.id}'s history not sent to ${from.user}: a key the group doesn't name")
+                        return@launch
+                    }
+                    memberKeyChanged(from.user, contact.identityKey, acceptedNow = false)
+                    group = store.group(group.id) ?: return@launch
+                    if (!named(group, from.user, sessionKey)) return@launch
+                }
+                if (ownerAsks) {
+                    group.signedState?.let { state ->
+                        sender.send(from.user, Content(groupChange = GroupChangeContent(Base64.decode(state), ByteArray(0))), pushKind = PushKind.SYNC)
+                    }
+                } else {
+                    // A member asking may have missed the change that named their key (one send, never retried): the
+                    // group's signed state goes first, so a new install that has it only from the server's list gets it.
+                    group.signedState?.let { state ->
+                        val bytes = Base64.decode(state)
+                        sender.send(from.user, Content(groupChange = GroupChangeContent(bytes, engine.sign(bytes))), pushKind = PushKind.SYNC)
+                    }
                 }
                 sendHistory(group, from.user, request.before)
             } catch (e: CancellationException) {
