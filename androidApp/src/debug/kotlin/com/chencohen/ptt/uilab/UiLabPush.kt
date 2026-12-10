@@ -96,6 +96,8 @@ fun Modifier.labPush(state: LabState): Modifier = composed {
     pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
+                        // The face's own touch: the bar's long press to move leaves it to Push (labMove).
+                        state.faceDownAt = down.uptimeMillis
                         val way = state.person(LabState.ME).way
                         if (way == Way.VOICE || way == Way.VIDEO) {
                             if (waitForUpOrCancellation() != null) state.set(LabState.ME, Way.OFF)

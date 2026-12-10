@@ -574,8 +574,12 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves
   or resizes when it opens, closes, or when Push is pressed.
 - **It opens by itself** while a voice comes in and stays `FaceBar.AFTER_VOICE_MS` (3 s) after it ends; it stays out
-  during a call. It folds on a tap elsewhere, on "···" again, or when what opened it ends. Folded by hand while a
-  voice still comes in, it stays folded until the next voice.
+  during a call. It folds on a tap elsewhere, on "···" again (2026-12-10, hen: "how to collapse the bar after
+  extending?": "···" stays right after the face when the menu is out, the menu after it, so the second tap is on the
+  same spot), or when what opened it ends. Opened by hand, it folds by itself after `FaceBar.HAND_MS` (5 s) with no
+  finger on the bar and no voice coming in (a touch on the bar waits again). Folded by hand while a voice still comes
+  in, it stays folded until the next voice. A tap outside the bar reaches the bar's window as an outside touch
+  (`FLAG_WATCH_OUTSIDE_TOUCH`; checked on the emulator) and folds it, the tap still going to the app beneath.
 - **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
 - **At the top: one capsule** (2026-12-10, hen: "isn't it supposed to be merged?"; `FaceBarMergedTop`, MergedCard's
   face bar mode): her face (Push) in the top centre, then the call's other faces (34 dp, each in their ring colour: me

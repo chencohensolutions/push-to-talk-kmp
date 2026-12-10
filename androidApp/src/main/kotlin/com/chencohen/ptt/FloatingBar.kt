@@ -532,6 +532,7 @@ internal object FloatingBar {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         lockHost?.touched?.invoke()
+                        FloatingFace.touched()
                         QuickReplyWindow.ownTouch()
                         downX = e.rawX
                         downY = e.rawY

@@ -81,7 +81,8 @@ fun FaceBarCapsule(
         }
     }
     val faceView: @Composable () -> Unit = { Face(look, face, faceGesture, ms) }
-    val more: @Composable () -> Unit = { More(1f - open, onMore) }
+    // "···" stays right after the face, open or not: a second tap on it folds the menu (2026-12-10, hen).
+    val more: @Composable () -> Unit = { More(1f, onMore) }
     Box(modifier.shadow(12.dp, shape).clip(shape).background(FaceBarColors.Capsule).testTag("face-bar")) {
         when (look.grow) {
             FaceBar.Grow.ROW -> Column(
@@ -106,8 +107,8 @@ fun FaceBarCapsule(
                 verticalArrangement = Arrangement.spacedBy((FaceBar.GAP_DP * open).dp),
             ) {
                 faceView()
+                more()
                 if (open > 0.01f) items(false)
-                if (open < 0.99f) more()
             }
             FaceBar.Grow.UP -> Column(
                 Modifier.padding(FaceBar.PAD_DP.dp),
@@ -116,7 +117,7 @@ fun FaceBarCapsule(
             ) {
                 if (open > 0.01f) items(true)
                 faceView()
-                if (open < 0.99f) more()
+                more()
             }
         }
     }
@@ -162,7 +163,7 @@ private fun Face(look: FaceBar.Look, face: @Composable () -> Unit, gesture: Modi
     }
 }
 
-/** "···": opens or folds the menu. It fades as the menu takes its place (on the side), stays at the top. */
+/** "···": opens or folds the menu; always there, right after the face. */
 @Composable
 private fun More(shown: Float, onMore: () -> Unit) {
     Box(
@@ -238,6 +239,8 @@ fun FaceBarMergedTop(
     onHangUp: () -> Unit,
     ms: Int = 300,
     tag: String = "face-bar-top",
+    lift: Pair<Float, Float>? = null,
+    cardGesture: Modifier = Modifier,
 ) {
     val f = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
     val ends = androidx.compose.runtime.remember { arrayOf(target, target) }
@@ -249,9 +252,11 @@ fun FaceBarMergedTop(
         f.animateTo(1f, tween(ms, easing = FastOutSlowInEasing))
     }
     val l = com.chencohen.ptt.talk.live.MergedLayout.between(ends[0], ends[1], f.value)
-    fun Modifier.at(r: com.chencohen.ptt.talk.live.MRect): Modifier = this.offset((middle + r.x).dp, (top + r.y).dp).size(r.w.dp, r.h.dp)
+    val lx = lift?.first ?: 0f
+    val ly = lift?.second ?: 0f
+    fun Modifier.at(r: com.chencohen.ptt.talk.live.MRect): Modifier = this.offset((middle + lx + r.x).dp, (top + ly + r.y).dp).size(r.w.dp, r.h.dp)
     val card = RoundedCornerShape(l.card.radius.dp)
-    Box(Modifier.at(l.card).shadow(12.dp, card).clip(card).background(FaceBarColors.Capsule).testTag(tag))
+    Box(Modifier.at(l.card).shadow(12.dp, card).clip(card).background(FaceBarColors.Capsule).then(cardGesture).testTag(tag))
     for ((r, content) in listOf(l.videoHers to hers, l.videoMine to mine)) {
         if (r.alpha <= 0f) continue
         Box(Modifier.at(r).graphicsLayer { alpha = r.alpha }.clip(RoundedCornerShape(r.radius.dp))) { content() }

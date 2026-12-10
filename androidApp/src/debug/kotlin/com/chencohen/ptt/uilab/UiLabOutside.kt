@@ -31,6 +31,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -138,7 +141,7 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
         }
     }
     val faceGesture = Modifier.labPush(state)
-    val more: () -> Unit = { state.faceMenu.tapMore(state.faceMenu.shown(System.currentTimeMillis(), call)); state.menuTick++; Unit }
+    val more: () -> Unit = { state.faceMenu.tapMore(state.faceMenu.shown(System.currentTimeMillis(), call), System.currentTimeMillis()); state.menuTick++; Unit }
     val silence: () -> Unit = { state.silenced = !state.silenced; state.faceMenu.tapElsewhere(); state.menuTick++; Unit }
     val chat: () -> Unit = { state.faceMenu.tapElsewhere(); state.menuTick++; state.screen = LabScreen.CALL_CHAT; Unit }
     val hang: () -> Unit = { hangUp?.invoke(); state.faceMenu.tapElsewhere(); state.menuTick++; Unit }
@@ -150,7 +153,7 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
         // At the top a call doesn't keep the menu out (the capsule holds the call): "⋮" opens it, as the app's.
         val topOut = state.faceMenu.shown(now, false)
         if (topOut) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.faceMenu.tapElsewhere(); state.menuTick++ } })
-        val topMore: () -> Unit = { state.faceMenu.tapMore(state.faceMenu.shown(System.currentTimeMillis(), false)); state.menuTick++; Unit }
+        val topMore: () -> Unit = { state.faceMenu.tapMore(state.faceMenu.shown(System.currentTimeMillis(), false), System.currentTimeMillis()); state.menuTick++; Unit }
         TopCapsule(state, look.copy(menu = topOut), chatFace, faceGesture, topMore, silence, chat, hang, ms, w, statusBar, topOut)
         return
     }
@@ -164,7 +167,14 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
     }
     // At the top the folded capsule (face and "···") is centred; opened, its row grows down and to the end.
     val x = if (grow == FaceBar.Grow.ROW) (w - (FaceBar.PAD_DP * 2 + FaceBar.FACE_DP + FaceBar.GAP_DP + FaceBar.MORE_W_DP)) / 2 else left
-    FaceBarCapsule(look, chatFace, faceGesture, more, silence, chat, hang, ms, Modifier.offset(x.dp, topY.dp).testTag("lab-floating-bar"))
+    val lift = state.barLift
+    FaceBarCapsule(
+        look, chatFace, faceGesture, more, silence, chat, hang, ms,
+        Modifier.offset((x + (lift?.first ?: 0f)).dp, (topY + (lift?.second ?: 0f)).dp)
+            .graphicsLayer { val k = if (lift != null) 1.06f else 1f; scaleX = k; scaleY = k }
+            .labMove(state, edge) { dropY -> faceY + dropY }
+            .testTag("lab-floating-bar"),
+    )
 }
 
 /**
@@ -222,5 +232,78 @@ private fun TopCapsule(
         time = time,
         hers = { tile(dana) }, mine = { tile(me) },
         onMore = more, onSilence = silence, onChat = chat, onHangUp = hang, ms = ms, tag = "lab-floating-bar",
+        lift = state.barLift,
+        cardGesture = Modifier.labMove(state, com.chencohen.ptt.talk.live.DockEdge.TOP) { dy -> statusBar + 8f + 32f + dy },
     )
+}
+
+/**
+ * The lab's bar moves as the app's (BarTouch, notifications.md "Moving the bar"): a long press on anything but the
+ * face lifts it (grown a little, a haptic tick), a drag moves it, let go it docks at the nearest place (the top,
+ * a side, the bottom: by [faceYAfter], the face's height in dp after a drop [dy] dp down); let go unmoved, it stays.
+ * A plain drag does nothing; a menu button under a long press gets no click.
+ */
+fun Modifier.labMove(state: LabState, edge: com.chencohen.ptt.talk.live.DockEdge, faceYAfter: (Float) -> Float): Modifier = composed {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val h = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat()
+    pointerInput(edge) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
+            if (state.faceDownAt == down.uptimeMillis) return@awaitEachGesture
+            // A finger on the bar: a menu opened by hand waits its 5 s again.
+            state.faceMenu.touched(System.currentTimeMillis())
+            state.menuTick++
+            val touch = com.chencohen.ptt.talk.live.BarTouch(viewConfiguration.touchSlop / density)
+            touch.down(down.uptimeMillis, edge, false, com.chencohen.ptt.talk.live.BarSpot.BUTTON, canLift = true)
+            var lifted = false
+            fun act(steps: List<com.chencohen.ptt.talk.live.BarTouch.Step>) {
+                for (step in steps) when (step) {
+                    com.chencohen.ptt.talk.live.BarTouch.Step.Lift -> {
+                        lifted = true
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        state.barLift = 0f to 0f
+                    }
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.Move -> state.barLift = step.dx to step.dy
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.DropMove -> {
+                        val dy = state.barLift?.second ?: 0f
+                        state.barLift = null
+                        if (!step.cancelled) {
+                            val y = faceYAfter(dy)
+                            state.barDock = when {
+                                y < h * 0.22f -> LabDock.TOP
+                                y > h * 0.78f -> LabDock.BOTTOM
+                                else -> LabDock.SIDE
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            var nowMs = down.uptimeMillis
+            while (true) {
+                val event = if (!lifted && touch.longPressAt >= 0) {
+                    withTimeoutOrNull((touch.longPressAt - nowMs).coerceAtLeast(1)) {
+                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    }
+                } else awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                if (event == null) {
+                    act(touch.time(touch.longPressAt, true))
+                    continue
+                }
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                nowMs = change.uptimeMillis
+                val dx = (change.position.x - down.position.x) / density
+                val dy = (change.position.y - down.position.y) / density
+                // Lifted, the bar has the touch: what is under the finger gets nothing more (no click).
+                if (lifted) change.consume()
+                if (!change.pressed) {
+                    act(touch.up(dx, dy, false))
+                    break
+                }
+                act(touch.move(dx, dy, true, false))
+            }
+            if (state.barLift != null) state.barLift = null
+        }
+    }
 }

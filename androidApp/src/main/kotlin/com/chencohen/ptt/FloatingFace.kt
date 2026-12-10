@@ -161,11 +161,15 @@ internal object FloatingFace {
 
     fun tapMore(context: Context) {
         val out = menuOut()
-        menu.tapMore(out)
+        // A second tap on "···" folds it (2026-12-10, hen: "how to collapse the bar after extending?").
+        menu.tapMore(out, System.currentTimeMillis())
         if (!out) back = growsBack(context)
         drawnOut = menuOut()
         FloatingBar.morphPill()
     }
+
+    /** A finger went down on the bar: a menu opened by hand waits its 5 s again (FaceBar.HAND_MS). */
+    fun touched() = menu.touched(System.currentTimeMillis())
 
     /** A menu item was used, or a tap fell outside the bar: it folds. */
     fun fold() {
@@ -296,8 +300,10 @@ internal object FloatingFace {
             standMore(context, it, false)
             val upright = FloatingWindows.dock.edge.upright
             put(it, px(context, a.more), if (upright) dp(context, MORE_ACROSS) else dp(context, MORE_ALONG))
-            it.alpha = (1f - m) * shown * (1f - FloatingBar.hintsShown)
-            it.visibility = if (m < 1f) View.VISIBLE else View.INVISIBLE
+            // Always there, open or not: a second tap on it folds the menu. Away only while Push is held.
+            it.alpha = shown * (1f - FloatingBar.hintsShown)
+            it.visibility = View.VISIBLE
+            it.isClickable = FloatingBar.hintsShown < 0.1f
         }
     }
 

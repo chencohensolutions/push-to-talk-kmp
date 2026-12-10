@@ -105,8 +105,8 @@ object FaceBar {
     /**
      * The floating window's face bar along its edge (dp from its start: left, or top upright), the one rule its window
      * and views follow (2026-12-10, hen: "the bar is still jumping when tapping"; FloatingFace). The face is [push]
-     * long; the menu ([menu] out, 0..1) is three [item]s [GAP_DP] apart after the face or, [back], before it; "···" is
-     * [more] long after it. While Push is held ([held], 0..1, the hold targets' share) the slide target takes a slot
+     * long; "···" is [more] long right after it, always there; the menu ([menu] out, 0..1) is three [item]s [GAP_DP]
+     * apart after "···" or, [back], before the face. While Push is held ([held], 0..1, the hold targets' share) the slide target takes a slot
      * [item] long, [HOLD_GAP_DP] before the face (Chat's place, as the old bar had it), and the menu is away. Whatever
      * comes or goes, it comes before or after the face: the window is placed by the face ([faceCentre]), so the face
      * never moves.
@@ -123,32 +123,48 @@ object FaceBar {
 
     fun along(menu: Float, back: Boolean, held: Float, push: Float, item: Float, more: Float): Along {
         val items = (item + GAP_DP) * 3 * menu
-        val folded = (GAP_DP + more) * (1f - menu)
         val slot = (item + HOLD_GAP_DP) * held
         val before = slot + if (back) items else 0f
-        val after = if (back) folded else maxOf(items, folded)
+        // "···" stays right after the face, open or not (a second tap there folds the menu); the menu follows it.
+        val after = GAP_DP + more + if (back) 0f else items
         val faceStart = PAD_DP + before
+        val moreAt = faceStart + push + GAP_DP
         val itemAt = (0 until 3).map { k ->
-            if (back) faceStart - (GAP_DP + item) * (k + 1) * menu else faceStart + push + GAP_DP + (item + GAP_DP) * k * menu
+            if (back) faceStart - (GAP_DP + item) * (k + 1) * menu else moreAt + more + GAP_DP + (item + GAP_DP) * k * menu
         }
-        return Along(PAD_DP + before + push + after + PAD_DP, faceStart, push, faceStart + push + GAP_DP, itemAt, faceStart - HOLD_GAP_DP - item)
+        return Along(PAD_DP + before + push + after + PAD_DP, faceStart, push, moreAt, itemAt, faceStart - HOLD_GAP_DP - item)
     }
 
+    /** A menu opened by hand folds by itself after this long untouched (ms), while no voice comes in. */
+    const val HAND_MS = 5_000L
+
     /**
-     * The menu's state: opened by a tap on "···" (until a tap elsewhere or on "···" again), by an incoming voice (while
-     * it comes in and [AFTER_VOICE_MS] after), or by a call (while it lasts). Times in ms.
+     * The menu's state: opened by a tap on "···" (until a tap on "···" again or elsewhere, or [HAND_MS] untouched
+     * while quiet: 2026-12-10, hen: "how to collapse the bar after extending?"), by an incoming voice (while it comes
+     * in and [AFTER_VOICE_MS] after), or by a call (while it lasts). Times in ms.
      */
     class Menu {
         private var tapped = false
+        private var touchedAt = Long.MIN_VALUE
         private var voiceEndedAt = Long.MIN_VALUE
         private var voiceOn = false
 
         /** Folded by hand while a voice still came in: that voice no longer holds it out (the next one does). */
         private var putAway = false
 
-        /** A tap on "···": opens it, or folds it when it is out (a call still keeps it out). */
-        fun tapMore(shownNow: Boolean) {
-            if (shownNow) tapElsewhere() else tapped = true
+        /** A tap on "···" at [now]: opens it, or folds it when it is out (a call still keeps it out). */
+        fun tapMore(shownNow: Boolean, now: Long) {
+            if (shownNow) tapElsewhere() else {
+                tapped = true
+                touchedAt = now
+            }
+        }
+
+        /** A finger on the bar at [now]: an open menu waits [HAND_MS] again before it folds. */
+        fun touched(now: Long) {
+            // Only while it is still out by hand: one that already folded by itself stays folded (a touch on "···" then
+            // opens it, never folds what it had just brought back).
+            if (byHand(now)) touchedAt = now else if (!voiceOn) tapped = false
         }
 
         /** A tap anywhere else (outside the bar, or a menu item done): it folds back now. */
@@ -163,15 +179,23 @@ object FaceBar {
             if (incoming && !voiceOn) putAway = false
             if (voiceOn && !incoming && !putAway) voiceEndedAt = now
             if (!incoming) putAway = false
+            if (!incoming && voiceOn && tapped) touchedAt = maxOf(touchedAt, now)
             voiceOn = incoming
         }
 
+        /** Opened by hand and not yet folded by itself at [now]. */
+        private fun byHand(now: Long): Boolean = tapped && (voiceOn || now - touchedAt < HAND_MS)
+
         /** Is it out at [now] ([call]: a call goes on, it stays out)? */
         fun shown(now: Long, call: Boolean): Boolean =
-            tapped || call || (voiceOn && !putAway) || (voiceEndedAt != Long.MIN_VALUE && now - voiceEndedAt < AFTER_VOICE_MS)
+            byHand(now) || call || (voiceOn && !putAway) || (voiceEndedAt != Long.MIN_VALUE && now - voiceEndedAt < AFTER_VOICE_MS)
 
         /** When to look again (ms from [now]) for it to fold by itself; null: nothing timed. */
-        fun nextLook(now: Long): Long? =
-            if (!voiceOn && voiceEndedAt != Long.MIN_VALUE && now - voiceEndedAt < AFTER_VOICE_MS) AFTER_VOICE_MS - (now - voiceEndedAt) else null
+        fun nextLook(now: Long): Long? {
+            if (voiceOn) return null
+            val afterVoice = if (voiceEndedAt != Long.MIN_VALUE && now - voiceEndedAt < AFTER_VOICE_MS) AFTER_VOICE_MS - (now - voiceEndedAt) else null
+            val hand = if (tapped && now - touchedAt < HAND_MS) HAND_MS - (now - touchedAt) else null
+            return listOfNotNull(afterVoice, hand).maxOrNull()
+        }
     }
 }
