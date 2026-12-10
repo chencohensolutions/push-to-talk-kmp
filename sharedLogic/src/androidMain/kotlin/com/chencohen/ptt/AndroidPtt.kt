@@ -794,13 +794,28 @@ suspend fun leaveGroupFromNotification(context: Context, group: String) {
     withContext(messagingWork) { messaging.groups.leave(group) }
 }
 
-/** Mark as read, from a notification. */
+/** Mark as read, from a notification: all of the chat, whatever the floating chat revealed. */
 suspend fun markReadFromNotification(context: Context, user: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        messaging.markAllRead(user)
+        messaging.wake()
+    }
+}
+
+/** Sending or talking from the floating chat reads [user]'s chat: only what it revealed (Messaging.floatingRevealed). */
+suspend fun readFromWindow(context: Context, user: String) {
     val messaging = hub(context)
     withContext(messagingWork) {
         messaging.markRead(user)
         messaging.wake()
     }
+}
+
+/** The floating chat shows [chat] (null: none) and has revealed [ids] of it: what it sends reads only those. */
+fun floatingRevealed(context: Context, chat: String?, ids: Set<String>) {
+    val messaging = hub(context)
+    background.launch { messaging.floatingRevealed(chat, ids) }
 }
 
 /** Keys, /ws, contacts and pair requests (docs/screens/contacts.md). */

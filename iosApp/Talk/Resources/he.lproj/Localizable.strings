@@ -985,12 +985,12 @@
 "face_not_quite" = "לפי הטלפון זה לא ממש נראה %1$@. אפשר להשאיר או לצלם שוב.";
 "talk_session" = "לחיצה לדיבור";
 "talk_panel_you" = "אני";
-"talk_hands_free_mark" = "ללא ידיים";
 "talk_more_talking" = "+%1$ld מדברים · %2$@";
 "talk_minimize" = "חזרה לתצוגה הקטנה";
 "talk_call_no_room" = "אי אפשר להפוך לשיחה כרגע";
 "talk_stop_sending" = "הפסקת שידור";
 "talk_silence" = "השתקה";
+"float_menu" = "עוד: השתקה, צ׳אט, ניתוק";
 "talk_unsilence" = "ביטול ההשתקה";
 "talk_hang_up_with" = "סיום השיחה עם %1$@";
 "talk_hang_up_menu" = "ניתוק, %1$ld שיחות";

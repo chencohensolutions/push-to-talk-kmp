@@ -207,6 +207,11 @@
         <item quantity="two">%d הודעות שלא נקראו</item>
         <item quantity="other">%d הודעות שלא נקראו</item>
     </plurals>
+    <plurals name="float_unread_above">
+        <item quantity="one">הודעה אחת שלא נקראה למעלה</item>
+        <item quantity="two">%d שלא נקראו למעלה</item>
+        <item quantity="other">%d שלא נקראו למעלה</item>
+    </plurals>
     <plurals name="chat_unread_replies">
         <item quantity="one">תגובה אחת שלא נקראה</item>
         <item quantity="two">%d תגובות שלא נקראו</item>

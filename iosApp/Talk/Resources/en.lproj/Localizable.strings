@@ -986,12 +986,12 @@
 "face_not_quite" = "That doesn’t quite look like %1$@, as far as the phone can tell. Keep it, or take another.";
 "talk_session" = "Push-to-talk";
 "talk_panel_you" = "You";
-"talk_hands_free_mark" = "Hands-free";
 "talk_more_talking" = "+%1$ld talking · %2$@";
 "talk_minimize" = "Back to the small view";
 "talk_call_no_room" = "Can’t make this a call right now";
 "talk_stop_sending" = "Stop sending";
 "talk_silence" = "Silence";
+"float_menu" = "More: Silence, Chat, Hang up";
 "talk_unsilence" = "Unsilence";
 "talk_hang_up_with" = "Hang up with %1$@";
 "talk_hang_up_menu" = "Hang up, %1$ld calls";

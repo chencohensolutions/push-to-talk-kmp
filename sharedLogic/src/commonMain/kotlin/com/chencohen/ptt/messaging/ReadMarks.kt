@@ -83,8 +83,31 @@ object ReadMarks {
      */
     data class Mark(val who: String, val read: Boolean, val at: Long?, val under: Boolean = false)
 
-    /** How far each participant got in [messages] (their places in it; -1: nowhere). */
-    private class Progress(val received: Map<String, Int>, val read: Map<String, Int>)
+    /**
+     * How far each participant got in [messages] (their places in it; -1: nowhere). [skipped]: the last message they
+     * passed over without reading in their last reading (below).
+     */
+    private class Progress(val received: Map<String, Int>, val read: Map<String, Int>, val skipped: Map<String, Int> = emptyMap())
+
+    /**
+     * Messages someone passed over (2026-12-10, hen: the floating chat reads only what it revealed, "so that if there
+     * are many messages that opt out up of the window ... he know that he missed messages"): their last read receipt
+     * named later messages but not some before them. Only between that receipt's first message and the last one they
+     * had read before it, so a message never told read long ago (a burst heard live, a time with Show I've read off)
+     * isn't taken for one. By participant, the last of them. [readAt]: when [who] read message i (null: not told);
+     * [owes]: message i is one [who] would read (not theirs, with a gap of its own).
+     */
+    private fun skipped(size: Int, who: Collection<String>, readAt: (String, Int) -> Long?, owes: (String, Int) -> Boolean): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        for (w in who) {
+            val last = (size - 1 downTo 0).firstOrNull { readAt(w, it) != null } ?: continue
+            val at = readAt(w, last)!!
+            val before = (last - 1 downTo 0).firstOrNull { j -> readAt(w, j)?.let { it < at } == true } ?: continue
+            val hole = (last - 1 downTo before + 1).firstOrNull { j -> readAt(w, j) == null && owes(w, j) } ?: continue
+            out[w] = hole
+        }
+        return out
+    }
 
     /**
      * [members]: a group's other members; null: one to one, the participant is each message's `user`. What was read
@@ -145,7 +168,21 @@ object ReadMarks {
                 }
             }
         }
-        return Progress(received, read)
+        val who = members ?: messages.mapTo(HashSet()) { it.user }
+        val skipped = skipped(
+            messages.size, who,
+            readAt = { w, i ->
+                val m = messages[i]
+                if (members != null) m.readBy[w] else if (m.outgoing && m.user == w && m.status == MessageStatus.READ) (m.readAt ?: 0L) else null
+            },
+            owes = { w, i ->
+                val m = messages[i]
+                // Mine only once it reached the server (one still sending or failed was never theirs to read).
+                val went = !m.outgoing || (m.status != MessageStatus.PENDING && m.status != MessageStatus.FAILED)
+                anchor(m) && went && (if (members != null) m.outgoing || m.author != w else m.outgoing && m.user == w)
+            },
+        )
+        return Progress(received, read, skipped)
     }
 
     /**
@@ -201,6 +238,13 @@ object ReadMarks {
             readAt?.let { gapAt[it] }?.let { gap ->
                 val m = messages[readAt]
                 out += Place(who, read = true, at = if (members == null) (if (m.outgoing) m.readAt else m.at) else m.readBy[who] ?: m.at.takeIf { m.author == who }, host = gap.id)
+            }
+            // Passed over in their last reading: their dashed circle stays under the last one they skipped (it is on
+            // their phone, not read), in place of the one for how far their phone has (one dashed circle each).
+            val skippedAt = progress.skipped[who]?.takeIf { who !in hiddenReaders && readAt != null && it < readAt }
+            if (skippedAt != null) {
+                gapAt[skippedAt]?.let { gap -> out += Place(who, read = false, at = null, host = gap.id) }
+                continue
             }
             // Read past it (a group's later message of someone else's): their phone has it all, no dashed circle up there.
             if (readAt != null && receivedAt != null && readAt > receivedAt) continue
