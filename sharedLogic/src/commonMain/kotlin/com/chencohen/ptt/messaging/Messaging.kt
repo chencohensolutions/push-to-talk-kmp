@@ -998,7 +998,7 @@ internal class Messaging(
     }
 
     /**
-     * Full screen closes ([keepRun]: back to the floating window with my run as it is, FullScreen.keepsRun); otherwise
+     * Full screen closes ([keepRun]: back to the floating window with my run as it is); otherwise
      * my sending there ends first (back to the chat).
      */
     fun closeFullScreen(keepRun: Boolean) {

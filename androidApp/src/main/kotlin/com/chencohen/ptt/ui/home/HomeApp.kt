@@ -1244,18 +1244,31 @@ fun HomeApp(
             // hands-free there, else the call the app shows (CallOfLive.shown); full screen is the store's
             // (MessagingState.fullScreen, FullScreen): what it opens on and what its buttons do are decided there.
             val liveNow = com.chencohen.ptt.liveView(context, messagingState)
-            val callMemo = remember { CallKept() }
+            val callKeep = remember { com.chencohen.ptt.talk.live.CallChatKeep() }
             var callTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             val openChat = chatPage?.removePrefix("chat/")
             val found = messagingState.fullScreen?.chat
                 ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.onTop(liveNow.chat(it)) }
-                ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow)
-            // A call gone for a renewal's gap (nobody live that moment) stays a moment (CallHold), unless hung up.
+                // A push alone too, as in the UI lab, unless the floating bar draws it over this screen.
+                ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow, pushes = com.chencohen.ptt.FloatingWindows.floating.bar == null)
+            // A call gone for their renewal's gap stays a moment (CallChatKeep); never after a hang-up or my own Stop alone.
             val callNow = System.currentTimeMillis()
-            if (found != null) { callMemo.chat = found; callMemo.goneAt = 0L } else if (callMemo.chat != null && callMemo.goneAt == 0L) callMemo.goneAt = callNow
-            val callChat = found ?: callMemo.chat?.takeIf { callNow - callMemo.goneAt < com.chencohen.ptt.talk.live.CallHold.HOLD_MS && liveNow.chat(it).hungUp == null }
-            LaunchedEffect(found == null && callChat != null) {
-                if (found == null && callChat != null) { kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.CallHold.HOLD_MS + 100); callTick++ }
+            val callChat = callKeep.at(
+                found, callNow,
+                theirs = { com.chencohen.ptt.talk.live.CallChatKeep.theirs(liveNow.chat(it)) },
+                keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.over(liveNow.chat(it), callNow) },
+                over = { com.chencohen.ptt.talk.live.CallChatKeep.ended(liveNow.chat(it), callNow) },
+            )
+            LaunchedEffect(callKeep.holding, callTick) {
+                if (callKeep.holding) { kotlinx.coroutines.delay(callKeep.nextLook(System.currentTimeMillis())); callTick++ }
+            }
+            // Its call-ended pill drawn (CallEnded.drawn): looked at again once it has left.
+            val endedAt = callChat?.let { com.chencohen.ptt.talk.live.CallEnded.drawn(liveNow.chat(it), callNow)?.at }
+            LaunchedEffect(endedAt) {
+                if (endedAt != null) {
+                    kotlinx.coroutines.delay((endedAt + com.chencohen.ptt.talk.live.CallEnded.SHOW_MS + com.chencohen.ptt.talk.live.CallEnded.LATE_MS + com.chencohen.ptt.talk.live.CallEnded.LEAVE_MS + 50 - System.currentTimeMillis()).coerceAtLeast(0L))
+                    callTick++
+                }
             }
             @Suppress("UNUSED_EXPRESSION") callTick
             val callDrawn = callChat?.takeIf { messagingState.call == null && messagingState.talk.roomCall == null && !inPip }
@@ -1750,7 +1763,3 @@ private class CropSession(
 )
 
 /** The call the app last drew at the top, and when it stopped being one (0: it is one), kept through a renewal's gap. */
-private class CallKept {
-    var chat: String? = null
-    var goneAt = 0L
-}

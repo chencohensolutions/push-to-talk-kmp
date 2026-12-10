@@ -22,6 +22,13 @@ system's light or dark theme.
 | `Muted` | Second lines, notes, section labels, outlines, a control that isn't there yet | |
 | `Raised` | Cards and tiles on `Background` | |
 
+The call's time chip on the card (`LiveChip`, its handset and time `OnLiveChip` #06201E; 2026-12-09, hen: "on light
+theme, the teal colour with the black text seems too dark, make the teal brighter"): a clear light teal #6FC8BD on the
+light page (8.7:1 with its ink; the deep teal was 2.3:1), the deep teal on the dark page as before. Its ink follows the
+theme (2026-12-09, hen: "dark teal with white text on dark theme and light teal with black text on light theme"): #06201E
+on the light teal, white on the dark teal #1F5F5B (7.4:1). One pair (`LiveChip`/`OnLiveChip`) for the app, the floating
+window, the lock view and the UI lab, which all draw it with CallItems.
+
 Material mapping: primary = Inverse (onPrimary = OnInverse), secondary and tertiary = Accent, surface and background
 = Background, surfaceContainer* = Raised, onSurface = OnBackground, onSurfaceVariant and outline = Muted, error = Error.
 
@@ -82,7 +89,7 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
 - **One thing changes, it doesn't swap.** A voice pill becoming a video box is one element whose frame grows (centre
   and top edge fixed), not a pill going and a box coming; an item that stays live across a short gap (voice into
   video) never leaves and comes back.
-- **The call-ended pill** (2026-12-01, hen; talk.md): the joined pill narrowing round my face, his face sliding out
+- **The call-ended pill** (2026-12-01, hen; talk.md; since 2026-12-09 drawn by the call pill): the joined pill narrowing round my face, his face sliding out
   and fading, my face gliding to the middle and the clock cross-fading into the crossed microphone are one move (the
   row's 300 ms and curve). 2 s later, or on a tap, the pill leaves up past the screen's own top edge in one move, past
   the chat's header too. It is the one live item in the chat drawn over the header on its way out.
@@ -109,6 +116,14 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
 - **Several at once is still one move** (2026-11-25, hen, several talking in a group): one joining or leaving, a
   fifth pushing out the quietest (the rest closing up), boxes narrowing from one to four, pills turning face-only:
   all are the same single move, every size worked out before it starts.
+- **A shadow is its item's own, in its shape** (2026-12-09, hen: "the shadow seems rectangle for a brief time"). An
+  item that moves or fades draws its fade, its shadow and its clip in one layer with its own rounded shape
+  (`callLayer` in the app, `labLayer` in the UI lab), so the shadow is the rounded outline at every frame of the
+  move. A shadow drawn in a layer under a fading one was cut to that layer's rectangle while it faded.
+- **A push pill that goes hands-free only reshapes** (2026-12-09, hen: "when going from push to hands-free voice the
+  animation seems to flicker"). The person keeps their item from the push pill to the call's pill or card, and the
+  call's grey shell grows out of that very pill, round and seen, and shrinks back into it the other way
+  (`CallMotion.becomes`), never growing from a point over it or fading in under it (CallMotionTest).
 - **No size guessed and corrected.** A box grows straight to its final size (its picture's shape known before it
   grows), so it never moves a second time.
 - **What comes with a move is in the move** (2026-11-29, hen: "fix animations", from a screen recording). A mark that

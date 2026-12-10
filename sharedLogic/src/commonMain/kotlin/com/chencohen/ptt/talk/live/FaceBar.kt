@@ -1,0 +1,145 @@
+package com.chencohen.ptt.talk.live
+
+/**
+ * The floating bar over other apps as one round face (2026-12-09, hen chose mock B3: docs/screens/mocks/floating-layout,
+ * "implement just the bar and how the merged bar with calls at the top"): the chat's face (a group's face for a group)
+ * is Push and nothing else; a small "···" next to it opens the menu (Silence, Chat, Hang up). The call's pill, video
+ * card and voice-push pills are not this bar's: they stay as they are (CallCard, CallOfLive).
+ *
+ * - The face: hold = talk (PushGesture, unchanged), drag = move the bar (BarTouch), a short tap does nothing, except
+ *   while I'm hands-free: it wears the teal microphone and a tap stops my hands-free.
+ * - The menu: opens on a tap on "···", by itself while a voice comes in and [AFTER_VOICE_MS] after it ends, and stays
+ *   out during a call; it closes on a tap elsewhere, a tap on "···" again, or when it goes quiet (what opened it ended).
+ * - It grows away from the face, so the face never moves or resizes under the thumb ([grow]).
+ * - Silenced (the 5 minutes' Silence, as today): the face dims and its badge is an amber crossed bell.
+ * - At the top it joins the call's pill: "···" beside the face, the menu a row under it ([Grow.ROW]).
+ */
+object FaceBar {
+    /** The menu stays this long after an incoming voice ends. */
+    const val AFTER_VOICE_MS = 3_000L
+
+    /** The face's size and the "···" button's (dp); the menu's buttons and their gap. */
+    const val FACE_DP = 62f
+    const val MORE_W_DP = 42f
+    const val MORE_H_DP = 22f
+    const val ITEM_DP = 42f
+    const val GAP_DP = 9f
+    const val PAD_DP = 8f
+
+    /** The menu's items, in this order from the face. */
+    enum class Item { SILENCE, CHAT, HANG_UP }
+
+    /** The face's ring: [REST] coral, [CALL] teal (I'm hands-free), [QUIET] the grey dashed one (nobody can hear). */
+    enum class Ring { REST, CALL, QUIET }
+
+    /** The badge at the face's corner: Push's coral microphone, the teal one (a tap stops my hands-free), or silenced. */
+    enum class Badge { MIC, MIC_LIVE, SILENCED }
+
+    /** Where the menu grows: under the face, over it (near the screen's bottom), or as a row under it at the top. */
+    enum class Grow { DOWN, UP, ROW }
+
+    /** What a tap on the face does: nothing (it is only Push), or stops my hands-free. */
+    enum class FaceTap { NOTHING, STOP_HANDS_FREE }
+
+    /** How the face and its menu look now. [hangUp]: Hang up can end something (faint otherwise, as today). */
+    data class Look(
+        val ring: Ring,
+        val badge: Badge,
+        val dim: Boolean,
+        val menu: Boolean,
+        val grow: Grow,
+        val hangUp: Boolean,
+        val tap: FaceTap,
+    )
+
+    /**
+     * What the face shows: [handsFree] I am hands-free (my run, voice or video); [call] two or more are (I'm one of
+     * them); [cantHear] nobody in the chat can hear a push now (the grey dashed state); [silenced] the bar's Silence is
+     * on; [menu] as [Menu.shown]; [hangUp] something to hang up on.
+     */
+    fun look(handsFree: Boolean, call: Boolean, cantHear: Boolean, silenced: Boolean, menu: Boolean, grow: Grow, hangUp: Boolean): Look = Look(
+        ring = when {
+            handsFree || call -> Ring.CALL
+            cantHear -> Ring.QUIET
+            else -> Ring.REST
+        },
+        badge = when {
+            silenced -> Badge.SILENCED
+            handsFree -> Badge.MIC_LIVE
+            else -> Badge.MIC
+        },
+        dim = silenced,
+        menu = menu,
+        grow = grow,
+        hangUp = hangUp,
+        tap = if (handsFree) FaceTap.STOP_HANDS_FREE else FaceTap.NOTHING,
+    )
+
+    /** The menu's length along the way it grows (dp): its items and gaps, past the face. */
+    val MENU_DP: Float = Item.entries.size * ITEM_DP + Item.entries.size * GAP_DP
+
+    /**
+     * Where the menu grows on [edge]: at the top a row under the face; elsewhere down from the face, unless that would
+     * pass the screen's [bottomDp] (less [marginDp]) from the face's centre at [faceYDp], then up. All in dp.
+     */
+    fun grow(edge: DockEdge, faceYDp: Float, bottomDp: Float, marginDp: Float = 16f): Grow = when {
+        edge == DockEdge.TOP -> Grow.ROW
+        edge == DockEdge.BOTTOM -> Grow.UP
+        faceYDp + FACE_DP / 2 + MENU_DP + PAD_DP > bottomDp - marginDp -> Grow.UP
+        else -> Grow.DOWN
+    }
+
+    /**
+     * The face's centre in the bar's own frame (dp from its top left), kept where it is whatever the menu does: the
+     * menu grows away from it ([grow]), so the window only grows on the other side. [w] and [h]: the bar's size
+     * folded (the face and "···"); opened it is longer by [MENU_DP] on its growing side.
+     */
+    fun faceAt(grow: Grow, menu: Float): Pair<Float, Float> {
+        val c = PAD_DP + FACE_DP / 2
+        return when (grow) {
+            Grow.UP -> c to c + MENU_DP * menu
+            Grow.DOWN, Grow.ROW -> c to c
+        }
+    }
+
+    /**
+     * The menu's state: opened by a tap on "···" (until a tap elsewhere or on "···" again), by an incoming voice (while
+     * it comes in and [AFTER_VOICE_MS] after), or by a call (while it lasts). Times in ms.
+     */
+    class Menu {
+        private var tapped = false
+        private var voiceEndedAt = Long.MIN_VALUE
+        private var voiceOn = false
+
+        /** Folded by hand while a voice still came in: that voice no longer holds it out (the next one does). */
+        private var putAway = false
+
+        /** A tap on "···": opens it, or folds it when it is out (a call still keeps it out). */
+        fun tapMore(shownNow: Boolean) {
+            if (shownNow) tapElsewhere() else tapped = true
+        }
+
+        /** A tap anywhere else (outside the bar, or a menu item done): it folds back now. */
+        fun tapElsewhere() {
+            tapped = false
+            voiceEndedAt = Long.MIN_VALUE
+            putAway = voiceOn
+        }
+
+        /** Whether a voice comes in now ([incoming]), at [now]. */
+        fun voice(incoming: Boolean, now: Long) {
+            if (incoming && !voiceOn) putAway = false
+            if (voiceOn && !incoming && !putAway) voiceEndedAt = now
+            if (!incoming) putAway = false
+            voiceOn = incoming
+        }
+
+        /** Is it out at [now] ([call]: a call goes on, it stays out)? */
+        fun shown(now: Long, call: Boolean): Boolean =
+            tapped || call || (voiceOn && !putAway) || (voiceEndedAt != Long.MIN_VALUE && now - voiceEndedAt < AFTER_VOICE_MS)
+
+        /** When to look again (ms from [now]) for it to fold by itself; null: nothing timed. */
+        fun nextLook(now: Long): Long? =
+            if (!voiceOn && voiceEndedAt != Long.MIN_VALUE && now - voiceEndedAt < AFTER_VOICE_MS) AFTER_VOICE_MS - (now - voiceEndedAt) else null
+    }
+}

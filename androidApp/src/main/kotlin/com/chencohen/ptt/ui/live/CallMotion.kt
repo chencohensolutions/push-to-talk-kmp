@@ -44,9 +44,13 @@ internal fun Modifier.at(l: CallLook): Modifier = this.offset(l.x.dp, l.y.dp).si
 /**
  * The call's one clock (docs/screens/style.md "Placed by number, not by a row"): every item has a frame worked out by
  * CallCard and they all move to their new frames together, from wherever they are, in one move (300 ms,
- * FastOutSlowIn). An item that comes grows from its frame's centre, one that goes shrinks into it.
+ * FastOutSlowIn). An item that comes grows from its frame's centre, one that goes shrinks into it; the call's shell
+ * grows out of the push pill it becomes and shrinks back into it ([becomes]).
  */
-class CallMotion {
+class CallMotion(
+    /** Whose motion it is, in the trace ([trace]): the app's call ("app"), the floating window's, the lab's. */
+    val name: String = "",
+) {
     var from by mutableStateOf<Map<String, CallLook>>(emptyMap())
     var to by mutableStateOf<Map<String, CallLook>>(emptyMap())
     val t = Animatable(1f)
@@ -71,10 +75,11 @@ class CallMotion {
     }
 
     suspend fun go(target: Map<String, CallLook>, ms: Int) {
+        trace?.invoke(name, target)
         val current = now()
         val keys = current.keys + target.keys
-        from = keys.associateWith { current[it] ?: target.getValue(it).away() }
-        to = keys.associateWith { target[it] ?: current.getValue(it).let { c -> if (c.alpha == 0f) c else c.away() } }
+        from = keys.associateWith { current[it] ?: becomes(it, current, target) ?: target.getValue(it).away() }
+        to = keys.associateWith { target[it] ?: becomes(it, target, current) ?: current.getValue(it).let { c -> if (c.alpha == 0f) c else c.away() } }
         t.snapTo(0f)
         t.animateTo(1f, tween(ms, easing = FastOutSlowInEasing))
         from = target
@@ -82,6 +87,24 @@ class CallMotion {
     }
 
     companion object {
+        /**
+         * Each move's target as it is asked for (debug builds turn it on: DebugTriggers `-a call_trace`), to compare
+         * the app's sequence of moves with the UI lab's step by step. Null: off.
+         */
+        var trace: ((name: String, target: Map<String, CallLook>) -> Unit)? = null
+
+        /**
+         * The pill a push-only pill becomes, or comes back to (2026-12-09, hen: "going from push to hands-free voice the
+         * animation seems to flicker"): the call's shell that comes as someone's push pill turns hands-free grows out of
+         * that very pill (its frame, round, seen), and one that goes shrinks back into it, so the pill only reshapes:
+         * nothing grows from a point over it or fades in under it. [a]: where the shell is missing, [b]: where it is.
+         */
+        internal fun becomes(key: String, a: Map<String, CallLook>, b: Map<String, CallLook>): CallLook? {
+            if (key != SHELL) return null
+            val pill = a.entries.firstOrNull { (k, l) -> k.startsWith("p:") && l.ring > 0.5f && (b[k]?.ring ?: 1f) < 0.5f }?.value ?: return null
+            return pill.copy(ring = 0f, video = 0f, mark = 0f)
+        }
+
         const val SHELL = "shell"
         const val BAR = "bar"
         const val CLOCK = "clock"

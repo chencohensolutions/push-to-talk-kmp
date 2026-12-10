@@ -1364,7 +1364,7 @@ speed, the fold rule, where the videos rest) moved to sharedLogic with its tests
 testbots: `oneclock-video/tests/step5-before`, `step5-after`. The quiet fold and its beat (`FloatDock.QUIET_MS`,
 `BarPose.beat`) were removed on 2026-11-30 (hen: "remove this auto hide feature"); the keyboard, full-screen and
 by-hand folds stay. Left: the bar's own drawing flags (`burstLive`, `talking`,
-`locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill), which
+`locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill, deleted 2026-12-09), which
 move other things than the bar's place. Next: step 6, calls and Telecom.
 
 **Step 6, calls and Telecom, done** (`calls/InCall.kt`, `calls/AudioOwner.kt`, `calls/CallHostOrder.kt`,
@@ -1534,6 +1534,36 @@ The quick reply window's holding is `messaging/QuickReplyHold` (a message held w
 window with its sound only when it opens it, or the shade; posted silently when left unanswered or the woken push is
 over) and its `answered` flag `QuickReplyAnswer` (answered, more came, switching away or closing on a chat left
 unanswered; `QuickReplyHoldTest`).
+
+## The call management refactor (2026-12-09, hen: "refactor everything that related to call management, remove unused code, make it better")
+
+The hands-free call at the top (`CallCard`, `CallOfLive`; drawn by `CallTop` in the app and `FloatingCall` over other
+apps) is the design; the layers that grew before it are trimmed to what still draws. No change anyone sees but the
+double shapes it removes. In steps, each building and passing:
+
+**Step 1, what nothing calls any more, removed:** `LiveFullScreen` (the call screen as the live full screen; the new
+full screen replaced it) with `FullScreen.view` and `FullScreen.keepsRun` (closing full screen says `keepRun` itself);
+`TalkTabGuests` (the Talk tab's guest rows, gone since every chat is on its list) with its test; the chat's
+`LiveBoxes`, private `VoicePill` and `LocalLiveBoxHeight` (never provided); the Android `ui/live/LiveLayout` alias
+(the chat reads the shared `talk/live/LiveLayout`). Kept: `LiveVideos` and `CallScreen`'s `live`, `minimize` and
+`canFlip` (an ordinary call's screen; for hen to decide).
+
+**Step 2, one keep-through-a-gap rule:** the chat a call is drawn for stays `CallHold.HOLD_MS` (8 s) after it stops
+being found (a renewal's gap), unless hung up or no longer shown there. The app's call at the top (`HomeApp`, its
+`CallKept`) and the call over other apps (`FloatingCall`, its `goneAt`) each had a copy; both are now
+`CallChatKeep` (`talk/live/CallOfLive.kt`, `CallChatKeepTest`). The hold only rides over someone else's gap (2026-12-09:
+"full screen closes at once when I hang up"): it keeps a chat only if someone other than me was hands-free in it when
+last found (`CallChatKeep.theirs`), and never once the call there ended, hung up by me or by them
+(`CallChatKeep.over`, so not after my own Hang up, and after theirs only while its call-ended pill shows), nor after my own Stop alone. Which chat each surface draws stays its own
+(the app: full screen's, else the open chat when `CallOfLive.onTop`, else `CallOfLive.shown`; over other apps: the
+shown call among the floating window's chats). One clock: the chat's call time (`TalkUiState.callSince`, `CallStarts`),
+else the first hands-free start (`CallOfLive.since`); `HandsFreeClock` is left only to the old rows that still draw
+(the lock view, push video, split views).
+
+**Step 3, the words nothing says any more:** 16 strings no code reads (in both languages, and iOS's from
+`tools/ios-strings.py`): the old live panel's "live" and "live, hands-free", the old bar's "You're talking" and "%1$s
+and you are talking", the old talk screen's Talk, Hold the button to talk, Back to the chat, Full chat, Video on and
+off, the old call screen's End, Fit and Fill, and three old debug lines.
 
 ## Next
 

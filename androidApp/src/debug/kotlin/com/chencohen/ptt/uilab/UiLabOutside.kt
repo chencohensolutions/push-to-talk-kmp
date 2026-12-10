@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chencohen.ptt.talk.live.CallCard
+import com.chencohen.ptt.talk.live.FaceBar
+import com.chencohen.ptt.ui.live.FaceBarCapsule
 import com.chencohen.ptt.talk.live.CallCard.Way
 import com.chencohen.ptt.ui.contacts.HangUpDisc
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -80,51 +82,102 @@ fun PretendOutside(state: LabState, plan: CallCard.Plan, hangUp: (() -> Unit)?) 
                 }
             }
         }
-        FloatingBar(state, plan, hangUp, maxWidth.value, maxHeight.value)
+        FloatingBar(state, plan, hangUp, maxWidth.value, maxHeight.value, top.value)
     }
 }
 
-/** The bar's own surface and size (talk.md). */
-private val BarInk = Color(0xFF191D1C)
-private const val BAR_H = 76f
-
+/**
+ * The floating bar as one round face (FaceBar, mock B3): the chat's face is Push, "···" opens Silence, Chat and Hang
+ * up. On the side it rests mid-height on the end edge, at the bottom over the navigation bar, at the top in the centre;
+ * there, with a call on, it is a row under the call (Push's face, Silence, Chat, Hang up), as one capsule with it.
+ */
 @Composable
-private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Unit)?, w: Float, h: Float) {
+private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Unit)?, w: Float, h: Float, statusBar: Float) {
     val ms = if (state.slow) 1200 else 300
     val me = state.person(LabState.ME)
     val mineFree = me.way == Way.VOICE || me.way == Way.VIDEO
-    val buttons = if (hangUp != null) 3 else 2
-    val long = 12f + 48f + 12f + 60f + 12f + if (hangUp != null) 52f + 12f else 0f
-    // Docked at the bottom (centred, 4 dp over the navigation bar's room) or upright at the end edge, mid-height.
-    val side = state.barAtSide
-    val bw = if (side) BAR_H else long
-    val bh = if (side) long else BAR_H
-    val x = if (side) w - bw - 6f else (w - bw) / 2
-    val y = if (side) h * 0.5f - bh / 2 else h - bh - 24f
-    val spec = tween<Float>(ms, easing = FastOutSlowInEasing)
-    val ax by animateFloatAsState(x, spec, label = "bar x")
-    val ay by animateFloatAsState(y, spec, label = "bar y")
-    val aw by animateFloatAsState(bw, spec, label = "bar w")
-    val ah by animateFloatAsState(bh, spec, label = "bar h")
-    val shape = RoundedCornerShape(38.dp)
-    Box(
-        Modifier.offset(ax.dp, ay.dp).size(aw.dp, ah.dp).shadow(16.dp, shape).clip(shape).background(BarInk)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape).testTag("lab-floating-bar"),
-    ) {
-        val content: @Composable () -> Unit = {
-            // Chat: the call's chat, back into the app.
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF2A302F)).clickable { state.screen = LabScreen.CALL_CHAT }.testTag("lab-floating-chat"),
-                contentAlignment = Alignment.Center,
-            ) { Icon(LibraryIcons.Chat, "Chat", tint = Color.White) }
-            // Push, or the calm grey crossed microphone (stop my sending) while I'm hands-free: the same gesture as the chat's.
-            LabPushButton(state, 60.dp, "lab-floating-push")
-            if (hangUp != null) HangUpDisc(52.dp, "lab-floating-hangup", "Hang up", null, hangUp)
-        }
-        if (side) {
-            Column(Modifier.fillMaxSize().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) { content() }
-        } else {
-            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) { content() }
+    val now = System.currentTimeMillis()
+    @Suppress("UNUSED_VARIABLE") val tick = state.menuTick
+    // A voice coming in: someone else in the chat holding Push (a call's voices keep it out as the call).
+    val incoming = state.chatPeople.any { !it.mine && it.way == Way.PUSH }
+    androidx.compose.runtime.LaunchedEffect(incoming) {
+        state.faceMenu.voice(incoming, System.currentTimeMillis())
+        state.menuTick++
+    }
+    val call = plan.call
+    val menuOut = state.faceMenu.shown(now, call)
+    androidx.compose.runtime.LaunchedEffect(state.menuTick, incoming, call) {
+        val wait = state.faceMenu.nextLook(System.currentTimeMillis()) ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(wait)
+        state.menuTick++
+    }
+    val edge = when (state.barDock) {
+        LabDock.SIDE -> com.chencohen.ptt.talk.live.DockEdge.RIGHT
+        LabDock.BOTTOM -> com.chencohen.ptt.talk.live.DockEdge.BOTTOM
+        LabDock.TOP -> com.chencohen.ptt.talk.live.DockEdge.TOP
+    }
+    // The face's own place on the screen (its centre): it stays there whatever the menu does.
+    val shell = state.lastPlaced?.shell
+    // At the top, whatever the call draws there (a call, a push's pill, someone alone hands-free): the bar is the row
+    // under it, one capsule with it; nothing drawn there: the face and "···" alone in the top centre.
+    val placed = state.lastPlaced
+    val drawn = listOfNotNull(shell, placed?.clock) + placed?.pushers?.values.orEmpty()
+    val atTopUnderCall = edge == com.chencohen.ptt.talk.live.DockEdge.TOP && drawn.isNotEmpty()
+    val faceX = when (edge) {
+        com.chencohen.ptt.talk.live.DockEdge.RIGHT -> w - 6f - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
+        else -> w / 2
+    }
+    val faceY = when (edge) {
+        com.chencohen.ptt.talk.live.DockEdge.RIGHT -> h * 0.45f
+        com.chencohen.ptt.talk.live.DockEdge.BOTTOM -> h - 24f - FaceBar.MORE_H_DP - FaceBar.GAP_DP - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
+        else -> statusBar + 4f + FaceBar.PAD_DP + FaceBar.FACE_DP / 2
+    }
+    val grow = FaceBar.grow(edge, faceY, h)
+    val look = FaceBar.look(
+        handsFree = mineFree, call = call && mineFree, cantHear = false, silenced = state.silenced,
+        menu = menuOut, grow = grow, hangUp = hangUp != null,
+    )
+    val chatFace: @Composable () -> Unit = {
+        val dana = state.person("dana")
+        Box(Modifier.fillMaxSize().background(if (state.group) Color(0xFF3A6EA5) else hueOf(dana)), contentAlignment = Alignment.Center) {
+            Text(if (state.group) "F" else "D", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
     }
+    val faceGesture = Modifier.labPush(state)
+    val more: () -> Unit = { state.faceMenu.tapMore(state.faceMenu.shown(System.currentTimeMillis(), call)); state.menuTick++; Unit }
+    val silence: () -> Unit = { state.silenced = !state.silenced; state.faceMenu.tapElsewhere(); state.menuTick++; Unit }
+    val chat: () -> Unit = { state.faceMenu.tapElsewhere(); state.menuTick++; state.screen = LabScreen.CALL_CHAT; Unit }
+    val hang: () -> Unit = { hangUp?.invoke(); state.faceMenu.tapElsewhere(); state.menuTick++; Unit }
+    // A tap anywhere else folds the menu.
+    if (menuOut && !call) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.faceMenu.tapElsewhere(); state.menuTick++ } })
+    }
+    if (atTopUnderCall) {
+        // Under the call's pill or card: one row, Push's face first, as one capsule with the call.
+        // Under the call and its time chip where it hangs below the card.
+        val y = drawn.maxOf { it.y + it.h } + 6f
+        Box(Modifier.fillMaxWidth().offset(y = y.dp), contentAlignment = Alignment.TopCenter) {
+            FaceBarRow(look, chatFace, faceGesture, silence, chat, hang, ms, Modifier)
+        }
+        return
+    }
+    val spec = tween<Float>(ms, easing = FastOutSlowInEasing)
+    val open by animateFloatAsState(if (menuOut) 1f else 0f, spec, label = "menu")
+    // The capsule's top left: the face fixed, the capsule growing away from it.
+    val left = faceX - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
+    val topY = when (grow) {
+        FaceBar.Grow.UP -> faceY - FaceBar.PAD_DP - FaceBar.FACE_DP / 2 - FaceBar.MENU_DP * open
+        else -> faceY - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
+    }
+    // At the top the folded capsule (face and "···") is centred; opened, its row grows down and to the end.
+    val x = if (grow == FaceBar.Grow.ROW) (w - (FaceBar.PAD_DP * 2 + FaceBar.FACE_DP + FaceBar.GAP_DP + FaceBar.MORE_W_DP)) / 2 else left
+    FaceBarCapsule(look, chatFace, faceGesture, more, silence, chat, hang, ms, Modifier.offset(x.dp, topY.dp).testTag("lab-floating-bar"))
+}
+
+/** At the top with a call: Push's face and the menu in one row under the call. */
+@Composable
+private fun FaceBarRow(
+    look: FaceBar.Look, face: @Composable () -> Unit, gesture: Modifier, silence: () -> Unit, chat: () -> Unit, hang: () -> Unit, ms: Int, modifier: Modifier,
+) {
+    com.chencohen.ptt.ui.live.FaceBarUnderCall(look, face, gesture, silence, chat, hang, ms, modifier.testTag("lab-floating-bar"))
 }

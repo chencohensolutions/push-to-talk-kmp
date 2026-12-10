@@ -1,0 +1,280 @@
+package com.chencohen.ptt
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import com.chencohen.ptt.FloatingLook.dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.chencohen.ptt.talk.live.FaceBar
+
+/**
+ * The floating bar as one round face over other apps (FaceBar, mock B3; docs/screens/notifications.md, "The floating
+ * bar as one round face"): on a side or the bottom, Push shows the chat's face and is only Push; "···" after it opens
+ * the menu (Silence, Chat, Hang up), which grows away from the face. The bar's views, gestures and window are
+ * FloatingBar's: this is where they are put and what they show in that mode. Push's place on the screen is the bar's
+ * anchor (FloatingWindows.barStart), so the face stays put as the menu comes and goes.
+ *
+ * While Push is held the bar is as before around it (the slide target in Chat's place, before Push), Push still put.
+ * Not on the lock view, while a call rings, or docked at the top (FloatingMerged).
+ */
+internal object FloatingFace {
+    /** The menu's state (shared rules). */
+    val menu = FaceBar.Menu()
+
+    /** The menu grows before the face (up, near the screen's bottom), decided as it opens. */
+    var back = false
+
+    /** "···" and the corner badge on the face. */
+    var more: TextView? = null
+    var badge: ImageView? = null
+
+    /** The face's bitmap is on Push for this chat and title. */
+    private var faceOf: String? = null
+
+    private const val MORE_ALONG = 22
+    private const val MORE_ACROSS = 42
+    private const val ITEM = 48
+
+    /** The face mode is on now (and not while Push is held there: then the bar is as before around Push). */
+    fun on(): Boolean = FloatingWindows.lockHost == null && FloatingBar.ringing == null && !FloatingBar.mergedTop()
+
+    fun shape(): Boolean = on() && !FloatingBar.heldHere()
+
+    /** Its menu is kept here: as the round face, or on the merged card at the top (FloatingMerged draws it there). */
+    fun menuHere(): Boolean = FloatingWindows.lockHost == null && FloatingBar.ringing == null
+
+    /** Is the menu out now (an incoming voice, a call, a tap on "···")? */
+    fun menuOut(now: Long = System.currentTimeMillis()): Boolean = menu.shown(now, FloatingBar.hangThere && FloatingBar.locked)
+
+    /** "···" lies flat, 42 × 22 dp, on every edge: its length along the bar. */
+    private fun moreAlong(context: Context): Int = dp(context, if (FloatingWindows.dock.edge.upright) MORE_ALONG else MORE_ACROSS)
+
+    /** The bar's length along its edge with the menu [m] out (0..1). */
+    fun length(context: Context, m: Float): Int {
+        val pad = dp(context, 8)
+        val gap = dp(context, 9)
+        val items = (dp(context, ITEM) + gap) * 3 * m
+        val more = (gap + moreAlong(context)) * (1f - m)
+        val after = if (back) more else maxOf(items, more)
+        val before = if (back) items else 0f
+        return ((pad + before + dp(context, FloatingLook.PUSH_DP) + after + pad) / 2).toInt() * 2
+    }
+
+    /** Push's (the face's) centre from the bar's centre, along it. */
+    fun pushFromCentre(context: Context, m: Float): Float {
+        val pad = dp(context, 8)
+        val gap = dp(context, 9)
+        val before = if (back) (dp(context, ITEM) + gap) * 3 * m else 0f
+        return pad + before + dp(context, FloatingLook.PUSH_DP) / 2f - length(context, m) / 2f
+    }
+
+    /** "···" and the face's badge, added to the bar once it is made. */
+    fun makeViews(context: Context, row: FrameLayout, push: FrameLayout) {
+        more = TextView(context).apply {
+            id = R.id.float_more
+            text = "···"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFDFE6E4.toInt())
+            background = GradientDrawable().apply { cornerRadius = dp(context, 11).toFloat(); setColor(0xFF2A3432.toInt()) }
+            contentDescription = context.getString(R.string.float_menu)
+            visibility = View.INVISIBLE
+            setOnClickListener { tapMore(context) }
+        }
+        row.addView(
+            more,
+            FrameLayout.LayoutParams(dp(context, MORE_ACROSS), dp(context, MORE_ALONG), Gravity.LEFT or Gravity.TOP),
+        )
+        badge = ImageView(context).apply {
+            id = R.id.float_face_badge
+            setPadding(dp(context, 5), dp(context, 5), dp(context, 5), dp(context, 5))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.INVISIBLE
+        }
+        push.addView(badge, FrameLayout.LayoutParams(dp(context, 24), dp(context, 24), Gravity.RIGHT or Gravity.BOTTOM).apply {
+            rightMargin = -dp(context, 2)
+            bottomMargin = -dp(context, 2)
+        })
+        faceOf = null
+        drawnOut = false
+    }
+
+    fun forget() {
+        more = null
+        badge = null
+        faceOf = null
+    }
+
+    fun tapMore(context: Context) {
+        val out = menuOut()
+        menu.tapMore(out)
+        if (!out) back = growsBack(context)
+        drawnOut = menuOut()
+        FloatingBar.morphPill()
+    }
+
+    /** A menu item was used, or a tap fell outside the bar: it folds. */
+    fun fold() {
+        if (!menuOut()) {
+            menu.tapElsewhere()
+            return
+        }
+        menu.tapElsewhere()
+        drawnOut = menuOut()
+        FloatingBar.morphPill()
+    }
+
+    /** Near the screen's bottom (or its end, at the bottom edge) the menu grows before the face. */
+    private fun growsBack(context: Context): Boolean {
+        val row = FloatingBar.pushBox ?: return false
+        val at = IntArray(2).also { row.getLocationOnScreen(it) }
+        val screen = context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+        val density = context.resources.displayMetrics.density
+        val upright = FloatingWindows.dock.edge.upright
+        val face = (if (upright) at[1] + row.height / 2f else at[0] + row.width / 2f) / density
+        val end = (if (upright) screen.height() else screen.width()) / density
+        val edge = if (upright) FloatingWindows.dock.edge else com.chencohen.ptt.talk.live.DockEdge.RIGHT
+        return FaceBar.grow(edge, face, end) == FaceBar.Grow.UP
+    }
+
+    /** The pulse: an incoming voice opens the menu (and 3 s after); its timer folds it. True when it changed. */
+    // Out as last drawn: the 3 s after their voice end by the clock alone, so "now" against "just before" can't see it.
+    private var drawnOut = false
+
+    fun follow(context: Context, incoming: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        val was = drawnOut
+        menu.voice(incoming, now)
+        val out = menuOut(now)
+        drawnOut = out
+        if (out && !was) back = growsBack(context)
+        if (out != was) android.util.Log.i("TalkBubble", "face menu ${if (out) "out" else "folded"} (their voice ${if (incoming) "on" else "off"})")
+        return out != was
+    }
+
+    /** The face on Push (the chat's picture or its letter), its ring's colour in a call, and its badge. */
+    fun paint(context: Context) {
+        val button = FloatingBar.button ?: return
+        val badge = badge ?: return
+        if (!on()) {
+            badge.visibility = View.INVISIBLE
+            if (faceOf != null) {
+                faceOf = null
+                button.setImageResource(R.drawable.ic_bubble_mic)
+                button.scaleType = ImageView.ScaleType.CENTER_INSIDE
+                button.setPadding(dp(context, 15), dp(context, 15), dp(context, 15), dp(context, 15))
+                button.clipToOutline = false
+            }
+            return
+        }
+        val chat = FloatingBar.chat ?: return
+        val title = FloatingBar.title
+        val key = "$chat|$title"
+        // Push's own code may have put its microphone back (a press's end): the face again.
+        if (button.drawable !is android.graphics.drawable.BitmapDrawable) faceOf = null
+        if (faceOf != key) {
+            faceOf = key
+            button.setPadding(0, 0, 0, 0)
+            button.scaleType = ImageView.ScaleType.CENTER_CROP
+            button.clipToOutline = true
+            button.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            button.setImageBitmap(FloatingBar.letterFace(context, title))
+            if (com.chencohen.ptt.messaging.Group.idOf(chat) == null) {
+                val app = context.applicationContext as? TalkApp
+                app?.scope?.launch {
+                    val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(chat) } }?.get(chat) ?: return@launch
+                    val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull() ?: return@launch
+                    FloatingLook.main.post { if (FloatingBar.button === button && faceOf == key) button.setImageBitmap(bitmap.asAndroidBitmap()) }
+                }
+            }
+        }
+        val silenced = FloatingBar.chatMuted
+        val live = FloatingBar.locked
+        val look = FaceBar.look(
+            handsFree = live, call = live, cantHear = false, silenced = silenced, menu = menuOut(), grow = FaceBar.Grow.DOWN, hangUp = FloatingBar.hangThere,
+        )
+        // The face's ring is Push's own disc round it: coral at rest, teal while I'm hands-free.
+        if (live) (button.background as? GradientDrawable)?.setColor(TEAL)
+        button.alpha = if (look.dim) 0.6f else 1f
+        val (fill, icon) = when (look.badge) {
+            FaceBar.Badge.MIC -> FloatingLook.PINK to R.drawable.ic_bubble_mic
+            FaceBar.Badge.MIC_LIVE -> TEAL to R.drawable.ic_bubble_mic
+            FaceBar.Badge.SILENCED -> AMBER to R.drawable.ic_bubble_bell_off
+        }
+        badge.setImageResource(icon)
+        badge.setColorFilter(if (look.badge == FaceBar.Badge.SILENCED) 0xFF17201F.toInt() else Color.WHITE)
+        badge.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); setStroke(dp(context, 2), FloatingLook.BAR) }
+        badge.visibility = View.VISIBLE
+    }
+
+    /**
+     * Puts the bar's views in the face mode ([FloatingBar.shapePill]'s [put] along the bar): the face, then "···" or
+     * the menu (Silence, Chat, Hang up) after it, or before it when it grows back. [m]: how far the menu is out.
+     */
+    fun place(context: Context, m: Float, shown: Float, put: (View, Float, Int) -> Unit) {
+        val pad = dp(context, 8).toFloat()
+        val gap = dp(context, 9).toFloat()
+        val side = dp(context, ITEM).toFloat()
+        val face = dp(context, FloatingLook.PUSH_DP).toFloat()
+        val before = if (back) (side + gap) * 3 * m else 0f
+        val faceAt = pad + before
+        FloatingBar.pushBox?.let {
+            put(it, faceAt, dp(context, FloatingLook.PUSH_DP))
+            it.alpha = shown
+            it.visibility = View.VISIBLE
+        }
+        FloatingBar.stopPill?.visibility = View.INVISIBLE
+        FloatingBar.closeButton?.visibility = View.INVISIBLE
+        FloatingBar.capsule?.visibility = View.INVISIBLE
+        FloatingBar.faceViews.values.forEach { it.visibility = View.INVISIBLE }
+        // From the face outward: Silence, Chat, Hang up.
+        val items = listOf(FloatingBar.muteButton, FloatingBar.chatButton, FloatingBar.hangButton)
+        items.forEachIndexed { i, v ->
+            v ?: return@forEachIndexed
+            val at = if (back) faceAt - (gap + side) * (i + 1) * m else faceAt + face + gap + (side + gap) * i * m
+            put(v, at, side.toInt())
+            val faint = v === FloatingBar.hangButton && !FloatingBar.hangThere
+            v.alpha = m * shown * (if (faint) 0.35f else 1f)
+            v.scaleX = 0.6f + 0.4f * m
+            v.scaleY = v.scaleX
+            v.visibility = if (m > 0f) View.VISIBLE else View.INVISIBLE
+            v.isClickable = m > 0.9f && !faint
+        }
+        FloatingBar.chatButton?.let { chatIcon(context, it) }
+        FloatingBar.muteButton?.let { (it.background as? GradientDrawable)?.setColor(if (FloatingBar.chatMuted) AMBER else FloatingLook.MUTE_FILL) }
+        more?.let {
+            val upright = FloatingWindows.dock.edge.upright
+            put(it, faceAt + face + gap, if (upright) dp(context, MORE_ACROSS) else dp(context, MORE_ALONG))
+            it.alpha = (1f - m) * shown
+            it.visibility = if (m < 1f) View.VISIBLE else View.INVISIBLE
+        }
+    }
+
+    /** In the face mode Chat shows the chat bubble (the face is on Push). */
+    internal fun chatIcon(context: Context, v: ImageView) {
+        if (v.tag == "icon") return
+        v.tag = "icon"
+        FloatingBar.chatFaceOf = null
+        v.setImageResource(R.drawable.ic_bubble_chat)
+        v.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        val p = dp(context, 12)
+        v.setPadding(p, p, p, p)
+    }
+
+    /** Out of the face mode: "···" goes and Chat shows the face again (FloatingBar.showChatFace). */
+    fun leave(context: Context) {
+        more?.visibility = View.INVISIBLE
+        FloatingBar.chatButton?.let { if (it.tag == "icon") { it.tag = null; FloatingBar.showChatFace(context) } }
+        paint(context)
+    }
+
+    private const val TEAL = 0xFF2FA79E.toInt()
+    private const val AMBER = 0xFFF2B84B.toInt()
+}

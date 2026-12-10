@@ -72,7 +72,6 @@ import com.chencohen.ptt.FloatingLook.VIDEO_CLOCK_ROW_DP
 import com.chencohen.ptt.FloatingLook.VIDEO_PILL_PAD_DP
 import com.chencohen.ptt.FloatingLook.view
 import com.chencohen.ptt.FloatingPills.FaceRing
-import com.chencohen.ptt.FloatingPills.JoinedPill
 import com.chencohen.ptt.FloatingPills.LiveCell
 import com.chencohen.ptt.FloatingPills.VoicePill
 import com.chencohen.ptt.FloatingWindows.barRest
@@ -106,7 +105,6 @@ import com.chencohen.ptt.talk.live.LiveGlide
 import com.chencohen.ptt.talk.live.LiveGroupLayout
 import com.chencohen.ptt.talk.live.LiveItem
 import com.chencohen.ptt.talk.live.VideoPill
-import com.chencohen.ptt.talk.live.EndedVideo
 import com.chencohen.ptt.talk.live.LiveLayout
 import com.chencohen.ptt.talk.live.LiveMotion
 import com.chencohen.ptt.talk.live.LivePerson
@@ -126,20 +124,12 @@ import kotlinx.coroutines.launch
  * follows where the videos rest.
  */
 internal object FloatingRow {
-    /** The joined video pill, as one item beside the other chats' pills (placeTop). */
-    private const val UNION_ITEM = "union"
     /**
      * The row's window on its way to where the videos rest ([anchorTop]): on the items' own curve, length and frames
      * (2026-11-29, hen: "fix animations"; it was 250 ms on another curve beside their 300 ms), so the window's move
      * and theirs are one move.
      */
     internal val topGlide = LiveGlide()
-    /** A row cell's chat call time (TalkUiState.callSince): another chat's ([OTHER_CHAT]) or the row's own. */
-    internal fun callSinceOf(context: Context, key: String): Long? {
-        val chat = if (key.startsWith(OTHER_CHAT)) key.removePrefix(OTHER_CHAT) else rowChat() ?: return null
-        return messagingState(context).value.talk.callSince[chat]
-    }
-
     /** The chat whose pill is the row's "theirs" now, or still going up. */
     internal var theirShownChat: String? = null
 
@@ -155,20 +145,6 @@ internal object FloatingRow {
     /** The language reads right to left: theirs rests at the right. Only the order; the geometry is left to right. */
     internal var topRtl = false
     /** Voice pills (2026-11-24, hen: "both voice pushing then side by side pills"): theirs and mine, each in its cell. */
-    /** Both hands-free on voice: one pill in their cell (2026-11-29, hen), and how far it is joined, 0 to 1. */
-    internal var joinedNow = false
-    internal var joinMerge = 0f
-    internal var joinAnim: android.animation.ValueAnimator? = null
-    /**
-     * What the row's two sides are joined as now (Joined.kind; 2026-12-01, hen): [joinedNow] is its VOICES; a video join is
-     * one grey pill round both ([unionShell], the cells abutting), [joinShown] what is drawn, kept while it comes apart.
-     */
-    internal var joinKind = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-    internal var joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-    internal var unionShell: FloatingPills.UnionShell? = null
-    /** The video join's layout as last worked out ([placeTop]), kept while it comes apart. */
-    internal var videoJoint: com.chencohen.ptt.talk.live.VideoPill.Joint? = null
-    internal val videoJoined: Boolean get() = joinShown == com.chencohen.ptt.talk.live.Joined.Kind.VIDEO_VOICE || joinShown == com.chencohen.ptt.talk.live.Joined.Kind.VIDEOS
     internal var theirPill: VoicePill? = null
     internal var myPill: VoicePill? = null
     internal var theirBox: FrameLayout? = null
@@ -199,9 +175,8 @@ internal object FloatingRow {
     /** The window is put on the card now (its cells, timer and place are FloatingMerged's). */
     internal var onCard = false
 
-    /** [cell] is the card's: not the row's to place. The call-ended pill stays the row's. */
-    private fun cardOwns(cell: LiveCell?): Boolean =
-        onCard && (cell === theirCell || (cell === myCell && endedShown() == 0L))
+    /** [cell] is the card's: not the row's to place. */
+    private fun cardOwns(cell: LiveCell?): Boolean = onCard && (cell === theirCell || cell === myCell)
 
     /** The card's timer over the videos: in this window, above them (the bar's window is under it). */
     private var overTimer: TextView? = null
@@ -727,14 +702,14 @@ internal object FloatingRow {
     internal fun groupRow(): Boolean = rowChat()?.let { Group.idOf(it) != null } == true
 
     /** A member live in the row's group chat: [key] their "user.device", on video or voice, since when, hands-free. */
-    internal data class GroupMember(val key: String, val user: String, val video: Boolean, val since: Long, val handsFree: Boolean = false, val handsFreeSince: Long = 0L)
+    internal data class GroupMember(val key: String, val user: String, val video: Boolean, val since: Long)
 
     /** Everyone live in the row's group chat now but me (Talk's talking; the test builds' pretended members too). */
     internal fun groupMembers(context: Context): List<GroupMember> {
         val chat = rowChat()?.takeIf { Group.idOf(it) != null } ?: return emptyList()
         // A muted member's pushes don't show (an urgent one does: ChatLive.talkers).
-        val real = view(context).chat(chat).talkers.map { t -> GroupMember(t.identity, t.user, t.video, t.since, t.handsFree, t.handsFreeSince) }
-        val pretend = if (pretendChat == chat) LivePretend.members.value.map { GroupMember("${it.user}.1", it.user, it.video, it.since, handsFree = true) } else emptyList()
+        val real = view(context).chat(chat).talkers.map { t -> GroupMember(t.identity, t.user, t.video, t.since) }
+        val pretend = if (pretendChat == chat) LivePretend.members.value.map { GroupMember("${it.user}.1", it.user, it.video, it.since) } else emptyList()
         return real + pretend
     }
     internal fun rowFrom(): String = (if (burstLive) from else null) ?: outside?.theirUser?.takeIf { it.isNotEmpty() } ?: from ?: ""
@@ -747,21 +722,6 @@ internal object FloatingRow {
         val c = app ?: return null
         val chat = chat ?: return null
         return messagingState(c).value.talk.runs[chat]?.since?.takeIf { it > 0 }
-    }
-
-    /**
-     * When the joined pill joined (2026-11-29, hen: "time starting from the last hands free, this is the call time"):
-     * the later of their hands-free start and mine (Talker.handsFreeSince, TalkUiState.myHandsFreeSince, or the
-     * floating chat's), each side's own start if that isn't known.
-     */
-    internal fun joinedSince(): Long {
-        val talk = app?.let { messagingState(it).value.talk }
-        val chat = rowChat()
-        talk?.let { t -> chat?.let { t.callSince[it] } }?.let { return it }
-        val theirs = app?.let { theirTalker(it) }?.handsFreeSince?.takeIf { it > 0 } ?: outside?.theirHandsFreeSince ?: 0L
-        val mine = chat?.let { talk?.myHandsFreeSince?.get(it) }?.takeIf { it > 0 } ?: outside?.myHandsFreeSince ?: 0L
-        // From the first of the two hands-free starts, when the call began (2026-11-29, hen's "A").
-        return com.chencohen.ptt.talk.HandsFreeClock.joined(listOf(theirs to theirSince(), mine to mySince()))
     }
 
     /** What [paintPills] last painted for: the settings, the chat, the theme, who is in the group's cells. */
@@ -793,15 +753,8 @@ internal object FloatingRow {
         myPill?.ringColor = mine
         theirPill?.ringColor = theirs
         theirCell?.edgeColor(theirs)
-        theirCell?.both?.let { j ->
-            j.theirs.ring.color = theirs
-            j.mine.ring.color = mine
-            j.ink(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK)
-            listOf(j.theirs, j.mine).forEach { it.letterColors(letterFill, letterInk); it.ring.dashInk = dash }
-        }
-        listOfNotNull(myPill, theirPill).forEach { it.face.letterColors(letterFill, letterInk); it.face.ring.dashInk = dash; it.timerInk(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK) }
+        listOfNotNull(myPill, theirPill).forEach { it.face.letterColors(letterFill, letterInk); it.face.ring.dashInk = dash }
         listOfNotNull(myCell, theirCell).forEach { it.raised = raised; it.dashInk = dash; it.timerInk(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK) }
-        unionShell?.colors(raised, if (light) ON_RAISED_LIGHT else ON_RAISED_DARK)
         groupCells.values.forEach { g ->
             // Another chat's pill (OTHER_CHAT): that chat's own colours.
             val other = g.member.key.removePrefix(OTHER_CHAT).takeIf { g.member.key.startsWith(OTHER_CHAT) }
@@ -811,7 +764,6 @@ internal object FloatingRow {
             g.cell.edgeColor(ring)
             g.cell.pill.face.letterColors(letterFill, letterInk)
             g.cell.pill.face.ring.dashInk = dash
-            g.cell.pill.timerInk(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK)
             g.cell.raised = raised
             g.cell.dashInk = dash
         }
@@ -835,17 +787,14 @@ internal object FloatingRow {
         val unheardBy = view.chat(chat).unheardBy.toList()
         val unheard = unheardBy.isNotEmpty() && !group
         val row = if (group) unheardBy else emptyList()
-        val resized = (myPill?.unheard?.set(row) ?: false) or (theirCell?.both?.unheard?.set(row) ?: false)
+        val resized = myPill?.unheard?.set(row) ?: false
         if (resized) {
             myPill?.forceLayout()
             topWindow?.context?.let { placeTop(it) }
         }
         myPill?.face?.ring?.cantHear = waiting
         myPill?.face?.ring?.unheard = unheard
-        theirCell?.both?.mine?.ring?.cantHear = waiting
-        theirCell?.both?.mine?.ring?.unheard = unheard
         theirPill?.face?.ring?.cantHear = theirs
-        theirCell?.both?.theirs?.ring?.cantHear = theirs
         groupCells.values.forEach { g ->
             val other = g.member.key.removePrefix(OTHER_CHAT).takeIf { g.member.key.startsWith(OTHER_CHAT) }
             g.cell.pill.face.ring.cantHear = cant(other ?: chat, g.member.user)
@@ -869,7 +818,7 @@ internal object FloatingRow {
         val shownAsTheirs = theirShownChat
         val view = view(context)
         return com.chencohen.ptt.talk.live.OtherChatPills.of(view.live.keys, own, shownAsTheirs).mapNotNull { c ->
-            view.chat(c).newest?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since, t.handsFree, t.handsFreeSince) }
+            view.chat(c).newest?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since) }
         }
     }
 
@@ -877,179 +826,16 @@ internal object FloatingRow {
     internal fun theirVideoWanted(): Boolean = burstVideo || outside?.theirs == LiveKind.Video
 
     /**
-     * The two pills join into one ([on]) or come apart: their insides cross-fade and mine fades as it glides into
-     * theirs, in 300 ms on the row's curve, while the frames move (placeTop, LiveMotion): one move.
-     */
-    internal fun joinTop(kind: com.chencohen.ptt.talk.live.Joined.Kind) {
-        if (joinKind == kind) return
-        joinKind = kind
-        val on = kind != com.chencohen.ptt.talk.live.Joined.Kind.NONE
-        joinedNow = kind == com.chencohen.ptt.talk.live.Joined.Kind.VOICES
-        if (on) joinShown = kind
-        Log.i(TAG, if (on) "both hands-free: the sides join ($kind)" else "the joined pill comes apart")
-        joinAnim?.cancel()
-        joinAnim = android.animation.ValueAnimator.ofFloat(joinMerge, if (on) 1f else 0f).apply {
-            duration = 300
-            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
-            addUpdateListener {
-                joinMerge = it.animatedValue as Float
-                applyJoin()
-                showTop()
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (joinMerge <= 0f && joinKind == com.chencohen.ptt.talk.live.Joined.Kind.NONE) {
-                        joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-                        applyJoin()
-                    }
-                }
-            })
-            start()
-        }
-    }
-
-    /** How far each cell is in the join drawn now ([joinShown]), in [joinMerge]. */
-    internal fun applyJoin() {
-        // A taken-over video join is drawn by [showTop].
-        if (taken != null) return
-        val voices = joinShown == com.chencohen.ptt.talk.live.Joined.Kind.VOICES
-        theirCell?.merge = if (voices) joinMerge else 0f
-        myCell?.fade = if (voices) 1f - joinMerge else 1f
-        val v = if (videoJoined) joinMerge else 0f
-        theirCell?.vJoin = v
-        myCell?.vJoin = v
-    }
-
-    // ---- The call-ended pill (CallEnded; the chat's is in LivePanels) ------------------------------------------------
-
-    /**
-     * A joined video pill the call-ended pill took over (EndedVideo, the chat's TakenVideo): their frame and mine as
-     * they stood, whether mine was the video, and the names that showed (centre, width), fading where they were.
-     */
-    private class TakenRow(val theirs: LiveRect, val mine: LiveRect, val mineVideo: Boolean, val named: List<Triple<String, Float, Float>>)
-
-    private var taken: TakenRow? = null
-
-    private fun takeVideoJoin(context: Context) {
-        val rects = topMotion.rects
-        val theirs = rects[LiveLayout.THEIRS] ?: return
-        val mine = rects[LiveLayout.MINE] ?: return
-        val union = VideoPill.union(rects, listOf(LiveLayout.THEIRS, LiveLayout.MINE)) ?: return
-        val cell = theirCell ?: return
-        // Their last picture goes with their tile as it was (no fade to black: it slides out).
-        if (cell.video) freeze(theirBox, roomRenderer ?: theirBox?.findViewWithTag<View>("video") as? android.view.TextureView, theirTag)
-        val row = TakenRow(theirs, mine, myCell?.video == true, joinNames(context, rects, union))
-        joinAnim?.cancel()
-        joinMerge = 0f
-        joinKind = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-        joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-        taken = row
-        cell.on = false
-        cell.shellGone = true
-        myCell?.shellGone = true
-        // Mine that was video leaves its slot as it shrinks; no face is moved for it.
-        if (row.mineVideo) myCell?.faceX = -1f
-        topMotion.place(EndedVideo.SHELL, union)
-    }
-
-    /** The grey is round my pill and their tile is out (or something is live again): the cells are as ever. */
-    private fun endTaken() {
-        if (taken == null) return
-        taken = null
-        topMotion.drop(EndedVideo.SHELL)
-        listOfNotNull(theirCell, myCell).forEach {
-            it.shellGone = false
-            it.vJoin = 0f
-        }
-        theirCell?.fade = 1f
-        theirCell?.video = false
-        unionShell?.show(null, restTop, 0f, emptyList())
-    }
-
-    /** The call-ended pill is the row's "mine" now: that call end's time, else 0. */
-    internal fun endedShown(): Long = myPill?.endedAt?.takeIf { myCell?.on == true } ?: 0L
-
-    /** The call-ended pill is on its way out (its time up, or tapped): it keeps its look until it is gone. */
-    private fun endedLeaving(): Boolean = myCell?.on == false && (myPill?.endedAt ?: 0L) != 0L
-
-    /**
-     * The call end the row shows as the call-ended pill now, or null: CallEnded's rule, for a row that shows my pill (it
-     * was live here) or shows the ended pill already. Not while my press here still stands: the bar lets it go first
-     * (followHangUp), and a new press ends the pill at once.
-     */
-    internal fun endedNow(context: Context): com.chencohen.ptt.talk.HungUp? {
-        if (talking || goingLive || topPutAway) return null
-        val c = floating.ended?.chat ?: rowChat() ?: return null
-        if (frontNow.chatScreen != null || frontNow.onScreen(c)) return null
-        val end = com.chencohen.ptt.talk.live.CallEnded.showing(view(context).chat(c), System.currentTimeMillis(), FloatingWindows.store.endedTapped) ?: return null
-        return end.takeIf { myCell?.on == true || myPill?.endedAt == it.at }
-    }
-
-    /**
-     * My pill becomes the call-ended pill. From the joined pill: their cell is gone at once and my cell, which rested
-     * under it, takes over where it is; my pill draws their face leaving while the frame narrows (one move).
-     */
-    private fun beginEnded(context: Context, end: com.chencohen.ptt.talk.HungUp) {
-        val mine = myCell ?: return
-        val pill = myPill ?: return
-        if (pill.endedAt == end.at) return
-        val light = lightPage(context)
-        val ink = if (light) ON_RAISED_LIGHT else ON_RAISED_DARK
-        var other: VoicePill.Leaver? = null
-        if (videoJoined && joinMerge > 0f) takeVideoJoin(context)
-        var clock = if (pill.marked) pill.shownSince else 0L
-        val both = theirCell?.both
-        if (joinedNow && both != null) {
-            val who = theirPill?.shown ?: rowFrom()
-            other = VoicePill.Leaver(who, rowTitle(), both.theirs.ring.color, pill.ringColor, LETTER_INK)
-            clock = both.shownSince
-            topMotion.drop(LiveLayout.THEIRS)
-            joinAnim?.cancel()
-            joinMerge = 0f
-            joinKind = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-            joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-            joinedNow = false
-            theirCell?.on = false
-            applyJoin()
-        }
-        // My box turns back into the pill, with its last picture while it does.
-        if (mine.video) freezeMineUnlessLive()
-        pill.urgent = false
-        pill.handsFree = false
-        pill.end(end.at, other, clock, topRtl, ink)
-        // What was held of their push goes with the call: it doesn't come back after the pill.
-        burstLive = false
-        burstVideo = false
-        main.removeCallbacks(burstOver)
-        endedApp = context.applicationContext
-        main.removeCallbacks(endedOver)
-        main.postDelayed(endedOver, com.chencohen.ptt.talk.live.CallEnded.left(end, System.currentTimeMillis()))
-        Log.i(TAG, "${end.by} ended the call: the call-ended pill")
-    }
-
-    private var endedApp: Context? = null
-
-    /** The call-ended pill's time is up: it goes up off the screen. */
-    private val endedOver = Runnable { endedApp?.let { refreshTop(it) } }
-
-    /** The call-ended pill was tapped: it goes now. */
-    internal fun tapEnded(context: Context, at: Long) {
-        FloatingWindows.store.tapEnded(at)
-        refreshTop(context)
-        (context.applicationContext as? TalkApp)?.let { FloatingWindows.refloat(it) }
-    }
-
-    /**
      * What the row shows now: for each side nothing, a voice pill or a video box (side by side when both, with the
      * both-live chip under two boxes). Whatever changed, everything moves to its new place in one move ([placeTop]).
      */
     internal fun refreshTop(context: Context) {
-        val ended = endedNow(context)
-        if (ended != null) beginEnded(context, ended)
         // The hands-free call over other apps draws its chat (FloatingCall): none of the row's own pills and boxes then.
-        val callDrawn = FloatingCall.chat != null
-        // With the call-ended pill, only it shows of this chat.
-        val out = outside.takeIf { ended == null && !callDrawn }
+        // Nor for a chat in a call, ever (2026-12-09, hen: the old row goes): only the call draws hands-free, and the
+        // call-ended pill is the call's too (CallEnded).
+        val callDrawn = FloatingCall.chat != null ||
+            rowChat()?.let { com.chencohen.ptt.talk.live.CallOfLive.onTop(view(context).chat(it)) } == true
+        val out = outside.takeIf { !callDrawn }
         // Their video shows once its picture's shape is known: until then their pill stays, so the pill grows once,
         // straight to the right size (2026-11-25, hen: "the video size aspect ratio that comes in delay").
         val theirWasPill = theirCell?.let { it.on && !it.video } == true
@@ -1061,7 +847,7 @@ internal object FloatingRow {
         // On the lock view their pill stays until their picture is there to fill the screen: never black with nothing.
         // Her video held over the gap between her pushes, on the merged card: her cell stays, with its last picture.
         val theirHeld = FloatingMerged.holdsHerVideo && cardRow()
-        val theirOn = !group && !callDrawn && ended == null && (burstLive || theirHeld || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
+        val theirOn = !group && !callDrawn && (burstLive || theirHeld || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
             !(lockHost != null && theirVideoWanted() && theirPictureShows(context))
         val theirsVideo = theirOn && lockHost == null && (theirHeld || (theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)))
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
@@ -1072,15 +858,10 @@ internal object FloatingRow {
         val voiceLock = locked && (urgent || sideVoice) && !sendingVideo
         // The box grows open only once the camera's first picture is there (2026-12-01, hen); until then my pill stays
         // (topTick asks again), and a camera that fails never grows it.
-        val mineWanted = ended == null && !callDrawn && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
+        val mineWanted = !callDrawn && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
         val cameraFrame = myPictureReady()
         val mine = mineWanted && cameraFrame
-        val myVoice = ended != null || (!mine && !topPutAway && !callDrawn && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice))
-        // A push of mine shows again: a pill of a push. (An ended pill going up keeps its look.)
-        if (ended == null && (mine || myVoice)) {
-            endTaken()
-            myPill?.clearEnd()
-        }
+        val myVoice = !mine && !topPutAway && !callDrawn && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice)
         main.removeCallbacks(hideSoon)
         val groupOn = members.isNotEmpty() || groupCells.values.any { it.cell.on }
         if (!theirOn && !mine && !myVoice && !groupOn) {
@@ -1099,9 +880,8 @@ internal object FloatingRow {
                 fadeToBlack(theirBox, theirTag)
             }
             if (!cell.on && theirOn) thaw(theirBox)
-            if (taken != null && theirOn) endTaken()
             cell.on = theirOn
-            if (taken == null) cell.video = theirsVideo
+            cell.video = theirsVideo
         }
         myCell?.let { cell ->
             if (cell.on && cell.video && !(mine || myVoice)) freezeMineUnlessLive()
@@ -1113,45 +893,10 @@ internal object FloatingRow {
         // Whose pill "theirs" is now (kept while it goes up): no other-chat pill of the same chat beside it.
         theirShownChat = if (theirOn) rowChat() else theirShownChat.takeIf { theirCell?.let { it.on || topMotion.rects.containsKey(LiveLayout.THEIRS) } == true }
         myPill?.show(context, if (mine || myVoice) "" else null, rowTitle())
-        // Hands-free (2026-11-29, hen): theirs from their push's beats, mine locked here or in the chat on screen. Only
-        // said to the pills here: the handset itself shows as far as each pill's frame has it (LiveRect.mark), so it
-        // comes with the frame's widening and a pill sent away goes up as it looked, handset and all (hen: "fix
-        // animations"; at Stop it had vanished at once and the pill went up wide and empty).
-        // Between the end of their push and the word that they hung up, what is held of it stays as it was, hands-free
-        // too (the chat's held voice): the joined pill doesn't come apart a moment before the call-ended pill takes it.
-        val held = theirOn && burstLive && theirTalker(context) == null && theirPill?.handsFree == true
-        val theirFree = theirOn && (theirTalker(context)?.handsFree == true || out?.theirHandsFree == true || held)
-        val myFree = ended == null && myVoice && (voiceLock || out?.myHandsFree == true)
-        theirPill?.handsFree = theirFree
-        myPill?.handsFree = myFree
-        // Each timer from its own hands-free start (HandsFreeClock.single).
-        // Every timer the chat's one call time (TalkUiState.callSince; 2026-11-30, hen: "it should respect the first
-        // timer that started, that's the call time"), the same as the chat's and the call screen's.
-        val call = rowChat()?.let { messagingState(context).value.talk.callSince[it] } ?: 0L
-        theirPill?.timerSince = call.takeIf { it > 0 } ?: theirTalker(context)?.handsFreeSince?.takeIf { it > 0 } ?: out?.theirHandsFreeSince ?: 0L
-        theirPill?.timerFallback = theirSince()
-        myPill?.timerSince = call.takeIf { it > 0 } ?: rowChat()?.let { messagingState(context).value.talk.myHandsFreeSince[it] } ?: out?.myHandsFreeSince ?: 0L
-        myPill?.timerFallback = mySince()
-        // Both hands-free on voice: one pill (theirs grows into it, mine glides in and fades), in the row's one move.
-        // Hands-free video of mine: the lock that isn't a voice one, or the floating chat's say so.
-        val myFreeVideo = mine && (locked || out?.myHandsFree == true)
-        theirCell?.free = theirFree
-        myCell?.free = if (mine) myFreeVideo else myFree
-        joinTop(
-            if (group || cardRow()) com.chencohen.ptt.talk.live.Joined.Kind.NONE
-            else com.chencohen.ptt.talk.live.Joined.kind(
-                com.chencohen.ptt.talk.live.Joined.Side(theirOn, theirsVideo, theirFree),
-                com.chencohen.ptt.talk.live.Joined.Side(mine || myVoice, mine, if (mine) myFreeVideo else myFree),
-            ),
-        )
-        if (joinedNow) theirCell?.both?.show(context, rowFrom(), rowTitle())
         // My push urgent: "You · Urgent" in red (2026-11-25, hen).
-        val urgentNow = ended == null && (urgent || outside?.myUrgent == true)
+        val urgentNow = urgent || outside?.myUrgent == true
         myPill?.urgent = urgentNow
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
-        // Their words as they are now, before the pills are measured: a pill comes in at its real width.
-        theirPill?.tick()
-        myPill?.tick()
         // A group's members; else the other chats talking to me now, each its own pill beside this chat's (2026-11-29,
         // hen: the row shows every live chat), a little fainter than the chosen chat's.
         syncGroup(context, members)
@@ -1231,11 +976,9 @@ internal object FloatingRow {
         fun shape(cell: LiveCell) = if (cell === theirs) theirShape else myShape
         // Reading order: theirs, then mine.
         // On the merged card the bar's chat has no pills here: her face is there, my rim says I send, and its videos
-        // are the card's. Other chats' pills and the call-ended pill stay.
+        // are the card's. Other chats' pills stay.
         val merged = pillWindow != null && FloatingBar.mergedTop() && FloatingBar.chat != null
-        val cells = listOf(theirs, mine).filter {
-            it.on && !(merged && (!it.video || cardRow()) && !(it === mine && endedShown() != 0L))
-        }
+        val cells = listOf(theirs, mine).filter { it.on && !(merged && (!it.video || cardRow())) }
         // A video is a pill round its picture (2026-12-01, hen).
         theirs.videoPill = true
         mine.videoPill = true
@@ -1255,50 +998,20 @@ internal object FloatingRow {
             sizeTheirPicture(theirs.box, w, h.toInt(), rotation, turned)
         }
         if (mine.on && mine.video && !cardOwns(mine)) size(mine.box, (h * myShape).toInt(), h.toInt())
-        // Joined: one item, theirs, as wide as the joined pill; mine rests where it does (glides into it).
-        val joinedSize = if (joinedNow && theirs in cells) theirs.both?.size(screen.toInt()) else null
         fun boxItem(cell: LiveCell) = VideoPill.size(h * shape(cell), h, pad, clockRow).let { (w, ph) -> LiveItem(cell.key, w, ph, true) }
-        // A voice pill held beside a standing hands-free video comes and goes without moving it (LiveItem.guest).
-        fun guest(cell: LiveCell): Boolean {
-            val other = if (cell === theirs) mine else theirs
-            return !cell.video && !cell.free && other.on && other.video && other.free
-        }
         val others = groupCells.values.filter { it.cell.on }.map { g ->
             // The other chats talking to me now (not a group's row): a voice pill each, after this chat's, in the same row
             // and the same move; they come and go with it.
             g.cell.slides = false
-            g.cell.pillSize(screen.toInt()).let { (w, ph) -> LiveItem(g.cell.key, w.toFloat(), ph.toFloat(), false, mark = g.cell.pill.marked) }
+            g.cell.pillSize(screen.toInt()).let { (w, ph) -> LiveItem(g.cell.key, w.toFloat(), ph.toFloat(), false) }
         }
-        val videoJoin = videoJoined && joinKind != com.chencohen.ptt.talk.live.Joined.Kind.NONE && theirs.on && mine.on && theirs in cells && mine in cells
         val left = -window[0].toFloat()
-        var targets: Map<String, LiveRect>
-        if (videoJoin) {
-            // One pill round both: the cells abut (VideoPill.joined), the pill placed as one item with the other chats' pills.
-            val parts = listOf(theirs, mine).map { c -> VideoPill.Part(c.key, if (c.video) h * shape(c) else pills.getValue(c).first.toFloat(), c.video) }
-            val jt = VideoPill.joined(parts, h, screen, topRtl, left, pad, clockRow)
-            val union = LiveItem(UNION_ITEM, jt.union.w, jt.union.h, true)
-            val placedAll = LiveLayout.place(listOf(union) + others, screen, gap, topRtl, left)
-            val moved = jt.shifted(placedAll.getValue(UNION_ITEM).x - jt.union.x)
-            videoJoint = moved
-            for (c in listOf(theirs, mine)) {
-                val cell = moved.cells.getValue(c.key)
-                val pic = moved.pictures.getValue(c.key)
-                c.slotX = pic.x - cell.x
-                c.slotEnd = cell.x + cell.w - pic.x - pic.w
-                c.faceX = pic.centreX - cell.x
-                c.faceY = pic.y + pic.h / 2f
-            }
-            targets = moved.cells + placedAll.filterKeys { it != UNION_ITEM }
-        } else {
-            val items = cells.filter { joinedSize == null || it !== mine }.map { cell ->
-                if (cell.video) boxItem(cell)
-                else if (joinedSize != null && cell === theirs) LiveItem(cell.key, joinedSize.first.toFloat(), joinedSize.second.toFloat(), false)
-                else pills.getValue(cell).let { (w, ph) -> LiveItem(cell.key, w.toFloat(), ph.toFloat(), false, mark = cell.pill.marked, guest = guest(cell)) }
-            } + others
-            // The screen's own left edge and width, as the window sees them.
-            val placed = LiveLayout.place(items, screen, gap, topRtl, left = left, guestMiddle = pad + h / 2)
-            targets = if (joinedSize != null && mine.on && theirs in cells) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
-        }
+        val items = cells.map { cell ->
+            if (cell.video) boxItem(cell)
+            else pills.getValue(cell).let { (w, ph) -> LiveItem(cell.key, w.toFloat(), ph.toFloat(), false) }
+        } + others
+        // The screen's own left edge and width, as the window sees them.
+        val targets = LiveLayout.place(items, screen, gap, topRtl, left = left, guestMiddle = pad + h / 2)
         var placedTargets = cardFor(context, targets)
         // Under the merged card: other chats' pills rest 8 dp below it, at its height as its move ends.
         if (onCard) {
@@ -1309,11 +1022,8 @@ internal object FloatingRow {
                 Log.i(TAG, "row: ${placedTargets.size} other pills ${under} px under the card's top")
             }
         }
-        // The ended video's one grey goes round my pill, in the same move.
-        val mineAt = placedTargets[LiveLayout.MINE]
-        if (taken != null && endedShown() != 0L && mineAt != null && EndedVideo.SHELL in topMotion.rects) placedTargets = placedTargets + (EndedVideo.SHELL to mineAt)
         val moved = moveTop(context, placedTargets, window)
-        if (moved) Log.i(TAG, "row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"}${if (r.mark > 0f) " hands-free" else ""} x=${r.x.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (screen ${screen.toInt()}, window at ${window[0]},${window[1]}, ${if (topRtl) "right to left" else "left to right"})")
+        if (moved) Log.i(TAG, "row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"} x=${r.x.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (screen ${screen.toInt()}, window at ${window[0]},${window[1]}, ${if (topRtl) "right to left" else "left to right"})")
     }
 
     /**
@@ -1338,9 +1048,7 @@ internal object FloatingRow {
             targets, topDrop(context, goal?.second?.takeUnless { onCard } ?: params?.y ?: 0), dp(context, 16).toFloat(),
             // On the card's lower level the items come out of the buttons' edge and go back into it: tucked, from no height.
             inPlace = inPlace(),
-            // The call-ended pill always leaves up off the screen's top edge, wherever the row rests (hen's "B").
-            // Their tile out of an ended video join goes sideways, the side it stood on.
-            away = if (endedLeaving()) null else if (taken != null) { r -> EndedVideo.away(r, taken?.mine ?: r) } else if (FloatingBar.cardTuck) { r -> r.copy(h = 0f) } else awayEdge(context, window), from = fromChat(window),
+            away = if (FloatingBar.cardTuck) { r -> r.copy(h = 0f) } else awayEdge(context, window), from = fromChat(window),
         )
         topRoom.intValue = if (targets.isEmpty()) 0 else window[1] + restTop + targets.values.maxOf { it.bottom }.toInt() + dp(context, 8)
         // The window's goal before its frame is asked for: the frame reaches the screen's top edge from wherever the
@@ -1374,7 +1082,7 @@ internal object FloatingRow {
         val pills = shown.filter { !cells.getValue(it).video }.associateWith { cells.getValue(it).pillSize(screen.toInt()) }
         val slots = shown.map { k ->
             val cell = cells.getValue(k)
-            if (cell.video) LiveSlot(k, true) else pills.getValue(k).let { (w, h) -> LiveSlot(k, false, w.toFloat(), h.toFloat(), mark = cell.pill.marked) }
+            if (cell.video) LiveSlot(k, true) else pills.getValue(k).let { (w, h) -> LiveSlot(k, false, w.toFloat(), h.toFloat()) }
         }
         // "+2 talking · Dana": the newest of those not in view.
         val chip = moreChip
@@ -1399,54 +1107,12 @@ internal object FloatingRow {
         if (moved) Log.i(TAG, "group row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"} x=${r.x.toInt()} y=${r.y.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (${hidden.size} more; ${if (topRtl) "right to left" else "left to right"})")
     }
 
-    /**
-     * The joined video pill's one shell, under the cells at their bounding frame, as far as the join has it; its clock and
-     * (two videos) the names under each picture.
-     */
-    internal fun showUnion(rects: Map<String, LiveRect>) {
-        val shell = unionShell ?: return
-        taken?.let { t ->
-            shell.show(rects[EndedVideo.SHELL], restTop, 1f, t.named, 1f - EndedVideo.gone(t.theirs, rects[LiveLayout.THEIRS]))
-            return
-        }
-        val keys = listOf(LiveLayout.THEIRS, LiveLayout.MINE)
-        val r = if (videoJoined && joinMerge > 0f) VideoPill.union(rects, keys.filter { rects.containsKey(it) }) else null
-        val named = if (r != null) joinNames(shell.view.context, rects, r) else emptyList()
-        shell.show(r, restTop, joinMerge, named)
-    }
-
-    /** Between two videos joined, a name under each picture: its text, centre and most width, in the grey [r]. */
-    private fun joinNames(ctx: Context, rects: Map<String, LiveRect>, r: LiveRect): List<Triple<String, Float, Float>> {
-        val joint = videoJoint ?: return emptyList()
-        if (theirCell?.video != true || myCell?.video != true) return emptyList()
-        val clockClear = dp(ctx, 44).toFloat()
-        return listOf(LiveLayout.THEIRS, LiveLayout.MINE).mapNotNull { k ->
-            val pic = joint.pictures[k] ?: return@mapNotNull null
-            val cell = joint.cells[k] ?: return@mapNotNull null
-            val at = rects[k] ?: return@mapNotNull null
-            val pad = dp(ctx, VIDEO_PILL_PAD_DP).toFloat()
-            // Where the picture is now: the cell's own place, its slot as far as the join has it.
-            val x = at.x + pad + (pic.x - cell.x - pad) * joinMerge + pic.w / 2f
-            val room = (kotlin.math.abs(x - r.centreX) * 2 - clockClear).coerceAtLeast(0f)
-            val title = if (k == LiveLayout.MINE) ctx.getString(R.string.talk_panel_you) else android.text.BidiFormatter.getInstance().unicodeWrap(rowTitle())
-            Triple(title, x, minOf(pic.w, room))
-        }
-    }
-
     /** Each cell where the motion has it now, and the chip under them. */
     internal fun showTop() {
         val rects = topMotion.rects
-        taken?.let { t ->
-            val gone = EndedVideo.gone(t.theirs, rects[LiveLayout.THEIRS])
-            theirCell?.vJoin = 1f
-            theirCell?.fade = 1f - gone
-            // My video leaves its slot as it shrinks; my voice face comes up from half way down their video.
-            myCell?.vJoin = if (t.mineVideo) rects[LiveLayout.MINE]?.video ?: 0f else 1f - gone
-        }
         if (!cardOwns(theirCell)) theirCell?.place(rects[LiveLayout.THEIRS], restTop)
         if (!cardOwns(myCell)) myCell?.place(rects[LiveLayout.MINE], restTop)
         groupCells.forEach { (k, g) -> g.cell.place(rects[k], restTop) }
-        if (!onCard) showUnion(rects) else unionShell?.show(null, restTop, 0f, emptyList())
         moreChip?.let { chip ->
             val r = rects[LiveGroupLayout.MORE]
             if (r == null) {
@@ -1494,10 +1160,6 @@ internal object FloatingRow {
 
     /** A move ended: touches go only to what is there now, and a row asked to go, goes. */
     internal fun settled() {
-        if (taken != null && !topMotion.running) {
-            endTaken()
-            showTop()
-        }
         // Members gone and up out of the row: their cells go.
         groupCells.entries.removeAll { (k, g) ->
             val gone = !g.cell.on && k !in topMotion.rects
@@ -1660,8 +1322,6 @@ internal object FloatingRow {
             if (myCell?.let { it.on && !it.video } == true && !topPutAway && myPictureReady() &&
                 (sendingVideo || goingLive || (locked && !(urgent || sideVoice)) || outside?.mine == LiveKind.Video)
             ) refreshTop(window.context)
-            // The call-ended pill is over (something live again, or its time up): the row follows.
-            if (endedShown() != 0L && endedNow(window.context) == null) refreshTop(window.context)
             // Their picture's shape came while their pill waited for it: now the pill grows into the box.
             if (theirVideoWanted() && theirCell?.let { it.on && !it.video } == true && theirPictureReady(window.context)) refreshTop(window.context)
             pickPreview()
@@ -1673,26 +1333,18 @@ internal object FloatingRow {
         }
     }
 
-    /** The voice pills' times count, theirs and mine. */
+    /** My push's connecting look, and the video pills' push times. */
     internal val topPulse = object : Runnable {
         override fun run() {
             if (topWindow == null) return
-            theirPill?.tick()
             // My push still connecting (its room isn't ready; 2026-11-27, hen: shown in the pill, without words, nothing
-            // spinning): my pill and its frame in still grey dashes, no time, until the push is live.
+            // spinning): my pill and its frame in still grey dashes until the push is live.
             val connecting = topWindow?.context?.let { c -> messagingState(c).value.talk.own?.takeIf { it.chat == chat }?.connecting } == true
-            val marked = myPill?.marked
             myPill?.connecting = connecting
             myCell?.connecting(connecting)
-            // Live now, and hands-free: the handset comes in, its pill widening for it, in one move.
-            if (myPill?.marked != marked && !topHiding) topWindow?.context?.let { placeTop(it) }
-            myPill?.tick()
-            theirCell?.both?.tick(joinedSince())
-            // A video pill's own time, and a video join's one clock.
-            theirCell?.tickVideoTimer(com.chencohen.ptt.talk.HandsFreeClock.single(theirPill?.timerSince ?: 0L, theirPill?.timerFallback ?: 0L))
-            myCell?.tickVideoTimer(com.chencohen.ptt.talk.HandsFreeClock.single(myPill?.timerSince ?: 0L, myPill?.timerFallback ?: 0L))
-            if (videoJoined && joinMerge > 0f) unionShell?.tick(joinedSince())
-            groupCells.values.forEach { it.cell.pill.tick() }
+            // A video pill's own time: since its push began.
+            theirCell?.tickVideoTimer(theirSince())
+            myCell?.tickVideoTimer(mySince())
             main.postDelayed(this, 60)
         }
     }
@@ -1870,18 +1522,13 @@ internal object FloatingRow {
         val theirVoice = VoicePill(context, mine = false, rtl = rtl)
         val myVoice = VoicePill(context, mine = true, rtl = rtl)
         // One cell a side: a voice pill that grows into a video box and back (teal theirs, coral mine).
-        val both = JoinedPill(context, rtl)
-        val theirItem = LiveCell(context, LiveLayout.THEIRS, PillRings.THEIRS_DEFAULT, theirVoice, theirs, both).also { it.tag = theirTag }
+        val theirItem = LiveCell(context, LiveLayout.THEIRS, PillRings.THEIRS_DEFAULT, theirVoice, theirs).also { it.tag = theirTag }
         val myItem = LiveCell(context, LiveLayout.MINE, PillRings.MINE_DEFAULT, myVoice, mine).also { it.tag = myTag }
-        val union = FloatingPills.UnionShell(context)
-        unionShell = union
         // The stage: as large as the window, its children put by their left edge and top (never start or end).
         val stage = FrameLayout(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             clipChildren = false
             clipToPadding = false
-            // The joined video pill's own shell goes under the cells' (2026-12-01).
-            addView(union.view, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
             addView(theirItem.view, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
             addView(myItem.view, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
         }
@@ -2034,10 +1681,8 @@ internal object FloatingRow {
                     }
                     MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(e.rawX - x0, e.rawY - y0) > slop) moved = true
                     MotionEvent.ACTION_UP -> if (!moved) {
-                        val ended = endedShown()
                         when {
                             cardOwns(theirCell) && v === theirCell?.view || cardOwns(myCell) && v === myCell?.view -> FloatingBar.openFull(context)
-                            ended != 0L -> tapEnded(context, ended)
                             else -> rowChat()?.let { intoChat(context, it) }
                         }
                     }
@@ -2078,10 +1723,7 @@ internal object FloatingRow {
                     dragging = false
                     val now = videosNow()
                     when {
-                        !moved -> if (e.actionMasked == MotionEvent.ACTION_UP) {
-                            val ended = endedShown()
-                            if (ended != 0L) tapEnded(context, ended) else rowChat()?.let { intoChat(context, it) }
-                        }
+                        !moved -> if (e.actionMasked == MotionEvent.ACTION_UP) rowChat()?.let { intoChat(context, it) }
                         // Flicked up from the top, or dragged up past the screen's top: put away.
                         (atTop && fast && dy < -dp(context, 40)) || (now != null && now.top < floatScreen(context).topInset - dp(context, 24)) -> {
                             topPutAway = true
@@ -2121,10 +1763,6 @@ internal object FloatingRow {
             g.cell.on = true
             g.cell.video = m.video
             g.cell.pill.show(context, m.user, m.user)
-            g.cell.pill.handsFree = m.handsFree
-            g.cell.pill.timerSince = callSinceOf(context, g.member.key) ?: m.handsFreeSince
-            g.cell.pill.timerFallback = m.since
-            g.cell.pill.tick()
             val name = android.text.BidiFormatter.getInstance().unicodeWrap(m.user)
             if (g.tag.text.toString() != name) g.tag.text = name
         }
@@ -2273,14 +1911,6 @@ internal object FloatingRow {
         topCrop = null
         theirCell = null
         myCell = null
-        unionShell = null
-        videoJoint = null
-        taken = null
-        joinedNow = false
-        joinKind = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-        joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE
-        joinAnim?.cancel()
-        joinMerge = 0f
         theirBox = null
         theirTag = null
         theirFace = null

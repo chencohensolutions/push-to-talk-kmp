@@ -347,11 +347,6 @@ internal object FloatingWindows {
             theirSince = theirs?.since ?: 0L, mySince = mine?.since ?: 0L,
             bothLive = theirs != null && mine != null,
             myUrgent = mine?.urgent == true,
-            theirHandsFree = theirs?.let { !it.video && it.handsFree } == true,
-            // Not while locked on video and still a pill: its clock comes with the video (MyPush.clockOnVoicePill).
-            myHandsFree = mine?.let { !it.video && !it.toVideo && it.handsFree } == true,
-            theirHandsFreeSince = theirs?.handsFreeSince ?: 0L,
-            myHandsFreeSince = mine?.handsFreeSince ?: 0L,
         )
     }
 
@@ -418,6 +413,7 @@ internal object FloatingWindows {
         pretending = false
         remove()
         removeTop()
+        FloatingCall.drop()
     }
 
     private fun showAfresh(context: Context) {
@@ -580,8 +576,10 @@ internal object FloatingWindows {
             if (upright) WindowManager.LayoutParams.WRAP_CONTENT else dp(PILL_WINDOW_DP),
             if (upright) dp(PILL_WINDOW_DP) else WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            // The app beneath stays usable: touches outside the pill go to it, and nothing closes on them.
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            // The app beneath stays usable: touches outside the pill go to it, and nothing closes on them, but the
+            // face's menu (FloatingFace) folds: the window hears of them (ACTION_OUTSIDE), not where they were.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT,
         ).onHost().apply {
             when (edge) {
@@ -1190,6 +1188,10 @@ internal object FloatingWindows {
      * folded bar out.
      */
     internal fun edgeTouch(context: Context, e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            FloatingFace.fold()
+            return false
+        }
         val density = context.resources.displayMetrics.density
         val touch = gripTouch ?: com.chencohen.ptt.talk.live.BarTouch(android.view.ViewConfiguration.get(context).scaledTouchSlop / density).also { gripTouch = it }
         val dx = (e.rawX - edgeX) / density

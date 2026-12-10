@@ -45,14 +45,11 @@ class LiveViewTest {
         assertEquals(listOf("b1"), chat.talkers.map { it.clip }, "theirs, never mine")
         assertEquals("testbot", chat.them?.user)
         assertEquals(56_000L, chat.mine?.startedAt)
-        assertTrue(chat.meHandsFree && chat.joined, "one pill")
+        assertTrue(chat.meHandsFree)
         assertEquals(1_000L, chat.callSince)
         assertEquals(BarButtons.Shown(BarButtons.Main.STOP_MINE, BarButtons.Silence.OFF), chat.bar)
         assertEquals(NowPlaying("testbot", "b1", "testbot", live = true), v.heard, "the notification and the floating window follow theirs")
         assertEquals(mapOf("testbot" to 1_000L), v.live)
-        // My push on video: no joined pill.
-        val onVideo = LiveView.of(talk, LiveInputs(me, 56_500, pushVideo = { true })).chat("testbot")
-        assertFalse(onVideo.joined)
         // Stopped mine; she is still on the call: Push again, and End call with it.
         val stopped = talk.copy(own = null, myHandsFreeSince = emptyMap(), talking = mapOf("testbot" to listOf(theirs)))
         assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Silence.OFF), view(stopped, now = 57_000).chat("testbot").bar)
@@ -149,7 +146,7 @@ class LiveViewTest {
         val talk = TalkUiState(hungUp = mapOf("testbot" to HungUp("testbot", 10_000)), callSince = mapOf("testbot" to 1_000L))
         val chat = view(talk, now = 10_500).chat("testbot")
         assertEquals(HungUp("testbot", 10_000), chat.hungUp)
-        assertFalse(chat.joined || chat.meHandsFree)
+        assertFalse(chat.meHandsFree)
         assertTrue(chat.talkers.isEmpty())
         assertEquals(BarButtons.NONE, chat.bar, "nobody live: Push")
         // A plain hold of hers within the grace still counts as the call (the chat's one call time).
@@ -170,10 +167,6 @@ class LiveViewTest {
         assertTrue(view(talk, arriving = setOf("testbot.1")).chat("testbot").newest!!.video)
         assertTrue(view(talk, video = setOf("b1")).chat("testbot").newest!!.video)
         assertTrue(view(talk, arriving = setOf("testbot.1")).heard!!.video)
-        // Their video and my hands-free: no joined pill.
-        val both = talk.copy(talking = mapOf("testbot" to listOf(bot("b1", 0, handsFree = true))), myHandsFreeSince = mapOf("testbot" to 0L), own = OwnTalk("testbot", "m", TalkPhase.TALKING, 0))
-        assertTrue(view(both).chat("testbot").joined)
-        assertFalse(view(both, video = setOf("b1")).chat("testbot").joined)
     }
 
     @Test

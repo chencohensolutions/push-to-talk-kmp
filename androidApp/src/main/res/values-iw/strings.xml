@@ -144,8 +144,6 @@
     <string name="contact_rename_cancel">ביטול</string>
     <string name="talk_mode_voice">קול</string>
     <string name="talk_mode_video">וידאו</string>
-    <string name="talk_video_on">וידאו פועל</string>
-    <string name="talk_video_off">וידאו כבוי</string>
     <string name="bubble_video">וידאו</string>
     <string name="talk_action_chat">התכתבות</string>
     <string name="calls_saving_section">שמירה</string>
@@ -200,8 +198,6 @@
     <string name="call_stats">נתונים</string>
     <string name="call_layout_normal">רגיל</string>
     <string name="call_layout_maximized">מוגדל</string>
-    <string name="call_video_fit">התאמה</string>
-    <string name="call_video_fill">מילוי</string>
     <string name="call_orientation_auto">סיבוב מעצמו</string>
     <string name="call_orientation_portrait">לאורך</string>
     <string name="call_orientation_landscape">לרוחב</string>
@@ -616,13 +612,8 @@
     <string name="talk_channel">דיבור</string>
     <string name="talk_channel_description">מישהו דיבר כשלא היה אפשר להשמיע</string>
     <string name="talk_chosen">נבחר</string>
-    <string name="talk_close">חזרה לשיחה</string>
-    <string name="talk_debug_live">חי: נשמע %1$d מ״ש אחרי הלחיצה</string>
-    <string name="talk_debug_live_room">חי: בחדר</string>
-    <string name="talk_debug_behind">השלמת פער: %1$d מ״ש מאחור</string>
     <string name="talk_default_title">הכפתורים מדברים אל</string>
     <string name="talk_default_none">אף שיחה</string>
-    <string name="talk_hold">להחזיק את הכפתור כדי לדבר</string>
     <string name="talk_last">דיבור אחרון</string>
     <string name="talk_last_count">דיבור אחרון (%1$d)</string>
     <string name="talk_last_show">להציג את הדיבור האחרון</string>
@@ -651,7 +642,6 @@
     <string name="talk_notify_play">השמעה</string>
     <string name="talk_notify_reply">תשובה</string>
     <string name="talk_offline">אין חיבור: לא נשלח</string>
-    <string name="talk_open">דיבור</string>
     <string name="talk_other_phone">מדברים מהטלפון השני שלך</string>
     <string name="talk_refused">אי אפשר לדבר כאן</string>
     <string name="talk_requesting">מתחבר…</string>
@@ -704,7 +694,6 @@
     <string name="talk_filter_hearing">שומעים עכשיו</string>
     <string name="talk_filter_unread">לא נקראו</string>
     <string name="talk_filter_groups">קבוצות</string>
-    <string name="talk_full_chat">להתכתבות המלאה</string>
     <string name="talk_reply_to">הודעה אל %1$s</string>
     <string name="talk_quick_got_it">קיבלתי</string>
     <string name="talk_quick_on_my_way">בדרך</string>
@@ -1067,18 +1056,14 @@
     <string name="face_real_selfie">לצלם אמיתי עבור %1$s</string>
     <string name="face_made_one">לחזור למה שנוצר</string>
     <string name="face_not_quite">לפי הטלפון זה לא ממש נראה %1$s. אפשר להשאיר או לצלם שוב.</string>
-    <string name="talk_panel_live">בשידור</string>
     <string name="talk_session">לחיצה לדיבור</string>
-    <string name="talk_bar_you">הדיבור שלך משודר</string>
-    <string name="talk_bar_both">%1$s ואני מדברים</string>
     <string name="talk_panel_you">אני</string>
-    <string name="talk_panel_hands_free">בשידור, בלי ידיים</string>
-    <string name="talk_hands_free_mark">ללא ידיים</string>
     <string name="talk_more_talking">+%1$d מדברים · %2$s</string>
     <string name="talk_minimize">חזרה לתצוגה הקטנה</string>
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
     <string name="talk_stop_sending">הפסקת שידור</string>
     <string name="talk_silence">השתקה</string>
+    <string name="float_menu">עוד: השתקה, צ׳אט, ניתוק</string>
     <string name="talk_unsilence">ביטול ההשתקה</string>
     <string name="talk_hang_up_with">סיום השיחה עם %1$s</string>
     <string name="talk_hang_up_menu">ניתוק, %1$d שיחות</string>
@@ -1105,7 +1090,6 @@
     <string name="contact_keep_video_body">לחיצה לווידאו נשארת כהודעת וידאו. כבוי: מוצגת חי למעלה ונשארת רק שורה.</string>
     <string name="contact_both_live_call">שניכם בשידור הופך לשיחה</string>
     <string name="contact_both_live_call_body">כששניכם בשידור בלי ידיים, זה הופך לשיחת וידאו בהתכתבות אחרי 10 שניות, בלי לשאול.</string>
-    <string name="call_end">סיום</string>
     <!-- Who can hear you, urgent pushes (2026-11-25, hen) -->
     <string name="urgent_dnd_section">דיבור דחוף</string>
     <string name="urgent_dnd_title">לתת לדיבור דחוף לעבור את ״נא לא להפריע״</string>

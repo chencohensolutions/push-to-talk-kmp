@@ -105,6 +105,19 @@ class UiLabActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.background(LibraryColors.Background)) { UiLab(state) }
             }
         }
+        grabFrames(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        grabFrames(intent)
+    }
+
+    /** Every frame shown for `--el frames <ms>` (DebugFrames). */
+    private fun grabFrames(intent: android.content.Intent?) {
+        com.chencohen.ptt.DebugFrames.grab(this, intent?.getLongExtra("frames", 0L) ?: 0L)
+        // `--ez trace true`: the lab's moves in the log, as the app's (DebugFrames.trace).
+        if (intent?.hasExtra("trace") == true) com.chencohen.ptt.DebugFrames.trace(intent.getBooleanExtra("trace", true))
     }
 }
 
@@ -174,7 +187,7 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
     LaunchedEffect(state.full) { if (state.full) state.fullUi = true }
     val shown = if (state.endingAway) state.ending?.away() else state.ending
     val target = labTargets(placed, shown, screen.width)
-    val motion = remember { LabMotion() }
+    val motion = remember { LabMotion("lab") }
     LaunchedEffect(target, ms) { motion.go(target, ms) }
     // My small window under a finger: it is where the finger puts it, at once (no glide behind it).
     state.mineDrag?.let { (x, y) -> motion.pin(ME_KEY, Look(x, y, CallCard.SMALL_W, CallCard.SMALL_H, CallCard.TILE_CORNER, 1f, 1f, 1f)) }
@@ -470,7 +483,8 @@ internal fun LabControls(state: LabState, compact: Boolean = false) {
                     else if (state.screen == LabScreen.OUTSIDE) state.screen = LabScreen.CALL_CHAT
                     else if (state.screen != LabScreen.HOME) state.screen = LabScreen.HOME
                 }
-                SmallButton(if (state.barAtSide) "Bar: side" else "Bar: bottom", "lab-bar-dock", state.barAtSide) { state.barAtSide = !state.barAtSide }
+                SmallButton("Bar: " + state.barDock.name.lowercase(), "lab-bar-dock", state.barDock != LabDock.SIDE) { state.barDock = LabDock.entries[(state.barDock.ordinal + 1) % LabDock.entries.size] }
+                SmallButton(if (state.silenced) "Silenced" else "Silence", "lab-bar-silence", state.silenced) { state.silenced = !state.silenced }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallButton("Full screen", "lab-full", state.full) { if (state.plan().call) state.full = !state.full }

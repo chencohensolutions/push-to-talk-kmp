@@ -222,6 +222,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     (`LiveGlide`, begun with the move: one move; it had its own 250 ms and curve); with nothing in the row yet it is
     there first, so what comes in drops straight into its place. A box's tag keeps under the frame's top edge while a pill
     grows into the box or the box shrinks back (the frame's edge had cut it off first).
+    (2026-12-09, call refactor step 7: the hands-free fill, the joined pill and its timer below are gone from this row;
+    the call pill draws hands-free, calls.md.)
     **Option A** (2026-11-29, hen): the pills as in the chat (conversation.md, "The pill, option A"): grey of their own
     (#24272B, #ECEAEF light), no coloured outline, the face's thin ring in that person's colour, a hands-free timer under
     the face (the pill growing down for it, the face staying at the pill's top), the joined pill's one timer from the
@@ -517,7 +519,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     starts in the grip or the bar's empty part is the bar's from the down (the bar takes the touch, Push never sees it):
     a drag lifts it, a swipe toward the edge folds it, a tap does nothing. The log says what each touch went down on
     (`touch down on the bar: PUSH / BUTTON / GRIP / EMPTY`).
-  - **Moving the bar:** hold it (anywhere but Push) for 400 ms and it lifts, or drag it from anywhere on it but Push at
+  - **Moving the bar:** hold its empty part (not a button; 2026-12-09, hen: a button pressed a little long moved the bar) for 400 ms and it lifts, or drag it from anywhere on it but Push at
     once (2026-11-30, hen: a fast drag from the bar's empty middle did nothing; the bar had the touch itself there and
     only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
     but toward its edge (that swipe folds it or sends it away) lifts it, from its empty part or from a button (Chat, a
@@ -564,6 +566,47 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   it off (and on again) for later bursts.
 - **Reply window:** for 30 s after a woken burst, a headset's or Bluetooth talk button (held) talks back to its sender
   instead of Buttons talk in; while Talk is ready runs, those buttons work with the screen off.
+
+## The floating bar as one round face (2026-12-09, hen chose mock B3: docs/screens/mocks/floating-layout)
+
+hen: "implement just the bar and how the merged bar with calls at the top"; the call's pill, video card and voice-push
+pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic talk/live, tested); the drawing is
+`FaceBarCapsule` / `FaceBarUnderCall` (ui/live/FaceBarItems.kt), the same in the UI lab's "Outside the app".
+
+- **The face is Push and only Push:** the chat's face (a group's face for a group). Hold = talk (PushGesture, slides to
+  hands-free or video as ever), drag = move the bar, a short tap does nothing. While I'm hands-free it wears the teal
+  microphone and a tap stops my hands-free. Ring: coral at rest, teal in a call, grey dashed when nobody can hear.
+- **"···" opens the menu:** Silence, Chat, Hang up (faint when there is nobody to hang up on). The menu grows away from
+  the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves
+  or resizes when it opens, closes, or when Push is pressed.
+- **It opens by itself** while a voice comes in and stays `FaceBar.AFTER_VOICE_MS` (3 s) after it ends; it stays out
+  during a call. It folds on a tap elsewhere, on "···" again, or when what opened it ends. Folded by hand while a
+  voice still comes in, it stays folded until the next voice.
+- **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
+- **At the top:** with nothing drawn there, the face and "···" side by side in the top centre, the menu a row under
+  them. With the call's pill, its video card or a push's pill drawn there, the bar is one row under it: Push's face,
+  Silence, Chat, Hang up (mock B3's "At the top" for voice and video; a voice push's own pill stays as it is).
+
+**In the app over other apps** (2026-12-10; `FloatingFace`, hooked into `FloatingBar` and `FloatingMerged`):
+
+- **On a side or the bottom** the bar is the face (Push, 60 dp: the chat's picture or its letter; coral, teal while I'm
+  hands-free; Push's ring as before) with "···" (42 by 22 dp, lying flat on every edge) after it. Opened, Silence ·
+  Chat · Hang up follow the face, or come before it near the screen's bottom (on the bottom edge, near its end): the
+  window's place is kept by Push's own position (`FloatingWindows.barStart`), so the face doesn't move. Push keeps its
+  one size: it no longer shrinks while their voice plays. A tap on the teal face stops my hands-free (as Stop did).
+  The Stop pill, the faces of several chats and Chat's face are not on the bar any more.
+- **Their voice** is a clip of theirs playing in the chat or anyone pushing in it now (the live view's talkers): the
+  menu comes out, and folds 3 s after. When the bar itself came only for their push, it goes with it, as before.
+- **A tap elsewhere** folds the menu (the window watches outside touches; they still reach the app beneath).
+- **At the top**, the merged card (`MergedInput.faceMenu`, `MergedCardTest`): her face in the middle with "···" 8 dp to
+  its right, the card 160 by 64 dp as before; the menu a row 8 dp under her face (Silence, Chat, Hang up, 50 dp apart),
+  the card growing 48 dp downward. Timer, videos, my rim and her face's circle as before, so in a call the row is under
+  the call. Held, the menu is away and the hands-free target is where Silence was on the row (`PushOffer.MERGED_TOP`
+  unchanged); with the chat open in the card it is away too. Chat in the menu opens the chat in the card there; a tap
+  on her face still does.
+- **Several chats** (the minimal choice): the face is the bar's own chat, the one it already follows; other chats'
+  faces are not on the bar, their voice pills stay at the top as before, and Hang up in the menu keeps its menu of
+  calls when two or more are live.
 
 ## Quick reply window
 

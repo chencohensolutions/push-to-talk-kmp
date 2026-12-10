@@ -101,6 +101,7 @@ internal object FloatingMerged {
 
     /** The bar's window went: its views with it. */
     fun forget() {
+        FloatingCall.followBar(null, 0)
         move?.cancel()
         move = null
         moveFrom = null
@@ -158,7 +159,7 @@ internal object FloatingMerged {
         // hands-free voice. A group's videos stay in the row.
         val inCard = FloatingRow.videosInCard()
         val herVideo = inCard && (holdsHerVideo || FloatingRow.theirCell?.let { it.on && it.video } == true)
-        val myVideo = inCard && FloatingRow.myCell?.let { it.on && it.video } == true && FloatingRow.endedShown() == 0L
+        val myVideo = inCard && FloatingRow.myCell?.let { it.on && it.video } == true
         val herDrawn = if (herVideo) SideState.VIDEO else if (her == SideState.VIDEO) SideState.HANDS_FREE else her
         val meDrawn = if (me == SideState.HOLD) me else if (myVideo) SideState.VIDEO else if (me == SideState.VIDEO) SideState.HANDS_FREE else me
         val density = context.resources.displayMetrics.density
@@ -168,7 +169,8 @@ internal object FloatingMerged {
         val chatOpen = QuickReplyWindow.cardOpen(chat)
         // The chat's area is its content: the messages' share is what the writing line and handle leave of it.
         val want = if (chatOpen) (QuickReplyWindow.cardHeightWanted() / density - CHAT_FIXED_DP).coerceAtLeast(0f) else 0f
-        val input = MergedInput(herDrawn, meDrawn, chatOpen, want, screen.width() / density, screen.height() / density)
+        // The face bar's menu (FloatingFace): "···" beside her face, Silence · Chat · Hang up a row under it.
+        val input = MergedInput(herDrawn, meDrawn, chatOpen, want, screen.width() / density, screen.height() / density, faceMenu = FloatingFace.menuOut())
         var target = MergedCard.layout(input)
         QuickReplyWindow.cardMost.intValue = (MergedCard.layout(input.copy(chatOpen = true, chatWant = 10_000f)).chat.h * density).roundToInt()
         val herHandsFree = her == SideState.HANDS_FREE || her == SideState.VIDEO
@@ -188,8 +190,9 @@ internal object FloatingMerged {
             c.show(faceCircle, color, FloatingBar.urgent && FloatingBar.talking, level)
         }
         greyFace(faceCircle == FaceCircle.CANT_HEAR)
-        // A held push has no timer, though it shows a video.
-        if (!herHandsFree && !(FloatingBar.talking && FloatingBar.locked)) target = target.copy(timer = target.timer.copy(alpha = 0f))
+        // A held push has no timer, though it shows a video. Nor while the call shows under the card (FloatingCall):
+        // one clock, the call's (2026-12-09, hen: every screen on the new call pill).
+        if ((!herHandsFree && !(FloatingBar.talking && FloatingBar.locked)) || FloatingCall.drawnHere) target = target.copy(timer = target.timer.copy(alpha = 0f))
         showTimer(target, m?.timerSince?.takeIf { it > 0 } ?: live?.callSince?.takeIf { herHandsFree } ?: 0L, me)
         paintWords(context)
         val videos = listOfNotNull("hers".takeIf { herVideo }, "mine".takeIf { myVideo }).joinToString("+").ifEmpty { "none" }
@@ -433,6 +436,7 @@ internal object FloatingMerged {
     fun leave(context: Context) {
         if (!shown) return
         shown = false
+        FloatingCall.followBar(null, 0)
         QuickReplyWindow.dropCard(context)
         move?.cancel()
         move = null
@@ -506,6 +510,11 @@ internal object FloatingMerged {
             row.layoutParams = lp
         }
         corners(context, l.card.radius * density)
+        // The call over other apps hangs just under the card at rest, and slides with it as it folds.
+        FloatingWindows.pillWindow?.let { holder ->
+            val at = IntArray(2).also { holder.getLocationOnScreen(it) }
+            FloatingCall.followBar((at[1] + holder.paddingTop + l.card.h * density) / density + 6f, row.translationY.roundToInt())
+        }
         // The rim: mine while my audio goes out, a wider faint stroke under it for the glow.
         val rim = ColorUtils.blendARGB(RIM, mine, look.rim)
         val thick = (rimPx(context) + (RIM_DP * density - rimPx(context)) * look.rim).roundToInt()
@@ -527,7 +536,29 @@ internal object FloatingMerged {
             v.alpha = alpha * barShown
             v.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         }
-        place(FloatingBar.muteButton, l.silence, 1f - FloatingBar.hintsShown)
+        // The face bar's menu row: drawn as far as it is out ([MergedLayout.menu]), each from 60% of its size.
+        val menuOpen = (goal ?: l).menu > 0.9f
+        fun grown(v: View?, r: MRect) {
+            v ?: return
+            val s = r.w / (v.layoutParams.width / density).coerceAtLeast(1f)
+            v.scaleX = s
+            v.scaleY = s
+        }
+        place(FloatingBar.muteButton, l.silence, (1f - FloatingBar.hintsShown) * l.silence.alpha)
+        grown(FloatingBar.muteButton, l.silence)
+        FloatingBar.muteButton?.isClickable = menuOpen
+        FloatingBar.chatButton?.let { c ->
+            if (l.chatButton.w > 0f) {
+                FloatingFace.chatIcon(context, c)
+                place(c, l.chatButton, l.chatButton.alpha * l.menu, l.menu > 0f)
+                grown(c, l.chatButton)
+                c.isClickable = menuOpen
+            } else c.visibility = View.INVISIBLE
+        }
+        FloatingFace.more?.let { v ->
+            place(v, l.more, l.more.alpha, l.more.alpha > 0f)
+            v.isClickable = l.more.alpha > 0.9f
+        }
         (FloatingBar.muteButton?.background as? GradientDrawable)?.setColor(ColorUtils.blendARGB(MUTE_FILL, MUTED_FILL, look.muted))
         place(FloatingBar.pushBox, l.face, 1f)
         faceBox?.let {
@@ -536,11 +567,10 @@ internal object FloatingMerged {
             it.scaleY = scale
         }
         face?.alpha = 1f - 0.5f * look.dim
-        place(FloatingBar.hangButton, l.hang, MergedCard.HANG_FAINT + (1f - MergedCard.HANG_FAINT) * look.hang)
+        place(FloatingBar.hangButton, l.hang, (MergedCard.HANG_FAINT + (1f - MergedCard.HANG_FAINT) * look.hang) * l.menu, l.menu > 0f)
         FloatingBar.hangButton?.let {
-            it.scaleX = 1f
-            it.scaleY = 1f
-            it.isClickable = goalLook.hang > 0f
+            grown(it, l.hang)
+            it.isClickable = goalLook.hang > 0f && menuOpen
         }
         FloatingBar.hangBadge?.let {
             (it.background as? GradientDrawable)?.setColor(HANG_RED)

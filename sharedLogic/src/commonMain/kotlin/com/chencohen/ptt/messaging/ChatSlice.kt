@@ -171,6 +171,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
                 callSince = only(talk.callSince),
                 roomCall = talk.roomCall?.takeIf { it.chat == chat },
                 hungUp = only(talk.hungUp),
+                stoppedAt = only(talk.stoppedAt),
                 playing = talk.playing?.let(::stillPlaying),
                 alsoPlaying = talk.alsoPlaying.map(::stillPlaying),
                 queued = emptyList(),

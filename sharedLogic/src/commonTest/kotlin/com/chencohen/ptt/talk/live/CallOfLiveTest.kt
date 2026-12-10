@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk.live
 
+import com.chencohen.ptt.talk.HungUp
 import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.talk.Talker
 import kotlin.test.Test
@@ -36,7 +37,11 @@ class CallOfLiveTest {
     @Test
     fun theCallShownIsMineElseTheEarliestElseOneAlone() {
         val onlyPush = TalkUiState(talking = mapOf("avi" to listOf(Talker("avi", 1, "a", 1_000))))
-        assertNull(CallOfLive.shown(LiveView.of(onlyPush, LiveInputs(me, 2_000))))
+        // A push alone is the call's round pill on every screen, as in the UI lab (2026-12-09, hen).
+        assertEquals("avi", CallOfLive.shown(LiveView.of(onlyPush, LiveInputs(me, 2_000))))
+        // Not a push with its camera on: that is the chat's video box.
+        val videoPush = TalkUiState(talking = mapOf("avi" to listOf(Talker("avi", 1, "a", 1_000))))
+        assertNull(CallOfLive.shown(LiveView.of(videoPush, LiveInputs(me, 2_000, arriving = setOf("avi.1")))))
         val alone = TalkUiState(talking = mapOf("dana" to listOf(free("dana", 1_000))))
         assertEquals(CallCard.Kind.SOLO, CallOfLive.plan(LiveView.of(alone, LiveInputs(me, 2_000)).chat("dana")).kind)
         assertEquals("dana", CallOfLive.shown(LiveView.of(alone, LiveInputs(me, 2_000))))
@@ -92,5 +97,89 @@ class CallHoldTest {
         hold.people(listOf(p("noa", CallCard.Way.VIDEO)), 30_000)
         // Noa hung up: out at once.
         assertEquals(emptyList(), hold.people(emptyList(), 30_500) { u -> if (u == "noa") 30_400L else null }.map { it.user })
+    }
+}
+
+/** One rule for keeping the chat a call is drawn for through a renewal's gap (HomeApp and FloatingCall). */
+class CallChatKeepTest {
+    @Test
+    fun aCallGoneForAGapStaysItsHoldUnlessItCantBeKept() {
+        val keep = CallChatKeep()
+        assertNull(keep.at(null, 0))
+        assertEquals("dana", keep.at("dana", 1_000))
+        assertFalse(keep.holding)
+        // Gone a moment (a renewal's gap): still drawn, for the hold.
+        assertEquals("dana", keep.at(null, 2_000))
+        assertTrue(keep.holding)
+        assertEquals("dana", keep.at(null, 2_000 + CallHold.HOLD_MS - 1))
+        // Back before the hold ends: drawn again, the hold starting over next time.
+        assertEquals("dana", keep.at("dana", 9_000))
+        assertEquals("dana", keep.at(null, 10_000))
+        assertEquals("dana", keep.at(null, 10_000 + CallHold.HOLD_MS - 1))
+        // The hold over: gone, and stays gone.
+        assertNull(keep.at(null, 10_000 + CallHold.HOLD_MS))
+        assertNull(keep.at(null, 30_000))
+        // Hung up (or no longer shown there): gone at once.
+        keep.at("noa", 40_000)
+        assertNull(keep.at(null, 40_500, keepable = { false }))
+        // Another chat found: that one.
+        keep.at("noa", 50_000)
+        assertEquals("avi", keep.at("avi", 50_100))
+    }
+
+    @Test
+    fun myOwnHangUpOrStopIsNeverHeld() {
+        // 2026-12-09: full screen (and the call at the top) closes at once when I hang up; the hold only rides over
+        // someone else's gap.
+        val me = LiveMe("hen", 1)
+        fun free(user: String) = Talker(user, 1, "$user@1", 1_000, handsFree = true, handsFreeSince = 1_000)
+        val both = TalkUiState(
+            talking = mapOf("dana" to listOf(free("dana"))),
+            runs = mapOf("dana" to MyRun("dana", PushState.LIVE, PushMode.HANDS_FREE_VOICE, urgent = false, since = 1_000, handsFreeSince = 1_000, video = false)),
+            myHandsFreeSince = mapOf("dana" to 1_000L),
+        )
+        val alone = TalkUiState(
+            runs = mapOf("dana" to MyRun("dana", PushState.LIVE, PushMode.HANDS_FREE_VOICE, urgent = false, since = 1_000, handsFreeSince = 1_000, video = false)),
+            myHandsFreeSince = mapOf("dana" to 1_000L),
+        )
+        fun live(t: TalkUiState) = ChatLive.of("dana", t, LiveInputs(me, 2_000))
+        assertTrue(CallChatKeep.theirs(live(both)))
+        assertFalse(CallChatKeep.theirs(live(alone)))
+        // Alone, then my Stop or Hang up: not held; only its leaving move (2026-12-09, hen: "when stopping hands-free
+        // there is no fade-out like in ui-lab"), then gone.
+        val k = CallChatKeep()
+        k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(alone)) })
+        assertNull(k.at(null, 2_100))
+        k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(alone)) })
+        assertTrue(CallChatKeep.ended(live(TalkUiState()), 2_100))
+        assertEquals("dana", k.at(null, 2_100, over = { true }), "leaving")
+        assertEquals(CallChatKeep.LEAVE_MS + 50, k.nextLook(2_100))
+        assertEquals("dana", k.at(null, 2_100 + CallChatKeep.LEAVE_MS - 1))
+        assertNull(k.at(null, 2_100 + CallChatKeep.LEAVE_MS))
+        // With Dana, then I hang up: the call there ended, gone at once.
+        val hung = TalkUiState(hungUp = mapOf("dana" to HungUp("", 2_050)))
+        assertTrue(CallChatKeep.over(live(hung), 2_100))
+        k.at("dana", 2_000, theirs = { CallChatKeep.theirs(live(both)) })
+        assertNull(k.at(null, 2_100, keepable = { !CallChatKeep.over(live(hung), 2_100) }))
+        // With Dana, her renewal's gap: held.
+        k.at("dana", 3_000, theirs = { CallChatKeep.theirs(live(both)) })
+        assertEquals("dana", k.at(null, 3_100, keepable = { !CallChatKeep.over(live(TalkUiState()), 3_100) }))
+    }
+
+    @Test
+    fun theirHangUpKeepsTheCallDrawnForItsEndedPillThenGoes() {
+        // 2026-12-09: the call-ended pill is drawn by the call at the top: kept while it shows and leaves up.
+        val me = LiveMe("hen", 1)
+        val ended = TalkUiState(hungUp = mapOf("dana" to HungUp("dana", 10_000, wasLive = true)))
+        fun live(now: Long) = ChatLive.of("dana", ended, LiveInputs(me, now))
+        assertEquals(10_000L, CallEnded.drawn(live(10_100), 10_100)?.at)
+        assertFalse(CallChatKeep.over(live(10_100), 10_100))
+        assertEquals(10_000L, CallEnded.drawn(live(12_100), 12_100)?.at, "leaving up")
+        assertEquals(10_000L, CallEnded.drawn(live(14_200), 14_200)?.at, "first drawn late: its whole time")
+        assertNull(CallEnded.drawn(live(14_300), 14_300))
+        assertTrue(CallChatKeep.over(live(14_300), 14_300))
+        // Mine (my Hang up): no pill, over at once.
+        val mine = TalkUiState(hungUp = mapOf("dana" to HungUp("", 10_000, wasLive = true)))
+        assertTrue(CallChatKeep.over(ChatLive.of("dana", mine, LiveInputs(me, 10_100)), 10_100))
     }
 }

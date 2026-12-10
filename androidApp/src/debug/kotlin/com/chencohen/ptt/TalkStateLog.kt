@@ -43,9 +43,11 @@ class TalkStateLog : ContentProvider() {
         /** The state now as `chat=<user> pill=... push=... ` per live chat, or `idle`. */
         fun line(app: TalkApp): String {
             val view = liveView(app)
-            val parts = view.chats.values.filter { it.mine != null || it.talkers.isNotEmpty() || it.joined || it.call != null }.map { c ->
+            // "joined": both of us hands-free (the tools wait for it).
+            fun joined(c: com.chencohen.ptt.talk.live.ChatLive) = c.meHandsFree && c.talkers.any { it.handsFree }
+            val parts = view.chats.values.filter { it.mine != null || it.talkers.isNotEmpty() || joined(it) || it.call != null }.map { c ->
                 val pill = when {
-                    c.joined -> "joined"
+                    joined(c) -> "joined"
                     c.mine != null && c.talkers.isNotEmpty() -> "both"
                     c.mine != null -> "mine"
                     c.talkers.isNotEmpty() -> "theirs"
@@ -54,7 +56,9 @@ class TalkStateLog : ContentProvider() {
                 "chat=${c.chat} pill=$pill push=${c.mine?.state ?: "none"} mode=${c.mine?.mode ?: "none"} talkers=${c.talkers.size} paused=${c.paused} " +
                     "muted=${c.mutedUntil != null} call=${c.call != null} bar=${c.bar.main}/${c.bar.silence}/hang=${com.chencohen.ptt.talk.live.HangUps.liveToMe(c)}"
             }
-            return "target=${view.target ?: "none"} " + if (parts.isEmpty()) "idle" else parts.joinToString(" | ")
+            // A call's end kept per chat (Talk.takeHungUp): by whom, and whether I was live then (the call-ended pill).
+            val ends = view.hungUps.entries.joinToString("") { (c, h) -> " ended=$c:${h.by}/${if (h.wasLive) "live" else "idle"}@${h.at}" }
+            return "target=${view.target ?: "none"} " + (if (parts.isEmpty()) "idle" else parts.joinToString(" | ")) + ends
         }
     }
 }

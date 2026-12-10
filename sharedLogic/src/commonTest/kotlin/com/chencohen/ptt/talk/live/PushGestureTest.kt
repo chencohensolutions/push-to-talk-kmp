@@ -435,7 +435,7 @@ class BarTouchTest {
 
     @Test
     fun aHoldLiftsTheBar() {
-        val t = pressed()
+        val t = pressed(spot = BarSpot.EMPTY)
         assertEquals(1_000 + BarTouch.LONG_PRESS_MS, t.longPressAt)
         assertEquals(emptyList(), t.time(1_000 + BarTouch.LONG_PRESS_MS - 1, true))
         assertEquals(listOf(BarTouch.Step.Lift), t.time(1_000 + BarTouch.LONG_PRESS_MS, true))
@@ -448,19 +448,29 @@ class BarTouchTest {
 
     @Test
     fun aHoldThatMovedOrCantLiftDoesNothing() {
-        val t = pressed()
+        val t = pressed(spot = BarSpot.EMPTY)
         // Toward the edge but under the slop: still a hold.
         t.move(0f, slop, true, true)
         assertEquals(listOf(BarTouch.Step.Lift), t.time(2_000, true))
-        val m = pressed(canLift = true)
+        val m = pressed(canLift = true, spot = BarSpot.EMPTY)
         m.move(0f, slop + 1, true, false)
         assertEquals(-1L, m.longPressAt)
         assertEquals(emptyList(), m.time(2_000, true))
-        val c = pressed()
+        val c = pressed(spot = BarSpot.EMPTY)
         assertEquals(emptyList(), c.time(2_000, false))
         assertEquals(-1L, pressed(canLift = false).longPressAt)
         assertEquals(-1L, pressed(onPush = true).longPressAt)
         assertEquals(-1L, pressed(grip = true).longPressAt)
+    }
+
+    @Test
+    fun aButtonHeldLongDoesNotMoveTheBar() {
+        // Hang up, Stop or Chat pressed a little long: the button's press, the bar stays put (2026-12-09, hen).
+        val t = pressed(spot = BarSpot.BUTTON)
+        assertEquals(-1L, t.longPressAt)
+        assertEquals(emptyList(), t.time(1_000 + 2 * BarTouch.LONG_PRESS_MS, true))
+        assertEquals(emptyList(), t.move(slop / 2, slop / 2, true, true))
+        assertFalse(t.takes)
     }
 
     @Test

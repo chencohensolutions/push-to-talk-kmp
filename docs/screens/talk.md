@@ -508,8 +508,8 @@ looking the same; the Talk tab's rows don't show it.
 
 The rule is shared (`CallEnded`, `CallEndedTest`): whether I was live is kept with the call's end
 (`HungUp.wasLive`, set by `takeHungUp` before my push is let go), `CallEnded.showing` says when the pill shows and
-when it is over, `FloatingView.ended` is the floating window's. The screens only draw it: `EndedPillRow` in
-`LivePanels.kt`, `VoicePill.end` in `FloatingPills.kt`. From the joined pill, my frame, which rested under the joined
+when it is over. Since 2026-12-09 (call refactor, step 7) only the call pill draws it (`CallCard`/`CallItems`, calls.md);
+the old live row's `EndedPillRow`, `VoicePill.end` and joined pill were deleted. Before that: from the joined pill, my frame, which rested under the joined
 one, takes over (`LiveMotion.drop` of the other) and draws his face leaving. Their push may end a moment before the
 word that they hung up comes: what each row holds of it stays joined meanwhile (about 1 s), so the pill doesn't come
 apart first. iOS doesn't draw the pill yet.

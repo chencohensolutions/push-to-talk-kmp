@@ -92,8 +92,8 @@ object CallCard {
     /** "+N": its narrow tile. */
     const val MORE_W = 44f
 
-    // The pill's sizes.
-    const val PILL_FACE = 30f
+    // The pill's sizes (the faces 34, were 30: 2026-12-10, hen: "make the faces in the pill a little bigger").
+    const val PILL_FACE = 34f
     const val PILL_GAP = 4f
     const val PILL_PAD = 5f
     /** The handset and the time beside the faces. */
@@ -103,7 +103,7 @@ object CallCard {
     val PILL_H: Float get() = PILL_FACE + 2 * PILL_PAD
 
     /** A push-only person's own round pill, and the room between it and the call. */
-    const val PUSHER = 40f
+    const val PUSHER = 44f
     const val PUSHER_GAP = 8f
 
     /** Faces in the full screen's tiles at most this big. */

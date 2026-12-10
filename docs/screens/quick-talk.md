@@ -33,7 +33,7 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
 - **Someone live to me in a chat that isn't on the stage** (my push runs elsewhere, so the stage stays): its row's face
   glows and its line says who talks, with **Silence** and **Hang up** at the row's end (as the guest rows had); a
   chat I silenced keeps its lit Silence there for the 5 minutes. The guest rows themselves are gone: every chat is on
-  the list (`TalkTabGuests` is no longer used here).
+  the list (`TalkTabGuests`, unused since, was removed on 2026-12-09).
 - **Which one is on the stage** is as the chosen row was (`TalkTabChoice`): the chat someone just started talking to me
   in, unless my push runs; else the one touched, or the one on the stage last time (`TalkSettings.quickTalkPage`); else
   the latest.
@@ -135,5 +135,5 @@ with Undo) and **Hang up** while it is live to me, the same grey button as besid
 to it, and like any chat someone starts talking in, it is chosen (never while my push runs), so Push talks back to it.
 The chosen guest stays after its push ended, for a reply, without the two buttons, until another row is chosen; one not
 chosen goes with its push (a hands-free one after a renewal's gap, `LiveRun.GAP_MS`). Hang up (or silencing one that isn't chosen) takes the row
-away. It is never kept as the tab's chat for next time. The rule is shared (`TalkTabGuests`, tested).
+away. It is never kept as the tab's chat for next time. The rule was shared (`TalkTabGuests`, removed on 2026-12-09 with the guest rows' last reader).
 

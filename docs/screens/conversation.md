@@ -497,6 +497,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   moving the video); both hands-free, a video and a voice, or two videos, share ONE pill (the pictures 6 dp apart, the
   voice a filled face in a slot, one clock at the centre, a name under each picture between two videos), joined
   and parted in the row's one 300 ms move (see talk.md, "Video pills").
+  **Since 2026-12-09 (call refactor, step 7) none of what follows on hands-free is drawn by the live row**: a hands-free
+  push, or a held voice push, is the call pill's (calls.md); the row keeps only push-to-video's box and a voice pill
+  beside it. The rest of this paragraph is history.
   **Hands-free fills the ring** (before "A"; 2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
   be filled with the user colour", "the face have transparent background, it should be on top the color"): a push
   locked until Stop shows its face on a disc of its ring's colour (the whole circle filled, the face drawn on it),
@@ -878,7 +881,9 @@ shades as in a one-to-one chat.
 
 The small faces between messages take their person's colour too (2026-11-27, hen: "the small avatar between messages
 should respect the colors"): the dashed circle (their phone has it) and the whole ring (read) in their colour, a letter
-face filled with it once read; in a group each member's own. Without chosen colours they stay green as before.
+face filled with it once read; in a group each member's own. Without chosen colours they stay green as before. A photo face is in its own colours either way
+(2026-12-10, hen: "make the faces normal color, not grayscale"; not read yet had been drained to near grey): not read
+yet is told by the dashed circle instead of the whole ring, and the face at 60% (a little faint).
 
 **Bubble brightness** (2026-11-27, hen: "set the brightness of the bubble", then "make it from white to black slider,
 the brightness, default at center"): on Settings' chat colours card, under the two rows, "Bubble brightness" for the

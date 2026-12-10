@@ -130,59 +130,6 @@ object VideoPill {
     fun cover(opening: LiveRect, boxW: Float, boxH: Float): Float =
         if (boxW <= 0f || boxH <= 0f) 1f else maxOf(opening.w / boxW, opening.h / boxH)
 
-    /** One slot of a joined pill: [key] whose, [w] wide for the picture ([video]) or the voice's face. */
-    data class Part(val key: String, val w: Float, val video: Boolean)
-
-    /**
-     * The joined pill's layout: [cells] each key's frame, abutting and tiling [union] (each holds half of the [pad] gap
-     * between pictures, the outer ones the pad at the pill's edge), [pictures] where each picture or face slot is, and
-     * [clockX] the centre of it all. Frames are as high as the union.
-     */
-    data class Joint(val cells: Map<String, LiveRect>, val pictures: Map<String, LiveRect>, val union: LiveRect) {
-        val clockX: Float get() = union.centreX
-        /** Where a picture's name is centred. */
-        fun nameX(key: String): Float? = pictures[key]?.centreX
-
-        /** The same layout [dx] to the right (a pill placed with others in a row). */
-        fun shifted(dx: Float): Joint {
-            fun LiveRect.by() = copy(x = x + dx)
-            return Joint(cells.mapValues { it.value.by() }, pictures.mapValues { it.value.by() }, union.by())
-        }
-    }
-
-    /**
-     * [parts] in reading order (theirs first), pictures [boxH] high, centred in a space [width] wide that starts [left]
-     * from the overlay's left edge. [rtl] puts the first one at the right, the frames themselves counted from the left.
-     */
-    fun joined(parts: List<Part>, boxH: Float, width: Float, rtl: Boolean, left: Float = 0f, pad: Float = PAD, clockRow: Float = CLOCK_ROW): Joint {
-        val ordered = if (rtl) parts.asReversed() else parts
-        val total = ordered.sumOf { it.w.toDouble() }.toFloat() + pad * (ordered.size + 1)
-        val h = pad + boxH + clockRow
-        val x = left + (width - total) / 2
-        val union = LiveRect(x, 0f, total, h, 1f)
-        val cells = LinkedHashMap<String, LiveRect>()
-        val pictures = LinkedHashMap<String, LiveRect>()
-        var at = x
-        for ((i, p) in ordered.withIndex()) {
-            // The first and last hold the pill's edge pad, the others half the gap.
-            val before = if (i == 0) pad else pad / 2
-            val after = if (i == ordered.size - 1) pad else pad / 2
-            val w = before + p.w + after
-            cells[p.key] = LiveRect(at, 0f, w, h, if (p.video) 1f else 0f, if (p.video) 0f else 1f)
-            pictures[p.key] = LiveRect(at + before, pad, p.w, boxH, if (p.video) 1f else 0f)
-            at += w
-        }
-        return Joint(cells, pictures, union)
-    }
-
-    /** The bounding frame of the [keys]' [rects] that are there (null: none). */
-    fun union(rects: Map<String, LiveRect>, keys: Collection<String>): LiveRect? {
-        val r = keys.mapNotNull { rects[it] }
-        if (r.isEmpty()) return null
-        val x = r.minOf { it.x }
-        val y = r.minOf { it.y }
-        return LiveRect(x, y, r.maxOf { it.x + it.w } - x, r.maxOf { it.bottom } - y, 1f)
-    }
 }
 
 /**

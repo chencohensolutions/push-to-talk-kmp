@@ -610,7 +610,7 @@ class MessagingController internal constructor(
     /** The live talk full screen opens on [chat] (Messaging.openFullScreen); [fromFloating]: from the floating window. */
     fun openFullScreen(chat: String, fromFloating: Boolean) = onWork { messaging.openFullScreen(chat, fromFloating) }
 
-    /** Full screen closes; [keepRun] (FullScreen.keepsRun): my run there goes on, else my sending there ends. */
+    /** Full screen closes; [keepRun] (from the floating window, which can show): my run there goes on, else my sending there ends. */
     fun closeFullScreen(keepRun: Boolean) = onWork { messaging.closeFullScreen(keepRun) }
 
     /** Full screen's microphone and camera (FullScreen.media). */
