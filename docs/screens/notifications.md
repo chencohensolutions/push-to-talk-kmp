@@ -570,16 +570,31 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
 - **The face is Push and only Push:** the chat's face (a group's face for a group). Hold = talk (PushGesture, slides to
   hands-free or video as ever), a long press elsewhere on the bar then a drag = move it, a short tap does nothing. While I'm hands-free it wears the teal
   microphone and a tap stops my hands-free. Ring: coral at rest, teal in a call, grey dashed when nobody can hear.
+- **The menu button is a half moon** (2026-12-10, hen: "make the menu button a bit slimmer with rounded edges";
+  `FaceBar.Moon`, `FloatingMoon`, `drawMoon`): the folded bar is a plain capsule 2 (r + 4) dp across, r the face's
+  outer radius with its ring; the face sits in one round end, 4 dp from its edge, and the far end's centre is 18 dp
+  from the face's. The moon's outer edge is the circle of r round the far end's centre (4 dp from the capsule's edge),
+  its inner edge the circle of r + 4 round the face's (4 dp from the face's ring), so it is 14 dp thick on the axis;
+  its tips are rounded (3 dp), it is the menu buttons' grey with three dots 14 degrees apart on its middle arc. Its
+  touch is the far end beyond the face's circle (a long press there still moves the bar); inside the face's circle it
+  is Push. The face's badge moves to the face's far side from the moon (upper right on an edge, upper left at the
+  top). At the top the capsule lies sideways, her face in its round end (4 dp round it), and the moon is the last
+  thing at its far end, after the call's faces and time. The menu buttons replace it while the menu is open.
 - **"···" opens the menu:** Silence, Chat, Hang up (faint when there is nobody to hang up on). The menu grows away from
   the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves
   or resizes when it opens, closes, or when Push is pressed.
 - **It opens by itself** while a voice comes in and stays `FaceBar.AFTER_VOICE_MS` (3 s) after it ends; it stays out
-  during a call. It folds on a tap elsewhere, on "···" again (2026-12-10, hen: "how to collapse the bar after
-  extending?": "···" stays right after the face when the menu is out, the menu after it, so the second tap is on the
-  same spot), or when what opened it ends. Opened by hand, it folds by itself after `FaceBar.HAND_MS` (5 s) with no
+  during a call. "···" is there only while it is folded: the open menu takes its place (2026-12-10, hen: "remove the
+  menu button when expanded, it was better before"; for a day "···" had stayed for a second tap to fold it). It folds
+  on a tap elsewhere (hen: "onblur is good for collapsing"), or when what opened it ends. Opened by hand, it folds by itself after `FaceBar.HAND_MS` (5 s) with no
   finger on the bar and no voice coming in (a touch on the bar waits again). Folded by hand while a voice still comes
   in, it stays folded until the next voice. A tap outside the bar reaches the bar's window as an outside touch
   (`FLAG_WATCH_OUTSIDE_TOUCH`; checked on the emulator) and folds it, the tap still going to the app beneath.
+- **The window never moves for a hold** (2026-12-10, hen's video on the S25: the face jumped about 40 px up and back
+  on every hold): Android shows a window's old drawing at its new place for a few frames when its start moves, so the
+  face bar's window always holds the hold's slot before the face (`FaceBar.heldBefore`), the label's room round it and
+  the hold targets' room beside it. A hold only grows the bar inside the window. The cost: taps just before the bar
+  (the slot's room, about 60 dp) go to the bar's window, not the app beneath.
 - **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
 - **At the top: one capsule** (2026-12-10, hen: "isn't it supposed to be merged?"; `FaceBarMergedTop`, MergedCard's
   face bar mode): her face (Push) in the top centre, then the call's other faces (34 dp, each in their ring colour: me

@@ -514,7 +514,7 @@ internal object FloatingMerged {
         timer?.let { row.removeView(it) }
         callViews.forEach { row.removeView(it.second) }
         callViews.clear()
-        FloatingFace.more?.let { FloatingFace.standMore(context, it, false) }
+        FloatingFace.more?.let { FloatingFace.shapeMoon(context, it, !FloatingWindows.dock.edge.upright, FloatingFace.barAcross(context)) }
         faceBox?.let { FloatingBar.pushBox?.removeView(it) }
         glow = null
         timer = null
@@ -624,7 +624,7 @@ internal object FloatingMerged {
             } else c.visibility = View.INVISIBLE
         }
         FloatingFace.more?.let { v ->
-            FloatingFace.standMore(context, v, true)
+            FloatingFace.shapeMoon(context, v, true, Math.round(l.more.w * density))
             place(v, l.more, l.more.alpha, l.more.alpha > 0f)
             v.isClickable = l.more.alpha > 0.9f
         }

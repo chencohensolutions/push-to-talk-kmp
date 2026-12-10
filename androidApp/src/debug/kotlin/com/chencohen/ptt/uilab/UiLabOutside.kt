@@ -121,13 +121,13 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
         LabDock.TOP -> com.chencohen.ptt.talk.live.DockEdge.TOP
     }
     val faceX = when (edge) {
-        com.chencohen.ptt.talk.live.DockEdge.RIGHT -> w - 6f - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
+        com.chencohen.ptt.talk.live.DockEdge.RIGHT -> w - 6f - FaceBar.Moon.G_DP - FaceBar.FACE_DP / 2
         else -> w / 2
     }
     val faceY = when (edge) {
         com.chencohen.ptt.talk.live.DockEdge.RIGHT -> h * 0.45f
-        com.chencohen.ptt.talk.live.DockEdge.BOTTOM -> h - 24f - FaceBar.MORE_H_DP - FaceBar.GAP_DP - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
-        else -> statusBar + 4f + FaceBar.PAD_DP + FaceBar.FACE_DP / 2
+        com.chencohen.ptt.talk.live.DockEdge.BOTTOM -> h - 24f - FaceBar.Moon.D_DP - FaceBar.Moon.G_DP - FaceBar.FACE_DP / 2
+        else -> statusBar + 4f + FaceBar.Moon.G_DP + FaceBar.FACE_DP / 2
     }
     val grow = FaceBar.grow(edge, faceY, h)
     val look = FaceBar.look(
@@ -160,13 +160,13 @@ private fun FloatingBar(state: LabState, plan: CallCard.Plan, hangUp: (() -> Uni
     val spec = tween<Float>(ms, easing = FastOutSlowInEasing)
     val open by animateFloatAsState(if (menuOut) 1f else 0f, spec, label = "menu")
     // The capsule's top left: the face fixed, the capsule growing away from it.
-    val left = faceX - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
+    val left = faceX - FaceBar.Moon.G_DP - FaceBar.FACE_DP / 2
     val topY = when (grow) {
-        FaceBar.Grow.UP -> faceY - FaceBar.PAD_DP - FaceBar.FACE_DP / 2 - FaceBar.MENU_DP * open
-        else -> faceY - FaceBar.PAD_DP - FaceBar.FACE_DP / 2
+        FaceBar.Grow.UP -> faceY - FaceBar.Moon.G_DP - FaceBar.FACE_DP / 2 - FaceBar.MENU_DP * open
+        else -> faceY - FaceBar.Moon.G_DP - FaceBar.FACE_DP / 2
     }
     // At the top the folded capsule (face and "···") is centred; opened, its row grows down and to the end.
-    val x = if (grow == FaceBar.Grow.ROW) (w - (FaceBar.PAD_DP * 2 + FaceBar.FACE_DP + FaceBar.GAP_DP + FaceBar.MORE_W_DP)) / 2 else left
+    val x = if (grow == FaceBar.Grow.ROW) (w - (FaceBar.Moon.G_DP * 2 + FaceBar.FACE_DP + FaceBar.Moon.D_DP)) / 2 else left
     val lift = state.barLift
     FaceBarCapsule(
         look, chatFace, faceGesture, more, silence, chat, hang, ms,

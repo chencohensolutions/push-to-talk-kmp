@@ -738,6 +738,17 @@ internal object FloatingWindows {
         if (FloatingBar.mergedTop()) return FloatingMerged.fitRest(context)
         if (moving || length <= 0 || fitLocked) return
         val start = barStart(context, length, FloatingBar.pushNow(context))
+        if (FloatingFace.shape()) {
+            // The face bar: the window always holds the hold's slot before the face, so a hold only grows the bar inside
+            // it and the window's start never moves. A window whose start moves shows its old drawing at the new place
+            // for a few frames (2026-12-10, hen's video on the S25: the face jumped 40 px up and back on every hold).
+            // The label's room round it and the hold targets' beside it stay too, held or not.
+            val face = start + length / 2f + FloatingBar.pushNow(context)
+            FloatingBar.hintsRoom?.let { if (it.visibility != View.VISIBLE && !FloatingBar.mergedTop()) it.visibility = View.VISIBLE }
+            return fitWindow(context, minOf(start, maxOf(0f, face - FloatingFace.heldBefore(context))), start + length, labelRoom = true)
+        }
+        // Out of the face mode the room is there only while the hold targets show.
+        if (!FloatingBar.hintsOn && FloatingBar.hintsShown == 0f) FloatingBar.hintsRoom?.let { if (it.visibility == View.VISIBLE) it.visibility = View.GONE }
         fitWindow(context, start, start + length)
     }
 
@@ -810,10 +821,10 @@ internal object FloatingWindows {
     }
 
     /** The bar's window around [start] to [end] along its edge, with the shadow's (or the side label's) room. */
-    private fun fitWindow(context: Context, start: Float, end: Float) {
+    private fun fitWindow(context: Context, start: Float, end: Float, labelRoom: Boolean = false) {
         val holder = pillWindow ?: return
         val params = pillParams ?: return
-        val room = dp(context, if (hintsOn) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
+        val room = dp(context, if (hintsOn || labelRoom) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
         val at = kotlin.math.floor(start).toInt() - room
         val want = kotlin.math.ceil(end).toInt() + room - at
         windowAt = at

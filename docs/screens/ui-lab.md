@@ -20,7 +20,7 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   The call stays at the top, centred, on all of them. **Outside the app** (`lab-go-outside`): a pretend phone home
   screen with Talk's floating window over it: the same pill or card at the top centre, 4 dp under the status bar, and
   the floating bar as one round face (FaceBar, notifications.md "The floating bar as one round face": the chat's face
-  is Push, "···" opens Silence, Chat, Hang up and a second tap on it folds them; a menu opened by hand folds by itself
+  is Push, the half moon in the capsule's far end (`drawMoon`) opens Silence, Chat, Hang up, which take its place, and a tap outside folds them; a menu opened by hand folds by itself
   after 5 s untouched; the menu opens by itself while Dana or Avi pushes and 3 s after, and stays out in a call) on
   its dock: the side by default, the bottom, or the top, where it is one capsule with the call (`FaceBarMergedTop`:
   Dana's face, the call's faces, its time and "⋮", the call's own pill not drawn) (`lab-bar-dock`);

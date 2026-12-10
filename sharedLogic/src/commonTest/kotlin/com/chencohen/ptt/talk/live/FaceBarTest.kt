@@ -35,9 +35,6 @@ class FaceBarTest {
         assertTrue(m.shown(10_000, call = false))
         m.tapElsewhere()
         assertFalse(m.shown(10_000, call = false))
-        m.tapMore(false, 10_000)
-        m.tapMore(true, 10_000)
-        assertFalse(m.shown(10_000, call = false))
     }
 
     @Test
@@ -69,21 +66,32 @@ class FaceBarTest {
         assertFalse(late.shown(FaceBar.HAND_MS + 10, false))
         late.tapMore(late.shown(FaceBar.HAND_MS + 20, false), FaceBar.HAND_MS + 20)
         assertTrue(late.shown(FaceBar.HAND_MS + 30, false))
-        // "···" again folds it at once.
-        val again = FaceBar.Menu()
-        again.tapMore(false, 0)
-        again.tapMore(again.shown(100, false), 100)
-        assertFalse(again.shown(100, false))
     }
 
     @Test
-    fun moreStaysPutSoASecondTapFoldsIt() {
-        val folded = FaceBar.along(0f, false, 0f, 60f, 48f, 22f)
-        val out = FaceBar.along(1f, false, 0f, 60f, 48f, 22f)
-        val back = FaceBar.along(1f, true, 0f, 60f, 48f, 22f)
-        assertEquals(folded.more - folded.faceStart, out.more - out.faceStart)
-        assertEquals(folded.more - folded.faceStart, back.more - back.faceStart)
-        assertEquals(out.more + 22f + FaceBar.GAP_DP, out.items[0])
+    fun theOpenMenuTakesTheMoreButtonsPlace() {
+        // "···" gives way to the menu as it opens (2026-12-10, hen: "remove the menu button when expanded").
+        val folded = FaceBar.along(0f, false, 0f, 60f, 48f)
+        val out = FaceBar.along(1f, false, 0f, 60f, 48f)
+        assertEquals(folded.faceStart + 60f + FaceBar.GAP_DP, out.items[0])
+        assertEquals(FaceBar.Moon.G_DP + 60f + 3 * (48f + FaceBar.GAP_DP) + FaceBar.Moon.G_DP, out.length)
+    }
+
+    @Test
+    fun theFoldedCapsuleHoldsTheFaceAndTheMoonInItsRoundEnds() {
+        // hen's half moon (2026-12-10): the capsule 2 (r + g) across, the face concentric with one end, the far end's
+        // centre D from the face's centre, the moon 14 dp thick on the axis.
+        val r = 30f
+        val folded = FaceBar.along(0f, false, 0f, 2 * r, 48f)
+        val g = FaceBar.Moon.G_DP
+        assertEquals(68f, FaceBar.Moon.width(r))
+        assertEquals(g, folded.faceStart)
+        val farCentre = folded.length - (r + g)
+        assertEquals(FaceBar.Moon.D_DP, farCentre - folded.faceCentre)
+        // The moon's inner edge (r + g round the face) to its outer one (r round the far end), on the axis.
+        assertEquals(FaceBar.Moon.THICK_DP, (farCentre + r) - (folded.faceCentre + r + g))
+        assertEquals(14f, FaceBar.Moon.THICK_DP)
+        assertEquals(folded.faceCentre + r + g + 7f, folded.faceCentre + FaceBar.Moon.dotsFromFace(r))
     }
 
     @Test
@@ -136,7 +144,7 @@ class FaceBarTest {
     // ---- Along the bar: the face never moves (2026-12-10, hen: "the bar is still jumping when tapping") ----------
 
     private fun along(menu: Float = 0f, back: Boolean = false, held: Float = 0f) =
-        FaceBar.along(menu, back, held, push = 60f, item = 48f, more = 22f)
+        FaceBar.along(menu, back, held, push = 60f, item = 48f)
 
     @Test
     fun aHoldGrowsTheBarOnlyBeforeTheFace() {
@@ -178,9 +186,18 @@ class FaceBarTest {
     fun theMenuGrowsAwayFromTheFace() {
         val out = along(menu = 1f)
         assertEquals(along().faceStart, out.faceStart)
-        assertEquals(out.more + 22f + FaceBar.GAP_DP, out.items[0])
+        assertEquals(out.faceStart + 60f + FaceBar.GAP_DP, out.items[0])
         val back = along(menu = 1f, back = true)
-        assertEquals(FaceBar.PAD_DP + 3 * (48f + FaceBar.GAP_DP), back.faceStart)
+        assertEquals(FaceBar.Moon.G_DP + 3 * (48f + FaceBar.GAP_DP), back.faceStart)
         assertEquals(back.faceStart - FaceBar.GAP_DP - 48f, back.items[0])
+    }
+
+    @Test
+    fun theWindowHoldsTheHeldBarBeforeTheFaceSoAHoldNeverMovesItsStart() {
+        val before = FaceBar.heldBefore(false, 60f, 48f)
+        for (held in listOf(0f, 0.3f, 1f)) for (menu in listOf(0f, 1f)) {
+            assertTrue(along(menu = menu, held = held).faceCentre <= before, "held $held menu $menu")
+        }
+        assertEquals(FaceBar.PAD_DP + 48f + FaceBar.HOLD_GAP_DP + 30f, before)
     }
 }

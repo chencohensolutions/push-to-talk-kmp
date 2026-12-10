@@ -1173,7 +1173,8 @@ internal object FloatingBar {
             main.removeCallbacks(sideWatch)
             main.postDelayed({
                 if (hintsOn) return@postDelayed
-                hintsRoom?.visibility = View.GONE
+                // The face bar keeps the room (its window never moves for a hold: FloatingWindows.fitBar).
+                if (!FloatingFace.shape() || mergedTop()) hintsRoom?.visibility = View.GONE
                 // Faded out: the window back to the bar and its shadow.
                 pillWindow?.let { fitBar(it.context) }
             }, 320)
@@ -1674,7 +1675,7 @@ internal object FloatingBar {
     private fun shapeFace(row: FrameLayout) {
         val context = row.context
         val upright = dock.edge.upright
-        val bar = dp(context, BAR_DP)
+        val bar = FloatingFace.barAcross(context)
         val length = FloatingFace.length(context, pillChat)
         fitBar(context, length)
         placeRow(context, length)

@@ -31,16 +31,17 @@ internal object FloatingFace {
     /** The menu grows before the face (up, near the screen's bottom), decided as it opens. */
     var back = false
 
-    /** "···" and the corner badge on the face. */
-    var more: TextView? = null
+    /** The menu button (its half moon, FloatingMoon) and the corner badge on the face. */
+    var more: FloatingMoon? = null
     var badge: ImageView? = null
 
     /** The face's bitmap is on Push for this chat and title. */
     private var faceOf: String? = null
 
-    private const val MORE_ALONG = 22
-    private const val MORE_ACROSS = 42
     private const val ITEM = 48
+
+    /** The face bar's width across its edge (px): the face's and the half moon's gap round it (FaceBar.Moon). */
+    fun barAcross(context: Context): Int = Math.round(FaceBar.Moon.width(FloatingLook.PUSH_DP / 2f) * context.resources.displayMetrics.density)
 
     /** The face mode is on now (and not while Push is held there: then the bar is as before around Push). */
     fun on(): Boolean = FloatingWindows.lockHost == null && FloatingBar.ringing == null && !FloatingBar.mergedTop()
@@ -54,7 +55,7 @@ internal object FloatingFace {
      */
     fun placeSide(context: Context) {
         val upright = FloatingWindows.dock.edge.upright
-        val bar = dp(context, FloatingLook.BAR_DP)
+        val bar = barAcross(context)
         val side = dp(context, ITEM)
         val at = px(context, along(context, FloatingBar.pillChat).slot)
         val across = (bar - side) / 2f
@@ -86,8 +87,6 @@ internal object FloatingFace {
     /** Is the menu out now (an incoming voice, a call, a tap on "···")? */
     fun menuOut(now: Long = System.currentTimeMillis()): Boolean = menu.shown(now, FloatingBar.hangThere && FloatingBar.locked)
 
-    /** "···" lies flat, 42 × 22 dp, on every edge: its length along the bar. */
-    private fun moreAlong(context: Context): Int = dp(context, if (FloatingWindows.dock.edge.upright) MORE_ALONG else MORE_ACROSS)
 
     /**
      * Along the bar now (dp; the shared FaceBar.along): the menu [m] out, the hold's slide target's slot as far as the
@@ -95,10 +94,16 @@ internal object FloatingFace {
      */
     private fun along(context: Context, m: Float): FaceBar.Along = FaceBar.along(
         m, back, if (FloatingBar.hintsOn || FloatingBar.hintsShown > 0f) FloatingBar.hintsShown else 0f,
-        FloatingLook.PUSH_DP.toFloat(), ITEM.toFloat(), moreAlong(context) / context.resources.displayMetrics.density,
+        FloatingLook.PUSH_DP.toFloat(), ITEM.toFloat(),
     )
 
     private fun px(context: Context, v: Float): Float = v * context.resources.displayMetrics.density
+
+    /** How far the held bar reaches before the face's centre (px; FaceBar.heldBefore): the window always holds it. */
+    fun heldBefore(context: Context): Float = px(
+        context,
+        FaceBar.heldBefore(back, FloatingLook.PUSH_DP.toFloat(), ITEM.toFloat()),
+    )
 
     /** The bar's length along its edge with the menu [m] out (0..1), in whole even pixels. */
     fun length(context: Context, m: Float): Int = (px(context, along(context, m).length) / 2).toInt() * 2
@@ -111,45 +116,49 @@ internal object FloatingFace {
 
     /** "···" and the face's badge, added to the bar once it is made. */
     fun makeViews(context: Context, row: FrameLayout, push: FrameLayout) {
-        more = TextView(context).apply {
+        more = FloatingMoon(context).apply {
             id = R.id.float_more
-            text = "···"
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFDFE6E4.toInt())
-            background = GradientDrawable().apply { cornerRadius = dp(context, 11).toFloat(); setColor(0xFF2A3432.toInt()) }
             contentDescription = context.getString(R.string.float_menu)
             visibility = View.INVISIBLE
             setOnClickListener { tapMore(context) }
         }
-        row.addView(
-            more,
-            FrameLayout.LayoutParams(dp(context, MORE_ACROSS), dp(context, MORE_ALONG), Gravity.LEFT or Gravity.TOP),
-        )
+        val square = barAcross(context)
+        row.addView(more, FrameLayout.LayoutParams(square, square, Gravity.LEFT or Gravity.TOP))
         badge = ImageView(context).apply {
             id = R.id.float_face_badge
             setPadding(dp(context, 5), dp(context, 5), dp(context, 5), dp(context, 5))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             visibility = View.INVISIBLE
         }
-        push.addView(badge, FrameLayout.LayoutParams(dp(context, 24), dp(context, 24), Gravity.RIGHT or Gravity.BOTTOM).apply {
+        push.addView(badge, FrameLayout.LayoutParams(dp(context, 24), dp(context, 24), Gravity.RIGHT or Gravity.TOP).apply {
             rightMargin = -dp(context, 2)
-            bottomMargin = -dp(context, 2)
+            topMargin = -dp(context, 2)
         })
         faceOf = null
         drawnOut = false
     }
 
-    /** "···" lying flat beside the face on an edge, or standing ("⋮", 22 by 42 dp) beside her face on the top's card. */
-    fun standMore(context: Context, v: TextView, standing: Boolean) {
-        val text = if (standing) "⋮" else "···"
-        if (v.text.toString() != text) v.text = text
-        val (w, h) = if (standing) dp(context, MORE_ALONG) to dp(context, MORE_ACROSS) else dp(context, MORE_ACROSS) to dp(context, MORE_ALONG)
+    /**
+     * The half moon's square: [size] px, the far end of the capsule round it, the face [horizontal]ly before it (at the
+     * top's card) or above it (on an edge). The face's badge goes to the face's far side from it.
+     */
+    fun shapeMoon(context: Context, v: FloatingMoon, horizontal: Boolean, size: Int) {
+        v.horizontal = horizontal
         val lp = v.layoutParams ?: return
-        if (lp.width != w || lp.height != h) {
-            lp.width = w
-            lp.height = h
+        if (lp.width != size || lp.height != size) {
+            lp.width = size
+            lp.height = size
             v.layoutParams = lp
+        }
+        badge?.let { b ->
+            val want = if (horizontal) Gravity.LEFT or Gravity.TOP else Gravity.RIGHT or Gravity.TOP
+            val blp = b.layoutParams as? FrameLayout.LayoutParams ?: return
+            if (blp.gravity != want) {
+                blp.gravity = want
+                blp.leftMargin = if (horizontal) -dp(context, 2) else 0
+                blp.rightMargin = if (horizontal) 0 else -dp(context, 2)
+                b.layoutParams = blp
+            }
         }
     }
 
@@ -161,7 +170,6 @@ internal object FloatingFace {
 
     fun tapMore(context: Context) {
         val out = menuOut()
-        // A second tap on "···" folds it (2026-12-10, hen: "how to collapse the bar after extending?").
         menu.tapMore(out, System.currentTimeMillis())
         if (!out) back = growsBack(context)
         drawnOut = menuOut()
@@ -210,6 +218,9 @@ internal object FloatingFace {
         return out != was
     }
 
+    /** The chat's picture last loaded for the face, by its key ("chat|title"). */
+    private var loaded: Pair<String, android.graphics.Bitmap>? = null
+
     /** The face on Push (the chat's picture or its letter), its ring's colour in a call, and its badge. */
     fun paint(context: Context) {
         val button = FloatingBar.button ?: return
@@ -236,13 +247,20 @@ internal object FloatingFace {
             button.scaleType = ImageView.ScaleType.CENTER_CROP
             button.clipToOutline = true
             button.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            button.setImageBitmap(FloatingBar.letterFace(context, title))
-            if (com.chencohen.ptt.messaging.Group.idOf(chat) == null) {
+            // The picture already loaded goes straight back: Push's own icons (the sent tick, hands-free's) put it away
+            // and its letter used to show for a few frames before the picture came again (2026-12-10, hen: "when
+            // changing to handfree there is flickering on the background of the face").
+            val kept = loaded?.takeIf { it.first == key }?.second
+            button.setImageBitmap(kept ?: FloatingBar.letterFace(context, title))
+            if (kept == null && com.chencohen.ptt.messaging.Group.idOf(chat) == null) {
                 val app = context.applicationContext as? TalkApp
                 app?.scope?.launch {
                     val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(chat) } }?.get(chat) ?: return@launch
-                    val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull() ?: return@launch
-                    FloatingLook.main.post { if (FloatingBar.button === button && faceOf == key) button.setImageBitmap(bitmap.asAndroidBitmap()) }
+                    val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull()?.asAndroidBitmap() ?: return@launch
+                    FloatingLook.main.post {
+                        loaded = key to bitmap
+                        if (FloatingBar.button === button && faceOf == key) button.setImageBitmap(bitmap)
+                    }
                 }
             }
         }
@@ -297,13 +315,15 @@ internal object FloatingFace {
         FloatingBar.chatButton?.let { chatIcon(context, it) }
         FloatingBar.muteButton?.let { (it.background as? GradientDrawable)?.setColor(if (FloatingBar.chatMuted) AMBER else FloatingLook.MUTE_FILL) }
         more?.let {
-            standMore(context, it, false)
-            val upright = FloatingWindows.dock.edge.upright
-            put(it, px(context, a.more), if (upright) dp(context, MORE_ACROSS) else dp(context, MORE_ALONG))
-            // Always there, open or not: a second tap on it folds the menu. Away only while Push is held.
-            it.alpha = shown * (1f - FloatingBar.hintsShown)
-            it.visibility = View.VISIBLE
-            it.isClickable = FloatingBar.hintsShown < 0.1f
+            // The far end's square, its centre FaceBar.Moon.D_DP after the face's.
+            val square = barAcross(context)
+            shapeMoon(context, it, !FloatingWindows.dock.edge.upright, square)
+            put(it, faceAt + dp(context, FloatingLook.PUSH_DP) / 2f + px(context, FaceBar.Moon.D_DP) - square / 2f, square)
+            // Folded only: the open menu takes its place (2026-12-10, hen: "remove the menu button when expanded, it was
+            // better before"); a tap outside folds the menu. Away while Push is held.
+            it.alpha = (1f - m) * shown * (1f - FloatingBar.hintsShown)
+            it.visibility = if (m < 1f) View.VISIBLE else View.INVISIBLE
+            it.isClickable = m < 0.1f && FloatingBar.hintsShown < 0.1f
         }
     }
 
