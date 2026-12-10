@@ -1459,6 +1459,7 @@ internal object FloatingBar {
      */
     internal fun placeSide() {
         if (mergedTop()) return FloatingMerged.placeSide()
+        if (FloatingFace.on()) return pill?.let { FloatingFace.placeSide(it.context) } ?: Unit
         val chat = chatButton ?: return
         val c = chat.context
         // From Chat's place to the one right left of Push: past Chat (or the faces) as far as Silence is there.
@@ -1538,6 +1539,8 @@ internal object FloatingBar {
                     pill?.let { row -> FloatingMerged.shape(row.context) }
                     return@addUpdateListener
                 }
+                // The face: its slide target's slot grows or goes before it, the face kept put.
+                if (FloatingFace.on()) return@addUpdateListener shapePill()
                 chatButton?.alpha = pillChat * barShown * (1f - hintsShown)
                 muteButton?.alpha = pillMute * barShown * (1f - hintsShown)
             }
@@ -1744,6 +1747,10 @@ internal object FloatingBar {
                 v.translationX = at
                 v.translationY = (bar - across) / 2f
             }
+        }
+        if (hintsOn || hintsShown > 0f) {
+            placeSide()
+            placeLock()
         }
     }
 
@@ -2057,13 +2064,14 @@ internal object FloatingBar {
         var toFaces = facesGoal
         val toAt = capsuleGoal
         // The face mode (FloatingFace): the menu's share is Chat's, Silence's and Hang up's; Push is the face, never
-        // Stop; held, the slide target has Chat's place before it as ever.
+        // Stop; held, the menu is away and the slide target's slot grows before the face with the hold targets
+        // (hintsShown), the face kept put.
         if (FloatingFace.on()) {
-            val m = if (heldHere()) 1f else if (FloatingFace.menuOut()) 1f else 0f
+            val m = if (heldHere()) 0f else if (FloatingFace.menuOut()) 1f else 0f
             toStop = 0f
             toChat = m
-            toMute = if (heldHere()) 0f else m
-            toHang = if (heldHere()) 0f else m
+            toMute = m
+            toHang = m
             toFaces = 0f
         }
         pillMorph?.cancel()

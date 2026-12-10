@@ -86,4 +86,55 @@ class FaceBarTest {
         val (_, y1) = FaceBar.faceAt(FaceBar.Grow.UP, 1f)
         assertEquals(FaceBar.MENU_DP, y1 - y0)
     }
+
+    // ---- Along the bar: the face never moves (2026-12-10, hen: "the bar is still jumping when tapping") ----------
+
+    private fun along(menu: Float = 0f, back: Boolean = false, held: Float = 0f) =
+        FaceBar.along(menu, back, held, push = 60f, item = 48f, more = 22f)
+
+    @Test
+    fun aHoldGrowsTheBarOnlyBeforeTheFace() {
+        val rest = along()
+        for (h in listOf(0.25f, 0.5f, 1f)) {
+            val held = along(held = h)
+            // The end edge stays where it was from the face: nothing after the face changes.
+            assertEquals(rest.afterFace, held.afterFace)
+            assertEquals(held.faceStart - rest.faceStart, held.length - rest.length)
+        }
+        val held = along(held = 1f)
+        // The slide target sits in Chat's old place: its slot ends 12 dp before the face.
+        assertEquals(held.faceStart - FaceBar.HOLD_GAP_DP - 48f, held.slot)
+        assertEquals(FaceBar.PAD_DP, held.slot)
+    }
+
+    @Test
+    fun theWindowPlacedByTheFaceKeepsTheFaceOnTheSamePlace() {
+        // The window's start is the face's place on the screen less the face's centre in the bar, so whatever the bar
+        // holds (a tap's hold, the menu out or back, "···"), the face is where it was.
+        val anchor = 500f
+        val states = listOf(
+            along(), along(held = 1f), along(held = 0.4f), along(menu = 1f), along(menu = 0.5f),
+            along(menu = 1f, back = true), along(menu = 0.3f, back = true, held = 0.7f),
+        )
+        for (a in states) {
+            val start = anchor - a.faceCentre
+            assertEquals(anchor, start + a.faceStart + 30f)
+            assertEquals(a.faceCentre - a.length / 2, a.faceFromCentre)
+            assertTrue(a.slot + 48f <= a.faceStart)
+        }
+        // Nothing drawn over the face once the menu is out, either way.
+        for (a in listOf(along(menu = 1f), along(menu = 1f, back = true))) {
+            assertTrue(a.items.all { it + 48f <= a.faceStart + 0.01f || it >= a.faceStart + 60f - 0.01f })
+        }
+    }
+
+    @Test
+    fun theMenuGrowsAwayFromTheFace() {
+        val out = along(menu = 1f)
+        assertEquals(along().faceStart, out.faceStart)
+        assertEquals(out.faceStart + 60f + FaceBar.GAP_DP, out.items[0])
+        val back = along(menu = 1f, back = true)
+        assertEquals(FaceBar.PAD_DP + 3 * (48f + FaceBar.GAP_DP), back.faceStart)
+        assertEquals(back.faceStart - FaceBar.GAP_DP - 48f, back.items[0])
+    }
 }

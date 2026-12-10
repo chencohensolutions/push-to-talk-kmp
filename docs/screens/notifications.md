@@ -603,6 +603,14 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
 - **Their voice** is a clip of theirs playing in the chat or anyone pushing in it now (the live view's talkers): the
   menu comes out, and folds 3 s after. When the bar itself came only for their push, it goes with it, as before.
 - **A tap elsewhere** folds the menu (the window watches outside touches; they still reach the app beneath).
+- **The face never moves** (2026-12-10, hen: "the bar is still jumping when tapping"; shared `FaceBar.along`,
+  `FaceBarTest`): a press on the face (a tap is a short push) had switched the window to the old bar's layout while
+  held, and the face jumped 82 px along the edge and back. Now the bar keeps the face's layout while Push is held: the
+  menu goes away, the slide target's slot grows before the face (Chat's place on the old bar, 12 dp from it) with the
+  hold targets' fade, and "···" fades. Every length, the face's place in the bar and the window's place follow
+  `FaceBar.along`, in whole pixels rounded half up, so the face is on the same pixel through a tap, a hold, a slide
+  to hands-free, "···" opening and closing and the menu's own moves (checked with the debug log line
+  `TalkBubble: pose`). Held on a side, the "Hands-free" label is as wide as its text, flush with the bar's inside edge.
 - **At the top**, the merged card is that one capsule (`MergedInput.faceMenu`, `callFaces`, `clock`; `MergedCardTest`):
   x 0 is her face's centre, on the screen's middle to the pixel (the row's margins are whole pixels; her face takes up
   the rest). The call's pill (`FloatingCall`) isn't drawn for the bar's chat while the merged card shows it; my face and

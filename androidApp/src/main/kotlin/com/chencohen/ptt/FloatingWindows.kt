@@ -842,7 +842,8 @@ internal object FloatingWindows {
         if (moving || FloatingBar.mergedTop()) return
         val lp = row.layoutParams as? LinearLayout.LayoutParams ?: return
         val upright = dock.edge.upright
-        val at = kotlin.math.round(barStart(context, length, FloatingBar.pushNow(context))).toInt() - windowAt
+        // Half up, always (Math.round): kotlin.math.round is half-even, so a face half a pixel off moved one pixel by turns.
+        val at = Math.round(barStart(context, length, FloatingBar.pushNow(context))) - windowAt
         val margin = at - (if (upright) holder.paddingTop else holder.paddingLeft)
         val gravity = if (upright) Gravity.TOP else Gravity.LEFT
         if (lp.gravity == gravity && (if (upright) lp.topMargin else lp.leftMargin) == margin) return

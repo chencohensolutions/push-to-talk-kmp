@@ -103,6 +103,38 @@ object FaceBar {
     }
 
     /**
+     * The floating window's face bar along its edge (dp from its start: left, or top upright), the one rule its window
+     * and views follow (2026-12-10, hen: "the bar is still jumping when tapping"; FloatingFace). The face is [push]
+     * long; the menu ([menu] out, 0..1) is three [item]s [GAP_DP] apart after the face or, [back], before it; "···" is
+     * [more] long after it. While Push is held ([held], 0..1, the hold targets' share) the slide target takes a slot
+     * [item] long, [HOLD_GAP_DP] before the face (Chat's place, as the old bar had it), and the menu is away. Whatever
+     * comes or goes, it comes before or after the face: the window is placed by the face ([faceCentre]), so the face
+     * never moves.
+     */
+    data class Along(val length: Float, val faceStart: Float, val face: Float, val more: Float, val items: List<Float>, val slot: Float) {
+        val faceCentre: Float get() = faceStart + face / 2
+        /** The face's centre from the bar's centre (where the window puts the bar round the face). */
+        val faceFromCentre: Float get() = faceCentre - length / 2
+        /** How far the bar reaches after the face's centre: its end edge, for the face kept put. */
+        val afterFace: Float get() = length - faceCentre
+    }
+
+    const val HOLD_GAP_DP = 12f
+
+    fun along(menu: Float, back: Boolean, held: Float, push: Float, item: Float, more: Float): Along {
+        val items = (item + GAP_DP) * 3 * menu
+        val folded = (GAP_DP + more) * (1f - menu)
+        val slot = (item + HOLD_GAP_DP) * held
+        val before = slot + if (back) items else 0f
+        val after = if (back) folded else maxOf(items, folded)
+        val faceStart = PAD_DP + before
+        val itemAt = (0 until 3).map { k ->
+            if (back) faceStart - (GAP_DP + item) * (k + 1) * menu else faceStart + push + GAP_DP + (item + GAP_DP) * k * menu
+        }
+        return Along(PAD_DP + before + push + after + PAD_DP, faceStart, push, faceStart + push + GAP_DP, itemAt, faceStart - HOLD_GAP_DP - item)
+    }
+
+    /**
      * The menu's state: opened by a tap on "···" (until a tap elsewhere or on "···" again), by an incoming voice (while
      * it comes in and [AFTER_VOICE_MS] after), or by a call (while it lasts). Times in ms.
      */
