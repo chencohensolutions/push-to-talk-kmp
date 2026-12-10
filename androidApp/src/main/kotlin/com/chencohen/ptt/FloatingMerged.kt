@@ -83,8 +83,9 @@ internal object FloatingMerged {
     private var circle: FaceCircleView? = null
     private var timer: TextView? = null
     private var pushFill: android.graphics.drawable.Drawable? = null
-    private var grabParams: android.view.ViewGroup.LayoutParams? = null
     private var faceOf: String? = null
+    /** The call's faces after hers in the row (the face bar), by user: each a ring round a face. */
+    private val callViews = mutableListOf<Pair<String, FrameLayout>>()
     /** Her side held over the gap between her pushes (the shared HerHold). */
     private var herHold = com.chencohen.ptt.talk.live.HerHold()
     /**
@@ -117,7 +118,6 @@ internal object FloatingMerged {
         circle = null
         timer = null
         pushFill = null
-        grabParams = null
         faceOf = null
         herHold = com.chencohen.ptt.talk.live.HerHold()
         holdsHerVideo = false
@@ -169,8 +169,16 @@ internal object FloatingMerged {
         val chatOpen = QuickReplyWindow.cardOpen(chat)
         // The chat's area is its content: the messages' share is what the writing line and handle leave of it.
         val want = if (chatOpen) (QuickReplyWindow.cardHeightWanted() / density - CHAT_FIXED_DP).coerceAtLeast(0f) else 0f
-        // The face bar's menu (FloatingFace): "···" beside her face, Silence · Chat · Hang up a row under it.
-        val input = MergedInput(herDrawn, meDrawn, chatOpen, want, screen.width() / density, screen.height() / density, faceMenu = FloatingFace.menuOut())
+        // The face bar's menu (FloatingFace): "···" beside her face, Silence · Chat · Hang up a row under it; the call's
+        // faces after hers and its time in the same row (no pill of its own under the card, FloatingCall).
+        val herHf = her == SideState.HANDS_FREE || her == SideState.VIDEO
+        val callUsers = callUsers(context, live, meDrawn)
+        val clock = (herHf || (FloatingBar.talking && FloatingBar.locked)) && !FloatingCall.drawnHere
+        val input = MergedInput(
+            herDrawn, meDrawn, chatOpen, want, screen.width() / density, screen.height() / density,
+            faceMenu = FloatingFace.menuOut(), callFaces = callUsers.size, clock = clock,
+        )
+        callFaces(context, chat, callUsers)
         var target = MergedCard.layout(input)
         QuickReplyWindow.cardMost.intValue = (MergedCard.layout(input.copy(chatOpen = true, chatWant = 10_000f)).chat.h * density).roundToInt()
         val herHandsFree = her == SideState.HANDS_FREE || her == SideState.VIDEO
@@ -343,12 +351,75 @@ internal object FloatingMerged {
         if (move != null) {
             fit(context, layout ?: to, to)
         } else {
-            FloatingWindows.fitMerged(px(context, to.card.w), null)
+            FloatingWindows.fitMerged(px(context, span(to)), null)
         }
     }
 
     private fun fit(context: Context, from: MergedLayout, to: MergedLayout) {
-        FloatingWindows.fitMerged(px(context, maxOf(from.card.w, to.card.w)), px(context, maxOf(from.card.h, to.card.h)))
+        FloatingWindows.fitMerged(px(context, maxOf(span(from), span(to))), px(context, maxOf(from.card.h, to.card.h)))
+    }
+
+    /** The window's width for [l]: centred on her face (the screen's middle), as far as the card goes either way. */
+    private fun span(l: MergedLayout): Float = 2 * maxOf(-l.card.x, l.card.right)
+
+    /** Her face's centre from the row's left edge (px), for a row [width] px wide as the card is now. */
+    fun faceInRow(context: Context, width: Int): Float =
+        layout?.let { origin(it, width, context.resources.displayMetrics.density) } ?: width / 2f
+
+    /** Her face's centre from the row's left edge (px) for [l] in a row [width] px wide ([shape]'s whole-pixel shift). */
+    private fun origin(l: MergedLayout, width: Int, density: Float): Float = width / 2f - (width / 2f + l.card.x * density).roundToInt()
+
+    /**
+     * The call's faces after hers in the face bar's row: mine while I'm hands-free (and not on video in the card), then
+     * each other one hands-free in a group, but never her (her face is Push).
+     */
+    private fun callUsers(context: Context, live: com.chencohen.ptt.talk.live.ChatLive?, me: SideState): List<String> {
+        live ?: return emptyList()
+        val her = live.them?.user
+        val mine = myUser(context)
+        val others = live.talkers.filter { it.handsFree && it.user != her && it.user != mine }.map { it.user }.distinct()
+        return listOfNotNull(mine.takeIf { me == SideState.HANDS_FREE }) + others
+    }
+
+    /** One view per face of [users] (in order), each its face in a ring of its bubble colour; the rest go. */
+    private fun callFaces(context: Context, chat: String?, users: List<String>) {
+        val row = FloatingBar.pill ?: return
+        if (callViews.map { it.first } == users) return
+        val keep = callViews.associate { it.first to it.second }
+        callViews.filter { it.first !in users }.forEach { row.removeView(it.second) }
+        callViews.clear()
+        val size = dp(context, MergedCard.CALL_FACE.toInt())
+        val me = myUser(context)
+        for (user in users) {
+            val v = keep[user] ?: FrameLayout(context).apply {
+                val mine = user == me
+                val color = chat?.let { ring(context, it, mine, user.takeIf { !mine }) } ?: if (mine) PillRings.MINE_DEFAULT else PillRings.THEIRS_DEFAULT
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MUTE_FILL); setStroke(dp(context, 2), color) }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                val photo = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MUTE_FILL) }
+                    outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                    clipToOutline = true
+                    setImageBitmap(FloatingBar.letterFace(context, if (mine) context.getString(R.string.talk_you) else user))
+                }
+                val inner = size - 2 * dp(context, 4)
+                addView(photo, FrameLayout.LayoutParams(inner, inner, Gravity.CENTER))
+                loadFace(context, photo, user)
+                row.addView(this, FrameLayout.LayoutParams(size, size, Gravity.LEFT or Gravity.TOP))
+            }
+            callViews += user to v
+        }
+    }
+
+    /** [user]'s own face into [photo], when there is one. */
+    private fun loadFace(context: Context, photo: ImageView, user: String) {
+        val app = context.applicationContext as? TalkApp ?: return
+        app.scope.launch {
+            val id = kotlinx.coroutines.withTimeoutOrNull(10_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(user) } }?.get(user) ?: return@launch
+            val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, user, id) }.getOrNull() ?: return@launch
+            main.post { photo.setImageBitmap(bitmap.asAndroidBitmap()) }
+        }
     }
 
     private fun px(context: Context, v: Float): Int = (v * context.resources.displayMetrics.density).roundToInt()
@@ -402,12 +473,6 @@ internal object FloatingMerged {
         val time = timerView(context)
         row.addView(time, FrameLayout.LayoutParams(dp(context, MergedCard.TIMER_W.toInt()), dp(context, MergedCard.TIMER_H.toInt()), Gravity.LEFT or Gravity.TOP))
         timer = time
-        FloatingBar.grabLine?.let { g ->
-            grabParams = g.layoutParams
-            g.id = R.id.merged_handle
-            g.layoutParams = FrameLayout.LayoutParams(dp(context, MergedCard.HANDLE_W.toInt()), dp(context, MergedCard.HANDLE_H.toInt()), Gravity.LEFT or Gravity.TOP)
-            (g.background as? GradientDrawable)?.setColor(Color.WHITE)
-        }
         buttonSizes(context, dp(context, BUTTON_DP), dp(context, 9), dp(context, 8))
         FloatingBar.hangButton?.id = R.id.merged_hang
         listOf(FloatingBar.chatButton, FloatingBar.stopPill, FloatingBar.closeButton, FloatingBar.capsule, FloatingBar.divider)
@@ -447,6 +512,9 @@ internal object FloatingMerged {
         val row = FloatingBar.pill ?: return
         glow?.let { row.removeView(it) }
         timer?.let { row.removeView(it) }
+        callViews.forEach { row.removeView(it.second) }
+        callViews.clear()
+        FloatingFace.more?.let { FloatingFace.standMore(context, it, false) }
         faceBox?.let { FloatingBar.pushBox?.removeView(it) }
         glow = null
         timer = null
@@ -459,14 +527,6 @@ internal object FloatingMerged {
             b.imageAlpha = 255
         }
         FloatingBar.pushBox?.alpha = 1f
-        FloatingBar.grabLine?.let { g ->
-            grabParams?.let { g.layoutParams = it }
-            g.id = View.NO_ID
-            g.translationX = 0f
-            g.translationY = 0f
-            g.alpha = 1f
-            (g.background as? GradientDrawable)?.setColor(0x66FFFFFF)
-        }
         buttonSizes(context, dp(context, 48), dp(context, 12), dp(context, 10))
         listOf(FloatingBar.micHint, FloatingBar.bellHint).forEach { (it as? ImageView)?.setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12)) }
         FloatingBar.hangButton?.let {
@@ -501,11 +561,19 @@ internal object FloatingMerged {
         val width = (l.card.w * density / 2).roundToInt() * 2
         val height = (l.card.h * density).roundToInt()
         val lp = row.layoutParams as? android.widget.LinearLayout.LayoutParams ?: return
-        if (lp.width != width || lp.height != height || lp.gravity != Gravity.CENTER_HORIZONTAL || lp.leftMargin != 0) {
+        // Her face on the screen's middle: the card may reach further on one side of it (the face bar's row).
+        // LinearLayout puts a centred child at the middle minus half its width, plus its left margin less its right;
+        // the margins are whole pixels, so her face's place in the row takes up the rest: it stays on the same pixel.
+        val shift = (width / 2f + l.card.x * density).roundToInt()
+        val origin = width / 2f - shift
+        val left = maxOf(0, shift)
+        val right = maxOf(0, -shift)
+        if (lp.width != width || lp.height != height || lp.gravity != Gravity.CENTER_HORIZONTAL || lp.leftMargin != left || lp.rightMargin != right) {
             lp.width = width
             lp.height = height
             lp.gravity = Gravity.CENTER_HORIZONTAL
-            lp.leftMargin = 0
+            lp.leftMargin = left
+            lp.rightMargin = right
             lp.topMargin = 0
             row.layoutParams = lp
         }
@@ -527,7 +595,7 @@ internal object FloatingMerged {
         fun put(v: View, cx: Float, cy: Float) {
             val w = v.layoutParams.width
             val h = v.layoutParams.height
-            v.translationX = width / 2f + cx * density - w / 2f
+            v.translationX = origin + cx * density - w / 2f
             v.translationY = cy * density - h / 2f
         }
         fun place(v: View?, r: MRect, alpha: Float, visible: Boolean = true) {
@@ -556,6 +624,7 @@ internal object FloatingMerged {
             } else c.visibility = View.INVISIBLE
         }
         FloatingFace.more?.let { v ->
+            FloatingFace.standMore(context, v, true)
             place(v, l.more, l.more.alpha, l.more.alpha > 0f)
             v.isClickable = l.more.alpha > 0.9f
         }
@@ -576,7 +645,15 @@ internal object FloatingMerged {
             (it.background as? GradientDrawable)?.setColor(HANG_RED)
             it.alpha = if (FloatingBar.hangSeveral) look.hang else 0f
         }
-        place(FloatingBar.grabLine, l.handle, l.handle.alpha)
+        callViews.forEachIndexed { k, (_, v) ->
+            val r = l.callFaces.getOrNull(k)
+            if (r == null) {
+                v.visibility = View.INVISIBLE
+                return@forEachIndexed
+            }
+            place(v, r, r.alpha, r.alpha > 0f)
+            grown(v, r)
+        }
         // Over the videos the timer is drawn in their window, which is above this one.
         val over = overVideoText()
         place(timer, l.timer, l.timer.alpha, l.timer.alpha > 0f && over == null)
@@ -596,7 +673,7 @@ internal object FloatingMerged {
         val density = c.resources.displayMetrics.density
         val width = row.layoutParams.width
         val side = dp(c, BUTTON_DP)
-        val cx = width / 2f + l.sideTarget.centreX * density
+        val cx = origin(l, width, density) + l.sideTarget.centreX * density
         val cy = l.sideTarget.centreY * density
         listOf(FloatingBar.micHint, FloatingBar.bellHint, FloatingBar.cameraOffHint).forEach {
             it?.translationX = cx - side / 2f
@@ -628,7 +705,7 @@ internal object FloatingMerged {
         }
         val pad = dp(c, 7)
         lock.setPadding(pad, pad, pad, pad)
-        lock.translationX = row.layoutParams.width / 2f + l.lock.centreX * density - size / 2f
+        lock.translationX = origin(l, row.layoutParams.width, density) + l.lock.centreX * density - size / 2f
         lock.translationY = l.lock.centreY * density - size / 2f
     }
 

@@ -54,6 +54,12 @@ class LabState {
     /** The bar's menu (FaceBar.Menu), and a tick that redraws when it changes or its timer runs out. */
     val faceMenu = com.chencohen.ptt.talk.live.FaceBar.Menu()
     var menuTick by mutableLongStateOf(0L)
+
+    /** When the face (Push) last had a finger down (uptime ms): that touch isn't the bar's long press to move. */
+    var faceDownAt = -1L
+
+    /** The floating bar lifted by a long press and dragged this far (dp), or null. */
+    var barLift by mutableStateOf<Pair<Float, Float>?>(null)
     /** The panel opened over the keyboard (it folds by itself as the keyboard comes up). */
     var panelOverKeyboard by mutableStateOf(false)
     /** My call's end on show (Hang up): the ended pill, then its leaving up ([endingAway]). */

@@ -212,45 +212,84 @@ class MergedCardTest {
         assertTrue(l.videoHers.right < 0f && l.videoMine.x > 0f)
         assertEquals(8f, l.videoMine.x - l.videoHers.right)
     }
-    // ---- The face bar at the top (2026-12-10): her face with "···" beside it, the menu a row under it ----------------
+    // ---- The face bar at the top (2026-12-10): one capsule with the call, hugging what it holds ----------------------
 
-    private fun face(her: SideState, me: SideState, menu: Boolean, chatOpen: Boolean = false) =
-        MergedCard.layout(MergedInput(her, me, chatOpen, 0f, screenW, screenH, faceMenu = menu))
+    private fun face(her: SideState, me: SideState, menu: Boolean, chatOpen: Boolean = false, faces: Int = 0, clock: Boolean = true) =
+        MergedCard.layout(MergedInput(her, me, chatOpen, 0f, screenW, screenH, faceMenu = menu, callFaces = faces, clock = clock))
 
     @Test
-    fun theFaceBarAtRestIsHerFaceWithMoreBesideIt() {
+    fun foldedItHugsHerFaceAndTheStandingMore() {
         val l = face(QUIET, QUIET, menu = false)
-        assertEquals(MRect.circle(0f, 28f, 48f), l.face)
-        assertEquals(MRect(32f, 17f, 42f, 22f, 1f, 11f), l.more)
+        assertEquals(MRect.circle(0f, 32f, 48f), l.face)
+        // "⋮" stands beside her face, 6 dp from it, 22 by 42.
+        assertEquals(MRect(30f, 11f, 22f, 42f, 1f, 11f), l.more)
+        // 8 dp round both, no empty room, no handle.
+        assertEquals(MRect(-32f, 0f, 92f, 64f, 1f, 32f), l.card)
+        assertEquals(0f, l.handle.alpha)
         assertEquals(0f, l.menu)
-        assertEquals(0f, l.silence.alpha)
-        assertEquals(0f, l.chatButton.alpha)
-        // The card is as quiet as before: 64 dp.
+    }
+
+    @Test
+    fun theFaceStaysPutWhateverJoinsTheCapsule() {
+        val folded = face(QUIET, QUIET, menu = false)
+        val states = listOf(
+            face(QUIET, QUIET, menu = true),
+            face(HANDS_FREE, QUIET, menu = false),
+            face(HANDS_FREE, HANDS_FREE, menu = false, faces = 1),
+            face(HANDS_FREE, HANDS_FREE, menu = true, faces = 2),
+            face(QUIET, HOLD, menu = false),
+        )
+        for (l in states) {
+            assertEquals(folded.face.centreX, l.face.centreX)
+            assertEquals(folded.face.centreY, l.face.centreY)
+        }
+    }
+
+    @Test
+    fun theCallsFacesAndTimeFollowHerFaceInTheRow() {
+        val l = face(HANDS_FREE, HANDS_FREE, menu = false, faces = 1)
+        assertEquals(listOf(MRect.circle(47f, 32f, 34f)), l.callFaces)
+        assertEquals(MRect(70f, 21f, MergedCard.TIMER_W, MergedCard.TIMER_H, 1f, 11f), l.timer)
+        assertEquals(70f + MergedCard.TIMER_W + 6f, l.more.x)
+        assertEquals(l.more.right + 8f, l.card.right)
+        // One capsule: as tall as the quiet one.
         assertEquals(64f, l.card.h)
     }
 
     @Test
-    fun theMenuIsARowUnderTheFaceAndTheFaceStaysPut() {
-        val shut = face(QUIET, QUIET, menu = false)
-        val out = face(QUIET, QUIET, menu = true)
-        assertEquals(shut.face, out.face)
-        assertEquals(1f, out.menu)
-        assertEquals(0f, out.more.alpha)
-        val y = 28f + 24f + 8f + 20f
-        assertEquals(MRect.circle(-50f, y, 40f), out.silence)
-        assertEquals(MRect.circle(0f, y, 40f), out.chatButton)
-        assertEquals(MRect.circle(50f, y, 40f, MergedCard.HANG_FAINT), out.hang)
-        // The card grows down only, by the row.
-        assertEquals(0f, out.card.y)
-        assertEquals(shut.card.h + 48f, out.card.h)
+    fun manyCallFacesOverlapAndStayOnTheScreen() {
+        val wide = MergedCard.layout(MergedInput(HANDS_FREE, HANDS_FREE, false, 0f, 600f, screenH, faceMenu = false, callFaces = 3))
+        assertEquals(3, wide.callFaces.size)
+        assertEquals(40f, wide.callFaces[1].x - wide.callFaces[0].x)
+        val narrow = MergedCard.layout(MergedInput(HANDS_FREE, HANDS_FREE, false, 0f, 411f, screenH, faceMenu = false, callFaces = 3))
+        assertEquals(2, narrow.callFaces.size)
+        assert(narrow.callFaces[1].x - narrow.callFaces[0].x < 40f)
+        assert(narrow.card.right <= 411f / 2 - MergedCard.SIDE_MARGIN + 0.01f)
+        assertEquals(0f, narrow.face.centreX)
     }
 
     @Test
-    fun inACallTheMenuRowIsUnderTheCallsTimer() {
-        val l = face(HANDS_FREE, HANDS_FREE, menu = true)
-        assertEquals(l.rowY + 24f + 8f + 20f, l.silence.centreY)
-        assertEquals(1f, l.hang.alpha)
-        assertTrue(l.timer.alpha > 0f)
+    fun withoutTheClockTheTimeTakesNoRoom() {
+        val l = face(HANDS_FREE, QUIET, menu = false, clock = false)
+        assertEquals(0f, l.timer.alpha)
+        assertEquals(30f, l.more.x)
+    }
+
+    @Test
+    fun theMenuIsARowUnderHerFaceAndTheCardGrowsDownAndOut() {
+        val shut = face(QUIET, QUIET, menu = false)
+        val out = face(QUIET, QUIET, menu = true)
+        assertEquals(1f, out.menu)
+        // "⋮" stays, to fold it again.
+        assertEquals(1f, out.more.alpha)
+        val y = 32f + 24f + 8f + 20f
+        assertEquals(MRect.circle(-50f, y, 40f), out.silence)
+        assertEquals(MRect.circle(0f, y, 40f), out.chatButton)
+        assertEquals(MRect.circle(50f, y, 40f, MergedCard.HANG_FAINT), out.hang)
+        assertEquals(0f, out.card.y)
+        assertEquals(shut.card.h + 48f, out.card.h)
+        assertEquals(-78f, out.card.x)
+        assertEquals(78f, out.card.right)
     }
 
     @Test

@@ -102,16 +102,6 @@ class FloatDockTest {
     }
 
     @Test
-    fun aDragFromAnywhereOnTheBarButPushMovesIt() {
-        // 2026-11-30, hen: a fast drag from the bar's empty middle did nothing; only its edge's grip or a hold moved it.
-        assertTrue(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = false, canLift = true), "the empty part, or a button")
-        assertFalse(FloatDock.dragLifts(onPush = true, moved = true, towardEdge = false, canLift = true), "Push: a hold talks, a slide locks")
-        assertFalse(FloatDock.dragLifts(onPush = false, moved = false, towardEdge = false, canLift = true), "a tap stays a tap")
-        assertFalse(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = true, canLift = true), "toward the edge: it folds or goes")
-        assertFalse(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = false, canLift = false), "Push held, a call ringing, folded")
-    }
-
-    @Test
     fun aBottomBarRestsRightAboveTheGestureArea() {
         // A 48 px gesture area over a 24 px navigation bar: the taller of the two, never both.
         assertEquals(48f, FloatDock.bottomInset(navBar = 24f, gestures = 48f))

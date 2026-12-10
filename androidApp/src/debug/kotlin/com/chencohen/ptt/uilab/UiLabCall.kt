@@ -142,6 +142,8 @@ fun CallLayer(
 ) {
     val looks = motion.now()
     val me = state.person(LabState.ME)
+    // Outside the app with the bar docked at the top the call is in the bar's one capsule (TopCapsule), not drawn here.
+    if (state.screen == LabScreen.OUTSIDE && state.barDock == LabDock.TOP && fullT == 0f && !state.full) return
     // The app's own drawing (ui/live/CallItems.kt), fed by the lab's pretend people.
     Box(Modifier.fillMaxSize()) {
         com.chencohen.ptt.ui.live.CallItems(

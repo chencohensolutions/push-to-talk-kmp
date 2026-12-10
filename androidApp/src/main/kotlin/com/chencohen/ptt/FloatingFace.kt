@@ -21,7 +21,7 @@ import com.chencohen.ptt.talk.live.FaceBar
  * FloatingBar's: this is where they are put and what they show in that mode. Push's place on the screen is the bar's
  * anchor (FloatingWindows.barStart), so the face stays put as the menu comes and goes.
  *
- * While Push is held the bar is as before around it (the slide target in Chat's place, before Push), Push still put.
+ * While Push is held the slide target's slot grows before the face (Chat's place on the old bar), the face still put.
  * Not on the lock view, while a call rings, or docked at the top (FloatingMerged).
  */
 internal object FloatingFace {
@@ -45,7 +45,40 @@ internal object FloatingFace {
     /** The face mode is on now (and not while Push is held there: then the bar is as before around Push). */
     fun on(): Boolean = FloatingWindows.lockHost == null && FloatingBar.ringing == null && !FloatingBar.mergedTop()
 
-    fun shape(): Boolean = on() && !FloatingBar.heldHere()
+    /** The bar is laid out as the face: also while Push is held (the slide target's slot grows before the face). */
+    fun shape(): Boolean = on()
+
+    /**
+     * While Push is held: the slide targets (FloatingBar's micHint, bellHint, cameraOffHint) in their slot before the
+     * face, and its label beside them, on the same place on the screen however far the slot has grown.
+     */
+    fun placeSide(context: Context) {
+        val upright = FloatingWindows.dock.edge.upright
+        val bar = dp(context, FloatingLook.BAR_DP)
+        val side = dp(context, ITEM)
+        val at = px(context, along(context, FloatingBar.pillChat).slot)
+        val across = (bar - side) / 2f
+        val (x, y) = if (upright) across to at else at to across
+        listOf(FloatingBar.micHint, FloatingBar.bellHint, FloatingBar.cameraOffHint).forEach { it?.translationX = x; it?.translationY = y }
+        val label = FloatingBar.sideLabel ?: return
+        if (label.visibility != View.VISIBLE) return
+        label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        // Its own width, not the bar's: wrapped in the 76 dp bar it was cut ("Hands-fre").
+        if (label.layoutParams.width != label.measuredWidth) label.layoutParams = label.layoutParams.apply { width = label.measuredWidth }
+        if (upright) {
+            // Above the target, kept on the screen: flush with the bar's inside edge when wider than the bar.
+            val w = label.measuredWidth
+            label.translationX = when {
+                w <= bar -> (bar - w) / 2f
+                FloatingWindows.dock.edge == com.chencohen.ptt.talk.live.DockEdge.RIGHT -> (bar - w).toFloat()
+                else -> 0f
+            }
+            label.translationY = y - label.measuredHeight - dp(context, 6)
+        } else {
+            label.translationX = x + side / 2f - label.measuredWidth / 2f
+            label.translationY = y - label.measuredHeight - dp(context, 6)
+        }
+    }
 
     /** Its menu is kept here: as the round face, or on the merged card at the top (FloatingMerged draws it there). */
     fun menuHere(): Boolean = FloatingWindows.lockHost == null && FloatingBar.ringing == null
@@ -56,24 +89,25 @@ internal object FloatingFace {
     /** "···" lies flat, 42 × 22 dp, on every edge: its length along the bar. */
     private fun moreAlong(context: Context): Int = dp(context, if (FloatingWindows.dock.edge.upright) MORE_ALONG else MORE_ACROSS)
 
-    /** The bar's length along its edge with the menu [m] out (0..1). */
-    fun length(context: Context, m: Float): Int {
-        val pad = dp(context, 8)
-        val gap = dp(context, 9)
-        val items = (dp(context, ITEM) + gap) * 3 * m
-        val more = (gap + moreAlong(context)) * (1f - m)
-        val after = if (back) more else maxOf(items, more)
-        val before = if (back) items else 0f
-        return ((pad + before + dp(context, FloatingLook.PUSH_DP) + after + pad) / 2).toInt() * 2
-    }
+    /**
+     * Along the bar now (dp; the shared FaceBar.along): the menu [m] out, the hold's slide target's slot as far as the
+     * hold targets show (FloatingBar.hintsShown, only while Push is held).
+     */
+    private fun along(context: Context, m: Float): FaceBar.Along = FaceBar.along(
+        m, back, if (FloatingBar.hintsOn || FloatingBar.hintsShown > 0f) FloatingBar.hintsShown else 0f,
+        FloatingLook.PUSH_DP.toFloat(), ITEM.toFloat(), moreAlong(context) / context.resources.displayMetrics.density,
+    )
 
-    /** Push's (the face's) centre from the bar's centre, along it. */
-    fun pushFromCentre(context: Context, m: Float): Float {
-        val pad = dp(context, 8)
-        val gap = dp(context, 9)
-        val before = if (back) (dp(context, ITEM) + gap) * 3 * m else 0f
-        return pad + before + dp(context, FloatingLook.PUSH_DP) / 2f - length(context, m) / 2f
-    }
+    private fun px(context: Context, v: Float): Float = v * context.resources.displayMetrics.density
+
+    /** The bar's length along its edge with the menu [m] out (0..1), in whole even pixels. */
+    fun length(context: Context, m: Float): Int = (px(context, along(context, m).length) / 2).toInt() * 2
+
+    /** Push's (the face's) centre from the bar's centre, along it (px): the window keeps it on its place. */
+    fun pushFromCentre(context: Context, m: Float): Float = faceStart(context, along(context, m)) + dp(context, FloatingLook.PUSH_DP) / 2f - length(context, m) / 2f
+
+    /** The face's start in the bar (px), a whole pixel: the window's place and the face's own agree to the pixel. */
+    private fun faceStart(context: Context, a: FaceBar.Along): Float = Math.round(px(context, a.faceStart)).toFloat()
 
     /** "···" and the face's badge, added to the bar once it is made. */
     fun makeViews(context: Context, row: FrameLayout, push: FrameLayout) {
@@ -106,6 +140,19 @@ internal object FloatingFace {
         drawnOut = false
     }
 
+    /** "···" lying flat beside the face on an edge, or standing ("⋮", 22 by 42 dp) beside her face on the top's card. */
+    fun standMore(context: Context, v: TextView, standing: Boolean) {
+        val text = if (standing) "⋮" else "···"
+        if (v.text.toString() != text) v.text = text
+        val (w, h) = if (standing) dp(context, MORE_ALONG) to dp(context, MORE_ACROSS) else dp(context, MORE_ACROSS) to dp(context, MORE_ALONG)
+        val lp = v.layoutParams ?: return
+        if (lp.width != w || lp.height != h) {
+            lp.width = w
+            lp.height = h
+            v.layoutParams = lp
+        }
+    }
+
     fun forget() {
         more = null
         badge = null
@@ -114,11 +161,15 @@ internal object FloatingFace {
 
     fun tapMore(context: Context) {
         val out = menuOut()
-        menu.tapMore(out)
+        // A second tap on "···" folds it (2026-12-10, hen: "how to collapse the bar after extending?").
+        menu.tapMore(out, System.currentTimeMillis())
         if (!out) back = growsBack(context)
         drawnOut = menuOut()
         FloatingBar.morphPill()
     }
+
+    /** A finger went down on the bar: a menu opened by hand waits its 5 s again (FaceBar.HAND_MS). */
+    fun touched() = menu.touched(System.currentTimeMillis())
 
     /** A menu item was used, or a tap fell outside the bar: it folds. */
     fun fold() {
@@ -219,12 +270,9 @@ internal object FloatingFace {
      * the menu (Silence, Chat, Hang up) after it, or before it when it grows back. [m]: how far the menu is out.
      */
     fun place(context: Context, m: Float, shown: Float, put: (View, Float, Int) -> Unit) {
-        val pad = dp(context, 8).toFloat()
-        val gap = dp(context, 9).toFloat()
+        val a = along(context, m)
         val side = dp(context, ITEM).toFloat()
-        val face = dp(context, FloatingLook.PUSH_DP).toFloat()
-        val before = if (back) (side + gap) * 3 * m else 0f
-        val faceAt = pad + before
+        val faceAt = faceStart(context, a)
         FloatingBar.pushBox?.let {
             put(it, faceAt, dp(context, FloatingLook.PUSH_DP))
             it.alpha = shown
@@ -238,8 +286,7 @@ internal object FloatingFace {
         val items = listOf(FloatingBar.muteButton, FloatingBar.chatButton, FloatingBar.hangButton)
         items.forEachIndexed { i, v ->
             v ?: return@forEachIndexed
-            val at = if (back) faceAt - (gap + side) * (i + 1) * m else faceAt + face + gap + (side + gap) * i * m
-            put(v, at, side.toInt())
+            put(v, px(context, a.items[i]), side.toInt())
             val faint = v === FloatingBar.hangButton && !FloatingBar.hangThere
             v.alpha = m * shown * (if (faint) 0.35f else 1f)
             v.scaleX = 0.6f + 0.4f * m
@@ -250,10 +297,13 @@ internal object FloatingFace {
         FloatingBar.chatButton?.let { chatIcon(context, it) }
         FloatingBar.muteButton?.let { (it.background as? GradientDrawable)?.setColor(if (FloatingBar.chatMuted) AMBER else FloatingLook.MUTE_FILL) }
         more?.let {
+            standMore(context, it, false)
             val upright = FloatingWindows.dock.edge.upright
-            put(it, faceAt + face + gap, if (upright) dp(context, MORE_ACROSS) else dp(context, MORE_ALONG))
-            it.alpha = (1f - m) * shown
-            it.visibility = if (m < 1f) View.VISIBLE else View.INVISIBLE
+            put(it, px(context, a.more), if (upright) dp(context, MORE_ACROSS) else dp(context, MORE_ALONG))
+            // Always there, open or not: a second tap on it folds the menu. Away only while Push is held.
+            it.alpha = shown * (1f - FloatingBar.hintsShown)
+            it.visibility = View.VISIBLE
+            it.isClickable = FloatingBar.hintsShown < 0.1f
         }
     }
 
@@ -277,4 +327,26 @@ internal object FloatingFace {
 
     private const val TEAL = 0xFF2FA79E.toInt()
     private const val AMBER = 0xFFF2B84B.toInt()
+
+    // ---- Where the bar is, for finding a jump (debug builds only: one "TalkBubble: pose" line per change) ----------
+
+    private var posed: String? = null
+
+    /** The bar's window and the face (Push) on the screen, logged when either changed; [why] says what drew it. */
+    fun trace(context: Context, why: String) {
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        val holder = FloatingWindows.pillWindow ?: return
+        val push = FloatingBar.pushBox ?: return
+        val row = FloatingBar.pill ?: return
+        val w = IntArray(2).also { holder.getLocationOnScreen(it) }
+        val f = IntArray(2).also { push.getLocationOnScreen(it) }
+        val r = IntArray(2).also { row.getLocationOnScreen(it) }
+        val face = "${f[0] + push.width / 2},${f[1] + push.height / 2}"
+        val line = "window ${w[0]},${w[1]} ${holder.width}x${holder.height} bar ${r[0]},${r[1]} ${row.width}x${row.height} " +
+            "face $face ${push.width}x${push.height} scale ${FloatingBar.button?.scaleX} menu ${menuOut()} held ${FloatingBar.heldHere()} " +
+            "dock ${FloatingWindows.dock.edge}"
+        if (line == posed) return
+        posed = line
+        android.util.Log.d("TalkBubble", "pose ($why): $line")
+    }
 }

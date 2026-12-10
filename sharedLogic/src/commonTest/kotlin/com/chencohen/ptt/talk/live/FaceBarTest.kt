@@ -31,13 +31,59 @@ class FaceBarTest {
     fun theMenuOpensOnMoreAndFoldsOnATapElsewhere() {
         val m = FaceBar.Menu()
         assertFalse(m.shown(0, call = false))
-        m.tapMore(shownNow = false)
+        m.tapMore(shownNow = false, now = 9_000)
         assertTrue(m.shown(10_000, call = false))
         m.tapElsewhere()
         assertFalse(m.shown(10_000, call = false))
-        m.tapMore(false)
-        m.tapMore(true)
+        m.tapMore(false, 10_000)
+        m.tapMore(true, 10_000)
         assertFalse(m.shown(10_000, call = false))
+    }
+
+    @Test
+    fun aMenuOpenedByHandFoldsAfterFiveSecondsUntouchedWhenQuiet() {
+        val m = FaceBar.Menu()
+        m.tapMore(false, 1_000)
+        assertTrue(m.shown(1_000 + FaceBar.HAND_MS - 1, false))
+        assertEquals(1L, m.nextLook(1_000 + FaceBar.HAND_MS - 1))
+        assertFalse(m.shown(1_000 + FaceBar.HAND_MS, false))
+        // A touch on the bar waits again.
+        val t = FaceBar.Menu()
+        t.tapMore(false, 0)
+        t.touched(4_000)
+        assertTrue(t.shown(8_000, false))
+        assertFalse(t.shown(4_000 + FaceBar.HAND_MS, false))
+        // While a voice comes in it stays; quiet again, five seconds from then.
+        val v = FaceBar.Menu()
+        v.tapMore(false, 0)
+        v.voice(true, 1_000)
+        assertTrue(v.shown(20_000, false))
+        assertNull(v.nextLook(20_000))
+        v.voice(false, 20_000)
+        assertTrue(v.shown(20_000 + FaceBar.HAND_MS - 1, false))
+        assertFalse(v.shown(20_000 + FaceBar.HAND_MS, false))
+        // Folded by itself, a finger on "···" (down, then its tap) opens it again.
+        val late = FaceBar.Menu()
+        late.tapMore(false, 0)
+        late.touched(FaceBar.HAND_MS + 10)
+        assertFalse(late.shown(FaceBar.HAND_MS + 10, false))
+        late.tapMore(late.shown(FaceBar.HAND_MS + 20, false), FaceBar.HAND_MS + 20)
+        assertTrue(late.shown(FaceBar.HAND_MS + 30, false))
+        // "···" again folds it at once.
+        val again = FaceBar.Menu()
+        again.tapMore(false, 0)
+        again.tapMore(again.shown(100, false), 100)
+        assertFalse(again.shown(100, false))
+    }
+
+    @Test
+    fun moreStaysPutSoASecondTapFoldsIt() {
+        val folded = FaceBar.along(0f, false, 0f, 60f, 48f, 22f)
+        val out = FaceBar.along(1f, false, 0f, 60f, 48f, 22f)
+        val back = FaceBar.along(1f, true, 0f, 60f, 48f, 22f)
+        assertEquals(folded.more - folded.faceStart, out.more - out.faceStart)
+        assertEquals(folded.more - folded.faceStart, back.more - back.faceStart)
+        assertEquals(out.more + 22f + FaceBar.GAP_DP, out.items[0])
     }
 
     @Test
@@ -68,7 +114,7 @@ class FaceBarTest {
     fun aCallKeepsItOut() {
         val m = FaceBar.Menu()
         assertTrue(m.shown(0, call = true))
-        m.tapMore(shownNow = true)
+        m.tapMore(shownNow = true, now = 0)
         assertTrue(m.shown(0, call = true))
         assertFalse(m.shown(0, call = false))
     }
@@ -85,5 +131,56 @@ class FaceBarTest {
         val (_, y0) = FaceBar.faceAt(FaceBar.Grow.UP, 0f)
         val (_, y1) = FaceBar.faceAt(FaceBar.Grow.UP, 1f)
         assertEquals(FaceBar.MENU_DP, y1 - y0)
+    }
+
+    // ---- Along the bar: the face never moves (2026-12-10, hen: "the bar is still jumping when tapping") ----------
+
+    private fun along(menu: Float = 0f, back: Boolean = false, held: Float = 0f) =
+        FaceBar.along(menu, back, held, push = 60f, item = 48f, more = 22f)
+
+    @Test
+    fun aHoldGrowsTheBarOnlyBeforeTheFace() {
+        val rest = along()
+        for (h in listOf(0.25f, 0.5f, 1f)) {
+            val held = along(held = h)
+            // The end edge stays where it was from the face: nothing after the face changes.
+            assertEquals(rest.afterFace, held.afterFace)
+            assertEquals(held.faceStart - rest.faceStart, held.length - rest.length)
+        }
+        val held = along(held = 1f)
+        // The slide target sits in Chat's old place: its slot ends 12 dp before the face.
+        assertEquals(held.faceStart - FaceBar.HOLD_GAP_DP - 48f, held.slot)
+        assertEquals(FaceBar.PAD_DP, held.slot)
+    }
+
+    @Test
+    fun theWindowPlacedByTheFaceKeepsTheFaceOnTheSamePlace() {
+        // The window's start is the face's place on the screen less the face's centre in the bar, so whatever the bar
+        // holds (a tap's hold, the menu out or back, "···"), the face is where it was.
+        val anchor = 500f
+        val states = listOf(
+            along(), along(held = 1f), along(held = 0.4f), along(menu = 1f), along(menu = 0.5f),
+            along(menu = 1f, back = true), along(menu = 0.3f, back = true, held = 0.7f),
+        )
+        for (a in states) {
+            val start = anchor - a.faceCentre
+            assertEquals(anchor, start + a.faceStart + 30f)
+            assertEquals(a.faceCentre - a.length / 2, a.faceFromCentre)
+            assertTrue(a.slot + 48f <= a.faceStart)
+        }
+        // Nothing drawn over the face once the menu is out, either way.
+        for (a in listOf(along(menu = 1f), along(menu = 1f, back = true))) {
+            assertTrue(a.items.all { it + 48f <= a.faceStart + 0.01f || it >= a.faceStart + 60f - 0.01f })
+        }
+    }
+
+    @Test
+    fun theMenuGrowsAwayFromTheFace() {
+        val out = along(menu = 1f)
+        assertEquals(along().faceStart, out.faceStart)
+        assertEquals(out.more + 22f + FaceBar.GAP_DP, out.items[0])
+        val back = along(menu = 1f, back = true)
+        assertEquals(FaceBar.PAD_DP + 3 * (48f + FaceBar.GAP_DP), back.faceStart)
+        assertEquals(back.faceStart - FaceBar.GAP_DP - 48f, back.items[0])
     }
 }

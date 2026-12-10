@@ -20,9 +20,12 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   The call stays at the top, centred, on all of them. **Outside the app** (`lab-go-outside`): a pretend phone home
   screen with Talk's floating window over it: the same pill or card at the top centre, 4 dp under the status bar, and
   the floating bar as one round face (FaceBar, notifications.md "The floating bar as one round face": the chat's face
-  is Push, "···" opens Silence, Chat, Hang up; the menu opens by itself while Dana or Avi pushes and 3 s after, and
-  stays out in a call) on its dock: the side by default, the bottom, or the top, where it is one row under whatever
-  the call draws (`lab-bar-dock`); `lab-bar-silence` silences it. Its Chat goes back into the chat.
+  is Push, "···" opens Silence, Chat, Hang up and a second tap on it folds them; a menu opened by hand folds by itself
+  after 5 s untouched; the menu opens by itself while Dana or Avi pushes and 3 s after, and stays out in a call) on
+  its dock: the side by default, the bottom, or the top, where it is one capsule with the call (`FaceBarMergedTop`:
+  Dana's face, the call's faces, its time and "⋮", the call's own pill not drawn) (`lab-bar-dock`);
+  `lab-bar-silence` silences it. Its Chat goes back into the chat. As the app's, a long press on the bar (not the face)
+  lifts it and a drag moves it to the nearest dock (`labMove`, the shared `BarTouch`); a plain drag does nothing.
 - **The call is drawn by the app's own code** (2026-12-09, hen: "the animations in UI lab seem good, use the same"):
   `ui/live/CallItems.kt` (the shell, each person, the time, "+N", the call-ended mark, full screen's bar, the small
   window's drag) moved by `CallMotion`, the same code the app's `CallTop` draws with; the lab only feeds it pretend
@@ -65,7 +68,7 @@ Under the pretend phone (never over its top), folded and unfolded by its handle 
 | Slow motion (every move x4) | `lab-slow` |
 | Each person (Dana, Noa, Avi, Eli, Maya, You): Off, Push (held), Hands-free voice, Hands-free video | `lab-<user>-off/-push/-voice/-video` (`me` for You) |
 | Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (side, bottom, top: one tap each), its Silence | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock`, `lab-bar-silence` |
-| The new floating bar (FaceBar, 2026-12-09): its capsule, face (Push), "···", menu items, the row under a call at the top | `face-bar`, `face-bar-face`, `face-bar-more`, `face-bar-silence`, `face-bar-chat`, `face-bar-hangup`, `face-bar-under-call`, `face-bar-badge-*` |
+| The new floating bar (FaceBar, 2026-12-09): its capsule, face (Push), "···", menu items, the capsule at the top | `face-bar`, `face-bar-face`, `face-bar-more`, `face-bar-silence`, `face-bar-chat`, `face-bar-hangup`, `face-bar-badge-*`; at the top `face-bar-time`, `face-bar-call-face-N` |
 | Full screen, Hang up, Mute | `lab-full`, `lab-hangup`, `lab-mute` |
 | Keyboard up/down (focuses the writing field) | `lab-keyboard` |
 

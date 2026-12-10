@@ -62,7 +62,7 @@ import com.chencohen.ptt.FloatingLook.BAR_DP
 import com.chencohen.ptt.FloatingLook.BAR_LABEL_ROOM_DP
 import com.chencohen.ptt.FloatingLook.BAR_SHADOW_ROOM_DP
 import com.chencohen.ptt.FloatingLook.BURST_HOLD_MS
-import com.chencohen.ptt.FloatingLook.GRIP_OUT_DP
+import com.chencohen.ptt.FloatingLook.INSIDE_ROOM_DP
 import com.chencohen.ptt.FloatingLook.HINTS_DP
 import com.chencohen.ptt.FloatingLook.PEEK_ABOVE_DP
 import com.chencohen.ptt.FloatingLook.PEEK_DP
@@ -155,6 +155,9 @@ internal object FloatingWindows {
     /** Lifted by a long press: the bar follows the finger, and the edges it can go to show. */
     internal var moving = false
     internal var moveFrom = intArrayOf(0, 0)
+
+    /** The bar's window gravity, x and y as docked when it was lifted ([liftBar]); null when not lifted. */
+    internal var liftedFrom: IntArray? = null
     internal var guide: DockGuide? = null
     /** Where the videos rest, on their own (2026-11-27, hen: "stay at the top in original position"). */
     internal var videoPlace = VideoPlace.DEFAULT
@@ -554,11 +557,11 @@ internal object FloatingWindows {
             // from the screen's top edge over the status bar. The bar rests right above the gesture area
             // (FloatDock.bottomRoom: 4 dp; 2026-11-30, hen: "i think its too far", it was 24 dp).
             when (edge) {
-                // The side facing the screen's inside has the grip's whole strip (BarGrip.OUT_DP), which the window must hold.
-                DockEdge.BOTTOM -> setPadding(dp(8), dp(GRIP_OUT_DP), dp(8), bottomRoom(context, wm.currentWindowMetrics.windowInsets))
-                DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(GRIP_OUT_DP))
-                DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(GRIP_OUT_DP), 0)
-                DockEdge.RIGHT -> setPadding(dp(GRIP_OUT_DP), 0, bars.right + dp(8), 0)
+                // The side facing the screen's inside keeps some room (INSIDE_ROOM_DP), for the shadow and the side label.
+                DockEdge.BOTTOM -> setPadding(dp(8), dp(INSIDE_ROOM_DP), dp(8), bottomRoom(context, wm.currentWindowMetrics.windowInsets))
+                DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(INSIDE_ROOM_DP))
+                DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(INSIDE_ROOM_DP), 0)
+                DockEdge.RIGHT -> setPadding(dp(INSIDE_ROOM_DP), 0, bars.right + dp(8), 0)
             }
         }
         sideTop = statusTop
@@ -629,7 +632,7 @@ internal object FloatingWindows {
             // hen: "when dragging the bar there is the chat icon instead of the avatar").
             chatFaceOf = null
             showChatFace(context)
-            // Touches just beyond the bar (the grip's room, or a folded tab's): they move it, or bring it out.
+            // Touches just beyond a folded bar: they bring it out.
             holder.setOnTouchListener { _, e -> edgeTouch(context, e) }
             // Only the pill takes touches (folded: the part of it that shows): the room kept for the lock beside it is
             // the app's beneath.
@@ -650,6 +653,7 @@ internal object FloatingWindows {
             holder.viewTreeObserver.addOnPreDrawListener {
                 if (pill === row) {
                     touchBar()
+                    FloatingFace.trace(context, "frame")
                     // The merged card's videos go with it however it moves.
                     FloatingMerged.follow(context)
                 }
@@ -702,6 +706,8 @@ internal object FloatingWindows {
             // The videos may rest beside the bar ([anchorTop]).
             holder.post { if (pillWindow === holder) anchorTop(context) }
             Log.i(TAG, "shown at ${dock.save()}")
+            // At the top the call joins the bar's card (FloatingMerged), elsewhere it is its own pill again.
+            FloatingCall.sync(context)
             main.removeCallbacks(pulse)
             main.post(pulse)
             // Android stacks windows of one type in the order they were added: the row's window goes over the new bar
@@ -839,7 +845,8 @@ internal object FloatingWindows {
         if (moving || FloatingBar.mergedTop()) return
         val lp = row.layoutParams as? LinearLayout.LayoutParams ?: return
         val upright = dock.edge.upright
-        val at = kotlin.math.round(barStart(context, length, FloatingBar.pushNow(context))).toInt() - windowAt
+        // Half up, always (Math.round): kotlin.math.round is half-even, so a face half a pixel off moved one pixel by turns.
+        val at = Math.round(barStart(context, length, FloatingBar.pushNow(context))) - windowAt
         val margin = at - (if (upright) holder.paddingTop else holder.paddingLeft)
         val gravity = if (upright) Gravity.TOP else Gravity.LEFT
         if (lp.gravity == gravity && (if (upright) lp.topMargin else lp.leftMargin) == margin) return
@@ -911,16 +918,7 @@ internal object FloatingWindows {
         // Folded: the tab or handle takes touches a little further in than it shows, and at a side Android's back
         // gesture leaves it alone there (2026-11-27, hen: "on the edge and minimized it's hard to interact with because
         // of the Android gesture"; "when floating layout on bottom it is hard to drag it or to close it").
-        // Open: the grip takes touches a little past the bar's inside edge too ([edgeTouch]).
-        if (!folded) {
-            val more = dp(row.context, GRIP_OUT_DP)
-            when (dock.edge) {
-                DockEdge.LEFT -> r.right += more
-                DockEdge.RIGHT -> r.left -= more
-                DockEdge.BOTTOM -> r.top -= more
-                DockEdge.TOP -> r.bottom += more
-            }
-        }
+        // Open, only the bar itself (no grip past its inside edge since 2026-12-10).
         if (folded) {
             val more = dp(row.context, PEEK_TOUCH_DP)
             when (dock.edge) {
@@ -1058,8 +1056,8 @@ internal object FloatingWindows {
     /** The bar's own touches, the shared rule (BarTouch; [FloatingBar.makeBar] makes it with the bar). */
     internal var rowTouch: com.chencohen.ptt.talk.live.BarTouch? = null
 
-    /** The grip's and a folded tab's touches beside the bar ([edgeTouch]), the same rule. */
-    internal var gripTouch: com.chencohen.ptt.talk.live.BarTouch? = null
+    /** A folded bar's touches beside it ([edgeTouch]), the same rule. */
+    internal var besideTouch: com.chencohen.ptt.talk.live.BarTouch? = null
 
     internal fun liftBar() {
         val row = pill ?: return
@@ -1072,7 +1070,9 @@ internal object FloatingWindows {
         // The card closes at once: the bar alone is what is moved.
         FloatingBar.closeCardNow()
         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        // The window put by its top left where it is now, so it can follow the finger anywhere.
+        // The window put by its top left where it is now, so it can follow the finger anywhere; its place as docked kept,
+        // to go back to exactly if it is let go unmoved.
+        liftedFrom = intArrayOf(params.gravity, params.x, params.y)
         val at = IntArray(2).also { holder.getLocationOnScreen(it) }
         params.gravity = Gravity.TOP or Gravity.LEFT
         params.x = at[0]
@@ -1111,6 +1111,20 @@ internal object FloatingWindows {
         guide = null
         val row = pill ?: return
         val params = pillParams ?: return
+        // Let go where it was lifted (a long press, no move): the window back to exactly where it was, no new window and
+        // no glide in, so nothing under the finger moves (2026-12-10, hen).
+        val was = liftedFrom
+        liftedFrom = null
+        if (cancelled && was != null) {
+            params.gravity = was[0]
+            params.x = was[1]
+            params.y = was[2]
+            runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(pillWindow, params) }
+            row.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+            touchArea = null
+            shapePill()
+            return
+        }
         val centre = floatArrayOf(params.x + row.left + row.width / 2f, params.y + row.top + row.height / 2f)
         var to = if (cancelled) dock else FloatDock.nearest(centre[0], centre[1], floatScreen(context))
         // Moved along a side: its place is Push's ([barStart]), whatever the bar holds now, so counted as if it held
@@ -1183,9 +1197,8 @@ internal object FloatingWindows {
     internal var edgeY = 0f
 
     /**
-     * A finger on the bar's window beside the bar itself: in the grip's room past its inside edge, or past a folded
-     * tab or handle ([touchBar] lets those in). A move lifts the bar (folded: a swipe in brings it out); a tap brings a
-     * folded bar out.
+     * A finger on the bar's window beside the bar itself: past a folded bar's edge ([touchBar] lets those in): a tap
+     * or a swipe in brings it out. Open, nothing beside the bar is its (the grip went 2026-12-10).
      */
     internal fun edgeTouch(context: Context, e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
@@ -1193,15 +1206,15 @@ internal object FloatingWindows {
             return false
         }
         val density = context.resources.displayMetrics.density
-        val touch = gripTouch ?: com.chencohen.ptt.talk.live.BarTouch(android.view.ViewConfiguration.get(context).scaledTouchSlop / density).also { gripTouch = it }
+        val touch = besideTouch ?: com.chencohen.ptt.talk.live.BarTouch(android.view.ViewConfiguration.get(context).scaledTouchSlop / density).also { besideTouch = it }
         val dx = (e.rawX - edgeX) / density
         val dy = (e.rawY - edgeY) / density
         val steps = when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 edgeX = e.rawX
                 edgeY = e.rawY
-                touch.down(e.eventTime, dock.edge, folded, com.chencohen.ptt.talk.live.BarSpot.GRIP, grip = true, canLift = canLift())
-                Log.i(TAG, "touch down beside the bar: ${if (folded) "folded" else "GRIP"}")
+                touch.down(e.eventTime, dock.edge, folded, com.chencohen.ptt.talk.live.BarSpot.EMPTY, canLift = false)
+                Log.i(TAG, "touch down beside the bar: ${if (folded) "folded" else "open"}")
                 emptyList()
             }
             MotionEvent.ACTION_MOVE -> touch.move(dx, dy, canLift() && !moving, false)
@@ -1213,7 +1226,7 @@ internal object FloatingWindows {
             is com.chencohen.ptt.talk.live.BarTouch.Step.Move -> if (moving) moveBar(step.dx * density, step.dy * density)
             is com.chencohen.ptt.talk.live.BarTouch.Step.DropMove -> if (moving) dropMove(context, step.cancelled)
             com.chencohen.ptt.talk.live.BarTouch.Step.Unfold -> unfold()
-            // The grip has no swipe of its own.
+            // Nothing beside the bar swipes it.
             is com.chencohen.ptt.talk.live.BarTouch.Step.Swipe, is com.chencohen.ptt.talk.live.BarTouch.Step.DropSwipe -> Unit
         }
         return true

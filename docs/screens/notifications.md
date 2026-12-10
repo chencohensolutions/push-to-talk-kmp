@@ -510,25 +510,19 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from
     that edge"): videos resting at the bottom come in and go out through the bottom edge, ones dropped against a side
     partway down through that side, the rest through the top (`FloatingRow.awayEdge`).
-  - **The grip** (2026-12-01, hen: a drag from the grip must never start a push; shared `BarGrip`, `BarTouchTest`): the
-    handle drawn on the bar's inside edge (26 x 3 dp, 5 dp in) stays where it is; its touch area is bigger: the handle
-    plus 10 dp on every side inside the bar, and a strip 18 dp deep beyond the bar's inside edge along all of it
-    (`BarGrip.OUT_DP`; it was 18 dp but the window's own padding there was 8 dp, so only 8 dp worked: the holder now has
-    18 dp of room). Where the area meets Push, the grip wins the top 6 dp of Push under the handle; deeper into Push is
-    Push's. Push's touch area is its circle, not its square: its corners are the bar's empty part. A drag or a tap that
-    starts in the grip or the bar's empty part is the bar's from the down (the bar takes the touch, Push never sees it):
-    a drag lifts it, a swipe toward the edge folds it, a tap does nothing. The log says what each touch went down on
-    (`touch down on the bar: PUSH / BUTTON / GRIP / EMPTY`).
-  - **Moving the bar:** hold its empty part (not a button; 2026-12-09, hen: a button pressed a little long moved the bar) for 400 ms and it lifts, or drag it from anywhere on it but Push at
-    once (2026-11-30, hen: a fast drag from the bar's empty middle did nothing; the bar had the touch itself there and
-    only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
-    but toward its edge (that swipe folds it or sends it away) lifts it, from its empty part or from a button (Chat, a
-    face, Hang up: the button gets a cancel, not a click), as a hold does (`FloatDock.dragLifts`). A tap stays a tap,
-    and Push keeps its own touches (a hold talks, a slide locks). These touches are one shared rule, `BarTouch` (beside
-    Push's `PushGesture`; docs/design.md, "One Push gesture"); lifted by a hold and let go without moving, the bar now
-    settles where it is (before, it could stay lifted until the next touch). Just past its inside edge, 18 dp, an unseen grip moves
-    it too (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily";
-    `GRIP_OUT_DP`, `edgeTouch`). It moves while I talk hands-free too, Stop kept (hen: "when transmitting, I can't drag
+  - **No grip** (2026-12-10, hen: "remove the gripper"; until then a handle on the bar's inside edge and an unseen
+    18 dp strip past it moved the bar at the first move): nothing is drawn there and touches beside the open bar go to
+    the app beneath. What is under a finger is the shared `BarSpot.at`: Push (its circle), a button ("···", Silence,
+    Chat, Hang up), or the bar's empty part; the log says which (`touch down on the bar: PUSH / BUTTON / EMPTY`).
+  - **Moving the bar: a long press, then drag** (2026-12-10, hen: "the bar drag to move should be on long press"):
+    400 ms on anything but Push lifts it: its empty part, "···", the menu's background or a menu button (the button
+    then gets a cancel, never its click); it grows a little with a haptic tick, and follows the finger. A plain drag no
+    longer moves it (before, any drag past the touch slop from anywhere but Push lifted it, 2026-11-30); a swipe toward
+    its edge still folds it or sends it away. Lifted and let go without moving, its window goes back to exactly where it
+    was, no new window and no glide (`DropMove(cancelled)`; 2026-12-09, hen: a button pressed a little long moved the
+    bar slightly). A long press on Push is Push's (talking). These touches are one shared rule, `BarTouch` (`BarTouchTest`; beside
+    Push's `PushGesture`; docs/design.md, "One Push gesture").
+    It moves while I talk hands-free too, Stop kept (hen: "when transmitting, I can't drag
     the bar"); not while Push is held or a call rings. Drag it, and the four places light up,
     dashed teal: the top, the bottom, and anywhere along the left or right edge (filled where it would go now). Let go
     and it glides from there into the nearest place (250 ms); it is kept for next time. On a side edge it stands
@@ -571,21 +565,30 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 
 hen: "implement just the bar and how the merged bar with calls at the top"; the call's pill, video card and voice-push
 pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic talk/live, tested); the drawing is
-`FaceBarCapsule` / `FaceBarUnderCall` (ui/live/FaceBarItems.kt), the same in the UI lab's "Outside the app".
+`FaceBarCapsule` / `FaceBarMergedTop` (ui/live/FaceBarItems.kt), the same in the UI lab's "Outside the app".
 
 - **The face is Push and only Push:** the chat's face (a group's face for a group). Hold = talk (PushGesture, slides to
-  hands-free or video as ever), drag = move the bar, a short tap does nothing. While I'm hands-free it wears the teal
+  hands-free or video as ever), a long press elsewhere on the bar then a drag = move it, a short tap does nothing. While I'm hands-free it wears the teal
   microphone and a tap stops my hands-free. Ring: coral at rest, teal in a call, grey dashed when nobody can hear.
 - **"···" opens the menu:** Silence, Chat, Hang up (faint when there is nobody to hang up on). The menu grows away from
   the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves
   or resizes when it opens, closes, or when Push is pressed.
 - **It opens by itself** while a voice comes in and stays `FaceBar.AFTER_VOICE_MS` (3 s) after it ends; it stays out
-  during a call. It folds on a tap elsewhere, on "···" again, or when what opened it ends. Folded by hand while a
-  voice still comes in, it stays folded until the next voice.
+  during a call. It folds on a tap elsewhere, on "···" again (2026-12-10, hen: "how to collapse the bar after
+  extending?": "···" stays right after the face when the menu is out, the menu after it, so the second tap is on the
+  same spot), or when what opened it ends. Opened by hand, it folds by itself after `FaceBar.HAND_MS` (5 s) with no
+  finger on the bar and no voice coming in (a touch on the bar waits again). Folded by hand while a voice still comes
+  in, it stays folded until the next voice. A tap outside the bar reaches the bar's window as an outside touch
+  (`FLAG_WATCH_OUTSIDE_TOUCH`; checked on the emulator) and folds it, the tap still going to the app beneath.
 - **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
-- **At the top:** with nothing drawn there, the face and "···" side by side in the top centre, the menu a row under
-  them. With the call's pill, its video card or a push's pill drawn there, the bar is one row under it: Push's face,
-  Silence, Chat, Hang up (mock B3's "At the top" for voice and video; a voice push's own pill stays as it is).
+- **At the top: one capsule** (2026-12-10, hen: "isn't it supposed to be merged?"; `FaceBarMergedTop`, MergedCard's
+  face bar mode): her face (Push) in the top centre, then the call's other faces (34 dp, each in their ring colour: me
+  while I'm hands-free, anyone else hands-free), the call's time and "⋮" (22 by 42 dp, upright), all in one row; the
+  menu a row under her face; videos above the row in the same capsule. A push-only talker's pill stays beside it.
+  There is never a separate call pill at the top. Folded it hugs what it holds (8 dp round, no handle); it grows over
+  300 ms round a face that never moves. Too many faces for the room left to the screen's edge overlap (down to 20 dp
+  apart), and past that the last are left out (the time still says a call is on). A call doesn't keep the menu out
+  here: "⋮" opens it.
 
 **In the app over other apps** (2026-12-10; `FloatingFace`, hooked into `FloatingBar` and `FloatingMerged`):
 
@@ -598,12 +601,20 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
 - **Their voice** is a clip of theirs playing in the chat or anyone pushing in it now (the live view's talkers): the
   menu comes out, and folds 3 s after. When the bar itself came only for their push, it goes with it, as before.
 - **A tap elsewhere** folds the menu (the window watches outside touches; they still reach the app beneath).
-- **At the top**, the merged card (`MergedInput.faceMenu`, `MergedCardTest`): her face in the middle with "···" 8 dp to
-  its right, the card 160 by 64 dp as before; the menu a row 8 dp under her face (Silence, Chat, Hang up, 50 dp apart),
-  the card growing 48 dp downward. Timer, videos, my rim and her face's circle as before, so in a call the row is under
-  the call. Held, the menu is away and the hands-free target is where Silence was on the row (`PushOffer.MERGED_TOP`
-  unchanged); with the chat open in the card it is away too. Chat in the menu opens the chat in the card there; a tap
-  on her face still does.
+- **The face never moves** (2026-12-10, hen: "the bar is still jumping when tapping"; shared `FaceBar.along`,
+  `FaceBarTest`): a press on the face (a tap is a short push) had switched the window to the old bar's layout while
+  held, and the face jumped 82 px along the edge and back. Now the bar keeps the face's layout while Push is held: the
+  menu goes away, the slide target's slot grows before the face (Chat's place on the old bar, 12 dp from it) with the
+  hold targets' fade, and "···" fades. Every length, the face's place in the bar and the window's place follow
+  `FaceBar.along`, in whole pixels rounded half up, so the face is on the same pixel through a tap, a hold, a slide
+  to hands-free, "···" opening and closing and the menu's own moves (checked with the debug log line
+  `TalkBubble: pose`). Held on a side, the "Hands-free" label is as wide as its text, flush with the bar's inside edge.
+- **At the top**, the merged card is that one capsule (`MergedInput.faceMenu`, `callFaces`, `clock`; `MergedCardTest`):
+  x 0 is her face's centre, on the screen's middle to the pixel (the row's margins are whole pixels; her face takes up
+  the rest). The call's pill (`FloatingCall`) isn't drawn for the bar's chat while the merged card shows it; my face and
+  the other hands-free faces join the row, the time after them. Held, the menu and "⋮" are away and the hands-free
+  target is where Silence was on the row (`PushOffer.MERGED_TOP` unchanged); with the chat open in the card the menu is
+  away too. Chat in the menu opens the chat in the card there; a tap on her face still does.
 - **Several chats** (the minimal choice): the face is the bar's own chat, the one it already follows; other chats'
   faces are not on the bar, their voice pills stay at the top as before, and Hang up in the menu keeps its menu of
   calls when two or more are live.

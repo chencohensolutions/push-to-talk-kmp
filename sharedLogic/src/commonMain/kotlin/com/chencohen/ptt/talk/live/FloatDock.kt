@@ -137,16 +137,6 @@ object FloatDock {
      */
     fun hidesUnderInset(edge: DockEdge): Boolean = edge == DockEdge.TOP
 
-    /**
-     * A finger down on the bar and moving now lifts it to be moved, at once, as a hold does (2026-11-30, hen: "a fast drag
-     * anywhere on the bar should move it"): it moved past the touch slop ([moved]), not toward the bar's edge
-     * ([towardEdge]: that swipe folds it or sends it away), the bar can be lifted now ([canLift]: not while Push is held
-     * or a call rings, not folded), and it didn't start on Push ([onPush]: a hold there talks and a slide locks it).
-     * A tap (no move) stays a tap on whatever button it was on.
-     */
-    fun dragLifts(onPush: Boolean, moved: Boolean, towardEdge: Boolean, canLift: Boolean): Boolean =
-        !onPush && moved && !towardEdge && canLift
-
     /** What a swipe of the bar toward its edge does when the finger lets go ([drop]). */
     enum class Drop { AWAY, FOLD, BACK }
 
