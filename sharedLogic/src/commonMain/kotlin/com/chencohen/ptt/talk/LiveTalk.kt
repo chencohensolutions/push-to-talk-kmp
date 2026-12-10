@@ -80,6 +80,12 @@ interface TalkTransport {
     fun unsilence(identity: String) {}
 
     /**
+     * The users next to this phone now (talk/Together.kt, 2026-12-10, hen): none of their devices' voice is played in
+     * this room, from the first word of every push, until they are no longer in [users]. A recording of it still goes on.
+     */
+    fun holdUsers(users: Set<String>) {}
+
+    /**
      * Keep [identity]'s incoming voice from now (and the moment before, so its first word is in it), as Opus packets of
      * the clip format, up to about a renewal's length (2026-11-29, hen: a push muted partway through is saved "so I
      * could hear the start of the message"). Again while it records: nothing changes.
@@ -307,7 +313,18 @@ internal class LiveTalk(
             field = value
             value?.listener = events
             value?.msSinceShownLive = { msSinceShownLive() }
+            if (heldUsers.isNotEmpty()) value?.holdUsers(heldUsers)
         }
+
+    /** The users next to this phone ([holdUsers]): their voice isn't played in any room here. */
+    private var heldUsers: Set<String> = emptySet()
+
+    /** Together with [users] now (Together.kt): their voice in every room here stays silent; anyone left out is heard again. */
+    fun holdUsers(users: Set<String>) {
+        if (users == heldUsers) return
+        heldUsers = users
+        (listOfNotNull(transport) + listening.values.map { it.transport } + spare).distinct().forEach { runCatching { it.holdUsers(users) } }
+    }
 
     /** How long ago the screens last showed my voice going out (0: now): Talk's answer, for each room's [AudioLeak]. */
     var msSinceShownLive: () -> Long = { 0L }
@@ -642,6 +659,7 @@ internal class LiveTalk(
             val group = Group.idOf(chat)
             val token = tokens(if (group == null) chat else null, group)
             val t = spare.removeFirstOrNull() ?: make()
+            if (heldUsers.isNotEmpty()) runCatching { t.holdUsers(heldUsers) }
             runCatching { t.listenOnly(true) }
             // The chat's own key (nothing of mine goes out here; sent when it becomes Main).
             val own = ownKeyFor(chat).first
@@ -1081,6 +1099,8 @@ internal class LiveTalk(
      * (2026-11-27, hen: "audio not always working": a silenced talker stayed silent for every later push in the room).
      */
     fun unsilence(chat: String, identity: String) {
+        // Someone next to this phone stays silent (Together.kt): heard in person.
+        if (com.chencohen.ptt.messaging.Identity.user(identity) in heldUsers) return
         if (audio) transportIn(chat)?.unsilence(identity)
     }
 

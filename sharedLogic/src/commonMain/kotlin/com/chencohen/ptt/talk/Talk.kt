@@ -493,6 +493,49 @@ internal class Talk(
     var pushTone: (chat: String) -> Int = { 0 }
     var toneUsed: (chat: String) -> Unit = {}
 
+    /**
+     * [user] is next to this phone now (Together.kt, 2026-12-10, hen: "when i near Sharon and i push voice there is echo
+     * from her phone"): their pushes aren't played here, live or as a clip; kept, written out, to play later.
+     */
+    var togetherWith: (user: String) -> Boolean = { false }
+
+    /** My push's echo came back from a phone next to me (EchoCatch): [users], the listeners who could have played it. */
+    var onEcho: (chat: String, users: List<String>) -> Unit = { _, _ -> }
+
+    /** The echo catch of the push going on now, if any. */
+    private var echo: EchoCatch? = null
+
+    /** The last push's echo catch, its chat and when it ended: short pushes in a row add up to one catch. */
+    private var lastEcho: Triple<String, EchoCatch, Long>? = null
+
+    /** Listens for my push's echo while it goes on (not a voice message: nobody plays that live). */
+    private fun startEchoCatch(out: Outgoing) {
+        val kept = lastEcho?.takeIf { (chat, c, at) -> chat == out.chat && !c.caught && now() - at < ECHO_KEEP_MS }?.second
+        val catch = kept ?: EchoCatch()
+        echo = catch
+        MicTap.sink = { pcm, count ->
+            catch.frame(pcm, count)?.let { lag -> scope.launch { echoHeard(out, lag) } }
+        }
+    }
+
+    private fun stopEchoCatch() {
+        val catch = echo ?: return
+        echo = null
+        MicTap.sink = null
+        lastEcho = outgoing?.chat?.let { Triple(it, catch, now()) }
+        why("my push: ${catch.summary()}")
+    }
+
+    /** My push [out]'s echo came back [lagMs] after it: who could it be (playing it live now, not together already). */
+    private fun echoHeard(out: Outgoing, lagMs: Int) {
+        val self = me()?.user ?: return
+        val hearing = _state.value.heard[out.id].orEmpty().filterValues { it == HeardStatus.HEARING }.keys
+        val present = live?.state?.value?.takeIf { it.room == out.chat }?.present.orEmpty()
+        val users = (hearing + present).filter { it != self && !togetherWith(it) }.distinct()
+        why("my push ${out.id.takeLast(6)}: echo ${lagMs} ms after it, could be $users")
+        if (users.isNotEmpty()) onEcho(out.chat, users)
+    }
+
     /** [chat] is open here, in front (or answered in its window): a quiet push still plays live in it. */
     var chatOnScreen: (chat: String) -> Boolean = { false }
 
@@ -851,6 +894,7 @@ internal class Talk(
         }
         outgoing = out
         if (!voiceOnly) {
+            startEchoCatch(out)
             live?.burst(chat, null)
             // The live path doesn't wait for the grant; a Busy stops it again.
             scope.launch {
@@ -1006,6 +1050,7 @@ internal class Talk(
         // Asked for is enough: the others may be told of the floor before this phone is.
         if (!renewing && !out.voiceOnly && out.asked) scope.launch { live?.stopped(out.chat, out.id) }
         out.mic?.stop()
+        stopEchoCatch()
         out.packets.trySend(Captured.End)
         if (!out.voiceOnly) scope.launch { live?.talking(out.chat, false) }
     }
@@ -1262,6 +1307,7 @@ internal class Talk(
             videoCapture?.stop()
         }
             out.mic?.stop()
+            stopEchoCatch()
             out.packets.close()
             scope.launch { live?.talking(out.chat, false) }
         }
@@ -1709,6 +1755,9 @@ internal class Talk(
                 if (!burst.awaitsClip && !(outOfRoom && burst.saveBattery)) live?.burst(chat, s.talkerUser)
                 burst.announced = true
                 burst.device = s.talkerDevice
+                // Next to me (Together.kt): their voice in the room is silenced from its first word, before anything
+                // else is decided (the room's audio plays by itself as it comes).
+                if (togetherWith(s.talkerUser) && live?.inRoom(chat) == true) live?.silence(chat, "${s.talkerUser}.${s.talkerDevice}")
                 // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
                 if (live?.inRoom(chat) == true) startRecording(burst)
                 if (s.urgent) burst.urgent = true
@@ -1919,6 +1968,8 @@ internal class Talk(
             if (pending.size >= TalkAudioFormat.FRAMES_PER_SEGMENT || pending.sumOf { it.size } > SEGMENT_BYTES) flush(last = false)
         }
         flush(last = true)
+        // Heard in person (Together.kt): nothing missed, no notice.
+        if (burst.told == HeardStatus.IN_PERSON) return
         host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, if (burst.told == HeardStatus.SAVED_QUIET) HeardStatus.SAVED_QUIET else HeardStatus.SAVED_DISMISSED)
     }
 
@@ -2174,6 +2225,9 @@ internal class Talk(
         // and be able to play it later"; before, it played live where the chat was open): saved, written out, Play.
         val quiet = burst.sentQuietly && !burst.urgent
         val decision = when {
+            // Next to me (Together.kt, 2026-12-10, hen): heard in person, so not played here, urgent or not; kept,
+            // written out, with Play, and no notice (nothing was missed).
+            togetherWith(burst.from) -> HearDecision.Save(HeardStatus.IN_PERSON)
             quiet && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_QUIET)
             lowBattery && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_LOW_BATTERY)
             else -> heard
@@ -2194,8 +2248,8 @@ internal class Talk(
                 // Muted while this phone is still in the room (kept for a push muted partway through): the server
                 // keeps nothing for one who is there, so this one is kept whole here too.
                 // A quiet one too: the room still carries it to this phone (silenced), so the server keeps none for it.
-                if ((d.status == HeardStatus.SAVED_DISMISSED || d.status == HeardStatus.SAVED_QUIET) && burst.recording && !burst.ended) burst.keepWhole = true
-                host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, d.status)
+                if ((d.status == HeardStatus.SAVED_DISMISSED || d.status == HeardStatus.SAVED_QUIET || d.status == HeardStatus.IN_PERSON) && burst.recording && !burst.ended) burst.keepWhole = true
+                if (d.status != HeardStatus.IN_PERSON) host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, d.status)
                 tell(burst, d.status)
                 drain(burst)
                 return true
@@ -2247,7 +2301,7 @@ internal class Talk(
         // Through the room too, at once (RoomHeard), only the news: a push saved here, and a played one after a saved
         // one (the first HEARING is no news, the talker sees me in the room). The chat message below stays as the
         // record and the fallback.
-        if (said in CanHearRules.SAVED || (HeardStatus.heard(said) && before in CanHearRules.SAVED)) {
+        if (said in CanHearRules.SAVED || said == HeardStatus.IN_PERSON || (HeardStatus.heard(said) && before in CanHearRules.SAVED)) {
             scope.launch { runCatching { live?.tellHeard(burst.chat, "${burst.from}.${burst.device}", burst.id, said) } }
         }
         scope.launch {
@@ -2709,7 +2763,9 @@ internal class Talk(
             // pushes only play by themselves").
             val missed = !burst.play && !burst.heardLive && !burst.playing
             val duration = burst.frames.toLong() * TalkAudioFormat.FRAME_MS
-            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
+            // Heard in person (Together.kt): kept to play later, but read: nothing waits here unheard.
+            val inPerson = burst.told == HeardStatus.IN_PERSON
+            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive || inPerson))
             // A missed one, and one played here that its talker held all along (2026-12-08, hen: "every voice that
             // pushes without handsfree will also be get as voice to text").
             if (missed || !burst.handsFree && !burst.video) texts.bubble(burst.id, burst.chat, burst.from, duration)
@@ -2955,6 +3011,9 @@ internal class Talk(
 
         /** How long a phone in the room waits at a STARTED for the talker's live audio before it plays the clip. */
         const val LIVE_WAIT = 400L
+
+        /** Pushes in one chat this close together share one echo catch (short pushes add up). */
+        const val ECHO_KEEP_MS = 2 * 60_000L
 
         /** Android's mute report on a player comes a moment after its sound starts: HEARING waits this long (ms). */
         const val MUTE_SETTLE = 300L

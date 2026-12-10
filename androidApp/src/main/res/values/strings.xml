@@ -1703,4 +1703,26 @@
     <string name="chat_option_home">When I’m home</string>
     <string name="chat_option_driving">When I’m driving</string>
     <string name="chat_colors_own">Its own colours</string>
+    <!-- Together (2026-12-10, hen; talk/Together.kt): who is next to me, so neither phone plays the other's voice. -->
+    <string name="together_title">Who\'s with me?</string>
+    <string name="together_explain">Their phones won\'t play your voice, and yours won\'t play theirs. Everyone still gets the words.</string>
+    <string name="together_seems_near">seems near</string>
+    <string name="together_until">Until</string>
+    <string name="together_until_wifi">We leave this Wi-Fi</string>
+    <string name="together_until_hours">2 hours</string>
+    <string name="together_until_off">I turn it off</string>
+    <string name="together_done">Done</string>
+    <string name="together_echo_title">A phone near you echoed</string>
+    <string name="together_echo_line">Tick who\'s with you, and their phone stays quiet.</string>
+    <string name="together_echo_pick">Who\'s with me?</string>
+    <string name="together_next_to_you">%1$s is next to you</string>
+    <string name="together_not_playing_there">Not playing your voice on %1$s\'s phone</string>
+    <string name="together_not_playing_here">%1$s\'s voice won\'t play here</string>
+    <string name="together_undo">Undo</string>
+    <string name="together_play_here">Play here</string>
+    <string name="together_ended">%1$s is no longer with you</string>
+    <string name="together_ended_line">Your voices play on each other\'s phones again.</string>
+    <string name="together_with">With %1$s</string>
+    <string name="together_nobody">Nobody next to me</string>
+    <string name="heard_in_person">Heard in person</string>
 </resources>
