@@ -3809,6 +3809,7 @@ internal fun Modifier.voiceCaret(layout: androidx.compose.ui.text.TextLayoutResu
     val breath by androidx.compose.animation.core.rememberInfiniteTransition(label = "voice caret").animateFloat(
         1f, 0.45f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "breath",
     )
+    val accent = LibraryColors.Accent
     if (layout == null) return this
     val at = end.coerceIn(0, layout.layoutInput.text.length)
     val rect = layout.getCursorRect(at)
@@ -3818,7 +3819,7 @@ internal fun Modifier.voiceCaret(layout: androidx.compose.ui.text.TextLayoutResu
         val size = rect.height.coerceAtMost(16.dp.toPx())
         val left = if (rtl) rect.left - size - 1.dp.toPx() else rect.left + 1.dp.toPx()
         translate(left, rect.top + (rect.height - size) / 2) {
-            with(mic) { draw(androidx.compose.ui.geometry.Size(size, size), alpha = breath, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(LibraryColors.Accent)) }
+            with(mic) { draw(androidx.compose.ui.geometry.Size(size, size), alpha = breath, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent)) }
         }
     }
 }

@@ -333,7 +333,9 @@ class PushTextTest {
         val id = hen.state.talk.own!!.clip
         assertEquals("", hen.state.talk.own?.words, "my writing box waits for my words")
         hen.mic.say(0, 60)
-        advanceUntilIdle()
+        // Not until idle: a live draft fades after its 20 s, and idle runs the clock past that.
+        advanceTimeBy(1_000)
+        runCurrent()
         assertEquals("אני בדרך", hen.state.talk.own?.words, "my words in my writing box while I hold")
         val draft = dana.state.drafts["hen"]
         assertEquals("אני בדרך", draft?.text, "theirs as a live draft")
