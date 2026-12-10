@@ -272,9 +272,8 @@ class PushTextTest {
     }
 
     @Test
-    fun aHeldPushIsWrittenOutOnTheTalkersPhoneOnlyAndAHandsFreeOneNowhere() = runTest {
-        // 2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"; 2026-12-10, hen:
-        // not on the listener's phone for now ("disable it for now").
+    fun aHeldPushWithoutWordsIsWrittenOutOnBothPhonesAndAHandsFreeOneNowhere() = runTest {
+        // 2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text".
         val (_, hen, dana) = pairedPhones()
         val henSpeech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
         val danaSpeech = FakeSpeech(Spoken("אני בדרך!", listOf(0, 350)))
@@ -283,10 +282,13 @@ class PushTextTest {
         val held = push(hen, 60)
         assertEquals(1, dana.speaker.played.size, "heard as always")
         assertEquals("אני בדרך", hen.chat("dana").single { it.id == held }.clip?.text)
-        assertTrue(danaSpeech.heard.isEmpty(), "heard: not written out where it was heard")
-        assertNull(dana.chat("hen").firstOrNull { it.id == held }?.clip?.text)
+        // hen's phone sent no words with it (My pushes as text off there): dana's writes it out, as a fallback
+        // (2026-12-10, hen: "the local transcribing of incoming voice is as fallback and could be disabled").
+        assertEquals(1, danaSpeech.heard.size, "no words came: written out where it was heard, as a fallback")
+        assertEquals("אני בדרך!", dana.chat("hen").single { it.id == held }.clip?.text)
         val free = handsFree(hen, 60)
         assertEquals(1, henSpeech.heard.size, "hands-free: not written out where it was said")
+        assertEquals(1, danaSpeech.heard.size, "nor where it was heard")
         assertNull(hen.chat("dana").single { it.id == free }.clip?.text)
         hen.stop()
         dana.stop()
@@ -308,5 +310,83 @@ class PushTextTest {
         assertTrue(dana.chat("hen").all { it.clip?.text == null })
         hen.stop()
         dana.stop()
+    }
+
+    /** [phone] sends its held pushes as words (Send my pushes as text) and its drafts live (Live typing). */
+    private suspend fun TestScope.wordsOn(phone: TalkPhone) {
+        phone.messaging.setTalkSettings(phone.messaging.talkSettings().copy(pushWords = true, liveTyping = true, liveTypingFor = mapOf("dana" to true, "hen" to true)))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aHeldPushGoesAsWordsWhileSaidAndLandsAsATextWithItsVoice() = runTest {
+        // 2026-12-10, hen: "when I push voice i will send the text, it will look resemble to live typing but with
+        // indication that this is voice", "and when i release the push button the message will commit"; B.
+        val (_, hen, dana) = pairedPhones()
+        val henSpeech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
+        val danaSpeech = FakeSpeech(Spoken("אני בדרך!", listOf(0, 350)))
+        hen.talk.texts.speech = henSpeech
+        dana.talk.texts.speech = danaSpeech
+        wordsOn(hen)
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        assertEquals("", hen.state.talk.own?.words, "my writing box waits for my words")
+        hen.mic.say(0, 60)
+        advanceUntilIdle()
+        assertEquals("אני בדרך", hen.state.talk.own?.words, "my words in my writing box while I hold")
+        val draft = dana.state.drafts["hen"]
+        assertEquals("אני בדרך", draft?.text, "theirs as a live draft")
+        assertEquals(1_200L, draft?.voiceMs, "marked as voice, with its length so far")
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        val mine = hen.chat("dana").single { it.clip == null }
+        assertEquals("אני בדרך", mine.body)
+        assertEquals(id, mine.voice?.clip, "my text plays my push")
+        val theirs = dana.chat("hen").single { it.clip == null }
+        assertEquals("אני בדרך", theirs.body, "the talker's words land, as typed text does")
+        assertEquals(id, theirs.voice?.clip)
+        assertTrue(theirs.voice!!.durationMs > 0)
+        assertTrue(danaSpeech.heard.isEmpty(), "its words came: not written out again where it was heard")
+        assertNull(dana.chat("hen").firstOrNull { it.id == id }?.clip?.text)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aChatTurnedOffOrAHandsFreePushSendsNoWords() = runTest {
+        val (_, hen, dana) = pairedPhones()
+        hen.talk.texts.speech = FakeSpeech(Spoken("שלום", listOf(0)))
+        wordsOn(hen)
+        // hands-free: voice only (its words so far go).
+        handsFree(hen, 60)
+        assertTrue(hen.chat("dana").none { it.voice != null }, "hands-free: no text")
+        assertTrue(dana.chat("hen").none { it.voice != null })
+        // This chat's own Off wins over Settings' On.
+        hen.messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.withPushWords(hen.messaging.talkSettings(), "dana", false))
+        advanceUntilIdle()
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        assertNull(hen.state.talk.own?.words, "off here: voice only")
+        hen.mic.say(0, 60)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        assertTrue(hen.chat("dana").none { it.voice != null })
+        assertTrue(dana.chat("hen").none { it.voice != null })
+        assertTrue(dana.state.drafts["hen"]?.text.isNullOrEmpty(), "no live words either")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aChatsOwnPushWordsFollowSettingsUntilChosen() {
+        val base = com.chencohen.ptt.messaging.TalkSettings()
+        assertTrue(base.pushWordsTo("dana"), "on by default (2026-12-10, hen)")
+        val off = com.chencohen.ptt.messaging.ChatSwitches.withPushWords(base, "dana", false)
+        assertTrue(!off.pushWordsTo("dana"))
+        assertTrue(off.pushWordsTo("yoni"))
+        val viaDrawer = com.chencohen.ptt.messaging.ChatOptions.set(off, "dana", com.chencohen.ptt.messaging.ChatOption.PUSH_WORDS, true, 0)
+        assertTrue(viaDrawer.pushWordsTo("dana"))
+        assertTrue("dana" !in viaDrawer.pushWordsFor, "the same as Settings: follows Settings again")
     }
 }

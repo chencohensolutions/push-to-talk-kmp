@@ -87,6 +87,10 @@ sent.
 when I mute them, Mute without telling them: whether Mute, Hang up and Dismiss tell this chat's talkers (talk.md,
 "Dismiss a push"). This phone's only.
 
+**My pushes as text** (2026-12-10, hen), above Speech language: As in Settings (the default; it says Now: on or
+off), On or Off for this chat only; the options drawer has it as a switch under Show I've read (a choice the same as
+Settings is As in Settings again).
+
 **Speech language** (2026-12-01, hen), under it: As in Settings (the default; it says
 which language that is now, and when its model isn't on the phone that there are no words until it downloads), English,
 Hebrew: the language this chat's voice bubbles are written out in (design.md, "Pushes as text"). A language whose model

@@ -403,6 +403,7 @@ internal fun ChatRoute(
             header = same(ConversationHeader(typing = (typingUntil ?: 0) > now, presence = slice.presence)),
             drafts = same(liveDrafts(slice.drafts, chat, now, isGroup)),
             draftCarets = same(liveCarets(slice.drafts, chat, isGroup)),
+            draftVoices = same(com.chencohen.ptt.messaging.ByChat.voices(slice.drafts, chat, isGroup)),
             draftReplies = same(liveReplies(slice.drafts, chat, isGroup)),
             // The app's chat pushes voice; video comes from the slide up's lock, the run's own (PushRuns), never by
             // writing the chat's Voice | Video and back (D13). The floating chat keeps its Video choice.

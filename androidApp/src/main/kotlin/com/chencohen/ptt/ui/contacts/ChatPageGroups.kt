@@ -176,6 +176,8 @@ internal fun ChatPageGroups(
             set(ChatSwitches.with(talk, ChatSwitch.BOTH_LIVE_CALL, chat, on))
         }
         RowDivider()
+        ChatPushWordsRow(chat, talk, set)
+        RowDivider()
         ChatSpeechLanguageRow(chat, talk, set)
         RowDivider()
         // Chat direction (2026-11-24, hen): follow the phone (the default), right to left, left to right. This phone only.
@@ -242,6 +244,29 @@ internal fun ChatPageGroups(
         }
     }
     storage()
+}
+
+/**
+ * A chat's own "My pushes as text" (2026-12-10, hen: "it should be enabled on the sender", on by default): as Settings ›
+ * Talk (the default), On or Off for this chat only.
+ */
+@Composable
+internal fun ChatPushWordsRow(chat: String, talk: TalkSettings, set: (TalkSettings) -> Unit) {
+    val own = talk.pushWordsFor[chat]
+    fun choose(on: Boolean?) = set(ChatSwitches.withPushWords(talk, chat, on))
+    PickRow(
+        stringResource(R.string.contact_push_words_title),
+        stringResource(when (own) { null -> R.string.media_original_videos_follow; true -> R.string.contact_push_words_on; false -> R.string.contact_push_words_off }),
+        "chat-page-push-words",
+    ) { close ->
+        ChoiceRow(
+            stringResource(R.string.media_original_videos_follow),
+            stringResource(if (talk.pushWords) R.string.contact_push_words_follow_on else R.string.contact_push_words_follow_off),
+            own == null,
+        ) { choose(null); close() }
+        ChoiceRow(stringResource(R.string.contact_push_words_on), stringResource(R.string.contact_push_words_on_body), own == true) { choose(true); close() }
+        ChoiceRow(stringResource(R.string.contact_push_words_off), stringResource(R.string.contact_push_words_off_body), own == false) { choose(false); close() }
+    }
 }
 
 /** A chat's own Speech language (2026-12-01, hen): as Settings › Talk (the default), English or Hebrew. */

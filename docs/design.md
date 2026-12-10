@@ -1186,9 +1186,10 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   and a live push of mine the server kept for someone away (`Talk.addKept` or `Talk.finish`, whichever comes last).
   **Held pushes too** (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"):
   a voice push held all along, never hands-free, is written out on the talker's phone from its own clip
-  (`Talk.finish`). Not on a listener's phone that heard or played it (2026-12-10, hen: "the is now live transcribing on
-  the recipient side, we need to think about it, disable it for now"; from 2026-12-08 it was, from what it played or
-  what the room brought): a listener writes out only a push it missed. A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
+  (`Talk.finish`). On a listener's phone that heard or played it, only as a fallback, when its talker sent no words
+  ("My pushes as live words", below; 2026-12-10, hen: "keep both settings, the local transcribing of incoming voice is
+  as fallback and could be disabled"): from what it played, or from what the room brought (`Talk.keepHeard`, which keeps
+  that as the push's clip). A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
   `ChatSlice.keeps`, `Replies.shownAsBubble`, `FloatingBubbles`). Hands-free is known by the talker's run
   (`Outgoing.handsFree`) and told to the listeners in the clip start (`ClipContent.handsFree`, field 11: from the start
   for a hands-free renewal, sent again at the lock), and by the room's hands-free beats. Hands-free pushes (and video
@@ -1196,6 +1197,25 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
+- **My pushes as live words** (2026-12-10, hen: "when I push voice i will send the text, it will look resemble to live
+  typing but with indication that this is voice", "and when i release the push button the message will commit"; Fable's
+  mocks `push-to-text-live/` in the project files, hen picked B, "just like typing, mic caret"). With **Send my pushes as
+  text** on (Settings › Talk, on by default; a chat's own **My pushes as text**, As in Settings / On / Off, on its page
+  and in its options drawer: `TalkSettings.pushWords`, `pushWordsFor`, `pushWordsTo`; hen: "it should be enabled on the
+  sender"), a voice push I hold (not hands-free, not video, not a voice message) with a speech model here is written out
+  on my phone as I say it (`Outgoing.words`, `Talk.hearMore`: again each 1.2 s more of it, from its Opus packets,
+  `PushTexts.hear`). What it heard shows in my writing box (`OwnTalk.words`) and goes to the chat as my live draft marked
+  as voice (`Messaging.sendVoiceDraft`: `TypingContent.voice`, field 6, and `voiceMs`, field 7, the push's length so
+  far; only with Live typing on for the chat, as typed drafts). Over there it is a live draft like a typed one, with a
+  small teal mic where the caret is and the seconds in teal by the time (`Draft.voiceMs`, `ChatRow.LiveDraft.voiceMs`).
+  On release it is written out once more, whole (`Talk.commitWords`), and sent as an ordinary text of mine
+  (`Messaging.sendVoiceText`) carrying the push (`TextContent.voice`, field 7: its clip id and length;
+  `TextMessage.voice`), which lands in the draft as a typed message does and shows a small voice chip (mic, Play,
+  length) that plays the push. The clip start says so (`ClipContent.words`, field 12): the listener doesn't write that
+  push out, keeps what the room brought of it as its clip for the chip's Play (`Talk.keepHeard`), and the chat shows
+  the text, not the push again (`ChatRows.build` and `FloatingBubbles.shown` leave out a clip a text's `voice` names).
+  Going hands-free takes the live words back (an empty draft), as does a push cancelled, refused or under 1 s; nothing
+  heard leaves it a push. The text follows the chat's quiet and urgent as any text.
 - **The language** (2026-12-01, hen: "the model language should be selected per chat, default as system language and
   allowed to change in global settings"): `SpeechLanguage` (Hebrew, English; sharedLogic `talk/SpeechLanguage.kt`) and
   `SpeechLanguages.of`: the chat's own choice (`TalkSettings.speechLanguageFor`, set by `ChatSwitches.withSpeechLanguage`,

@@ -53,6 +53,12 @@ shows the writer's face beside its first bubble ([groups.md](groups.md)).
 - **The microphone by the text field is push-to-talk** (2026-11-22, hen): hold it to talk live to them, as on the Talk
   screen (the floor, the burst in the chat); slide away to cancel. It no longer records a voice message.
 
+**Pushes as live words** (2026-12-10, hen picked B, "just like typing, mic caret"; design.md, "My pushes as live
+words"): while I hold Push with Send my pushes as text on, my words fill my writing box with a breathing teal mic at
+their end (`chat-input-said`), and over there they are my live draft as below, with the teal mic where the caret is
+and the push's seconds in teal before the time. On release they land as a text with a small voice chip under it
+(`voice-chip`: mic, Play or Pause, length) that plays the push; the push itself isn't shown again.
+
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
 at the bottom as an outlined bubble laid out exactly like the message it will be (2026-11-30, hen picked option A; no
 "Writing…" any more): in a group their name on top, their text with their caret blinking where it is (at the end when

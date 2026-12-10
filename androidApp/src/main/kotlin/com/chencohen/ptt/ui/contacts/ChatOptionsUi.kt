@@ -219,6 +219,8 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 Heading(stringResource(R.string.chat_page_they_see, ui.name))
                 OptionRow(stringResource(R.string.chat_option_live_typing), view.liveTyping, "chat-options-live-typing") { ui.set(ChatOption.LIVE_TYPING, it) }
                 OptionRow(stringResource(R.string.chat_option_show_read), view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
+                // My pushes as text (2026-12-10, hen: on the sender, on by default), as the chat's page has it.
+                OptionRow(stringResource(R.string.contact_push_words_title), view.pushWords, "chat-options-push-words") { ui.set(ChatOption.PUSH_WORDS, it) }
                 // Share my status with them (2026-12-05, hen: "it could be disabled from quick menu in chat"): the same
                 // two switches as their page. One-to-one chats only.
                 if (ui.user != null) {

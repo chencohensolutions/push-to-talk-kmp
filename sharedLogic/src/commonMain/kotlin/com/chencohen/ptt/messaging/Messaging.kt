@@ -200,6 +200,13 @@ data class TalkSettings(
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
     val writeOutPushes: Boolean = true,
+    /**
+     * Settings › Talk › Send my pushes as text (on by default; 2026-12-10, hen: "it should be enabled on the sender"):
+     * while I hold Push my phone writes my words and sends them live, and on release they land as a text with my voice.
+     */
+    val pushWords: Boolean = true,
+    /** A chat's own My pushes as text (its page and options drawer); a chat not in it follows [pushWords]. */
+    val pushWordsFor: Map<String, Boolean> = emptyMap(),
     /** Settings › Talk › Speech language: [com.chencohen.ptt.talk.SpeechLanguages.PHONE] (the phone's language, the default; 2026-12-01, hen), or a language's code. */
     val speechLanguage: String = com.chencohen.ptt.talk.SpeechLanguages.PHONE,
     /** A chat's own Speech language (its page; a chat not in it follows [speechLanguage]): a language's code. */
@@ -500,6 +507,9 @@ data class TalkSettings(
 
     fun liveTypingTo(chat: String): Boolean = liveTypingFor[chat] ?: (liveTyping && chat !in liveTypingKnown)
 
+    /** Whether my held pushes in [chat] go out as text too: its own choice, else Settings › Talk › Send my pushes as text. */
+    fun pushWordsTo(chat: String): Boolean = pushWordsFor[chat] ?: pushWords
+
     /** Whether a message in [chat] may open the floating chat: its own choice, else Settings › Talk › Quick reply window. */
     fun quickReplyIn(chat: String): Boolean = quickReplyFor[chat] ?: quickReply
 
@@ -566,7 +576,8 @@ data class LiveEdit(val text: String?, val at: Long, val selStart: Int = -1, val
 internal data class LiveText(val text: String, val start: Int = -1, val end: Int = -1, val replyTo: ReplyRef? = null)
 
 /** Someone's live draft as of [at], their caret (-1: not said), and what it answers ([replyTo]; null: a plain message). */
-data class Draft(val text: String, val at: Long, val selStart: Int = -1, val selEnd: Int = -1, val replyTo: ReplyRef? = null) {
+/** [voiceMs]: the words of a push being said, this long so far (2026-12-10, hen: B, a microphone for the caret); -1: typed. */
+data class Draft(val text: String, val at: Long, val selStart: Int = -1, val selEnd: Int = -1, val replyTo: ReplyRef? = null, val voiceMs: Long = -1) {
     companion object {
         /** A live draft fades this long after its last word. */
         const val FRESH_MS = 20_000L
@@ -1250,6 +1261,9 @@ internal class Messaging(
     ).also {
         it.hearNow = { hearNow }
         it.texts.enabled = { settings.writeOutPushes }
+        it.pushWords = { chat -> _state.value.talkSettings.pushWordsTo(chat) }
+        it.sendVoiceDraft = { chat, text, ms -> sendVoiceDraft(chat, text, ms) }
+        it.sendVoiceText = { chat, words, clip, ms -> sendVoiceText(chat, words, clip, ms) }
         it.texts.language = { chat -> _state.value.talkSettings.speechLanguageIn(chat, phoneLanguage()) }
     }
 
@@ -2229,6 +2243,8 @@ internal class Messaging(
         unmuteForTalk = settings.unmuteForTalk,
         lowerOthersForTalk = settings.lowerOthersForTalk,
         writeOutPushes = settings.writeOutPushes,
+        pushWords = settings.pushWords,
+        pushWordsFor = settings.pushWordsFor,
         speechLanguage = settings.speechLanguage,
         speechLanguageFor = settings.speechLanguageFor,
         talkVolume = settings.talkVolume,
@@ -2317,6 +2333,8 @@ internal class Messaging(
         settings.unmuteForTalk = talk.unmuteForTalk
         settings.lowerOthersForTalk = talk.lowerOthersForTalk
         settings.writeOutPushes = talk.writeOutPushes
+        settings.pushWords = talk.pushWords
+        if (talk.pushWordsFor != before.pushWordsFor) settings.pushWordsFor = talk.pushWordsFor
         settings.speechLanguage = talk.speechLanguage
         if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
@@ -3725,7 +3743,7 @@ internal class Messaging(
             val going = store.message(message.id) ?: message
             sentMedia = going.media
             val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
-            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent()), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
+            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent()), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -4059,7 +4077,7 @@ internal class Messaging(
                 }
             }
         }
-        _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd, typing.replyTo?.toRef())) }
+        _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd, typing.replyTo?.toRef(), if (typing.voice) typing.voiceMs else -1L)) }
         if (!typing.typing) return
         val until = _state.value.typing[key]
         scope.launch {
@@ -4082,9 +4100,9 @@ internal class Messaging(
         _state.update { it.copy(typing = it.typing.filterKeys { k -> !theirs(k) }, drafts = it.drafts.filterKeys { k -> !theirs(k) }) }
     }
 
-    private fun withDraft(drafts: Map<String, Draft>, key: String, typing: Boolean, draft: String?, selStart: Int = -1, selEnd: Int = -1, replyTo: ReplyRef? = null): Map<String, Draft> = when {
+    private fun withDraft(drafts: Map<String, Draft>, key: String, typing: Boolean, draft: String?, selStart: Int = -1, selEnd: Int = -1, replyTo: ReplyRef? = null, voiceMs: Long = -1): Map<String, Draft> = when {
         !typing || draft?.isEmpty() == true -> drafts - key
-        draft != null -> drafts + (key to Draft(draft.take(4_000), now(), selStart, selEnd, replyTo))
+        draft != null -> drafts + (key to Draft(draft.take(4_000), now(), selStart, selEnd, replyTo, voiceMs))
         else -> drafts
     }
 
@@ -4135,6 +4153,41 @@ internal class Messaging(
                 draftWanted.remove(user)
             }
         }
+    }
+
+    /**
+     * The words of my push in [chat] so far (2026-12-10, hen: "when I push voice i will send the text, it will look
+     * resemble to live typing but with indication that this is voice"): sent as a live draft marked as voice ([voiceMs]:
+     * how long the push has gone on), where Live typing goes to [chat]; "" ends it. Ephemeral, as typing's drafts.
+     */
+    suspend fun sendVoiceDraft(chat: String, text: String, voiceMs: Long) {
+        if (!talkSettings().liveTypingTo(chat)) return
+        if (savesBattery(chat) || ownBatteryLowFor(chat)) return
+        if (socket.state.value !is SocketState.Live) return
+        val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, voice = true, voiceMs = voiceMs))
+        try {
+            Group.idOf(chat)?.let { id ->
+                groups.send(id, content, PushKind.NONE, ephemeral = true)
+                return
+            }
+            val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return
+            sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * My push [clip] in [chat] ended, held, and these are its [words] (2026-12-10, hen: "when i release the push button
+     * the message will commit"): a text of mine with the push's voice on its chip ([TextMessage.voice]), sent as any
+     * text (its live draft lands in it over there).
+     */
+    suspend fun sendVoiceText(chat: String, words: String, clip: String, durationMs: Long): TextMessage {
+        val message = TextMessage(newId(), chat, outgoing = true, body = words, at = now(), status = MessageStatus.PENDING, tone = takeTone(chat), voice = VoiceRef(clip, durationMs))
+        store.putMessage(message)
+        publish()
+        return deliver(message)
     }
 
     /** Every contact and group chat this phone has now. */
@@ -4598,7 +4651,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef()))
                 // A face made on another phone of this user: this one's page waits for their answer too.
                 if (content.faceGift != null) store.contact(to)?.let { store.putContact(it.copy(faceGiftAt = now())) }
             }
@@ -4628,7 +4681,7 @@ internal class Messaging(
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef()))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
