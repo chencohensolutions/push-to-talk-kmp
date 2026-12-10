@@ -321,7 +321,7 @@ class GroupsTest {
         val again = danaStartsOver(server, hen, dana) { clock }
         // Noa's copy of the group still names Dana's old key, as if the owner's change never came.
         val held = noa.store.group(id)!!
-        noa.store.putGroup(held.copy(members = held.members.map { if (it.user == "dana") it.copy(identityKey = oldKey) else it }))
+        noa.store.putGroup(held.copy(version = held.version - 1, members = held.members.map { if (it.user == "dana") it.copy(identityKey = oldKey) else it }))
         // Noa paired with Dana's new install: her own trust for Dana is the new key.
         val newKey = again.engine.identityKey()!!
         server.pairs += setOf("noa", "dana")
