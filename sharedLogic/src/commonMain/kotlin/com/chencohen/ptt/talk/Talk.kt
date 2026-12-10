@@ -1844,38 +1844,12 @@ internal class Talk(
         if (!burst.recording) return
         burst.recording = false
         val packets = live?.takeVoice("${burst.from}.${burst.device}").orEmpty()
-        if (!burst.keepWhole) return writeOutHeard(burst, packets)
+        // A push heard live isn't written out here for now (2026-12-10, hen: "the is now live transcribing on the
+        // recipient side, we need to think about it, disable it for now"): the talker's phone will send its words.
+        if (!burst.keepWhole) return
         burst.keepWhole = false
         saveRecorded(burst, packets)
         holdOffWhenKept(burst.chat)
-    }
-
-    /**
-     * A voice push heard live through the room, held all along (never hands-free): kept here from what came through the
-     * room ([packets], sealed with its clip's key as its own segments would be) and written out, so it shows as its
-     * words with Play (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text").
-     * Not a video push, nor one whose key isn't here, nor one shorter than [PushTexts.MIN_MS].
-     */
-    private fun writeOutHeard(burst: Incoming, packets: List<ByteArray>) {
-        if (!burst.heardLive || burst.handsFree || burst.video || packets.isEmpty()) return
-        val duration = packets.size.toLong() * TalkAudioFormat.FRAME_MS
-        if (!texts.wants(duration)) return
-        val key = burst.key ?: return
-        val message = store.message(burst.id) ?: return
-        val clip = message.clip ?: return
-        if (clip.video || clip.text != null) return
-        if (!clip.kept) {
-            val records = packets.chunked(TalkAudioFormat.FRAMES_PER_SEGMENT).let { chunks ->
-                chunks.mapIndexed { i, chunk ->
-                    val last = i == chunks.lastIndex
-                    ClipRecords.record(i, last, ClipCrypto.seal(key, burst.id, i, last, chunk))
-                }
-            }
-            clips.write(burst.id, concat(records))
-            store.putMessage(message.copy(clip = clip.copy(kept = true, durationMs = clip.durationMs.takeIf { it > 0 } ?: duration)))
-            publish()
-        }
-        texts.bubble(burst.id, burst.chat, burst.from, duration)
     }
 
     /** [chat] is muted: its room is left, once no push being kept whole for the mute is still going in it. */
@@ -2710,9 +2684,9 @@ internal class Talk(
             val missed = !burst.play && !burst.heardLive && !burst.playing
             val duration = burst.frames.toLong() * TalkAudioFormat.FRAME_MS
             store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
-            // A missed one, and one played here that its talker held all along (2026-12-08, hen: "every voice that
-            // pushes without handsfree will also be get as voice to text").
-            if (missed || !burst.handsFree && !burst.video) texts.bubble(burst.id, burst.chat, burst.from, duration)
+            // A missed one only: one played here isn't written out on the listener's phone (2026-12-10, hen: "disable
+            // it for now"; 2026-12-08 it was, when its talker held it).
+            if (missed) texts.bubble(burst.id, burst.chat, burst.from, duration)
         }
         publish()
     }

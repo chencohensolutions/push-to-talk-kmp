@@ -272,8 +272,9 @@ class PushTextTest {
     }
 
     @Test
-    fun aHeldPushHeardIsWrittenOutOnBothPhonesAndAHandsFreeOneOnNeither() = runTest {
-        // 2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text".
+    fun aHeldPushIsWrittenOutOnTheTalkersPhoneOnlyAndAHandsFreeOneNowhere() = runTest {
+        // 2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"; 2026-12-10, hen:
+        // not on the listener's phone for now ("disable it for now").
         val (_, hen, dana) = pairedPhones()
         val henSpeech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
         val danaSpeech = FakeSpeech(Spoken("אני בדרך!", listOf(0, 350)))
@@ -282,12 +283,11 @@ class PushTextTest {
         val held = push(hen, 60)
         assertEquals(1, dana.speaker.played.size, "heard as always")
         assertEquals("אני בדרך", hen.chat("dana").single { it.id == held }.clip?.text)
-        assertEquals("אני בדרך!", dana.chat("hen").single { it.id == held }.clip?.text, "heard, and written out too")
+        assertTrue(danaSpeech.heard.isEmpty(), "heard: not written out where it was heard")
+        assertNull(dana.chat("hen").firstOrNull { it.id == held }?.clip?.text)
         val free = handsFree(hen, 60)
         assertEquals(1, henSpeech.heard.size, "hands-free: not written out where it was said")
-        assertEquals(1, danaSpeech.heard.size, "nor where it was heard: its clip start said hands-free")
         assertNull(hen.chat("dana").single { it.id == free }.clip?.text)
-        assertNull(dana.chat("hen").firstOrNull { it.id == free }?.clip?.text)
         hen.stop()
         dana.stop()
     }

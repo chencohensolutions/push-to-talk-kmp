@@ -551,7 +551,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   line under the header is kept only for the rest (busy, refused, offline, recording a voice message, my other phone).
 - **Not kept by default.** A push-to-talk burst stays in the chat as a voice or video message only when the chat's
   "Keep voice in chat" / "Keep videos in chat" is on (contact or group page, In the chat; both off by default), or it
-  was written out (a voice push held, not hands-free, 2026-12-08: design.md, "Pushes as text"). Off,
+  was written out (my own voice push held, not hands-free, 2026-12-08; a listener's phone writes out only a push it
+  missed: design.md, "Pushes as text"). Off,
   nothing shows while it is live (the panel does), and once it ends a muted centred line stays: "hen sent live video ·
   0:07", "You talked · 0:03", not playable. Bursts back and forth from both sides with nothing else between (ten
   minutes apart at most) are one line per session: "Push-to-talk · hen ×5, you ×4 · 21:40–21:45". A tap lists each one

@@ -1185,10 +1185,10 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`), one sent (`Talk.finish`)
   and a live push of mine the server kept for someone away (`Talk.addKept` or `Talk.finish`, whichever comes last).
   **Held pushes too** (2026-12-08, hen: "every voice that pushes without handsfree will also be get as voice to text"):
-  a voice push held all along, never hands-free, is written out on every phone, heard or not: on the talker's from its
-  own clip (`Talk.finish`), on a listener's from what it played (`Talk.keep`) or, heard live in the room, from what the
-  room brought (`Talk.writeOutHeard`: the voice kept as it came, `LiveTalk.recordVoice`, sealed with the clip's key and
-  kept as its clip, so Play works). A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
+  a voice push held all along, never hands-free, is written out on the talker's phone from its own clip
+  (`Talk.finish`). Not on a listener's phone that heard or played it (2026-12-10, hen: "the is now live transcribing on
+  the recipient side, we need to think about it, disable it for now"; from 2026-12-08 it was, from what it played or
+  what the room brought): a listener writes out only a push it missed. A push with words is a bubble whatever the chat's Keep voice says (`ChatRows`,
   `ChatSlice.keeps`, `Replies.shownAsBubble`, `FloatingBubbles`). Hands-free is known by the talker's run
   (`Outgoing.handsFree`) and told to the listeners in the clip start (`ClipContent.handsFree`, field 11: from the start
   for a hands-free renewal, sent again at the lock), and by the room's hands-free beats. Hands-free pushes (and video
