@@ -279,8 +279,9 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
 
     /**
      * The video's clip (2026-11-28, hen): the whole video in HEVC, its short side 1080 (never larger than it is), at
-     * 5 Mbit/s (2026-12-11, hen: "5mb per second, unlimited length"; 3 before), its own frame rate, HDR kept where it
-     * has it, its sound as it is; an MP4, of any length. Left in the cache as a file, read in pieces as it is sealed,
+     * 5 Mbit/s (2026-12-11, hen: "5mb per second, unlimited length"; 3 before), its own frame rate, HDR only when the
+     * original is HDR (2026-12-11, hen: Transformer's default HDR_MODE_KEEP_HDR keeps an HDR video HDR and an SDR one
+     * SDR, never tone-mapping up), its sound as it is; an MP4, of any length. Left in the cache as a file, read in pieces as it is sealed,
      * and deleted once it is ([PreparedClip.dispose]). Null when it can't be made here.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
