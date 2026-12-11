@@ -230,6 +230,8 @@ class ConversationActions(
     val mediaDraft: com.chencohen.ptt.ui.media.MediaDraft? = null,
     /** Pictures sent before their caption: the caption box under them, until it is sent. */
     val mediaCaption: com.chencohen.ptt.ui.media.MediaCaption? = null,
+    /** Pictures and videos shared here being got ready for their draft, shown at once; null: none. */
+    val mediaPreparing: com.chencohen.ptt.ui.media.MediaPreparing? = null,
     /** How far each of my media messages being sent got uploading, by message id (0 to 1). */
     val uploads: androidx.compose.runtime.State<Map<String, Float>> = NoProgress,
     /** Each shared item's preview going up or coming down now, by item id (0 to 1). */
@@ -4478,6 +4480,10 @@ private fun PinnedDraft(
         androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
             com.chencohen.ptt.ui.media.MediaDraftBox(mediaDraft, actions.mediaPreview, fly = { shot, bounds -> flyMedia(shot, bounds) })
         }
+        return
+    }
+    actions.mediaPreparing?.let { preparing ->
+        com.chencohen.ptt.ui.media.MediaPreparingBox(preparing)
         return
     }
     actions.mediaCaption?.let { caption ->

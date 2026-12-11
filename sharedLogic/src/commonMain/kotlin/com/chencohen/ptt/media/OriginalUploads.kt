@@ -4,12 +4,14 @@ package com.chencohen.ptt.media
  * When the originals I share go up to the server (2026-12-06, hen: "i want that for client by default that the
  * original will upload to server only when connected to charger and on wifi"; docs/design.md, "When originals go up").
  * [ahead]: Settings › Storage › Upload my originals; [wifiCharging]: its Only on Wi-Fi while charging; [requests]:
- * When someone asks for an original, one of [RequestedOriginals].
+ * When someone asks for an original, one of [RequestedOriginals]; [pictures]: Upload my original pictures, at once on any
+ * network (2026-12-11, hen: "images should upload the original by default"), so they open sharp for everyone.
  */
 data class UploadPolicy(
     val ahead: Boolean = false,
     val wifiCharging: Boolean = true,
     val requests: Int = RequestedOriginals.WIFI_CHARGING,
+    val pictures: Boolean = true,
 )
 
 /** Settings › Storage › When someone asks for an original (2026-12-06, hen chose three). */
@@ -41,12 +43,14 @@ object OriginalUploads {
         (if (unmetered) 0 else WaitFor.WIFI) or (if (charging) 0 else WaitFor.CHARGING)
 
     /**
-     * What an original nobody asked for waits for: a temporary copy goes at once, on any network (it is deleted once
-     * the server has it, 2026-11-30); with Upload my originals off it never goes by itself; with Only on Wi-Fi while
-     * charging, Wi-Fi and a charger; else nothing.
+     * What an original nobody asked for waits for: a picture's ([picture]) nothing while Upload my original pictures is
+     * on (the default, 2026-12-11, hen); otherwise (videos, files) with Upload my originals off it never goes by itself;
+     * with Only on Wi-Fi while charging, Wi-Fi and a charger; else nothing. A temporary copy (a Share from another app) waits the
+     * same way (2026-12-11, hen: "don't upload the original video by default"; it went at once on any network before),
+     * and stays on this phone until its original is up or its message is deleted.
      */
-    fun ahead(policy: UploadPolicy, unmetered: Boolean, charging: Boolean, temporaryCopy: Boolean): Int = when {
-        temporaryCopy -> 0
+    fun ahead(policy: UploadPolicy, picture: Boolean, unmetered: Boolean, charging: Boolean): Int = when {
+        picture && policy.pictures -> 0
         !policy.ahead -> WaitFor.NEVER
         policy.wifiCharging -> missing(unmetered, charging)
         else -> 0

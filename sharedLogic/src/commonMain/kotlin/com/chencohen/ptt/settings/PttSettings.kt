@@ -515,6 +515,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_UPLOAD_ORIGINALS) == "true"
         set(value) = store.putString(KEY_UPLOAD_ORIGINALS, value.toString())
 
+    /** Settings › Storage › Upload my original pictures (2026-12-11, hen: on by default). */
+    var uploadPictures: Boolean
+        get() = store.getString(KEY_UPLOAD_PICTURES) != "false"
+        set(value) = store.putString(KEY_UPLOAD_PICTURES, value.toString())
+
     /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default). */
     var uploadWifiCharging: Boolean
         get() = store.getString(KEY_UPLOAD_WIFI_CHARGING) != "false"
@@ -635,6 +640,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_STREAM_VIDEOS = "media_stream_videos"
         private const val KEY_UPLOAD_ORIGINALS = "media_upload_originals"
         private const val KEY_UPLOAD_WIFI_CHARGING = "media_upload_wifi_charging"
+        private const val KEY_UPLOAD_PICTURES = "media_upload_pictures"
         private const val KEY_REQUESTED_ORIGINALS = "media_requested_originals"
         private const val KEY_ORIGINAL_VIDEOS = "media_original_videos_at_once"
         private const val KEY_BUBBLE_VIDEO = "talk_bubble_video"

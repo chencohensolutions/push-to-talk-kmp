@@ -273,7 +273,9 @@ A row, "Storage 路 Cache size, low storage, streaming videos", opens Settings 鈥
   the phone. A video bigger than the cache limit always streams.
 - **My originals** (2026-12-06, hen: "the original will upload to server only when connected to charger and on wifi";
   "automatically upload original disabled by default"; `OriginalUploads.kt` in sharedLogic and androidApp):
-  **Upload my originals** (off by default): what I share goes up to the server by itself; under it, while on, **Only on
+  **Upload my original pictures** (on by default, 2026-12-11, hen: "images should upload the original by default"): a
+  picture's original goes up at once, on any network, so it opens sharp for everyone. **Upload my original videos**
+  (`uploadOriginals`, off by default): videos and files I share go up to the server by themselves; under it, while on, **Only on
   Wi-Fi while charging** (on by default; off, at once on any network). **When someone asks for an original**, a pick of
   three: On Wi-Fi while charging (the default: it goes up by itself then, without asking me), At once (any network), or
   Ask me each time (a notification asks). **Waiting to upload 路 N** (its MB) opens `WaitingUploadsScreen.kt`: my
@@ -288,7 +290,8 @@ A row, "Storage 路 Cache size, low storage, streaming videos", opens Settings 鈥
   server keeps (the server's `myFiles`, named from this phone's messages by `MediaSharing.serverFiles`), the total and
   how many items in how many chats, then a card per chat, the biggest chat first, its items the biggest first (20,
   then Show all): "Picture 路 12 MB", the date it went up, and "Only copy" for an original the server has the only copy
-  of (a picture shared into Talk from another app, uploaded at once and its temporary copy deleted; the server never
+  of (a picture shared into Talk from another app, uploaded when asked for or with Upload my originals, and its temporary
+  copy deleted; the server never
   deletes it to make room). A file no message here names (a voice message, or one from before a reinstall) is "Voice
   message or file", under its chat or Other. Tapping an item asks "Delete from the server?" (an only copy says it
   can't be opened in full quality again) and Delete takes its previews and original off the server; the message and

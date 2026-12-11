@@ -91,6 +91,12 @@ internal fun StorageSettingsScreen(
         // while charging; "the upload can be stopped and resume").
         SectionTitle(stringResource(R.string.storage_mine_section))
         SettingsCard {
+            // Pictures' originals go up at once by default (2026-12-11, hen: "images should upload the original by
+            // default"); the switch below is then for videos and files.
+            SwitchRow(stringResource(R.string.storage_upload_pictures), stringResource(R.string.storage_upload_pictures_body), settings.uploadPictures) { on ->
+                change(settings.copy(uploadPictures = on))
+            }
+            RowDivider()
             SwitchRow(stringResource(R.string.storage_upload_originals), stringResource(R.string.storage_upload_originals_body), settings.uploadOriginals) { on ->
                 change(settings.copy(uploadOriginals = on))
             }
