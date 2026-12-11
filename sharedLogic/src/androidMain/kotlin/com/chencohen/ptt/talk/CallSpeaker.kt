@@ -34,7 +34,7 @@ object CallSpeaker {
         Log.i(TAG, "call audio back to its own route")
     }
 
-    /** A press's tuning was just taken back (SpeakerphoneMic), which clears the communication device: chosen again. */
+    /** A press's tuning was just taken back (SpeakerphoneMic: the press ended, or talk is heard), which clears the communication device: chosen again. */
     @Synchronized
     fun reapply(audio: AudioManager) {
         if (holders.isEmpty()) return
