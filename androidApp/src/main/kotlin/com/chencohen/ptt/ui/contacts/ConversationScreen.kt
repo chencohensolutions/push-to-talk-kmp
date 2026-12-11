@@ -2294,7 +2294,13 @@ private fun ConversationScreenIn(
                                     bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
                                     else Modifier.seeThrough(seeThrough),
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
-                                    startEdit = if (!slot && message.outgoing && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) } else null,
+                                    startEdit = if (!slot && message.outgoing && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) }
+                                    // My voice bubble's words (2026-12-11, hen: "i want to be able to edit voice messages
+                                    // transcribes that i sent"): a double tap edits them as a text, the caret at their end.
+                                    else if (!slot && message.outgoing && message.clip?.text != null && message.clip?.video != true && !message.deleted && canWrite && selected.isEmpty()) {
+                                        val words = message.clip?.text.orEmpty()
+                                        ({ _, width -> edits.start(Editing(message.id, words, words.length, width)) })
+                                    } else null,
                                     // Edit on my own words (startEdit), sound on a video, everywhere else a reply in place (DoubleTapRule).
                                     doubleTap = if (selected.isNotEmpty()) null else if (message.clip?.video == true) { { actions.playClip(message.id) } } else if (canReply(message) && !slot) { { openReplyBox(message.id, "") } } else null,
                                     selected = message.id in selected,
