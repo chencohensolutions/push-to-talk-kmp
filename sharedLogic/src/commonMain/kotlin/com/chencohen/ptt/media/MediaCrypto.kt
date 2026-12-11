@@ -75,7 +75,7 @@ internal object MediaCrypto {
             val to = minOf(plain.size, from + CHUNK)
             out += sealChunk(partKey, blob, i.toLong(), i == count - 1, plain.copyOfRange(from, to))
         }
-        return out.fold(ByteArray(0)) { acc, b -> acc + b }
+        return joined(out)
     }
 
     /** A whole finished part opened; null when any chunk doesn't open, or it was cut short. */
@@ -88,7 +88,22 @@ internal object MediaCrypto {
             val to = minOf(sealed.size, from + SEALED)
             out += openChunk(partKey, blob, i.toLong(), i == count - 1, sealed.copyOfRange(from, to)) ?: return null
         }
-        return out.fold(ByteArray(0)) { acc, b -> acc + b }
+        return joined(out)
+    }
+
+    /**
+     * [pieces] as one array, copied once. They were folded with `acc + b` (2026-12-11, hen: pictures in a chat stayed
+     * blank and videos wouldn't play): a new array per chunk, so a 45 MB clip's 700 chunks allocated gigabytes, the
+     * app sat waiting for memory, and pictures failed to decode on the way (OutOfMemoryError in the S25's log).
+     */
+    private fun joined(pieces: List<ByteArray>): ByteArray {
+        val out = ByteArray(pieces.sumOf { it.size })
+        var at = 0
+        for (p in pieces) {
+            p.copyInto(out, at)
+            at += p.size
+        }
+        return out
     }
 
     /** Which sealed bytes hold plain bytes [from] until [until] of a part of [plainSize]: the chunks to fetch. */
