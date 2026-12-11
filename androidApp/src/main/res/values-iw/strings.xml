@@ -1262,6 +1262,7 @@
     <string name="chat_storage_clear_body">מוחק מה שאפשר לקבל שוב: תצוגות שעדיין בשרת, ומקורות שיש למישהו אחר. התצוגות ששיתפת והעותקים היחידים נשארים.</string>
     <string name="chat_storage_cleared">נוקו %1$s</string>
     <string name="media_draft_drop">לא לשלוח</string>
+    <string name="media_preparing">מכינים · %1$d מתוך %2$d</string>
     <string name="media_draft_send">שליחה</string>
     <string name="media_draft_remove">להוציא את זו</string>
     <string name="media_original_asking">מבקש את המקור</string>

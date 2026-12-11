@@ -1181,6 +1181,7 @@
 "chat_storage_clear_body" = "מוחק מה שאפשר לקבל שוב: תצוגות שעדיין בשרת, ומקורות שיש למישהו אחר. התצוגות ששיתפת והעותקים היחידים נשארים.";
 "chat_storage_cleared" = "נוקו %1$@";
 "media_draft_drop" = "לא לשלוח";
+"media_preparing" = "מכינים · %1$ld מתוך %2$ld";
 "media_draft_send" = "שליחה";
 "media_draft_remove" = "להוציא את זו";
 "media_original_asking" = "מבקש את המקור";

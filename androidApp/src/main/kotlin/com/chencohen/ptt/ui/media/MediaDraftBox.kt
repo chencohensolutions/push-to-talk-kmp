@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.ime
@@ -376,4 +377,26 @@ internal fun Modifier.writingHalf(color: Color, top: Boolean, radius: Dp = 16.dp
         lineTo(x1, if (top) h else 0f)
     }
     onDrawBehind { drawPath(line, color, style = Stroke(w)) }
+}
+
+/**
+ * What shows in the writing bubble while pictures and videos shared here are read and made into previews, before their
+ * draft can show (2026-12-11, hen: "when i pick many images from gallery and share them with the app it takes a long
+ * time to see in the ui the message with the images without any indication of what happens"): a turning ring and
+ * "Getting them ready · 7 of 20", in the writing bubble's outline, where the draft then comes.
+ */
+@Composable
+internal fun MediaPreparingBox(done: Int, total: Int, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().bleed(12.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.End) {
+        Row(
+            Modifier.padding(horizontal = 12.dp).width(bubbleMaxWidth()).writingHalf(LibraryColors.Writing, top = false)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("media-preparing"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.media_preparing, done.coerceIn(0, total), total), color = LibraryColors.Muted, style = LibraryType.Body)
+        }
+    }
 }

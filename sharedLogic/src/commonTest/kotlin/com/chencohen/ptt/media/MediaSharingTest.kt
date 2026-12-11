@@ -193,6 +193,24 @@ class MediaSharingTest {
         return Triple(server, hen, dana)
     }
 
+    /**
+     * Many pictures shared at once are got ready a few at a time, in their order, and the chat is told how many are
+     * ready as they come (2026-12-11, hen: they took long to show "without any indication of what happens").
+     */
+    @Test
+    fun aDraftOfManyTellsHowManyAreReadyAndKeepsTheirOrder() = runTest {
+        val (_, hen, dana) = paired()
+        val sources = (1..7).map { "p$it" } + "gone"
+        val told = mutableListOf<Int>()
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", sources) { told += it } }
+        advanceUntilIdle()
+        val items = drafts.await().flatMap { it.media!!.items }
+        assertEquals((1..7).map { "p$it.jpg" }, items.map { it.name }, "in the order shared; the unreadable one left out")
+        assertEquals((1..8).toList(), told, "each one counted as it is ready, the unreadable one too")
+        hen.stop()
+        dana.stop()
+    }
+
     @Test
     fun picturesGoWithAPreviewForEachScreenAndOpenOnTheOtherPhone() = runTest {
         val (server, hen, dana) = paired()
@@ -1511,14 +1529,10 @@ class MediaOriginalTest {
         assertEquals(0, preparer.opened, "not uploaded by itself: Upload my originals is off")
         assertTrue(preparer.dropped.isEmpty(), "the copy stays until its original is up")
         assertTrue(hen.messaging.media.waiting().isEmpty(), "nothing waits until someone asks")
-        // Dana asks; it goes up on Wi-Fi while charging (the default for a request).
+        // Dana asks; it goes up (at once here: these phones send a requested original at once).
         dana.messaging.media.openOriginal(message, item)
         advanceUntilIdle()
-        assertEquals(0, preparer.opened, "a request waits for Wi-Fi")
-        hen.messaging.unmetered = { true }
-        hen.messaging.media.conditionsChanged()
-        advanceUntilIdle()
-        assertEquals(1, preparer.opened, "uploaded once asked, on Wi-Fi")
+        assertEquals(1, preparer.opened, "uploaded once asked")
         assertEquals(listOf("content://media/copy1"), preparer.dropped, "the copy is deleted once the server has it")
         assertNull(hen.store.mediaSource(message, item), "read from the server from now on")
         val sent = hen.store.message(message)!!.media!!

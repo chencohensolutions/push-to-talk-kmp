@@ -1182,6 +1182,7 @@
 "chat_storage_clear_body" = "Removes what can come again: previews still on the server, and originals someone else has. Your shared previews and the only copies stay.";
 "chat_storage_cleared" = "Cleared %1$@";
 "media_draft_drop" = "Don't send";
+"media_preparing" = "Getting them ready · %1$ld of %2$ld";
 "media_draft_send" = "Send";
 "media_draft_remove" = "Take this one out";
 "media_original_asking" = "Asking for the original";

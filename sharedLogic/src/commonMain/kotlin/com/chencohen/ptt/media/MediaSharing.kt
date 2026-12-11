@@ -39,8 +39,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
@@ -425,20 +425,33 @@ internal class MediaSharing(
      * Reads [sources] and keeps them as messages to [chat] (pending; [deliver] uploads and sends them), at most
      * [MAX_ITEMS] items each, [caption] on the first. Answers the messages; empty when nothing could be read.
      */
-    suspend fun prepare(chat: String, sources: List<String>, caption: String, keep: Boolean = true): List<TextMessage> {
+    suspend fun prepare(chat: String, sources: List<String>, caption: String, keep: Boolean = true, progress: (done: Int) -> Unit = {}): List<TextMessage> {
         val preparer = preparer ?: return emptyList()
         val widths = screens(chat)
         val mine = sharedHere()
-        val items: List<Any> = sources.mapNotNull { source ->
-            try {
-                // Shared before (in this chat or another): sent again as the same item, nothing made or uploaded again
-                // (2026-11-28, hen: "share images between groups without doubling the storage").
-                earlier(source, mine)?.let { (m, item) -> Again(m, withTakenWhere(item, source), source) } ?: preparer.prepare(source) { PreviewSpec.widths(widths, it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
+        // A few at once, in their order (2026-12-11, hen: many pictures shared from the gallery took long to show, with
+        // nothing saying why); [progress] gets how many are ready so far, for the chat's "Getting N ready" box.
+        val gate = Semaphore(PREPARE_AT_ONCE)
+        val count = Mutex()
+        var done = 0
+        val items: List<Any> = kotlinx.coroutines.coroutineScope {
+            sources.map { source ->
+                async {
+                    val item = gate.withPermit {
+                        try {
+                            // Shared before (in this chat or another): sent again as the same item, nothing made or uploaded again
+                            // (2026-11-28, hen: "share images between groups without doubling the storage").
+                            earlier(source, mine)?.let { (m, item) -> Again(m, withTakenWhere(item, source), source) } ?: preparer.prepare(source) { PreviewSpec.widths(widths, it) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    count.withLock { done++; progress(done) }
+                    item
+                }
+            }.awaitAll().filterNotNull()
         }
         val out = mutableListOf<TextMessage>()
         // Sent quietly or urgent, as texts are (2026-12-01, hen): every message of this send carries the chat's tone.
@@ -2517,6 +2530,9 @@ internal class MediaSharing(
 
     companion object {
         const val MAX_ITEMS = 30
+
+        /** Pictures and videos read and made into previews at once when a draft is made (each holds a decoded picture). */
+        const val PREPARE_AT_ONCE = 3
         const val MAX_CAPTION = 4000
 
         /**
