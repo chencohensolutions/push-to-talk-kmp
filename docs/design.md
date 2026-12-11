@@ -761,6 +761,9 @@ calls). People without one keep the letter circle.
 - **The same frame for every face** (2026-12-07, hen: "the eyes of every face will be at the same position … same face
   size for all"): the crop is turned so the eyes are level, scaled so they are a quarter of the picture apart, and
   placed so their middle is at the centre across and 45% down (`FaceFrame`); without eyes, the old 1.9 face sizes.
+  The style model sees the crop 0.7 times smaller around the eyes, on white, and its drawing is scaled back
+  (`FaceMaker.MODEL_FACE`): DCT-Net draws a small face as a 3D cartoon and a big one nearly as the photo, and with this
+  frame faces came out looking like the photo (2026-12-11, hen: "it suppose to look like 3d animation cartoon").
 - **Looking straight** (2026-12-07, hen: "use 3ddfa_v2"): 3DDFA_V2 (cleardusk, MIT; the LiteRT port
   litert-community/3DDFA-V2-LiteRT, 6.6 MB, plain CPU kernels since its fp16 weights don't run on XNNPACK) reads the
   face in a 120 px square into its pose and 68 points in 3D; the crop is warped (thin-plate spline) from those points to

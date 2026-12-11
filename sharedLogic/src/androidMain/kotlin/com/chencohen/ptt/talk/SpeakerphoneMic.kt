@@ -21,7 +21,9 @@ import android.util.Log
  *   "communication", but Android reads "normal" as soon as the app's microphone stops, with the request still on its
  *   list; the request then put the phone back into communication mode at every later press, with no speaker chosen,
  *   and the room played on the earpiece (the S25's audio log, 2026-11-27 03:09);
- * - [settle] takes it back whenever no press is on (the room joined or left), in case an end was missed.
+ * - [settle] takes it back whenever no press is on (the room joined or left), in case an end was missed;
+ * - taking it back clears the communication device, so the speaker talk on the call volume holds (CallSpeaker) is
+ *   chosen again right after.
  *
  * One state for the whole app: the room's microphone and the clip recorder each hold one of these.
  */
@@ -61,6 +63,10 @@ class SpeakerphoneMic(context: Context) {
         // Taken back already when the call took the audio (yieldToCall); never under a call.
         if (TalkAudio.callHasAudio) return
         normal(audio)
+        // Talk heard on the call volume keeps the speaker it chose (CallSpeaker): normal() cleared the communication
+        // device the room holds for as long as it is joined, and its voice went to the earpiece from the next push on
+        // (2026-12-11, hen: Sharon heard hen loud, then very low after a couple of pushes back and forth).
+        CallSpeaker.reapply(audio)
         Log.i(TAG, "talk microphone: back to normal")
     }
 

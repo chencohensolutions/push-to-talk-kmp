@@ -2,7 +2,10 @@
 # main after each merge (the one run that saves Gradle's cache, which pull requests only read), and when started by
 # hand (Actions > Build > Run workflow). Pushes to branches don't start it: development builds
 # happen on the owner's Mac, so a branch is pushed only once it compiles. It builds: the shared logic's tests on the JVM, its compile for iOS, and the
-# Android debug APK. The machine this project is often written on can't download the Android SDK, so this is where
+# Android debug APK. On a push to main the APK is also put on the rolling "debug-latest" prerelease (2026-12-11, hen:
+# a debug APK to download after every merge), so the phone has one stable link without signing in to Actions:
+# https://github.com/chencohensolutions/push-to-talk-kmp/releases/download/debug-latest/talk-debug.apk
+# A prerelease is never the "latest release": release.yml's version and the server's app updates skip it. The machine this project is often written on can't download the Android SDK, so this is where
 # the Android build is checked. Actions are pinned by commit, as in journal-client-kmp.
 name: Build
 
@@ -24,7 +27,25 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
+      # All of history, for the tags: a debug build takes its version from the newest v* tag.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      # The owner's debug key (the Mac's ~/.android/debug.keystore, base64, in the DEBUG_KEYSTORE secret), so this APK
+      # installs over a debug build from the Mac with its data kept. build.gradle.kts signs debug builds with the file
+      # TALK_DEBUG_KEYSTORE names. Without the secret (or in a pull request from a fork) AGP makes a new debug key, and
+      # its APK installs only after an uninstall.
+      - name: Use the owner's debug key
+        env:
+          DEBUG_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE" ]; then
+            echo "$DEBUG_KEYSTORE" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+            echo "TALK_DEBUG_KEYSTORE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No DEBUG_KEYSTORE secret: this debug APK is signed with a new key."
+          fi
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
@@ -65,6 +86,16 @@ jobs:
       - name: Build the debug APK
         run: ./gradlew :androidApp:assembleDebug
 
+      # With the owner's key, the APK must carry it: a debug-latest APK that can't install over the phone's is a failure.
+      - name: Check the debug APK's key
+        if: env.TALK_DEBUG_KEYSTORE != ''
+        run: |
+          want=$(keytool -list -v -keystore "$TALK_DEBUG_KEYSTORE" -storepass android | sed -n 's/.*SHA256: *//p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          got=$("$apksigner" verify --print-certs androidApp/build/outputs/apk/debug/*.apk | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1)
+          echo "keystore $want, APK $got"
+          if [ -z "$want" ] || [ "$want" != "$got" ]; then echo "::error::The debug APK isn't signed with the owner's key."; exit 1; fi
+
       # The Play build's manifest: its install permissions removed (src/play/AndroidManifest.xml).
       - name: Check the Play build's manifest
         run: |
@@ -98,3 +129,43 @@ jobs:
         with:
           name: talk-debug-apk
           path: androidApp/build/outputs/apk/debug/*.apk
+          # Only the newest build is wanted (debug-latest serves it); the copies here go after two days.
+          retention-days: 2
+
+  # The rolling "debug-latest" prerelease: the tag moves to this commit and its one asset, talk-debug.apk, is replaced.
+  debug-latest:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: debug-latest
+      cancel-in-progress: false
+    steps:
+      # The checkout is for the commit's subject in the notes (gh also reads the repository from it).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: talk-debug-apk
+          path: apk
+
+      - name: Publish talk-debug.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          apk=$(ls apk/*.apk | head -1)
+          cp "$apk" talk-debug.apk
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          version=$("$aapt2" dump badging talk-debug.apk 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          short=$(echo "$GITHUB_SHA" | cut -c1-7)
+          notes="Debug build of main at $short (version ${version:-unknown}), built $(date -u '+%Y-%m-%d %H:%M UTC').
+
+          Install on the phone: open https://github.com/$GH_REPO/releases/download/debug-latest/talk-debug.apk
+
+          $(git log -1 --format=%s 2>/dev/null || true)"
+          gh release delete debug-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create debug-latest talk-debug.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Debug build (latest main)" --notes "$notes"

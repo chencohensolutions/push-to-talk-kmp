@@ -181,7 +181,8 @@ battery is low and Turn the screen off right after talk). The two floating windo
     after trying the three on the S25, "make the call volume as default"): clips and the room
     play as call audio (`USAGE_VOICE_COMMUNICATION`; the room joins as call audio, `TalkAudio.playAsCall`), and the
     built-in speaker is made the communication device while they play (`CallSpeaker`, shared by the room and the
-    clips) unless a wired or Bluetooth headset is on; call audio is always boosted (`TalkSound.boost`).
+    clips) unless a wired or Bluetooth headset is on, and chosen again after each press's speakerphone tuning
+    (`SpeakerphoneMic`) clears it; call audio is always boosted (`TalkSound.boost`).
   Talk volume sets only the media volume (Android gives apps no way to set the assistant's), so it shows only with
   Media volume; nor is "can't hear: media at 0" judged otherwise. The live room reads the choice when it is joined, so
   a change is heard from its next join (leaving the call volume makes it rejoin at once).

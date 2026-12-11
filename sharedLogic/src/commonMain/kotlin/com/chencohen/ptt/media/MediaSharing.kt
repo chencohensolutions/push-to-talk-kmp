@@ -1569,23 +1569,19 @@ internal class MediaSharing(
     /** Blob [id] read whole; null when it isn't [expected] bytes (cut short, or not this part). */
     private suspend fun download(id: String, expected: Long, progress: (done: Long, total: Long) -> Unit = { _, _ -> }): ByteArray? {
         if (expected > MAX_PREVIEW_BYTES) return null
-        val chunks = mutableListOf<ByteArray>()
+        // Read into one array of the expected size as it comes (2026-12-11, hen: the app ran out of memory playing a
+        // video): no list of pieces beside it, which held a 45 MB clip twice.
+        val out = ByteArray(expected.toInt())
         var size = 0L
         progress(0, expected)
         blobs.read(id) { bytes ->
+            if (size + bytes.size > expected) throw BlobException(0, "More than the preview's size")
+            bytes.copyInto(out, size.toInt())
             size += bytes.size
-            if (size > expected) throw BlobException(0, "More than the preview's size")
-            chunks += bytes
             progress(size, expected)
         }
         if (size != expected) return null
         gone -= id
-        val out = ByteArray(size.toInt())
-        var at = 0
-        for (c in chunks) {
-            c.copyInto(out, at)
-            at += c.size
-        }
         return out
     }
 
@@ -1751,37 +1747,79 @@ internal class MediaSharing(
      * by the phone that shared it is read as it grows. Null: not known here.
      */
     fun streamOriginal(messageId: String, itemId: String, position: Long): OriginalStream? {
-        val scope = scope ?: return null
         val item = store.message(messageId)?.media?.items?.firstOrNull { it.id == itemId } ?: return null
         val blob = store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")?.takeIf { validBlob(it) } ?: return null
-        if (position < 0 || position > item.size) return null
         val partKey = originalKey(messageId, item, blob) ?: return null
-        val chunks = MediaCrypto.chunkCount(item.size)
-        val lastSize = (MediaCrypto.sealedSize(item.size) - (chunks - 1) * MediaCrypto.SEALED).toInt()
+        return streamBlob(blob, partKey, item.size, position, follow = true)
+    }
+
+    /**
+     * The preview clip of video [itemId] of [messageId] from byte [position], opened chunk by chunk as it is read
+     * (2026-12-11, hen: "play the video the same way journal app is playing"; reading the whole clip into memory first
+     * ran the app out of it): from the sealed copy kept here when there is one, else from the server with a Range, so
+     * it starts at once and a seek reads from where it goes. The viewer keeps what was read in its video cache.
+     * Null: no clip, or not known here.
+     */
+    fun streamClip(messageId: String, itemId: String, position: Long): OriginalStream? {
+        val message = store.message(messageId) ?: drafts[messageId] ?: return null
+        val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return null
+        val part = item.clip?.takeIf { validBlob(it.blob) } ?: return null
+        val key = keyOf(item, part, MediaCrypto.Part.CLIP)
+        val kept = files.read(part.blob)?.takeIf { it.size.toLong() == MediaCrypto.sealedSize(part.size) }
+        return streamBlob(part.blob, key, part.size, position, follow = false, kept = kept)
+    }
+
+    /**
+     * Blob [blob] ([size] plain bytes, sealed with [partKey]) read from byte [position] and opened chunk by chunk: from
+     * [kept] (its sealed bytes here) when given, else from the server, [follow]ing a file still being uploaded.
+     */
+    private fun streamBlob(blob: String, partKey: ByteArray, size: Long, position: Long, follow: Boolean, kept: ByteArray? = null): OriginalStream? {
+        val scope = scope ?: return null
+        if (position < 0 || position > size) return null
+        val chunks = MediaCrypto.chunkCount(size)
+        val lastSize = (MediaCrypto.sealedSize(size) - (chunks - 1) * MediaCrypto.SEALED).toInt()
         val first = minOf(position / MediaCrypto.CHUNK, chunks - 1)
         val pieces = Channel<ByteArray>(STREAM_AHEAD)
         val job = scope.launch {
             var done = first
             var skip = (position - first * MediaCrypto.CHUNK).toInt()
-            var idle = 0
+            // Opens chunk [done] from [sealed] and hands it on, the part before [position] cut off.
+            suspend fun open(sealed: ByteArray, from: Int, need: Int) {
+                val plain = MediaCrypto.openChunk(partKey, blob, done, done == chunks - 1, sealed.copyOfRange(from, from + need))
+                    ?: throw BlobException(0, "A piece of the video didn't open")
+                done++
+                val out = if (skip > 0) plain.copyOfRange(minOf(skip, plain.size), plain.size) else plain
+                skip = 0
+                if (out.isNotEmpty()) pieces.send(out)
+            }
             try {
+                if (kept != null) {
+                    while (done < chunks) {
+                        val from = (done * MediaCrypto.SEALED).toInt()
+                        open(kept, from, if (done == chunks - 1) lastSize else MediaCrypto.SEALED)
+                    }
+                    pieces.close()
+                    return@launch
+                }
+                var idle = 0
+                // What came of the chunk being read: one buffer of a chunk's size, filled as the bytes come.
+                val pending = ByteArray(MediaCrypto.SEALED)
                 while (done < chunks) {
                     val before = done
-                    var pending = ByteArray(0)
+                    var filled = 0
                     try {
-                        blobs.readFrom(blob, done * MediaCrypto.SEALED, follow = true) { bytes ->
-                            pending += bytes
-                            while (done < chunks) {
-                                val last = done == chunks - 1
-                                val need = if (last) lastSize else MediaCrypto.SEALED
-                                if (pending.size < need) break
-                                val plain = MediaCrypto.openChunk(partKey, blob, done, last, pending.copyOfRange(0, need))
-                                    ?: throw BlobException(0, "A piece of the original didn't open")
-                                pending = pending.copyOfRange(need, pending.size)
-                                done++
-                                val out = if (skip > 0) plain.copyOfRange(minOf(skip, plain.size), plain.size) else plain
-                                skip = 0
-                                if (out.isNotEmpty()) pieces.send(out)
+                        blobs.readFrom(blob, done * MediaCrypto.SEALED, follow = follow) { bytes ->
+                            var at = 0
+                            while (at < bytes.size && done < chunks) {
+                                val need = if (done == chunks - 1) lastSize else MediaCrypto.SEALED
+                                val n = minOf(need - filled, bytes.size - at)
+                                bytes.copyInto(pending, filled, at, at + n)
+                                filled += n
+                                at += n
+                                if (filled == need) {
+                                    open(pending, 0, need)
+                                    filled = 0
+                                }
                             }
                         }
                     } catch (e: BlobException) {
@@ -1789,7 +1827,7 @@ internal class MediaSharing(
                     }
                     idle = if (done == before) idle + 1 else 0
                     if (done < chunks) {
-                        if (idle >= FETCH_TRIES) throw BlobException(0, "The original stopped coming")
+                        if (idle >= FETCH_TRIES) throw BlobException(0, "The video stopped coming")
                         delay(RETRY_WAIT * idle)
                     }
                 }
@@ -1801,7 +1839,7 @@ internal class MediaSharing(
                 pieces.close(e)
             }
         }
-        return OriginalStream(item.size - position, pieces, job)
+        return OriginalStream(size - position, pieces, job)
     }
 
     /**

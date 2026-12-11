@@ -1164,6 +1164,8 @@
     <string name="media_video">סרטון</string>
     <string name="media_clip_unmute">הפעלת צליל</string>
     <string name="media_clip_mute">השתקה</string>
+    <string name="media_video_play">הפעלה</string>
+    <string name="media_video_pause">השהיה</string>
     <string name="media_file">קובץ</string>
     <string name="media_loading">התמונה נטענת</string>
     <string name="media_back">חזרה</string>
