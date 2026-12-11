@@ -259,6 +259,10 @@ class MessagingController internal constructor(
     fun streamOriginal(messageId: String, itemId: String, position: Long): com.chencohen.ptt.media.OriginalStream? =
         messaging.media.streamOriginal(messageId, itemId, position)
 
+    /** A video's preview clip read from byte [position] as it plays, opened chunk by chunk (the viewer's player). */
+    fun streamClip(messageId: String, itemId: String, position: Long): com.chencohen.ptt.media.OriginalStream? =
+        messaging.media.streamClip(messageId, itemId, position)
+
     /** A message as kept, for the viewer. */
     fun mediaMessage(id: String): TextMessage? = messaging.media.message(id)
 

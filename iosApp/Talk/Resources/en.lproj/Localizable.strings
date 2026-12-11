@@ -1084,6 +1084,8 @@
 "media_video" = "Video";
 "media_clip_unmute" = "Sound on";
 "media_clip_mute" = "Mute";
+"media_video_play" = "Play";
+"media_video_pause" = "Pause";
 "media_file" = "File";
 "media_loading" = "Loading picture";
 "media_back" = "Back";

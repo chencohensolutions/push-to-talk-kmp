@@ -46,12 +46,21 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
 
 - **Videos** (2026-11-28, hen: "download the original video is disabled by default, add option in settings to request
   the original video automatically. play video preview in video screen, add button to force requesting the original"):
-  a video someone sent plays its preview clip (1080p, kept in cache/viewer-clips); the white "⤓ Get the original ·
+  a video someone sent plays its preview clip (1080p); the white "⤓ Get the original ·
   4K  280 MB" button (2026-12-06, hen: "its not clear if i am viewing the preview or the original file, how to
   download the original file") is in Info's "Shown now" box, not on the viewer (2026-12-11, hen: "move the get the
   original button into the info details"); the original comes only on that button, unless Settings › Storage › Get original videos at once (or the chat's own Original videos) is on (off
   by default). Mine opens its original as before. When the original arrives (or starts streaming) it takes over at the
   same second, playing or paused as the preview was.
+- **Playing, as Journal plays** (2026-12-11, hen: "play the video the same way journal app is playing ... also with
+  the ui, take the player ui"; reading a whole clip into memory first ran the app out of it): the preview clip plays
+  as it is read, from the server with a Range or from the sealed copy kept here, opened chunk by chunk
+  (`MediaSharing.streamClip`, `StreamDataSource`), through a Media3 cache of what was played or buffered
+  (`ui/media/ViewerVideos.kt`, cache/viewer-videos, 512 MB, least recently used first), so it starts at once and a
+  seek back reads from the phone. When streaming fails (the clip gone from the server) it is fetched whole as before,
+  which asks the sharer again. Journal's controls at the bottom, part of the bars (`ui/media/VideoControls.kt`): play
+  or pause, where it is, a thin bar to move it, its length, and sound on or off for every video in the viewer. A tap on
+  the video hides and shows them with the bars, as on a picture.
 - **Not on the server yet** (2026-12-06, hen: "there should a way to see that the original is not on server and a way
   to request it"): when this phone doesn't know the original to be on the server (`MediaSharing.onServer`: a READY
   reply named its blob), Info says "The original is only on Sharon's phone for now" over the button, which reads

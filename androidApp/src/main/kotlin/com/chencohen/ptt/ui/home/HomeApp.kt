@@ -447,6 +447,7 @@ fun HomeApp(
                             cancel = messaging::cancelOriginal,
                             stream = messaging::streamOriginal,
                             clipBytes = { m, i -> messaging.mediaClip(m, i) },
+                            streamClip = messaging::streamClip,
                             videosAtOnce = messagingState.talkSettings.originalVideosIn(message.user),
                             onServer = messaging::originalOnServer,
                             keeping = { m, i -> messaging.askHoldings(m, i); messaging.mediaKeeping(m, i) },
