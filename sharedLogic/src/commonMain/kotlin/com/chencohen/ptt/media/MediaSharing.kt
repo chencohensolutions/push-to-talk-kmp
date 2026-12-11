@@ -425,17 +425,17 @@ internal class MediaSharing(
      * Reads [sources] and keeps them as messages to [chat] (pending; [deliver] uploads and sends them), at most
      * [MAX_ITEMS] items each, [caption] on the first. Answers the messages; empty when nothing could be read.
      */
-    suspend fun prepare(chat: String, sources: List<String>, caption: String, keep: Boolean = true, progress: (done: Int) -> Unit = {}): List<TextMessage> {
+    suspend fun prepare(chat: String, sources: List<String>, caption: String, keep: Boolean = true, ready: (index: Int) -> Unit = {}): List<TextMessage> {
         val preparer = preparer ?: return emptyList()
         val widths = screens(chat)
         val mine = sharedHere()
         // A few at once, in their order (2026-12-11, hen: many pictures shared from the gallery took long to show, with
-        // nothing saying why); [progress] gets how many are ready so far, for the chat's "Getting N ready" box.
+        // nothing saying why); [ready] is told each one's place in [sources] once it is ready (or found unreadable),
+        // for the chat's draft that shows them all at once and each one's progress.
         val gate = Semaphore(PREPARE_AT_ONCE)
         val count = Mutex()
-        var done = 0
         val items: List<Any> = kotlinx.coroutines.coroutineScope {
-            sources.map { source ->
+            sources.mapIndexed { index, source ->
                 async {
                     val item = gate.withPermit {
                         try {
@@ -448,7 +448,7 @@ internal class MediaSharing(
                             null
                         }
                     }
-                    count.withLock { done++; progress(done) }
+                    count.withLock { ready(index) }
                     item
                 }
             }.awaitAll().filterNotNull()

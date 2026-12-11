@@ -194,8 +194,8 @@ class MediaSharingTest {
     }
 
     /**
-     * Many pictures shared at once are got ready a few at a time, in their order, and the chat is told how many are
-     * ready as they come (2026-12-11, hen: they took long to show "without any indication of what happens").
+     * Many pictures shared at once are got ready a few at a time, in their order, and the chat is told which are ready
+     * as they come (2026-12-11, hen: they took long to show "without any indication of what happens").
      */
     @Test
     fun aDraftOfManyTellsHowManyAreReadyAndKeepsTheirOrder() = runTest {
@@ -206,7 +206,8 @@ class MediaSharingTest {
         advanceUntilIdle()
         val items = drafts.await().flatMap { it.media!!.items }
         assertEquals((1..7).map { "p$it.jpg" }, items.map { it.name }, "in the order shared; the unreadable one left out")
-        assertEquals((1..8).toList(), told, "each one counted as it is ready, the unreadable one too")
+        assertEquals((0..7).toSet(), told.toSet(), "each one told as it is ready, the unreadable one too")
+        assertEquals(8, told.size)
         hen.stop()
         dana.stop()
     }

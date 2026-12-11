@@ -1419,8 +1419,8 @@ internal class Messaging(
      * there, kept as messages and sent (uploaded first). Answers the messages.
      */
     /** Reads [sources] for [chat] into a draft: shown in the chat with its caption written in place, not sent yet. */
-    suspend fun draftMedia(chat: String, sources: List<String>, progress: (done: Int) -> Unit = {}): List<TextMessage> =
-        media.prepare(chat, sources, "", keep = false, progress = progress)
+    suspend fun draftMedia(chat: String, sources: List<String>, ready: (index: Int) -> Unit = {}): List<TextMessage> =
+        media.prepare(chat, sources, "", keep = false, ready = ready)
 
     /**
      * Picture [itemId] of message [messageId] (a draft, or sent, mine or anyone's in the chat: 2026-11-29, hen) given the

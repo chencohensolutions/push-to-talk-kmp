@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.asImageBitmap
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.MediaKind
 import com.chencohen.ptt.messaging.TextMessage
@@ -135,8 +137,10 @@ internal fun MediaDraftBox(
     val scroll = rememberScrollState()
     val width = bubbleMaxWidth()
     // Edge to edge: out through the side margins the writing area keeps (as the pictures in the chat).
+    // On the chat's own colour, so the messages it rises over don't show through it (2026-12-11, hen: "the message
+    // bubble is transparent, it shouldn't").
     Column(
-        modifier.fillMaxWidth().bleed(12.dp)
+        modifier.fillMaxWidth().bleed(12.dp).background(LibraryColors.Background)
             .onGloballyPositioned {
                 val at = it.boundsInWindow()
                 bounds = at
@@ -294,7 +298,7 @@ internal fun MediaCaptionBox(caption: MediaCaption, modifier: Modifier = Modifie
         }
     }
     androidx.compose.runtime.DisposableEffect(caption.messageId) { onDispose { commit("") } }
-    Column(modifier.fillMaxWidth().bleed(12.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.End) {
+    Column(modifier.fillMaxWidth().bleed(12.dp).background(LibraryColors.Background).padding(bottom = 6.dp), horizontalAlignment = Alignment.End) {
         Row(
             Modifier.padding(horizontal = 12.dp).width(bubbleMaxWidth()).writingHalf(coral, top = false).padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
@@ -379,24 +383,64 @@ internal fun Modifier.writingHalf(color: Color, top: Boolean, radius: Dp = 16.dp
     onDrawBehind { drawPath(line, color, style = Stroke(w)) }
 }
 
+/** Pictures and videos shared to a chat, being got ready for their draft: what was shared, and which are ready. */
+internal data class MediaPreparing(val sources: List<String>, val ready: Set<Int> = emptySet())
+
 /**
- * What shows in the writing bubble while pictures and videos shared here are read and made into previews, before their
- * draft can show (2026-12-11, hen: "when i pick many images from gallery and share them with the app it takes a long
- * time to see in the ui the message with the images without any indication of what happens"): a turning ring and
- * "Getting them ready · 7 of 20", in the writing bubble's outline, where the draft then comes.
+ * The draft as soon as something is shared here, before its previews are made (2026-12-11, hen: "it need to be seen
+ * immediately and the encoding process of images will be shown"): the writing bubble with each picture or video in it
+ * at once (the phone's own thumbnail of it), each dimmed under a turning ring until it is ready, and "Getting them
+ * ready · 7 of 20" where the caption goes. Once all are ready the real draft ([MediaDraftBox]) takes its place.
  */
 @Composable
-internal fun MediaPreparingBox(done: Int, total: Int, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().bleed(12.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.End) {
+internal fun MediaPreparingBox(preparing: MediaPreparing, modifier: Modifier = Modifier) {
+    val coral = LibraryColors.Writing
+    val width = bubbleMaxWidth()
+    val screen = LocalConfiguration.current.screenHeightDp
+    Column(
+        modifier.fillMaxWidth().bleed(12.dp).background(LibraryColors.Background).padding(vertical = 6.dp).testTag("media-preparing"),
+        horizontalAlignment = Alignment.End,
+    ) {
+        Box(Modifier.padding(horizontal = 12.dp).width(width).height(10.dp).writingHalf(coral, top = true))
+        Column(Modifier.fillMaxWidth().heightIn(max = (screen - ROOM_AROUND).coerceAtLeast(MIN_PICTURES).dp).verticalScroll(rememberScrollState())) {
+            preparing.sources.forEachIndexed { index, source ->
+                if (index > 0) androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+                PreparingTile(source, ready = index in preparing.ready)
+            }
+        }
         Row(
-            Modifier.padding(horizontal = 12.dp).width(bubbleMaxWidth()).writingHalf(LibraryColors.Writing, top = false)
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag("media-preparing"),
+            Modifier.padding(horizontal = 12.dp).width(width).writingHalf(coral, top = false).padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
+            androidx.compose.material3.CircularProgressIndicator(
+                { preparing.ready.size.toFloat() / preparing.sources.size.coerceAtLeast(1) },
+                Modifier.size(18.dp), color = coral, strokeWidth = 2.dp, trackColor = LibraryColors.Muted.copy(alpha = 0.25f),
+            )
             androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.media_preparing, done.coerceIn(0, total), total), color = LibraryColors.Muted, style = LibraryType.Body)
+            Text(stringResource(R.string.media_preparing, preparing.ready.size, preparing.sources.size), color = LibraryColors.Muted, style = LibraryType.Message)
+        }
+    }
+}
+
+/** One shared item while it is got ready: the phone's thumbnail of it, dimmed under a ring until [ready]. */
+@Composable
+private fun PreparingTile(source: String, ready: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, source) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.loadThumbnail(android.net.Uri.parse(source), android.util.Size(1080, 1080), null).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val ratio = thumb?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }?.coerceIn(0.5f, 2.5f) ?: (4f / 3f)
+    Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Muted.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        thumb?.let {
+            androidx.compose.foundation.Image(it, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        if (!ready) {
+            Box(Modifier.matchParentSize().background(Color(0x66000000)))
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(32.dp), color = Color.White, strokeWidth = 3.dp)
         }
     }
 }

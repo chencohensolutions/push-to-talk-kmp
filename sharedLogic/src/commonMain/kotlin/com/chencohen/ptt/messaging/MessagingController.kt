@@ -150,12 +150,12 @@ class MessagingController internal constructor(
     /** Reads what the user picked for [chat] into a draft (shown in the chat, its caption written there); [done] gets it. */
     fun draftMedia(chat: String, sources: List<String>, done: (List<TextMessage>) -> Unit) = draftMedia(chat, sources, {}, done)
 
-    /** As [draftMedia], with [progress] told (here, on the controller's thread) how many items are ready so far. */
-    fun draftMedia(chat: String, sources: List<String>, progress: (done: Int) -> Unit, done: (List<TextMessage>) -> Unit) {
+    /** As [draftMedia], with [ready] told (here, on the controller's thread) each source's place once it is ready. */
+    fun draftMedia(chat: String, sources: List<String>, ready: (index: Int) -> Unit, done: (List<TextMessage>) -> Unit) {
         scope.launch {
             val drafts = withContext(work) {
                 try {
-                    messaging.draftMedia(chat, sources) { n -> scope.launch { progress(n) } }
+                    messaging.draftMedia(chat, sources) { i -> scope.launch { ready(i) } }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {

@@ -58,8 +58,8 @@ internal class ChatHost(
     /** Pictures picked for a chat, not sent yet; and those sent before their caption (the message it is written for). */
     val mediaDrafts: SnapshotStateMap<String, List<TextMessage>>,
     val mediaCaptions: SnapshotStateMap<String, String>,
-    /** Pictures and videos shared to a chat being read into its draft: how many are ready, of how many (2026-12-11). */
-    val mediaPreparing: SnapshotStateMap<String, Pair<Int, Int>>,
+    /** Pictures and videos shared to a chat being read into its draft, shown at once (2026-12-11). */
+    val mediaPreparing: SnapshotStateMap<String, com.chencohen.ptt.ui.media.MediaPreparing>,
     val uploads: State<Map<String, Float>>,
     val transfers: State<Map<String, Float>>,
     val encoding: State<Map<String, Float>>,
