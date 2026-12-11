@@ -384,7 +384,7 @@ internal fun Modifier.writingHalf(color: Color, top: Boolean, radius: Dp = 16.dp
 }
 
 /** Pictures and videos shared to a chat, being got ready for their draft: what was shared, and which are ready. */
-internal data class MediaPreparing(val sources: List<String>, val ready: Set<Int> = emptySet())
+data class MediaPreparing(val sources: List<String>, val ready: Set<Int> = emptySet())
 
 /**
  * The draft as soon as something is shared here, before its previews are made (2026-12-11, hen: "it need to be seen
