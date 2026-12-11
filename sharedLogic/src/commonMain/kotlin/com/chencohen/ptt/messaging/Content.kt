@@ -612,6 +612,12 @@ internal data class EditContent(
      * its previews from the original and sends them as an [item] edit, so nobody else can change what it shows.
      */
     @ProtoNumber(11) val cropAsk: CropAskContent? = null,
+    /**
+     * FINAL: [body] is the words of the author's own voice push or voice message, as they corrected them (2026-12-11,
+     * hen: "i want to be able to edit voice messages transcribes that i sent"): they replace the words each phone wrote
+     * out for itself.
+     */
+    @ProtoNumber(12) val words: Boolean = false,
 ) {
     companion object {
         const val FINAL = 0
