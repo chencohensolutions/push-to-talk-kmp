@@ -865,7 +865,7 @@ internal val LocalEncoding = androidx.compose.runtime.staticCompositionLocalOf<a
  * A video's clip (2026-12-11, hen: clips of any length): [fetch] keeps it on this phone (MediaSharing.fetchClip, false:
  * none, or can't be had now), [stream] reads it from a byte on, a chunk at a time, as it plays.
  */
-internal class ClipAccess(
+class ClipAccess(
     val fetch: suspend (messageId: String, itemId: String) -> Boolean = { _, _ -> false },
     val stream: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
 )
