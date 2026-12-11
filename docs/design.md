@@ -1090,7 +1090,8 @@ server holds (`BlobApi.uploaded`, a HEAD's `Blob-Offset`). `Messaging.setWifi` a
 (iOS for now) counts as charging. Pictures still ask for their original when opened full screen (hen: "the picture
 logic keep as is").
 
-**Video clips** (2026-11-28, hen: 1080p HEVC at 3 Mbit/s flat, the video's own frame rate and HDR, autoplay muted, no
+**Video clips** (2026-11-28, hen: 1080p HEVC at 3 Mbit/s flat, 5 Mbit/s and any length since 2026-12-11 (hen: "5mb
+per second, unlimited length"), the video's own frame rate and HDR, autoplay muted, no
 loop). It is made after the draft shows, while the caption is written (hen: "the encoding should happen while writing
 a message with progress indication"): `MediaSharing.makeClips` runs in the draft's upload job, one video at a time,
 says how far each got (`encoding`, by item id; a ring round the video's ▶), and puts the clip on the draft, or on the
@@ -1109,12 +1110,15 @@ back; what it uploaded is removed from the server when the Undo passes, and Undo
 A draft's uploaded previews are noted in the store (`draftUploads`), so a draft the app was closed with has them
 deleted from the server on the next start (`dropLeftDrafts`; a draft lives only in memory).
 `AndroidMediaPreparer.clip` makes it with Media3 Transformer (`Presentation.createForShortSide(1080)` when the
-video is larger, `DefaultEncoderFactory` at 3 Mbit/s, HDR kept as Transformer does by default, the sound as it is) into
-an MP4, when the video fits 60 MB at that rate (about two and a half minutes; longer ones have only their first frame
-and open their original). It is sealed as `AttachmentContent.clip` (field 22, `MediaCrypto.Part.CLIP`, its own blob)
-and goes up with the previews (`uploaded`); `MediaSharing.clip` opens it (fetched and kept as a preview is, asked of the
-sharer again with `MediaPart.CLIP` when the server let it go), and `fetchPreviews` fetches it with the video's frame
-when videos come at once. The first frame stays in `previews`, so the chat, the receipt and older apps are unchanged.
+video is larger, `DefaultEncoderFactory` at 5 Mbit/s, HDR kept as Transformer does by default, the sound as it is) into
+an MP4 of any length (it was capped at 60 MB, about two and a half minutes, while previews were handled whole in
+memory). A clip is never whole in memory (2026-12-11): the preparer hands a file (`PreparedClip`) that `sealClip` reads
+in pieces, seals a chunk at a time and keeps as it goes (`MediaFiles.appendGrowing` / `finishGrowing`); uploads read the
+kept file a piece at a time (`putKept`, 1 MB pieces for a big file); `MediaSharing.fetchClip` keeps it here from the
+server a chunk at a time, each checked to open (asked of the sharer again with `MediaPart.CLIP` when the server let it
+go); and `streamClip` plays it a chunk at a time, from the kept file (`MediaFiles.readPart`) or from the server. It is
+sealed as `AttachmentContent.clip` (field 22, `MediaCrypto.Part.CLIP`, its own blob) and goes up with the previews
+(`uploaded`); `fetchPreviews` fetches it with the video's frame when videos come at once. The first frame stays in `previews`, so the chat, the receipt and older apps are unchanged.
 
 A preview the server has let go (404) is asked of the phone that shared it (`MediaRequestContent` with `PREVIEW` and
 the width, `askAgain`, at most once an hour for a part): that phone puts the very sealed file it keeps back on the

@@ -93,6 +93,42 @@ class AndroidMediaFiles(context: Context) : MediaFiles {
         if (!partial.renameTo(File(dir, file))) partial.delete()
     }
 
+    override fun readPart(name: String, offset: Long, length: Int): ByteArray? {
+        val file = fileOf(name) ?: return null
+        val found = listOf(sentDir, gotDir).map { File(it, file) }.firstOrNull { it.isFile } ?: return null
+        return runCatching {
+            java.io.RandomAccessFile(found, "r").use { raf ->
+                val n = (raf.length() - offset).coerceIn(0, length.toLong()).toInt()
+                ByteArray(n).also { if (n > 0) { raf.seek(offset); raf.readFully(it) } }
+            }
+        }.getOrNull()
+    }
+
+    /** A part being written in pieces: in the cache until it is finished, not named as a kept part (".part"). */
+    private fun growing(name: String): File? = name.takeIf { MediaSharing.validBlob(it) }?.let { File(gotDir, "$it.grow") }
+
+    override fun appendGrowing(name: String, bytes: ByteArray) {
+        val file = growing(name) ?: return
+        gotDir.mkdirs()
+        java.io.FileOutputStream(file, true).use { it.write(bytes) }
+    }
+
+    override fun finishGrowing(name: String, sent: Boolean) {
+        val partial = growing(name) ?: return
+        val file = fileOf(name) ?: return
+        val dir = if (sent) sentDir else gotDir
+        dir.mkdirs()
+        val done = File(dir, file)
+        if (!partial.renameTo(done)) {
+            runCatching { partial.copyTo(done, overwrite = true) }
+            partial.delete()
+        }
+    }
+
+    override fun dropGrowing(name: String) {
+        growing(name)?.delete()
+    }
+
     override fun read(name: String): ByteArray? {
         val file = fileOf(name) ?: return null
         val found = listOf(sentDir, gotDir).map { File(it, file) }.firstOrNull { it.isFile } ?: return null

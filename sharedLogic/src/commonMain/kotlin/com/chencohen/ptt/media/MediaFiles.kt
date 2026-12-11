@@ -19,6 +19,21 @@ interface MediaFiles {
 
     fun delete(name: String)
 
+    /** [length] bytes of [name] from [offset] (fewer at its end), without reading the rest of it; null: not kept. */
+    fun readPart(name: String, offset: Long, length: Int): ByteArray? = read(name)?.let {
+        if (offset >= it.size) ByteArray(0) else it.copyOfRange(offset.toInt(), minOf(it.size.toLong(), offset + length).toInt())
+    }
+
+    /**
+     * Adds [bytes] to [name] being written in pieces (a video's clip, of any length, 2026-12-11): not kept, nor [has],
+     * until [finishGrowing] keeps it as [write] would ([sent]: this phone's); [dropGrowing] throws it away.
+     */
+    fun appendGrowing(name: String, bytes: ByteArray)
+
+    fun finishGrowing(name: String, sent: Boolean)
+
+    fun dropGrowing(name: String)
+
     /** The bytes kept: the ones this phone sent ([sent]) or the ones it got. */
     fun size(sent: Boolean): Long
 
@@ -110,6 +125,26 @@ class MemoryMediaFiles : MediaFiles {
     override fun delete(name: String) {
         sentFiles.remove(name)
         gotFiles.remove(name)
+    }
+
+    private val growing = mutableMapOf<String, ByteArray>()
+
+    override fun readPart(name: String, offset: Long, length: Int): ByteArray? {
+        val bytes = sentFiles[name] ?: gotFiles[name] ?: return null
+        lastRead[name] = ++clock
+        return if (offset >= bytes.size) ByteArray(0) else bytes.copyOfRange(offset.toInt(), minOf(bytes.size.toLong(), offset + length).toInt())
+    }
+
+    override fun appendGrowing(name: String, bytes: ByteArray) {
+        growing[name] = (growing[name] ?: ByteArray(0)) + bytes
+    }
+
+    override fun finishGrowing(name: String, sent: Boolean) {
+        write(name, growing.remove(name) ?: ByteArray(0), sent)
+    }
+
+    override fun dropGrowing(name: String) {
+        growing.remove(name)
     }
 
     override fun size(sent: Boolean): Long = (if (sent) sentFiles else gotFiles).values.sumOf { it.size.toLong() }

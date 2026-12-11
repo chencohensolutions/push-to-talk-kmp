@@ -218,8 +218,8 @@ class ConversationActions(
     val mediaText: (messageId: String, itemId: String, text: String) -> Unit = { _, _, _ -> },
     /** Takes one item out of my message for everyone. */
     val mediaRemove: (messageId: String, itemId: String) -> Unit = { _, _ -> },
-    /** A video's clip (its 1080p HEVC preview, an MP4), opened; null: none, or can't be had now. */
-    val mediaClip: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
+    /** A video's clip (its 1080p HEVC preview, an MP4): kept here, then read in pieces as it plays. */
+    val mediaClip: com.chencohen.ptt.ui.media.ClipAccess = com.chencohen.ptt.ui.media.ClipAccess(),
     /** A shared picture or video tapped: the viewer (its original comes with it). */
     val openMedia: (messageId: String, itemId: String) -> Unit = { _, _ -> },
     /** The composer's +: pick pictures and videos ([gallery]) or files to share here; null: not here. */

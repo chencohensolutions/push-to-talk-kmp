@@ -90,7 +90,13 @@ private class FakePreparer : MediaPreparer {
     var making = 0
     var mostAtOnce = 0
 
-    override suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedPreview? {
+    /** The clip's bytes for a source (a test sets a long one); "clip <name>" when unset. */
+    var clipBytes: ((String) -> ByteArray)? = null
+
+    /** Clips disposed of once sealed. */
+    var disposed = 0
+
+    override suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedClip? {
         making++
         mostAtOnce = maxOf(mostAtOnce, making)
         progress(0.5f)
@@ -100,7 +106,21 @@ private class FakePreparer : MediaPreparer {
             making--
         }
         clips++
-        return PreparedPreview(1440, 1080, "clip ${source.removePrefix("content://media/")}".encodeToByteArray(), "video/mp4")
+        val name = source.removePrefix("content://media/")
+        val bytes = clipBytes?.invoke(name) ?: "clip $name".encodeToByteArray()
+        return PreparedClip(1440, 1080, bytes.size.toLong(), "video/mp4", open = {
+            object : OriginalReader {
+                var at = 0
+                override val size: Long = bytes.size.toLong()
+                override suspend fun read(max: Int): ByteArray? {
+                    if (at >= bytes.size) return null
+                    val n = minOf(max, 7000, bytes.size - at)
+                    return bytes.copyOfRange(at, at + n).also { at += n }
+                }
+                override fun sha256(): ByteArray = ByteArray(0)
+                override fun close() = Unit
+            }
+        }, dispose = { disposed++ })
     }
 
     override suspend fun sizeOf(source: String): Long = (files[source] ?: files["content://media/$source"])?.size?.toLong() ?: -1
@@ -177,7 +197,44 @@ private class MediaPhone(val server: FakeServer, val user: String, scope: TestSc
     }
 }
 
+/** Video [itemId]'s clip as [phone] plays it: kept there first, then read a chunk at a time ([MediaSharing.streamClip]). */
+private suspend fun TestScope.clipOf(phone: MediaPhone, messageId: String, itemId: String): ByteArray? {
+    val kept = phone.work.async { phone.messaging.media.fetchClip(messageId, itemId) }.also { advanceUntilIdle() }.await()
+    if (!kept) return null
+    val stream = phone.messaging.media.streamClip(messageId, itemId, 0) ?: return null
+    val got = phone.work.async {
+        var out = ByteArray(0)
+        while (true) out += stream.read() ?: break
+        out
+    }
+    advanceUntilIdle()
+    return got.await().also { stream.close() }
+}
+
 class MediaSharingTest {
+    @Test
+    fun aClipOfManyChunksIsSealedKeptAndFetchedInPieces() = runTest {
+        val (server, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        // Longer than a chunk many times over, and not a whole number of them (2026-12-11, hen: clips of any length).
+        val long = ByteArray(5 * MediaCrypto.CHUNK + 1234) { (it * 31 + 7).toByte() }
+        preparer.clipBytes = { long }
+        val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("video1"), "") }
+        advanceUntilIdle()
+        val message = sent.await().single()
+        val item = message.media!!.items.single()
+        val clip = assertNotNull(hen.store.message(message.id)?.media?.items?.single()?.clip)
+        assertEquals(long.size.toLong(), clip.size)
+        assertEquals(MediaCrypto.sealedSize(long.size.toLong()), hen.files.sizeOf(clip.blob), "kept sealed on hen's phone")
+        assertContentEquals(hen.files.read(clip.blob), server.files[clip.blob], "and uploaded as kept")
+        assertEquals(1, preparer.disposed, "the made file is let go once sealed")
+        dana.messaging.media.clear(sent = false)
+        assertContentEquals(long, clipOf(dana, message.id, item.id))
+        assertEquals(MediaCrypto.sealedSize(long.size.toLong()), dana.files.sizeOf(clip.blob), "kept sealed on dana's phone")
+        hen.stop()
+        dana.stop()
+    }
+
     private suspend fun TestScope.paired(): Triple<FakeServer, MediaPhone, MediaPhone> {
         val server = FakeServer()
         val hen = MediaPhone(server, "hen", this, 1, screen = 1440)
@@ -287,7 +344,7 @@ class MediaSharingTest {
         assertTrue(hen.messaging.media.encoding.value.isEmpty())
         val clip = assertNotNull(dana.store.message(message.id)?.media?.items?.single()?.clip)
         assertTrue(clip.blob in server.files)
-        assertContentEquals("clip video1".encodeToByteArray(), dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await())
+        assertContentEquals("clip video1".encodeToByteArray(), clipOf(dana, message.id, item.id))
         assertEquals(1, preparer.clips)
     }
 
@@ -971,14 +1028,14 @@ class MediaOriginalTest {
         val theirs = dana.store.message(message.id)!!.media!!.items.single()
         assertEquals(clip, theirs.clip)
         assertFalse(dana.messaging.media.hasClip(message.id, item.id))
-        assertContentEquals("clip video1".encodeToByteArray(), dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await())
+        assertContentEquals("clip video1".encodeToByteArray(), clipOf(dana, message.id, item.id))
         assertTrue(dana.messaging.media.hasClip(message.id, item.id))
 
         // Let go on the server and on dana's phone: hen's phone puts the same sealed file back.
         val sealed = server.files.getValue(clip.blob)
         server.files.remove(clip.blob)
         dana.files.delete(clip.blob)
-        assertContentEquals("clip video1".encodeToByteArray(), dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await())
+        assertContentEquals("clip video1".encodeToByteArray(), clipOf(dana, message.id, item.id))
         assertContentEquals(sealed, server.files[clip.blob])
     }
 
@@ -1163,7 +1220,7 @@ class MediaOriginalTest {
 
         // Dana keeps the preview for her screen and the clip; she tells what she holds when asked.
         dana.work.async { dana.messaging.media.preview(message.id, item.id) }.also { advanceUntilIdle() }.await()
-        dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await()
+        clipOf(dana, message.id, item.id)
         hen.messaging.askHoldings(message.id, item.id)
         advanceUntilIdle()
         val hers = hen.messaging.media.holdersOf(message.id, item.id).single { it.user == "dana" }
@@ -1670,7 +1727,7 @@ class MediaOriginalTest {
         dana.messaging.media.clear(sent = false)
         assertContentEquals(whole.copyOfRange(3, whole.size), streamed(3))
         // Kept here: read from the sealed copy.
-        dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await()
+        clipOf(dana, message.id, item.id)
         assertContentEquals(whole, streamed(0))
         hen.stop()
         dana.stop()
