@@ -99,7 +99,7 @@ interface MediaPreparer {
 
     /**
      * Whether [source] is a copy the phone made only because it couldn't read the shared file again later (2026-11-30,
-     * hen): its original goes up at once, on any network, and the copy is deleted once the server has it.
+     * hen): its original goes up when any other would (2026-12-11), and the copy is deleted once the server has it.
      */
     fun temporaryCopy(source: String): Boolean = false
 
@@ -1182,7 +1182,7 @@ internal class MediaSharing(
         val policy = uploadPolicy()
         val wifi = unmetered()
         val plugged = charging()
-        val ahead = OriginalUploads.ahead(policy, wifi, plugged, preparer?.temporaryCopy(source) == true)
+        val ahead = OriginalUploads.ahead(policy, wifi, plugged)
         if (ahead == 0) return 0
         val asked = askedOf(message.id, item.id) ?: return ahead
         return OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW)

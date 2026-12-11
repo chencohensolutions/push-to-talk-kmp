@@ -1046,8 +1046,9 @@ hides a picture's place from the app, so a picked picture has none). What is sha
 (`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
 (Samsung's Gallery, a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
-original goes up at once on any network (`MediaPreparer.temporaryCopy`; other originals wait for Wi-Fi), and once the
-server has it the copy is deleted and the item's source forgotten, so it is read from the server (which keeps shared
+original goes up when any other would, by When originals go up below (`MediaPreparer.temporaryCopy`; until
+2026-12-11 it went at once on any network, and hen: "don't upload the original video by default"), so the copy stays
+in `files/media-copies` until someone asks for it or Upload my originals sends it. Once the server has it the copy is deleted and the item's source forgotten, so it is read from the server (which keeps shared
 media forever) by everyone, this phone too. It goes up with `&only=true`: the server has the only copy and never
 deletes it to make room, only its maker does, from Settings › Storage › On the server (`ServerFilesScreen`,
 `MediaSharing.serverFiles` over the server's `myFiles`; docs/screens/settings.md). Deleting the message first deletes the copy too. A shared file

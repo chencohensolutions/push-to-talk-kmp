@@ -41,12 +41,12 @@ object OriginalUploads {
         (if (unmetered) 0 else WaitFor.WIFI) or (if (charging) 0 else WaitFor.CHARGING)
 
     /**
-     * What an original nobody asked for waits for: a temporary copy goes at once, on any network (it is deleted once
-     * the server has it, 2026-11-30); with Upload my originals off it never goes by itself; with Only on Wi-Fi while
-     * charging, Wi-Fi and a charger; else nothing.
+     * What an original nobody asked for waits for: with Upload my originals off it never goes by itself; with Only on
+     * Wi-Fi while charging, Wi-Fi and a charger; else nothing. A temporary copy (a Share from another app) waits the
+     * same way (2026-12-11, hen: "don't upload the original video by default"; it went at once on any network before),
+     * and stays on this phone until its original is up or its message is deleted.
      */
-    fun ahead(policy: UploadPolicy, unmetered: Boolean, charging: Boolean, temporaryCopy: Boolean): Int = when {
-        temporaryCopy -> 0
+    fun ahead(policy: UploadPolicy, unmetered: Boolean, charging: Boolean): Int = when {
         !policy.ahead -> WaitFor.NEVER
         policy.wifiCharging -> missing(unmetered, charging)
         else -> 0

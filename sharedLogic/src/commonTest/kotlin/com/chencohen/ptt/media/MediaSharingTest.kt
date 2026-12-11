@@ -1450,11 +1450,10 @@ class MediaOriginalTest {
     @Test
     fun whatAnOriginalWaitsFor() {
         val default = UploadPolicy()
-        assertEquals(WaitFor.NEVER, OriginalUploads.ahead(default, unmetered = true, charging = true, temporaryCopy = false), "Upload my originals is off by default")
-        assertEquals(0, OriginalUploads.ahead(default, unmetered = false, charging = false, temporaryCopy = true))
+        assertEquals(WaitFor.NEVER, OriginalUploads.ahead(default, unmetered = true, charging = true), "Upload my originals is off by default")
         val on = default.copy(ahead = true)
-        assertEquals(WaitFor.CHARGING, OriginalUploads.ahead(on, unmetered = true, charging = false, temporaryCopy = false))
-        assertEquals(0, OriginalUploads.ahead(on.copy(wifiCharging = false), unmetered = false, charging = false, temporaryCopy = false))
+        assertEquals(WaitFor.CHARGING, OriginalUploads.ahead(on, unmetered = true, charging = false))
+        assertEquals(0, OriginalUploads.ahead(on.copy(wifiCharging = false), unmetered = false, charging = false))
         assertEquals(WaitFor.WIFI, OriginalUploads.requested(default, unmetered = false, charging = true, answered = false, now = false))
         assertEquals(0, OriginalUploads.requested(default.copy(requests = RequestedOriginals.AT_ONCE), false, false, answered = false, now = false))
         assertEquals(WaitFor.ANSWER, OriginalUploads.requested(default.copy(requests = RequestedOriginals.ASK), true, true, answered = false, now = false))
@@ -1463,18 +1462,29 @@ class MediaOriginalTest {
     }
 
     /**
-     * A file Talk couldn't read again later is shared from a copy (2026-11-30, hen): its original goes up at once even
-     * off Wi-Fi, then the copy is deleted, and the original is read from the server from then on, by everyone.
+     * A file Talk couldn't read again later is shared from a copy (2026-11-30, hen). Its original waits like any other
+     * (2026-12-11, hen: "don't upload the original video by default"): the copy stays until someone asks for it, then it
+     * goes up, the copy is deleted, and the original is read from the server from then on, by everyone.
      */
     @Test
-    fun aTemporaryCopyGoesUpAtOnceAndIsDeleted() = runTest {
+    fun aTemporaryCopyWaitsLikeAnyOriginalAndIsDeletedOnceUp() = runTest {
         val (server, hen, dana) = paired()
         hen.messaging.unmetered = { false }
         val preparer = hen.messaging.media.preparer as FakePreparer
         val (message, item) = hen.work.async { hen.messaging.shareMedia("dana", listOf("copy1"), "") }
             .let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
         advanceUntilIdle()
-        assertEquals(1, preparer.opened, "uploaded off Wi-Fi")
+        assertEquals(0, preparer.opened, "not uploaded by itself: Upload my originals is off")
+        assertTrue(preparer.dropped.isEmpty(), "the copy stays until its original is up")
+        assertTrue(hen.messaging.media.waiting().isEmpty(), "nothing waits until someone asks")
+        // Dana asks; it goes up on Wi-Fi while charging (the default for a request).
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertEquals(0, preparer.opened, "a request waits for Wi-Fi")
+        hen.messaging.unmetered = { true }
+        hen.messaging.media.conditionsChanged()
+        advanceUntilIdle()
+        assertEquals(1, preparer.opened, "uploaded once asked, on Wi-Fi")
         assertEquals(listOf("content://media/copy1"), preparer.dropped, "the copy is deleted once the server has it")
         assertNull(hen.store.mediaSource(message, item), "read from the server from now on")
         val sent = hen.store.message(message)!!.media!!
@@ -1482,15 +1492,11 @@ class MediaOriginalTest {
         assertEquals(1, server.onlyCopies.size, "the server is told it holds the only copy")
         assertTrue(sent.items.single().previews.none { it.blob in server.onlyCopies }, "only the original is the only copy")
         // Both phones open it from the server.
-        dana.messaging.media.openOriginal(message, item)
         hen.messaging.media.openOriginal(message, item)
         advanceUntilIdle()
         assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
         assertTrue(hen.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
         assertContentEquals(originalOf("copy1"), dana.files.originals.values.single())
-        // An ordinary gallery item still waits for Wi-Fi.
-        hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.let { advanceUntilIdle(); it.await() }
-        assertEquals(1, preparer.opened)
         hen.stop()
         dana.stop()
     }
@@ -1498,10 +1504,14 @@ class MediaOriginalTest {
     @Test
     fun onTheServerListsMyItemsByChatAndDeletesThem() = runTest {
         val (server, hen, dana) = paired()
-        hen.messaging.unmetered = { false }
+        hen.messaging.unmetered = { true }
         val (message, item) = hen.work.async { hen.messaging.shareMedia("dana", listOf("copy1"), "") }
             .let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
         advanceUntilIdle()
+        // Its original goes up once Dana asks for it (on Wi-Fi while charging), and its copy goes.
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        dana.messaging.media.clear(sent = false)
         val files = hen.messaging.media.serverFiles()
         val chat = files.chats.single()
         assertEquals("dana", chat.chat)

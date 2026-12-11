@@ -14,8 +14,9 @@ import java.util.UUID
  * (2026-11-30, hen: no full photo access, "stored temporarily until the file gets uploaded to the server, then deleted"):
  * the sender keeps no copy, so the original is read again from where it was picked. That works for an item whose pass
  * Talk could keep (the photo picker's, Open document's) and for Talk's own files. Anything else (a Share from another
- * app, a gallery's one-time pass) is copied into Talk's storage until its original is on the server
- * (MediaSharing.uploadAhead uploads it at once and deletes the copy). Talk asks for no photo permission.
+ * app, a gallery's one-time pass) is copied into Talk's storage until its original is on the server (it goes up like any
+ * other, when asked for or with Upload my originals, 2026-12-11; then the copy is deleted). Talk asks for no photo
+ * permission.
  */
 internal object SharedSources {
     /** The items of [uris] Talk could not read again later as things stand; keeps each pass it can on the way. */
