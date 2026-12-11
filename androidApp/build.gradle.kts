@@ -266,6 +266,13 @@ android {
     // one, the release build is unsigned (CI still builds it).
     val releaseKey = releaseKeystore()
     signingConfigs {
+        // The debug key from TALK_DEBUG_KEYSTORE (CI writes the owner's Mac debug keystore there, so its debug APK
+        // installs over a Mac build). AGP's own ~/.android/debug.keystore wasn't picked up on GitHub's runners
+        // (2026-12-11: the APK came out signed with another key), so the file is named here. Its passwords and alias
+        // stay AGP's debug defaults.
+        System.getenv("TALK_DEBUG_KEYSTORE")?.takeIf { File(it).isFile }?.let { store ->
+            getByName("debug") { storeFile = file(store) }
+        }
         if (releaseKey != null) create("release") {
             storeFile = file(releaseKey.getValue("storeFile"))
             storePassword = releaseKey.getValue("storePassword")
