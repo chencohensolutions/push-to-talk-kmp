@@ -1648,6 +1648,35 @@ class MediaOriginalTest {
     }
 
     @Test
+    fun aVideosClipStreamsFromAnyByteFromTheServerOrFromWhatIsKept() = runTest {
+        val (_, hen, dana) = paired()
+        val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("video1"), "") }
+        advanceUntilIdle()
+        val message = sent.await().single()
+        val item = message.media!!.items.single()
+        val whole = "clip video1".encodeToByteArray()
+        suspend fun TestScope.streamed(from: Long): ByteArray {
+            val stream = assertNotNull(dana.messaging.media.streamClip(message.id, item.id, from))
+            assertEquals(whole.size - from, stream.length)
+            val got = dana.work.async {
+                var out = ByteArray(0)
+                while (true) out += stream.read() ?: break
+                out
+            }
+            advanceUntilIdle()
+            return got.await().also { stream.close() }
+        }
+        // Not kept on dana's phone: read from the server as it plays.
+        dana.messaging.media.clear(sent = false)
+        assertContentEquals(whole.copyOfRange(3, whole.size), streamed(3))
+        // Kept here: read from the sealed copy.
+        dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await()
+        assertContentEquals(whole, streamed(0))
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aPictureDeletedByItsSenderIsGoneForEveryone() = runTest {
         val (server, hen, dana) = paired()
         val (message, item) = shared(hen)

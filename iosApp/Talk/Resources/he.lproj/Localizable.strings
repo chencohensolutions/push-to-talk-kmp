@@ -1083,6 +1083,8 @@
 "media_video" = "סרטון";
 "media_clip_unmute" = "הפעלת צליל";
 "media_clip_mute" = "השתקה";
+"media_video_play" = "הפעלה";
+"media_video_pause" = "השהיה";
 "media_file" = "קובץ";
 "media_loading" = "התמונה נטענת";
 "media_back" = "חזרה";
