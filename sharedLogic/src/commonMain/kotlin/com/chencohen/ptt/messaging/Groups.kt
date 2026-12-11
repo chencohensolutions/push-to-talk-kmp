@@ -157,7 +157,8 @@ internal class Groups(
      * Asks [group]'s owner for the group (a history request: the owner's phone answers a member's with its signed state
      * first, then the history), at most once a [ASK_AGAIN_MS]. The group's history is wanted from then on.
      */
-    private suspend fun askOwnerForState(group: Group) {
+    private suspend fun askOwnerForState(group: Group, force: Boolean = false) {
+        if (!force && group.version != 0L) return
         val at = now()
         if ((stateAsked[group.id] ?: Long.MIN_VALUE) > at - ASK_AGAIN_MS) return
         stateAsked[group.id] = at
@@ -520,7 +521,7 @@ internal class Groups(
         if (!ownerAsks && (group.owner != self.user || !group.isReader(from.user))) return
         scope.launch {
             try {
-                if (!ownerAsks && !named(group, from.user, sessionKey)) {
+                if (!ownerAsks && !namedInGroup(group, from.user, sessionKey)) {
                     // A member on a key this group doesn't name yet: named now when it is the key this user trusts for
                     // them as a paired contact (accepted here: their session opened on it), so the group follows.
                     val contact = store.contact(from.user)?.takeIf { it.paired && it.changedKey == null && it.identityKey == Base64.encode(sessionKey) }
@@ -530,7 +531,7 @@ internal class Groups(
                     }
                     memberKeyChanged(from.user, contact.identityKey, acceptedNow = false)
                     group = store.group(group.id) ?: return@launch
-                    if (!named(group, from.user, sessionKey)) return@launch
+                    if (!namedInGroup(group, from.user, sessionKey)) return@launch
                 }
                 if (ownerAsks) {
                     group.signedState?.let { state ->
@@ -784,8 +785,23 @@ internal class Groups(
         val self = me() ?: return false
         if (user == self.user) return sessionKey.contentEquals(engine.identityKey())
         val member = group.member(user) ?: return false
-        return Base64.encode(sessionKey) == member.identityKey
+        val key = Base64.encode(sessionKey)
+        if (key == member.identityKey) return true
+        // A member who is this user's own paired contact, on the key this user accepted for them, though this phone's
+        // copy of the group still names an older one (2026-12-10: Hadar and Yaakov started over; the owner's change
+        // naming their new keys didn't reach Sharon, who paired with both on their new keys, and her phone dropped their
+        // sender keys, so nothing of theirs opened in the group). The owner's state is asked for again.
+        store.contact(user)?.takeIf { it.paired && !it.blocked && it.changedKey == null && it.identityKey == key } ?: return false
+        // The owner names it now; a member asks the owner for the group's state again.
+        scope.launch {
+            runCatching { if (group.owner == self.user) memberKeyChanged(user, key, acceptedNow = false) else askOwnerForState(group, force = true) }
+        }
+        return true
     }
+
+    /** [named] by this phone's copy of the group alone. */
+    private fun namedInGroup(group: Group, user: String, sessionKey: ByteArray): Boolean =
+        group.member(user)?.identityKey == Base64.encode(sessionKey)
 
     /** Group messages that didn't open for want of the author device's sender key, held until it comes (memory only). */
     private val unopened = ArrayDeque<Envelope>()
