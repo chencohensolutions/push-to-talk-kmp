@@ -1017,6 +1017,11 @@ A member's sender key and requests are taken on the key the group names, or on t
 a paired contact; in the second case this phone asks the owner for the group's state again (2026-12-10: Sharon paired
 with Hadar and Yaakov on their new keys but still held the group naming their old ones, and nothing of theirs opened).
 (`aMemberPairedOnTheNewKeyOpensTheGroupThoughTheOwnersChangeWasMissed`.)
+Two more guards (2026-12-11, hen: "how to prevent it in the future?"): a member's phone that meets a member on a key
+its copy doesn't name (a sender key on another key, or the server's key for them when it asks for their sender key)
+asks the owner for the group's state, and trusts only what the owner signed; and the owner's phone keeps the members
+a change didn't reach and sends them the group's last state again on each refresh until it gets through.
+(`aMemberWhoMissedTheOwnersChangeAsksForItWhenAKeyDoesntMatch`, `theOwnerSendsAMissedChangeAgainOnTheNextRefresh`.)
 
 ## Who holds what (2026-11-28, hen)
 
@@ -1207,6 +1212,12 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
+- **Editing my words** (2026-12-11, hen: "i want to be able to edit voice messages transcribes that i sent"): a double
+  tap on the words of my own voice bubble (a voice message, or a push written out, not a video) edits them in place
+  as a text is edited (`EditBubble`); ✓ saves (`Messaging.editText` → `editWords`): my clip's `text` is the new words,
+  their timing (`textStarts`) goes, it shows "edited", and an `EditContent` with `words` (field 12) takes them to the
+  chat, where they replace the words that phone wrote out for itself (and a later writing out there leaves them, as it
+  does any words). Nothing live while I edit, and not emptied. A push sent as words is a text: it is edited as one.
 - **My pushes as live words** (2026-12-10, hen: "when I push voice i will send the text, it will look resemble to live
   typing but with indication that this is voice", "and when i release the push button the message will commit"; Fable's
   mocks `push-to-text-live/` in the project files, hen picked B, "just like typing, mic caret"). With **Send my pushes as

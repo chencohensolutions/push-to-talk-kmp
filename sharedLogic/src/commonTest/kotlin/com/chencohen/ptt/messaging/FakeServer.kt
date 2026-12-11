@@ -420,9 +420,13 @@ internal class FakeServer {
         connections[to]?.deliver(envelope)
     }
 
+    /** Users every 1:1 Send to is refused (a phone out of reach), until taken out. */
+    val refuseSendsTo = mutableSetOf<String>()
+
     fun send(from: DeviceAddress, send: Send): SendResult {
         sends++
         fun result(status: Int, detail: String = "") = SendResult(send.clientId, status, detail = detail)
+        if (send.group.isEmpty() && send.envelopes.any { it.recipientUser in refuseSendsTo }) return result(SendStatus.BLOCKED)
         // PROVISIONING goes alone, to another enrolled device of the sender's own user, which may have no keys yet.
         if (send.envelopes.any { it.type == EnvelopeType.PROVISIONING }) {
             val e = send.envelopes.singleOrNull()

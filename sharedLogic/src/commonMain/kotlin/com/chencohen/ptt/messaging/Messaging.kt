@@ -4389,9 +4389,11 @@ internal class Messaging(
 
     /**
      * Edits this user's own text [id] to [body] (2026-11-24, hen): here at once ("edited"), then end to end to the chat
-     * (its people and this user's other phones), kept and pushed silently like a text. Only texts (no clip, no call).
+     * (its people and this user's other phones), kept and pushed silently like a text. Texts, and the words of my voice
+     * pushes and voice messages ([editWords]); no call.
      */
     suspend fun editText(id: String, body: String): Boolean {
+        store.message(id)?.takeIf { it.outgoing && it.clip != null }?.let { return editWords(it, body) }
         val message = store.message(id)?.takeIf { it.outgoing && it.clip == null && it.call == null } ?: return false
         // Pictures' caption (2026-11-28, hen: double tap to edit): it may be emptied; one not sent yet is committed.
         val media = message.media
@@ -4621,7 +4623,36 @@ internal class Messaging(
      * Editing [id] live: [text] as it stands now, null when the edit ended unchanged (cancel). Live only, as live
      * typing: the letters go when Live typing is on for the chat, else only that it is being edited.
      */
+    /**
+     * The words of my own voice push or voice message [message], corrected to [body] (2026-12-11, hen: "i want to be
+     * able to edit voice messages transcribes that i sent"): here at once ("edited"; the words' timing goes, as it was
+     * the old words'), then end to end to the chat, where they replace the words that phone wrote out for itself. Not
+     * a video, nor a clip with no words yet; not emptied.
+     */
+    private suspend fun editWords(message: TextMessage, body: String): Boolean {
+        val clip = message.clip ?: return false
+        if (clip.video || clip.text == null || message.deleted) return false
+        val text = body.trim().take(4_000)
+        if (text.isEmpty() || text == clip.text) return false
+        val at = now()
+        store.putMessage(message.copy(clip = clip.copy(text = text, textStarts = emptyList()), editedAt = at))
+        publish()
+        val content = Content(edit = EditContent(message.id, text, at, EditContent.FINAL, words = true))
+        try {
+            val group = Group.idOf(message.user)
+            if (group != null) groups.send(group, content, PushKind.SYNC) else sender.send(message.user, content, pushKind = PushKind.SYNC)
+            println("TalkEdit: words of ${message.id} sent")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("TalkEdit: words of ${message.id} not sent: $e")
+            return false
+        }
+        return true
+    }
+
     fun editLive(id: String, text: String?, selStart: Int = -1, selEnd: Int = -1) {
+        // A voice bubble's words go only when saved ([editWords]): nothing live.
         val message = store.message(id)?.takeIf { it.outgoing && it.clip == null && it.call == null } ?: return
         if (text == null) {
             editWanted.remove(id)
@@ -4688,6 +4719,19 @@ internal class Messaging(
         edit.cropAsk?.let { ask ->
             println("TalkEdit: crop asked for ${edit.id}/${ask.item} in $chat: ${if (found?.user == chat) "taken" else "not in this chat"}")
             if (found != null && edit.stage == EditContent.FINAL) media.takeCropAsk(chat, found, ask)
+            return
+        }
+        // The words of their voice push or voice message, as they corrected them (2026-12-11, hen).
+        if (edit.words) {
+            val voiced = found?.takeIf {
+                it.user == chat && it.outgoing == mine && it.clip != null && !it.clip.video && (author == null || mine || it.author == author)
+            }
+            println("TalkEdit: words for ${edit.id} from $chat: ${if (voiced != null) "applied" else "not taken"}")
+            if (voiced == null || edit.stage != EditContent.FINAL || edit.body.isBlank()) return
+            if ((voiced.editedAt ?: 0L) <= edit.editedAt) {
+                store.putMessage(voiced.copy(clip = voiced.clip!!.copy(text = edit.body.take(4_000), textStarts = emptyList()), editedAt = edit.editedAt))
+                publish()
+            }
             return
         }
         val message = found?.takeIf {

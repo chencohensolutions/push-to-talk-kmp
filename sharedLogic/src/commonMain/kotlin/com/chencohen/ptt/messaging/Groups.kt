@@ -3,6 +3,7 @@ package com.chencohen.ptt.messaging
 import com.chencohen.ptt.crypto.CryptoEngine
 import com.chencohen.ptt.crypto.CryptoException
 import com.chencohen.ptt.crypto.DeviceAddress
+import com.chencohen.ptt.crypto.UntrustedIdentityException
 import com.chencohen.ptt.relay.Envelope
 import com.chencohen.ptt.relay.EnvelopeType
 import com.chencohen.ptt.relay.ActiveDevice
@@ -148,6 +149,31 @@ internal class Groups(
             val group = store.group(server.id) ?: continue
             if (group.owner != self.user && group.version == 0L && !group.gone && self.user in server.members) askOwnerForState(group)
         }
+        resendUnsent()
+    }
+
+    /** Members a change of this owner's didn't reach, by group id (memory only; a member asks again too). */
+    private val unsent = mutableMapOf<String, MutableSet<String>>()
+
+    /** The last state of each group this user owns goes again to the members its change didn't reach. */
+    private suspend fun resendUnsent() {
+        for ((id, users) in unsent.entries.toList()) {
+            val group = store.group(id)?.takeIf { !it.gone && it.owner == me()?.user } ?: run { unsent.remove(id); continue }
+            val state = group.signedState?.let(Base64::decode) ?: continue
+            val change = GroupChangeContent(state, engine.sign(state))
+            for (user in users.toList()) {
+                if (group.member(user) == null && group.invited.none { it.user == user }) { users.remove(user); continue }
+                try {
+                    sender.send(user, Content(groupChange = change), pushKind = PushKind.SYNC)
+                    users.remove(user)
+                    println("TalkGroups: group $id's last state sent again to $user")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+            if (users.isEmpty()) unsent.remove(id)
+        }
     }
 
     /** When this phone last asked a group's owner for its signed state, by group id. */
@@ -285,10 +311,13 @@ internal class Groups(
         for (user in everyone) {
             try {
                 sender.send(user, Content(groupChange = change), pushKind = PushKind.SYNC)
+                unsent[group.id]?.remove(user)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Unreachable now (no phone with keys, blocked): they get the next change, or the server's list says enough.
+                // Unreachable now (no phone with keys, a send refused): the group's last state goes to them again on
+                // the next refresh (on connecting), until it gets through ([resendUnsent]).
+                unsent.getOrPut(group.id) { mutableSetOf() } += user
             }
         }
         // Copies go to this user's other phones with every send above; alone in the group, they get one of their own.
@@ -791,7 +820,13 @@ internal class Groups(
         // copy of the group still names an older one (2026-12-10: Hadar and Yaakov started over; the owner's change
         // naming their new keys didn't reach Sharon, who paired with both on their new keys, and her phone dropped their
         // sender keys, so nothing of theirs opened in the group). The owner's state is asked for again.
-        store.contact(user)?.takeIf { it.paired && !it.blocked && it.changedKey == null && it.identityKey == key } ?: return false
+        if (store.contact(user)?.takeIf { it.paired && !it.blocked && it.changedKey == null && it.identityKey == key } == null) {
+            // A member on a key this phone's copy doesn't name: the copy may be out of date (the owner's change naming
+            // their new key was missed, 2026-12-11, hen: "how to prevent it in the future?"). The owner is asked for
+            // the group's state; nothing is trusted until the owner's signed state names it.
+            if (group.owner != self.user) scope.launch { runCatching { askOwnerForState(group, force = true) } }
+            return false
+        }
         // The owner names it now; a member asks the owner for the group's state again.
         scope.launch {
             runCatching { if (group.owner == self.user) memberKeyChanged(user, key, acceptedNow = false) else askOwnerForState(group, force = true) }
@@ -831,6 +866,10 @@ internal class Groups(
                 sender.send(envelope.senderUser, request, pushKind = PushKind.NONE)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: UntrustedIdentityException) {
+                // The server has a new key for them that this phone's copy of the group doesn't name: they started over
+                // and the owner's change naming it was missed here. The owner is asked for the group's state.
+                if (group.owner != me()?.user) runCatching { askOwnerForState(group, force = true) }
             } catch (_: Exception) {
                 // Not reachable now: asked again with their next message after a while.
             }

@@ -194,6 +194,10 @@ face, or the live typing that goes out as they write; opening the draft, a react
 window doesn't.
 
 
+**Editing my voice's words** (2026-12-11, hen): a double tap on my voice bubble's words (not a video's) edits them the
+same way, starting with the caret at their end; ✓ saves them on every phone in the chat, marked "edited" (design.md,
+"Editing my words").
+
 **Editing a sent text** (2026-11-24, hen): a double tap on one of my texts turns it in place (200 ms) into the writing
 bubble's look, the caret where the finger was (the text's own layout, right to left too), the keyboard up. The box
 keeps the bubble's bounds: the same width, place and lines; only its colour and outline turn (teal to coral, no

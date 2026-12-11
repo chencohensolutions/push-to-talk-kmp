@@ -391,4 +391,39 @@ class PushTextTest {
         assertTrue(viaDrawer.pushWordsTo("dana"))
         assertTrue("dana" !in viaDrawer.pushWordsFor, "the same as Settings: follows Settings again")
     }
+
+    @Test
+    fun myVoiceMessagesWordsAreEditedOnEveryPhone() = runTest {
+        // 2026-12-11, hen: "i want to be able to edit voice messages transcribes that i sent".
+        val (_, hen, dana) = pairedPhones()
+        hen.talk.texts.speech = FakeSpeech(Spoken("אני בדרח", listOf(0, 350)))
+        dana.talk.texts.speech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
+        hen.work.launch { hen.talk.startVoice("dana") }
+        advanceUntilIdle()
+        hen.mic.say(0, 60)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        val id = hen.chat("dana").single().id
+        var saved = false
+        hen.work.launch { saved = hen.messaging.editText(id, " אני בדרך הביתה ") }
+        advanceUntilIdle()
+        assertTrue(saved)
+        val mine = hen.chat("dana").single()
+        assertEquals("אני בדרך הביתה", mine.clip?.text)
+        assertTrue(mine.clip!!.textStarts.isEmpty(), "the old words' timing goes")
+        assertTrue(mine.editedAt != null)
+        val theirs = dana.chat("hen").single()
+        assertEquals("אני בדרך הביתה", theirs.clip?.text, "my words replace what their phone wrote out")
+        assertTrue(theirs.editedAt != null)
+        // Not emptied; not someone else's.
+        hen.work.launch { saved = hen.messaging.editText(id, "  ") }
+        advanceUntilIdle()
+        assertTrue(!saved)
+        dana.work.launch { saved = dana.messaging.editText(id, "שלום") }
+        advanceUntilIdle()
+        assertTrue(!saved)
+        assertEquals("אני בדרך הביתה", hen.chat("dana").single().clip?.text)
+        hen.stop()
+        dana.stop()
+    }
 }
