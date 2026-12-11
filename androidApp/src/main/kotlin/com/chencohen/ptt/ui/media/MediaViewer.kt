@@ -361,16 +361,13 @@ internal fun MediaViewer(
             }
         }
         // The chip is part of the bars: a tap hides it with them (2026-12-07, hen).
-        // Get the original stays on screen while the preview plays, bars or not; how far it got shows with the bars.
+        // Get the original is in Info only (2026-12-11, hen: "move the get the original button into the info details"):
+        // the viewer shows how far an asked original got, with the bars.
         // Asked and waiting on their phone (2026-12-06): said, with Cancel, bars or not.
-        val offering = (quality as? ViewerQuality.Preview)?.offer == true || quality is ViewerQuality.Asked
-        if (item != null && (bar > 0f || offering) && !info) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp).graphicsLayer { alpha = p * if (offering) 1f else bar }) {
-                OriginalPill(
-                    item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) },
-                    offer = offering, quality = ViewerQuality.label(item.width, item.height),
-                    ask = (quality as? ViewerQuality.Preview)?.ask == true, sender = sender,
-                )
+        val waiting = quality is ViewerQuality.Asked
+        if (item != null && (bar > 0f || waiting) && !info) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
+                OriginalPill(item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) }, sender = sender)
             }
         }
         // Where the screen is on the whole picture while zoomed (Journal's minimap): part of the bars, so a tap hides and
@@ -574,25 +571,8 @@ private fun OriginalPill(
     state: OriginalState?,
     again: () -> Unit,
     cancel: () -> Unit,
-    offer: Boolean = false,
-    quality: String = "",
-    ask: Boolean = false,
     sender: String = "",
 ) {
-    // A video playing its preview: Get the original asks for the whole one (2026-11-28, hen), white and saying what
-    // comes and how big (2026-12-06, hen). Not on the server yet: a line says where it is, and the button asks them.
-    if (state == null && offer) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ask) {
-                Text(
-                    stringResource(R.string.media_original_only_there, sender), color = Color.White, style = LibraryType.Tiny,
-                    modifier = Modifier.width(300.dp).background(Color(0xE61B1F20), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            }
-            GetOriginalButton(item, quality, again, askFrom = sender.takeIf { ask })
-        }
-        return
-    }
     // Asked, and it waits on their phone: why, and Cancel (2026-12-06, hen).
     if (state is OriginalState.Waiting) {
         Column(
