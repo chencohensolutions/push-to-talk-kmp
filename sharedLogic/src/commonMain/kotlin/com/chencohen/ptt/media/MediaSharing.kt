@@ -1182,7 +1182,7 @@ internal class MediaSharing(
         val policy = uploadPolicy()
         val wifi = unmetered()
         val plugged = charging()
-        val ahead = OriginalUploads.ahead(policy, wifi, plugged)
+        val ahead = OriginalUploads.ahead(policy, item.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE, wifi, plugged)
         if (ahead == 0) return 0
         val asked = askedOf(message.id, item.id) ?: return ahead
         return OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW)

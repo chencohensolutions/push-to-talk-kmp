@@ -149,6 +149,8 @@ private class MediaPhone(val server: FakeServer, val user: String, scope: TestSc
         liveTyping = false
         // A requested original goes at once here, as before 2026-12-06; the tests of waiting choose the default.
         requestedOriginals = RequestedOriginals.AT_ONCE
+        // Pictures' originals go up at once by default (2026-12-11): off here, so the tests of asking still ask.
+        uploadPictures = false
     }
     val address = DeviceAddress(user, 1)
     private val job = SupervisorJob()
@@ -1450,15 +1452,47 @@ class MediaOriginalTest {
     @Test
     fun whatAnOriginalWaitsFor() {
         val default = UploadPolicy()
-        assertEquals(WaitFor.NEVER, OriginalUploads.ahead(default, unmetered = true, charging = true), "Upload my originals is off by default")
+        assertEquals(WaitFor.NEVER, OriginalUploads.ahead(default, picture = false, unmetered = true, charging = true), "Upload my originals is off by default")
+        assertEquals(0, OriginalUploads.ahead(default, picture = true, unmetered = false, charging = false), "a picture's goes at once by default")
+        assertEquals(WaitFor.NEVER, OriginalUploads.ahead(default.copy(pictures = false), picture = true, unmetered = true, charging = true))
+        assertTrue(com.chencohen.ptt.messaging.TalkSettings().uploadPictures, "on by default")
         val on = default.copy(ahead = true)
-        assertEquals(WaitFor.CHARGING, OriginalUploads.ahead(on, unmetered = true, charging = false))
-        assertEquals(0, OriginalUploads.ahead(on.copy(wifiCharging = false), unmetered = false, charging = false))
+        assertEquals(WaitFor.CHARGING, OriginalUploads.ahead(on, picture = false, unmetered = true, charging = false))
+        assertEquals(0, OriginalUploads.ahead(on.copy(wifiCharging = false), picture = false, unmetered = false, charging = false))
         assertEquals(WaitFor.WIFI, OriginalUploads.requested(default, unmetered = false, charging = true, answered = false, now = false))
         assertEquals(0, OriginalUploads.requested(default.copy(requests = RequestedOriginals.AT_ONCE), false, false, answered = false, now = false))
         assertEquals(WaitFor.ANSWER, OriginalUploads.requested(default.copy(requests = RequestedOriginals.ASK), true, true, answered = false, now = false))
         assertEquals(WaitFor.WIFI, OriginalUploads.requested(default.copy(requests = RequestedOriginals.ASK), false, true, answered = true, now = false))
         assertEquals(0, OriginalUploads.requested(default, false, false, answered = false, now = true))
+    }
+
+    /**
+     * By default a picture's original goes up at once, on any network, and opens for the other phone from the server;
+     * a video's waits until someone asks (2026-12-11, hen).
+     */
+    @Test
+    fun picturesOriginalsGoUpAtOnceVideosWait() = runTest {
+        val (_, hen, dana) = paired()
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(uploadPictures = true))
+        hen.messaging.unmetered = { false }
+        advanceUntilIdle()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val (message, item) = hen.work.async { hen.messaging.shareMedia("dana", listOf("a"), "") }
+            .let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
+        advanceUntilIdle()
+        assertEquals(1, preparer.opened, "the picture's original went up off Wi-Fi")
+        assertTrue(hen.messaging.media.onServer(message, item), "it is on the server")
+        hen.work.async { hen.messaging.shareMedia("dana", listOf("video1"), "") }.let { advanceUntilIdle(); it.await() }
+        advanceUntilIdle()
+        assertEquals(1, preparer.opened, "videos' originals wait")
+        // With Hen's phone gone, Dana's opens the picture's original from the server.
+        hen.stop()
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        val state = dana.messaging.media.originals.value["$message/$item"]
+        assertTrue(state is OriginalState.Ready, "got $state")
+        assertContentEquals(originalOf("a"), dana.files.originals[state.path.removePrefix("memory:")])
+        dana.stop()
     }
 
     /**

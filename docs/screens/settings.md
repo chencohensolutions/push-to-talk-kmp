@@ -273,7 +273,9 @@ A row, "Storage · Cache size, low storage, streaming videos", opens Settings �
   the phone. A video bigger than the cache limit always streams.
 - **My originals** (2026-12-06, hen: "the original will upload to server only when connected to charger and on wifi";
   "automatically upload original disabled by default"; `OriginalUploads.kt` in sharedLogic and androidApp):
-  **Upload my originals** (off by default): what I share goes up to the server by itself; under it, while on, **Only on
+  **Upload my original pictures** (on by default, 2026-12-11, hen: "images should upload the original by default"): a
+  picture's original goes up at once, on any network, so it opens sharp for everyone. **Upload my original videos**
+  (`uploadOriginals`, off by default): videos and files I share go up to the server by themselves; under it, while on, **Only on
   Wi-Fi while charging** (on by default; off, at once on any network). **When someone asks for an original**, a pick of
   three: On Wi-Fi while charging (the default: it goes up by itself then, without asking me), At once (any network), or
   Ask me each time (a notification asks). **Waiting to upload · N** (its MB) opens `WaitingUploadsScreen.kt`: my

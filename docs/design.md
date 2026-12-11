@@ -1070,7 +1070,11 @@ server's `media_total_gb`, 1 TB, lets what was fetched longest ago go): previews
 `&keep=media` (`BlobApi.putMediaPiece`) and the message says so (`MediaContent.keepDays`, `FOREVER`; 0 from older
 apps means 30 days), so a phone that got it lets its previews go from the cache, to be fetched again. **When originals go up** (2026-12-06, hen: "automatically upload original disabled by default"; a requested one
 "over wifi and charging, the default"). `media/OriginalUploads.kt` decides from `UploadPolicy`, the Storage settings:
-- Upload my originals (`uploadOriginals`, off by default): every original goes up after its message, with Only on
+- Upload my original pictures (`uploadPictures`, on by default; 2026-12-11, hen: "images should upload the original by
+  default"): a picture's original goes up at once after its message, on any network, and the chat is told with a READY
+  reply, so opening it full screen (which asks for a picture's original by itself) gets it from the server.
+- Upload my original videos (`uploadOriginals`, off by default; also files, and pictures with the switch above off;
+  2026-12-11, hen: "don't upload the original video by default"): every such original goes up after its message, with Only on
   Wi-Fi while charging (`uploadWifiCharging`, on) holding it until the phone is on an unmetered network and charging.
   The chat is told with a READY reply as if someone had asked: it then opens for anyone straight from the server.
 - When someone asks for an original (`requestedOriginals`): On Wi-Fi while charging (default, no approval), At once
