@@ -1262,6 +1262,7 @@
     <string name="chat_storage_clear_body">מוחק מה שאפשר לקבל שוב: תצוגות שעדיין בשרת, ומקורות שיש למישהו אחר. התצוגות ששיתפת והעותקים היחידים נשארים.</string>
     <string name="chat_storage_cleared">נוקו %1$s</string>
     <string name="media_draft_drop">לא לשלוח</string>
+    <string name="media_preparing">מכינים · %1$d מתוך %2$d</string>
     <string name="media_draft_send">שליחה</string>
     <string name="media_draft_remove">להוציא את זו</string>
     <string name="media_original_asking">מבקש את המקור</string>
@@ -1312,8 +1313,10 @@
     <string name="storage_server_section">בשרת שלך</string>
     <string name="storage_server_note">מה שמשתפים נשמר בשרת שלך, מוצפן כך שרק ההתכתבות יכולה לפתוח. המקורות עולים כשמישהו מבקש אותם, או מעצמם כשהעלאת המקורות פועלת, כך שהם נפתחים גם כשהטלפון הזה כבוי. כשה־1 TB בשרת מתמלא, מה שנפתח הכי מזמן יוצא ראשון, אף פעם לא עותק יחיד.</string>
     <string name="storage_mine_section">המקורות שלי</string>
-    <string name="storage_upload_originals">העלאת המקורות שלי לשרת</string>
-    <string name="storage_upload_originals_body">מה שמשתפים עולה לשרת מעצמו, כך שנפתח גם כשהטלפון כבוי. כבוי: מקור עולה רק כשמישהו מבקש אותו.</string>
+    <string name="storage_upload_pictures">העלאת התמונות המקוריות שלי</string>
+    <string name="storage_upload_pictures_body">המקור של תמונה עולה לשרת מיד, בכל רשת, כך שהיא נפתחת חדה אצל כולם. כבוי: הוא עולה רק כשמישהו מבקש אותו.</string>
+    <string name="storage_upload_originals">העלאת הסרטונים המקוריים שלי</string>
+    <string name="storage_upload_originals_body">סרטונים וקבצים שמשתפים עולים לשרת מעצמם, כך שנפתחים גם כשהטלפון כבוי. כבוי: מקור עולה רק כשמישהו מבקש אותו.</string>
     <string name="storage_upload_wifi_charging">רק ברשת אלחוטית ובזמן טעינה</string>
     <string name="storage_upload_wifi_charging_body">ההעלאה נעצרת כשיוצאים מהרשת האלחוטית או מנתקים מהמטען, וממשיכה מאותה נקודה.</string>
     <string name="storage_requests">כשמישהו מבקש מקור</string>

@@ -330,8 +330,11 @@ fun HomeApp(
     }
     // Pictures sent before their caption, by chat: the message whose caption is being written.
     val mediaCaptions = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    // Shared to a chat and being got ready (2026-12-11, hen: many pictures took long to show "without any indication").
+    val mediaPreparing = remember { androidx.compose.runtime.mutableStateMapOf<String, com.chencohen.ptt.ui.media.MediaPreparing>() }
     fun sendShared(chat: String, uris: List<String>) {
-        messaging.draftMedia(chat, uris) { drafts ->
+        messaging.draftMedia(chat, uris, { i -> mediaPreparing[chat]?.let { mediaPreparing[chat] = it.copy(ready = it.ready + i) } }) { drafts ->
+            mediaPreparing.remove(chat)
             if (drafts.isEmpty()) messages.post(resources.getString(R.string.share_failed))
             else mediaDrafts[chat] = mediaDrafts[chat].orEmpty() + drafts
         }
@@ -344,7 +347,17 @@ fun HomeApp(
     // its original is on the server (2026-11-30, hen: no full photo access; SharedSources, MediaSharing.uploadAhead).
     val shareScope = androidx.compose.runtime.rememberCoroutineScope()
     fun shareIn(chat: String, uris: List<String>) {
-        shareScope.launch { sendShared(chat, com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris)) }
+        // Shown at once: copying and making the previews of many can take a while.
+        if (uris.isNotEmpty()) mediaPreparing[chat] = com.chencohen.ptt.ui.media.MediaPreparing(uris)
+        shareScope.launch {
+            val sources = try {
+                com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                mediaPreparing.remove(chat)
+                throw e
+            }
+            sendShared(chat, sources)
+        }
     }
     // A talk notification's Play: the burst plays from the chat's history.
     LaunchedEffect(openedClip) { if (openedClip != null) messaging.playClip(openedClip) }
@@ -406,7 +419,7 @@ fun HomeApp(
             pressOrUnlock = ::pressOrUnlock,
         ),
     )
-    val chatHost = remember { ChatHost(chatCalls, messages, mediaDrafts, mediaCaptions, uploads, transfers, encoding) }
+    val chatHost = remember { ChatHost(chatCalls, messages, mediaDrafts, mediaCaptions, mediaPreparing, uploads, transfers, encoding) }
     @Composable
     fun ChatScreenFor(user: String, header: (@Composable () -> Unit)? = null, stage: (@Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit)? = null, pushTo: String? = null, writeHint: String? = null, writeOpens: (() -> Unit)? = null) {
         ChatRoute(user, state.device?.user.orEmpty(), messaging, chatHost, header = header, stage = stage, pushTo = pushTo, writeHint = writeHint, writeOpens = writeOpens)

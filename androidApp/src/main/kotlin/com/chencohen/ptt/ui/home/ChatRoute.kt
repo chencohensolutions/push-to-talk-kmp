@@ -58,6 +58,8 @@ internal class ChatHost(
     /** Pictures picked for a chat, not sent yet; and those sent before their caption (the message it is written for). */
     val mediaDrafts: SnapshotStateMap<String, List<TextMessage>>,
     val mediaCaptions: SnapshotStateMap<String, String>,
+    /** Pictures and videos shared to a chat being read into its draft, shown at once (2026-12-11). */
+    val mediaPreparing: SnapshotStateMap<String, com.chencohen.ptt.ui.media.MediaPreparing>,
     val uploads: State<Map<String, Float>>,
     val transfers: State<Map<String, Float>>,
     val encoding: State<Map<String, Float>>,
@@ -206,7 +208,8 @@ internal fun ChatRoute(
     // Made once for the chat; again only when what it carries besides its calls changed (what the writing bubble
     // answers, pictures waiting in it, whether one can write here). It was made anew each time home was built, so
     // every row, given it, counted as changed.
-    val actions = remember(chat, host, messaging, context, resources, slice.replying, mediaDraft, mediaCaption, writable, attachPicker, camera) {
+    val mediaPreparing = host.mediaPreparing[chat]
+    val actions = remember(chat, host, messaging, context, resources, slice.replying, mediaDraft, mediaCaption, mediaPreparing, writable, attachPicker, camera) {
         ConversationActions(
             back = { host.now.leaveChat() },
             keepFaceGift = { id -> com.chencohen.ptt.keepFaceGift(context, id) },
@@ -280,6 +283,7 @@ internal fun ChatRoute(
             openMedia = { id, item -> host.now.push("view/$id/$item") },
             mediaDraft = mediaDraft,
             mediaCaption = mediaCaption,
+            mediaPreparing = mediaPreparing,
             uploads = host.uploads,
             transfers = host.transfers,
             encoding = host.encoding,

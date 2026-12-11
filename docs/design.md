@@ -1046,8 +1046,9 @@ hides a picture's place from the app, so a picked picture has none). What is sha
 (`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
 (Samsung's Gallery, a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
-original goes up at once on any network (`MediaPreparer.temporaryCopy`; other originals wait for Wi-Fi), and once the
-server has it the copy is deleted and the item's source forgotten, so it is read from the server (which keeps shared
+original goes up when any other would, by When originals go up below (`MediaPreparer.temporaryCopy`; until
+2026-12-11 it went at once on any network, and hen: "don't upload the original video by default"), so the copy stays
+in `files/media-copies` until someone asks for it or Upload my originals sends it. Once the server has it the copy is deleted and the item's source forgotten, so it is read from the server (which keeps shared
 media forever) by everyone, this phone too. It goes up with `&only=true`: the server has the only copy and never
 deletes it to make room, only its maker does, from Settings › Storage › On the server (`ServerFilesScreen`,
 `MediaSharing.serverFiles` over the server's `myFiles`; docs/screens/settings.md). Deleting the message first deletes the copy too. A shared file
@@ -1069,7 +1070,11 @@ server's `media_total_gb`, 1 TB, lets what was fetched longest ago go): previews
 `&keep=media` (`BlobApi.putMediaPiece`) and the message says so (`MediaContent.keepDays`, `FOREVER`; 0 from older
 apps means 30 days), so a phone that got it lets its previews go from the cache, to be fetched again. **When originals go up** (2026-12-06, hen: "automatically upload original disabled by default"; a requested one
 "over wifi and charging, the default"). `media/OriginalUploads.kt` decides from `UploadPolicy`, the Storage settings:
-- Upload my originals (`uploadOriginals`, off by default): every original goes up after its message, with Only on
+- Upload my original pictures (`uploadPictures`, on by default; 2026-12-11, hen: "images should upload the original by
+  default"): a picture's original goes up at once after its message, on any network, and the chat is told with a READY
+  reply, so opening it full screen (which asks for a picture's original by itself) gets it from the server.
+- Upload my original videos (`uploadOriginals`, off by default; also files, and pictures with the switch above off;
+  2026-12-11, hen: "don't upload the original video by default"): every such original goes up after its message, with Only on
   Wi-Fi while charging (`uploadWifiCharging`, on) holding it until the phone is on an unmetered network and charging.
   The chat is told with a READY reply as if someone had asked: it then opens for anyone straight from the server.
 - When someone asks for an original (`requestedOriginals`): On Wi-Fi while charging (default, no approval), At once

@@ -988,6 +988,16 @@ nothing moves when it comes. In a message of several, the same long press puts a
 phone had opens nothing any more ("can the peer download it again because he have the key"). A message's last one goes
 by deleting the message.
 
+**Getting them ready** (`MediaPreparingBox`, 2026-12-11, hen: "when i pick many images from gallery and share them
+with the app it takes a long time to see in the ui the message with the images without any indication of what
+happens"; then "it need to be seen immediately and the encoding process of images will be shown"): the moment
+something is shared to the chat, the draft shows with every picture and video in it (the phone's own thumbnail), each
+dimmed under a turning ring until its previews are made, and "Getting them ready · 7 of 20" with a filling ring where
+the caption goes (test tag `media-preparing`). The shared-in copies are made first (`SharedSources`), then one is
+made at a time (hen, 2026-12-06: "encode only one file at a time"), in their order (`MediaSharing.prepare`, `PREPARE_AT_ONCE`, each one's place told as it is ready); then
+the real draft takes its place. The draft, its caption box and this one sit on the chat's own colour, so the messages
+they rise over don't show through (hen: "the message bubble is transparent, it shouldn't").
+
 **Writing a caption first** (`ui/media/MediaDraftBox.kt`; hen: "the image should be 100% width and the textbox
 should be its max width of a bubble", mock `mockups/share-media/caption-in-box-v2.png`). What is picked (the +
 button, or Talk in Android's Share menu) isn't sent at once: it is laid out as the message it will become, the

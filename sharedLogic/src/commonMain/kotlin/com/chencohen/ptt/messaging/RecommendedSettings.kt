@@ -44,6 +44,7 @@ object RecommendedSettings {
             clearCacheWhenLow = d.clearCacheWhenLow,
             streamVideos = d.streamVideos,
             uploadOriginals = d.uploadOriginals,
+            uploadPictures = d.uploadPictures,
             uploadWifiCharging = d.uploadWifiCharging,
             requestedOriginals = d.requestedOriginals,
             originalVideosAtOnce = d.originalVideosAtOnce,

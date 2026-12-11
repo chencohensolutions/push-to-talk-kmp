@@ -285,6 +285,12 @@ data class TalkSettings(
      * opens with my phone off. Off (the default, 2026-12-06, hen): an original goes up only when someone asks.
      */
     val uploadOriginals: Boolean = false,
+    /**
+     * Settings › Storage › Upload my original pictures (2026-12-11, hen: "images should upload the original by
+     * default"): a picture's original goes up at once, on any network, so it opens sharp for everyone. On by default;
+     * [uploadOriginals] is then for videos and files only.
+     */
+    val uploadPictures: Boolean = true,
     /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default); off, at once on any network. */
     val uploadWifiCharging: Boolean = true,
     /** Settings › Storage › When someone asks for an original (2026-12-06, hen): one of [com.chencohen.ptt.media.RequestedOriginals]. */
@@ -1294,7 +1300,7 @@ internal class Messaging(
         unmetered = { unmetered() },
         charging = { charging() },
         uploadPolicy = {
-            _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals) }
+            _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals, it.uploadPictures) }
         },
         myFiles = { api.myFiles() },
     )
@@ -1413,7 +1419,8 @@ internal class Messaging(
      * there, kept as messages and sent (uploaded first). Answers the messages.
      */
     /** Reads [sources] for [chat] into a draft: shown in the chat with its caption written in place, not sent yet. */
-    suspend fun draftMedia(chat: String, sources: List<String>): List<TextMessage> = media.prepare(chat, sources, "", keep = false)
+    suspend fun draftMedia(chat: String, sources: List<String>, ready: (index: Int) -> Unit = {}): List<TextMessage> =
+        media.prepare(chat, sources, "", keep = false, ready = ready)
 
     /**
      * Picture [itemId] of message [messageId] (a draft, or sent, mine or anyone's in the chat: 2026-11-29, hen) given the
@@ -2456,6 +2463,7 @@ internal class Messaging(
         clearCacheWhenLow = settings.clearCacheWhenLow,
         streamVideos = settings.streamVideos,
         uploadOriginals = settings.uploadOriginals,
+        uploadPictures = settings.uploadPictures,
         uploadWifiCharging = settings.uploadWifiCharging,
         requestedOriginals = settings.requestedOriginals,
         originalVideosAtOnce = settings.originalVideosAtOnce,
@@ -2569,6 +2577,7 @@ internal class Messaging(
         settings.streamVideos = talk.streamVideos
         // Written only when changed, so a later change of the default reaches phones that never chose.
         if (talk.uploadOriginals != before.uploadOriginals) settings.uploadOriginals = talk.uploadOriginals
+        if (talk.uploadPictures != before.uploadPictures) settings.uploadPictures = talk.uploadPictures
         if (talk.uploadWifiCharging != before.uploadWifiCharging) settings.uploadWifiCharging = talk.uploadWifiCharging
         if (talk.requestedOriginals != before.requestedOriginals) settings.requestedOriginals = talk.requestedOriginals
         settings.originalVideosAtOnce = talk.originalVideosAtOnce
@@ -2578,7 +2587,7 @@ internal class Messaging(
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
         // The rules for my originals changed: what waits may go now, or stop until its conditions come.
-        if (talk.uploadOriginals != before.uploadOriginals || talk.uploadWifiCharging != before.uploadWifiCharging || talk.requestedOriginals != before.requestedOriginals) {
+        if (talk.uploadOriginals != before.uploadOriginals || talk.uploadPictures != before.uploadPictures || talk.uploadWifiCharging != before.uploadWifiCharging || talk.requestedOriginals != before.requestedOriginals) {
             scope.launch { runCatching { media.conditionsChanged() } }
         }
         // Whom I let through Do Not Disturb changed: the contacts are told (AboutContent.urgentOk), so their card knows.

@@ -39,8 +39,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
@@ -99,7 +99,7 @@ interface MediaPreparer {
 
     /**
      * Whether [source] is a copy the phone made only because it couldn't read the shared file again later (2026-11-30,
-     * hen): its original goes up at once, on any network, and the copy is deleted once the server has it.
+     * hen): its original goes up when any other would (2026-12-11), and the copy is deleted once the server has it.
      */
     fun temporaryCopy(source: String): Boolean = false
 
@@ -425,20 +425,33 @@ internal class MediaSharing(
      * Reads [sources] and keeps them as messages to [chat] (pending; [deliver] uploads and sends them), at most
      * [MAX_ITEMS] items each, [caption] on the first. Answers the messages; empty when nothing could be read.
      */
-    suspend fun prepare(chat: String, sources: List<String>, caption: String, keep: Boolean = true): List<TextMessage> {
+    suspend fun prepare(chat: String, sources: List<String>, caption: String, keep: Boolean = true, ready: (index: Int) -> Unit = {}): List<TextMessage> {
         val preparer = preparer ?: return emptyList()
         val widths = screens(chat)
         val mine = sharedHere()
-        val items: List<Any> = sources.mapNotNull { source ->
-            try {
-                // Shared before (in this chat or another): sent again as the same item, nothing made or uploaded again
-                // (2026-11-28, hen: "share images between groups without doubling the storage").
-                earlier(source, mine)?.let { (m, item) -> Again(m, withTakenWhere(item, source), source) } ?: preparer.prepare(source) { PreviewSpec.widths(widths, it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
+        // One at a time, in their order (2026-12-11, hen: many pictures shared from the gallery took long to show, with
+        // nothing saying why); [ready] is told each one's place in [sources] once it is ready (or found unreadable),
+        // for the chat's draft that shows them all at once and each one's progress.
+        val gate = Semaphore(PREPARE_AT_ONCE)
+        val count = Mutex()
+        val items: List<Any> = kotlinx.coroutines.coroutineScope {
+            sources.mapIndexed { index, source ->
+                async {
+                    val item = gate.withPermit {
+                        try {
+                            // Shared before (in this chat or another): sent again as the same item, nothing made or uploaded again
+                            // (2026-11-28, hen: "share images between groups without doubling the storage").
+                            earlier(source, mine)?.let { (m, item) -> Again(m, withTakenWhere(item, source), source) } ?: preparer.prepare(source) { PreviewSpec.widths(widths, it) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    count.withLock { ready(index) }
+                    item
+                }
+            }.awaitAll().filterNotNull()
         }
         val out = mutableListOf<TextMessage>()
         // Sent quietly or urgent, as texts are (2026-12-01, hen): every message of this send carries the chat's tone.
@@ -1182,7 +1195,7 @@ internal class MediaSharing(
         val policy = uploadPolicy()
         val wifi = unmetered()
         val plugged = charging()
-        val ahead = OriginalUploads.ahead(policy, wifi, plugged, preparer?.temporaryCopy(source) == true)
+        val ahead = OriginalUploads.ahead(policy, item.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE, wifi, plugged)
         if (ahead == 0) return 0
         val asked = askedOf(message.id, item.id) ?: return ahead
         return OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW)
@@ -2517,6 +2530,12 @@ internal class MediaSharing(
 
     companion object {
         const val MAX_ITEMS = 30
+
+        /**
+         * Pictures and videos read and made into previews at once when a draft is made: one, as hen asked of every
+         * encoding (2026-12-06, "encode only one file at a time"); the draft shows each one's progress meanwhile.
+         */
+        const val PREPARE_AT_ONCE = 1
         const val MAX_CAPTION = 4000
 
         /**
