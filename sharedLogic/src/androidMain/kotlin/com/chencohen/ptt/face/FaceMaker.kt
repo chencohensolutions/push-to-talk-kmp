@@ -538,24 +538,48 @@ object FaceMaker {
         return Bitmap.createScaledBitmap(drawn, OUT, OUT, true)
     }
 
+    /**
+     * How big the face is where the style model sees it, against the picture's frame (FaceFrame). DCT-Net draws a small
+     * face as a 3D cartoon (big eyes, smooth skin) and a big one nearly as the photo (2026-12-11, hen: "it suppose to
+     * look like 3d animation cartoon"); the same frame for every face (2026-12-07) made the face fill more of the model's
+     * input, so the cartoon faded. The crop is drawn this much smaller around the eyes, on white, and the drawing is
+     * scaled back, so the face keeps its frame and the model sees it as small as it draws best.
+     */
+    private const val MODEL_FACE = 0.7f
+
     private suspend fun drawFull(context: Context, prepared: Prepared, style: FaceStyle): Bitmap? = withContext(Dispatchers.Default) {
         if (!download(context, style)) return@withContext null
         initialize(context)
-        val pixels = IntArray(SIZE * SIZE).also { prepared.crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
+        // The eyes' point (FaceFrame) stays where it is; the rest comes closer to it.
+        val px = SIZE / 2f
+        val py = FaceFrame.EYE_Y * SIZE
+        val small = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        Canvas(small).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(prepared.crop, Matrix().apply { postScale(MODEL_FACE, MODEL_FACE, px, py) }, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        val pixels = IntArray(SIZE * SIZE).also { small.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
         val interpreter = interpreter(context, style.file, bundled = false)
-        val out = IntArray(SIZE * SIZE)
         val input = ByteBuffer.allocateDirect(SIZE * SIZE * 3 * 4).order(ByteOrder.nativeOrder())
         for (p in pixels) { input.putFloat(Color.blue(p).toFloat()); input.putFloat(Color.green(p).toFloat()); input.putFloat(Color.red(p).toFloat()) }
         input.rewind()
         val output = ByteBuffer.allocateDirect(SIZE * SIZE * 3).order(ByteOrder.nativeOrder())
         synchronized(interpreter) { interpreter.run(input, output) }
         output.rewind()
-        for (i in out.indices) {
+        for (i in pixels.indices) {
             val b = output.get().toInt() and 0xff
             val g = output.get().toInt() and 0xff
             val r = output.get().toInt() and 0xff
-            out[i] = withAlpha(Color.rgb(r, g, b), prepared.mask[i])
+            pixels[i] = Color.rgb(r, g, b)
         }
+        small.setPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        // The drawing back in the picture's frame, then cut out by the person's outline.
+        val drawn = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        Canvas(drawn).drawBitmap(small, Matrix().apply { postScale(1 / MODEL_FACE, 1 / MODEL_FACE, px, py) }, Paint(Paint.FILTER_BITMAP_FLAG))
+        small.recycle()
+        val out = IntArray(SIZE * SIZE).also { drawn.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
+        drawn.recycle()
+        for (i in out.indices) out[i] = withAlpha(out[i], prepared.mask[i])
         Bitmap.createBitmap(out, SIZE, SIZE, Bitmap.Config.ARGB_8888)
     }
 
