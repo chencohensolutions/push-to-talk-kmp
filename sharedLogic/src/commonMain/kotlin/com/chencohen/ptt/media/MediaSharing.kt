@@ -429,7 +429,7 @@ internal class MediaSharing(
         val preparer = preparer ?: return emptyList()
         val widths = screens(chat)
         val mine = sharedHere()
-        // A few at once, in their order (2026-12-11, hen: many pictures shared from the gallery took long to show, with
+        // One at a time, in their order (2026-12-11, hen: many pictures shared from the gallery took long to show, with
         // nothing saying why); [ready] is told each one's place in [sources] once it is ready (or found unreadable),
         // for the chat's draft that shows them all at once and each one's progress.
         val gate = Semaphore(PREPARE_AT_ONCE)
@@ -2531,8 +2531,11 @@ internal class MediaSharing(
     companion object {
         const val MAX_ITEMS = 30
 
-        /** Pictures and videos read and made into previews at once when a draft is made (each holds a decoded picture). */
-        const val PREPARE_AT_ONCE = 3
+        /**
+         * Pictures and videos read and made into previews at once when a draft is made: one, as hen asked of every
+         * encoding (2026-12-06, "encode only one file at a time"); the draft shows each one's progress meanwhile.
+         */
+        const val PREPARE_AT_ONCE = 1
         const val MAX_CAPTION = 4000
 
         /**

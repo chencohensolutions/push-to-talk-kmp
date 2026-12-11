@@ -194,7 +194,7 @@ class MediaSharingTest {
     }
 
     /**
-     * Many pictures shared at once are got ready a few at a time, in their order, and the chat is told which are ready
+     * Many pictures shared at once are got ready one at a time, in their order, and the chat is told which are ready
      * as they come (2026-12-11, hen: they took long to show "without any indication of what happens").
      */
     @Test
