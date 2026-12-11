@@ -336,6 +336,50 @@ class GroupsTest {
         listOf(hen, noa, again).forEach { it.stop() }
     }
 
+    @Test
+    fun aMemberWhoMissedTheOwnersChangeAsksForItWhenAKeyDoesntMatch() = runTest {
+        // 2026-12-11 (hen: "how to prevent it in the future?"): Noa, not paired with Dana, missed the owner's change
+        // naming Dana's new key. Her phone finds the server's key for Dana isn't the one it holds, asks the owner for
+        // the group, and Dana's messages open again.
+        var clock = 1_000_000L
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        val oldKey = Base64.encode(dana.engine.identityKey()!!)
+        val again = danaStartsOver(server, hen, dana) { clock }
+        // Noa's copy of the group is the one before: Dana on her old key, trusted on it.
+        val held = noa.store.group(id)!!
+        noa.store.putGroup(held.copy(version = held.version - 1, members = held.members.map { if (it.user == "dana") it.copy(identityKey = oldKey) else it }))
+        noa.engine.forget("dana")
+        noa.engine.trustIdentity("dana", Base64.decode(oldKey))
+
+        again.messaging.sendText(Group.chatOf(id), "One")
+        advanceUntilIdle()
+        assertEquals(Base64.encode(again.engine.identityKey()!!), noa.group(id).member("dana")!!.identityKey, "the owner's state came again")
+        clock += 120_000
+        again.messaging.sendText(Group.chatOf(id), "Two")
+        advanceUntilIdle()
+        assertTrue(noa.chat(id).any { it.body == "Two" }, "her messages open on Noa's phone again")
+        listOf(hen, noa, again).forEach { it.stop() }
+    }
+
+    @Test
+    fun theOwnerSendsAMissedChangeAgainOnTheNextRefresh() = runTest {
+        // 2026-12-11: a change of the owner's that didn't reach a member goes to them again, until it does.
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        server.refuseSendsTo += "noa"
+        hen.messaging.groups.rename(id, "Trip 2", null)
+        advanceUntilIdle()
+        assertEquals("Trip", noa.group(id).name, "the change didn't reach her")
+        server.refuseSendsTo -= "noa"
+        hen.messaging.groups.refresh()
+        advanceUntilIdle()
+        assertEquals("Trip 2", noa.group(id).name, "sent again on the next refresh")
+        listOf(hen, dana, noa).forEach { it.stop() }
+    }
+
     /** Dana starts over on a new install (number 2) and Hen, the owner, accepts her new key. */
     private suspend fun TestScope.danaStartsOver(server: FakeServer, hen: GroupPhone, dana: GroupPhone, clock: () -> Long): GroupPhone {
         dana.stop()

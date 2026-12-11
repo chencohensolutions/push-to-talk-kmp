@@ -1017,6 +1017,11 @@ A member's sender key and requests are taken on the key the group names, or on t
 a paired contact; in the second case this phone asks the owner for the group's state again (2026-12-10: Sharon paired
 with Hadar and Yaakov on their new keys but still held the group naming their old ones, and nothing of theirs opened).
 (`aMemberPairedOnTheNewKeyOpensTheGroupThoughTheOwnersChangeWasMissed`.)
+Two more guards (2026-12-11, hen: "how to prevent it in the future?"): a member's phone that meets a member on a key
+its copy doesn't name (a sender key on another key, or the server's key for them when it asks for their sender key)
+asks the owner for the group's state, and trusts only what the owner signed; and the owner's phone keeps the members
+a change didn't reach and sends them the group's last state again on each refresh until it gets through.
+(`aMemberWhoMissedTheOwnersChangeAsksForItWhenAKeyDoesntMatch`, `theOwnerSendsAMissedChangeAgainOnTheNextRefresh`.)
 
 ## Who holds what (2026-11-28, hen)
 
