@@ -343,9 +343,16 @@ class GroupsTest {
         // the group, and Dana's messages open again.
         var clock = 1_000_000L
         val server = FakeServer()
-        val (hen, dana, noa) = trip(server)
+        val hen = GroupPhone(server, "hen", this, 1, clock = { clock })
+        val dana = GroupPhone(server, "dana", this, 2, clock = { clock })
+        val noa = GroupPhone(server, "noa", this, 3, clock = { clock })
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, dana)
+        pair(hen, noa)
         val id = makeTrip(hen, dana, noa)
         val oldKey = Base64.encode(dana.engine.identityKey()!!)
+        clock += 60_000
         val again = danaStartsOver(server, hen, dana) { clock }
         // Noa's copy of the group is the one before: Dana on her old key, trusted on it.
         val held = noa.store.group(id)!!
@@ -436,7 +443,10 @@ class GroupsTest {
         again.messaging.sendText(Group.chatOf(id), "missed")
         advanceUntilIdle()
         assertTrue(hen.chat(id).any { it.body == "missed" })
-        assertFalse(noa.chat(id).any { it.body == "missed" }, "her key isn't the one Noa's phone trusts")
+        // Noa's phone found the server's key for Dana isn't the one it trusts and asked Hen for the group (2026-12-11):
+        // the owner's state names her new key, and the missed message came in the owner's history.
+        assertContentEquals(again.engine.identityKey(), noa.engine.trustedIdentity("dana"))
+        assertTrue(noa.chat(id).any { it.body == "missed" }, "from the owner's history, asked for at once")
 
         noa.messaging.groups.refresh()
         advanceUntilIdle()
