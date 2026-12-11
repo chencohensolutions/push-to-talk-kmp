@@ -109,6 +109,48 @@ class IosMediaFiles : MediaFiles {
         }.onFailure { runCatching { fs.delete(partial) } }
     }
 
+    override fun readPart(name: String, offset: Long, length: Int): ByteArray? {
+        val found = found(name) ?: return null
+        return runCatching {
+            fs.openReadOnly(found).use { handle ->
+                val n = (handle.size() - offset).coerceIn(0, length.toLong()).toInt()
+                val out = ByteArray(n)
+                var at = 0
+                while (at < n) {
+                    val got = handle.read(offset + at, out, at, n - at)
+                    if (got <= 0) break
+                    at += got
+                }
+                if (at == n) out else out.copyOf(at)
+            }
+        }.getOrNull()
+    }
+
+    /** A part being written in pieces: in Caches until it is finished, not named as a kept part (".part"). */
+    private fun growing(name: String): Path? = name.takeIf { MediaSharing.validBlob(it) }?.let { gotDir / "$it.grow" }
+
+    override fun appendGrowing(name: String, bytes: ByteArray) {
+        val file = growing(name) ?: return
+        runCatching {
+            fs.createDirectories(gotDir)
+            fs.appendingSink(file).buffer().use { it.write(bytes) }
+        }
+    }
+
+    override fun finishGrowing(name: String, sent: Boolean) {
+        val partial = growing(name) ?: return
+        val file = fileOf(name) ?: return
+        val dir = if (sent) sentDir else gotDir
+        runCatching {
+            fs.createDirectories(dir)
+            fs.atomicMove(partial, dir / file)
+        }.onFailure { runCatching { fs.delete(partial) } }
+    }
+
+    override fun dropGrowing(name: String) {
+        growing(name)?.let { runCatching { fs.delete(it) } }
+    }
+
     override fun read(name: String): ByteArray? {
         val found = found(name) ?: return null
         val bytes = runCatching { fs.read(found) { readByteArray() } }.getOrNull() ?: return null

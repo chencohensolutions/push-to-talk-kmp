@@ -68,6 +68,19 @@ class PreparedItem(
 
 class PreparedPreview(val width: Int, val height: Int, val bytes: ByteArray, val mime: String = "image/jxl")
 
+/**
+ * A video's clip as made (2026-12-11, hen: "5mb per second, unlimited length"): a file of [size] bytes the preparer
+ * keeps until [dispose], read in pieces through [open] as it is sealed and kept, so no clip is ever whole in memory.
+ */
+class PreparedClip(
+    val width: Int,
+    val height: Int,
+    val size: Long,
+    val mime: String,
+    val open: suspend () -> OriginalReader?,
+    val dispose: () -> Unit = {},
+)
+
 /** A picture's previews made again for a new [CropContent], and its ThumbHash of that part. */
 class PreparedCrop(val previews: List<PreparedPreview>, val thumb: ByteArray = ByteArray(0))
 
@@ -90,9 +103,9 @@ interface MediaPreparer {
 
     /**
      * The clip of the video at [source] ([width] x [height] upright, [durationMs] long): the whole video in 1080p HEVC,
-     * an MP4, telling [progress] (0 to 1) as it is made; null when it is too long for one or can't be made.
+     * an MP4 of any length, telling [progress] (0 to 1) as it is made; null when it can't be made.
      */
-    suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedPreview? = null
+    suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedClip? = null
 
     /** When and where the picture or video at [source] was taken, read again without making anything; null: unknown. */
     suspend fun takenWhere(source: String): TakenWhere? = null
@@ -954,6 +967,40 @@ internal class MediaSharing(
     }
 
     /**
+     * [clip] sealed chunk by chunk under a new blob id, with a key derived from item key [key], and kept as it is sealed
+     * (2026-12-11, hen: clips of any length): never whole in memory. Null when it couldn't be read whole.
+     */
+    private suspend fun sealClip(key: ByteArray, clip: PreparedClip): PartContent? {
+        val blob = blobId()
+        val partKey = MediaCrypto.partKey(key, blob, MediaCrypto.Part.CLIP)
+        val reader = clip.open() ?: return null
+        try {
+            val chunks = MediaCrypto.chunkCount(clip.size)
+            val buffer = ByteArray(MediaCrypto.CHUNK)
+            for (index in 0 until chunks) {
+                val last = index == chunks - 1
+                val want = if (last) (clip.size - index * MediaCrypto.CHUNK).toInt() else MediaCrypto.CHUNK
+                var filled = 0
+                while (filled < want) {
+                    val got = reader.read(want - filled) ?: break
+                    got.copyInto(buffer, filled)
+                    filled += got.size
+                }
+                if (filled != want) return null.also { files.dropGrowing(blob) }
+                files.appendGrowing(blob, MediaCrypto.sealChunk(partKey, blob, index, last, buffer.copyOf(want)))
+            }
+            if (reader.read(1) != null) return null.also { files.dropGrowing(blob) }
+            files.finishGrowing(blob, sent = true)
+        } catch (e: Exception) {
+            files.dropGrowing(blob)
+            throw e
+        } finally {
+            reader.close()
+        }
+        return PartContent(blob = blob, size = clip.size, width = clip.width, height = clip.height, mime = clip.mime, key = ByteArray(0))
+    }
+
+    /**
      * [again]'s item in message [message]: the same previews and poster (the same blobs), its own id, and not the
      * item's key (2026-11-28, Fable's review: chat A's key mustn't open what is made later for chat B): each part
      * carries its own key, so this chat gets the keys of exactly those files. Its original gets its own key too.
@@ -1065,7 +1112,13 @@ internal class MediaSharing(
         }
         // Ended, with a clip or without one; a Stop (cancelled above) leaves it to be made on Retry.
         clipsTried += item.id
-        made?.let { putClip(messageId, item.id, sealPreview(item.key, it, MediaCrypto.Part.CLIP)) }
+        made?.let { clip ->
+            try {
+                sealClip(item.key, clip)?.let { putClip(messageId, item.id, it) }
+            } finally {
+                clip.dispose()
+            }
+        }
     }
 
     /** The queue of clips being made (one at a time) and of previews and clips going up (one file at a time); both fair, first come first served. */
@@ -1374,14 +1427,14 @@ internal class MediaSharing(
                         _uploads.update { it + (message.id to (done.toFloat() / total).coerceAtMost(1f)) }
                         continue
                     }
-                    val sealed = files.read(part.blob) ?: throw MissingPreviewException()
+                    val sealedSize = files.sizeOf(part.blob).takeIf { it > 0 } ?: throw MissingPreviewException()
                     val peer = if (group == null) message.user else null
                     // A draft's is noted first, so one the app is closed with is deleted on the next start.
                     if (message.id in drafts) store.putDraftUpload(part.blob, message.user)
                     // One file goes up at a time, across every message and draft, in turn (2026-12-06, hen: "a smart
                     // queue"): each finishes sooner than all of them sharing the line would.
                     uploader.withLock {
-                        putSealed(part.blob, peer, group, media.keepDays, sealed) { offset ->
+                        putKept(part.blob, peer, group, media.keepDays) { offset ->
                             transfer(item.id, itemDone + offset, itemTotal)
                             _uploads.update { it + (message.id to ((done + offset).toFloat() / total).coerceAtMost(1f)) }
                         }
@@ -1389,9 +1442,9 @@ internal class MediaSharing(
                     uploaded += mark
                     // Sent meanwhile: no longer a draft's.
                     if (message.id !in drafts) store.removeDraftUpload(part.blob)
-                    itemDone += sealed.size
+                    itemDone += sealedSize
                     transfer(item.id, itemDone, itemTotal)
-                    done += sealed.size
+                    done += sealedSize
                     _uploads.update { it + (message.id to (done.toFloat() / total).coerceAtMost(1f)) }
                 }
             }
@@ -1439,18 +1492,87 @@ internal class MediaSharing(
     }
 
     /**
-     * The clip of video [itemId] of message [messageId] (its 1080p HEVC preview, an MP4), opened: from what this phone
-     * keeps, else fetched from the server (asked of the sharer again when the server let it go) and kept. Null when
-     * there is none or it can't be had now.
+     * Keeps the clip of video [itemId] of message [messageId] (its 1080p HEVC preview, an MP4) on this phone: fetched from
+     * the server chunk by chunk into its file (2026-12-11, hen: clips of any length, never whole in memory), asked of the
+     * sharer again when the server let it go. True once it is kept here; [streamClip] plays it.
      */
-    suspend fun clip(messageId: String, itemId: String): ByteArray? {
-        val message = store.message(messageId) ?: drafts[messageId] ?: return null
-        val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return null
-        val part = item.clip ?: return null
-        return part(item, part, MediaCrypto.Part.CLIP, sent = message.outgoing)
-            ?: if (part.blob in gone && !message.outgoing && message.id !in drafts && askAgain(message, item, part, MediaPart.CLIP)) {
-                part(item, part, MediaCrypto.Part.CLIP, sent = false)
-            } else null
+    suspend fun fetchClip(messageId: String, itemId: String): Boolean {
+        val message = store.message(messageId) ?: drafts[messageId] ?: return false
+        val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return false
+        val part = item.clip?.takeIf { validBlob(it.blob) } ?: return false
+        if (files.has(part.blob)) return true
+        if (keepClip(item, part, sent = message.outgoing)) return true
+        return part.blob in gone && !message.outgoing && message.id !in drafts && askAgain(message, item, part, MediaPart.CLIP) &&
+            keepClip(item, part, sent = false)
+    }
+
+    private val clipFetches = mutableMapOf<String, CompletableDeferred<Boolean>>()
+
+    /** Clip [part] of [item] read from the server into its file, each chunk checked to open as it comes. */
+    private suspend fun keepClip(item: AttachmentContent, part: PartContent, sent: Boolean): Boolean {
+        val (waiter, fetch) = fetching.withLock {
+            clipFetches[part.blob]?.let { it to false } ?: (CompletableDeferred<Boolean>().also { clipFetches[part.blob] = it } to true)
+        }
+        if (!fetch) return waiter.await()
+        val key = keyOf(item, part, MediaCrypto.Part.CLIP)
+        val chunks = MediaCrypto.chunkCount(part.size)
+        val total = MediaCrypto.sealedSize(part.size)
+        val lastSize = (total - (chunks - 1) * MediaCrypto.SEALED).toInt()
+        val kept = try {
+            files.dropGrowing(part.blob)
+            var done = 0L
+            var bytes = 0L
+            var filled = 0
+            val pending = ByteArray(MediaCrypto.SEALED)
+            transfer(item.id, 0, total)
+            blobs.readFrom(part.blob, 0, follow = false) { got ->
+                var at = 0
+                while (at < got.size) {
+                    if (done >= chunks) throw BlobException(0, "More than the clip's size")
+                    val last = done == chunks - 1
+                    val need = if (last) lastSize else MediaCrypto.SEALED
+                    val n = minOf(need - filled, got.size - at)
+                    got.copyInto(pending, filled, at, at + n)
+                    filled += n
+                    at += n
+                    if (filled == need) {
+                        val sealed = pending.copyOf(need)
+                        MediaCrypto.openChunk(key, part.blob, done, last, sealed) ?: throw BlobException(0, "A piece of the clip didn't open")
+                        files.appendGrowing(part.blob, sealed)
+                        done++
+                        filled = 0
+                        bytes += need
+                        transfer(item.id, bytes, total)
+                    }
+                }
+            }
+            if (done == chunks) {
+                gone -= part.blob
+                files.finishGrowing(part.blob, sent)
+                if (!sent) trimSoon()
+                true
+            } else {
+                files.dropGrowing(part.blob)
+                false
+            }
+        } catch (e: CancellationException) {
+            files.dropGrowing(part.blob)
+            waiter.complete(false)
+            fetching.withLock { clipFetches.remove(part.blob) }
+            _transfers.update { it - item.id }
+            throw e
+        } catch (e: BlobException) {
+            files.dropGrowing(part.blob)
+            if (e.status == 404) gone += part.blob
+            false
+        } catch (_: Exception) {
+            files.dropGrowing(part.blob)
+            false
+        }
+        _transfers.update { it - item.id }
+        waiter.complete(kept)
+        fetching.withLock { clipFetches.remove(part.blob) }
+        return kept
     }
 
     /** Whether video [itemId]'s clip is kept here (it plays at once). */
@@ -1465,7 +1587,7 @@ internal class MediaSharing(
         for (item in items) {
             if (item.kind == com.chencohen.ptt.messaging.MediaKind.VIDEO && !videos) continue
             if (item.previews.isNotEmpty()) preview(messageId, item.id)
-            if (item.clip != null) clip(messageId, item.id)
+            if (item.clip != null) fetchClip(messageId, item.id)
         }
         checkAll(messageId)
     }
@@ -1547,14 +1669,21 @@ internal class MediaSharing(
         return reply?.status == MediaReplyStatus.READY && reply.upload?.blob == part.blob
     }
 
-    /** Uploads [sealed] as blob [blob]: in pieces, so the progress moves smoothly; whole when the server can't take pieces. */
-    private suspend fun putSealed(blob: String, peer: String?, group: String?, keepDays: Int, sealed: ByteArray, progress: (Long) -> Unit = {}) {
+    /**
+     * Uploads blob [blob] as this phone keeps it, sealed: in pieces read from its file one at a time (2026-12-11: a clip
+     * of any length is never whole in memory), so the progress moves smoothly; whole when the server can't take pieces.
+     */
+    private suspend fun putKept(blob: String, peer: String?, group: String?, keepDays: Int, progress: (Long) -> Unit = {}) {
+        val size = files.sizeOf(blob).takeIf { it > 0 } ?: throw MissingPreviewException()
+        // Bigger pieces for a big file (a long clip), so it isn't thousands of requests.
+        val pieceSize = if (size > PIECE * 8L) PIECE.toLong() else PREVIEW_PIECE
         var offset = 0L
         var stuck = 0
         try {
-            while (offset < sealed.size) {
-                val end = minOf(sealed.size.toLong(), offset + PREVIEW_PIECE).toInt()
-                val got = blobs.putMediaPiece(blob, peer, group, keepDays, false, sealed.size.toLong(), offset, sealed.copyOfRange(offset.toInt(), end))
+            while (offset < size) {
+                val n = minOf(size - offset, pieceSize).toInt()
+                val piece = files.readPart(blob, offset, n)?.takeIf { it.size == n } ?: throw MissingPreviewException()
+                val got = blobs.putMediaPiece(blob, peer, group, keepDays, false, size, offset, piece)
                 stuck = if (got <= offset) stuck + 1 else 0
                 if (stuck > 2) throw BlobException(409, "The server keeps another part")
                 offset = got
@@ -1562,7 +1691,7 @@ internal class MediaSharing(
             }
         } catch (e: BlobException) {
             if (e.status != 0) throw e
-            blobs.put(blob, peer, group, sealed)
+            blobs.put(blob, peer, group, files.read(blob) ?: throw MissingPreviewException())
         }
     }
 
@@ -1765,15 +1894,15 @@ internal class MediaSharing(
         val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return null
         val part = item.clip?.takeIf { validBlob(it.blob) } ?: return null
         val key = keyOf(item, part, MediaCrypto.Part.CLIP)
-        val kept = files.read(part.blob)?.takeIf { it.size.toLong() == MediaCrypto.sealedSize(part.size) }
+        val kept = files.sizeOf(part.blob) == MediaCrypto.sealedSize(part.size)
         return streamBlob(part.blob, key, part.size, position, follow = false, kept = kept)
     }
 
     /**
      * Blob [blob] ([size] plain bytes, sealed with [partKey]) read from byte [position] and opened chunk by chunk: from
-     * [kept] (its sealed bytes here) when given, else from the server, [follow]ing a file still being uploaded.
+     * its file here, a chunk at a time, when [kept], else from the server, [follow]ing a file still being uploaded.
      */
-    private fun streamBlob(blob: String, partKey: ByteArray, size: Long, position: Long, follow: Boolean, kept: ByteArray? = null): OriginalStream? {
+    private fun streamBlob(blob: String, partKey: ByteArray, size: Long, position: Long, follow: Boolean, kept: Boolean = false): OriginalStream? {
         val scope = scope ?: return null
         if (position < 0 || position > size) return null
         val chunks = MediaCrypto.chunkCount(size)
@@ -1793,10 +1922,12 @@ internal class MediaSharing(
                 if (out.isNotEmpty()) pieces.send(out)
             }
             try {
-                if (kept != null) {
+                if (kept) {
                     while (done < chunks) {
-                        val from = (done * MediaCrypto.SEALED).toInt()
-                        open(kept, from, if (done == chunks - 1) lastSize else MediaCrypto.SEALED)
+                        val need = if (done == chunks - 1) lastSize else MediaCrypto.SEALED
+                        val sealed = files.readPart(blob, done * MediaCrypto.SEALED, need)?.takeIf { it.size == need }
+                            ?: throw BlobException(0, "The kept video is cut short")
+                        open(sealed, 0, need)
                     }
                     pieces.close()
                     return@launch
@@ -2070,11 +2201,10 @@ internal class MediaSharing(
         uploading["${part.blob}$PREVIEW_ANSWER"] = scope.launch {
             val (peer, grp) = conversationOf(chat)
             val status = try {
-                val sealed = files.read(part.blob)
                 when {
-                    sealed == null -> MediaReplyStatus.GONE
+                    !files.has(part.blob) -> MediaReplyStatus.GONE
                     blobs.share(part.blob, peer, grp) -> MediaReplyStatus.READY // Still there for another chat.
-                    else -> MediaReplyStatus.READY.also { putSealed(part.blob, peer, grp, message.media?.keepDays ?: 0, sealed) }
+                    else -> MediaReplyStatus.READY.also { putKept(part.blob, peer, grp, message.media?.keepDays ?: 0) }
                 }
             } catch (e: CancellationException) {
                 throw e

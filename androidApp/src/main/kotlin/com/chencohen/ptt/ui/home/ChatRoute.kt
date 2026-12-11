@@ -277,7 +277,7 @@ internal fun ChatRoute(
             undoDelete = { ids, item -> messaging.undoDelete(ids, item) },
             deleteNow = { ids, item -> messaging.deleteNow(ids, item) },
             mediaPreview = { id, item -> messaging.mediaPreview(id, item) },
-            mediaClip = { id, item -> messaging.mediaClip(id, item) },
+            mediaClip = com.chencohen.ptt.ui.media.ClipAccess(fetch = { id, item -> messaging.fetchClip(id, item) }, stream = messaging::streamClip),
             mediaText = { id, item, text -> messaging.setMediaText(id, item, text) },
             mediaRemove = { id, item -> messaging.removeMediaItem(id, item) },
             openMedia = { id, item -> host.now.push("view/$id/$item") },

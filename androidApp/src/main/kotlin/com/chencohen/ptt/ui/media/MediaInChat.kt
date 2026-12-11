@@ -861,8 +861,16 @@ private fun EncodeBadge(done: Float) {
 /** Each video of mine whose clip is being made now (0 to 1), by item id: MediaSharing.encoding. */
 internal val LocalEncoding = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Map<String, Float>>> { com.chencohen.ptt.ui.contacts.NoProgress }
 
-/** A video's clip, opened (MediaSharing.clip); null: none, or can't be had now. */
-internal val LocalClips = androidx.compose.runtime.staticCompositionLocalOf<suspend (messageId: String, itemId: String) -> ByteArray?> { { _, _ -> null } }
+/**
+ * A video's clip (2026-12-11, hen: clips of any length): [fetch] keeps it on this phone (MediaSharing.fetchClip, false:
+ * none, or can't be had now), [stream] reads it from a byte on, a chunk at a time, as it plays.
+ */
+internal class ClipAccess(
+    val fetch: suspend (messageId: String, itemId: String) -> Boolean = { _, _ -> false },
+    val stream: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
+)
+
+internal val LocalClips = androidx.compose.runtime.staticCompositionLocalOf { ClipAccess() }
 
 /** Whether the clips in the chat play with their sound (one tap on the speaker turns them all on, until the app closes). */
 private val clipSound = mutableStateOf(false)
@@ -876,14 +884,16 @@ private val clipSound = mutableStateOf(false)
 private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: String, item: AttachmentContent, onPlaying: (Boolean) -> Unit) {
     val clips = LocalClips.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val bytes by produceState<ByteArray?>(null, messageId, item.id) { value = clips(messageId, item.id) }
-    val clip = bytes ?: return
+    // Kept here first, then read a chunk at a time as it plays (2026-12-11: never the whole clip in memory).
+    val kept by produceState(false, messageId, item.id) { value = clips.fetch(messageId, item.id) }
+    if (!kept) return
+    val clip = "$messageId/${item.id}"
     var shown by remember(clip) { mutableStateOf(false) }
     var ended by remember(clip) { mutableStateOf(false) }
     val player = remember(clip) {
-        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
-            val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory { androidx.media3.datasource.ByteArrayDataSource(clip) }
-                .createMediaSource(androidx.media3.common.MediaItem.fromUri("talk://clip/$messageId/${item.id}"))
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build().apply {
+            val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(StreamDataSource.Factory { position -> clips.stream(messageId, item.id, position) })
+                .createMediaSource(androidx.media3.common.MediaItem.fromUri("talk://clip/$clip"))
             setMediaSource(source)
             repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             volume = if (clipSound.value) 1f else 0f
