@@ -283,7 +283,7 @@ internal fun MediaViewer(
                 translationY = lerp(chat.center.y - centre.y - start * keptShift, restY)
                 clipTo(minOf(at, unfolded))
             }) {
-                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, clip = clipBytes, streamClip = streamClip, muted = muted, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { chrome = !chrome }, whole = {
+                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, clip = clipBytes, streamClip = streamClip, muted = muted, active = current, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { chrome = !chrome }, whole = {
                     zoomScope.launch {
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }
@@ -425,6 +425,8 @@ private fun ItemPage(
     clip: suspend (String, String) -> ByteArray? = { _, _ -> null },
     streamClip: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
     muted: Boolean = false,
+    /** The page shown: only it has a player (2026-12-11: two players' buffers ran the app out of memory). */
+    active: Boolean = true,
     onPlayer: (androidx.media3.common.Player?) -> Unit = {},
     tap: () -> Unit,
     whole: () -> Unit = {},
@@ -451,6 +453,10 @@ private fun ItemPage(
     // Where the video is, kept as one player hands over to the next (preview clip, then the original).
     val at = remember(item.id) { PlayAt() }
     when {
+        // A video beside the one shown: its poster only, no player buffering it.
+        (item.kind == MediaKind.VIDEO || videoFile) && !active -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            small?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        }
         item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap) { MediaItem.fromUri(uriOf(ready.path)) }
         videoFile && ready != null && !unplayable -> Player(ready.path, shapeOf(item), muted = muted, onPlayer = onPlayer, tap = tap, failed = { unplayable = true }) { MediaItem.fromUri(uriOf(ready.path)) }
         item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), at, stream, muted, onPlayer, tap)
@@ -534,7 +540,8 @@ private fun ItemPage(
     }
 }
 
-/** A picture that pinches and pans; a double tap zooms in or back. */
+/** A video playing [media], fitted whole in the screen; a tap shows or hides the bars. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun Player(
     key: String,
@@ -549,7 +556,7 @@ private fun Player(
 ) {
     val context = LocalContext.current
     val player = remember(key) {
-        build(ExoPlayer.Builder(context)).build().apply {
+        build(ExoPlayer.Builder(context).setLoadControl(viewerLoadControl())).build().apply {
             // From where the one before it stopped: the original takes over from the preview at the same second.
             setMediaItem(media(), at.position)
             playWhenReady = at.playing
@@ -592,6 +599,22 @@ private fun Player(
         )
     }
 }
+
+/**
+ * How much a viewer player reads ahead: at most [VIEWER_BUFFER_BYTES] in memory, 15 s at most (2026-12-11, hen: the app
+ * ran out of memory playing a video). Media3's default holds up to 50 s and about 130 MB for a video, as the 256 MB the
+ * app may use could not hold; time no longer wins over the size.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun viewerLoadControl(): androidx.media3.exoplayer.LoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(5_000, 15_000, 1_000, 2_000)
+        .setTargetBufferBytes(VIEWER_BUFFER_BYTES)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+
+/** A viewer player's read-ahead in memory. */
+private const val VIEWER_BUFFER_BYTES = 16 shl 20
 
 /** [item]'s shape, width over height, upright (0: not known). */
 private fun shapeOf(item: AttachmentContent): Float = if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else 0f
