@@ -80,15 +80,19 @@ internal object MediaCrypto {
 
     /** A whole finished part opened; null when any chunk doesn't open, or it was cut short. */
     fun openAll(partKey: ByteArray, blob: String, sealed: ByteArray): ByteArray? {
-        plainSize(sealed.size.toLong()) ?: return null
+        val size = plainSize(sealed.size.toLong()) ?: return null
         val count = ((sealed.size + SEALED - 1) / SEALED).coerceAtLeast(1)
-        val out = ArrayList<ByteArray>(count)
+        // Each chunk opened straight into the one result (2026-12-11, hen: the app ran out of memory playing a video):
+        // no list of opened chunks beside it, so a clip takes its sealed bytes and one plain copy, not two.
+        val out = ByteArray(size.toInt())
         for (i in 0 until count) {
             val from = i * SEALED
             val to = minOf(sealed.size, from + SEALED)
-            out += openChunk(partKey, blob, i.toLong(), i == count - 1, sealed.copyOfRange(from, to)) ?: return null
+            val plain = openChunk(partKey, blob, i.toLong(), i == count - 1, sealed.copyOfRange(from, to)) ?: return null
+            if (plain.size != to - from - TAG) return null
+            plain.copyInto(out, i * CHUNK)
         }
-        return joined(out)
+        return out
     }
 
     /**

@@ -1569,23 +1569,19 @@ internal class MediaSharing(
     /** Blob [id] read whole; null when it isn't [expected] bytes (cut short, or not this part). */
     private suspend fun download(id: String, expected: Long, progress: (done: Long, total: Long) -> Unit = { _, _ -> }): ByteArray? {
         if (expected > MAX_PREVIEW_BYTES) return null
-        val chunks = mutableListOf<ByteArray>()
+        // Read into one array of the expected size as it comes (2026-12-11, hen: the app ran out of memory playing a
+        // video): no list of pieces beside it, which held a 45 MB clip twice.
+        val out = ByteArray(expected.toInt())
         var size = 0L
         progress(0, expected)
         blobs.read(id) { bytes ->
+            if (size + bytes.size > expected) throw BlobException(0, "More than the preview's size")
+            bytes.copyInto(out, size.toInt())
             size += bytes.size
-            if (size > expected) throw BlobException(0, "More than the preview's size")
-            chunks += bytes
             progress(size, expected)
         }
         if (size != expected) return null
         gone -= id
-        val out = ByteArray(size.toInt())
-        var at = 0
-        for (c in chunks) {
-            c.copyInto(out, at)
-            at += c.size
-        }
         return out
     }
 
