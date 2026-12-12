@@ -386,8 +386,12 @@ object QuickReplyWindow {
         val inFront = chatInFront(app)
         // Growing into the chat or shrinking back counts as busy: another conversation waits its turn.
         val busy = typed.value.isNotBlank() || talking.value || phase != Phase.Floating
-        val step = synchronized(logic) { logic.arrived(chat, setting && overlay && screenOn, inFront, busy) }
-        Log.i(TAG, "quick reply for $chat: $step (setting $setting, over other apps $overlay, screen on $screenOn, open in front $inFront, busy $busy)")
+        // A game or a video has the whole screen (2026-12-12, hen: "if the user is playing a game or something full
+        // screen then the floating chat should fallback to normal notification"). The floating bar's window knows it
+        // already; without the bar, the drawer's own window finds out before it comes down ([fullScreenProbe]).
+        val full = FloatingWindows.pillWindow != null && FloatingWindows.fullScreen && view == null
+        val step = synchronized(logic) { logic.arrived(chat, setting && overlay && screenOn && !full, inFront, busy) }
+        Log.i(TAG, "quick reply for $chat: $step (setting $setting, over other apps $overlay, screen on $screenOn, open in front $inFront, busy $busy, full screen $full)")
         if (step is QuickReply.Step.Show) main.post { show(app, step.chat) }
         if (step is QuickReply.Step.Update) main.post { answer.more() }
         return step
@@ -402,7 +406,68 @@ object QuickReplyWindow {
         takes(context, chat)
     }
 
+    /**
+     * Whether the screen was free for the drawer that is on its way ([show]), for [probeChat]: the drawer's window is
+     * added unseen above the screen, and its first insets say whether the status bar shows. Hidden, a game or a video
+     * has the whole screen: the drawer goes before it is seen and the message is a normal notification
+     * ([fullScreenFallback]). Main thread.
+     */
+    private enum class Probe { WAITING, FREE, FULL }
+    private var probe: Probe? = null
+    private var probeChat: String? = null
+    /** The opening message's sound waits for the probe ([alertWhenShown]). */
+    private var alertWaiting = false
+
+    /**
+     * The message that opened the window sounds (MessageAlert), once the window is sure to show: at once, or when the
+     * drawer's probe found the screen free; not at all when it fell back to a notification, which sounds itself.
+     */
+    fun alertWhenShown(context: Context) = main.post {
+        val app = context.applicationContext
+        when (probe) {
+            Probe.WAITING -> alertWaiting = true
+            Probe.FULL -> Unit
+            null, Probe.FREE -> MessageAlert.play(app)
+        }
+    }
+
+    /** The drawer's window got its first insets: the screen is free, or a full-screen app has it. */
+    private fun fullScreenProbe(app: Context, frame: android.view.View, which: String, insets: android.view.WindowInsets) {
+        if (probe != Probe.WAITING || probeChat != which || view !== frame) return
+        val full = !insets.isVisible(android.view.WindowInsets.Type.statusBars())
+        Log.i(TAG, "drawer for $which: ${if (full) "a full-screen app has the screen, a notification instead" else "the screen is free"}")
+        if (!full) {
+            probeFree(app)
+            return
+        }
+        probe = Probe.FULL
+        alertWaiting = false
+        main.post { fullScreenFallback(app, frame, which) }
+    }
+
+    private fun probeFree(app: Context) {
+        if (probe != Probe.WAITING) return
+        probe = Probe.FREE
+        if (alertWaiting) MessageAlert.play(app)
+        alertWaiting = false
+    }
+
+    /** The drawer goes before it was seen, and [which]'s messages are a normal notification, sounding as always. */
+    private fun fullScreenFallback(app: Context, frame: android.view.View, which: String) {
+        if (view !== frame || chat.value != which || phase != Phase.Floating) return
+        setWindowChat(app, null)
+        forgetRevealed(app)
+        answer.answer()
+        notifications?.fullScreen(which)
+        gone(app, frame)
+    }
+
     private fun show(context: Context, which: String) {
+        // A new drawer probes again; one already there (another message, another chat) was found free already.
+        if (view == null) {
+            probe = null
+            alertWaiting = false
+        }
         if (phase != Phase.Floating) return
         // Held in the card: another chat's message takes the drawer's own window, as ever.
         if (inMerged.value && chat.value != which) dropCard(context)
@@ -433,13 +498,22 @@ object QuickReplyWindow {
             synchronized(logic) { logic.closed() }
             return
         }
+        // Unseen above the screen until its first insets say no full-screen app has it ([fullScreenProbe]).
+        probe = Probe.WAITING
+        probeChat = which
+        frame.setOnApplyWindowInsetsListener { v, insets ->
+            fullScreenProbe(app, frame, which, insets)
+            v.onApplyWindowInsets(insets)
+        }
         // It comes down from the top edge, gently, untouchable and a little see-through for a moment (OverlayArrival),
         // once it knows how tall it is (a frame or two), or after a moment without; the keyboard waits for a tap.
         frame.translationY = -screenHeight.toFloat()
         var arrived = false
         val arrive = {
-            if (!arrived && view === frame && phase == Phase.Floating) {
+            if (!arrived && view === frame && phase == Phase.Floating && probe != Probe.FULL) {
                 arrived = true
+                // No insets came (never seen so far): it shows, and the message sounds.
+                if (probeChat == which) probeFree(app)
                 firstFit = null
                 OverlayArrival.arrive(wm, frame, params, frame, -(params.height + params.y).toFloat()) { a -> seeThrough.floatValue = a }
             }

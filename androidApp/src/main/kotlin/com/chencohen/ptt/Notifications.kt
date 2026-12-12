@@ -67,7 +67,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             com.chencohen.ptt.messaging.MessagePlace.HELD_WHILE_WOKEN -> android.util.Log.i(TAG, "message for $chat: held while a woken burst plays")
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_OPENED -> {
                 android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
-                MessageAlert.play(context)
+                QuickReplyWindow.alertWhenShown(context)
             }
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_HAS_IT -> android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
             com.chencohen.ptt.messaging.MessagePlace.SHADE -> {
@@ -98,6 +98,16 @@ class Notifications(private val context: Context) : MessageNotifier {
         val (style, count) = hold.unanswered(chat) ?: return
         android.util.Log.i(TAG, "message for $chat: left unanswered in the window, silent notification")
         show(chat, style, count, silent = true)
+    }
+
+    /**
+     * The window would have opened on [chat], but a full-screen app (a game, a video) has the screen (2026-12-12, hen):
+     * its notification now, as it would have been without the window, sound and all.
+     */
+    fun fullScreen(chat: String) {
+        val (style, count) = hold.unanswered(chat) ?: return
+        android.util.Log.i(TAG, "message for $chat: a full-screen app has the screen, notification")
+        show(chat, style, count)
     }
 
     /** [chat] was answered or opened from the window: nothing to post. */
