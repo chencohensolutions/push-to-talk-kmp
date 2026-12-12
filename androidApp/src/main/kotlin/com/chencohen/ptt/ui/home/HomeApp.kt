@@ -446,7 +446,7 @@ fun HomeApp(
                             open = messaging::openOriginal,
                             cancel = messaging::cancelOriginal,
                             stream = messaging::streamOriginal,
-                            clipBytes = { m, i -> messaging.mediaClip(m, i) },
+                            fetchClip = { m, i -> messaging.fetchClip(m, i) },
                             streamClip = messaging::streamClip,
                             videosAtOnce = messagingState.talkSettings.originalVideosIn(message.user),
                             onServer = messaging::originalOnServer,

@@ -57,10 +57,12 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   as it is read, from the server with a Range or from the sealed copy kept here, opened chunk by chunk
   (`MediaSharing.streamClip`, `StreamDataSource`), through a Media3 cache of what was played or buffered
   (`ui/media/ViewerVideos.kt`, cache/viewer-videos, 512 MB, least recently used first), so it starts at once and a
-  seek back reads from the phone. When streaming fails (the clip gone from the server) it is fetched whole as before,
-  which asks the sharer again. Journal's controls at the bottom, part of the bars (`ui/media/VideoControls.kt`): play
+  seek back reads from the phone. When streaming fails (the clip gone from the server) it is kept here first (`fetchClip`, a chunk at a time),
+  which asks the sharer again, and plays from the kept file. Journal's controls at the bottom, part of the bars (`ui/media/VideoControls.kt`): play
   or pause, where it is, a thin bar to move it, its length, and sound on or off for every video in the viewer. A tap on
-  the video hides and shows them with the bars, as on a picture.
+  the video hides and shows them with the bars, as on a picture. Only the page shown has a player (the ones beside it
+  show their poster), and a player reads at most 15 s or 16 MB ahead in memory (Media3's default, up to about 130 MB a
+  video, ran the app out of its 256 MB with two players alive).
 - **Not on the server yet** (2026-12-06, hen: "there should a way to see that the original is not on server and a way
   to request it"): when this phone doesn't know the original to be on the server (`MediaSharing.onServer`: a READY
   reply named its blob), Info says "The original is only on Sharon's phone for now" over the button, which reads

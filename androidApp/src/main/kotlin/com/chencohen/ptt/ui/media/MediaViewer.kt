@@ -106,8 +106,8 @@ internal fun MediaViewer(
     crop: ((itemId: String) -> Unit)? = null,
     /** An original video read from the server as it plays (OriginalState.Streaming). */
     stream: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
-    /** A video's preview clip (its 1080p MP4), played until its original is asked for: read whole, when streaming it fails. */
-    clipBytes: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
+    /** Keeps a video's preview clip on this phone, read in pieces (asking the sharer again if the server let it go). */
+    fetchClip: suspend (messageId: String, itemId: String) -> Boolean = { _, _ -> false },
     /** A video's preview clip read from a byte on as it plays, through the viewer's video cache (2026-12-11, hen). */
     streamClip: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
     /** Settings › Storage › Get original videos at once: else a video's original comes only from its Original button. */
@@ -283,7 +283,7 @@ internal fun MediaViewer(
                 translationY = lerp(chat.center.y - centre.y - start * keptShift, restY)
                 clipTo(minOf(at, unfolded))
             }) {
-                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, clip = clipBytes, streamClip = streamClip, muted = muted, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { chrome = !chrome }, whole = {
+                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, fetchClip = fetchClip, streamClip = streamClip, muted = muted, active = current, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { chrome = !chrome }, whole = {
                     zoomScope.launch {
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }
@@ -422,9 +422,11 @@ private fun ItemPage(
     preview: suspend (String, String) -> ByteArray?,
     zoom: PhotoZoom,
     stream: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?,
-    clip: suspend (String, String) -> ByteArray? = { _, _ -> null },
+    fetchClip: suspend (String, String) -> Boolean = { _, _ -> false },
     streamClip: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
     muted: Boolean = false,
+    /** The page shown: only it has a player (2026-12-11: two players' buffers ran the app out of memory). */
+    active: Boolean = true,
     onPlayer: (androidx.media3.common.Player?) -> Unit = {},
     tap: () -> Unit,
     whole: () -> Unit = {},
@@ -439,11 +441,17 @@ private fun ItemPage(
             runCatching { if (JxlCoder.isJXL(bytes)) JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
         }
     }
-    // The preview clip streams through the video cache (2026-12-11, hen: as Journal plays); read whole into a file only
-    // when that fails (its blob gone from the server, so the sharer is asked again).
+    // The preview clip streams through the video cache (2026-12-11, hen: as Journal plays). When that fails (its blob
+    // gone from the server) it is kept here first, which asks the sharer again, and plays from the kept file once.
     var clipStreamFailed by remember(item.id) { mutableStateOf(false) }
+    var clipRetried by remember(item.id) { mutableStateOf(false) }
     val clipShown = item.kind == MediaKind.VIDEO && item.clip != null && ready == null && state !is OriginalState.Streaming
-    val clipPath = if (clipShown && clipStreamFailed) clipFile(context, message.id, item, clip) else null
+    LaunchedEffect(clipStreamFailed) {
+        if (clipStreamFailed && !clipRetried && fetchClip(message.id, item.id)) {
+            clipRetried = true
+            clipStreamFailed = false
+        }
+    }
     // A video sent as a plain file (its sender's phone couldn't read it as one) still plays here once it is here; one
     // the player can't play opens in another app, as any file (2026-12-01).
     val videoFile = item.kind == MediaKind.FILE && item.mime.startsWith("video/")
@@ -451,19 +459,22 @@ private fun ItemPage(
     // Where the video is, kept as one player hands over to the next (preview clip, then the original).
     val at = remember(item.id) { PlayAt() }
     when {
+        // A video beside the one shown: its poster only, no player buffering it.
+        (item.kind == MediaKind.VIDEO || videoFile) && !active -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            small?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        }
         item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap) { MediaItem.fromUri(uriOf(ready.path)) }
         videoFile && ready != null && !unplayable -> Player(ready.path, shapeOf(item), muted = muted, onPlayer = onPlayer, tap = tap, failed = { unplayable = true }) { MediaItem.fromUri(uriOf(ready.path)) }
         item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), at, stream, muted, onPlayer, tap)
         // The preview clip, until the original is here: read as it plays, kept in the video cache.
         clipShown && !clipStreamFailed -> {
             val blob = item.clip?.blob.orEmpty()
-            Player("clipstream:$blob", shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap, failed = { clipStreamFailed = true }, build = { builder ->
+            Player("clipstream:$blob:$clipRetried", shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap, failed = { clipStreamFailed = true }, build = { builder ->
                 builder.setMediaSourceFactory(
                     androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(ViewerVideos.source(context) { position -> streamClip(message.id, item.id, position) }),
                 )
             }) { MediaItem.Builder().setUri("talk://clip/$blob").setCustomCacheKey("clip:$blob").build() }
         }
-        clipPath != null -> Player("clip:$clipPath", shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap) { MediaItem.fromUri(Uri.fromFile(File(clipPath))) }
         item.kind == MediaKind.IMAGE -> {
             val full by produceState<Bitmap?>(null, ready?.path) {
                 val path = ready?.path ?: return@produceState
@@ -534,7 +545,8 @@ private fun ItemPage(
     }
 }
 
-/** A picture that pinches and pans; a double tap zooms in or back. */
+/** A video playing [media], fitted whole in the screen; a tap shows or hides the bars. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun Player(
     key: String,
@@ -549,7 +561,7 @@ private fun Player(
 ) {
     val context = LocalContext.current
     val player = remember(key) {
-        build(ExoPlayer.Builder(context)).build().apply {
+        build(ExoPlayer.Builder(context).setLoadControl(viewerLoadControl())).build().apply {
             // From where the one before it stopped: the original takes over from the preview at the same second.
             setMediaItem(media(), at.position)
             playWhenReady = at.playing
@@ -592,6 +604,22 @@ private fun Player(
         )
     }
 }
+
+/**
+ * How much a viewer player reads ahead: at most [VIEWER_BUFFER_BYTES] in memory, 15 s at most (2026-12-11, hen: the app
+ * ran out of memory playing a video). Media3's default holds up to 50 s and about 130 MB for a video, as the 256 MB the
+ * app may use could not hold; time no longer wins over the size.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun viewerLoadControl(): androidx.media3.exoplayer.LoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(5_000, 15_000, 1_000, 2_000)
+        .setTargetBufferBytes(VIEWER_BUFFER_BYTES)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+
+/** A viewer player's read-ahead in memory. */
+private const val VIEWER_BUFFER_BYTES = 16 shl 20
 
 /** [item]'s shape, width over height, upright (0: not known). */
 private fun shapeOf(item: AttachmentContent): Float = if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else 0f
@@ -679,19 +707,6 @@ private fun OriginalPill(
     }
 }
 
-/** Item [item]'s preview clip as a file in cache/viewer-clips, once its bytes are read; null until then. */
-@Composable
-private fun clipFile(context: Context, messageId: String, item: AttachmentContent, clip: suspend (String, String) -> ByteArray?): String? {
-    val path by produceState<String?>(null, messageId, item.id, item.clip?.blob) {
-        value = withContext(Dispatchers.IO) {
-            val file = File(context.cacheDir, "viewer-clips/${item.clip?.blob ?: item.id}.mp4")
-            if (file.isFile && file.length() > 0) return@withContext file.absolutePath
-            val bytes = clip(messageId, item.id) ?: return@withContext null
-            runCatching { file.parentFile?.mkdirs(); file.writeBytes(bytes); file.absolutePath }.getOrNull()
-        }
-    }
-    return path
-}
 
 private fun mb(bytes: Long): String = com.chencohen.ptt.util.ByteSizes.mb(bytes)
 

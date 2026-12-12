@@ -279,19 +279,22 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
 
     /**
      * The video's clip (2026-11-28, hen): the whole video in HEVC, its short side 1080 (never larger than it is), at
-     * 3 Mbit/s, its own frame rate, HDR kept where it has it, its sound as it is; an MP4. Null when it is too long to
-     * fit [MAX_CLIP_BYTES] at that rate, or can't be made here.
+     * 5 Mbit/s (2026-12-11, hen: "5mb per second, unlimited length"; 3 before), its own frame rate, HDR only when the
+     * original is HDR (2026-12-11, hen: Transformer's default HDR_MODE_KEEP_HDR keeps an HDR video HDR and an SDR one
+     * SDR, never tone-mapping up), its sound as it is; an MP4, of any length. Left in the cache as a file, read in pieces as it is sealed,
+     * and deleted once it is ([PreparedClip.dispose]). Null when it can't be made here.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    override suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedPreview? = withContext(Dispatchers.IO) {
+    override suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedClip? = withContext(Dispatchers.IO) {
         makeClip(Uri.parse(source), width, height, durationMs, progress)
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private suspend fun makeClip(uri: Uri, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedPreview? {
-        if (durationMs <= 0 || durationMs * (CLIP_BITRATE + CLIP_AUDIO) / 8 / 1000 > MAX_CLIP_BYTES) return null
+    private suspend fun makeClip(uri: Uri, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedClip? {
+        if (durationMs <= 0) return null
         val out = java.io.File(app.cacheDir, "clip-${System.nanoTime()}.mp4")
         val started = System.nanoTime()
+        var handed = false
         try {
             val made = withContext(Dispatchers.Main) {
                 kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { done ->
@@ -335,14 +338,28 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
                     done.invokeOnCancellation { main.post { main.removeCallbacks(poll); transformer.cancel() } }
                 }
             }
-            if (!made || !out.exists() || out.length() == 0L || out.length() > MAX_CLIP_BYTES) return null
+            if (!made || !out.exists() || out.length() == 0L) return null
             val (w, h) = uprightSize(out) ?: (width to height)
-            val bytes = out.readBytes()
-            Log.i(TAG, "Clip ${w}x$h, ${bytes.size / 1024} KB for ${durationMs / 1000} s in ${(System.nanoTime() - started) / 1_000_000} ms")
-            return PreparedPreview(w, h, bytes, "video/mp4")
+            val size = out.length()
+            Log.i(TAG, "Clip ${w}x$h, ${size / 1024} KB for ${durationMs / 1000} s in ${(System.nanoTime() - started) / 1_000_000} ms")
+            handed = true
+            return PreparedClip(w, h, size, "video/mp4", open = { withContext(Dispatchers.IO) { FileReader(out) } }, dispose = { out.delete() })
         } finally {
-            out.delete()
+            if (!handed) out.delete()
         }
+    }
+
+    /** A clip's file read in pieces (its SHA-256 isn't needed: the clip is a preview). */
+    private class FileReader(file: java.io.File) : OriginalReader {
+        private val input = file.inputStream().buffered(1 shl 16)
+        override val size: Long = file.length()
+        override suspend fun read(max: Int): ByteArray? = withContext(Dispatchers.IO) {
+            val buffer = ByteArray(minOf(max, 1 shl 16))
+            val n = input.read(buffer)
+            if (n < 0) null else buffer.copyOf(n)
+        }
+        override fun sha256(): ByteArray = ByteArray(0)
+        override fun close() = input.close()
     }
 
     /** A video file's size as it is shown (turned by its rotation). */
@@ -389,12 +406,8 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
 
         /** Journal's "max" preview quality (2026-11-28, hen: "so use max"). */
         const val QUALITY = 95
-        /** A video's clip (2026-11-28, hen): 1080p HEVC at 3 Mbit/s, flat. */
+        /** A video's clip (2026-11-28, hen): 1080p HEVC, flat, at 5 Mbit/s (2026-12-11, hen; 3 before), any length. */
         const val CLIP_SHORT_SIDE = 1080
-        const val CLIP_BITRATE = 3_000_000
-        /** About what its sound adds, to tell whether a clip will fit before making it. */
-        const val CLIP_AUDIO = 256_000
-        /** Under what a phone takes as one preview (MediaSharing.MAX_PREVIEW_BYTES, 64 MB): about two and a half minutes. */
-        const val MAX_CLIP_BYTES = 60L shl 20
+        const val CLIP_BITRATE = 5_000_000
     }
 }
