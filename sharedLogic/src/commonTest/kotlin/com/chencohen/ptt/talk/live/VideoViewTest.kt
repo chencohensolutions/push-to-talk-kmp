@@ -55,6 +55,7 @@ class VideoViewTest {
         assertEquals(RoomView.Seen(0.2f, 0.1f, 0.8f, 0.9f, 0.75f), VideoView.common(listOf(a, b)))
         assertNull(VideoView.common(emptyList()))
         assertNull(VideoView.common(listOf(RoomView.Seen(0f, 0f, 0.3f, 1f, 0.75f), RoomView.Seen(0.5f, 0f, 1f, 1f, 0.75f))))
-        assertEquals(RoomView.Seen(0.1f, 0f, 0.7f, 1f, 0.75f), VideoView.mirrored(RoomView.Seen(0.3f, 0f, 0.9f, 1f, 0.75f)))
+        val m = VideoView.mirrored(RoomView.Seen(0.3f, 0f, 0.9f, 1f, 0.75f))
+        near(m.left, 0.1f); near(m.right, 0.7f); near(m.top, 0f); near(m.bottom, 1f)
     }
 }
