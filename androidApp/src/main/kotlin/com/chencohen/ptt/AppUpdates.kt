@@ -39,6 +39,10 @@ import java.security.MessageDigest
  * signed with the same key, then installs it with PackageInstaller. Android asks the user once per phone, to turn on
  * Install unknown apps for Talk; after that an update goes through without a tap (Android 12+: the session's
  * USER_ACTION_NOT_REQUIRED, which needs UPDATE_PACKAGES_WITHOUT_USER_ACTION in the manifest and Talk updating itself).
+ *
+ * A test (debug) build updates itself too (2026-12-12, hen), from CI's rolling `debug-latest` prerelease, the newest
+ * build of main, signed with the same debug key: no push tells it, so it looks there each hour and when it comes to the
+ * screen ([testBuildRelease], [AppUpdate.testBuildOffer]). Releases never install over it (another key).
  */
 object AppUpdates {
     private const val TAG = "AppUpdates"
@@ -47,6 +51,9 @@ object AppUpdates {
     private const val KEY_NOTIFIED = "notified_version"
     private const val KEY_AUTO = "install_automatically"
     private const val WORK = "app_update"
+    private const val TEST_WORK = "test_build_update"
+    /** Where a test build looks for main's newest build (build.yml's debug-latest job). */
+    private const val TEST_RELEASE = "https://api.github.com/repos/chencohensolutions/push-to-talk-kmp/releases/tags/debug-latest"
     private const val ACTION_INSTALLED = "com.chencohen.ptt.UPDATE_INSTALLED"
     const val ACTION_UPDATE = "com.chencohen.ptt.UPDATE"
     /** Always Talk's sound (2026-12-02, hen); a new id since a channel's sound can't change. PlayUpdates posts on it too. */
@@ -72,7 +79,13 @@ object AppUpdates {
     fun setAutomatic(app: TalkApp, on: Boolean) {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTO, on).apply()
         _automatic.value = on
-        if (on) (_state.value as? UpdateState.Available)?.let { schedule(app) } else androidx.work.WorkManager.getInstance(app).cancelUniqueWork(WORK)
+        if (on) {
+            (_state.value as? UpdateState.Available)?.let { schedule(app) }
+            scheduleTestBuildChecks(app)
+        } else {
+            androidx.work.WorkManager.getInstance(app).cancelUniqueWork(WORK)
+            androidx.work.WorkManager.getInstance(app).cancelUniqueWork(TEST_WORK)
+        }
     }
 
     /**
@@ -81,24 +94,71 @@ object AppUpdates {
      * otherwise.
      */
     fun schedule(app: TalkApp) {
-        if (debuggable(app) || !_automatic.value) return
+        if (leavesUpdatesAlone(app) || !_automatic.value) return
         val request = androidx.work.OneTimeWorkRequestBuilder<UpdateWorker>()
-            .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                    .setRequiresBatteryNotLow(true)
-                    .build(),
-            )
+            .setConstraints(workConstraints())
             .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 2, java.util.concurrent.TimeUnit.MINUTES)
             .build()
         androidx.work.WorkManager.getInstance(app).enqueueUniqueWork(WORK, androidx.work.ExistingWorkPolicy.KEEP, request)
         Log.i(TAG, "automatic update scheduled")
     }
 
+    private fun workConstraints() = androidx.work.Constraints.Builder()
+        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+        .setRequiresBatteryNotLow(true)
+        .build()
+
+    /**
+     * A test build's hourly look at debug-latest (no push tells it of a new main build): UpdateWorker, which downloads
+     * and installs as for a release when there is a newer build.
+     */
+    private fun scheduleTestBuildChecks(app: TalkApp) {
+        if (!testBuild(app) || leavesUpdatesAlone(app) || !_automatic.value) return
+        val request = androidx.work.PeriodicWorkRequestBuilder<UpdateWorker>(1, java.util.concurrent.TimeUnit.HOURS)
+            .setConstraints(workConstraints())
+            .build()
+        androidx.work.WorkManager.getInstance(app).enqueueUniquePeriodicWork(TEST_WORK, androidx.work.ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /** What is offered: the server's release, or for a test build main's newest build on debug-latest. */
+    private suspend fun findOffer(app: TalkApp): AppRelease? =
+        if (testBuild(app)) withContext(Dispatchers.IO) { testBuildRelease(app) } else AppUpdate.offer(appRelease(app), currentVersion(app))
+
+    /**
+     * debug-latest as GitHub's API gives it (unauthenticated: 60 requests an hour per address, one an hour here), if it
+     * is a newer test build than this one: its notes carry its version code, its asset its SHA-256.
+     */
+    private fun testBuildRelease(app: TalkApp): AppRelease? {
+        val connection = (URL(TEST_RELEASE).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Talk-Android")
+        }
+        val body = try {
+            when (val code = connection.responseCode) {
+                404 -> return null
+                !in 200..299 -> error("HTTP $code")
+            }
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+        val json = org.json.JSONObject(body)
+        val notes = json.optString("body")
+        val assets = json.optJSONArray("assets") ?: return null
+        val apk = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") } ?: return null
+        val name = Regex("""\(version ([^)]+)\)""").find(notes)?.groupValues?.get(1).orEmpty()
+        return AppUpdate.testBuildOffer(
+            name, AppUpdate.testBuildCode(notes), apk.optString("browser_download_url"), apk.optLong("size"),
+            apk.optString("digest").takeIf { it.isNotEmpty() }, notes, packageInfo(app).longVersionCode,
+        )
+    }
+
     /** UpdateWorker's run: false to try again later. */
     internal suspend fun installUnattended(app: TalkApp): Boolean {
-        if (debuggable(app) || !_automatic.value) return true
-        val offer = AppUpdate.offer(appRelease(app), currentVersion(app))
+        if (leavesUpdatesAlone(app) || !_automatic.value) return true
+        val offer = findOffer(app)
         // The next step is shared (UpdateMachine.unattended); here only the phone's readings.
         when (UpdateMachine.unattended(false, _automatic.value, offer, app.packageManager.canRequestPackageInstalls(), busy()) { onScreen() || !talkQuiet(app) }) {
             com.chencohen.ptt.update.UnattendedStep.NOTHING -> return true
@@ -149,22 +209,25 @@ object AppUpdates {
     fun currentVersion(context: Context): String = packageInfo(context).versionName.orEmpty()
 
     /**
-     * Whether this build leaves updates alone: a debug build (another key, so releases can't install over it), and the
-     * Play build (R.bool.self_update false: Play updates it, and Play's rules forbid installing its own updates).
+     * Whether this build leaves updates alone: the Play build (R.bool.self_update false: Play updates it, and Play's
+     * rules forbid installing its own updates).
      */
-    private fun debuggable(context: Context) =
-        context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || !selfUpdating(context)
+    private fun leavesUpdatesAlone(context: Context) = !selfUpdating(context)
+
+    /** A debug build: it updates from debug-latest, never from a release (another key). */
+    private fun testBuild(context: Context) = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /** False in the Play build, which never updates itself (src/play/AndroidManifest.xml has no install permissions). */
     fun selfUpdating(context: Context): Boolean = context.resources.getBoolean(R.bool.self_update)
 
     /** When the app comes to the screen: what the server has (no request to GitHub, no timer). */
     fun checkIfDue(app: TalkApp) {
-        if (debuggable(app)) {
+        if (leavesUpdatesAlone(app)) {
             _state.value = UpdateState.DebugBuild
             return
         }
         loadAutomatic(app)
+        scheduleTestBuildChecks(app)
         val last = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_CHECK, 0)
         _state.value = UpdateMachine.cameToFront(_state.value, last)
         check(app) { offer -> if (offer != null) schedule(app) }
@@ -172,7 +235,7 @@ object AppUpdates {
 
     /** Check now (Settings), and when the app comes to the screen: the server's appRelease. */
     fun check(app: TalkApp, then: (AppRelease?) -> Unit = {}) {
-        if (debuggable(app)) {
+        if (leavesUpdatesAlone(app)) {
             _state.value = UpdateState.DebugBuild
             return
         }
@@ -181,10 +244,10 @@ object AppUpdates {
         _state.value = UpdateState.Checking
         app.scope.launch {
             val offer = try {
-                val release = appRelease(app)
+                val found = findOffer(app)
                 val now = System.currentTimeMillis()
                 app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, now).apply()
-                AppUpdate.offer(release, currentVersion(app)).also {
+                found.also {
                     _state.value = UpdateMachine.checked(it, now)
                     if (it != null) Log.i(TAG, "update available: ${it.version}")
                 }
@@ -202,8 +265,8 @@ object AppUpdates {
      * else (or when Android needs the user) a notification once per version.
      */
     fun onPush(app: TalkApp) {
-        if (debuggable(app)) {
-            Log.i(TAG, "app_update push: a debug build doesn't update itself")
+        if (leavesUpdatesAlone(app) || testBuild(app)) {
+            Log.i(TAG, "app_update push: this build doesn't take releases")
             return
         }
         loadAutomatic(app)
@@ -215,7 +278,7 @@ object AppUpdates {
 
     /** The notification's tap (MainActivity): update to what is offered, or look again first. */
     fun updateFromNotification(app: TalkApp) {
-        if (debuggable(app)) return
+        if (leavesUpdatesAlone(app)) return
         NotificationManagerCompat.from(app).cancel(NOTIFICATION_ID)
         val offered = (_state.value as? UpdateState.Available)?.release
         if (offered != null) update(app, offered) else check(app) { offer -> if (offer != null) update(app, offer) }
@@ -252,8 +315,8 @@ object AppUpdates {
 
     /** Update: download, verify and install [release]. */
     fun update(app: TalkApp, release: AppRelease) {
-        // A debug build never updates itself (hen, 2026-11-22): it offers nothing, and nothing starts it here.
-        if (debuggable(app)) {
+        // The Play build never updates itself: it offers nothing, and nothing starts it here.
+        if (leavesUpdatesAlone(app)) {
             _state.value = UpdateState.DebugBuild
             return
         }

@@ -704,7 +704,17 @@ the states and what comes next (a check's answer, the background work's step, th
   server's, and it must be this package, a higher version code, and signed with the same key. Then PackageInstaller
   installs it; when Android asks, its confirm screen shows. The app restarts on the new version with its data and
   enrollment.
-- **Debug builds** don't update (another key): Settings says "This is a test build", and a push shows nothing.
+- **Test (debug) builds** update themselves from CI, never from a release (another key; 2026-12-12, hen: "i want the
+  test release to auto update also"). Their source is the rolling `debug-latest` prerelease, the newest build of main,
+  signed with the same Mac debug key. No push tells them, so they ask GitHub's API for it each hour (WorkManager, the
+  same constraints) and each time the app comes to the screen, plus Check now. A debug build's version code is
+  1000000000 plus the number of commits it is built on (`build.gradle.kts`; "fast" too; a shallow clone or
+  `-PversionCode` keeps the release code), and `build.yml` writes it in the release's notes ("Version code: N"):
+  `AppUpdate.testBuildOffer` offers it only when higher than the phone's, with the asset's SHA-256 from GitHub's
+  `digest`. A later main is higher; a Mac build of a branch is higher than the main it came from until a later merge
+  passes it. Then it downloads, checks and installs exactly as a release would (automatic or Update, Settings' rows),
+  shown as "1.4.84 build 5123". An `app_update` push shows nothing on it. Installing an older build over it by hand
+  needs `adb install -r -d`.
 - **The Play build** (build type `play`, 2026-11-30, hen: Google Play's internal testing; `./gradlew
   :androidApp:bundlePlay`, and each release attaches `talk-<version>-play.aab`): the release build without updating
   itself, as Play's rules ask. `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`,

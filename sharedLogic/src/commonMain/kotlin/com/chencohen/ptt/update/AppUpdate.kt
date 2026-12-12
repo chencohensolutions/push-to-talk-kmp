@@ -11,8 +11,8 @@ data class AppRelease(
     val sha256: String,
     val notes: String,
 ) {
-    /** The name the download is kept under: talk-<version>.apk. */
-    val apkName: String get() = "talk-$version.apk"
+    /** The name the download is kept under: talk-<version>.apk ("1.4.84 build 5123": talk-1.4.84-build-5123.apk). */
+    val apkName: String get() = "talk-${version.replace(' ', '-')}.apk"
 }
 
 /**
@@ -56,6 +56,32 @@ object AppUpdate {
     fun quiet(state: com.chencohen.ptt.messaging.MessagingState): Boolean =
         state.call == null && state.talk.own == null && state.talk.playing == null && state.talk.queued.isEmpty() &&
             state.talk.talking.isEmpty() && state.live.room == null && !state.live.joining
+
+    /**
+     * Test builds (2026-12-12, hen: "i want the test release to auto update also"). A debug build updates itself from
+     * CI's rolling `debug-latest` prerelease, the newest build of main, signed with the same debug key. Every debug
+     * build's version code is [TEST_BUILD_BASE] plus the number of commits it is built on (androidApp/build.gradle.kts),
+     * so a later main is a higher code, and a build on a branch is higher than the main it started from. The release's
+     * notes carry its code on a line "Version code: N" (build.yml).
+     */
+    const val TEST_BUILD_BASE = 1_000_000_000L
+
+    /** The "Version code: N" line of debug-latest's notes; null without one. */
+    fun testBuildCode(notes: String): Long? =
+        Regex("""(?m)^\s*Version code:\s*(\d+)\s*$""").find(notes)?.groupValues?.get(1)?.toLongOrNull()
+
+    /**
+     * debug-latest, if it is a build to offer this test build ([currentCode], its own version code): its APK [apkUrl]
+     * (https), its [digest] as GitHub gives it ("sha256:<64 hex>"), a test build's code ([code]) above [currentCode].
+     * The version shown is "<versionName> build <commits>".
+     */
+    fun testBuildOffer(versionName: String, code: Long?, apkUrl: String, size: Long, digest: String?, notes: String, currentCode: Long): AppRelease? {
+        code ?: return null
+        if (code <= TEST_BUILD_BASE || code <= currentCode) return null
+        val sha = digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:") ?: return null
+        val name = versionName.ifBlank { "test" }
+        return offer(AppRelease("$name build ${code - TEST_BUILD_BASE}", apkUrl, size, sha, notes), "0")
+    }
 
     private fun parts(version: String): List<Int>? {
         val core = version.substringBefore('-').substringBefore('+')
