@@ -23,6 +23,7 @@ import com.chencohen.ptt.FloatingBar.barLength
 import com.chencohen.ptt.FloatingBar.chatMuted
 import com.chencohen.ptt.FloatingBar.muteShown
 import com.chencohen.ptt.FloatingBar.pillMute
+import com.chencohen.ptt.FloatingBar.pillHang
 import com.chencohen.ptt.FloatingBar.busy
 import com.chencohen.ptt.FloatingBar.chat
 import com.chencohen.ptt.FloatingBar.chatFaceOf
@@ -610,9 +611,15 @@ internal object FloatingWindows {
             pillParams = params
             pill = row
             pillStop = 0f
-            pillChat = 1f
+            // As the face bar, Chat's share is the menu's (morphPill): it starts as the menu is now, folded unless a
+            // voice or a call holds it out. It had started at 1 and folded on every new window, so the bar came in
+            // open and closed by itself on each showing and each move (2026-12-12, hen: "when floating bar is on or
+            // moved there is unwanted transition between expanded to collapsed, it should appear as collapsed").
+            val faceMenu = if (FloatingFace.on()) (if (FloatingFace.menuOut()) 1f else 0f) else null
+            pillChat = faceMenu ?: 1f
             pillDecline = 0f
-            pillMute = 0f
+            pillMute = faceMenu ?: 0f
+            if (faceMenu != null) pillHang = faceMenu
             muteShown = false
             pillMuted = 0f
             chatMuted = false
