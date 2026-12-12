@@ -210,15 +210,16 @@ internal fun CallTop(
         val me = youLabel(live.mine?.urgent == true)
         val microphone = FullScreen.microphone(live)
         val camera = FullScreen.camera(live)
+        val shellTap: () -> Unit = {
+            when {
+                ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
+                full -> ui = !ui
+                plan.call -> onOpen()
+            }
+        }
         CallItems(
             looks, fullT, since, plan.call, placed.moreCount, shellEnabled = plan.call || ending != null, screen = screen,
-            onShellTap = {
-                when {
-                    ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
-                    full -> ui = !ui
-                    plan.call -> onOpen()
-                }
-            },
+            onShellTap = shellTap,
             bar = { look ->
                 CallBar(
                     look, fullT, screen.landscape, title, microphone, camera, onClose, onHangUp,
@@ -242,11 +243,13 @@ internal fun CallTop(
                         } else if (theirs != null) com.chencohen.ptt.ui.talk.RoomVideoView(theirs, box)
                     }
                     if (fullT > 0.01f && placed.names && (user in placed.strip || look.ring > 0.5f)) BandName(if (mine) me else nameOf(user), look, fullT * if (look.ring > 0.5f) 0.6f else 1f)
-                    // A tap on someone's video shows or hides the bar, as on the ground around it: the video is a view
-                    // of its own that takes the touch, so the shell under it never saw it (2026-12-12, hen: "taping
-                    // on video does not toggle the ui").
-                    if (!mine && placed.full && look.video > 0.5f) {
-                        Box(Modifier.at(look).testTag("call-full-video-$user").clickable(remember { MutableInteractionSource() }, null) { ui = !ui })
+                    // A tap on a video is a tap on the call, as on the ground around it: the video is a view of its own
+                    // that takes the touch, so the shell under it never saw it (2026-12-12, hen: "taping on video does
+                    // not toggle the ui"; "tapping on floating chat pill will open the full screen, not only the
+                    // timer"). Full screen: shows or hides the bar; the pill or card: opens full screen. My small
+                    // window in full screen has its own touch (SmallWindowTouch).
+                    if (look.video > 0.01f && !(mine && placed.full)) {
+                        Box(Modifier.at(look).testTag("call-video-tap-${user.ifEmpty { "me" }}").clickable(remember { MutableInteractionSource() }, null, enabled = plan.call || placed.full || ending != null) { shellTap() })
                     }
                     if (mine && placed.full && look.video > 0.5f && placed.area != null) {
                         SmallWindowTouch(look, placed.area!!, onTap = { ui = !ui }, drag = { dragAt = it }, left = { x, y ->
