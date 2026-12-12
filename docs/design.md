@@ -707,7 +707,9 @@ the states and what comes next (a check's answer, the background work's step, th
 - **Test (debug) builds** update themselves from CI, never from a release (another key; 2026-12-12, hen: "i want the
   test release to auto update also"). Their source is the rolling `debug-latest` prerelease, the newest build of main,
   signed with the same Mac debug key. The server reads debug-latest every two minutes and pushes `app_update` when it
-  changes (ptt-server's docs/install.md, "Test builds"), so a merge reaches them within minutes; they also ask GitHub's
+  changes, and `build.yml` tells it at once after publishing (a `test-build` dispatch to the server's repository with
+  the `SERVER_DISPATCH_TOKEN` secret, run by the server PC's runner; ptt-server's docs/install.md, "Test builds"), so
+  a merge reaches them minutes after; they also ask GitHub's
   API each hour (WorkManager, the same constraints), each time the app comes to the screen, and on Check now. A debug build's version code is
   1000000000 plus the number of commits it is built on (`build.gradle.kts`; "fast" too; a shallow clone or
   `-PversionCode` keeps the release code), and `build.yml` writes it in the release's notes ("Version code: N"):
