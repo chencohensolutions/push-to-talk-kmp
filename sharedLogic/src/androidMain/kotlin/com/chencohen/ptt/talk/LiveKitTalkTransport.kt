@@ -795,6 +795,12 @@ class LiveKitTalkTransport(
         result.exceptionOrNull()?.let { Log.w(TAG, "the heard signal didn't go: ${it.message}") }
     }
 
+    override suspend fun sendView(bytes: ByteArray) {
+        val room = room ?: return
+        val result = room.localParticipant.publishData(bytes, io.livekit.android.room.track.DataPublishReliability.LOSSY, RoomView.TOPIC)
+        result.exceptionOrNull()?.let { Log.w(TAG, "the view didn't go: ${it.message}") }
+    }
+
     override suspend fun sendBattery(bytes: ByteArray) {
         val room = room ?: return
         val result = room.localParticipant.publishData(bytes, io.livekit.android.room.track.DataPublishReliability.RELIABLE, RoomBattery.TOPIC)
@@ -1024,6 +1030,8 @@ class LiveKitTalkTransport(
                 RoomHeard.TOPIC -> event.participant?.identity?.value?.let { listener?.heard(it, event.data) }
                 // A contact's battery (RoomBattery), sealed with the receiver's key.
                 RoomBattery.TOPIC -> event.participant?.identity?.value?.let { listener?.battery(it, event.data) }
+                // What a viewer shows of my video (RoomView), sealed with the receiver's key.
+                RoomView.TOPIC -> event.participant?.identity?.value?.let { listener?.view(it, event.data) }
                 else -> {}
             }
             is RoomEvent.ParticipantDisconnected -> event.participant.identity?.value?.let {

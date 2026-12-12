@@ -178,7 +178,19 @@ is in it (`CallOfLiveTest`).
   call screen's look; removed on 2026-12-09, with `FullScreen.view` and `keepsRun`): the card grows into the whole screen in one 300 ms move, the system bars hidden, any rotation.
   One solid bar: along the bottom in portrait, upright on the right in landscape: the chevron (`call-full-close`), the
   chat's name with the time under it (starting where the name starts, in Hebrew too, never on a button), Mute (`call-full-mute`), Camera (`call-full-camera`), Hang up (`call-full-hangup`, red, the
-  only red). A tap on the videos (or the ground around them) hides or shows the bar. When the call ends under it (the other side hung up), full screen closes for good: it never grows back for my run left on. The videos fill everything else edge to edge; voices and
+  only red). A tap on the videos (or the ground around them) hides or shows the bar. When the call ends under it (the other side hung up), full screen closes for good: it never grows back for my run left on.
+  **How each video shows** (2026-12-12, hen chose Fable's A, mocks in project files `video-crop/`; `talk/live/VideoView`,
+  `ui/live/CallVideo.kt`): each other person's video carries a chip at its bottom end (`call-view-<user>`, words on a
+  big tile, the icon alone on a small one): **Face** (teal: it fills the tile and the crop follows their face, looked
+  for here twice a second, up to 1.5x closer than filling), **Fill** (the middle of their picture) or **Fit** (their
+  whole picture over a darkened blurred copy of it). A tap on the chip goes Face, Fill, Fit; a double tap on the video
+  switches between Fit and the last of Face or Fill; a single tap still shows or hides the bar, and the chips go with
+  it. Kept per person; a new one starts on Face. Outside full screen a video always fills.
+  **What they see of me**: each phone tells the person whose video it shows the part it shows (`RoomView`, topic
+  `view` in the talk room, sealed with their room key: shares of the picture as it goes out, and its shape; again
+  every 2 s while shown, forgotten after 6 s; `RoomViews`). My small window draws one white line round what everybody
+  sees of me, the rest dimmed. A tap grows it in place (`call-full-mine-grown`) with each one's line in their colour
+  and their name, and who sees my whole picture said under; a tap or 6 s puts it back. The videos fill everything else edge to edge; voices and
   push-only talkers are the slim band beside the bar (smaller, no names, while it is hidden). My camera is always the
   small window, the card tile's size, dragged anywhere and left there (`call-full-mine`; its place kept while the app
   runs). No other camera: the faces big in the middle. Mute and Camera are my hands-free run there (`FullScreen.media`,

@@ -104,6 +104,9 @@ interface TalkTransport {
     /** A sealed battery level (RoomBattery) to the room's others, over its data channel. */
     suspend fun sendBattery(bytes: ByteArray) {}
 
+    /** A sealed "this is what I show of your video" (RoomView) to the room's others, over its data channel. */
+    suspend fun sendView(bytes: ByteArray) {}
+
     /** The room's events: someone joined, someone's live audio started. */
     var listener: TalkTransportListener?
 
@@ -153,6 +156,9 @@ interface TalkTransportListener {
 
     /** [identity]'s battery (RoomBattery, sealed with this device's key) came. */
     fun battery(identity: String, bytes: ByteArray) {}
+
+    /** What [identity] shows of my video (RoomView, sealed with this device's key) came. */
+    fun view(identity: String, bytes: ByteArray) {}
 
     /** [identity]'s microphone went quiet in the room (muted or unpublished): they stopped transmitting. */
     fun stopped(identity: String) {}
@@ -245,6 +251,9 @@ internal class LiveTalk(
     /** A contact's battery, said through the room: the chat, their "user.device", the level (RoomBattery). */
     var onBattery: ((chat: String, identity: String, level: RoomBattery.Level) -> Unit)? = null
 
+    /** What a viewer shows of my video, said through the room: the chat, their "user.device", the part (RoomView). */
+    var onView: ((chat: String, identity: String, seen: RoomView.Seen) -> Unit)? = null
+
     /** A talker stopped transmitting in the room (their microphone muted, unpublished, or they left). */
     var onStopped: ((identity: String) -> Unit)? = null
 
@@ -289,6 +298,21 @@ internal class LiveTalk(
         ring.forEach { k -> if (distinct.none { it.contentEquals(k) }) distinct += k }
         if (distinct.isEmpty()) return false
         return runCatching { distinct.forEach { t.sendHeard(RoomHeard.seal(it, me, burstId, status, random)) } }.isSuccess
+    }
+
+    /**
+     * What this phone shows of [talker]'s ("user.device") video in [chat] (RoomView), through the room, sealed with the
+     * talker's key (one copy per distinct key of theirs in this chat). False when not in that room, no key of theirs is
+     * held, or nothing went.
+     */
+    suspend fun tellView(chat: String, talker: String, seen: RoomView.Seen): Boolean {
+        val t = transportIn(chat) ?: return false
+        val me = (if (_state.value.room == chat) identity else listening[chat]?.identity) ?: return false
+        val ring = keys[chat]?.get(talker)?.values ?: return false
+        val distinct = mutableListOf<ByteArray>()
+        ring.forEach { k -> if (distinct.none { it.contentEquals(k) }) distinct += k }
+        if (distinct.isEmpty()) return false
+        return runCatching { distinct.forEach { t.sendView(RoomView.seal(it, me, seen, random)) } }.isSuccess
     }
 
     /**
@@ -738,6 +762,12 @@ internal class LiveTalk(
             val key = l.key ?: return
             val level = RoomBattery.open(key, identity, bytes) ?: return
             scope.launch { onBattery?.invoke(l.chat, identity, level) }
+        }
+
+        override fun view(identity: String, bytes: ByteArray) {
+            val key = l.key ?: return
+            val seen = RoomView.open(key, identity, bytes) ?: return
+            scope.launch { onView?.invoke(l.chat, identity, seen) }
         }
 
         override fun stopped(identity: String) {
@@ -1239,6 +1269,13 @@ internal class LiveTalk(
             val key = ownKey ?: return
             val level = RoomBattery.open(key, identity, bytes) ?: return
             scope.launch { onBattery?.invoke(room, identity, level) }
+        }
+
+        override fun view(identity: String, bytes: ByteArray) {
+            val room = _state.value.room ?: return
+            val key = ownKey ?: return
+            val seen = RoomView.open(key, identity, bytes) ?: return
+            scope.launch { onView?.invoke(room, identity, seen) }
         }
 
         override fun stopped(identity: String) {

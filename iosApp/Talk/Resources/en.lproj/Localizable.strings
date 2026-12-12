@@ -187,6 +187,12 @@
 "layout_drag_own_body" = "To a corner or the middle";
 "layout_preview" = "A call screen with these choices";
 "call_follow_them" = "Follow face";
+"call_view_face" = "Face";
+"call_view_fill" = "Fill";
+"call_view_fit" = "Fit";
+"call_view_change" = "How this video shows: %1$@. Tap to change";
+"call_seen_everybody" = "What everybody sees of you";
+"call_seen_whole" = "%1$@ sees your whole picture";
 "call_stats" = "Stats";
 "call_layout_normal" = "Normal";
 "call_layout_maximized" = "Maximized";
@@ -1001,7 +1007,9 @@
 "talk_call_no_room" = "Can’t make this a call right now";
 "talk_stop_sending" = "Stop sending";
 "talk_silence" = "Silence";
-"float_menu" = "More: Silence, Chat, Hang up";
+"float_menu" = "More: Silence, Chat, Hang up, Close";
+"float_close" = "Close the bar";
+"float_drop_close" = "Drop here to close";
 "talk_unsilence" = "Unsilence";
 "talk_hang_up_with" = "Hang up with %1$@";
 "talk_hang_up_menu" = "Hang up, %1$ld calls";
