@@ -160,12 +160,31 @@ jobs:
           cp "$apk" talk-debug.apk
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           version=$("$aapt2" dump badging talk-debug.apk 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          # The version code (1000000000 + commits): test builds read it here to know a newer build (AppUpdates).
+          code=$("$aapt2" dump badging talk-debug.apk 2>/dev/null | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
           short=$(echo "$GITHUB_SHA" | cut -c1-7)
           notes="Debug build of main at $short (version ${version:-unknown}), built $(date -u '+%Y-%m-%d %H:%M UTC').
 
           Install on the phone: open https://github.com/$GH_REPO/releases/download/debug-latest/talk-debug.apk
 
+          Version code: ${code:-unknown}
+
           $(git log -1 --format=%s 2>/dev/null || true)"
           gh release delete debug-latest --cleanup-tag --yes 2>/dev/null || true
           gh release create debug-latest talk-debug.apk --prerelease --target "$GITHUB_SHA" \
             --title "Debug build (latest main)" --notes "$notes"
+
+      # Tells the server at once (hen, 2026-12-12): a test-build dispatch to the server's repository, whose job runs on
+      # the server PC's runner and pushes app_update to the phones (its test-build.yml); test builds then install this
+      # one. SERVER_DISPATCH_TOKEN is a fine-grained token for push-to-talk-server-go with Contents read and write.
+      # Without it the server still finds the build within two minutes.
+      - name: Tell the server
+        env:
+          GH_TOKEN: ${{ secrets.SERVER_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No SERVER_DISPATCH_TOKEN: the server finds the build by itself within two minutes."
+            exit 0
+          fi
+          gh api repos/chencohensolutions/push-to-talk-server-go/dispatches -f event_type=test-build \
+            || echo "::warning::The server wasn't told; it finds the build by itself within two minutes."
