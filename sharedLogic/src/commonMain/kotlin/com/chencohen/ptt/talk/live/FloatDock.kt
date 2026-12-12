@@ -69,6 +69,30 @@ object FloatDock {
     /** The share of the screen's width at each side where a dropped bar goes to that edge. */
     const val SIDE_SHARE = 0.22f
 
+    /** The edges' zones the dock guide draws while the bar is lifted: this deep (dp), this far in from the edge. */
+    const val ZONE_DP = 92f
+    const val ZONE_INSET_DP = 8f
+
+    /**
+     * Drop to close (2026-12-12, hen: "it is difficult to exit the floating bar"; Fable's mock B,
+     * docs/screens/mocks/floating-bar-exit): while the bar is lifted a round ✕ [CLOSE_R_DP] across its radius shows at
+     * the bottom centre, [CLOSE_ABOVE_DP] above the bottom edge's zone, and a bar let go with its centre within
+     * [CLOSE_CATCH_DP] of it is put away (as a swipe off the edge did) instead of docking.
+     */
+    const val CLOSE_R_DP = 28f
+    const val CLOSE_ABOVE_DP = 20f
+    const val CLOSE_CATCH_DP = 64f
+
+    /** The ✕'s centre on [screen], in pixels at [density]. */
+    fun closeAt(screen: FloatScreen, density: Float): Pair<Float, Float> =
+        screen.w / 2f to screen.h - screen.bottomInset - (ZONE_INSET_DP + ZONE_DP + CLOSE_ABOVE_DP + CLOSE_R_DP) * density
+
+    /** A lifted bar with its centre at [x], [y] is over the ✕: let go now, it closes. */
+    fun overClose(x: Float, y: Float, screen: FloatScreen, density: Float): Boolean {
+        val (cx, cy) = closeAt(screen, density)
+        return kotlin.math.hypot(x - cx, y - cy) <= CLOSE_CATCH_DP * density
+    }
+
     /**
      * Where a bar let go with its centre at [x], [y] rests: the left or right edge if it is near one (and there at
      * that height), else the top or bottom, whichever half it is in.

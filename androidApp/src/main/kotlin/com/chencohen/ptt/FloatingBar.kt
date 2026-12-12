@@ -494,7 +494,7 @@ internal object FloatingBar {
                 // it neither moves the bar nor swipes it. Hang up and Silence are buttons of their own.
                 // Not on the merged card: her face is Push there while I send too (a tap stops).
                 val slides = !mergedTop() && !FloatingFace.on() && stopShown && muteOffer(context) != null
-                val others = listOfNotNull(chatButton, closeButton, muteButton, stopPill.takeIf { !slides }, hangButton, FloatingFace.more) + faceViews.values.toList()
+                val others = listOfNotNull(chatButton, closeButton, muteButton, stopPill.takeIf { !slides }, hangButton, FloatingFace.more, FloatingFace.close) + faceViews.values.toList()
                 return com.chencohen.ptt.talk.live.BarSpot.at(
                     e.x / density, e.y / density, circle(if (slides) stopPill else pushBox), others.mapNotNull { circle(it) },
                 )
@@ -1009,7 +1009,10 @@ internal object FloatingBar {
                     // A tap's push is cancelled outright: the store's own tap rule goes by when it hears of the lift,
                     // and opening the chat holds that back, so the tap went out as a push (seen on a slow emulator,
                     // 2026-12-03).
-                    endTalk(context, send = !tapped)
+                    // A grab of the bar from the face (off it soon after going down, or swiped): nothing is sent
+                    // (2026-12-12, hen: "it many times send push accidently"; PushGesture.GRAB_MS).
+                    if (step.grab) Log.i(TAG, "a grab of the bar, not a push: nothing sent")
+                    endTalk(context, send = !tapped && !step.grab)
                     if (tapped) {
                         Log.i(TAG, "face tapped: the chat opens")
                         // After the cancel has reached the service, which waits for this thread too.

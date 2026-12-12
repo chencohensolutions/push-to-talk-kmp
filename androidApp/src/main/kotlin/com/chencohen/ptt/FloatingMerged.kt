@@ -477,6 +477,8 @@ internal object FloatingMerged {
         FloatingBar.hangButton?.id = R.id.merged_hang
         listOf(FloatingBar.chatButton, FloatingBar.stopPill, FloatingBar.closeButton, FloatingBar.capsule, FloatingBar.divider)
             .forEach { it?.visibility = View.INVISIBLE }
+        // The menu row at the top keeps its three (FaceBar.TOP_ITEMS): no Close there.
+        FloatingFace.hideClose()
         FloatingBar.faceViews.values.forEach { it.visibility = View.INVISIBLE }
     }
 
@@ -550,6 +552,7 @@ internal object FloatingMerged {
 
     /** Every view at the layout drawn now, with the bar's own fade (folding) over it. */
     fun shape(context: Context) {
+        FloatingFace.hideClose()
         if (!shown) {
             update(context)
             return

@@ -365,7 +365,7 @@ class PushGestureTest {
     fun towardTheBarsEdgeThePressGoesAndTheBarIsSwiped() {
         val g = bar()
         assertEquals(emptyList(), g.move(0f, PushGesture.EDGE_DP, 1_100))
-        assertEquals(listOf(Step.Up(tap = true), Step.Swipe(4f)), g.move(0f, PushGesture.EDGE_DP + 4, 1_100))
+        assertEquals(listOf(Step.Up(tap = true, grab = true), Step.Swipe(4f)), g.move(0f, PushGesture.EDGE_DP + 4, 1_100))
         assertEquals(Phase.SWIPING, g.phase)
         assertEquals(listOf(Step.Swipe(50f)), g.move(-100f, 66f, 1_200))
         assertEquals(listOf(Step.SwipeEnd(50f, false)), g.up(1_300))
@@ -380,7 +380,30 @@ class PushGestureTest {
     @Test
     fun aHeldPressSwipedAwayIsSent() {
         val g = bar(DockEdge.RIGHT)
-        assertEquals(listOf(Step.Up(tap = false), Step.Swipe(14f)), g.move(30f, 0f, 1_500))
+        assertEquals(listOf(Step.Up(tap = false), Step.Swipe(14f)), g.move(30f, 0f, 1_000 + PushGesture.GRAB_MS))
+    }
+
+    @Test
+    fun aGrabOfTheBarFromTheFaceSendsNothing() {
+        // 2026-12-12, hen: "it many times send push accidently". Swiped soon after going down: nothing is sent.
+        val s = bar(DockEdge.RIGHT)
+        assertEquals(listOf(Step.Up(tap = false, grab = true), Step.Swipe(14f)), s.move(30f, 0f, 1_400))
+        // Off the face (past its radius, toward no target) soon after going down, let go off every target: nothing.
+        val g = bar(DockEdge.RIGHT)
+        // (On the right edge: down along it is toward no target and not toward the edge.)
+        assertEquals(emptyList(), g.move(0f, PushGesture.GRAB_DP + 1, 1_300))
+        assertEquals(listOf(Step.Up(tap = false, grab = true)), g.up(1_900))
+        // A real push whose thumb drifts off later, or that is held long, still sends.
+        val late = bar(DockEdge.RIGHT)
+        late.move(0f, PushGesture.GRAB_DP + 1, 1_000 + PushGesture.GRAB_MS + 1)
+        assertEquals(listOf(Step.Up(tap = false)), late.up(3_000))
+        val long = bar(DockEdge.RIGHT)
+        long.move(0f, PushGesture.GRAB_DP + 1, 1_200)
+        assertEquals(listOf(Step.Up(tap = false)), long.up(1_000 + PushGesture.GRAB_LET_GO_MS))
+        // Not in the chat: its Push has no bar to grab.
+        val c = chat()
+        c.move(0f, PushGesture.GRAB_DP + 10, 1_200)
+        assertEquals(listOf(Step.Up(tap = false)), c.up(1_500))
     }
 
     @Test
@@ -403,7 +426,7 @@ class PushGestureTest {
     fun aWarmCameraCoolsWhenTheSwipeTakesOver() {
         val g = bar()
         g.move(0f, -30f, 1_100)
-        assertEquals(listOf(Step.Warm(false), Step.Up(false), Step.Swipe(14f)), g.move(0f, 30f, 1_300))
+        assertEquals(listOf(Step.Warm(false), Step.Up(false, grab = true), Step.Swipe(14f)), g.move(0f, 30f, 1_300))
     }
 
     @Test

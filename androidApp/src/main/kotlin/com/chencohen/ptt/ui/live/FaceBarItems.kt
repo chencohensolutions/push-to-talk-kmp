@@ -70,14 +70,18 @@ fun FaceBarCapsule(
     onHangUp: () -> Unit,
     ms: Int = 300,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit = {},
 ) {
     val spec = tween<Float>(ms, easing = FastOutSlowInEasing)
     val open by animateFloatAsState(if (look.menu) 1f else 0f, spec, label = "face bar menu")
     val shape = RoundedCornerShape(percent = 50)
     val items: @Composable (Boolean) -> Unit = { reversed ->
-        val list = FaceBar.Item.entries.let { if (reversed) it.reversed() else it }
+        // At the top the row keeps its three; on an edge Close ends the menu, past a hairline (2026-12-12).
+        val all = if (look.grow == FaceBar.Grow.ROW) FaceBar.TOP_ITEMS else FaceBar.Item.entries
+        val list = all.let { if (reversed) it.reversed() else it }
         for (item in list) {
-            MenuItem(item, look, open, onSilence, onChat, onHangUp)
+            if (item == FaceBar.Item.CLOSE) CloseHairline(open, look.grow == FaceBar.Grow.ROW)
+            MenuItem(item, look, open, onSilence, onChat, onHangUp, onClose)
         }
     }
     val faceView: @Composable () -> Unit = { Face(look, face, faceGesture, ms, badgeLeft = look.grow == FaceBar.Grow.ROW) }
@@ -98,7 +102,7 @@ fun FaceBarCapsule(
                 }
                 if (open > 0.01f) {
                     Row(
-                        Modifier.padding(top = (FaceBar.GAP_DP * open).dp).size(width = (FaceBar.MENU_DP).dp, height = ((FaceBar.ITEM_DP) * open).dp),
+                        Modifier.padding(top = (FaceBar.GAP_DP * open).dp).size(width = (FaceBar.TOP_ITEMS.size * (FaceBar.ITEM_DP + FaceBar.GAP_DP)).dp, height = ((FaceBar.ITEM_DP) * open).dp),
                         horizontalArrangement = Arrangement.spacedBy(FaceBar.GAP_DP.dp, Alignment.CenterHorizontally),
                     ) { items(false) }
                 }
@@ -214,12 +218,13 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMoon(face: Offset, hori
 }
 
 @Composable
-private fun MenuItem(item: FaceBar.Item, look: FaceBar.Look, open: Float, onSilence: () -> Unit, onChat: () -> Unit, onHangUp: () -> Unit) {
+private fun MenuItem(item: FaceBar.Item, look: FaceBar.Look, open: Float, onSilence: () -> Unit, onChat: () -> Unit, onHangUp: () -> Unit, onClose: () -> Unit = {}) {
     val silenced = look.badge == FaceBar.Badge.SILENCED
     val (icon: ImageVector, label: String, tag: String) = when (item) {
         FaceBar.Item.SILENCE -> Triple(LibraryIcons.BellOff, if (silenced) "Sound on" else "Silence", "face-bar-silence")
         FaceBar.Item.CHAT -> Triple(LibraryIcons.Chat, "Chat", "face-bar-chat")
         FaceBar.Item.HANG_UP -> Triple(LibraryIcons.Call, "Hang up", "face-bar-hangup")
+        FaceBar.Item.CLOSE -> Triple(LibraryIcons.Close, "Close", "face-bar-close")
     }
     val hang = item == FaceBar.Item.HANG_UP
     val faint = hang && !look.hangUp
@@ -240,6 +245,7 @@ private fun MenuItem(item: FaceBar.Item, look: FaceBar.Look, open: Float, onSile
                     FaceBar.Item.SILENCE -> onSilence()
                     FaceBar.Item.CHAT -> onChat()
                     FaceBar.Item.HANG_UP -> onHangUp()
+                    FaceBar.Item.CLOSE -> onClose()
                 }
             }
             .semantics { contentDescription = label }
@@ -248,6 +254,16 @@ private fun MenuItem(item: FaceBar.Item, look: FaceBar.Look, open: Float, onSile
     ) {
         if (hang) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.chencohen.ptt.R.drawable.ic_call_end), null, Modifier.size(22.dp))
         else Icon(icon, null, tint = ink, modifier = Modifier.size(21.dp))
+    }
+}
+
+/** The hairline before Close: the menu's extra [FaceBar.CLOSE_GAP_DP] (less the column's own gap), a short line in it. */
+@Composable
+private fun CloseHairline(open: Float, row: Boolean) {
+    val long = (FaceBar.CLOSE_GAP_DP * open).dp - (FaceBar.GAP_DP * open).dp
+    val size = if (row) Modifier.size(width = long.coerceAtLeast(0.dp), height = 22.dp) else Modifier.size(width = 22.dp, height = long.coerceAtLeast(0.dp))
+    Box(size.graphicsLayer { alpha = open }, contentAlignment = Alignment.Center) {
+        Box(if (row) Modifier.size(1.dp, 22.dp).background(FaceBarColors.OnButton.copy(alpha = 0.18f)) else Modifier.size(22.dp, 1.dp).background(FaceBarColors.OnButton.copy(alpha = 0.18f)))
     }
 }
 

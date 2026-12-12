@@ -74,7 +74,7 @@ class FaceBarTest {
         val folded = FaceBar.along(0f, false, 0f, 60f, 48f)
         val out = FaceBar.along(1f, false, 0f, 60f, 48f)
         assertEquals(folded.faceStart + 60f + FaceBar.GAP_DP, out.items[0])
-        assertEquals(FaceBar.Moon.G_DP + 60f + 3 * (48f + FaceBar.GAP_DP) + FaceBar.Moon.G_DP, out.length)
+        assertEquals(FaceBar.Moon.G_DP + 60f + 4 * (48f + FaceBar.GAP_DP) + FaceBar.CLOSE_GAP_DP + FaceBar.Moon.G_DP, out.length)
     }
 
     @Test
@@ -188,8 +188,26 @@ class FaceBarTest {
         assertEquals(along().faceStart, out.faceStart)
         assertEquals(out.faceStart + 60f + FaceBar.GAP_DP, out.items[0])
         val back = along(menu = 1f, back = true)
-        assertEquals(FaceBar.Moon.G_DP + 3 * (48f + FaceBar.GAP_DP), back.faceStart)
+        assertEquals(FaceBar.Moon.G_DP + 4 * (48f + FaceBar.GAP_DP) + FaceBar.CLOSE_GAP_DP, back.faceStart)
         assertEquals(back.faceStart - FaceBar.GAP_DP - 48f, back.items[0])
+    }
+
+    @Test
+    fun closeIsTheFarthestItemPastAHairline() {
+        // 2026-12-12, hen: "it is difficult to exit the floating bar" (Fable's mock A): Close ends the menu, further from
+        // Hang up than the others are from each other, and the farthest from Push either way.
+        val close = FaceBar.Item.CLOSE.ordinal
+        val hang = FaceBar.Item.HANG_UP.ordinal
+        assertEquals(FaceBar.Item.entries.size - 1, close)
+        val out = along(menu = 1f)
+        assertEquals(48f + FaceBar.GAP_DP + FaceBar.CLOSE_GAP_DP, out.items[close] - out.items[hang])
+        assertEquals(48f + FaceBar.GAP_DP, out.items[hang] - out.items[hang - 1])
+        // It ends where the capsule's end padding starts.
+        assertEquals(out.length - FaceBar.Moon.G_DP, out.items[close] + 48f)
+        val back = along(menu = 1f, back = true)
+        assertEquals(FaceBar.Moon.G_DP, back.items[close])
+        assertEquals(48f + FaceBar.GAP_DP + FaceBar.CLOSE_GAP_DP, back.items[hang] - back.items[close])
+        assertFalse(FaceBar.Item.CLOSE in FaceBar.TOP_ITEMS)
     }
 
     @Test

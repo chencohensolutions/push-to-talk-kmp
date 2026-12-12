@@ -1,0 +1,110 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--on:#fff;--muted:#A9B4B1;--teal:#2FA79E;--dana:#7a4bd1;--coral:#E9504F;--amber:#F2B84B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e8ebe9;font-family:Roboto,"Noto Sans",Arial,sans-serif;padding:28px;width:1380px;color:#17201F}
+h1{font-size:24px;margin-bottom:4px}
+.sub{color:#5E6866;font-size:14px;margin-bottom:8px;line-height:1.4;max-width:1300px}
+.opt{display:flex;gap:26px;align-items:flex-start;margin-top:26px;padding-top:22px;border-top:1px solid #cfd5d2}
+.txt{width:330px;flex:none}
+.txt h2{font-size:20px;margin-bottom:6px;line-height:1.25}
+.txt p{font-size:13.5px;line-height:1.45;color:#2c3634;margin-bottom:9px}
+.txt p b{color:#17201F}
+.rec{display:inline-block;background:var(--amber);font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;margin-left:6px;vertical-align:3px}
+.col{width:280px;flex:none}
+.cap{font-size:15.5px;font-weight:700;margin-bottom:4px}
+.capsub{font-size:12.5px;color:#5E6866;margin-bottom:10px;min-height:68px;line-height:1.35}
+.phone{width:280px;height:540px;background:#1a1d22;border-radius:28px;border:7px solid #111;position:relative;overflow:hidden;color:var(--on)}
+.status{height:26px;display:flex;justify-content:space-between;align-items:center;padding:6px 16px 0;font-size:11px;color:#c8ccd2;position:relative;z-index:2}
+.app{position:absolute;inset:0;background:
+ linear-gradient(115deg,transparent 46%,#3b4250 46%,#3b4250 49%,transparent 49%),
+ linear-gradient(20deg,transparent 60%,#333a46 60%,#333a46 62%,transparent 62%),
+ linear-gradient(75deg,transparent 28%,#333a46 28%,#333a46 29.5%,transparent 29.5%),
+ linear-gradient(160deg,#20252c,#262c35)}
+.app .park{position:absolute;left:30px;top:300px;width:90px;height:70px;border-radius:18px;background:#22382f}
+.app .water{position:absolute;right:-20px;top:90px;width:110px;height:120px;border-radius:40px;background:#1d3145}
+.app .search{position:absolute;left:14px;right:14px;top:36px;height:38px;border-radius:19px;background:#2d333d;color:#9aa2ad;font-size:12.5px;display:flex;align-items:center;padding:0 14px}
+.app .dot{position:absolute;left:150px;top:250px;width:16px;height:16px;border-radius:50%;background:#5b9cf5;box-shadow:0 0 0 5px rgba(91,156,245,.25)}
+.app .sheet{position:absolute;left:0;right:0;bottom:0;height:70px;background:#2a2f38;border-radius:18px 18px 0 0;padding:12px 16px;font-size:12px;color:#aab1bb}
+.app .sheet b{display:block;color:#e6e9ee;font-size:13.5px}
+.nav{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:90px;height:4px;border-radius:2px;background:#6a7280;z-index:9}
+.tag{position:absolute;background:var(--amber);color:#17201F;font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:8px;white-space:nowrap;z-index:8}
+.bar{position:absolute;z-index:6;filter:drop-shadow(0 6px 9px rgba(0,0,0,.55))}
+/* open menu: the approved stack */
+.stack{position:absolute;right:8px;z-index:6;display:flex;flex-direction:column;align-items:center;gap:9px;background:#191D1C;border-radius:40px;padding:5px 5px 9px;box-shadow:0 6px 18px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.10)}
+.stack .f{width:52px;height:52px;border-radius:50%;background:var(--dana);font-weight:700;font-size:21px;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--coral);margin:3px}
+.btn{width:42px;height:42px;border-radius:50%;background:#2a3432;display:flex;align-items:center;justify-content:center;flex:none}
+.btn svg{width:20px;height:20px;fill:#dfe6e4}
+.btn.faint{opacity:.38}
+.hang{background:#3a1f1f}.hang svg{fill:#ff8a80}
+.hair{width:26px;height:1px;background:#3a4543}
+.x svg{fill:none;stroke:#dfe6e4;stroke-width:2.4;stroke-linecap:round}
+.finger{position:absolute;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.7);z-index:9}
+.scrim{position:absolute;left:0;right:0;bottom:0;height:210px;background:linear-gradient(to top,rgba(0,0,0,.78),rgba(0,0,0,0));z-index:5}
+.drop{position:absolute;left:50%;transform:translateX(-50%);border-radius:50%;z-index:6;display:flex;align-items:center;justify-content:center}
+.drop svg{fill:none;stroke-linecap:round}
+.droplbl{position:absolute;left:0;right:0;text-align:center;font-size:11.5px;font-weight:600;z-index:6}
+.arrow{position:absolute;z-index:7;overflow:visible}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;background:#191D1C;color:#dfe6e4;font-size:11.5px;padding:8px 12px;border-radius:16px;white-space:nowrap;z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.55);display:flex;gap:10px;align-items:center}
+.toast b{color:#7fd6cd;font-weight:700}
+.notes{margin-top:26px;padding-top:18px;border-top:1px solid #cfd5d2;font-size:13.5px;line-height:1.5;max-width:1320px;color:#2c3634}
+.notes b{color:#17201F}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-4.5-5.8V4.5a1.5 1.5 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1z"/><path d="M3 4l18 17" stroke="#dfe6e4" stroke-width="2"/></symbol>
+<symbol id="end" viewBox="0 0 24 24"><path d="M12 9c-3.5 0-6.7 1.2-9.2 3.3a1 1 0 0 0-.1 1.5l2 2a1 1 0 0 0 1.3.1l2.3-1.7a1 1 0 0 0 .4-.8v-2a12 12 0 0 1 6.6 0v2a1 1 0 0 0 .4.8l2.3 1.7a1 1 0 0 0 1.3-.1l2-2a1 1 0 0 0-.1-1.5C18.700 10.2 15.5 9 12 9z"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</defs></svg>
+
+<h1>Leaving the floating bar · three ways</h1>
+<div class="sub">Today the only way out is a swipe toward the edge that must start on the 14 dp half moon, because the face is Push. Each option below keeps the face as Push and nothing else, and keeps the bar's look. "Closed" means what swiped away means today: the bar is gone until that chat's next push, and its texts come as notifications until it goes quiet.</div>
+
+<div id="root"></div>
+
+<div class="notes"><b>Recommended: A, with B's drop target added to the move you already have.</b> A is found by anyone who opens the menu, costs one row in it, and can never touch the microphone; since the menu opens by itself after every voice, Close is usually one tap. B gives the hand a fast gesture, but alone it is as hidden as today's swipe. C is the fastest and the one to avoid: every push would start 150 ms late so that a swipe can be told from a hold.</div>
+
+<script>
+let n=0;
+// the approved bar: plain capsule, face in one round end, the half moon in the other (mock-menu-moon3), 0.8 px per dp
+function bar(o){o=o||{};const id='m'+(n++),s=o.scale||0.8,w=96*s,h=120*s;
+ const badge=o.badge?'<circle cx="98" cy="23" r="13" fill="#191D1C"/><circle cx="98" cy="23" r="11" fill="#E9504F"/><text x="98" y="28" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="Roboto,Arial">2</text>':'';
+ return `<svg class="bar" width="${w}" height="${h}" viewBox="27 0 96 120" style="${o.style||''}"><g ${o.g||''}>
+ <rect x="37" y="8" width="76" height="100" rx="38" fill="#191D1C" stroke="rgba(255,255,255,.14)" stroke-width="1"/>
+ <mask id="${id}"><rect width="200" height="200" fill="#fff"/><circle cx="75" cy="46" r="38" fill="#000"/></mask>
+ <circle cx="75" cy="70" r="34" fill="${o.moon||'#34403d'}" mask="url(#${id})"/>
+ <circle cx="86.6" cy="92.6" r="2" fill="#dfe6e4"/><circle cx="75" cy="94" r="2" fill="#dfe6e4"/><circle cx="63.4" cy="92.6" r="2" fill="#dfe6e4"/>
+ <circle cx="75" cy="46" r="34" fill="#E9504F"/><circle cx="75" cy="46" r="31" fill="#7a4bd1"/>
+ <text x="75" y="55" text-anchor="middle" font-size="26" font-weight="700" fill="#fff" font-family="Roboto,Arial">D</text>${badge}</g></svg>`}
+const app='<div class="app"><div class="search">Search here</div><div class="water"></div><div class="park"></div><div class="dot"></div><div class="sheet"><b>Home · 14 min</b>Fastest route, light traffic</div></div><div class="status"><span>23:40</span><span>5G ▮</span></div>';
+const phone=(inner)=>`<div class="phone">${app}${inner}<div class="nav"></div></div>`;
+const col=(cap,sub,inner)=>`<div class="col"><div class="cap">${cap}</div><div class="capsub">${sub}</div>${phone(inner)}</div>`;
+const rest=bar({style:'right:0;top:262px',badge:1});           // docked on the right edge
+const drop=(big)=>big
+ ?`<div class="scrim"></div><div class="drop" style="bottom:100px;width:84px;height:84px;background:rgba(233,80,79,.22);border:2.5px solid #E9504F"></div><div class="droplbl" style="bottom:66px;color:#ff8a80">Let go to close</div>`
+ :`<div class="scrim"></div><div class="drop" style="bottom:104px;width:56px;height:56px;background:rgba(25,29,28,.9);border:2px solid rgba(255,255,255,.7)"><svg width="22" height="22" stroke="#fff" stroke-width="2.4"><use href="#x"/></svg></div><div class="droplbl" style="bottom:82px;color:#dfe6e4">Drop here to close</div>`;
+const gone=`<div class="toast">Dana's bar is closed</div><div class="tag" style="top:262px;right:10px">back at Dana's next push</div>`;
+
+const A=[
+ col('1 · At rest','The bar as it is today. Her face is Push; the half moon is the menu.',rest+`<div class="finger" style="right:18px;top:324px"></div><div class="tag" style="top:372px;right:8px">tap ···</div>`),
+ col('2 · The menu has Close','Silence, Chat, Hang up (faint, no call), then a hairline and Close. The menu also opens by itself after each voice, so Close is often one tap.',
+  `<div class="stack" style="top:150px"><div class="f">D</div><div class="btn"><svg><use href="#bell"/></svg></div><div class="btn"><svg><use href="#chat"/></svg></div><div class="btn hang faint"><svg><use href="#end"/></svg></div><div class="hair"></div><div class="btn x"><svg><use href="#x"/></svg></div></div><div class="finger" style="right:19px;top:382px"></div><div class="tag" style="top:394px;right:72px">new · Close</div>`),
+ col('3 · Closed','The bar shrinks into its edge and is gone. A short line says so for 3 seconds; nothing else changes on the screen.',gone)];
+const B=[
+ col('1 · Long press lifts it','The move you already have: a 400 ms press on the half moon lifts the bar. Now a round ✕ rises at the bottom centre at the same moment.',
+  bar({style:'right:6px;top:256px',scale:.88,moon:'#46534f'})+drop(0)+`<div class="finger" style="right:28px;top:322px"></div><div class="tag" style="top:232px;right:8px">lifted</div>`),
+ col('2 · Drag onto the ✕','Near the ✕ the bar is pulled in, the ✕ grows and turns red, and the phone ticks once. Let go anywhere else and it docks as today.',
+  drop(1)+bar({style:'left:101px;top:330px;opacity:.95',scale:.8})+`<svg class="arrow" style="left:0;top:0" width="266" height="526"><path d="M238 300 C 232 350, 200 372, 172 374" fill="none" stroke="#F2B84B" stroke-width="2" stroke-dasharray="5 4"/></svg><div class="finger" style="left:119px;top:392px"></div>`),
+ col('3 · Closed','Let go on the ✕: the bar shrinks into it and both fade.',gone)];
+const C=[
+ col('1 · Swipe from anywhere','A quick sideways move toward the edge counts as a swipe wherever it starts, her face included.',
+  rest+`<div class="finger" style="right:22px;top:279px"></div><svg class="arrow" style="left:0;top:0" width="266" height="526"><path d="M196 299 H 252 M244 292 l9 7 l-9 7" fill="none" stroke="#F2B84B" stroke-width="2.5"/></svg><div class="tag" style="top:232px;right:8px">swipe, face too</div>`),
+ col('2 · It follows the thumb','The microphone waits 150 ms on every press of the face: a thumb that has moved 12 dp toward the edge by then is a swipe, and the microphone never opens.',
+  bar({style:'right:-40px;top:262px;opacity:.85'})+`<div class="finger" style="right:-6px;top:279px"></div><div class="tag" style="top:232px;right:8px">mic stays shut</div>`),
+ col('3 · Folded or closed','As today: a slow swipe past a third folds it into a handle on the edge; a fling or two thirds closes it.',
+  `<div style="position:absolute;right:0;top:282px;width:7px;height:56px;border-radius:6px 0 0 6px;background:#191D1C;box-shadow:0 0 0 1px rgba(255,255,255,.25),0 4px 12px rgba(0,0,0,.6);z-index:6"></div><div class="tag" style="top:254px;right:10px">folded: a handle stays</div>`+gone.replace('top:262px','top:350px'))];
+const opt=(h,ps,cols)=>`<div class="opt"><div class="txt"><h2>${h}</h2>${ps.map(p=>`<p>${p}</p>`).join('')}</div>${cols.join('')}</div>`;
+document.getElementById('root').innerHTML=
+ opt('A · Close in the menu <span class="rec">recommended</span>',['<b>What:</b> a fourth item, ✕ Close, at the end of the half-moon menu, grey, after a hairline so it is not beside Hang up.','<b>Close:</b> ··· then ✕ (two taps); one tap while the menu is already out after a voice.','<b>Microphone:</b> the face is not involved at all. The menu grows away from the face, so ✕ is the item farthest from Push.','<b>Cost:</b> small. One menu item and its length in FaceBar; the menu is 52 dp longer. During a call ✕ only hides the bar: the call goes on in its pill.'],A)+
+ opt('B · Lift it, drop it on ✕',['<b>What:</b> the chat-heads pattern on the long press that already moves the bar.','<b>Close:</b> long press, drag to the ✕ at the bottom centre, let go. One gesture, about a second.','<b>Microphone:</b> the lift still starts only off the face. To make that findable the half moon\'s touch should reach 12 dp outside the capsule, and the open menu should lift too.','<b>Cost:</b> medium. A second overlay window for the ✕ and scrim, the magnet and tick. It is still a hidden gesture until seen once.'],B)+
+ opt('C · Swipe the whole capsule',['<b>What:</b> today\'s swipe, but it may start on the face.','<b>Close:</b> one flick toward the edge from anywhere on the bar.','<b>Microphone:</b> safe only because every push waits 150 ms before the microphone opens, to tell a swipe from a hold.','<b>Cost:</b> high. A change inside PushGesture, each push loses its first 150 ms of speech, and a hold that drifts toward the edge can be read as a swipe and throw the bar away mid-sentence.'],C);
+</script></body></html>

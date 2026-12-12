@@ -68,7 +68,7 @@ Under the pretend phone (never over its top), folded and unfolded by its handle 
 | Slow motion (every move x4) | `lab-slow` |
 | Each person (Dana, Noa, Avi, Eli, Maya, You): Off, Push (held), Hands-free voice, Hands-free video | `lab-<user>-off/-push/-voice/-video` (`me` for You) |
 | Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (side, bottom, top: one tap each), its Silence | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock`, `lab-bar-silence` |
-| The new floating bar (FaceBar, 2026-12-09): its capsule, face (Push), "···", menu items, the capsule at the top | `face-bar`, `face-bar-face`, `face-bar-more`, `face-bar-silence`, `face-bar-chat`, `face-bar-hangup`, `face-bar-badge-*`; at the top `face-bar-time`, `face-bar-call-face-N` |
+| The new floating bar (FaceBar, 2026-12-09): its capsule, face (Push), "···", menu items, the capsule at the top | `face-bar`, `face-bar-face`, `face-bar-more`, `face-bar-silence`, `face-bar-chat`, `face-bar-hangup`, `face-bar-close`, `face-bar-badge-*`; at the top `face-bar-time`, `face-bar-call-face-N` |
 | Full screen, Hang up, Mute | `lab-full`, `lab-hangup`, `lab-mute` |
 | Keyboard up/down (focuses the writing field) | `lab-keyboard` |
 
