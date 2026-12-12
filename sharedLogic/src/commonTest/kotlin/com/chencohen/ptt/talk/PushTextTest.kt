@@ -351,6 +351,26 @@ class PushTextTest {
         assertTrue(theirs.voice!!.durationMs > 0)
         assertTrue(danaSpeech.heard.isEmpty(), "its words came: not written out again where it was heard")
         assertNull(dana.chat("hen").firstOrNull { it.id == id }?.clip?.text)
+        // 2026-12-12, hen: she heard it, so its words aren't waiting for her: read, no unread count.
+        assertTrue(theirs.read, "heard here: its words come read")
+        assertNull(dana.state.unread["hen"], "no unread count for a push she heard")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun theWordsOfAPushSilencedHereWaitUnread() = runTest {
+        // 2026-12-12, hen: "if she silented me then it should count as unread".
+        val (_, hen, dana) = pairedPhones()
+        hen.talk.texts.speech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
+        dana.talk.texts.speech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
+        wordsOn(hen)
+        dana.talk.dismiss("hen")
+        advanceUntilIdle()
+        val id = push(hen, 60)
+        val theirs = dana.chat("hen").single { it.voice?.clip == id }
+        assertTrue(!theirs.read, "silenced here: its words wait unread")
+        assertEquals(1, dana.state.unread["hen"], "counted once (the saved push is read with its words)")
         hen.stop()
         dana.stop()
     }
