@@ -696,6 +696,7 @@ internal object FloatingWindows {
                 // Slides in from its edge and fades in, untouchable for a moment (OverlayArrival).
                 beforeFirstFrame(holder) {
                     if (pill !== row) return@beforeFirstFrame
+                    firstPaint()
                     val off = foldReach() + dp(16)
                     OverlayArrival.arrive(wm, holder, params, row, 0f) { a -> row.alpha = a }
                     row.animate().cancel()
@@ -708,6 +709,7 @@ internal object FloatingWindows {
                 // Dragged here: from where it was let go into its place, in one move.
                 beforeFirstFrame(holder) {
                     if (pill !== row) return@beforeFirstFrame
+                    firstPaint()
                     val at = IntArray(2).also { row.getLocationOnScreen(it) }
                     row.translationX = from[0] - (at[0] + row.width / 2f)
                     row.translationY = from[1] - (at[1] + row.height / 2f)
@@ -1662,6 +1664,16 @@ internal object FloatingWindows {
             row, row.translationX, row.translationY, ms, android.view.animation.AccelerateDecelerateInterpolator(), delay = delay,
             always = false, frame = { f -> row.alpha = fromAlpha * (1f - f) }, end = { remove() },
         )
+    }
+
+    /**
+     * The bar's look before its first frame: the face, its size and the hands-free state are put by the pulse, which
+     * had first run after that frame, so a coral microphone at 0.83 of its size showed for a frame before the chat's
+     * face (2026-12-12, the S25's screen recording). One pulse now, and it goes on from here.
+     */
+    private fun firstPaint() {
+        main.removeCallbacks(pulse)
+        pulse.run()
     }
 
     /** [block] once, after the window's first layout and before its first frame is drawn. */

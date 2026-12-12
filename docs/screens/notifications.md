@@ -606,7 +606,8 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   the menu as it is now, folded unless a voice or a call holds it out; it had started open and folded by itself.
   Its slide in (or its glide from where a drag let it go) starts before the window's first frame: started a frame
   late, the bar had shown once at rest, jumped to the move's start and slid back (hen the same evening: "a small
-  glitch on appears"; the S25's pose log).
+  glitch on appears"; the S25's pose log). Its look (the chat's face, its size, hands-free) is put before that frame
+  too: a coral microphone had shown for a frame where the face then came.
 - **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
 - **Closing it** (2026-12-12, hen: "it is difficult to exit the floating bar" and "it many times send push
   accidently"; Fable's mocks in docs/screens/mocks/floating-bar-exit, A and B; the only way out had been a swipe that
