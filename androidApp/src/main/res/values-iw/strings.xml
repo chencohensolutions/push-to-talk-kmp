@@ -207,6 +207,16 @@
         <item quantity="two">%d הודעות שלא נקראו</item>
         <item quantity="other">%d הודעות שלא נקראו</item>
     </plurals>
+    <plurals name="float_unread">
+        <item quantity="one">אחת שלא נקראה</item>
+        <item quantity="two">%d שלא נקראו</item>
+        <item quantity="other">%d שלא נקראו</item>
+    </plurals>
+    <plurals name="float_earlier">
+        <item quantity="one">אחת קודמת</item>
+        <item quantity="two">%d קודמות</item>
+        <item quantity="other">%d קודמות</item>
+    </plurals>
     <plurals name="float_unread_above">
         <item quantity="one">הודעה אחת שלא נקראה למעלה</item>
         <item quantity="two">%d שלא נקראו למעלה</item>

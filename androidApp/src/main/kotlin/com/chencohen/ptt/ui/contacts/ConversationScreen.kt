@@ -3522,6 +3522,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     /** It goes on a run of one writer's bubbles from the one above, or into the one below (ChatRuns): those corners on the writer's side squared. */
     joinsAbove: Boolean = false,
     joinsBelow: Boolean = false,
+    /** Tighter (the floating chat's compact drawer, 2026-12-12, hen picked B): 11 x 5 dp inside, the time closer. */
+    dense: Boolean = false,
 ) {
     // A face made for someone (2026-12-07, hen; FaceGift): a card in both chats, not words.
     if (message.faceGift != 0 && !message.deleted) {
@@ -3611,7 +3613,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = if (dense) 11.dp else 14.dp, vertical = if (dense) 5.dp else 8.dp),
         ) {
           com.chencohen.ptt.ui.style.MineInk(if (look != null && !isFace) look.ink() else LibraryColors.OnMine) {
             if (showAuthor && !mine && message.author != null) {
@@ -3670,7 +3672,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
                 (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
-            Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.End).padding(top = if (dense) 0.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (message.editedAt != null) {
                     Text(stringResource(R.string.chat_edited), color = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
                 }

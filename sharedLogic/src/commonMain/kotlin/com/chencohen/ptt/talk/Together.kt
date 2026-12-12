@@ -10,7 +10,9 @@ import kotlinx.serialization.protobuf.ProtoNumber
 // prevent my voice on her phone in a group when we near each other"; chose "Echo catch + quick picker" from Fable's
 // mocks, project files near-silence/). Two people next to each other are "together": neither phone plays the other's
 // voice, live or as a clip, since each hears the other in person; the push is still kept and written out there, to
-// play later. One state for the pair, both ways, in every chat the two share. It is set by hand (Who's with me?) or
+// play later. One state for the pair, both ways, in every group the two share; never in their own one-to-one chat
+// (2026-12-12, hen: "when i set that sharon is near me in a group i should be able to send her push in the private one
+// on one chat": a push there is meant for her, played as always). It is set by hand (Who's with me?) or
 // by the echo catch ([EchoCatch]: the talker's own microphone hears its voice come back from a phone nearby), and
 // ends when either phone leaves the Wi-Fi it was on when it began, after the time picked, or by hand. Nothing about
 // where anyone is leaves a phone: only "together" between the two, end to end.
@@ -114,6 +116,12 @@ object TogetherRules {
         t.wifi != null -> wifiNow == t.wifi
         else -> true
     }
+
+    /**
+     * Whether "together" keeps a voice from playing in [chat]: only in a group (2026-12-12, hen); a one-to-one push is
+     * played as always, and its echo isn't listened for.
+     */
+    fun appliesIn(chat: String): Boolean = com.chencohen.ptt.messaging.Group.idOf(chat) != null
 
     /** The members of a chat this phone can pick in Who's with me?: [members] without [me]. */
     fun candidates(members: List<String>, me: String): List<String> = members.filter { it != me }.distinct()

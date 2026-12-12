@@ -844,6 +844,18 @@ internal class Messaging(
     /** What comes in to [chat] is read at once: on screen in front, or answered in the quick-reply window. */
     private fun readsAtOnce(chat: String): Boolean = (openChat == chat && foreground) || windowChat == chat
 
+    /**
+     * A push's words that came as a text ([voice]: the push they were said in) and the push was heard here: read as it
+     * comes, no unread count and no notification (Talk.heardHere; 2026-12-12, hen). Silenced or missed: unread as ever.
+     */
+    private fun heardAsVoice(voice: VoiceRef?): Boolean {
+        voice ?: return false
+        if (talk.heardHere(voice.clip)) return true
+        // Not heard: its words wait unread, and stand for it, so one push counts once (its voice chip plays it).
+        store.message(voice.clip)?.takeIf { !it.read && !it.outgoing }?.let { store.putMessage(it.copy(read = true)) }
+        return false
+    }
+
     private var viewingChat: String? = null
     private var viewingJob: kotlinx.coroutines.Job? = null
 
@@ -1147,7 +1159,7 @@ internal class Messaging(
         engine = engine, store = store, api = api, sender = sender, send = ::timedSend, scope = scope, now = now, random = random,
         me = ::device, publish = ::publish,
         onText = { group, message ->
-            val read = message.outgoing || readsAtOnce(group.chat)
+            val read = message.outgoing || readsAtOnce(group.chat) || heardAsVoice(message.voice)
             store.putMessage(message.copy(read = read, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
@@ -1547,7 +1559,7 @@ internal class Messaging(
             _state.update { it.copy(together = kept) }
             live.holdUsers(kept.keys)
         }
-        talk.togetherWith = { user -> isTogether(user) }
+        talk.togetherWith = { chat, user -> com.chencohen.ptt.talk.TogetherRules.appliesIn(chat) && isTogether(user) }
         talk.onEcho = { chat, users -> echoCaught(chat, users) }
     }
 
@@ -2078,7 +2090,8 @@ internal class Messaging(
 
     // Together (talk/Together.kt; 2026-12-10, hen: "suggest smart way to prevent my voice on her phone in a group when
     // we near each other", then chose "Echo catch + quick picker"). Kept here, by user; Talk asks [isTogether] for each
-    // push, LiveTalk keeps their voice silent in every room. Told end to end, never a push.
+    // push, LiveTalk keeps their voice silent in every group's room (never in our one-to-one chat, 2026-12-12). Told end
+    // to end, never a push.
 
     /** Whether this phone is next to [user] now (their pushes aren't played here). */
     fun isTogether(user: String): Boolean =
@@ -4904,7 +4917,7 @@ internal class Messaging(
         content.text?.let { text ->
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
-            val read = readsAtOnce(contact.user)
+            val read = readsAtOnce(contact.user) || heardAsVoice(text.voice?.toRef())
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
             store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef()))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }

@@ -661,6 +661,11 @@ always. What is held and when a chat counts as answered are shared (`QuickReplyH
 decision is logged (QuickReply). 2026-11-23: it crashed the app as it attached (Compose found no
 lifecycle on the window's root view), so it never showed; fixed.
 
+- **2026-12-12 (hen): a push's words never open it** ("when i push to sharon voice, it opens the chat floating window,
+  it shouldn't"). The text a push's talker sends with its words (`TextMessage.voice`) comes read where the push was
+  heard, so nothing is notified; where it wasn't (silenced, missed) it goes to the shade, not the window, unless the
+  window is already open on that chat.
+
 - **2026-11-25 (hen): live pills and videos are not in this window** ("the video and pills should appear from the
   top of the screen, not in the chat floating window"). While the window is open on a chat, whoever is live in it
   (their push, or mine from the window's own button) shows in the floating window's row at the top of the screen, just
@@ -768,9 +773,29 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   The rest stays unread everywhere (the home list, the bar's face, the chat's unread line). The receipt names only what
   was read, so on the writers' phones the reader's ringed face sits after the last one read and their dashed circle
   stays under the last one they passed over (`ReadMarks`' skipped: messages left out of their last reading, after the
-  one they had read before it). **"↑ N unread above"** at the top of the list counts theirs still unread that it
+  one they had read before it). **"↑ N unread"** (in the sender row since the compact drawer, below) counts theirs still unread that it
   hasn't revealed; a tap glides up to the first of them, or opens the chat (at its unread line) when the drawer doesn't
   list it. The chat opened in the app, or a notification's Mark as read, reads it all (`Messaging.markAllRead`).
+- **Compact** (2026-12-12, hen: "the chat window should be more compact", then "implement B" of Fable's mocks, project
+  files `floating-chat-compact/`, also in the repo's docs/screens/mocks/floating-chat-compact/). Closed, the drawer lists
+  only the **newest 3** of the messages below (`FloatingBubbles.listed`, `CLOSED`), each cut at 3 lines; a **pull down**
+  on the handle or the sender row (past 24 dp), or a tap on the pill, opens it to all it holds (the 15 minutes, cut at 8
+  lines, up to the height below), until it closes or switches chat. What it doesn't list was never revealed, so it
+  stays unread. Tighter everywhere: the sender in one 28 dp row (face 24 dp, the name 14 sp, "· typing…" or "· online"
+  beside it, the pill at its end), the content from the status bar + 2 dp, bubbles 11 x 5 dp inside (`Bubble`'s `dense`)
+  4 dp apart with 12 dp sides, no hairline, the writing line with less padding and Push at 48 dp (`LocalPushScale`
+  0.8, Mute in its place the same), a 28 x 3 dp handle in a 12 dp strip. **The pill** in the sender row: "↑ 2 unread" in
+  teal while theirs unread aren't revealed, else a quiet "↑ 3 earlier" while the closed drawer leaves some out; a tap
+  opens the drawer and glides to the first unseen one (or opens the chat when it is older than the drawer holds). In the
+  merged card (no sender row) the same newest three, and the pill stays over the top of the list.
+- **Not over a full-screen app** (2026-12-12, hen: "if the user is playing a game or something full screen then the
+  floating chat should fallback to normal notification"): while a game, a video or any app hiding the status bar has the
+  screen, a message is a normal notification (heads-up, its sound, Reply) and the floating chat doesn't come. With the
+  floating bar showing, its window already knows (`FloatingWindows.fullScreen`) and the window isn't asked; without it, the
+  drawer's window is added unseen above the screen and its first insets decide (`QuickReplyWindow.fullScreenProbe`): the
+  status bar hidden, it goes before it is seen and `Notifications.fullScreen` posts the held messages as they would have
+  been. The opening message's sound waits for that answer (`alertWhenShown`), so it never sounds twice. The floating bar,
+  the pills and videos are not changed by it.
 - **Its height follows what it holds** up to about **55%** of the screen (`FloatingBubbles.mostHeight`), then the messages
   scroll; a new one scrolls into view. The window changes height in one 300 ms move (the first height at once).
   **The keyboard doesn't move it**: the keyboard comes up at the bottom; only a drawer too tall for what is left gives

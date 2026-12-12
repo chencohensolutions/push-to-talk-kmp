@@ -1248,7 +1248,14 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   push out, keeps what the room brought of it as its clip for the chip's Play (`Talk.keepHeard`), and the chat shows
   the text, not the push again (`ChatRows.build` and `FloatingBubbles.shown` leave out a clip a text's `voice` names).
   Going hands-free takes the live words back (an empty draft), as does a push cancelled, refused or under 1 s; nothing
-  heard leaves it a push. The text follows the chat's quiet and urgent as any text.
+  heard leaves it a push. The text follows the chat's quiet and urgent as any text. On the listener's phone (2026-12-12,
+  hen: "the number badge shouldn't count when sharon uses her phone while i push voices because she hears it, if she
+  silenced me then it should count as unread"), the text comes read when the push was heard there (`Talk.heardHere`:
+  live, played, waiting its turn, or in person; `Messaging.heardAsVoice`): no unread count and no notification. Silenced
+  (Silence, Dismiss, the chat's voice muted), muted by Android, sent quietly or missed, it waits unread, and the push
+  itself is marked read so one push counts once. Such a text never opens the quick reply window (2026-12-12, hen: "it
+  opens the chat floating window, it shouldn't"; Android `Notifications.showOrHold`): the shade instead, unless the
+  window is already open on that chat.
 - **The language** (2026-12-01, hen: "the model language should be selected per chat, default as system language and
   allowed to change in global settings"): `SpeechLanguage` (Hebrew, English; sharedLogic `talk/SpeechLanguage.kt`) and
   `SpeechLanguages.of`: the chat's own choice (`TalkSettings.speechLanguageFor`, set by `ChatSwitches.withSpeechLanguage`,
@@ -1625,11 +1632,14 @@ phone in a group when we near each other", then "maybe a quick way to set the pe
 the echo and stop the voice on other phone"; chose **Echo catch + quick picker** from Fable's mocks (project files
 `near-silence/`). Shared rules in `talk/Together.kt` and `talk/EchoCatch.kt`; `TogetherTest`.
 
-- **Together** is one state for a pair, both ways, in every chat the two share: neither phone plays the other's voice,
-  live or as a clip, because each hears the other in person. The push is still kept there, written out, with Play
+- **Together** is one state for a pair, both ways, in every group the two share: neither phone plays the other's voice,
+  live or as a clip, because each hears the other in person. Never in their own one-to-one chat (2026-12-12, hen:
+  "when i set that sharon is near me in a group i should be able to send her push in the private one on one chat"):
+  a push there is played as always, its echo isn't listened for, and its options drawer has no Who's with me?
+  (`TogetherRules.appliesIn`). The push is still kept there, written out, with Play
   (`HeardStatus.IN_PERSON`, "Heard in person" for the talker, counted as heard; no notice, marked read). Kept by user
   in `PttSettings.together` (`Messaging.isTogether`, `setTogether`, `endTogether`); Talk asks `togetherWith` for each
-  push; `LiveTalk.holdUsers` keeps every device of theirs at 0 in every room from the first word (Android:
+  push in a group; `LiveTalk.holdUsers` keeps every device of theirs at 0 in every group's room from the first word (Android:
   `LiveKitTalkTransport.holdUsers`; iOS has only the per-push silencing so far).
 - **Told end to end** as `Content.together` (`TogetherContent`: on, minutes, Wi-Fi, echo), queued, never a push: in our
   one-to-one chat, else through each group we share with `users` naming who it is for.

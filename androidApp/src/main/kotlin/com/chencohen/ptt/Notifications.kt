@@ -33,15 +33,18 @@ class Notifications(private val context: Context) : MessageNotifier {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
         unread.takeLast(MAX_LINES).forEach { style.addMessage(lineOf(it), it.at, sender) }
-        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user))
+        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null)
     }
 
     /**
      * The quick-reply window takes the message when it shows it (2026-11-23, hen): then no notification, only its sound
      * (MessageAlert); one is posted, silently, if the window closes without a reply or the chat opened. Otherwise (the
-     * window off, not allowed, the chat open in front, the screen off) the notification as always.
+     * window off, not allowed, the chat open in front, the screen off) the notification as always. A push's words that
+     * came as a text ([voice]) never open the window (2026-12-12, hen: "when i push to sharon voice, it opens the chat
+     * floating window, it shouldn't"): heard, they are read and never come here; not heard, the shade (or the window
+     * already open on that chat takes them, as it would any message).
      */
-    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int, tone: Int = Tone.NORMAL, loud: Boolean = false) {
+    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int, tone: Int = Tone.NORMAL, loud: Boolean = false, voice: Boolean = false) {
         if (count == 0) return
         // Sent quietly (2026-12-01, hen): no sound, no vibration, no heads-up, no quick-reply window: only the shade.
         if (tone == Tone.QUIET) {
@@ -63,11 +66,13 @@ class Notifications(private val context: Context) : MessageNotifier {
             return
         }
         // Held while a woken push plays, held by the quick reply window, or the shade: shared (QuickReplyHold).
-        when (hold.arrive(chat, style to count, TalkPlaying.quiet) { QuickReplyWindow.arrive(context, chat) }) {
+        when (hold.arrive(chat, style to count, TalkPlaying.quiet) {
+            if (voice && !QuickReplyWindow.showing(chat)) QuickReply.Step.None else QuickReplyWindow.arrive(context, chat)
+        }) {
             com.chencohen.ptt.messaging.MessagePlace.HELD_WHILE_WOKEN -> android.util.Log.i(TAG, "message for $chat: held while a woken burst plays")
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_OPENED -> {
                 android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
-                MessageAlert.play(context)
+                QuickReplyWindow.alertWhenShown(context)
             }
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_HAS_IT -> android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
             com.chencohen.ptt.messaging.MessagePlace.SHADE -> {
@@ -100,6 +105,16 @@ class Notifications(private val context: Context) : MessageNotifier {
         show(chat, style, count, silent = true)
     }
 
+    /**
+     * The window would have opened on [chat], but a full-screen app (a game, a video) has the screen (2026-12-12, hen):
+     * its notification now, as it would have been without the window, sound and all.
+     */
+    fun fullScreen(chat: String) {
+        val (style, count) = hold.unanswered(chat) ?: return
+        android.util.Log.i(TAG, "message for $chat: a full-screen app has the screen, notification")
+        show(chat, style, count)
+    }
+
     /** [chat] was answered or opened from the window: nothing to post. */
     fun answered(chat: String) = hold.answered(chat)
 
@@ -125,7 +140,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
         val author = unread.lastOrNull()?.author.orEmpty()
-        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author))
+        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null)
     }
 
     /** [user]: the conversation's key (a contact, or a group's chat). */
