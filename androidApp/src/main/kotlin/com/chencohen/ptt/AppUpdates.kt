@@ -41,8 +41,9 @@ import java.security.MessageDigest
  * USER_ACTION_NOT_REQUIRED, which needs UPDATE_PACKAGES_WITHOUT_USER_ACTION in the manifest and Talk updating itself).
  *
  * A test (debug) build updates itself too (2026-12-12, hen), from CI's rolling `debug-latest` prerelease, the newest
- * build of main, signed with the same debug key: no push tells it, so it looks there each hour and when it comes to the
- * screen ([testBuildRelease], [AppUpdate.testBuildOffer]). Releases never install over it (another key).
+ * build of main, signed with the same debug key ([testBuildRelease], [AppUpdate.testBuildOffer]). It looks there on the
+ * server's `app_update` push (the server sends one when debug-latest changes too), each hour and when it comes to the
+ * screen. Releases never install over it (another key).
  */
 object AppUpdates {
     private const val TAG = "AppUpdates"
@@ -265,8 +266,8 @@ object AppUpdates {
      * else (or when Android needs the user) a notification once per version.
      */
     fun onPush(app: TalkApp) {
-        if (leavesUpdatesAlone(app) || testBuild(app)) {
-            Log.i(TAG, "app_update push: this build doesn't take releases")
+        if (leavesUpdatesAlone(app)) {
+            Log.i(TAG, "app_update push: the Play build doesn't update itself")
             return
         }
         loadAutomatic(app)
