@@ -512,7 +512,7 @@ when it is over. Since 2026-12-09 (call refactor, step 7) only the call pill dra
 the old live row's `EndedPillRow`, `VoicePill.end` and joined pill were deleted. Before that: from the joined pill, my frame, which rested under the joined
 one, takes over (`LiveMotion.drop` of the other) and draws his face leaving. Their push may end a moment before the
 word that they hung up comes: what each row holds of it stays joined meanwhile (about 1 s), so the pill doesn't come
-apart first. iOS doesn't draw the pill yet.
+apart first. iOS draws it in the conversation's pills (`TalkPills`).
 
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 
