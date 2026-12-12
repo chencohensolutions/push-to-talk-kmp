@@ -242,6 +242,12 @@ internal fun CallTop(
                         } else if (theirs != null) com.chencohen.ptt.ui.talk.RoomVideoView(theirs, box)
                     }
                     if (fullT > 0.01f && placed.names && (user in placed.strip || look.ring > 0.5f)) BandName(if (mine) me else nameOf(user), look, fullT * if (look.ring > 0.5f) 0.6f else 1f)
+                    // A tap on someone's video shows or hides the bar, as on the ground around it: the video is a view
+                    // of its own that takes the touch, so the shell under it never saw it (2026-12-12, hen: "taping
+                    // on video does not toggle the ui").
+                    if (!mine && placed.full && look.video > 0.5f) {
+                        Box(Modifier.at(look).testTag("call-full-video-$user").clickable(remember { MutableInteractionSource() }, null) { ui = !ui })
+                    }
                     if (mine && placed.full && look.video > 0.5f && placed.area != null) {
                         SmallWindowTouch(look, placed.area!!, onTap = { ui = !ui }, drag = { dragAt = it }, left = { x, y ->
                             CallTopRoom.mineAt = CallCard.smallFraction(placed.area!!, x, y)
