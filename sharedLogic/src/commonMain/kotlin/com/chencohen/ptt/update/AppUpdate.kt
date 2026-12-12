@@ -80,7 +80,8 @@ object AppUpdate {
         if (code <= TEST_BUILD_BASE || code <= currentCode) return null
         val sha = digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:") ?: return null
         val name = versionName.ifBlank { "test" }
-        return offer(AppRelease("$name build ${code - TEST_BUILD_BASE}", apkUrl, size, sha, notes), "0")
+        // offer's checks (https, the SHA-256's form); the code above already said newer.
+        return offer(AppRelease("1", apkUrl, size, sha, notes), "0")?.copy(version = "$name build ${code - TEST_BUILD_BASE}")
     }
 
     private fun parts(version: String): List<Int>? {
