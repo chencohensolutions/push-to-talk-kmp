@@ -20,6 +20,42 @@
 			<string>%ld הודעות שלא נקראו</string>
 		</dict>
 	</dict>
+	<key>float_unread</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>אחת שלא נקראה</string>
+			<key>two</key>
+			<string>%ld שלא נקראו</string>
+			<key>other</key>
+			<string>%ld שלא נקראו</string>
+		</dict>
+	</dict>
+	<key>float_earlier</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>אחת קודמת</string>
+			<key>two</key>
+			<string>%ld קודמות</string>
+			<key>other</key>
+			<string>%ld קודמות</string>
+		</dict>
+	</dict>
 	<key>float_unread_above</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

@@ -82,4 +82,20 @@ class FloatingBubblesTest {
         assertEquals(FloatingReads.Jump.ToItem(1), FloatingReads.jump(unseen, listed = listOf("m0", "m1", "m2")))
         assertEquals(FloatingReads.Jump.OpenChat, FloatingReads.jump(unseen, listed = listOf("m4", "m5")))
     }
+
+    @Test
+    fun closedTheDrawerListsTheNewestThreeOpenedAll() {
+        val shown = (1..6).map { message("m$it", ago = (10 - it) * 1_000L) }
+        assertEquals(listOf("m4", "m5", "m6"), FloatingBubbles.listed(shown, opened = false).map { it.id })
+        assertEquals(3, FloatingBubbles.hidden(shown, opened = false))
+        assertEquals(shown, FloatingBubbles.listed(shown, opened = true))
+        assertEquals(0, FloatingBubbles.hidden(shown, opened = true))
+    }
+
+    @Test
+    fun threeOrFewerHideNothing() {
+        val shown = (1..2).map { message("m$it") }
+        assertEquals(shown, FloatingBubbles.listed(shown, opened = false))
+        assertEquals(0, FloatingBubbles.hidden(shown, opened = false))
+    }
 }

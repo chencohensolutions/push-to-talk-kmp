@@ -1,0 +1,152 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Floating chat: more compact</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e8ebe9;font-family:Roboto,"Noto Sans","Noto Sans Hebrew",Arial,sans-serif;padding:28px;width:1340px;color:#17201F}
+h1{font-size:24px;margin-bottom:4px}h2{font-size:19px;margin:34px 0 12px}
+.sub{color:#5E6866;font-size:14px;margin-bottom:16px;line-height:1.45;max-width:1260px}
+.row{display:flex;gap:44px;align-items:flex-start}
+.col{width:288px}
+.cap{font-size:16px;font-weight:700;margin:12px 0 2px}
+.name{font-size:13.5px;font-weight:600;color:#2c3634;margin-bottom:6px}
+.col ul{font-size:12.5px;color:#3d4745;line-height:1.4;padding-left:16px}
+.col li{margin-bottom:4px}
+.rec{display:inline-block;background:#F2B84B;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;margin-left:8px;vertical-align:2px}
+.size{font-size:12px;font-weight:700;color:#1F5F5B;background:#D3E6E3;display:inline-block;border-radius:8px;padding:3px 8px;margin-top:8px}
+.frame{width:288px;height:603px;border-radius:30px;border:9px solid #111;overflow:hidden;background:#111}
+/* the phone is drawn at the S25's own 360 x 780 dp (1 px = 1 dp), then shown at 75% */
+.phone{width:360px;height:780px;zoom:.75;position:relative;overflow:hidden;color:var(--on)}
+.light{--bg:#F4F5F3;--raised:#fff;--on:#17201F;--muted:#5E6866;--accent:#1F5F5B;--mine:#D3EEE9;--onmine:#0E2B28;--line:rgba(23,32,31,.10);--dash:#aab2b0;--shadow:rgba(0,0,0,.28);
+ --map:#e9eee6;--road:#fff;--road2:#f6d98a;--park:#cfe6c6;--water:#b9d7f0;--chrome:#fff;--chrometext:#5f6368;--chromeink:#202124;--stat:#3c4043}
+.dark{--bg:#0F1413;--raised:#1E2725;--on:#fff;--muted:#A9B4B1;--accent:#5CC1B5;--mine:#163A36;--onmine:#DFF3EF;--line:rgba(255,255,255,.10);--dash:#56615f;--shadow:rgba(0,0,0,.6);
+ --map:#20252c;--road:#3b4250;--road2:#5a5335;--park:#22382f;--water:#1d3044;--chrome:#2d333d;--chrometext:#9aa2ad;--chromeink:#e6e9ee;--stat:#c8ccd2}
+.app{position:absolute;inset:0;background:
+ linear-gradient(115deg,transparent 46%,var(--road) 46%,var(--road) 49%,transparent 49%),
+ linear-gradient(20deg,transparent 60%,var(--road2) 60%,var(--road2) 62.2%,transparent 62.2%),
+ linear-gradient(75deg,transparent 28%,var(--road) 28%,var(--road) 29.6%,transparent 29.6%),
+ linear-gradient(170deg,transparent 71%,var(--road) 71%,var(--road) 72.4%,transparent 72.4%),
+ var(--map)}
+.app .park{position:absolute;left:34px;top:470px;width:120px;height:92px;border-radius:24px;background:var(--park)}
+.app .water{position:absolute;right:-30px;top:250px;width:130px;height:150px;border-radius:60px 0 0 80px;background:var(--water)}
+.app .dot{position:absolute;left:196px;top:520px;width:20px;height:20px;border-radius:50%;background:#4285f4;border:3px solid #fff;box-shadow:0 0 0 7px rgba(66,133,244,.25)}
+.app .search{position:absolute;left:16px;right:16px;top:44px;height:48px;border-radius:24px;background:var(--chrome);color:var(--chrometext);font-size:15px;display:flex;align-items:center;padding:0 18px;box-shadow:0 1px 4px var(--shadow)}
+.app .sheet{position:absolute;left:0;right:0;bottom:0;height:104px;background:var(--chrome);border-radius:22px 22px 0 0;padding:16px 20px;font-size:14px;color:var(--chrometext);box-shadow:0 -1px 6px var(--shadow)}
+.app .sheet b{display:block;color:var(--chromeink);font-size:17px;margin-bottom:2px}
+.status{position:absolute;top:0;left:0;right:0;height:28px;display:flex;justify-content:space-between;align-items:center;padding:4px 20px 0;font-size:12.5px;font-weight:500;color:var(--stat);z-index:7;direction:ltr}
+.nav{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:108px;height:4px;border-radius:2px;background:var(--muted);opacity:.7;z-index:9}
+.mark{position:absolute;left:0;right:0;border-top:1.5px dashed #E9504F;z-index:8;direction:ltr}
+.mark span{position:absolute;right:8px;top:4px;background:#E9504F;color:#fff;font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:9px}
+/* ---- the drawer ---- */
+.drawer{position:absolute;top:0;left:0;right:0;background:var(--bg);border-radius:0 0 26px 26px;border:.5px solid var(--line);border-top:0;z-index:6;box-shadow:0 8px 22px var(--shadow);display:flex;flex-direction:column}
+.face{border-radius:50%;background:#9E3DFF;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;flex:none}
+.list{display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;position:relative}
+.b{align-self:flex-start;background:var(--raised);color:var(--on);border-radius:16px;max-width:290px;font-size:14px;line-height:20px;flex:none}
+.b.m{align-self:flex-end;background:var(--mine);color:var(--onmine)}
+.b small{color:var(--muted);font-size:11px;line-height:14px}
+.b.m small{color:var(--onmine);opacity:.6}
+.pill{background:var(--raised);color:var(--accent);font-size:12px;font-weight:600;border-radius:14px;padding:5px 12px;box-shadow:0 1px 5px var(--shadow);white-space:nowrap}
+.wb{flex:1;border-radius:20px;border:1.5px dashed var(--dash);color:var(--muted);display:flex;align-items:center;padding:0 14px;font-size:14px}
+.push{border-radius:50%;border:1.5px dashed var(--dash);display:flex;align-items:center;justify-content:center;flex:none}
+.push i{border-radius:50%;background:#E9504F;display:flex;align-items:center;justify-content:center}
+.push svg{fill:#fff}
+.handle{display:flex;align-items:center;justify-content:center;flex:none}
+.handle i{border-radius:2px;background:var(--muted);opacity:.4}
+/* today: the real sizes of QuickReplyWindow.Drawer */
+.today{max-height:429px}
+.today .top{height:34px;flex:none}
+.today .dh{display:flex;align-items:center;padding:0 16px 6px;flex:none}
+.today .face{width:32px;height:32px;font-size:14px}
+.today .who{margin-inline-start:10px}
+.today .nm{font-size:16px;font-weight:600;line-height:21px}.today .st{font-size:13px;line-height:17px;color:var(--accent)}
+.today .list{padding:2px 14px;gap:7px}
+.today .b{padding:8px 14px}
+.today .b small{display:block;text-align:end;margin-top:2px}
+.today .hair{height:.5px;background:var(--line);margin-top:6px;flex:none}
+.today .wl{display:flex;align-items:center;gap:8px;padding:10px 12px 10px;flex:none}
+.today .wb{height:40px}
+.today .push{width:60px;height:60px}.today .push i{width:50px;height:50px}.today .push svg{width:24px;height:24px}
+.today .handle{height:22px}.today .handle i{width:38px;height:4px}
+/* tight: A's sizes, B and C build on them */
+.tight .top{height:30px;flex:none}
+.tight .dh{display:flex;align-items:center;height:28px;padding:0 14px;margin-bottom:2px;flex:none}
+.tight .face{width:24px;height:24px;font-size:11px}
+.tight .nm{font-size:14px;font-weight:600;margin-inline-start:8px}
+.tight .st{font-size:12px;color:var(--accent);margin-inline-start:6px}
+.tight .dh .pill{margin-inline-start:auto;padding:3px 10px;box-shadow:none;border:1px solid var(--line)}
+.tight .list{padding:2px 12px;gap:4px}
+.tight .b{padding:5px 11px;border-radius:14px}
+.tight .b small{margin-inline-start:8px;white-space:nowrap}
+.tight .wl{display:flex;align-items:center;gap:8px;padding:4px 10px 2px;flex:none}
+.tight .wb{height:36px;border-radius:18px}
+.tight .push{width:48px;height:48px}.tight .push i{width:40px;height:40px}.tight .push svg{width:20px;height:20px}
+.tight .handle{height:12px}.tight .handle i{width:28px;height:3px}
+/* C: an island */
+.island{top:32px;left:10px;right:10px;border-radius:24px;border:.5px solid var(--line);padding:8px 0 6px}
+.island .one{display:flex;align-items:flex-start;padding:0 12px 4px;gap:8px}
+.island .face{width:28px;height:28px;font-size:12px;margin-top:2px}
+.island .txt{flex:1;font-size:14px;line-height:20px;color:var(--on);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.island .txt b{font-weight:600}
+.island .txt em{font-style:normal;color:var(--accent);font-size:12px}
+.island .pill{padding:3px 9px;box-shadow:none;border:1px solid var(--line);margin-top:3px}
+.island .wl{padding:2px 8px 0}
+.notes{display:flex;gap:26px;margin-top:8px}
+.notes>div{flex:1;font-size:13px;line-height:1.5;color:#2c3634;background:#f6f8f7;border-radius:12px;padding:12px 14px}
+.notes h4{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:#5E6866;margin-bottom:4px}
+table{border-collapse:collapse;font-size:12.5px;width:100%}
+td,th{border-bottom:1px solid #dfe4e2;padding:4px 8px;text-align:left;vertical-align:top}
+th{color:#5E6866;font-weight:600}
+.box{background:#fff8e6;border:1.5px solid #F2B84B;border-radius:14px;padding:14px 18px;font-size:14px;line-height:1.55;margin-top:26px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs><symbol id="mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11z"/></symbol></defs></svg>
+<h1>Floating chat: more compact</h1>
+<div class="sub">hen: "the chat window should be more compact". The same moment in every phone: a map is open, Dana wrote four texts since my last one (six messages in the last 9 minutes) and is typing. Phones are drawn at the S25's 360 x 780 dp; the red line marks where the drawer ends, with its measured height. Nothing else changes: the floating bar, the voice pills and videos, the call capsule, close on blur, "only what it showed is read", Push held (never a tap) and Send in its place while something is written.</div>
+<h2>Light theme</h2><div class="row" id="light"></div>
+<h2>Dark theme</h2><div class="row" id="dark"></div>
+<h2>Hebrew (RTL) and the merged card</h2>
+<div class="row"><div id="rtl" style="display:flex;gap:44px"></div>
+<div style="flex:1"><div class="notes" style="flex-direction:column;gap:14px;margin-top:0">
+<div><h4>Mirrored</h4>Every size is a start/end size: the face, the name and "typing…" start at the right in Hebrew, the unread pill ends the row at the left, her bubbles at the right and mine at the left, Push at the line's end. Nothing in the three designs is placed by left or right, so the chat's own direction (<code>chatLayout</code>) mirrors them as it does today's drawer.</div>
+<div><h4>In the merged top card (bar docked at the top)</h4>The card has her face above, so there is no sender row there today and none in any design.
+<b>A</b>: the tight bubbles, the 4 dp gaps, the one-line writing row and the 12 dp handle apply as they are; the card's chat area gets shorter by the same amounts.
+<b>B</b>: the same three newest bubbles; the "↑ N unread" pill has no sender row to sit in, so it stays where it is today, over the top of the list; a pull down on the card's handle opens the rest.
+<b>C</b>: the card is already an island; the chat area becomes the one line (no face, no name: they are above) over the writing row.</div>
+<div><h4>Sizes for the implementer (dp)</h4><table>
+<tr><th></th><th>Today</th><th>A</th><th>B</th><th>C</th></tr>
+<tr><td>Width, corners</td><td>full; bottom 26</td><td>full; bottom 26</td><td>full; bottom 26</td><td>screen less 10 each side; 24 all round; 4 under the status bar</td></tr>
+<tr><td>Over the sender</td><td>status bar + 6</td><td>status bar + 2</td><td>as A</td><td>8 inside the island</td></tr>
+<tr><td>Sender</td><td>face 32, name 16 sp over a 13 sp line, 6 under</td><td>one 28 row: face 24, name 14 sp semibold, "· typing…" 12 sp beside it, 2 under</td><td>as A, the unread pill at its end (12 sp, 3 x 10 padding)</td><td>face 28 beside the text</td></tr>
+<tr><td>Bubble</td><td>14 x 8 padding, time on its own row, corner 16</td><td>11 x 5 padding, time at the end of the last line, corner 14</td><td>as A, cut at 3 lines</td><td>no bubble: name and text, 14 sp, 2 lines</td></tr>
+<tr><td>Between bubbles; list sides</td><td>7; 14</td><td>4; 12</td><td>4; 12</td><td>-</td></tr>
+<tr><td>Messages listed</td><td>15 min, 30 at most, 8 lines</td><td>the same</td><td>the newest 3 of them; all on a pull down</td><td>the newest 1; all on a tap</td></tr>
+<tr><td>Hairline</td><td>0.5, 6 over it</td><td>none</td><td>none</td><td>none</td></tr>
+<tr><td>Writing row</td><td>bubble 40, Push ring 60 (red 50), about 80 tall</td><td>bubble 36, Push ring 48 (red 40), padding 4 top 2 bottom: 54 tall</td><td>as A</td><td>as A, 50 tall</td></tr>
+<tr><td>Handle</td><td>38 x 4 in 22</td><td>28 x 3 in 12 (the pull also starts on the sender row, as today)</td><td>as A</td><td>none: the pull starts anywhere on the first line</td></tr>
+<tr><td>Tallest</td><td>55% of the screen</td><td>50%</td><td>closed: what 3 bubbles need; opened: 55%</td><td>closed: about 110; opened: A</td></tr>
+</table></div>
+</div></div></div>
+<div class="box"><b>Recommendation: B, built on A's sizes.</b> A alone already shows all six messages in 371 dp where today would need about 578 and is cut at 429, with no new rule, and it is the safe first step: only paddings, the sender in one line and a smaller Push ring. B adds the one thing that keeps the drawer small however much was written: it never lists more than the newest three, so it stops at about a third of the screen instead of 55%, and what is above stays honestly unread behind the pill, which is exactly what the "only what it showed is read" rule was built for. C is the smallest, but one line is too little to answer from: my own last message is gone, a long text is cut at two lines, and nearly every arrival needs a tap before a reply makes sense.</div>
+<script>
+const EN=[["t","Are you on the way?","11:21"],["m","Leaving in 5","11:22"],["t","Can you pick up bread and the cake from Lehamim? They close at 12","11:26"],["t","And call grandma, she asked about Friday","11:27"],["t","Don't forget the chairs","11:28"],["t","Where are you?","11:29"]];
+const HE=[["t","אתה בדרך?","11:21"],["m","יוצא עוד 5 דקות","11:22"],["t","תוכל לקנות לחם ואת העוגה מלחמים? הם סוגרים ב-12","11:26"],["t","ותתקשר לסבתא, היא שאלה על שישי","11:27"],["t","אל תשכח את הכיסאות","11:28"],["t","איפה אתה?","11:29"]];
+const W={en:{name:"Dana",typing:"typing…",msg:"Message",search:"Search here",home:"Home · 14 min",route:"Fastest route, light traffic",un:n=>"↑ "+n+" unread",f:"D"},
+ he:{name:"דנה",typing:"מקלידה…",msg:"הודעה",search:"חיפוש כאן",home:"הביתה · 14 דק׳",route:"המסלול המהיר, תנועה קלה",un:n=>"↑ "+n+" שלא נקראו",f:"ד"}};
+const mic=s=>'<svg><use href="#mic"/></svg>';
+const bubbles=(M,from)=>M.slice(from).map(m=>`<div class="b ${m[0]=="m"?"m":""}">${m[1]} <small>${m[2]}</small></div>`).join("");
+const write=w=>`<div class="wl"><div class="wb">${w.msg}</div><div class="push"><i>${mic()}</i></div></div>`;
+function drawer(v,w,M){
+ if(v=="today")return `<div class="drawer today"><div class="top"></div><div class="dh"><div class="face">${w.f}</div><div class="who"><div class="nm">${w.name}</div><div class="st">${w.typing}</div></div></div><div class="list">${bubbles(M,0)}</div><div class="hair"></div>${write(w)}<div class="handle"><i></i></div></div>`;
+ const head=p=>`<div class="top"></div><div class="dh"><div class="face">${w.f}</div><span class="nm">${w.name}</span><span class="st">· ${w.typing}</span>${p}</div>`;
+ if(v=="a")return `<div class="drawer tight">${head("")}<div class="list">${bubbles(M,0)}</div>${write(w)}<div class="handle"><i></i></div></div>`;
+ if(v=="b")return `<div class="drawer tight">${head(`<span class="pill">${w.un(1)}</span>`)}<div class="list">${bubbles(M,3)}</div>${write(w)}<div class="handle"><i></i></div></div>`;
+ return `<div class="drawer tight island"><div class="one"><div class="face">${w.f}</div><div class="txt"><b>${w.name}</b> ${M[5][1]} <em>· ${w.typing}</em></div><span class="pill">${w.un(3)}</span></div>${write(w)}</div>`;
+}
+function phone(v,theme,lang){const w=W[lang],M=lang=="he"?HE:EN;
+ return `<div class="frame"><div class="phone ${theme}" dir="${lang=="he"?"rtl":"ltr"}"><div class="app"><div class="water"></div><div class="park"></div><div class="dot"></div><div class="search">${w.search}</div><div class="sheet"><b>${w.home}</b>${w.route}</div></div><div class="status"><span>11:29</span><span>5G ▮</span></div>${drawer(v,w,M)}<div class="mark"><span></span></div><div class="nav"></div></div></div>`;}
+const T={today:["Today","The drawer as it is built",["Sender in two lines, roomy bubbles with the time on its own row, a hairline, a 60 dp Push ring and a 22 dp handle.","Six short messages already reach the 55% limit, so the oldest scroll out of the top."]],
+ a:["A","Tight: the same drawer, every size trimmed",["Sender in one 28 dp row (face 24, name, \"· typing…\" beside it); bubbles 11 x 5 with the time at the end of the last line, 4 dp apart; no hairline; a 54 dp writing row (Push ring 48); a 12 dp handle; 50% at most.","Nothing to learn and no rule changes: still everything of the last 15 minutes, all six fit in 371 dp; today four fit in 429.","Trade-off: bubbles differ a little from the chat's own (the time moves inside the line), and Push is 12 dp smaller than in the chat. A long exchange still grows to 50%."]],
+ b:["B","Newest three: A's sizes, the rest behind the unread pill",["Lists only the newest 3 (each cut at 3 lines). The pill moves into the sender row: \"↑ 1 unread\" in teal while theirs are hidden, a quiet \"↑ 3 earlier\" otherwise. A tap on it, or a pull down on the handle, opens the list to today's 15 minutes (up to 55%).","The height stops at about a third of the screen whatever was written. Hidden ones were not revealed, so they stay unread: the read rule is unchanged.","Trade-off: one more gesture to see older ones, and the handle gains a second direction (up closes, down opens)."]],
+ c:["C","One line: an island under the status bar",["A card 10 dp in from each side: her face, her name and her newest text in two lines at most, the unread count beside it, and the writing row. No sender row, no bubbles, no handle.","The smallest by far (about 110 dp); a tap on the text opens it into A's list, a tap on her face opens the chat, a pull up closes.","Trade-off: no context (my last message isn't there), only that one message counts as revealed, and it is one more shape at the top beside the live row and the call capsule."]]};
+for(const theme of ["light","dark"])document.getElementById(theme).innerHTML=Object.keys(T).map(v=>{const t=T[v];
+ return `<div class="col">${phone(v,theme,"en")}<div class="cap">${t[0]}${v=="b"?'<span class="rec">Recommended</span>':""}</div><div class="name">${t[1]}</div>${theme=="light"?`<ul>${t[2].map(x=>"<li>"+x+"</li>").join("")}</ul>`:""}</div>`}).join("");
+document.getElementById("rtl").innerHTML=["b","a"].map(v=>`<div class="col">${phone(v,"light","he")}<div class="cap">${T[v][0]} in Hebrew</div><div class="name">${T[v][1]}</div></div>`).join("");
+document.querySelectorAll(".phone").forEach(p=>{const d=p.querySelector(".drawer"),h=d.offsetTop+d.offsetHeight,m=p.querySelector(".mark");m.style.top=h+"px";
+ m.firstChild.textContent=(d.classList.contains("island")?d.offsetHeight+" dp, ends at "+h:h+" dp")+" · "+Math.round(h/7.8)+"%";});
+</script></body></html>

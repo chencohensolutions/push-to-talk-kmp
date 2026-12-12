@@ -768,9 +768,21 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   The rest stays unread everywhere (the home list, the bar's face, the chat's unread line). The receipt names only what
   was read, so on the writers' phones the reader's ringed face sits after the last one read and their dashed circle
   stays under the last one they passed over (`ReadMarks`' skipped: messages left out of their last reading, after the
-  one they had read before it). **"↑ N unread above"** at the top of the list counts theirs still unread that it
+  one they had read before it). **"↑ N unread"** (in the sender row since the compact drawer, below) counts theirs still unread that it
   hasn't revealed; a tap glides up to the first of them, or opens the chat (at its unread line) when the drawer doesn't
   list it. The chat opened in the app, or a notification's Mark as read, reads it all (`Messaging.markAllRead`).
+- **Compact** (2026-12-12, hen: "the chat window should be more compact", then "implement B" of Fable's mocks, project
+  files `floating-chat-compact/`, also in the repo's docs/screens/mocks/floating-chat-compact/). Closed, the drawer lists
+  only the **newest 3** of the messages below (`FloatingBubbles.listed`, `CLOSED`), each cut at 3 lines; a **pull down**
+  on the handle or the sender row (past 24 dp), or a tap on the pill, opens it to all it holds (the 15 minutes, cut at 8
+  lines, up to the height below), until it closes or switches chat. What it doesn't list was never revealed, so it
+  stays unread. Tighter everywhere: the sender in one 28 dp row (face 24 dp, the name 14 sp, "· typing…" or "· online"
+  beside it, the pill at its end), the content from the status bar + 2 dp, bubbles 11 x 5 dp inside (`Bubble`'s `dense`)
+  4 dp apart with 12 dp sides, no hairline, the writing line with less padding and Push at 48 dp (`LocalPushScale`
+  0.8, Mute in its place the same), a 28 x 3 dp handle in a 12 dp strip. **The pill** in the sender row: "↑ 2 unread" in
+  teal while theirs unread aren't revealed, else a quiet "↑ 3 earlier" while the closed drawer leaves some out; a tap
+  opens the drawer and glides to the first unseen one (or opens the chat when it is older than the drawer holds). In the
+  merged card (no sender row) the same newest three, and the pill stays over the top of the list.
 - **Not over a full-screen app** (2026-12-12, hen: "if the user is playing a game or something full screen then the
   floating chat should fallback to normal notification"): while a game, a video or any app hiding the status bar has the
   screen, a message is a normal notification (heads-up, its sound, Reply) and the floating chat doesn't come. With the
