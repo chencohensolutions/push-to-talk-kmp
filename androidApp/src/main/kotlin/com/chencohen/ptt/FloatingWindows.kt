@@ -827,7 +827,11 @@ internal object FloatingWindows {
         // top?": Push itself had been put at the middle, the bar's left part hanging left of it).
         // The merged card is centred on the screen's middle itself.
         if (FloatingBar.mergedTop()) return (screen.width() - length) / 2f
-        val anchor = (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
+        // The face bar at the bottom: the folded capsule (the face and its half moon) centred, wherever the menu then
+        // grows (2026-12-12, hen: "i can't dock it down in the middle, it seems on the right": its face had taken the
+        // old bar's Push place, 60 dp right of the middle).
+        val anchor = if (!upright && FloatingFace.on()) screen.width() / 2f + FloatingFace.pushFromCentre(context, 0f)
+        else (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
         val from = if (upright) maxOf(sideTop.toFloat(), room) else room
         val to = if (upright) (screen.height() - sideBottom).toFloat() else screen.width() - room
         return com.chencohen.ptt.talk.live.BarAnchor.start(anchor, length / 2f + push, length.toFloat(), from, to)

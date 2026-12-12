@@ -601,6 +601,9 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   face bar's window always holds the hold's slot before the face (`FaceBar.heldBefore`), the label's room round it and
   the hold targets' room beside it. A hold only grows the bar inside the window. The cost: taps just before the bar
   (the slot's room, about 60 dp) go to the bar's window, not the app beneath.
+- **Centred at the bottom** (2026-12-12, hen: "i can't dock it down in the middle, it seems on the right"): docked
+  at the bottom, the folded capsule (the face and its half moon) is centred on the screen; its face had taken the old
+  bar's Push place, 60 dp right of the middle (`FloatingWindows.barStart`).
 - **It arrives as it is** (2026-12-12, hen: "when floating bar is on or moved there is unwanted transition between
   expanded to collapsed, it should appear as collapsed"): a new window (shown, or moved to another place) starts with
   the menu as it is now, folded unless a voice or a call holds it out; it had started open and folded by itself.
