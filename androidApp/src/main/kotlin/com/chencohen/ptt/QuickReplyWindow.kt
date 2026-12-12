@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -178,6 +179,8 @@ object QuickReplyWindow {
     private var cardLayout: WindowManager.LayoutParams? = null
     /** The messages the drawer lists (FloatingBubbles.shown), oldest first. */
     private val drawerMessages = mutableStateOf<List<TextMessage>>(emptyList())
+    /** Opened past its newest three (FloatingBubbles.CLOSED; 2026-12-12, hen picked B): a pull down or its pill. */
+    private val opened = mutableStateOf(false)
 
     /**
      * The messages of the chat it shows that the drawer revealed (FloatingReads: half a bubble in its list for half a
@@ -289,6 +292,7 @@ object QuickReplyWindow {
             }
         }
         FloatingWindows.unfold()
+        if (chat.value != which) opened.value = false
         chat.value = which
         typed.value = ""
         frontApp = app
@@ -480,6 +484,7 @@ object QuickReplyWindow {
         if (chat.value != which) {
             setWindowChat(context, null)
             forgetRevealed(context)
+            opened.value = false
         }
         typed.value = ""
         chat.value = which
@@ -922,6 +927,7 @@ object QuickReplyWindow {
         drawerAnim?.cancel()
         unwatchScreenOff(app)
         drawerMessages.value = emptyList()
+        opened.value = false
         forgetRevealed(app)
         split.value = null
         pulled = 0f
@@ -1042,7 +1048,14 @@ object QuickReplyWindow {
     /** A touch on a window of its own this recently explains the keys having moved. */
     private const val OWN_TOUCH_MS = 500L
     private const val DRAWER_GUESS_DP = 220f
-    private const val BUBBLE_LINES = 8
+    /** How far a pull down on the closed drawer's handle or header opens it (dp). */
+    private const val OPEN_PULL_DP = 24
+
+    /** Push in the drawer: 48 dp of PushRing.SIZE_DP's 60. */
+    private const val DRAWER_PUSH_SCALE = 0.8f
+
+    /** The first unseen one the pill opened the drawer for: it glides there once the whole list is in. */
+    private val pendingJump = mutableStateOf<String?>(null)
     private const val MOVE_MS = 300L
     /** The messages' first layout, before the card opens to it. */
     private const val CARD_SETTLE_MS = 60L
@@ -1423,16 +1436,28 @@ object QuickReplyWindow {
         val phone = androidx.compose.ui.platform.LocalLayoutDirection.current
         val direction = com.chencohen.ptt.ui.talk.chatLayout(state.talkSettings.directionOf(current), phone)
         val colors = state.talkSettings.colorsOf(current)
-        val messages = drawerMessages.value
+        val all = drawerMessages.value
+        val isOpen = opened.value
+        // Closed, only the newest three (2026-12-12, hen picked Fable's B, project files floating-chat-compact/).
+        val messages = FloatingBubbles.listed(all, isOpen)
+        val hidden = FloatingBubbles.hidden(all, isOpen)
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - 1) }
+        LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty() && pendingJump.value == null) list.animateScrollToItem(messages.size - 1) }
+        // Opened by its pill: once the whole list is in, it glides to the first unseen one.
+        LaunchedEffect(isOpen, messages.size) {
+            val to = pendingJump.value ?: return@LaunchedEffect
+            if (!isOpen) return@LaunchedEffect
+            pendingJump.value = null
+            val at = messages.indexOfFirst { it.id == to }
+            if (at >= 0) list.animateScrollToItem(at)
+        }
         Revealing(context, current, list)
         // The card opens once there is a writing line and the messages are in: one move, to its real height.
         if (merged && composer != null && messages.isNotEmpty()) LaunchedEffect(Unit) {
             delay(CARD_SETTLE_MS)
             cardMeasured(context)
         }
-        val top = if (drawerTop > 0) 8.dp else with(density) { statusBar.toDp() } + 6.dp
+        val top = if (drawerTop > 0) 6.dp else with(density) { statusBar.toDp() } + 2.dp
         val round = if (drawerTop > 0) 18.dp else 0.dp
         val shape = RoundedCornerShape(topStart = round, topEnd = round, bottomStart = 26.dp, bottomEnd = 26.dp)
         val view = androidx.compose.ui.platform.LocalView.current
@@ -1444,13 +1469,23 @@ object QuickReplyWindow {
                 fun raw(y: Float): Float { view.getLocationOnScreen(at); return at[1] + y }
                 val start = raw(down.position.y)
                 var dragging = false
+                // A pull down opens the closed drawer to all it holds (B: the handle has two directions).
+                var opening = false
                 var last = 0f
                 drag(down.id) { change ->
                     last = raw(change.position.y) - start
-                    if (!dragging && -last > viewConfiguration.touchSlop) dragging = true
+                    if (!dragging && !opening && -last > viewConfiguration.touchSlop) dragging = true
+                    if (!dragging && !opening && last > viewConfiguration.touchSlop && !opened.value) opening = true
                     if (dragging) {
                         change.consume()
                         dragDrawer(context, last, done = false)
+                    }
+                    if (opening) {
+                        change.consume()
+                        if (last > OPEN_PULL_DP.dp.toPx()) {
+                            opened.value = true
+                            opening = false
+                        }
                     }
                 }
                 if (dragging) dragDrawer(context, last, done = true)
@@ -1484,8 +1519,9 @@ object QuickReplyWindow {
                     ) {
                         Spacer(Modifier.height(if (merged) 8.dp else top))
                         // In the card there is no header: her face is above.
+                        // One line (B): her face, the name and "· typing…" beside it, the pill at its end.
                         if (!merged) Row(
-                            Modifier.fillMaxWidth().then(pull).padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                            Modifier.fillMaxWidth().heightIn(min = 28.dp).then(pull).padding(start = 14.dp, end = 14.dp, bottom = 2.dp)
                                 .then(Modifier.onGloballyPositioned { headerBottom = (it.positionInParent().y + it.size.height) / density.density }),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1494,18 +1530,23 @@ object QuickReplyWindow {
                                 Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = open) { openChat(context, current) }.testTag("quick-header"),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Avatar(current, size = 32.dp, name = title)
-                                Column(Modifier.padding(start = 10.dp)) {
-                                    Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    val typing = (typingUntil ?: 0L) > now
-                                    if (typing || state.presence[current]?.online == true) {
-                                        Text(
-                                            if (typing) Gendered.string(context, R.string.chat_typing, current) else stringResource(R.string.chat_online),
-                                            color = LibraryColors.Accent, style = LibraryType.Caption,
-                                        )
-                                    }
+                                Avatar(current, size = 24.dp, name = title)
+                                Text(
+                                    title, color = LibraryColors.OnBackground,
+                                    style = LibraryType.RowTitle.copy(fontSize = 14.sp),
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                                )
+                                val typing = (typingUntil ?: 0L) > now
+                                if (typing || state.presence[current]?.online == true) {
+                                    Text(
+                                        "· " + if (typing) Gendered.string(context, R.string.chat_typing, current) else stringResource(R.string.chat_online),
+                                        color = LibraryColors.Accent, style = LibraryType.Small, maxLines = 1,
+                                        modifier = Modifier.padding(start = 6.dp),
+                                    )
                                 }
                             }
+                            UnreadPill(context, current, state, messages, hidden, list, Modifier.padding(start = 8.dp), inHeader = true)
                         }
                         val openLabel = stringResource(R.string.quick_reply_open)
                         Box(Modifier.weight(1f, fill = false)) {
@@ -1515,26 +1556,29 @@ object QuickReplyWindow {
                             modifier = Modifier
                                 .then(if (merged) Modifier.heightIn(min = 36.dp).clickable(onClickLabel = openLabel) { openChat(context, current) } else Modifier)
                                 .testTag("quick-messages"),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             items(messages, key = { it.id }) { message ->
-                                Box(Modifier.animateItem()) { DrawerBubble(context, current, state, message) }
+                                Box(Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES) }
                             }
                         }
-                        UnreadAbove(context, current, state, messages, list, Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
+                        // In the card there is no header: the pill stays over the top of the list.
+                        if (merged) UnreadPill(context, current, state, messages, hidden, list, Modifier.align(Alignment.TopCenter).padding(top = 4.dp), inHeader = false)
                         }
-                        Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(0.5.dp).background(LibraryColors.OnBackground.copy(alpha = 0.10f)))
                         // The writing line and Push, from the conversation screen (kept as it was while the chat grows over it).
                         Box(
-                            Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 2.dp)
+                            Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 0.dp)
                                 .onSizeChanged { if (it.height > 0 && composer != null) composerHeight = it.height }
                                 .then(if (composer == null && composerHeight > 0) Modifier.height(with(density) { composerHeight.toDp() }) else Modifier),
-                        ) { composer?.invoke() }
-                        Box(Modifier.fillMaxWidth().height(if (merged) 16.dp else 22.dp).then(pull).testTag("quick-handle"), contentAlignment = Alignment.Center) {
+                        ) {
+                            // Push a little smaller here (48 dp, Mute in its place the same), as Fable's B.
+                            androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalPushScale provides DRAWER_PUSH_SCALE) { composer?.invoke() }
+                        }
+                        Box(Modifier.fillMaxWidth().height(12.dp).then(pull).testTag("quick-handle"), contentAlignment = Alignment.Center) {
                             Box(
-                                if (merged) Modifier.size(width = 28.dp, height = 3.dp).background(Color.White.copy(alpha = 0.5f), CircleShape)
-                                else Modifier.size(width = 38.dp, height = 4.dp).background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape),
+                                Modifier.size(width = 28.dp, height = 3.dp)
+                                    .background(if (merged) Color.White.copy(alpha = 0.5f) else LibraryColors.Muted.copy(alpha = 0.4f), CircleShape),
                             )
                         }
                     }
@@ -1585,32 +1629,55 @@ object QuickReplyWindow {
     }
 
     /**
-     * "↑ 6 unread above" at the top of the drawer's list (2026-12-10, hen, option A): theirs still unread that the drawer
-     * hasn't revealed, read or not. A tap glides up to the first of them, or opens the chat (at its unread line) when
-     * the drawer doesn't list it (older than its 15 minutes).
+     * The drawer's pill (2026-12-10, hen, option A; compact since 2026-12-12, B): "↑ 2 unread" in teal while theirs
+     * still unread aren't revealed, else "↑ 3 earlier", quiet, while the closed drawer leaves some out. In the sender
+     * row's end ([inHeader]), or over the top of the list in the card. A tap opens the drawer to all it holds and glides
+     * to the first unseen one, or opens the chat (at its unread line) when the drawer doesn't hold it (older than 15
+     * minutes).
      */
     @Composable
-    private fun UnreadAbove(
-        context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, messages: List<TextMessage>,
-        list: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier,
+    private fun UnreadPill(
+        context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, messages: List<TextMessage>, hidden: Int,
+        list: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier, inHeader: Boolean,
     ) {
         val seen = revealed.value
         val unseen = remember(state.conversations[current], seen) { com.chencohen.ptt.messaging.FloatingReads.unseen(state.conversations[current].orEmpty(), seen) }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val count = unseen.size
-        androidx.compose.animation.AnimatedVisibility(count > 0, modifier = modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-            val words = androidx.compose.ui.res.pluralStringResource(R.plurals.float_unread_above, count.coerceAtLeast(1), count.coerceAtLeast(1))
+        val shows = count > 0 || hidden > 0
+        androidx.compose.animation.AnimatedVisibility(shows, modifier = modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            val unread = count > 0
+            val n = (if (unread) count else hidden).coerceAtLeast(1)
+            val words = if (unread) androidx.compose.ui.res.pluralStringResource(R.plurals.float_unread, n, n)
+            else androidx.compose.ui.res.pluralStringResource(R.plurals.float_earlier, n, n)
             Text(
-                "↑ $words", color = LibraryColors.Accent,
-                style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                modifier = Modifier.shadow(3.dp, CircleShape).background(LibraryColors.Raised, CircleShape)
+                "↑ $words", color = if (unread) LibraryColors.Accent else LibraryColors.Muted,
+                style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), maxLines = 1,
+                modifier = Modifier
+                    .then(
+                        if (inHeader) Modifier.background(LibraryColors.Raised, CircleShape).border(0.5.dp, LibraryColors.OnBackground.copy(alpha = 0.12f), CircleShape)
+                        else Modifier.shadow(3.dp, CircleShape).background(LibraryColors.Raised, CircleShape),
+                    )
+                    .clip(CircleShape)
                     .clickable(role = Role.Button) {
-                        when (val jump = com.chencohen.ptt.messaging.FloatingReads.jump(unseen, messages.map { it.id })) {
-                            is com.chencohen.ptt.messaging.FloatingReads.Jump.ToItem -> scope.launch { list.animateScrollToItem(jump.index) }
-                            com.chencohen.ptt.messaging.FloatingReads.Jump.OpenChat -> openChat(context, current)
+                        val all = drawerMessages.value
+                        when (val jump = com.chencohen.ptt.messaging.FloatingReads.jump(unseen, all.map { it.id })) {
+                            is com.chencohen.ptt.messaging.FloatingReads.Jump.ToItem -> {
+                                val to = all[jump.index].id
+                                if (opened.value || messages.any { it.id == to }) {
+                                    val at = messages.indexOfFirst { it.id == to }
+                                    if (at >= 0) scope.launch { list.animateScrollToItem(at) }
+                                } else {
+                                    pendingJump.value = to
+                                    opened.value = true
+                                }
+                            }
+                            com.chencohen.ptt.messaging.FloatingReads.Jump.OpenChat ->
+                                // Nothing unseen it holds: "earlier" opens it; unseen older ones open the chat.
+                                if (unseen.isEmpty() && !opened.value) opened.value = true else openChat(context, current)
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
                     .testTag("quick-unread-above"),
             )
         }
@@ -1618,7 +1685,7 @@ object QuickReplyWindow {
 
     /** One message as the chat's own bubble, solid, on its side of the drawer; a tap opens the chat (a voice's play button plays it there). */
     @Composable
-    private fun DrawerBubble(context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, message: TextMessage) {
+    private fun DrawerBubble(context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, message: TextMessage, lines: Int) {
         // Shared media is a bubble of one line here, in the words the chat list says it with.
         val line = if (message.media != null) com.chencohen.ptt.ui.contacts.previewOf(message) else null
         val group = Group.idOf(current) != null
@@ -1643,7 +1710,7 @@ object QuickReplyWindow {
                     .clickable(onClickLabel = open) { openChat(context, current) }
                     .testTag("quick-bubble-${message.id}"),
             ) {
-                com.chencohen.ptt.ui.contacts.Bubble(shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = reach, fit = true, maxLines = BUBBLE_LINES)
+                com.chencohen.ptt.ui.contacts.Bubble(shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = reach, fit = true, maxLines = lines, dense = true)
             }
         }
     }

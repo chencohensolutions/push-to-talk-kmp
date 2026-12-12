@@ -16,6 +16,23 @@ object FloatingBubbles {
     const val MAX_SHARE = 0.55f
 
     /**
+     * Compact (2026-12-12, hen picked Fable's B of project files floating-chat-compact/): closed, the drawer lists only
+     * the newest [CLOSED] of what [shown] gives, each cut at [CLOSED_LINES]; the rest shows once it is opened (a pull
+     * down on its handle or header, or a tap on its pill). What it doesn't list is never revealed, so it stays unread.
+     */
+    const val CLOSED = 3
+    const val CLOSED_LINES = 3
+
+    /** A long text is cut at this many lines once the drawer is opened. */
+    const val OPEN_LINES = 8
+
+    /** What the drawer lists of [shown] (oldest first): all of it [opened], else the newest [CLOSED]. */
+    fun listed(shown: List<TextMessage>, opened: Boolean): List<TextMessage> = if (opened) shown else shown.takeLast(CLOSED)
+
+    /** How many of [shown] the closed drawer leaves out (its pill's "↑ 2 earlier"); none once [opened]. */
+    fun hidden(shown: List<TextMessage>, opened: Boolean): Int = if (opened) 0 else (shown.size - CLOSED).coerceAtLeast(0)
+
+    /**
      * The messages that show, oldest first: of [messages] (as the chat has them, oldest first), the last [MOST] that
      * are younger than [FRESH_MS] at [now], mine and theirs. Not deleted ones nor calls' lines; a talk burst only where
      * the chat keeps it as a bubble ([keepVoice], [keepVideo], or missed), and never one still being said ([live], clip

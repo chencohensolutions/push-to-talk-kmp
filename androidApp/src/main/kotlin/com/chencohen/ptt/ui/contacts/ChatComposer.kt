@@ -435,7 +435,9 @@ internal fun ChatButtons(
     // hands-free; 2026-11-30, hen on the S25: "the push button should be the size as the mute button, across all
     // app"). The buttons beside it (+, End call) are 48 dp.
     val small by animateDpAsState(if (compact) 40.dp else 48.dp, label = "small buttons")
-    val big = PushRing.SIZE_DP.dp
+    // The floating chat draws it a little smaller (LocalPushScale; 2026-12-12, hen picked the compact drawer B).
+    val pushScale = LocalPushScale.current
+    val big = PushRing.SIZE_DP.dp * pushScale
     // The language's own direction, for words in the row (the row itself is laid out left to right).
     val reading = androidx.compose.ui.platform.LocalLayoutDirection.current
     // Laid out on the screen itself, the same in Hebrew and English: the big button in the middle of the screen and
@@ -448,7 +450,7 @@ internal fun ChatButtons(
             // area, i think its too far"; on the S25 the gesture area is 90 px, its navigation bar 42 px, and a touch
             // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
             // BOTTOM_GAP_DP above it, nothing else under Push.
-            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
+            (if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -633,7 +635,7 @@ internal fun ChatButtons(
             val dashInk = LibraryColors.Muted
             // The dashed ring is Push's whole size and the red sits inside it out of the room; in the room the red is
             // the whole of it, the Mute button's size (PushRing.red, the bar's rule), never bigger.
-            val red = PushRing.red(cover).dp
+            val red = PushRing.red(cover).dp * pushScale
             // Not under a finger that holds Push: a mute that comes then (a volume key) shows once it lifts.
             val pushSilenced = silenced && silence != null && !handsFree && !talking && lifting < 0f
             Box(Modifier.size(big).drawBehind {
@@ -847,6 +849,12 @@ private val BESIDE_PUSH = 12.dp
 @Composable
 private fun muteFill(near: Float): Color =
     if (near >= 1f) com.chencohen.ptt.ui.style.Pink else androidx.compose.ui.graphics.lerp(LibraryColors.Background, com.chencohen.ptt.ui.style.Pink, near * 0.35f)
+
+/**
+ * Push's size here, as a share of PushRing.SIZE_DP (Mute in its place the same): 1 everywhere but the floating chat's
+ * compact drawer (0.8, 48 dp; 2026-12-12, hen picked Fable's B of project files floating-chat-compact/).
+ */
+internal val LocalPushScale = androidx.compose.runtime.staticCompositionLocalOf { 1f }
 
 /** The ring around Push before it is pressed: Push's own size, in 16 dashes (PushRing.red). */
 private const val PUSH_RING_DASHES = 16
