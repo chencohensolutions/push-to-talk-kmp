@@ -694,6 +694,10 @@ the states and what comes next (a check's answer, the background work's step, th
   switch, which no app can turn on), and Samsung's Auto Blocker off where it is on. When Android still wants the user, its screen isn't popped from the background: the
   notification "Talk 1.3.0 is available. Tap to update." opens it. Install unknown apps off: the notification too,
   once per version. Off: a notification once per version, and the update starts on its tap.
+- **Seeing it** (2026-12-12, hen): while an update downloads, a quiet notification shows its progress (the same
+  "Downloading Talk x… n%" as Settings), gone when the download ends. After an update Talk installed itself, Android's
+  `MY_PACKAGE_REPLACED` (`RightsOnBoot`) brings "Talk updated to x" (`AppUpdates.onReplaced`; the version is kept when
+  the install session is committed and dropped if it fails). An install by hand (adb, a browser) shows nothing.
 - **Sound** (2026-12-02, hen): the update notification is on `app_updates_chime` with Talk's sound, as every incoming
   notification is: `messages_chime`, `talk_chime` (missed pushes) and `calls_missed_chime` too, those three kinds
   following Settings' Notification sound ([screens/notifications.md](screens/notifications.md), "Sound").
@@ -716,7 +720,9 @@ the states and what comes next (a check's answer, the background work's step, th
   `AppUpdate.testBuildOffer` offers it only when higher than the phone's, with the asset's SHA-256 from GitHub's
   `digest`. A later main is higher; a Mac build of a branch is higher than the main it came from until a later merge
   passes it. Then it downloads, checks and installs exactly as a release would (automatic or Update, Settings' rows),
-  shown as "1.4.84 build 5123". On any `app_update` push it looks at debug-latest, not the server's release. Installing an older build over it by hand
+  shown as "1.4.84 build 5123". On any `app_update` push it looks at debug-latest, not the server's release. It
+  registers with `registerPush`'s `testBuild`, so the server pushes only test builds for main (2026-12-12, hen: "update
+  only my phone"). Installing an older build over it by hand
   needs `adb install -r -d`.
 - **The Play build** (build type `play`, 2026-11-30, hen: Google Play's internal testing; `./gradlew
   :androidApp:bundlePlay`, and each release attaches `talk-<version>-play.aab`): the release build without updating

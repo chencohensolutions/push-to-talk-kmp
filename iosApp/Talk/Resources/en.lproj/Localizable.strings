@@ -681,6 +681,8 @@
 "update_debug" = "This is a test build";
 "update_debug_body" = "Test builds don’t update themselves. The release app does.";
 "update_check_now" = "Check now";
+"update_done" = "Talk updated to %1$@";
+"update_done_body" = "Your chats and contacts stayed.";
 "update_channel" = "App updates";
 "update_notification_body" = "Tap to update.";
 "update_automatic" = "Install updates automatically";

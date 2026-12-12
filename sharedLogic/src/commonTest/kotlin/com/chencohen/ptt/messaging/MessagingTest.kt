@@ -1237,13 +1237,16 @@ class MessagingTest {
         hen.messaging.setPresenceVisible(false)
         assertFalse(hen.state.presence["dana"]!!.online, "hidden works both ways")
 
-        hen.messaging.registerPush("token-1", notificationsEnabled = true)
+        hen.messaging.registerPush("token-1", notificationsEnabled = true, testBuild = false)
         assertEquals("token-1" to true, server.pushTokens[hen.address])
         server.pushTokens.clear()
-        hen.messaging.registerPush(null, notificationsEnabled = true)
+        hen.messaging.registerPush(null, notificationsEnabled = true, testBuild = false)
         assertTrue(server.pushTokens.isEmpty(), "unchanged: not sent again")
-        hen.messaging.registerPush(null, notificationsEnabled = false)
+        hen.messaging.registerPush(null, notificationsEnabled = false, testBuild = false)
         assertEquals("token-1" to false, server.pushTokens[hen.address])
+        // A test build (a debug build) says so: told again, and the server keeps it.
+        hen.messaging.registerPush(null, notificationsEnabled = false, testBuild = true)
+        assertTrue(hen.address in server.testBuilds)
         listOf(hen, dana).forEach { it.stop() }
     }
 

@@ -30,8 +30,8 @@ mutation ReplaceIdentityKey($identityKey: String!) {
   replaceIdentityKey(identityKey: $identityKey)
 }
 
-mutation RegisterPush($token: String, $notificationsEnabled: Boolean!) {
-  registerPush(token: $token, notificationsEnabled: $notificationsEnabled)
+mutation RegisterPush($token: String, $notificationsEnabled: Boolean!, $testBuild: Boolean) {
+  registerPush(token: $token, notificationsEnabled: $notificationsEnabled, testBuild: $testBuild)
 }
 
 mutation SetPresenceVisible($visible: Boolean!) {

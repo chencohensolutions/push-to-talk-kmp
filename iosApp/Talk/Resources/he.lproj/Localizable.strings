@@ -668,6 +668,8 @@
 "update_tap_again" = "הקשה לניסיון נוסף";
 "update_card_body" = "לעדכן עכשיו: אנדרואיד יבקש אישור. ההתכתבויות ואנשי הקשר נשארים.";
 "update_action" = "לעדכן";
+"update_done" = "Talk עודכן לגרסה %1$@";
+"update_done_body" = "השיחות ואנשי הקשר נשארו.";
 "update_downloading" = "מורידים את Talk %1$@… %2$ld%%";
 "update_installing" = "מתקינים את Talk %1$@…";
 "update_permission" = "לאפשר ל־Talk להתקין עדכונים";

@@ -51,6 +51,10 @@ object AppUpdates {
     private const val KEY_LAST_CHECK = "last_check"
     private const val KEY_NOTIFIED = "notified_version"
     private const val KEY_AUTO = "install_automatically"
+    /** The version an install session was committed for: "Talk updated to …" once Android has replaced the app. */
+    private const val KEY_INSTALLING = "installing_version"
+    private const val PROGRESS_ID = 53
+    private const val UPDATED_ID = 54
     private const val WORK = "app_update"
     private const val TEST_WORK = "test_build_update"
     /** Where a test build looks for main's newest build (build.yml's debug-latest job). */
@@ -188,7 +192,7 @@ object AppUpdates {
         }
         _state.value = UpdateState.Installing(offer)
         unattended = true
-        withContext(Dispatchers.IO) { install(app, file) }
+        withContext(Dispatchers.IO) { install(app, file, offer) }
         Log.i(TAG, "automatic update to ${offer.version} committed")
         return true
     }
@@ -334,7 +338,7 @@ object AppUpdates {
             try {
                 val file = withContext(Dispatchers.IO) { download(app, release) }
                 _state.value = UpdateState.Installing(release)
-                withContext(Dispatchers.IO) { install(app, file) }
+                withContext(Dispatchers.IO) { install(app, file, release) }
             } catch (e: Exception) {
                 Log.w(TAG, "updating to ${release.version}", e)
                 _state.value = UpdateState.Failed(e.message ?: app.getString(R.string.update_failed_install), release)
@@ -368,12 +372,14 @@ object AppUpdates {
                         if (percent != shown) {
                             shown = percent
                             _state.value = UpdateState.Downloading(release, percent)
+                            notifyProgress(app, release, percent)
                         }
                     }
                 }
             }
         } finally {
             connection.disconnect()
+            NotificationManagerCompat.from(app).cancel(PROGRESS_ID)
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
         if (actual != expected) {
@@ -393,7 +399,50 @@ object AppUpdates {
         return file
     }
 
-    private fun install(app: TalkApp, file: File) {
+    /**
+     * The download's progress in a quiet notification (2026-12-12, hen: "can i see the download progress?"), so a
+     * background update shows too; it goes when the download ends.
+     */
+    private fun notifyProgress(app: TalkApp, release: AppRelease, percent: Int) {
+        if (app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val notification = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(app.getString(R.string.update_downloading, release.version, percent))
+            .setProgress(100, percent, false)
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        NotificationManagerCompat.from(app).notify(PROGRESS_ID, notification)
+    }
+
+    /**
+     * Android replaced the app (MY_PACKAGE_REPLACED, RightsOnBoot): after an update this app installed, "Talk updated
+     * to …" (2026-12-12, hen: "i want to be notified after the update"). An update by hand (adb, a browser) shows nothing.
+     */
+    fun onReplaced(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val version = prefs.getString(KEY_INSTALLING, null) ?: return
+        prefs.edit().remove(KEY_INSTALLING).apply()
+        Log.i(TAG, "updated to $version")
+        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val open = PendingIntent.getActivity(
+            context, UPDATED_ID, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.update_done, version))
+            .setContentText(context.getString(R.string.update_done_body))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(UPDATED_ID, notification)
+    }
+
+    private fun install(app: TalkApp, file: File, release: AppRelease) {
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_INSTALLING, release.version).apply()
         val installer = app.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(app.packageName)
@@ -435,6 +484,10 @@ object AppUpdates {
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         if (status == com.chencohen.ptt.update.InstallerStatus.SUCCESS) Log.i(TAG, "updated")
         else if (status != com.chencohen.ptt.update.InstallerStatus.NEEDS_USER) Log.w(TAG, "install failed: ${intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0)} $message")
+        // A session that failed or was cancelled installed nothing: no "updated" for it.
+        if (status == com.chencohen.ptt.update.InstallerStatus.ABORTED || status == com.chencohen.ptt.update.InstallerStatus.FAILED) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_INSTALLING).apply()
+        }
         // The next state is shared (UpdateMachine.installed).
         val release = (_state.value as? UpdateState.Installing)?.release
         val (next, by) = UpdateMachine.installed(_state.value, status, unattended, message ?: context.getString(R.string.update_failed_install))
