@@ -17,7 +17,7 @@ import com.chencohen.ptt.talk.live.FaceBar
 /**
  * The floating bar as one round face over other apps (FaceBar, mock B3; docs/screens/notifications.md, "The floating
  * bar as one round face"): on a side or the bottom, Push shows the chat's face and is only Push; "···" after it opens
- * the menu (Silence, Chat, Hang up), which grows away from the face. The bar's views, gestures and window are
+ * the menu (Silence, Chat, Hang up, and Close past a hairline), which grows away from the face. The bar's views, gestures and window are
  * FloatingBar's: this is where they are put and what they show in that mode. Push's place on the screen is the bar's
  * anchor (FloatingWindows.barStart), so the face stays put as the menu comes and goes.
  *
@@ -34,6 +34,13 @@ internal object FloatingFace {
     /** The menu button (its half moon, FloatingMoon) and the corner badge on the face. */
     var more: FloatingMoon? = null
     var badge: ImageView? = null
+
+    /**
+     * Close, the menu's last item, and the hairline before it (2026-12-12, hen: "it is difficult to exit the floating
+     * bar"; FaceBar.Item.CLOSE): it puts the bar away as a swipe off its edge did.
+     */
+    var close: ImageView? = null
+    private var hairline: View? = null
 
     /**
      * How many of the chat's messages are unread, on the face's other top corner (2026-12-10, hen, option A of
@@ -155,6 +162,29 @@ internal object FloatingFace {
             leftMargin = -dp(context, 2)
             topMargin = -dp(context, 2)
         })
+        close = ImageView(context).apply {
+            id = R.id.float_face_close
+            setImageResource(R.drawable.ic_bubble_close)
+            setColorFilter(Color.WHITE)
+            val p = dp(context, 13)
+            setPadding(p, p, p, p)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(FloatingLook.MUTE_FILL) }
+            contentDescription = context.getString(R.string.float_close)
+            visibility = View.INVISIBLE
+            setOnClickListener {
+                android.util.Log.i("TalkBubble", "closed from the menu")
+                menu.tapElsewhere()
+                drawnOut = false
+                FloatingWindows.swipedAway(context, intoClose = true)
+            }
+        }
+        row.addView(close, FrameLayout.LayoutParams(dp(context, ITEM), dp(context, ITEM), Gravity.LEFT or Gravity.TOP))
+        hairline = View(context).apply {
+            setBackgroundColor(0x2EFFFFFF)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.INVISIBLE
+        }
+        row.addView(hairline, FrameLayout.LayoutParams(dp(context, 22), Math.max(1, dp(context, 1)), Gravity.LEFT or Gravity.TOP))
         faceOf = null
         drawnOut = false
     }
@@ -195,6 +225,8 @@ internal object FloatingFace {
     }
 
     fun forget() {
+        close = null
+        hairline = null
         more = null
         badge = null
         unread = null
@@ -340,8 +372,8 @@ internal object FloatingFace {
         FloatingBar.closeButton?.visibility = View.INVISIBLE
         FloatingBar.capsule?.visibility = View.INVISIBLE
         FloatingBar.faceViews.values.forEach { it.visibility = View.INVISIBLE }
-        // From the face outward: Silence, Chat, Hang up.
-        val items = listOf(FloatingBar.muteButton, FloatingBar.chatButton, FloatingBar.hangButton)
+        // From the face outward: Silence, Chat, Hang up, then Close past its hairline (FaceBar.Item's order).
+        val items = listOf(FloatingBar.muteButton, FloatingBar.chatButton, FloatingBar.hangButton, close)
         items.forEachIndexed { i, v ->
             v ?: return@forEachIndexed
             put(v, px(context, a.items[i]), side.toInt())
@@ -351,6 +383,20 @@ internal object FloatingFace {
             v.scaleY = v.scaleX
             v.visibility = if (m > 0f) View.VISIBLE else View.INVISIBLE
             v.isClickable = m > 0.9f && !faint
+        }
+        hairline?.let { line ->
+            // In the middle of Close's extra room, across the bar.
+            val upright = FloatingWindows.dock.edge.upright
+            val closeAt = a.items[FaceBar.Item.CLOSE.ordinal]
+            val mid = if (back) closeAt + ITEM + (FaceBar.GAP_DP + FaceBar.CLOSE_GAP_DP) * m / 2f else closeAt - (FaceBar.GAP_DP + FaceBar.CLOSE_GAP_DP) * m / 2f
+            val long = dp(context, 22)
+            val thin = Math.max(1, dp(context, 1))
+            val lp = line.layoutParams
+            val (w, h) = if (upright) long to thin else thin to long
+            if (lp.width != w || lp.height != h) { lp.width = w; lp.height = h; line.layoutParams = lp }
+            put(line, px(context, mid) - thin / 2f, long)
+            line.alpha = m * shown
+            line.visibility = if (m > 0f) View.VISIBLE else View.INVISIBLE
         }
         FloatingBar.chatButton?.let { chatIcon(context, it) }
         FloatingBar.muteButton?.let { (it.background as? GradientDrawable)?.setColor(if (FloatingBar.chatMuted) AMBER else FloatingLook.MUTE_FILL) }
@@ -367,6 +413,13 @@ internal object FloatingFace {
         }
     }
 
+    /** Close and its hairline away (out of the face mode, or the merged card at the top). */
+    fun hideClose() {
+        close?.visibility = View.INVISIBLE
+        close?.isClickable = false
+        hairline?.visibility = View.INVISIBLE
+    }
+
     /** In the face mode Chat shows the chat bubble (the face is on Push). */
     internal fun chatIcon(context: Context, v: ImageView) {
         if (v.tag == "icon") return
@@ -381,6 +434,7 @@ internal object FloatingFace {
     /** Out of the face mode: "···" goes and Chat shows the face again (FloatingBar.showChatFace). */
     fun leave(context: Context) {
         more?.visibility = View.INVISIBLE
+        hideClose()
         FloatingBar.chatButton?.let { if (it.tag == "icon") { it.tag = null; FloatingBar.showChatFace(context) } }
         paint(context)
     }

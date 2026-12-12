@@ -3,7 +3,8 @@ package com.chencohen.ptt.talk.live
 /**
  * The floating bar over other apps as one round face (2026-12-09, hen chose mock B3: docs/screens/mocks/floating-layout,
  * "implement just the bar and how the merged bar with calls at the top"): the chat's face (a group's face for a group)
- * is Push and nothing else; a small "···" next to it opens the menu (Silence, Chat, Hang up). The call's pill, video
+ * is Push and nothing else; a small "···" next to it opens the menu (Silence, Chat, Hang up, and Close after a hairline,
+ * 2026-12-12). The call's pill, video
  * card and voice-push pills are not this bar's: they stay as they are (CallCard, CallOfLive).
  *
  * - The face: hold = talk (PushGesture, unchanged), drag = move the bar (BarTouch), a short tap does nothing, except
@@ -26,8 +27,19 @@ object FaceBar {
     const val GAP_DP = 9f
     const val PAD_DP = 8f
 
-    /** The menu's items, in this order from the face. */
-    enum class Item { SILENCE, CHAT, HANG_UP }
+    /**
+     * The menu's items, in this order from the face. [CLOSE] puts the bar away, as a swipe off the edge did (2026-12-12,
+     * hen: "it is difficult to exit the floating bar"; Fable's mock A, docs/screens/mocks/floating-bar-exit): it is the
+     * farthest item from Push, [CLOSE_GAP_DP] further than the others, past a hairline, so it isn't next to Hang up.
+     * Only on an edge: at the top the menu row keeps its three ([TOP_ITEMS]).
+     */
+    enum class Item { SILENCE, CHAT, HANG_UP, CLOSE }
+
+    /** The extra room before Close (dp), the hairline in its middle. */
+    const val CLOSE_GAP_DP = 12f
+
+    /** The items of the menu row at the top (no Close there: the call's capsule). */
+    val TOP_ITEMS: List<Item> = listOf(Item.SILENCE, Item.CHAT, Item.HANG_UP)
 
     /** The face's ring: [REST] coral, [CALL] teal (I'm hands-free), [QUIET] the grey dashed one (nobody can hear). */
     enum class Ring { REST, CALL, QUIET }
@@ -76,7 +88,7 @@ object FaceBar {
     )
 
     /** The menu's length along the way it grows (dp): its items and gaps, past the face. */
-    val MENU_DP: Float = Item.entries.size * ITEM_DP + Item.entries.size * GAP_DP
+    val MENU_DP: Float = Item.entries.size * ITEM_DP + Item.entries.size * GAP_DP + CLOSE_GAP_DP
 
     /**
      * Where the menu grows on [edge]: at the top a row under the face; elsewhere down from the face, unless that would
@@ -105,7 +117,8 @@ object FaceBar {
     /**
      * The floating window's face bar along its edge (dp from its start: left, or top upright), the one rule its window
      * and views follow (2026-12-10, hen: "the bar is still jumping when tapping"; FloatingFace). The face is [push]
-     * long; the menu ([menu] out, 0..1) is three [item]s [GAP_DP] apart after the face or, [back], before it; the menu
+     * long; the menu ([menu] out, 0..1) is its four [item]s [GAP_DP] apart (Close [CLOSE_GAP_DP] further) after the face
+     * or, [back], before it; the menu
      * button's half moon ([Moon]) takes [more] after the face while the menu is folded, and gives way to it as it opens (2026-12-10, hen: "remove the
      * menu button when expanded, it was better before"). While Push is held ([held], 0..1, the hold targets' share) the slide target takes a slot
      * [item] long, [HOLD_GAP_DP] before the face (Chat's place, as the old bar had it), and the menu is away. Whatever
@@ -123,7 +136,8 @@ object FaceBar {
     const val HOLD_GAP_DP = 12f
 
     fun along(menu: Float, back: Boolean, held: Float, push: Float, item: Float, more: Float = Moon.D_DP): Along {
-        val items = (item + GAP_DP) * 3 * menu
+        val n = Item.entries.size
+        val items = ((item + GAP_DP) * n + CLOSE_GAP_DP) * menu
         val folded = more * (1f - menu)
         val slot = (item + HOLD_GAP_DP) * held
         val before = slot + if (back) items else 0f
@@ -133,8 +147,9 @@ object FaceBar {
         val startPad = Moon.G_DP + (PAD_DP - Moon.G_DP) * held
         val endPad = Moon.G_DP
         val faceStart = startPad + before
-        val itemAt = (0 until 3).map { k ->
-            if (back) faceStart - (GAP_DP + item) * (k + 1) * menu else faceStart + push + GAP_DP + (item + GAP_DP) * k * menu
+        val itemAt = (0 until n).map { k ->
+            val extra = if (Item.entries[k] == Item.CLOSE) CLOSE_GAP_DP else 0f
+            if (back) faceStart - ((GAP_DP + item) * (k + 1) + extra) * menu else faceStart + push + GAP_DP + ((item + GAP_DP) * k + extra) * menu
         }
         return Along(startPad + before + push + after + endPad, faceStart, push, faceStart + push, itemAt, faceStart - HOLD_GAP_DP - item)
     }
