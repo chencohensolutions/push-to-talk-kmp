@@ -927,7 +927,7 @@ private fun ConversationScreenIn(
         val rowsBox = boxUi.box.let { b -> if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending) null else chatBox?.let { com.chencohen.ptt.messaging.SentBox(b.key.orEmpty(), it.id, it.item, "", 0) } }
         val rowsInput = remember(
             screen.screenWidthDp, screen.screenHeightDp, sentUi, rowsBox, openedFolds, allMessages, group?.members, endReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
-            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
+            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user, talk.wordsHidden,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
                 messages = allMessages, window = ChatRowsController.WINDOW, members = group?.members, endReaders = endReaders, predicted = predictedNow,
@@ -940,6 +940,7 @@ private fun ConversationScreenIn(
                 box = rowsBox,
                 sentBoxes = sentUi.map { com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at) },
                 unread = unreadAtOpen,
+                wordsHidden = talk.wordsHidden,
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
@@ -2708,7 +2709,7 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, said = talk.own?.takeIf { it.chat == user }?.words, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) } }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id) }, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) } }
                         }
                     }
                 }
@@ -4447,6 +4448,9 @@ private fun PinnedDraft(
     flyMedia: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     /** My push's words while I hold Push (2026-12-10, hen: "my words fill my writing box while I hold"); null: not now. */
     said: String? = null,
+    /** My push's words going as a text now (2026-12-12, hen: "as if i just send the message"): the box flies into it ([landed]). */
+    landing: com.chencohen.ptt.talk.WordsLanding? = null,
+    landed: (com.chencohen.ptt.talk.WordsLanding, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
     sent: (String, androidx.compose.ui.geometry.Rect?) -> Unit,
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -4459,6 +4463,13 @@ private fun PinnedDraft(
             appear.snapTo(0f)
             appear.animateTo(1f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
+    }
+    // My push's words go as a text (Push let go): they fly from here into it, as a typed message does on Send.
+    LaunchedEffect(landing?.clip) {
+        val words = landing ?: return@LaunchedEffect
+        if (words.text.isBlank()) return@LaunchedEffect
+        landed(words, draft.bounds)
+        sends++
     }
     LaunchedEffect(draft.editing) {
         if (draft.editing) {

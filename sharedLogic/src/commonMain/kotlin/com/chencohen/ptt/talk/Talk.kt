@@ -82,6 +82,9 @@ enum class TalkPhase {
 }
 
 /** This phone talking, or recording a voice message, in [chat]. */
+/** My push's words in [chat] between letting go of Push and their text ([TalkUiState.wordsLanding]). */
+data class WordsLanding(val chat: String, val clip: String, val text: String, val landed: Boolean = false)
+
 data class OwnTalk(
     val chat: String,
     val clip: String,
@@ -212,6 +215,19 @@ data class TalkUiState(
     val dismissedBy: Map<String, Map<String, Long>> = emptyMap(),
     /** Pushes not played here because their chat was dismissed: not shown as someone talking (no notification, no window). */
     val dismissedClips: Set<String> = emptySet(),
+    /**
+     * Pushes whose words go as a text (mine with Send my pushes as text, or a talker's that said so, ClipContent.words),
+     * by clip, not drawn in their chat while they go (2026-12-12, hen: "when pushing voice i see a bubble being visible,
+     * it shouldn't"): my words fill my writing box and theirs show as their live draft, and the text lands as if just
+     * sent. Back as a push when its words don't go after all (hands-free, cancelled, nothing heard, none came).
+     */
+    val wordsHidden: Set<String> = emptySet(),
+    /**
+     * My push's words after I let go of Push, while they are written out once more, whole, before they go as a text
+     * ([Talk.commitWords]): still in my writing box until then; [WordsLanding.landed], the text is being sent now (the
+     * box flies into it, as Send does).
+     */
+    val wordsLanding: WordsLanding? = null,
     /**
      * A chat's talk room turned into a call (both live became one), or null (refactor step 6: Messaging kept it beside
      * the talk state; read as ChatLive.call).
@@ -928,6 +944,7 @@ internal class Talk(
         }
         outgoing = out
         out.words = !voiceOnly && !out.video && !out.handsFree && pushWords(chat) && texts.speech != null
+        if (out.words) hideWords(out.id, true)
         if (!voiceOnly) {
             startEchoCatch(out)
             live?.burst(chat, null)
@@ -1233,6 +1250,7 @@ internal class Talk(
         out.wordsJob?.cancel()
         val shown = out.draftSent.isNotEmpty()
         out.heard = null
+        hideWords(out.id, false)
         if (_state.value.own?.clip == out.id) showOwn(out)
         if (shown) scope.launch { runCatching { sendVoiceDraft(out.chat, "", 0) } }
     }
@@ -1254,17 +1272,42 @@ internal class Talk(
             null
         } ?: out.heard
         if (heard == null || heard.text.isBlank()) {
+            landWords(out, null)
             if (out.heard != null) runCatching { sendVoiceDraft(out.chat, "", 0) }
             return
         }
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(text = heard.text, textStarts = heard.starts))) } }
         publish()
+        // The box flies into the text now (its message comes next), as Send's does.
+        _state.update { s -> s.copy(wordsLanding = WordsLanding(out.chat, out.id, heard.text, landed = true)) }
         try {
             sendVoiceText(out.chat, heard.text, out.id, durationMs)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             println("PushWords: push ${out.id.takeLast(6)}'s words not sent: $e")
+        } finally {
+            landWords(out, null)
+        }
+    }
+
+    /**
+     * [out]'s words in my writing box after Push is let go ([TalkUiState.wordsLanding]): [text] until they go, or null:
+     * gone (sent, or nothing to send, when its push shows again unless its text replaced it).
+     */
+    private fun landWords(out: Outgoing, text: String?) {
+        _state.update { s ->
+            val kept = s.wordsLanding?.takeIf { it.clip != out.id }
+            s.copy(wordsLanding = if (text != null) WordsLanding(out.chat, out.id, text) else kept)
+        }
+        if (text == null) hideWords(out.id, false)
+    }
+
+    /** Push [clip] isn't drawn in its chat while its words go as a text ([TalkUiState.wordsHidden]), or is again. */
+    private fun hideWords(clip: String, hidden: Boolean) {
+        if (clip.isEmpty()) return
+        _state.update { s ->
+            if ((clip in s.wordsHidden) == hidden) s else s.copy(wordsHidden = if (hidden) s.wordsHidden + clip else s.wordsHidden - clip)
         }
     }
 
@@ -1304,7 +1347,11 @@ internal class Talk(
                 }
                 // Its words go as a text (Send my pushes as text): written out once more, whole, and sent; its live
                 // draft lands in it over there.
-                if (out.words) scope.launch { commitWords(out, duration) }
+                if (out.words) {
+                    // My words stay in my writing box until their text goes (no empty frame as Push's state clears).
+                    landWords(out, out.heard?.text.orEmpty())
+                    scope.launch { commitWords(out, duration) }
+                }
                 else if (!kept?.clip?.keptBlobs.isNullOrEmpty() || !out.handsFree && !out.video) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
             }
             else -> {
@@ -1474,6 +1521,7 @@ internal class Talk(
             if (talker?.handsFree == true || talker == null) burst.handsFree = true
             finishRecording(burst)
             burst.ended = true
+            if (burst.words) wordsCome(burst)
             // A saved one over: the bar's Push may hold its room again (savingFrom).
             if (burst.awaitsClip || burst.told == HeardStatus.SAVED_LOW_BATTERY || burst.told == HeardStatus.SAVED_QUIET) live?.replan()
             // Ended without its last segment here: the server's copy has the rest.
@@ -1939,6 +1987,8 @@ internal class Talk(
         var handsFree = false
         /** Its talker's phone sends its words as a text ([ClipContent.words]): kept for that text's Play, not written out here. */
         var words = false
+        /** Its words' text didn't come in time after it ended ([wordsCome]): it shows as a push. */
+        var wordsGiveUp = false
         /**
          * Muted partway through while heard in the room (2026-11-29, hen: "so I could hear the start of the message"):
          * the room is kept, silent, for it until it ends, and what was kept of its voice becomes its saved push, whole.
@@ -2097,6 +2147,19 @@ internal class Talk(
     }
 
     /** [burst]'s key just came: a buffered push held for it (the store) becomes its clip now, a missed push to play. */
+    /**
+     * [burst] ended and its talker sends its words as a text: it stays out of its chat while they are written out
+     * there and sent ([TalkUiState.wordsHidden]; once the text is here it shows instead, Play on its chip), and shows
+     * as a push if none came in [WORDS_WAIT_MS] (nothing heard there, or the talker's phone went away).
+     */
+    private fun wordsCome(burst: Incoming) {
+        scope.launch {
+            delay(WORDS_WAIT_MS)
+            burst.wordsGiveUp = true
+            hideWords(burst.id, false)
+        }
+    }
+
     private fun keyCame(burst: Incoming) {
         // Those held past LATE_KEY_MS go.
         store.lateKeys().forEach { id -> store.lateKey(id)?.let { if (now() - it.at > LATE_KEY_MS) store.removeLateKey(id) } }
@@ -2307,6 +2370,11 @@ internal class Talk(
         burst.sentQuietly = clip.quiet && !clip.urgent
         if (clip.handsFree) burst.handsFree = true
         burst.words = clip.words
+        // Its words come as their live draft, then as a text: no bubble of the push meanwhile (2026-12-12, hen: "also
+        // on the other end, it should feel as live typing and sending").
+        hideWords(clip.id, burst.words && !burst.handsFree && !burst.wordsGiveUp)
+        // Its clip start came after its end: the wait for its text starts now.
+        if (burst.words && burst.ended && !burst.wordsGiveUp) wordsCome(burst)
         if (burst.awaitsClip) {
             burst.awaitsClip = false
             // Not one to save after all: its room is joined now.
@@ -3141,6 +3209,8 @@ internal class Talk(
 
         /** How long Busy or a refusal shows on the button. */
         const val SHOW_REFUSAL = 2_500L
+        /** How long a push whose words go as a text stays out of its chat after it ended, waiting for that text (Talk.wordsCome). */
+        const val WORDS_WAIT_MS = 15_000L
 
         /** A burst whose start this phone didn't see plays by itself only when newer than this (the plan's 30 s). */
         const val PLAY_IF_NEWER = 30_000L
