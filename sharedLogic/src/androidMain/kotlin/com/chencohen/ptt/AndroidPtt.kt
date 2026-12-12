@@ -429,6 +429,12 @@ fun openFullScreen(context: Context, chat: String, fromFloating: Boolean) {
     background.launch { messaging.openFullScreen(chat, fromFloating) }
 }
 
+/** What this phone shows of [talker]'s ("user.device") video in [chat], told to them through the room (RoomView). */
+fun showView(context: Context, chat: String, talker: String, seen: com.chencohen.ptt.talk.RoomView.Seen) {
+    val messaging = hub(context)
+    background.launch { messaging.showView(chat, talker, seen) }
+}
+
 /** Stop sending in [chat] from outside the screens (the floating bar's Stop): final. */
 fun stopPush(context: Context, chat: String) {
     val messaging = hub(context)

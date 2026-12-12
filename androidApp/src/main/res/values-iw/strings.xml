@@ -195,6 +195,12 @@
     <string name="layout_drag_own_body">לפינה או לאמצע</string>
     <string name="layout_preview">מסך שיחה עם הבחירות האלה</string>
     <string name="call_follow_them">מעקב אחרי פנים</string>
+    <string name="call_view_face">פנים</string>
+    <string name="call_view_fill">מילוי</string>
+    <string name="call_view_fit">מלא</string>
+    <string name="call_view_change">איך הווידאו מוצג: %1$s. הקשה לשינוי</string>
+    <string name="call_seen_everybody">מה שכולם רואים ממך</string>
+    <string name="call_seen_whole">%1$s רואה את כל התמונה שלך</string>
     <string name="call_stats">נתונים</string>
     <string name="call_layout_normal">רגיל</string>
     <string name="call_layout_maximized">מוגדל</string>

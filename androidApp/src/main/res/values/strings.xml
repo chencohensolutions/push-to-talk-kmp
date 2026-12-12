@@ -196,6 +196,12 @@
     <string name="layout_drag_own_body">To a corner or the middle</string>
     <string name="layout_preview">A call screen with these choices</string>
     <string name="call_follow_them">Follow face</string>
+    <string name="call_view_face">Face</string>
+    <string name="call_view_fill">Fill</string>
+    <string name="call_view_fit">Fit</string>
+    <string name="call_view_change">How this video shows: %1$s. Tap to change</string>
+    <string name="call_seen_everybody">What everybody sees of you</string>
+    <string name="call_seen_whole">%1$s sees your whole picture</string>
     <string name="call_stats">Stats</string>
     <string name="call_layout_normal">Normal</string>
     <string name="call_layout_maximized">Maximized</string>
