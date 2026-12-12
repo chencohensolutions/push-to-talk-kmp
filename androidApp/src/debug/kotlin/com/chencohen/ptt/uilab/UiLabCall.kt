@@ -147,7 +147,7 @@ fun CallLayer(
     // The app's own drawing (ui/live/CallItems.kt), fed by the lab's pretend people.
     Box(Modifier.fillMaxSize()) {
         com.chencohen.ptt.ui.live.CallItems(
-            looks, fullT, callSince, plan.call, moreCount, shellEnabled = true,
+            looks, fullT, callSince, plan.call, moreCount, shellEnabled = true, screen = screen,
             onShellTap = {
                 when {
                     state.ending != null -> onEndedTap()
