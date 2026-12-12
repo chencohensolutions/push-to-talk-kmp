@@ -1222,7 +1222,7 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   for a hands-free renewal, sent again at the lock), and by the room's hands-free beats. Hands-free pushes (and video
   pushes) stay the quiet line they were, unless missed or kept by the server for someone away; neither are clips of under 1 s or
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
-  they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
+  they may differ a little. A phone without the model shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
 - **Editing my words** (2026-12-11, hen: "i want to be able to edit voice messages transcribes that i sent"): a double
   tap on the words of my own voice bubble (a voice message, or a push written out, not a video) edits them in place
@@ -1305,8 +1305,8 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   <file in files/> --es engine qnn|litert_npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
 - **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`); the Speech language and
   Speech models sections under the switches and, on SM8750, the engine in Advanced (screens/settings.md).
-- iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
-  its bubbles show without words.
+- iOS (2026-12-01): `SpeechToText` is Apple's on-device `SFSpeechRecognizer` (docs/ios.md, "Voice messages"), not the
+  Zipformer; the language settings are the same, a language the phone can't recognize on the device gives no words.
 - Not yet: Edit text on my bubble, Copy text, writing out again in another language (a chat's language applies to bubbles written from now on), the listener writing out a push
   from an older app, the words in the Chats list's preview.
 

@@ -89,9 +89,28 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   (docs/screens/conversation.md, "On iOS"). A push goes into the room only (hen, 2026-11-27), so nothing is recorded
   on the phone: the transport's `capture` gives no packets.
 
+Voice messages, saved pushes and written-out bubbles (2026-12-01):
+
+- **Playing clips** (`Host/ClipPlayer.swift` through `IosClipPlayer`, `IosTalkPlayer` in Kotlin; Android's `AndroidTalkPlayer`).
+  The shared `Talk` already decides everything (a voice message, a kept push, a push that comes as its clip, the
+  missed and muted ones saved from their first word, my own kept pushes in `Clip.keptBlobs`, the queue); iOS only gives
+  it a `TalkPlayer`. Swift decodes each 20 ms Opus packet with the system's own codec (`Host/OpusDecoder.swift`,
+  AVAudioConverter from `kAudioFormatOpus`) and plays them on an AVAudioEngine of its own, as media on the
+  loudspeaker, mixed with others (the session is set to playback only when no room's session is on). For a live clip
+  the shared `CatchUp` decides each frame (a pause shortened, or played faster with the pitch kept: AVAudioUnitTimePitch).
+- **Written out** (`Host/PushSpeech.swift` through `IosSpeech`, `IosSpeechToText`): Apple's `SFSpeechRecognizer` on a CAF
+  file of the decoded clip, `requiresOnDeviceRecognition` always, so nothing leaves the phone; a language the phone
+  can't recognize on the device gives no words (the bubble stays a Play line). The words' starts are the segments'
+  timestamps. The first use asks for speech recognition permission. The shared `PushTexts` does the rest as on Android
+  (clips of 1 s or more, one at a time, kept on the bubble, nothing sent). SpeechAnalyzer (iOS 26) isn't used yet. A recognizer that never answers is given up on after 60 s. The simulator's local speech service fails (error 1101, no assets), so words can't be tested there: only a phone shows them; the Opus decoding was checked on the Mac (a 4.7 s clip round-trips).
+- **Language.** Settings › Talk has Write out voice bubbles (on) and Speech language (the phone's language, English,
+  Hebrew); a contact's or a group's page has its own over it ("As in Settings"). The same `SpeechLanguages.of` as
+  Android; Apple's recognizer has Hebrew and English, as the Android models do.
+- **The bubble** (`Parts/VoiceBubble.swift`): the Play line over the words, the word being said marked, as Android's.
+
 ## What is next
 
-- **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
+- **Live talk**, the rest of it: push-to-video's camera, the
   floating bar's iOS form, the Talk tab, hands-free and the urgent bell, talking from the background (the audio
   background mode and the PushToTalk framework, with notifications below).
 - **The hands-free call at the top** (Android since 2026-12-09, calls.md "The call at the top"): its rules are shared
@@ -103,7 +122,7 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   decrypts a message on the phone, PushKit for calls, and the PushToTalk framework for talk. This needs an APNs
   sender in `ptt-server` and a paid Apple Developer account.
 - **TestFlight**: signing, the App Store Connect record, the release workflow.
-- Voice messages and clips, the Talk tab, chat colours, pictures (faces), editing a message, the widget.
+- Recording a voice message, the Talk tab, chat colours, pictures (faces), editing a message, the widget.
 
 ## Building
 

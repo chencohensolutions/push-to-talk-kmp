@@ -12,6 +12,10 @@ import com.chencohen.ptt.ios.IosFolders
 import com.chencohen.ptt.ios.IosHost
 import com.chencohen.ptt.ios.IosServerCheck
 import com.chencohen.ptt.ios.IosTalkRoom
+import com.chencohen.ptt.talk.IosClipPlayer
+import com.chencohen.ptt.talk.IosSpeech
+import com.chencohen.ptt.talk.IosSpeechToText
+import com.chencohen.ptt.talk.IosTalkPlayer
 import com.chencohen.ptt.talk.IosTalkTransport
 import com.chencohen.ptt.tls.decodePemCertificates
 import com.chencohen.ptt.ios.SecureRandom
@@ -43,6 +47,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSData
+import platform.Foundation.NSLocale
+import platform.Foundation.preferredLanguages
 
 /**
  * iOS's entry into the shared logic (Android's AndroidPtt.kt): made once by the app (TalkApp.swift) with its [host],
@@ -150,6 +156,16 @@ class IosPtt(
         hub.live.transport = transport
         // Never taken from a call or another app (2026-11-25, hen: "don't hijack it").
         hub.talk.micBusy = { transport.micBusy() }
+    }
+
+    /**
+     * Playing clips (voice messages, saved and kept pushes) and writing their words out (docs/ios.md, "Voice messages"):
+     * Swift decodes and plays, and recognizes speech on the phone. Set once, when the app starts.
+     */
+    fun setTalkAudio(player: IosClipPlayer, speech: IosSpeech) {
+        hub.talk.player = IosTalkPlayer(player)
+        hub.talk.texts.speech = IosSpeechToText(speech)
+        hub.phoneLanguage = { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore('-').orEmpty().ifEmpty { "en" } }
     }
 
     /**

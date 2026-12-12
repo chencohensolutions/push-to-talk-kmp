@@ -1582,6 +1582,10 @@ longer with you" (a Wi-Fi left, the time up); an echo from one of several phones
 
 ## On iOS (2026-11-28; docs/ios.md, "Live talk")
 
+Voice messages, kept pushes and missed pushes are bubbles as above (2026-12-01): a Play line (a round Play or Pause, the
+length, "Talk", the unheard dot) over the words when this phone wrote them out (Apple's on-device speech recognition), else Play, a bar and the
+length. A tap plays or stops. The language is set in Settings › Talk and per chat on its contact's or group's page.
+
 The iPhone's conversation has push-to-talk, voice only, in the foreground:
 
 - **Push** (60 pt, Android's size: the shared `PushRing.SIZE_DP`, which Stop sending in its place reads too; coral, a
