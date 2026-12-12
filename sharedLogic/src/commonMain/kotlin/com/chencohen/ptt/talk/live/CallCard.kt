@@ -474,8 +474,9 @@ object CallCard {
         }
         // My camera: always the small window over the others, where I left it.
         if (mine != null) tiles[mine.user] = smallWindow(area, at, land)
-        // The time in the bar: beside the chevron and the name in portrait, under the chevron in landscape.
-        val clock = if (land) LiveRect(bar.x + 4f, bar.y + 64f, BAR - 8f, 18f, 0f) else LiveRect(bar.x + 60f, bar.y + 38f, 72f, 18f, 0f)
+        // The time in the bar: under the chat's name in portrait (starting where the name starts: the row's 12 dp,
+        // the 40 dp chevron, 10 dp, the name's 2 dp), under the chevron in landscape.
+        val clock = if (land) LiveRect(bar.x + 4f, bar.y + 64f, BAR - 8f, 18f, 0f) else LiveRect(bar.x + 64f, bar.y + 38f, 72f, 18f, 0f)
         return Placement(
             LiveRect(0f, 0f, w, h, 0f), 0f, tiles, s?.more, s?.moreCount ?: 0, clock, Clock.FULL, s?.pushers ?: emptyMap(),
             full = true, strip = strip, bar = bar, names = ui, area = area,

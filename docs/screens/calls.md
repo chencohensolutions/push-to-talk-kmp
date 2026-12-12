@@ -177,7 +177,7 @@ is in it (`CallOfLiveTest`).
 - **Full screen.** A tap on the pill or card opens it (`Messaging.openFullScreen`); it replaced `LiveFullScreen` (the
   call screen's look; removed on 2026-12-09, with `FullScreen.view` and `keepsRun`): the card grows into the whole screen in one 300 ms move, the system bars hidden, any rotation.
   One solid bar: along the bottom in portrait, upright on the right in landscape: the chevron (`call-full-close`), the
-  chat's name and the time, Mute (`call-full-mute`), Camera (`call-full-camera`), Hang up (`call-full-hangup`, red, the
+  chat's name with the time under it (starting where the name starts, in Hebrew too, never on a button), Mute (`call-full-mute`), Camera (`call-full-camera`), Hang up (`call-full-hangup`, red, the
   only red). A tap on the videos hides or shows the bar. The videos fill everything else edge to edge; voices and
   push-only talkers are the slim band beside the bar (smaller, no names, while it is hidden). My camera is always the
   small window, the card tile's size, dragged anywhere and left there (`call-full-mine`; its place kept while the app

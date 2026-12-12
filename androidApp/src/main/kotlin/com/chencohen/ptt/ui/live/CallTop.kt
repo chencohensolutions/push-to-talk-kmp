@@ -211,7 +211,7 @@ internal fun CallTop(
         val microphone = FullScreen.microphone(live)
         val camera = FullScreen.camera(live)
         CallItems(
-            looks, fullT, since, plan.call, placed.moreCount, shellEnabled = plan.call || ending != null,
+            looks, fullT, since, plan.call, placed.moreCount, shellEnabled = plan.call || ending != null, screen = screen,
             onShellTap = {
                 when {
                     ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
