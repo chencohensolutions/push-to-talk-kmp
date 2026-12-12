@@ -1092,7 +1092,8 @@ internal object FloatingWindows {
         runCatching { holder.context.getSystemService(WindowManager::class.java).updateViewLayout(holder, params) }
         row.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start()
         guide = DockGuide.show(holder.context)
-        guide?.mark(barCentre()?.let { (x, y) -> FloatDock.nearest(x, y, floatScreen(holder.context)) })
+        overClose = false
+        guide?.mark(barCentre()?.let { (x, y) -> FloatDock.nearest(x, y, floatScreen(holder.context)) }, false)
         Log.i(TAG, "lifted to move")
     }
 
@@ -1109,11 +1110,23 @@ internal object FloatingWindows {
         params.y = moveFrom[1] + dy.toInt()
         runCatching { holder.context.getSystemService(WindowManager::class.java).updateViewLayout(holder, params) }
         FloatingRow.followCard(holder.context)
-        val (x, y) = (pill ?: return).let { row ->
-            (params.x + row.left + row.width / 2f) to (params.y + row.top + row.height / 2f)
+        val row = pill ?: return
+        val (x, y) = (params.x + row.left + row.width / 2f) to (params.y + row.top + row.height / 2f)
+        val screen = floatScreen(holder.context)
+        // Over the ✕ (2026-12-12, hen: "it is difficult to exit the floating bar"): one tick as it gets there, the bar
+        // shrinks a little toward it; let go now, it closes.
+        val over = FloatDock.overClose(x, y, screen, holder.context.resources.displayMetrics.density)
+        if (over != overClose) {
+            overClose = over
+            if (over) row.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            val scale = if (over) 0.85f else 1.06f
+            row.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
         }
-        guide?.mark(FloatDock.nearest(x, y, floatScreen(holder.context)))
+        guide?.mark(if (over) null else FloatDock.nearest(x, y, screen), over)
     }
+
+    /** The lifted bar is over the drop-to-close ✕ now (FloatDock.overClose). */
+    internal var overClose = false
 
     /** Let go: the bar goes to the nearest edge ([FloatDock.nearest]) and stays there next time too. */
     internal fun dropMove(context: Context, cancelled: Boolean) {
@@ -1122,6 +1135,14 @@ internal object FloatingWindows {
         guide = null
         val row = pill ?: return
         val params = pillParams ?: return
+        // Let go on the ✕: put away, as a swipe off its edge does (it shrinks into the ✕ instead of sliding off).
+        val close = overClose && !cancelled
+        overClose = false
+        if (close) {
+            liftedFrom = null
+            swipedAway(context, intoClose = true)
+            return
+        }
         // Let go where it was lifted (a long press, no move): the window back to exactly where it was, no new window and
         // no glide in, so nothing under the finger moves (2026-12-10, hen).
         val was = liftedFrom
@@ -1402,6 +1423,31 @@ internal object FloatingWindows {
     internal class DockGuide(context: Context) : View(context) {
         private val density = context.resources.displayMetrics.density
         private var nearest: Dock? = null
+
+        /** The bar is over the ✕ (FloatDock.overClose): let go now, it closes; no edge is marked. */
+        private var closing = false
+        private val closeWords = context.getString(R.string.float_drop_close)
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 13 * density
+            textAlign = Paint.Align.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setShadowLayer(4 * density, 0f, 1 * density, 0xAA000000.toInt())
+        }
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * density }
+        private val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f * density
+            strokeCap = Paint.Cap.ROUND
+            color = android.graphics.Color.WHITE
+        }
+
+        fun mark(dock: Dock?, over: Boolean) {
+            if (dock == nearest && over == closing) return
+            nearest = dock
+            closing = over
+            invalidate()
+        }
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2 * density
@@ -1410,11 +1456,6 @@ internal object FloatingWindows {
         }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
-        fun mark(dock: Dock?) {
-            if (dock == nearest) return
-            nearest = dock
-            invalidate()
-        }
 
         fun remove() {
             runCatching { context.getSystemService(WindowManager::class.java).removeView(this) }
@@ -1439,6 +1480,7 @@ internal object FloatingWindows {
             zone(DockEdge.BOTTOM, RectF(w * 0.15f, bottom - 92 * d, w * 0.85f, bottom))
             zone(DockEdge.LEFT, RectF(8 * d, h * 0.14f, 8 * d + 92 * d, h * 0.86f))
             zone(DockEdge.RIGHT, RectF(w - 8 * d - 92 * d, h * 0.14f, w - 8 * d, h * 0.86f))
+            drawClose(canvas)
             // Where on the side it would rest.
             if (near != null && near.edge.upright) {
                 val cy = h * near.along
@@ -1448,7 +1490,26 @@ internal object FloatingWindows {
             }
         }
 
+        /**
+         * The ✕ to drop the bar on (FloatDock.closeAt): the bar's dark disc with a light ring and its words under it;
+         * red and a little bigger while the bar is over it.
+         */
+        private fun drawClose(canvas: Canvas) {
+            val (cx, cy) = FloatDock.closeAt(floatScreen(context), density)
+            val r = FloatDock.CLOSE_R_DP * density * (if (closing) 1.18f else 1f)
+            fill.color = if (closing) URGENT_RED else 0xF0191D1C.toInt()
+            canvas.drawCircle(cx, cy, r, fill)
+            ring.color = if (closing) 0xFFFFB3A8.toInt() else 0x66FFFFFF
+            canvas.drawCircle(cx, cy, r, ring)
+            val a = 9 * density
+            canvas.drawLine(cx - a, cy - a, cx + a, cy + a, cross)
+            canvas.drawLine(cx - a, cy + a, cx + a, cy - a, cross)
+            canvas.drawText(closeWords, cx, cy + r + 20 * density, text)
+        }
+
         companion object {
+            private const val URGENT_RED = 0xFFE5484D.toInt()
+
             fun show(context: Context): DockGuide? {
                 val view = DockGuide(context)
                 val params = WindowManager.LayoutParams(
@@ -1522,7 +1583,7 @@ internal object FloatingWindows {
      * what was being said is sent first. It comes back when someone talks again. From here that chat's texts are
      * notifications until it goes quiet (QuickReplyQuiet).
      */
-    internal fun swipedAway(context: Context) {
+    internal fun swipedAway(context: Context, intoClose: Boolean = false) {
         // The lock view's bar is not swiped away: Dismiss and Hang up are how it goes.
         if (lockHost != null) return
         val row = pill ?: return remove()
@@ -1531,8 +1592,17 @@ internal object FloatingWindows {
         store.swipedAway()
         chat?.let { QuickReplyWindow.dismissed(it) }
         val ease = android.view.animation.AccelerateInterpolator()
-        // All the way past the screen's edge, in one move that nothing stops half way (slideOff).
-        slideOff(row, 200, fade = true)
+        if (intoClose) {
+            // Dropped on the ✕ (or Close in the menu): it shrinks and fades where it is, nothing stopping it half way.
+            if (ask(BarPose.Ask.AWAY)) {
+                row.animate().cancel()
+                row.animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(180).setInterpolator(ease)
+                    .withEndAction { if (pill === row) remove() }.start()
+            }
+        } else {
+            // All the way past the screen's edge, in one move that nothing stops half way (slideOff).
+            slideOff(row, 200, fade = true)
+        }
         // The merged card's videos go with the card itself.
         if (outside == null && !FloatingRow.onCard) topCard?.let { card ->
             val up = restTop + (topMotion.rects.values.maxOfOrNull { it.bottom } ?: 0f) + dp(context, 12) + (topParams?.y ?: 0)

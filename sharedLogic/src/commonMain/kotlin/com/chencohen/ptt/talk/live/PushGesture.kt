@@ -111,8 +111,13 @@ class PushGesture(private val offer: PushOffer) {
         /** The finger went down: PushDown. */
         data object Down : Step
 
-        /** Let go: PushUp(send = true). [tap]: within [TAP_MS], no target (the store sends nothing). */
-        data class Up(val tap: Boolean) : Step
+        /**
+         * Let go: PushUp(send = true). [tap]: within [TAP_MS], no target (the store sends nothing). [grab]: only on the
+         * floating bar ([PushAxes.edge]): the finger went down on the face to move or swipe the bar, not to talk (it
+         * left the face within [GRAB_MS] and was let go off any target, or swiped the bar): nothing is sent
+         * (2026-12-12, hen: "it many times send push accidently").
+         */
+        data class Up(val tap: Boolean, val grab: Boolean = false) : Step
 
         /** Hands-free from here: Lock(kind). */
         data class Lock(val kind: LockKind) : Step
@@ -174,6 +179,9 @@ class PushGesture(private val offer: PushOffer) {
     private var asked = false
     private var edge = 0f
 
+    /** The finger left the face ([GRAB_DP]) within [GRAB_MS] of going down: maybe a grab of the bar ([Step.Up.grab]). */
+    private var grabbed = false
+
     /** The side target is the red bell now (someone can't hear, or the press is urgent already). */
     val bell: Boolean get() = cantHear || urgent
 
@@ -232,7 +240,7 @@ class PushGesture(private val offer: PushOffer) {
         if (axes.edge && !onTarget && -up > EDGE_DP && -up > abs(sideways)) {
             if (warm) steps += Step.Warm(false)
             warm = false
-            steps += Step.Up(at - downAt < TAP_MS)
+            steps += Step.Up(at - downAt < TAP_MS, grab = at - downAt < GRAB_MS)
             phase = Phase.SWIPING
             edge = -up
             lift = 0f
@@ -240,6 +248,7 @@ class PushGesture(private val offer: PushOffer) {
             steps += Step.Swipe(edge - EDGE_DP)
             return steps
         }
+        if (at - downAt < GRAB_MS && kotlin.math.hypot(dx, dy) > GRAB_DP) grabbed = true
         lift = up.coerceAtLeast(0f)
         side = sideways.coerceAtLeast(0f)
         // Where the finger is now (nothing sticks: sliding off a target puts it out, 2026-12-01).
@@ -304,6 +313,7 @@ class PushGesture(private val offer: PushOffer) {
         warm = false
         asked = false
         edge = 0f
+        grabbed = false
     }
 
     private fun end(at: Long, cancelled: Boolean): List<Step> {
@@ -323,7 +333,8 @@ class PushGesture(private val offer: PushOffer) {
                     steps += when {
                         onTarget && cantHear -> Step.Lock(LockKind.URGENT)
                         onTarget -> Step.Lock(LockKind.VOICE)
-                        else -> Step.Up(at - downAt < TAP_MS)
+                        // Off the face soon after it went down and let go off any target: a grab of the bar, not a push.
+                        else -> Step.Up(at - downAt < TAP_MS, grab = offer.axes.edge && grabbed && at - downAt < GRAB_LET_GO_MS)
                     }
                 }
             }
@@ -344,6 +355,15 @@ class PushGesture(private val offer: PushOffer) {
 
         /** Toward the bar's edge past this (dp): the press goes, the bar is swiped. */
         const val EDGE_DP = 16f
+
+        /**
+         * The floating bar's grab rule (2026-12-12, hen: "it many times send push accidently"): a finger that leaves
+         * the face (past [GRAB_DP], its radius) within [GRAB_MS] of going down, and is let go off any target within
+         * [GRAB_LET_GO_MS], or swipes the bar within [GRAB_MS], was reaching for the bar: nothing is sent.
+         */
+        const val GRAB_DP = 30f
+        const val GRAB_MS = 600L
+        const val GRAB_LET_GO_MS = 1_500L
 
         /** The tap rule's time, PushRuns' own: a press let go sooner sends nothing. */
         const val TAP_MS: Long = PushRuns.TAP_MS

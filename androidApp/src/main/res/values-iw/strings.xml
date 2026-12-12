@@ -1088,7 +1088,9 @@
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
     <string name="talk_stop_sending">הפסקת שידור</string>
     <string name="talk_silence">השתקה</string>
-    <string name="float_menu">עוד: השתקה, צ׳אט, ניתוק</string>
+    <string name="float_menu">עוד: השתקה, צ׳אט, ניתוק, סגירה</string>
+    <string name="float_close">סגירת הסרגל</string>
+    <string name="float_drop_close">שחרור כאן סוגר</string>
     <string name="talk_unsilence">ביטול ההשתקה</string>
     <string name="talk_hang_up_with">סיום השיחה עם %1$s</string>
     <string name="talk_hang_up_menu">ניתוק, %1$d שיחות</string>

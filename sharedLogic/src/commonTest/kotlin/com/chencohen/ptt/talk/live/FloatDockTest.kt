@@ -10,6 +10,23 @@ class FloatDockTest {
     private val screen = FloatScreen(w = 1080f, h = 2340f, topInset = 100f, bottomInset = 130f, margin = 24f)
 
     @Test
+    fun aBarDroppedOnTheCloseTargetCloses() {
+        // 2026-12-12, hen: "it is difficult to exit the floating bar" (Fable's mock B): the ✕ at the bottom centre,
+        // above the bottom edge's zone, and only a bar let go near it closes.
+        val d = 3f
+        val (cx, cy) = FloatDock.closeAt(screen, d)
+        assertEquals(540f, cx)
+        assertEquals(2340f - 130f - (8f + 92f + 20f + 28f) * d, cy)
+        assertTrue(FloatDock.overClose(cx, cy, screen, d))
+        assertTrue(FloatDock.overClose(cx + 60f * d, cy, screen, d))
+        assertFalse(FloatDock.overClose(cx + 70f * d, cy, screen, d))
+        // Not the bottom zone itself: a bar let go there docks at the bottom as before.
+        val bottomZone = 2340f - 130f - (8f + 46f) * d
+        assertFalse(FloatDock.overClose(cx, bottomZone, screen, d))
+        assertFalse(FloatDock.overClose(100f, 1170f, screen, d))
+    }
+
+    @Test
     fun aBarLetGoNearASideGoesToThatEdgeAtThatHeight() {
         assertEquals(Dock(DockEdge.LEFT, 0.5f), FloatDock.nearest(100f, 1170f, screen))
         assertEquals(DockEdge.RIGHT, FloatDock.nearest(1000f, 600f, screen).edge)

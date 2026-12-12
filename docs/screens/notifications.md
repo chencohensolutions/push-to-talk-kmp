@@ -586,7 +586,7 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   is Push. The face's badge moves to the face's far side from the moon (upper right on an edge, upper left at the
   top). At the top the capsule lies sideways, her face in its round end (4 dp round it), and the moon is the last
   thing at its far end, after the call's faces and time. The menu buttons replace it while the menu is open.
-- **"···" opens the menu:** Silence, Chat, Hang up (faint when there is nobody to hang up on). The menu grows away from
+- **"···" opens the menu:** Silence, Chat, Hang up (faint when there is nobody to hang up on), and Close ("Closing it", below). The menu grows away from
   the face (down from it on the side; up near the screen's bottom and on the bottom edge), so the face never moves
   or resizes when it opens, closes, or when Push is pressed.
 - **It opens by itself** while a voice comes in and stays `FaceBar.AFTER_VOICE_MS` (3 s) after it ends; it stays out
@@ -602,6 +602,23 @@ pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic ta
   the hold targets' room beside it. A hold only grows the bar inside the window. The cost: taps just before the bar
   (the slot's room, about 60 dp) go to the bar's window, not the app beneath.
 - **Silenced** (today's 5 minutes): the face dims and its badge is an amber crossed bell.
+- **Closing it** (2026-12-12, hen: "it is difficult to exit the floating bar" and "it many times send push
+  accidently"; Fable's mocks in docs/screens/mocks/floating-bar-exit, A and B; the only way out had been a swipe that
+  had to start on the 14 dp half moon, so swipes started on the face and sent). Closed is what swiped away was: gone
+  until that chat's next push, its texts as notifications until it goes quiet.
+  - **Close in the menu** (`FaceBar.Item.CLOSE`, `FloatingFace.close`): a grey ✕ ends the menu, after Hang up, past a
+    hairline in an extra `FaceBar.CLOSE_GAP_DP` (12 dp), the farthest item from Push. ··· then ✕, or one tap while the
+    menu is out by itself after a voice. The bar shrinks and fades where it is (`swipedAway(intoClose)`). Only on an
+    edge: the menu row at the top keeps its three (`FaceBar.TOP_ITEMS`). During a call it only puts the bar away; the
+    call goes on (its pill at the top).
+  - **Drop it on ✕** (`FloatDock.closeAt`, `overClose`): while the bar is lifted (the 400 ms long press off the face),
+    the dock guide also shows a round ✕ at the bottom centre, 20 dp above the bottom edge's zone, "Drop here to
+    close" under it. With the bar's centre within 64 dp of it the ✕ turns red and grows, the phone ticks once and the
+    bar shrinks a little; let go there and the bar shrinks into it and is closed instead of docking.
+  - **A grab from the face sends nothing** (`PushGesture.Step.Up.grab`, only where Push has a bar's edge): a finger
+    that leaves the face (past 30 dp, `GRAB_DP`) within 600 ms of going down (`GRAB_MS`) and is let go off every
+    target within 1.5 s (`GRAB_LET_GO_MS`), or that swipes the bar within 600 ms, was reaching for the bar: the press
+    is cancelled, nothing sent. A push held longer, or whose thumb drifts later, sends as before.
 - **At the top: one capsule** (2026-12-10, hen: "isn't it supposed to be merged?"; `FaceBarMergedTop`, MergedCard's
   face bar mode): her face (Push) in the top centre, then the call's other faces (34 dp, each in their ring colour: me
   while I'm hands-free, anyone else hands-free), the call's time and "⋮" (22 by 42 dp, upright), all in one row; the
