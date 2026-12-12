@@ -4427,10 +4427,21 @@ private fun SendFlightOverlay(flight: SendFlight) {
             )
             .padding(start = start, end = end, top = 8.dp, bottom = 8.dp),
     ) {
-        // The label folds away above the text, which keeps its size and moves with the box.
-        Column(Modifier.align(androidx.compose.ui.BiasAlignment(-1f, -p))) {
-            Text(text, color = LibraryColors.OnBackground, style = LibraryType.Message)
-        }
+        // The words go straight from where the box showed them to where the message shows them (2026-12-12, hen: "the
+        // text suppose to move directly from the textbox into the new message"): centred in the box at the start, at
+        // the message's top at the end, in a line between (their gap from the top shrinks as the copy moves, in step).
+        // As wide as the box's text area, so they keep the side the writing field gave them (a Latin word on the left
+        // in Hebrew, as typed; it jumped to the right).
+        val startHeight = from.height
+        Text(
+            text, color = LibraryColors.OnBackground, style = LibraryType.Message,
+            modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val room = startHeight - 16.dp.toPx()
+                val centred = ((room - placeable.height) / 2f).coerceAtLeast(0f)
+                layout(placeable.width, placeable.height) { placeable.place(0, androidx.compose.ui.util.lerp(centred, 0f, p).toInt()) }
+            },
+        )
         Row(Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = p }, verticalAlignment = Alignment.CenterVertically) {
             Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis())), color = LibraryColors.OnBackground.copy(alpha = 0.6f), style = LibraryType.Tiny)
         }
