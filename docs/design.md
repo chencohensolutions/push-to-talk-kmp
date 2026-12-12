@@ -1248,7 +1248,14 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   push out, keeps what the room brought of it as its clip for the chip's Play (`Talk.keepHeard`), and the chat shows
   the text, not the push again (`ChatRows.build` and `FloatingBubbles.shown` leave out a clip a text's `voice` names).
   Going hands-free takes the live words back (an empty draft), as does a push cancelled, refused or under 1 s; nothing
-  heard leaves it a push. The text follows the chat's quiet and urgent as any text.
+  heard leaves it a push. The text follows the chat's quiet and urgent as any text. On the listener's phone (2026-12-12,
+  hen: "the number badge shouldn't count when sharon uses her phone while i push voices because she hears it, if she
+  silenced me then it should count as unread"), the text comes read when the push was heard there (`Talk.heardHere`:
+  live, played, waiting its turn, or in person; `Messaging.heardAsVoice`): no unread count and no notification. Silenced
+  (Silence, Dismiss, the chat's voice muted), muted by Android, sent quietly or missed, it waits unread, and the push
+  itself is marked read so one push counts once. Such a text never opens the quick reply window (2026-12-12, hen: "it
+  opens the chat floating window, it shouldn't"; Android `Notifications.showOrHold`): the shade instead, unless the
+  window is already open on that chat.
 - **The language** (2026-12-01, hen: "the model language should be selected per chat, default as system language and
   allowed to change in global settings"): `SpeechLanguage` (Hebrew, English; sharedLogic `talk/SpeechLanguage.kt`) and
   `SpeechLanguages.of`: the chat's own choice (`TalkSettings.speechLanguageFor`, set by `ChatSwitches.withSpeechLanguage`,

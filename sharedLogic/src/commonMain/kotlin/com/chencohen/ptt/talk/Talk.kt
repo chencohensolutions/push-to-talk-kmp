@@ -2443,6 +2443,23 @@ internal class Talk(
 
     private fun dismissedNow(chat: String): Boolean = dismissals()[chat]?.let { it > now() } == true
 
+    /**
+     * Push [id] was heard on this phone, or is being heard (live through the room, or playing, or waiting its turn to
+     * play): its talker's words, coming as a text, are read at once then (2026-12-12, hen: "shouldn't count when sharon
+     * uses her phone while i push voices because she hears it"). Not when it was silenced here (Silence, Dismiss, the
+     * chat's voice muted), muted by Android, sent quietly or missed: then the text waits unread ("if she silenced me
+     * then it should count as unread"). Heard in person (Together.kt) counts as heard.
+     */
+    internal fun heardHere(id: String): Boolean {
+        if (id in _state.value.dismissedClips) return false
+        bursts[id]?.let { b ->
+            if (b.unheard) return false
+            if (b.heardLive || b.playing || b.play) return true
+        }
+        val m = store.message(id) ?: return false
+        return m.read && m.clip?.missed != true
+    }
+
     /** The dismissals still running, read from [prefs] the first time (a phone woken from sleep keeps them). */
     private fun dismissals(): Map<String, Long> {
         val s = _state.value

@@ -661,6 +661,11 @@ always. What is held and when a chat counts as answered are shared (`QuickReplyH
 decision is logged (QuickReply). 2026-11-23: it crashed the app as it attached (Compose found no
 lifecycle on the window's root view), so it never showed; fixed.
 
+- **2026-12-12 (hen): a push's words never open it** ("when i push to sharon voice, it opens the chat floating window,
+  it shouldn't"). The text a push's talker sends with its words (`TextMessage.voice`) comes read where the push was
+  heard, so nothing is notified; where it wasn't (silenced, missed) it goes to the shade, not the window, unless the
+  window is already open on that chat.
+
 - **2026-11-25 (hen): live pills and videos are not in this window** ("the video and pills should appear from the
   top of the screen, not in the chat floating window"). While the window is open on a chat, whoever is live in it
   (their push, or mine from the window's own button) shows in the floating window's row at the top of the screen, just
