@@ -1547,7 +1547,7 @@ internal class Messaging(
             _state.update { it.copy(together = kept) }
             live.holdUsers(kept.keys)
         }
-        talk.togetherWith = { user -> isTogether(user) }
+        talk.togetherWith = { chat, user -> com.chencohen.ptt.talk.TogetherRules.appliesIn(chat) && isTogether(user) }
         talk.onEcho = { chat, users -> echoCaught(chat, users) }
     }
 
@@ -2078,7 +2078,8 @@ internal class Messaging(
 
     // Together (talk/Together.kt; 2026-12-10, hen: "suggest smart way to prevent my voice on her phone in a group when
     // we near each other", then chose "Echo catch + quick picker"). Kept here, by user; Talk asks [isTogether] for each
-    // push, LiveTalk keeps their voice silent in every room. Told end to end, never a push.
+    // push, LiveTalk keeps their voice silent in every group's room (never in our one-to-one chat, 2026-12-12). Told end
+    // to end, never a push.
 
     /** Whether this phone is next to [user] now (their pushes aren't played here). */
     fun isTogether(user: String): Boolean =

@@ -501,9 +501,10 @@ internal class Talk(
 
     /**
      * [user] is next to this phone now (Together.kt, 2026-12-10, hen: "when i near Sharon and i push voice there is echo
-     * from her phone"): their pushes aren't played here, live or as a clip; kept, written out, to play later.
+     * from her phone"): their pushes in [chat] aren't played here, live or as a clip; kept, written out, to play later.
+     * Only in a group: a one-to-one chat plays as always (TogetherRules.appliesIn, 2026-12-12).
      */
-    var togetherWith: (user: String) -> Boolean = { false }
+    var togetherWith: (chat: String, user: String) -> Boolean = { _, _ -> false }
 
     /** My push's echo came back from a phone next to me (EchoCatch): [users], the listeners who could have played it. */
     var onEcho: (chat: String, users: List<String>) -> Unit = { _, _ -> }
@@ -516,6 +517,8 @@ internal class Talk(
 
     /** Listens for my push's echo while it goes on (not a voice message: nobody plays that live). */
     private fun startEchoCatch(out: Outgoing) {
+        // Together only holds in a group: a one-to-one push isn't listened to for its echo (2026-12-12, hen).
+        if (!TogetherRules.appliesIn(out.chat)) return
         val kept = lastEcho?.takeIf { (chat, c, at) -> chat == out.chat && !c.caught && now() - at < ECHO_KEEP_MS }?.second
         val catch = kept ?: EchoCatch()
         echo = catch
@@ -537,7 +540,7 @@ internal class Talk(
         val self = me()?.user ?: return
         val hearing = _state.value.heard[out.id].orEmpty().filterValues { it == HeardStatus.HEARING }.keys
         val present = live?.state?.value?.takeIf { it.room == out.chat }?.present.orEmpty()
-        val users = (hearing + present).filter { it != self && !togetherWith(it) }.distinct()
+        val users = (hearing + present).filter { it != self && !togetherWith(out.chat, it) }.distinct()
         why("my push ${out.id.takeLast(6)}: echo ${lagMs} ms after it, could be $users")
         if (users.isNotEmpty()) onEcho(out.chat, users)
     }
@@ -1874,7 +1877,7 @@ internal class Talk(
                 burst.device = s.talkerDevice
                 // Next to me (Together.kt): their voice in the room is silenced from its first word, before anything
                 // else is decided (the room's audio plays by itself as it comes).
-                if (togetherWith(s.talkerUser) && live?.inRoom(chat) == true) live?.silence(chat, "${s.talkerUser}.${s.talkerDevice}")
+                if (togetherWith(chat, s.talkerUser) && live?.inRoom(chat) == true) live?.silence(chat, "${s.talkerUser}.${s.talkerDevice}")
                 // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
                 if (live?.inRoom(chat) == true) startRecording(burst)
                 if (s.urgent) burst.urgent = true
@@ -2346,9 +2349,9 @@ internal class Talk(
         // and be able to play it later"; before, it played live where the chat was open): saved, written out, Play.
         val quiet = burst.sentQuietly && !burst.urgent
         val decision = when {
-            // Next to me (Together.kt, 2026-12-10, hen): heard in person, so not played here, urgent or not; kept,
-            // written out, with Play, and no notice (nothing was missed).
-            togetherWith(burst.from) -> HearDecision.Save(HeardStatus.IN_PERSON)
+            // Next to me in a group (Together.kt, 2026-12-10, hen): heard in person, so not played here, urgent or not;
+            // kept, written out, with Play, and no notice (nothing was missed).
+            togetherWith(burst.chat, burst.from) -> HearDecision.Save(HeardStatus.IN_PERSON)
             quiet && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_QUIET)
             lowBattery && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_LOW_BATTERY)
             else -> heard

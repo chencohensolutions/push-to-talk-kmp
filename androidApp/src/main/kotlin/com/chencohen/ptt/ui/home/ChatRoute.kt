@@ -367,9 +367,10 @@ internal fun ChatRoute(
     }
     val optionsName = groupChat?.name ?: contact?.name ?: chat
     // Who's with me? (Together.kt, 2026-12-10, hen): this chat's people I may be next to, those I am, and the note.
+    // Only in a group: a one-to-one chat plays as always, so it has no row and no note (2026-12-12, hen).
     val togetherAll by remember(messaging) { messaging.state.map { it.together }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyMap())
     val togetherNote by remember(messaging) { messaging.state.map { it.togetherNote }.distinctUntilChanged() }.collectAsStateWithLifecycle(null)
-    val candidates = same(com.chencohen.ptt.talk.TogetherRules.candidates(if (isGroup) groupChat?.members.orEmpty() else listOf(chat), me))
+    val candidates = same(if (isGroup) com.chencohen.ptt.talk.TogetherRules.candidates(groupChat?.members.orEmpty(), me) else emptyList())
     val nameOfPerson = { u: String -> slice.memberNames[u] ?: if (u == chat) contact?.name ?: u else u }
     var togetherOpen by remember(chat) { mutableStateOf(false) }
     var togetherNear by remember(chat) { mutableStateOf(emptySet<String>()) }
