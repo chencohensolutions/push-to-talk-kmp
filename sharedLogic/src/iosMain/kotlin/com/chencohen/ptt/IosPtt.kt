@@ -116,6 +116,8 @@ class IosPtt(
         )
         settingsController = SettingsController(settings, connection.state)
 
+        // iOS takes shared media (pictures, videos): senders give it previews and originals, not the text fallback.
+        com.chencohen.ptt.messaging.ContentCodec.myCaps = com.chencohen.ptt.messaging.ContentCodec.CAPS_SAID or com.chencohen.ptt.messaging.ContentCodec.CAPS_MEDIA
         val store = IosSecureStore(host.db)
         hub = Messaging(
             settings = settings,
@@ -164,6 +166,14 @@ class IosPtt(
 
     /** This phone's user name (empty before enrolling). */
     val myUser: String get() = settings.device?.user.orEmpty()
+
+    /**
+     * What Swift does for sharing media (facts, previews, clips, the original's file): from now on pictures and videos
+     * can be shared. Set once, when the app starts.
+     */
+    fun setMediaHost(host: com.chencohen.ptt.ios.IosMediaHost) {
+        hub.media.preparer = com.chencohen.ptt.media.IosMediaPreparer(host)
+    }
 
     /** Who shows notifications for texts that come in, and takes them down when read. */
     fun setMessageNotifier(notifier: MessageNotifier) {
