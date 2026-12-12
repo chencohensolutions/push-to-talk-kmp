@@ -689,9 +689,13 @@ internal object FloatingWindows {
                 }
                 insets
             }
+            // Both moves start before the window's first frame (2026-12-12, hen: "it still seem a small glitch on
+            // appears"): started from a post they came a frame late, so the bar showed once in its place, then jumped
+            // to the start of the move and slid back (the S25's log: at rest, then 64 px or 191 px away, then gliding).
             if (from == null) {
                 // Slides in from its edge and fades in, untouchable for a moment (OverlayArrival).
-                row.post {
+                beforeFirstFrame(holder) {
+                    if (pill !== row) return@beforeFirstFrame
                     val off = foldReach() + dp(16)
                     OverlayArrival.arrive(wm, holder, params, row, 0f) { a -> row.alpha = a }
                     row.animate().cancel()
@@ -702,8 +706,8 @@ internal object FloatingWindows {
                 }
             } else {
                 // Dragged here: from where it was let go into its place, in one move.
-                row.post {
-                    if (pill !== row) return@post
+                beforeFirstFrame(holder) {
+                    if (pill !== row) return@beforeFirstFrame
                     val at = IntArray(2).also { row.getLocationOnScreen(it) }
                     row.translationX = from[0] - (at[0] + row.width / 2f)
                     row.translationY = from[1] - (at[1] + row.height / 2f)
@@ -1658,6 +1662,17 @@ internal object FloatingWindows {
             row, row.translationX, row.translationY, ms, android.view.animation.AccelerateDecelerateInterpolator(), delay = delay,
             always = false, frame = { f -> row.alpha = fromAlpha * (1f - f) }, end = { remove() },
         )
+    }
+
+    /** [block] once, after the window's first layout and before its first frame is drawn. */
+    private fun beforeFirstFrame(window: View, block: () -> Unit) {
+        window.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                window.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+                block()
+                return true
+            }
+        })
     }
 
     internal fun remove() {
