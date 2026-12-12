@@ -1171,6 +1171,16 @@ private fun ConversationScreenIn(
             // Its slot measured (the message is in the list), or, after a second without, no flight.
             val started = System.currentTimeMillis()
             while (flight.to == null && System.currentTimeMillis() - started < 1_000) delay(16)
+            // And settled: its first place is often not its last (the list keeps its end a frame later), and flying at a
+            // place that moves bent the path (2026-12-12, hen's recording at 5x slow: sideways first, then up; "the
+            // objects should move in straight line").
+            var seen = flight.to
+            var still = 0
+            while (seen != null && still < 2 && System.currentTimeMillis() - started < 400) {
+                androidx.compose.runtime.withFrameNanos { }
+                val now = flight.to
+                if (now == seen) still++ else { still = 0; seen = now }
+            }
             if (flight.to != null) {
                 flight.progress.snapTo(0f)
                 flight.progress.animateTo(1f, androidx.compose.animation.core.tween(FLIGHT_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
@@ -2235,7 +2245,10 @@ private fun ConversationScreenIn(
                         val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
                         // (Above the other items while it has faces: one gliding in passes over the bubbles between.)
                         Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
-                          SwipeToReply(canReply(message) && !slot, { actions.replyTo?.invoke(message.id, "") }) {
+                          // Not switched off for Send's slot: a SwipeToReply turned on or off draws its content anew, and the
+                          // bubble then came with its last look at once (2026-12-12, hen: "the solid background color should
+                          // fade in"); a swipe on the unseen slot does nothing instead.
+                          SwipeToReply(canReply(message), { if (!slot) actions.replyTo?.invoke(message.id, "") }) {
                           // Folding and opening in place: the bubble grows and shrinks from its bottom, which stays where it is (the list keeps
                           // its end). (Scrolling the list by the height from the bubble's size change ran inside the list's own measuring
                           // and crashed the app: "performMeasureAndLayout called during measure layout", hen 18:07.)
@@ -2294,7 +2307,10 @@ private fun ConversationScreenIn(
                                     joinsAbove = row.bubble.joinsAbove, joinsBelow = row.bubble.joinsBelow,
                                     // Send's slot: kept unseen while the draft flies into it; where it lies, whole (not as
                                     // clipped while it grows in).
-                                    bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
+                                    bubbleModifier = if (slot) Modifier.onGloballyPositioned {
+                                        flight.joins = row.bubble.joinsAbove to row.bubble.joinsBelow
+                                        flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+                                    }.graphicsLayer { alpha = 0f }
                                     else Modifier.seeThrough(seeThrough),
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                     startEdit = if (!slot && message.outgoing && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) }
@@ -4305,6 +4321,8 @@ internal class SendFlight {
     var to by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     /** The sent message, once it is in the chat. */
     var id by mutableStateOf<String?>(null)
+    /** Whether its bubble joins the one above and the one below in a run (its corners on my side go small: ChatRuns). */
+    var joins by mutableStateOf(false to false)
     var origin = androidx.compose.ui.geometry.Offset.Zero
     /** Touches on the chat, counted (the camera's idle release). */
     var touches by androidx.compose.runtime.mutableIntStateOf(0)
@@ -4331,6 +4349,7 @@ internal class SendFlight {
         parts.clear()
         to = null
         id = null
+        joins = false to false
         from = bounds
         before = newestNow
         body = text
@@ -4394,6 +4413,12 @@ private fun SendFlightOverlay(flight: SendFlight) {
         return
     }
     val coral = LibraryColors.Writing
+    // The box's round corners turn into the message's on the way (2026-12-12, hen: "make a transition between bubble
+    // and the bubble with the corner"): those on my side go small where it joins its run (bubbleShape, myBubble).
+    val (joinsAbove, joinsBelow) = flight.joins
+    val topEndCorner = androidx.compose.ui.unit.lerp(16.dp, if (joinsAbove) RUN_CORNER else 16.dp, p)
+    val bottomEndCorner = androidx.compose.ui.unit.lerp(16.dp, if (joinsBelow) RUN_CORNER else 16.dp, p)
+    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = topEndCorner, bottomEnd = bottomEndCorner, bottomStart = 16.dp)
     val start = with(density) { androidx.compose.ui.util.lerp(14.dp.toPx(), 14.dp.toPx(), p).toDp() }
     // It leaves as the writing box laid it out (2026-12-12, hen: "the text jumps before moving"): the box keeps Send's
     // 36 dp and its 8 dp gap at the end and centres its words, so the copy starts so too (the same line breaks, the same
@@ -4411,15 +4436,28 @@ private fun SendFlightOverlay(flight: SendFlight) {
             }
             // It lands as a message on its way (2026-11-26, hen): the draft's whole outline turns green as it opens
             // into dashes (the line itself moves, [drawMorphLine]); no fill.
-            .background(LibraryColors.Background, LibraryShapes.Card)
-            .background(coral.copy(alpha = 0.08f * (1f - p)), LibraryShapes.Card)
+            .background(LibraryColors.Background, shape)
+            .background(coral.copy(alpha = 0.08f * (1f - p)), shape)
             .then(
                 run {
                     val line = androidx.compose.ui.graphics.lerp(coral, LibraryColors.MineLine, p)
                     Modifier.drawBehind {
                         val w = 1.5.dp.toPx()
                         val r = 16.dp.toPx()
-                        val path = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(w / 2f, w / 2f, size.width - w / 2f, size.height - w / 2f, androidx.compose.ui.geometry.CornerRadius(r - w / 2f))) }
+                        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                        fun c(px: Float) = androidx.compose.ui.geometry.CornerRadius((px - w / 2f).coerceAtLeast(0f))
+                        val plain = c(r)
+                        val topEnd = c(topEndCorner.toPx())
+                        val bottomEnd = c(bottomEndCorner.toPx())
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            addRoundRect(
+                                androidx.compose.ui.geometry.RoundRect(
+                                    w / 2f, w / 2f, size.width - w / 2f, size.height - w / 2f,
+                                    topLeftCornerRadius = if (rtl) topEnd else plain, topRightCornerRadius = if (rtl) plain else topEnd,
+                                    bottomRightCornerRadius = if (rtl) plain else bottomEnd, bottomLeftCornerRadius = if (rtl) bottomEnd else plain,
+                                ),
+                            )
+                        }
                         val length = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, true) }.length
                         drawMorphLine(path, length, line, w, androidx.compose.ui.util.lerp(1f, LINE_DASHED, p), 9.dp.toPx())
                     }
@@ -4443,7 +4481,7 @@ private fun SendFlightOverlay(flight: SendFlight) {
             },
         )
         Row(Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = p }, verticalAlignment = Alignment.CenterVertically) {
-            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis())), color = LibraryColors.OnBackground.copy(alpha = 0.6f), style = LibraryType.Tiny)
+            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis())), color = LibraryColors.OnBackground.copy(alpha = 0.6f), style = LibraryType.Tiny, maxLines = 1, softWrap = false)
         }
     }
 }
