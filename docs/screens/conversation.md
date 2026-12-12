@@ -58,6 +58,11 @@ words"): while I hold Push with Send my pushes as text on, my words fill my writ
 their end (`chat-input-said`), and over there they are my live draft as below, with the teal mic where the caret is
 and the push's seconds in teal before the time. On release they land as a text with a small voice chip under it
 (`voice-chip`: mic, Play or Pause, length) that plays the push; the push itself isn't shown again.
+While it goes its push has no bubble on either phone (2026-12-12, hen: "when pushing voice i see a bubble being
+visible, it shouldn't"; "also on the other end, it should feel as live typing and sending"; `TalkUiState.wordsHidden`):
+my words stay in my box until they are written out whole after I let go, then fly from the box into their text as a
+typed message does on Send; over there the live draft becomes the text. Going hands-free, cancelling or nothing
+heard shows it as a push again; a listener whose text doesn't come within 15 s of its end sees the push.
 
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
 at the bottom as an outlined bubble laid out exactly like the message it will be (2026-11-30, hen picked option A; no

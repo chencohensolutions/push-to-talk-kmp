@@ -340,8 +340,12 @@ class PushTextTest {
         val draft = dana.state.drafts["hen"]
         assertEquals("אני בדרך", draft?.text, "theirs as a live draft")
         assertEquals(1_200L, draft?.voiceMs, "marked as voice, with its length so far")
+        // 2026-12-12, hen: "when pushing voice i see a bubble being visible, it shouldn't"; "also on the other end".
+        assertTrue(id in hen.state.talk.wordsHidden, "no bubble of my push while my words fill my box")
+        assertTrue(id in dana.state.talk.wordsHidden, "nor of theirs while their words come as a live draft")
         hen.work.launch { hen.talk.release() }
         advanceUntilIdle()
+        assertTrue(id !in hen.state.talk.wordsHidden && hen.state.talk.wordsLanding == null, "landed: the box is empty again")
         val mine = hen.chat("dana").single { it.clip == null }
         assertEquals("אני בדרך", mine.body)
         assertEquals(id, mine.voice?.clip, "my text plays my push")
@@ -380,8 +384,10 @@ class PushTextTest {
         val (_, hen, dana) = pairedPhones()
         hen.talk.texts.speech = FakeSpeech(Spoken("שלום", listOf(0)))
         wordsOn(hen)
-        // hands-free: voice only (its words so far go).
-        handsFree(hen, 60)
+        // hands-free: voice only (its words so far go), shown as a push again.
+        val free = handsFree(hen, 60)
+        assertTrue(free !in hen.state.talk.wordsHidden, "hands-free: its bubble shows")
+        assertTrue(free !in dana.state.talk.wordsHidden)
         assertTrue(hen.chat("dana").none { it.voice != null }, "hands-free: no text")
         assertTrue(dana.chat("hen").none { it.voice != null })
         // This chat's own Off wins over Settings' On.
