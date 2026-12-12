@@ -771,6 +771,14 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   one they had read before it). **"↑ N unread above"** at the top of the list counts theirs still unread that it
   hasn't revealed; a tap glides up to the first of them, or opens the chat (at its unread line) when the drawer doesn't
   list it. The chat opened in the app, or a notification's Mark as read, reads it all (`Messaging.markAllRead`).
+- **Not over a full-screen app** (2026-12-12, hen: "if the user is playing a game or something full screen then the
+  floating chat should fallback to normal notification"): while a game, a video or any app hiding the status bar has the
+  screen, a message is a normal notification (heads-up, its sound, Reply) and the floating chat doesn't come. With the
+  floating bar showing, its window already knows (`FloatingWindows.fullScreen`) and the window isn't asked; without it, the
+  drawer's window is added unseen above the screen and its first insets decide (`QuickReplyWindow.fullScreenProbe`): the
+  status bar hidden, it goes before it is seen and `Notifications.fullScreen` posts the held messages as they would have
+  been. The opening message's sound waits for that answer (`alertWhenShown`), so it never sounds twice. The floating bar,
+  the pills and videos are not changed by it.
 - **Its height follows what it holds** up to about **55%** of the screen (`FloatingBubbles.mostHeight`), then the messages
   scroll; a new one scrolls into view. The window changes height in one 300 ms move (the first height at once).
   **The keyboard doesn't move it**: the keyboard comes up at the bottom; only a drawer too tall for what is left gives
