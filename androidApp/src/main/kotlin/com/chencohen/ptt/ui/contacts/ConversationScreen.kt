@@ -4395,7 +4395,10 @@ private fun SendFlightOverlay(flight: SendFlight) {
     }
     val coral = LibraryColors.Writing
     val start = with(density) { androidx.compose.ui.util.lerp(14.dp.toPx(), 14.dp.toPx(), p).toDp() }
-    val end = with(density) { androidx.compose.ui.util.lerp(8.dp.toPx(), 14.dp.toPx(), p).toDp() }
+    // It leaves as the writing box laid it out (2026-12-12, hen: "the text jumps before moving"): the box keeps Send's
+    // 36 dp and its 8 dp gap at the end and centres its words, so the copy starts so too (the same line breaks, the same
+    // height) and opens into the message's padding, its words rising to the top, on the way.
+    val end = with(density) { androidx.compose.ui.util.lerp((8 + 8 + 36).dp.toPx(), 14.dp.toPx(), p).toDp() }
     Box(
         Modifier
             // The whole screen, so the parent's alignment (mirrored in Hebrew) plays no part; the copy is placed at the
@@ -4425,7 +4428,7 @@ private fun SendFlightOverlay(flight: SendFlight) {
             .padding(start = start, end = end, top = 8.dp, bottom = 8.dp),
     ) {
         // The label folds away above the text, which keeps its size and moves with the box.
-        Column {
+        Column(Modifier.align(androidx.compose.ui.BiasAlignment(-1f, -p))) {
             Text(text, color = LibraryColors.OnBackground, style = LibraryType.Message)
         }
         Row(Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = p }, verticalAlignment = Alignment.CenterVertically) {
@@ -4464,11 +4467,13 @@ private fun PinnedDraft(
             appear.animateTo(1f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
     }
-    // My push's words go as a text (Push let go): they fly from here into it, as a typed message does on Send.
+    // My push's words go as a text (Push let go): they fly from here into it, as a typed message does on Send, from
+    // the box as it last showed them (by the time this runs it may be laid out empty again, narrower).
+    val saidBounds = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     LaunchedEffect(landing?.clip) {
         val words = landing ?: return@LaunchedEffect
         if (words.text.isBlank()) return@LaunchedEffect
-        landed(words, draft.bounds)
+        landed(words, saidBounds[0] ?: draft.bounds)
         sends++
     }
     LaunchedEffect(draft.editing) {
@@ -4597,7 +4602,10 @@ private fun PinnedDraft(
             transformOrigin = sideOrigin(mine = true, rtl = rtl, y = 0.5f)
         },
         beside = besideBubble,
-        bubbleModifier = Modifier.onGloballyPositioned { draft.bounds = it.boundsInWindow() }.then(androidx.compose.ui.Modifier.onPlacedAt { c -> draft.onPlaced?.invoke(c) }),
+        bubbleModifier = Modifier.onGloballyPositioned {
+            draft.bounds = it.boundsInWindow()
+            if (said != null) saidBounds[0] = draft.bounds
+        }.then(androidx.compose.ui.Modifier.onPlacedAt { c -> draft.onPlaced?.invoke(c) }),
         caret = { value, range -> actions.draft(value, range.start, range.end) },
         change = { value ->
             draft.text = value
