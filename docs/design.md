@@ -1625,11 +1625,14 @@ phone in a group when we near each other", then "maybe a quick way to set the pe
 the echo and stop the voice on other phone"; chose **Echo catch + quick picker** from Fable's mocks (project files
 `near-silence/`). Shared rules in `talk/Together.kt` and `talk/EchoCatch.kt`; `TogetherTest`.
 
-- **Together** is one state for a pair, both ways, in every chat the two share: neither phone plays the other's voice,
-  live or as a clip, because each hears the other in person. The push is still kept there, written out, with Play
+- **Together** is one state for a pair, both ways, in every group the two share: neither phone plays the other's voice,
+  live or as a clip, because each hears the other in person. Never in their own one-to-one chat (2026-12-12, hen:
+  "when i set that sharon is near me in a group i should be able to send her push in the private one on one chat"):
+  a push there is played as always, its echo isn't listened for, and its options drawer has no Who's with me?
+  (`TogetherRules.appliesIn`). The push is still kept there, written out, with Play
   (`HeardStatus.IN_PERSON`, "Heard in person" for the talker, counted as heard; no notice, marked read). Kept by user
   in `PttSettings.together` (`Messaging.isTogether`, `setTogether`, `endTogether`); Talk asks `togetherWith` for each
-  push; `LiveTalk.holdUsers` keeps every device of theirs at 0 in every room from the first word (Android:
+  push in a group; `LiveTalk.holdUsers` keeps every device of theirs at 0 in every group's room from the first word (Android:
   `LiveKitTalkTransport.holdUsers`; iOS has only the per-push silencing so far).
 - **Told end to end** as `Content.together` (`TogetherContent`: on, minutes, Wi-Fi, echo), queued, never a push: in our
   one-to-one chat, else through each group we share with `users` naming who it is for.

@@ -313,17 +313,27 @@ internal class LiveTalk(
             field = value
             value?.listener = events
             value?.msSinceShownLive = { msSinceShownLive() }
-            if (heldUsers.isNotEmpty()) value?.holdUsers(heldUsers)
         }
 
-    /** The users next to this phone ([holdUsers]): their voice isn't played in any room here. */
+    /** The users next to this phone ([holdUsers]): their voice isn't played in any group's room here. */
     private var heldUsers: Set<String> = emptySet()
 
-    /** Together with [users] now (Together.kt): their voice in every room here stays silent; anyone left out is heard again. */
+    /**
+     * Together with [users] now (Together.kt): their voice in every group's room here stays silent; anyone left out is
+     * heard again. A one-to-one chat's room plays them as always (2026-12-12, hen: "i should be able to send her push in
+     * the private one on one chat").
+     */
     fun holdUsers(users: Set<String>) {
         if (users == heldUsers) return
         heldUsers = users
-        (listOfNotNull(transport) + listening.values.map { it.transport } + spare).distinct().forEach { runCatching { it.holdUsers(users) } }
+        transport?.let { holdIn(it, _state.value.room) }
+        listening.values.forEach { holdIn(it.transport, it.chat) }
+        spare.forEach { holdIn(it, null) }
+    }
+
+    /** Who [t], in [chat]'s room (null: none yet), keeps silent: the users next to me in a group's room, else nobody. */
+    private fun holdIn(t: TalkTransport, chat: String?) {
+        runCatching { t.holdUsers(if (chat != null && TogetherRules.appliesIn(chat)) heldUsers else emptySet()) }
     }
 
     /** How long ago the screens last showed my voice going out (0: now): Talk's answer, for each room's [AudioLeak]. */
@@ -577,6 +587,7 @@ internal class LiveTalk(
             // A new key goes to the chat before the join, so the others hold it before my first words (2026-11-30:
             // sent after it, a push right after opening the chat lost about its first second). A kept one they have.
             val told = made && sendKey(chat)
+            holdIn(t, chat)
             if (!t.join(origin(serverUrl()), token.token, token.identity, own.key, own.index)) return
             setKeys(t, chat)
             _state.update { it.copy(room = chat) }
@@ -659,7 +670,7 @@ internal class LiveTalk(
             val group = Group.idOf(chat)
             val token = tokens(if (group == null) chat else null, group)
             val t = spare.removeFirstOrNull() ?: make()
-            if (heldUsers.isNotEmpty()) runCatching { t.holdUsers(heldUsers) }
+            holdIn(t, chat)
             runCatching { t.listenOnly(true) }
             // The chat's own key (nothing of mine goes out here; sent when it becomes Main).
             val own = ownKeyFor(chat).first
@@ -1099,8 +1110,8 @@ internal class LiveTalk(
      * (2026-11-27, hen: "audio not always working": a silenced talker stayed silent for every later push in the room).
      */
     fun unsilence(chat: String, identity: String) {
-        // Someone next to this phone stays silent (Together.kt): heard in person.
-        if (com.chencohen.ptt.messaging.Identity.user(identity) in heldUsers) return
+        // Someone next to this phone stays silent in a group's room (Together.kt): heard in person.
+        if (TogetherRules.appliesIn(chat) && com.chencohen.ptt.messaging.Identity.user(identity) in heldUsers) return
         if (audio) transportIn(chat)?.unsilence(identity)
     }
 

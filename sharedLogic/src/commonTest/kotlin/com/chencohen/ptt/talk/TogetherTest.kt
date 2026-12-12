@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.messaging.Group
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -30,19 +31,28 @@ class TogetherTest {
         return id
     }
 
+    /** A group of hen and testbot, both in it. */
+    private suspend fun TestScope.group(hen: TalkPhone): String {
+        val group = hen.messaging.groups.create("Bed and breakfast", null)
+        hen.messaging.groups.invite(group.id, listOf("testbot"))
+        advanceUntilIdle()
+        return Group.chatOf(group.id)
+    }
+
     @Test
-    fun nextToEachOtherNeitherPhonePlaysTheOthersPushButKeepsIt() = runTest {
+    fun nextToEachOtherNeitherPhonePlaysTheOthersPushInAGroupButKeepsIt() = runTest {
         val (_, hen, bot) = pairedPhones("testbot")
+        val chat = group(hen)
         hen.messaging.setTogether(setOf("testbot"), TogetherEnd.OFF)
         advanceUntilIdle()
         assertEquals(setOf("testbot"), hen.state.together.keys)
         assertEquals(setOf("hen"), bot.state.together.keys, "told end to end: both ways")
 
-        val id = push(hen)
+        val id = push(hen, chat)
         assertTrue(bot.speaker.played.isEmpty(), "heard in person, not played")
         assertTrue(bot.host.notifiedWhy.isEmpty(), "nothing missed: no notice")
         assertEquals(HeardStatus.IN_PERSON, hen.state.talk.heard[id]?.get("testbot"))
-        val kept = bot.chat("hen").single { it.id == id }
+        val kept = bot.chat(chat).single { it.id == id }
         assertNotNull(kept.clip, "kept, to play later")
         assertTrue(kept.read, "nothing waits unread")
 
@@ -51,8 +61,28 @@ class TogetherTest {
         advanceUntilIdle()
         assertTrue(hen.state.together.isEmpty())
         assertTrue(bot.state.together.isEmpty())
-        push(hen)
+        push(hen, chat)
         assertEquals(1, bot.speaker.played.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    // 2026-12-12, hen: "when i set that sharon is near me in a group i should be able to send her push in the private
+    // one on one chat".
+    @Test
+    fun togetherInAGroupStillPlaysOurOneToOnePushes() = runTest {
+        val (_, hen, bot) = pairedPhones("testbot")
+        group(hen)
+        hen.messaging.setTogether(setOf("testbot"), TogetherEnd.OFF)
+        advanceUntilIdle()
+        assertTrue(bot.messaging.isTogether("hen"))
+
+        val id = push(hen, "testbot")
+        assertEquals(1, bot.speaker.played.size, "a one-to-one push plays as always")
+        assertTrue(hen.state.talk.heard[id]?.get("testbot") != HeardStatus.IN_PERSON)
+        assertTrue(hen.state.together.keys == setOf("testbot"), "still together in the group")
+        assertTrue(TogetherRules.appliesIn(Group.chatOf("g1")))
+        assertFalse(TogetherRules.appliesIn("testbot"))
         hen.stop()
         bot.stop()
     }
