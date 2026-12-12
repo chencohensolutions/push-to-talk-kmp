@@ -737,6 +737,8 @@
     <string name="update_debug">This is a test build</string>
     <string name="update_debug_body">Test builds don’t update themselves. The release app does.</string>
     <string name="update_check_now">Check now</string>
+    <string name="update_done">Talk updated to %1$s</string>
+    <string name="update_done_body">Your chats and contacts stayed.</string>
     <string name="update_channel">App updates</string>
     <string name="update_notification_body">Tap to update.</string>
     <string name="update_automatic">Install updates automatically</string>

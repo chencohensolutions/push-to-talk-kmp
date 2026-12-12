@@ -194,7 +194,7 @@ class IosPtt(
 
     /** Tells the server this phone's push token (null: the one kept) and whether it shows notifications. */
     fun registerPush(token: String?, notificationsEnabled: Boolean) {
-        background.launch { runCatching { hub.registerPush(token, notificationsEnabled) } }
+        background.launch { runCatching { hub.registerPush(token, notificationsEnabled, false) } }
     }
 
     /** Runs [block] on Messaging's thread and gives [done] its answer on the main thread. */

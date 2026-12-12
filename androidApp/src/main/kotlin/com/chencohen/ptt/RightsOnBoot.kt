@@ -17,6 +17,8 @@ import android.util.Log
 class RightsOnBoot : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // After an update Talk installed itself: "Talk updated to …" (AppUpdates).
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) AppUpdates.onReplaced(context)
         if (!android.provider.Settings.canDrawOverlays(context)) {
             Log.i(TalkReady.TAG, "${intent.action}: no right to draw over apps, Talk is ready waits for the app")
             return

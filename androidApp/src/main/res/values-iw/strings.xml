@@ -732,6 +732,8 @@
     <string name="update_tap_again">הקשה לניסיון נוסף</string>
     <string name="update_card_body">לעדכן עכשיו: אנדרואיד יבקש אישור. ההתכתבויות ואנשי הקשר נשארים.</string>
     <string name="update_action">לעדכן</string>
+    <string name="update_done">Talk עודכן לגרסה %1$s</string>
+    <string name="update_done_body">השיחות ואנשי הקשר נשארו.</string>
     <string name="update_downloading">מורידים את Talk %1$s… %2$d%%</string>
     <string name="update_installing">מתקינים את Talk %1$s…</string>
     <string name="update_permission">לאפשר ל־Talk להתקין עדכונים</string>

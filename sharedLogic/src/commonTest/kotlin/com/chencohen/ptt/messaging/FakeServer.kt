@@ -73,6 +73,7 @@ internal class FakeServer {
     val displayNames = mutableMapOf<String, String>()
     /** registerPush: each device's token and notifications flag. */
     val pushTokens = mutableMapOf<DeviceAddress, Pair<String?, Boolean>>()
+    val testBuilds = mutableSetOf<DeviceAddress>()
     val presenceHidden = mutableSetOf<String>()
     /** Who hides whether they can hear (setHearVisible), and what each user's phone last said (HearState). */
     val hearHidden = mutableSetOf<String>()
@@ -206,8 +207,9 @@ internal class FakeServer {
             return token to "2026-11-21T10:10:00Z"
         }
 
-        override suspend fun registerPush(token: String?, notificationsEnabled: Boolean): Boolean {
+        override suspend fun registerPush(token: String?, notificationsEnabled: Boolean, testBuild: Boolean): Boolean {
             pushTokens[device] = token to notificationsEnabled
+            if (testBuild) testBuilds += device else testBuilds -= device
             return true
         }
 

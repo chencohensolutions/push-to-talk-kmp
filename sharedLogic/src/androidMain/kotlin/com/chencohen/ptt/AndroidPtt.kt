@@ -745,7 +745,9 @@ suspend fun wakeForPush(context: Context) {
 /** Tells the server this phone's FCM token (null: the one kept) and whether it shows notifications, if that changed. */
 suspend fun registerPush(context: Context, token: String?, notificationsEnabled: Boolean) {
     val messaging = hub(context)
-    withContext(messagingWork) { messaging.registerPush(token, notificationsEnabled) }
+    // A debug build is a test build: the server pushes it for main's new build (AppUpdates).
+    val testBuild = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    withContext(messagingWork) { messaging.registerPush(token, notificationsEnabled, testBuild) }
 }
 
 /** A reply typed in a notification: read, sent (or kept in the outbox), with a connection opened for it. */

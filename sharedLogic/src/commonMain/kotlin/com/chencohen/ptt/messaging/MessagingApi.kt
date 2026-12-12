@@ -125,8 +125,11 @@ internal interface MessagingApi {
     /** A pairing token and when it expires (RFC 3339). */
     suspend fun pairingToken(): Pair<String, String>
 
-    /** Gives the server this device's FCM token (null: none) and whether it shows notifications (registerPush). */
-    suspend fun registerPush(token: String?, notificationsEnabled: Boolean): Boolean
+    /**
+     * Gives the server this device's FCM token (null: none), whether it shows notifications, and whether the app is a
+     * test build, which the server pushes for main's new test build (registerPush).
+     */
+    suspend fun registerPush(token: String?, notificationsEnabled: Boolean, testBuild: Boolean): Boolean
 
     suspend fun setPresenceVisible(visible: Boolean): Boolean
 
@@ -346,8 +349,8 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
         return token.token to token.expiresAt
     }
 
-    override suspend fun registerPush(token: String?, notificationsEnabled: Boolean): Boolean =
-        run { it.mutation(RegisterPushMutation(Optional.present(token), notificationsEnabled)).execute() }.registerPush
+    override suspend fun registerPush(token: String?, notificationsEnabled: Boolean, testBuild: Boolean): Boolean =
+        run { it.mutation(RegisterPushMutation(Optional.present(token), notificationsEnabled, Optional.present(testBuild))).execute() }.registerPush
 
     override suspend fun setPresenceVisible(visible: Boolean): Boolean =
         run { it.mutation(SetPresenceVisibleMutation(visible)).execute() }.setPresenceVisible
