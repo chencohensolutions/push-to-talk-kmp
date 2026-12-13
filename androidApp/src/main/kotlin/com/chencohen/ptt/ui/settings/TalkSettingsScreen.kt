@@ -99,6 +99,11 @@ internal fun TalkSettingsScreen(
             }
             if (settings.urgentFullVolume) UrgentVolumeSlider(settings.urgentVolume) { change(settings.copy(urgentVolume = it)) }
             RowDivider()
+            // Contacts see my Talk volume (2026-12-13, hen): told to a contact as they enter our chat, in its header.
+            SwitchRow(stringResource(R.string.talk_share_volume), stringResource(R.string.talk_share_volume_body), settings.shareTalkVolume) {
+                change(settings.copy(shareTalkVolume = it))
+            }
+            RowDivider()
             SwitchRow(stringResource(R.string.talk_boost), stringResource(R.string.talk_boost_body), settings.boostVoice) {
                 change(settings.copy(boostVoice = it))
             }

@@ -341,6 +341,9 @@ internal fun ChatRoute(
         }
     }
     val lowBattery = remember(batteries, minute) { { u: String -> batteries[u]?.takeIf { it.low(System.currentTimeMillis()) } } }
+    // Their Talk volume, told as I entered their chat (PeerVolume.kt; 2026-12-13, hen), while fresh.
+    val volumes by remember(messaging) { messaging.state.map { it.volume }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyMap())
+    val headerVolume = remember(volumes, minute) { { u: String -> volumes[u]?.takeIf { it.fresh(System.currentTimeMillis()) } } }
     val headerBattery = remember(batteries, batterySettings, minute) { { u: String -> batterySettings.headerBattery(u, batteries[u], System.currentTimeMillis()) } }
     // Home or driving as they share it (2026-12-05, hen), looked at again each minute so a Driving that never ended fades.
     val statuses by remember(messaging) { messaging.state.map { it.status }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyMap())
@@ -396,6 +399,7 @@ internal fun ChatRoute(
         com.chencohen.ptt.ui.contacts.LocalChatOptions provides chatOptions,
         com.chencohen.ptt.ui.talk.LocalLowBattery provides lowBattery,
         com.chencohen.ptt.ui.talk.LocalHeaderBattery provides headerBattery,
+        com.chencohen.ptt.ui.talk.LocalHeaderVolume provides headerVolume,
         com.chencohen.ptt.ui.talk.LocalPeerStatus provides peerStatus,
         com.chencohen.ptt.ui.talk.LocalFaceBattery provides faceBattery,
         com.chencohen.ptt.ui.talk.LocalFaceStatus provides faceStatus,

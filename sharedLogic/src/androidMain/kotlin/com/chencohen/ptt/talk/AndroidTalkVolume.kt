@@ -61,6 +61,18 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
         if (max <= 0) null else audio.getStreamVolume(stream).toDouble() / max
     }.getOrNull()
 
+    override fun expectedShare(talkVolume: Double?): Double? = runCatching {
+        val output = TalkAudio.output()
+        if (output == TalkOutput.MEDIA && talkVolume != null && changeable() && !othersPlaying()) return talkVolume.coerceIn(0.0, 1.0)
+        val stream = when (output) {
+            TalkOutput.CALL -> AudioManager.STREAM_VOICE_CALL
+            TalkOutput.MEDIA -> AudioManager.STREAM_MUSIC
+            TalkOutput.ASSISTANT -> ASSISTANT
+        }
+        val max = audio.getStreamMaxVolume(stream)
+        if (max <= 0) null else audio.getStreamVolume(stream).toDouble() / max
+    }.getOrNull()
+
     /**
      * For an urgent push (TalkLoudness.urgent): the stream talk plays on, unless it is the assistant's (Android lets no
      * app set it), the volume is fixed, or a phone call is on. Under Do Not Disturb an urgent push plays only once the

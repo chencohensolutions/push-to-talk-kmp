@@ -673,6 +673,18 @@ header's line stays as it was (typing only).
 In a one-to-one chat the read face at the chat's end no longer shows whether they're here (the header's ring does);
 in a group it still does, as a group's header has no ring (2026-11-25, hen).
 
+## Their Talk volume in the header (2026-12-13, hen: "i want to see the volume at sharon phone on the chat, before sending", "only when i enter the chat", "i don't want her to send me the volume when both of us in background")
+
+In a one-to-one chat the header's line shows, after their battery, a small speaker and the volume my pushes play at on
+their phone now ("🔈 40%", `VolumeLine`, test tag `header-volume`): Play voice on's volume there, or with Media volume
+and the Talk volume on, the Talk volume (`TalkVolume.expectedShare`). Their phone tells it only when I enter the chat:
+the "in this chat" news entering already sends (`ViewingContent`, every 20 s while I stay, gone 30 s after the last)
+makes it answer with `VolumeContent`, and a change of its volume while I am there (Android's volume news, a Play voice
+on or Talk volume change) is told once it rests 0.8 s. Nothing goes while I am not in our chat, nor when I hide being
+online (no viewing news then). A level older than 30 minutes isn't shown (`PeerVolume.fresh`). Their Settings › Talk ›
+Contacts see my Talk volume (on by default) turns it off ([settings.md](settings.md)). Code: `messaging/PeerVolume.kt`,
+`Messaging.tellVolume`, `takeVolume`.
+
 ## A group's header: its members' faces (2026-11-25, hen chose "B")
 
 The other members' faces (36 dp, about 6 dp apart; 2026-11-25, hen: a little bigger, a little room) sit in a row at the

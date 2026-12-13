@@ -157,6 +157,11 @@ internal data class Content(
      * neither phone plays the other's voice. Queued, never a push. Older apps skip it.
      */
     @ProtoNumber(46) val together: com.chencohen.ptt.talk.TogetherContent? = null,
+    /**
+     * The volume a push from the receiver plays at here now (PeerVolume.kt; 2026-12-13, hen), in answer to their
+     * entering the chat (ViewingContent) or as it changes while they are in it. Queued, never a push. Older apps skip it.
+     */
+    @ProtoNumber(47) val talkVolume: VolumeContent? = null,
 )
 
 /** A drawn face for the receiver ([picture], a small WebP with a clear background) and its expressions ([faces]). */
