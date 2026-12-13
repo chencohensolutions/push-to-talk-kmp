@@ -1419,7 +1419,11 @@ internal class Talk(
     }
 
     private fun granted(out: Outgoing) {
-        if (out.decided) return
+        if (out.decided) {
+            // Given up on before this came (no answer in GRANT_WAIT): the floor the server just gave goes at once.
+            if (!out.granted) lateGrant(out.chat, out.id)
+            return
+        }
         out.decided = true
         out.granted = true
         out.phase = TalkPhase.TALKING
@@ -1456,6 +1460,21 @@ internal class Talk(
             } catch (_: Exception) {
                 // The listeners can't open it without the key: it goes again as a voice message.
             }
+        }
+    }
+
+    /**
+     * The server gave me the floor of [burstId] after this phone gave up on it (its answer came later than GRANT_WAIT,
+     * the press already shown as failed and its microphone closed). Nothing goes out under that floor, yet the others
+     * were told it started: it is let go of now, and said stopped through the room, so they don't see me talking until
+     * the server's 60 s limit (2026-12-13, hen: "it seems that she push voice but its false").
+     */
+    private fun lateGrant(chat: String, burstId: String) {
+        if (burstId !in recentBursts) return
+        why("push ${burstId.takeLast(6)}: the floor came after it was given up on; let go of it")
+        scope.launch {
+            runCatching { live?.stopped(chat, burstId) }
+            endFloor(burstId)
         }
     }
 
@@ -1849,7 +1868,7 @@ internal class Talk(
         val chat = if (s.group.isNotEmpty()) Group.chatOf(s.group) else s.peer
         val out = outgoing?.takeIf { it.id == s.burstId }
         when (s.event) {
-            TalkEvent.GRANTED -> out?.let { granted(it) }
+            TalkEvent.GRANTED -> if (out != null) granted(out) else lateGrant(chat, s.burstId)
             TalkEvent.BUSY -> out?.let { o ->
                 // Busy with my own floor (this phone's last burst, its end not yet taken or lost on the way): there is
                 // nobody to wait for, as anyone may talk any time (2026-11-27, hen: "what is the waiting for?", the
@@ -1900,9 +1919,15 @@ internal class Talk(
                         "hands-free beat ${seen?.let { "${now() - it} ms ago" } ?: "none"}, " +
                         (before?.let { "after ${it.clip.takeLast(6)} (hands-free ${it.handsFree}, video ${it.videoCarried})" } ?: "nothing held")
                 )
+                // Their phone already said this push stopped (through the room, which can be quicker than the floor's
+                // news on /ws): it isn't shown as talking. Its floor's end may never come (a floor their phone gave
+                // up on), and the row showed them talking for a minute (2026-12-13, hen: "it seems that she push voice
+                // but its false").
+                val stoppedAlready = saidStopped[s.burstId] == identity
+                if (stoppedAlready) why("theirs ${s.burstId.takeLast(6)} $identity: already said stopped, not shown")
                 // One step: the row is never without them.
                 if (before != null) held.remove(before.clip)
-                _state.update { st -> (before?.let { st.withoutTalker(it.clip) } ?: st).withTalker(chat, talker) }
+                _state.update { st -> (before?.let { st.withoutTalker(it.clip) } ?: st).let { if (stoppedAlready) it else it.withTalker(chat, talker) } }
                 signs.started(s.burstId)
                 // A floor never longer than the server's limit: if its end never came (a dropped frame), it goes anyway.
                 scope.launch {

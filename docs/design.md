@@ -1697,6 +1697,8 @@ what goes out are one thing:
   floor asks again after letting go of my recent bursts, a Busy from anyone else ends the press as busy.
 - Let go offline, or with no answer to the floor: nothing of it is kept or sent (it used to be kept as a
   voice message, which put 0:01 bubbles in the chat). Only the composer's voice message button records to keep.
+  An answer that comes after the press gave up on it lets the floor go at once (2026-12-13; talk.md, "A stop
+  before the start").
 - A burst that was live and then lost the connection keeps what went out as its clip.
 
 Tests: TalkTest aPressWhileTheOtherTalksWaitsSendingNothingAndGoesLiveWhenTheirsEnds,

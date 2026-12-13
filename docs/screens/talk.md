@@ -328,6 +328,13 @@ held-down voice push ends at once either way. So only a real Stop from an older 
 mutes the sender's room microphone, so for a hands-free or video talker that mute waits the same 1.5 s. A Stop pressed
 between two renewed floors is said for the floor just let go.
 
+**A stop before the start, and a floor given up on** (2026-12-13, hen: "it seems that she push voice but its false").
+The room is often quicker than /ws, so a talker's stop can reach the listener before the floor's news: a floor that
+starts after its talker already said it stopped isn't shown at all. And a press whose floor isn't answered within 3 s
+is shown as failed and its microphone closes; when the server's answer comes after that, the floor it gives is let go
+of at once and said stopped through the room (`Talk.lateGrant`). Before, nothing ever ended that floor but the server's
+60 s limit, and the other phone showed the talker talking all that time.
+
 ## H.265 only when everyone can play it (2026-11-26, hen: "if one phone can't play H.265, fall back both phones to VP8")
 
 Settings › Calls › Video is "Prefer H.265". Each phone says, with everything it sends, whether it decodes H.265

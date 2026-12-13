@@ -1197,6 +1197,29 @@ class TalkTest {
     }
 
     @Test
+    fun aFloorGivenAfterThePressGaveUpIsLetGoOfAtOnce() = runTest {
+        // 2026-12-13, hen: the server's answer came after GRANT_WAIT, when hen's phone had already shown the press as
+        // failed. The floor it then gave was never let go of, so dana saw hen talking until the server's limit.
+        val (server, hen, dana) = paired()
+        server.holdStarts = true
+        hen.work.launch { hen.talk.press("dana") }
+        runCurrent()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, 10)
+        advanceTimeBy(Talk.GRANT_WAIT + 100)
+        runCurrent()
+        assertEquals(TalkPhase.OFFLINE, hen.state.talk.own?.phase)
+        server.answerHeldStarts()
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(server.floors.values.none { it.id == id }, "the late floor was let go of")
+        assertTrue(dana.state.talk.talking["hen"].orEmpty().isEmpty(), "dana doesn't see hen talking")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aPushWhileOfflineIsShownOfflineAndNothingIsKeptOrSent() = runTest {
         // 2026-11-25 (hen): a push that isn't live on screen sends nothing (it used to be kept as a voice message).
         val (server, hen, dana) = paired()
@@ -1651,6 +1674,22 @@ class TalkTest {
     private fun TestScope.theySayStopped(hen: TalkPhone, burst: String = burstX) {
         hen.talk.onBeat("testbot.1", burst, stopped = true)
         runCurrent()
+    }
+
+    @Test
+    fun aStopSaidBeforeTheirFloorsNewsKeepsThemOffTheRow() = runTest {
+        // 2026-12-13, hen: Sharon looked like she was pushing when she wasn't. The room's word that she stopped came
+        // before the floor's news on /ws, and that floor's end never came.
+        val (_, hen, bot) = paired("testbot")
+        theySayStopped(hen)
+        theyStart(hen)
+        assertFalse(hen.live(), "they already said this push stopped")
+        // Their next push shows as always.
+        val next = "cd".repeat(16)
+        theyStart(hen, next)
+        assertTrue(hen.live(next))
+        hen.stop()
+        bot.stop()
     }
 
     @Test
