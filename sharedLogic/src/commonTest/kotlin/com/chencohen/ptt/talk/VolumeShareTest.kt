@@ -51,6 +51,10 @@ class VolumeShareTest {
         hen.messaging.showing(Surface.CHAT, "testbot")
         advanceTimeBy(3_000)
         assertEquals(90, hen.state.volume["testbot"]?.percent, "again as I come back")
+        // The "I'm here" news repeats while the chat is open: leave it, so the test can end.
+        hen.messaging.showing(Surface.CHAT, null)
+        hen.stop()
+        bot.stop()
     }
 
     @Test
@@ -61,5 +65,8 @@ class VolumeShareTest {
         hen.messaging.showing(Surface.CHAT, "testbot")
         advanceTimeBy(5_000)
         assertNull(hen.state.volume["testbot"])
+        hen.messaging.showing(Surface.CHAT, null)
+        hen.stop()
+        bot.stop()
     }
 }
