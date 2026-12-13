@@ -367,6 +367,28 @@ androidComponents {
     }
 }
 
+// Test builds update themselves from CI's debug-latest (AppUpdates, 2026-12-12, hen), so their version codes must grow
+// with main: 1000000000 plus the number of commits the build is on (AppUpdate.TEST_BUILD_BASE). A later main is a
+// higher code, and a build on a branch is higher than the main it started from. "fast" (signed with the debug key, put
+// over a debug install) takes the same. A shallow clone can't count, and -PversionCode wins: those keep the release code.
+val testBuildCode: Int? = if (findProperty("versionCode") != null) null else runCatching {
+    fun git(vararg args: String) = providers.exec {
+        commandLine("git", *args)
+        workingDir = rootDir
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+    if (git("rev-parse", "--is-shallow-repository") != "false") null
+    else git("rev-list", "--count", "HEAD").toIntOrNull()?.let { 1_000_000_000 + it }
+}.getOrNull()
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.buildType != "debug" && variant.buildType != "fast") return@onVariants
+        val code = testBuildCode ?: return@onVariants
+        variant.outputs.forEach { it.versionCode.set(code) }
+    }
+}
+
 /** The newest `vX.Y.Z` tag in this clone, without the v; null without git or tags. `git fetch --tags` updates them. */
 fun latestReleaseTag(): String? = runCatching {
     providers.exec {

@@ -1284,6 +1284,18 @@ fun HomeApp(
                     callTick++
                 }
             }
+            // The call ending under full screen closes it for good (2026-12-12, hen: "when other end ending the call
+            // while i am full screen it closes as expected but opens again"): the open full screen was left set, so
+            // the chat's next call drawing (my own run still on, a renewal's gap) grew straight back into it.
+            val callWas = remember { arrayOfNulls<String>(1) }
+            LaunchedEffect(callChat, endedAt) {
+                val was = callWas[0]
+                callWas[0] = callChat
+                val open = messaging.currentState.fullScreen ?: return@LaunchedEffect
+                val gone = was == open.chat && callChat != open.chat
+                val ended = endedAt != null && callChat == open.chat && endedAt >= open.openedAt
+                if (gone || ended) messaging.closeFullScreen(keepRun = true)
+            }
             @Suppress("UNUSED_EXPRESSION") callTick
             val callDrawn = callChat?.takeIf { messagingState.call == null && messagingState.talk.roomCall == null && !inPip }
             // The chat it is drawn for: its own live row draws nothing then, whatever its own state says a moment later.

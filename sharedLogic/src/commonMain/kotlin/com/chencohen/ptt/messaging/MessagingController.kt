@@ -623,6 +623,9 @@ class MessagingController internal constructor(
     /** Full screen's microphone and camera (FullScreen.media). */
     fun fullScreenMedia(microphone: Boolean, camera: Boolean) = onWork { messaging.fullScreenMedia(microphone, camera) }
 
+    /** What this phone shows of [talker]'s video in [chat] (RoomView), told to them through the room. */
+    fun showView(chat: String, talker: String, seen: com.chencohen.ptt.talk.RoomView.Seen) = onWork { messaging.showView(chat, talker, seen) }
+
     /** Full screen's Hang up: the floating bar's End call (Talk.endCall), and full screen closes (D16). */
     fun hangUpFullScreen() = onWork { messaging.hangUpFullScreen() }
 

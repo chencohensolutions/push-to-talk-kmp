@@ -71,6 +71,7 @@ import com.chencohen.ptt.talk.live.CallOfLive
 import com.chencohen.ptt.talk.live.ChatLive
 import com.chencohen.ptt.talk.live.FullScreen
 import com.chencohen.ptt.talk.live.LiveRect
+import com.chencohen.ptt.talk.live.VideoView
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.contacts.HangUpDisc
 import com.chencohen.ptt.ui.contacts.bubbleRings
@@ -210,15 +211,42 @@ internal fun CallTop(
         val me = youLabel(live.mine?.urgent == true)
         val microphone = FullScreen.microphone(live)
         val camera = FullScreen.camera(live)
+        // How each one's video shows in full screen (VideoView: Face, Fill, Fit), kept per person; and the last of
+        // Face or Fill, for a double tap back from Fit.
+        val context = LocalContext.current
+        val prefs = remember { context.getSharedPreferences("call_view", android.content.Context.MODE_PRIVATE) }
+        val modes = remember { androidx.compose.runtime.mutableStateMapOf<String, VideoView.Mode>() }
+        fun modeOf(user: String): VideoView.Mode = modes[user]
+            ?: prefs.getString("hf_view_$user", null)?.let { n -> VideoView.Mode.entries.firstOrNull { it.name == n } } ?: VideoView.FIRST
+        fun setMode(user: String, mode: VideoView.Mode) {
+            val was = modeOf(user)
+            if (was != VideoView.Mode.FIT) prefs.edit().putString("hf_fill_$user", was.name).apply()
+            modes[user] = mode
+            prefs.edit().putString("hf_view_$user", mode.name).apply()
+        }
+        fun lastFill(user: String): VideoView.Mode =
+            prefs.getString("hf_fill_$user", null)?.let { n -> VideoView.Mode.entries.firstOrNull { it.name == n } } ?: VideoView.FIRST
+        // The chips come and go with the bar (2026-12-12, hen: "when toggling ux the chips also hiding").
+        val chipsShown by animateFloatAsState(if (placed.full && ui) 1f else 0f, tween(200), label = "chips")
+        // What the others show of my video (RoomView): one line on my window, each one's when it is tapped.
+        val ofMe by com.chencohen.ptt.talk.RoomViews.ofMe.collectAsStateWithLifecycle()
+        var seenTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_000); seenTick++ } }
+        @Suppress("UNUSED_EXPRESSION") seenTick
+        val toldOfMe = com.chencohen.ptt.talk.RoomViews.inChat(chat, System.currentTimeMillis(), ofMe)
+        var grown by remember(chat) { mutableStateOf(false) }
+        LaunchedEffect(grown) { if (grown) { kotlinx.coroutines.delay(6_000); grown = false } }
+        LaunchedEffect(placed.full) { if (!placed.full) grown = false }
+        val shellTap: () -> Unit = {
+            when {
+                ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
+                full -> ui = !ui
+                plan.call -> onOpen()
+            }
+        }
         CallItems(
-            looks, fullT, since, plan.call, placed.moreCount, shellEnabled = plan.call || ending != null,
-            onShellTap = {
-                when {
-                    ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
-                    full -> ui = !ui
-                    plan.call -> onOpen()
-                }
-            },
+            looks, fullT, since, plan.call, placed.moreCount, shellEnabled = plan.call || ending != null, screen = screen,
+            onShellTap = shellTap,
             bar = { look ->
                 CallBar(
                     look, fullT, screen.landscape, title, microphone, camera, onClose, onHangUp,
@@ -239,15 +267,68 @@ internal fun CallTop(
                             val track = local
                             if (track != null) com.chencohen.ptt.ui.talk.LocalRoomVideo(track, box)
                             else com.chencohen.ptt.ui.talk.PushVideoPreview(box, cover = true)
-                        } else if (theirs != null) com.chencohen.ptt.ui.talk.RoomVideoView(theirs, box)
+                        } else if (theirs != null && identity != null) {
+                            FramedVideo(chat, identity, theirs, if (placed.full) modeOf(user) else VideoView.Mode.FILL, box)
+                        }
                     }
                     if (fullT > 0.01f && placed.names && (user in placed.strip || look.ring > 0.5f)) BandName(if (mine) me else nameOf(user), look, fullT * if (look.ring > 0.5f) 0.6f else 1f)
+                    // A tap on a video is a tap on the call, as on the ground around it: the video is a view of its own
+                    // that takes the touch, so the shell under it never saw it (2026-12-12, hen: "taping on video does
+                    // not toggle the ui"; "tapping on floating chat pill will open the full screen, not only the
+                    // timer"). Full screen: shows or hides the bar; the pill or card: opens full screen. My small
+                    // window in full screen has its own touch (SmallWindowTouch).
+                    // In full screen a double tap switches between Fit and Face or Fill, and the chip cycles them
+                    // (VideoView; 2026-12-12, hen chose Fable's A).
+                    if (look.video > 0.01f && !(mine && placed.full)) {
+                        Box(
+                            Modifier.at(look).testTag("call-video-tap-${user.ifEmpty { "me" }}").combinedClickable(
+                                remember { MutableInteractionSource() }, null, enabled = plan.call || placed.full || ending != null,
+                                onDoubleClick = if (placed.full && !mine) ({ setMode(user, VideoView.doubleTap(modeOf(user), lastFill(user))) }) else null,
+                            ) { shellTap() },
+                        ) {
+                            if (!mine && placed.full && chipsShown > 0.01f && look.w > 60f) {
+                                ViewChip(
+                                    modeOf(user), words = look.w >= 200f, onTap = { if (ui) setMode(user, VideoView.next(modeOf(user))) },
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).graphicsLayer { alpha = chipsShown },
+                                    tag = "call-view-${user}",
+                                )
+                            }
+                        }
+                    }
+                    if (mine && placed.full && look.video > 0.5f) {
+                        // One white line: what everybody sees of me (the rest dimmed).
+                        SeenLines(toldOfMe, CallCard.SMALL_W / CallCard.SMALL_H, everyone = false, nameOf = { nameOf(com.chencohen.ptt.messaging.Identity.user(it)) },
+                            colourOf = { rings(false, com.chencohen.ptt.messaging.Identity.user(it)) }, modifier = Modifier.at(look).clip(RoundedCornerShape(look.corner.dp)))
+                    }
                     if (mine && placed.full && look.video > 0.5f && placed.area != null) {
-                        SmallWindowTouch(look, placed.area!!, onTap = { ui = !ui }, drag = { dragAt = it }, left = { x, y ->
+                        SmallWindowTouch(look, placed.area!!, onTap = { grown = !grown }, drag = { dragAt = it }, left = { x, y ->
                             CallTopRoom.mineAt = CallCard.smallFraction(placed.area!!, x, y)
                             dragAt = null
                         })
                     }
+        }
+        // My window tapped: grown in place, each one's line in their colour with their name, who sees it all said under.
+        // A tap, or 6 s, puts it back.
+        val mineLook = looks[CallMotion.person(CallOfLive.ME)]
+        val area = placed.area
+        val track = local
+        if (grown && placed.full && mineLook != null && area != null && track != null && dragAt == null) {
+            val gw = minOf(area.w * 0.62f, 280f)
+            val gh = gw * CallCard.SMALL_H / CallCard.SMALL_W
+            // Grown from the window's corner nearest the area's edge, kept inside the area.
+            val right = mineLook.x + mineLook.w / 2 > area.x + area.w / 2
+            val bottom = mineLook.y + mineLook.h / 2 > area.y + area.h / 2
+            val gx = (if (right) mineLook.x + mineLook.w - gw else mineLook.x).coerceIn(area.x + CallCard.SMALL_INSET, area.x + area.w - CallCard.SMALL_INSET - gw)
+            val gy = (if (bottom) mineLook.y + mineLook.h - gh else mineLook.y).coerceIn(area.y + CallCard.SMALL_INSET, area.y + area.h - CallCard.SMALL_INSET - gh)
+            val g = CallLook(gx, gy, gw, gh, CallCard.TILE_CORNER, 1f, 1f, 1f)
+            Box(
+                Modifier.at(g).shadow(16.dp, RoundedCornerShape(g.corner.dp)).clip(RoundedCornerShape(g.corner.dp)).background(FullGround)
+                    .testTag("call-full-mine-grown").clickable(remember { MutableInteractionSource() }, null) { grown = false },
+            ) {
+                com.chencohen.ptt.ui.talk.LocalRoomVideo(track, Modifier.fillMaxSize())
+                SeenLines(toldOfMe, gw / gh, everyone = true, nameOf = { nameOf(com.chencohen.ptt.messaging.Identity.user(it)) },
+                    colourOf = { rings(false, com.chencohen.ptt.messaging.Identity.user(it)) }, modifier = Modifier.fillMaxSize())
+            }
         }
         // Nobody to show in full screen (my run alone, muted): the chat's face in the middle, as the call screen did.
         if (placed.full && placed.tiles.isEmpty()) {

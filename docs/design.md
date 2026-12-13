@@ -694,6 +694,10 @@ the states and what comes next (a check's answer, the background work's step, th
   switch, which no app can turn on), and Samsung's Auto Blocker off where it is on. When Android still wants the user, its screen isn't popped from the background: the
   notification "Talk 1.3.0 is available. Tap to update." opens it. Install unknown apps off: the notification too,
   once per version. Off: a notification once per version, and the update starts on its tap.
+- **Seeing it** (2026-12-12, hen): while an update downloads, a quiet notification shows its progress (the same
+  "Downloading Talk x… n%" as Settings), gone when the download ends. After an update Talk installed itself, Android's
+  `MY_PACKAGE_REPLACED` (`RightsOnBoot`) brings "Talk updated to x" (`AppUpdates.onReplaced`; the version is kept when
+  the install session is committed and dropped if it fails). An install by hand (adb, a browser) shows nothing.
 - **Sound** (2026-12-02, hen): the update notification is on `app_updates_chime` with Talk's sound, as every incoming
   notification is: `messages_chime`, `talk_chime` (missed pushes) and `calls_missed_chime` too, those three kinds
   following Settings' Notification sound ([screens/notifications.md](screens/notifications.md), "Sound").
@@ -704,7 +708,22 @@ the states and what comes next (a check's answer, the background work's step, th
   server's, and it must be this package, a higher version code, and signed with the same key. Then PackageInstaller
   installs it; when Android asks, its confirm screen shows. The app restarts on the new version with its data and
   enrollment.
-- **Debug builds** don't update (another key): Settings says "This is a test build", and a push shows nothing.
+- **Test (debug) builds** update themselves from CI, never from a release (another key; 2026-12-12, hen: "i want the
+  test release to auto update also"). Their source is the rolling `debug-latest` prerelease, the newest build of main,
+  signed with the same Mac debug key. The server reads debug-latest every two minutes and pushes `app_update` when it
+  changes, and `build.yml` tells it at once after publishing (a `test-build` dispatch to the server's repository with
+  the `SERVER_DISPATCH_TOKEN` secret, run by the server PC's runner; ptt-server's docs/install.md, "Test builds"), so
+  a merge reaches them minutes after; they also ask GitHub's
+  API each hour (WorkManager, the same constraints), each time the app comes to the screen, and on Check now. A debug build's version code is
+  1000000000 plus the number of commits it is built on (`build.gradle.kts`; "fast" too; a shallow clone or
+  `-PversionCode` keeps the release code), and `build.yml` writes it in the release's notes ("Version code: N"):
+  `AppUpdate.testBuildOffer` offers it only when higher than the phone's, with the asset's SHA-256 from GitHub's
+  `digest`. A later main is higher; a Mac build of a branch is higher than the main it came from until a later merge
+  passes it. Then it downloads, checks and installs exactly as a release would (automatic or Update, Settings' rows),
+  shown as "1.4.84 build 5123". On any `app_update` push it looks at debug-latest, not the server's release. It
+  registers with `registerPush`'s `testBuild`, so the server pushes only test builds for main (2026-12-12, hen: "update
+  only my phone"). Installing an older build over it by hand
+  needs `adb install -r -d`.
 - **The Play build** (build type `play`, 2026-11-30, hen: Google Play's internal testing; `./gradlew
   :androidApp:bundlePlay`, and each release attaches `talk-<version>-play.aab`): the release build without updating
   itself, as Play's rules ask. `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`,
@@ -1678,6 +1697,8 @@ what goes out are one thing:
   floor asks again after letting go of my recent bursts, a Busy from anyone else ends the press as busy.
 - Let go offline, or with no answer to the floor: nothing of it is kept or sent (it used to be kept as a
   voice message, which put 0:01 bubbles in the chat). Only the composer's voice message button records to keep.
+  An answer that comes after the press gave up on it lets the floor go at once (2026-12-13; talk.md, "A stop
+  before the start").
 - A burst that was live and then lost the connection keeps what went out as its clip.
 
 Tests: TalkTest aPressWhileTheOtherTalksWaitsSendingNothingAndGoesLiveWhenTheirsEnds,

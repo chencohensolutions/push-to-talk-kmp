@@ -62,4 +62,32 @@ class AppUpdateTest {
         assertFalse(AppUpdate.quiet(quiet.copy(live = com.chencohen.ptt.talk.LiveState(room = "dana"))))
         assertFalse(AppUpdate.quiet(quiet.copy(live = com.chencohen.ptt.talk.LiveState(joining = true))))
     }
+
+    @Test
+    fun testBuildsUpdateFromDebugLatest() {
+        val notes = "Debug build of main at 383e734 (version 1.4.84), built 2026-12-12 22:00 UTC.\n\nVersion code: 1000005123\n\nA subject"
+        assertEquals(1_000_005_123L, AppUpdate.testBuildCode(notes))
+        assertNull(AppUpdate.testBuildCode("Debug build of main at 383e734 (version 1.4.84)"), "an older build's notes")
+        val url = "https://github.com/x/releases/download/debug-latest/talk-debug.apk"
+        val digest = "sha256:" + sha.lowercase()
+        val offer = AppUpdate.testBuildOffer("1.4.84", 1_000_005_123L, url, 147164652, digest, notes, 1_000_005_100L)!!
+        assertEquals("1.4.84 build 5123", offer.version)
+        assertEquals("talk-1.4.84-build-5123.apk", offer.apkName)
+        assertEquals(sha.lowercase(), offer.sha256)
+        // A test build installed from a release-numbered build (before the commit count) takes it too.
+        assertTrue(AppUpdate.testBuildOffer("1.4.84", 1_000_005_123L, url, 1, digest, notes, 1_004_083L) != null)
+    }
+
+    @Test
+    fun noTestBuildToOffer() {
+        val url = "https://github.com/x/releases/download/debug-latest/talk-debug.apk"
+        val digest = "sha256:" + sha.lowercase()
+        assertNull(AppUpdate.testBuildOffer("1.4.84", 1_000_005_123L, url, 1, digest, "", 1_000_005_123L), "the same build")
+        assertNull(AppUpdate.testBuildOffer("1.4.84", 1_000_005_000L, url, 1, digest, "", 1_000_005_123L), "older than a branch build")
+        assertNull(AppUpdate.testBuildOffer("1.4.84", null, url, 1, digest, "", 1_004_083L), "no code in the notes")
+        assertNull(AppUpdate.testBuildOffer("1.4.84", 1_004_084L, url, 1, digest, "", 1_004_083L), "a release-numbered code")
+        assertNull(AppUpdate.testBuildOffer("1.4.84", 1_000_005_123L, url, 1, null, "", 1_004_083L), "no digest")
+        assertNull(AppUpdate.testBuildOffer("1.4.84", 1_000_005_123L, url, 1, "md5:abc", "", 1_004_083L), "not a SHA-256")
+        assertNull(AppUpdate.testBuildOffer("1.4.84", 1_000_005_123L, "http://x/talk.apk", 1, digest, "", 1_004_083L), "not https")
+    }
 }

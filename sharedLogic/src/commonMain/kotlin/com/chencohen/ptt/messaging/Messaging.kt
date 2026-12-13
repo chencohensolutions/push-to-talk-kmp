@@ -1042,6 +1042,11 @@ internal class Messaging(
         showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
     }
 
+    /** What this phone shows of [talker]'s ("user.device") video in [chat], told to them through the room (RoomView). */
+    suspend fun showView(chat: String, talker: String, seen: com.chencohen.ptt.talk.RoomView.Seen) {
+        live.tellView(chat, talker, seen)
+    }
+
     /** Full screen's microphone and camera buttons (FullScreen.media): my run in its chat goes hands-free, or stops. */
     fun fullScreenMedia(microphone: Boolean, camera: Boolean) {
         val chat = _state.value.fullScreen?.chat ?: return
@@ -1647,6 +1652,8 @@ internal class Messaging(
                 takeBattery(user, BatteryContent(level.percent, level.charging), byRoom = true)
             }
         }
+        // What the others show of my video (RoomView): the lines on my picture held in full screen.
+        live.onView = { chat, identity, seen -> com.chencohen.ptt.talk.RoomViews.heard(chat, identity, seen, now()) }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
         live.msSinceShownLive = { talk.msSinceMicShownLive() }
@@ -2774,15 +2781,16 @@ internal class Messaging(
     // --- Push and presence --------------------------------------------------------------------------------------
 
     /**
-     * Tells the server this phone's FCM [token] (null: none) and whether it shows notifications, when that changed
-     * since it was last told (registerPush). Network errors are thrown; the app tries again at the next start.
+     * Tells the server this phone's FCM [token] (null: none), whether it shows notifications and whether the app is a
+     * [testBuild] (a debug build: the server pushes it for main's new test build), when that changed since it was last
+     * told (registerPush). Network errors are thrown; the app tries again at the next start.
      */
-    suspend fun registerPush(token: String?, notificationsEnabled: Boolean) {
+    suspend fun registerPush(token: String?, notificationsEnabled: Boolean, testBuild: Boolean) {
         val key = deviceKey() ?: return
         if (token != null) settings.pushToken = token
-        val wanted = "$key|${token ?: settings.pushToken.orEmpty()}|$notificationsEnabled"
+        val wanted = "$key|${token ?: settings.pushToken.orEmpty()}|$notificationsEnabled" + if (testBuild) "|test" else ""
         if (settings.pushRegistered == wanted) return
-        api.registerPush(token ?: settings.pushToken, notificationsEnabled)
+        api.registerPush(token ?: settings.pushToken, notificationsEnabled, testBuild)
         settings.pushRegistered = wanted
     }
 

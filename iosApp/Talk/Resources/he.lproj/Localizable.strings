@@ -186,6 +186,12 @@
 "layout_drag_own_body" = "לפינה או לאמצע";
 "layout_preview" = "מסך שיחה עם הבחירות האלה";
 "call_follow_them" = "מעקב אחרי פנים";
+"call_view_face" = "פנים";
+"call_view_fill" = "מילוי";
+"call_view_fit" = "מלא";
+"call_view_change" = "איך הווידאו מוצג: %1$@. הקשה לשינוי";
+"call_seen_everybody" = "מה שכולם רואים ממך";
+"call_seen_whole" = "%1$@ רואה את כל התמונה שלך";
 "call_stats" = "נתונים";
 "call_layout_normal" = "רגיל";
 "call_layout_maximized" = "מוגדל";
@@ -662,6 +668,8 @@
 "update_tap_again" = "הקשה לניסיון נוסף";
 "update_card_body" = "לעדכן עכשיו: אנדרואיד יבקש אישור. ההתכתבויות ואנשי הקשר נשארים.";
 "update_action" = "לעדכן";
+"update_done" = "Talk עודכן לגרסה %1$@";
+"update_done_body" = "השיחות ואנשי הקשר נשארו.";
 "update_downloading" = "מורידים את Talk %1$@… %2$ld%%";
 "update_installing" = "מתקינים את Talk %1$@…";
 "update_permission" = "לאפשר ל־Talk להתקין עדכונים";
@@ -1000,7 +1008,9 @@
 "talk_call_no_room" = "אי אפשר להפוך לשיחה כרגע";
 "talk_stop_sending" = "הפסקת שידור";
 "talk_silence" = "השתקה";
-"float_menu" = "עוד: השתקה, צ׳אט, ניתוק";
+"float_menu" = "עוד: השתקה, צ׳אט, ניתוק, סגירה";
+"float_close" = "סגירת הסרגל";
+"float_drop_close" = "שחרור כאן סוגר";
 "talk_unsilence" = "ביטול ההשתקה";
 "talk_hang_up_with" = "סיום השיחה עם %1$@";
 "talk_hang_up_menu" = "ניתוק, %1$ld שיחות";

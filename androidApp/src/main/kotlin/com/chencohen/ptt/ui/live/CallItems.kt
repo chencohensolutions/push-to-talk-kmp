@@ -225,7 +225,8 @@ internal fun CallClock(look: CallLook, since: Long, fullT: Float, call: Boolean,
     Box(
         Modifier.at(look).graphicsLayer { alpha = look.alpha }.testTag(tag)
             .background(LibraryColors.LiveChip.copy(alpha = chip), RoundedCornerShape(look.corner.dp)),
-        contentAlignment = Alignment.Center,
+        // In full screen it starts where the chat's name above it starts.
+        contentAlignment = androidx.compose.ui.BiasAlignment(-fullT, 0f),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             val joined by animateFloatAsState(if (call) 1f else 0f, tween(300), label = "handset")
@@ -348,9 +349,23 @@ internal fun SmallWindowTouch(
  * time and the call-ended mark. [person] draws one person (their face, video and touches: the app's or the lab's);
  * [bar] full screen's bar.
  */
+/**
+ * The time's frame as drawn in full screen's bar. CallCard mirrors every frame in Hebrew and [at]'s offset mirrors it
+ * back, so the call's items land where they do in English; the bar's own row (chevron, name, buttons) is laid out by
+ * Compose and does flip. The time, which belongs under the name, would land on the camera button there (2026-12-12,
+ * hen: "show the timer in both cases and not on the video button"; white on the white camera-off button, it vanished).
+ * So in full screen it is turned back to the side the name is on, gradually as the screen grows.
+ */
+internal fun barClock(look: CallLook, screen: CallCard.Screen, fullT: Float): CallLook {
+    if (!screen.rtl || fullT <= 0f || screen.landscape) return look
+    val flipped = screen.width - look.x - look.w
+    return look.copy(x = look.x + (flipped - look.x) * fullT)
+}
+
 @Composable
 internal fun CallItems(
     looks: Map<String, CallLook>, fullT: Float, since: Long, call: Boolean, moreCount: Int, shellEnabled: Boolean,
+    screen: CallCard.Screen,
     onShellTap: () -> Unit, onShellLongPress: (() -> Unit)? = null, tag: String = "call",
     bar: @Composable (CallLook) -> Unit,
     person: @Composable (user: String, look: CallLook) -> Unit,
@@ -368,7 +383,7 @@ internal fun CallItems(
             key == CallMotion.ENDED -> EndedMark(look, "$tag-ended")
             key == CallMotion.MORE -> CallMore(look, moreCount, "$tag-more")
             key == CallMotion.BAR -> bar(look)
-            key == CallMotion.CLOCK -> CallClock(look, since, fullT, call, if (tag == "call") "call-time" else "$tag-clock")
+            key == CallMotion.CLOCK -> CallClock(barClock(look, screen, fullT), since, fullT, call, if (tag == "call") "call-time" else "$tag-clock")
             key.startsWith("p:") -> person(key.removePrefix("p:"), look)
         } }
     }

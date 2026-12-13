@@ -23,6 +23,7 @@ import com.chencohen.ptt.FloatingBar.barLength
 import com.chencohen.ptt.FloatingBar.chatMuted
 import com.chencohen.ptt.FloatingBar.muteShown
 import com.chencohen.ptt.FloatingBar.pillMute
+import com.chencohen.ptt.FloatingBar.pillHang
 import com.chencohen.ptt.FloatingBar.busy
 import com.chencohen.ptt.FloatingBar.chat
 import com.chencohen.ptt.FloatingBar.chatFaceOf
@@ -610,9 +611,15 @@ internal object FloatingWindows {
             pillParams = params
             pill = row
             pillStop = 0f
-            pillChat = 1f
+            // As the face bar, Chat's share is the menu's (morphPill): it starts as the menu is now, folded unless a
+            // voice or a call holds it out. It had started at 1 and folded on every new window, so the bar came in
+            // open and closed by itself on each showing and each move (2026-12-12, hen: "when floating bar is on or
+            // moved there is unwanted transition between expanded to collapsed, it should appear as collapsed").
+            val faceMenu = if (FloatingFace.on()) (if (FloatingFace.menuOut()) 1f else 0f) else null
+            pillChat = faceMenu ?: 1f
             pillDecline = 0f
-            pillMute = 0f
+            pillMute = faceMenu ?: 0f
+            if (faceMenu != null) pillHang = faceMenu
             muteShown = false
             pillMuted = 0f
             chatMuted = false
@@ -682,9 +689,14 @@ internal object FloatingWindows {
                 }
                 insets
             }
+            // Both moves start before the window's first frame (2026-12-12, hen: "it still seem a small glitch on
+            // appears"): started from a post they came a frame late, so the bar showed once in its place, then jumped
+            // to the start of the move and slid back (the S25's log: at rest, then 64 px or 191 px away, then gliding).
             if (from == null) {
                 // Slides in from its edge and fades in, untouchable for a moment (OverlayArrival).
-                row.post {
+                beforeFirstFrame(holder) {
+                    if (pill !== row) return@beforeFirstFrame
+                    firstPaint()
                     val off = foldReach() + dp(16)
                     OverlayArrival.arrive(wm, holder, params, row, 0f) { a -> row.alpha = a }
                     row.animate().cancel()
@@ -695,8 +707,9 @@ internal object FloatingWindows {
                 }
             } else {
                 // Dragged here: from where it was let go into its place, in one move.
-                row.post {
-                    if (pill !== row) return@post
+                beforeFirstFrame(holder) {
+                    if (pill !== row) return@beforeFirstFrame
+                    firstPaint()
                     val at = IntArray(2).also { row.getLocationOnScreen(it) }
                     row.translationX = from[0] - (at[0] + row.width / 2f)
                     row.translationY = from[1] - (at[1] + row.height / 2f)
@@ -814,7 +827,11 @@ internal object FloatingWindows {
         // top?": Push itself had been put at the middle, the bar's left part hanging left of it).
         // The merged card is centred on the screen's middle itself.
         if (FloatingBar.mergedTop()) return (screen.width() - length) / 2f
-        val anchor = (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
+        // The face bar at the bottom: the folded capsule (the face and its half moon) centred, wherever the menu then
+        // grows (2026-12-12, hen: "i can't dock it down in the middle, it seems on the right": its face had taken the
+        // old bar's Push place, 60 dp right of the middle).
+        val anchor = if (!upright && FloatingFace.on()) screen.width() / 2f + FloatingFace.pushFromCentre(context, 0f)
+        else (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
         val from = if (upright) maxOf(sideTop.toFloat(), room) else room
         val to = if (upright) (screen.height() - sideBottom).toFloat() else screen.width() - room
         return com.chencohen.ptt.talk.live.BarAnchor.start(anchor, length / 2f + push, length.toFloat(), from, to)
@@ -1651,6 +1668,27 @@ internal object FloatingWindows {
             row, row.translationX, row.translationY, ms, android.view.animation.AccelerateDecelerateInterpolator(), delay = delay,
             always = false, frame = { f -> row.alpha = fromAlpha * (1f - f) }, end = { remove() },
         )
+    }
+
+    /**
+     * The bar's look before its first frame: the face, its size and the hands-free state are put by the pulse, which
+     * had first run after that frame, so a coral microphone at 0.83 of its size showed for a frame before the chat's
+     * face (2026-12-12, the S25's screen recording). One pulse now, and it goes on from here.
+     */
+    private fun firstPaint() {
+        main.removeCallbacks(pulse)
+        pulse.run()
+    }
+
+    /** [block] once, after the window's first layout and before its first frame is drawn. */
+    private fun beforeFirstFrame(window: View, block: () -> Unit) {
+        window.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                window.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+                block()
+                return true
+            }
+        })
     }
 
     internal fun remove() {

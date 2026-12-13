@@ -429,6 +429,12 @@ fun openFullScreen(context: Context, chat: String, fromFloating: Boolean) {
     background.launch { messaging.openFullScreen(chat, fromFloating) }
 }
 
+/** What this phone shows of [talker]'s ("user.device") video in [chat], told to them through the room (RoomView). */
+fun showView(context: Context, chat: String, talker: String, seen: com.chencohen.ptt.talk.RoomView.Seen) {
+    val messaging = hub(context)
+    background.launch { messaging.showView(chat, talker, seen) }
+}
+
 /** Stop sending in [chat] from outside the screens (the floating bar's Stop): final. */
 fun stopPush(context: Context, chat: String) {
     val messaging = hub(context)
@@ -739,7 +745,9 @@ suspend fun wakeForPush(context: Context) {
 /** Tells the server this phone's FCM token (null: the one kept) and whether it shows notifications, if that changed. */
 suspend fun registerPush(context: Context, token: String?, notificationsEnabled: Boolean) {
     val messaging = hub(context)
-    withContext(messagingWork) { messaging.registerPush(token, notificationsEnabled) }
+    // A debug build is a test build: the server pushes it for main's new build (AppUpdates).
+    val testBuild = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    withContext(messagingWork) { messaging.registerPush(token, notificationsEnabled, testBuild) }
 }
 
 /** A reply typed in a notification: read, sent (or kept in the outbox), with a connection opened for it. */

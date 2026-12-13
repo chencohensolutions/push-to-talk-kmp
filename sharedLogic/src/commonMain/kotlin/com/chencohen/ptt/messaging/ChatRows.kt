@@ -405,6 +405,8 @@ class ChatRowsInput(
     val opened: Set<String> = emptySet(),
     /** The messages (replies too) that were unread as the chat opened: a line over each run of them ([ChatRow.UnreadLine]). */
     val unread: Set<String> = emptySet(),
+    /** Pushes not drawn while their words go as a text (TalkUiState.wordsHidden): the writing box or a live draft has them. */
+    val wordsHidden: Set<String> = emptySet(),
 ) {
     /** The same, showing the newest [window] messages. */
     fun showing(window: Int): ChatRowsInput = if (window == this.window) this else with(window, now)
@@ -414,7 +416,7 @@ class ChatRowsInput(
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, endReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
-        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box, opened, unread,
+        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box, opened, unread, wordsHidden,
     )
 }
 
@@ -507,7 +509,8 @@ class ChatRows private constructor(
             // like any other; the first still open says when the rows are worked out again.
             var captionClosesAt: Long? = null
             // A push whose words came as a text (2026-12-10, hen: B): the text is it, with its voice on the chip.
-            val voiced = input.messages.mapNotNullTo(HashSet()) { it.voice?.clip }
+            // One whose words are going as a text (2026-12-12, hen): not drawn until that text lands, as if just sent.
+            val voiced = input.messages.mapNotNullTo(HashSet()) { it.voice?.clip }.apply { addAll(input.wordsHidden) }
             val shownMessages = if (voiced.isEmpty()) input.messages else input.messages.filter { it.id !in voiced }
             val messages = if (shownMessages.none { it.media?.quiet == true }) shownMessages else shownMessages.map { m ->
                 val signal = input.liveEdits[m.id]?.at
