@@ -238,6 +238,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_GROUP_FACES_LOW)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_GROUP_FACES_LOW, json.encodeToString(value.sorted()))
 
+    /** Settings › Talk › Contacts see my Talk volume: on unless turned off (2026-12-13, hen; PeerVolume.kt). */
+    var shareTalkVolume: Boolean
+        get() = store.getString(KEY_SHARE_TALK_VOLUME) != "false"
+        set(value) = store.putString(KEY_SHARE_TALK_VOLUME, value.toString())
+
+    /** Each contact's Talk volume as they last told it: user → [percent, when (ms)]. */
+    var peerVolumes: Map<String, List<Long>>
+        get() = store.getString(KEY_PEER_VOLUME)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_PEER_VOLUME, json.encodeToString(value))
+
     /** Each contact's battery as they last shared it: user → [percent, charging (0/1), when (ms)]. */
     var peerBatteries: Map<String, List<Long>>
         get() = store.getString(KEY_PEER_BATTERY)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
@@ -661,6 +671,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TALK_VOLUME = "talk_volume"
         private const val KEY_URGENT_FULL_VOLUME = "urgent_full_volume"
         private const val KEY_URGENT_VOLUME = "urgent_volume"
+        private const val KEY_SHARE_TALK_VOLUME = "share_talk_volume"
+        private const val KEY_PEER_VOLUME = "peer_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
         private const val KEY_URGENT_LOUD = "urgent_loud"
         private const val KEY_URGENT_LOUD_LEVEL = "urgent_loud_level"

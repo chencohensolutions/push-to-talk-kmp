@@ -127,6 +127,8 @@ data class MessagingState(
     val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
     /** Each contact's battery as they last shared it (BatteryContent; 2026-11-30, hen), by user. */
     val battery: Map<String, PeerBattery> = emptyMap(),
+    /** Each contact's Talk volume as they told it on entering their chat (VolumeContent; 2026-12-13, hen), by user. */
+    val volume: Map<String, PeerVolume> = emptyMap(),
     /** Each contact's home or driving status as they last shared it (StatusContent; 2026-12-05, hen), by user. */
     val status: Map<String, PeerStatus> = emptyMap(),
     /** This phone's own status and Wi-Fi, for Settings › Status. */
@@ -195,6 +197,8 @@ data class TalkSettings(
     val urgentFullVolume: Boolean = true,
     /** Its level, a share of the most of the volume talk plays on (the most unless lowered). */
     val urgentVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_URGENT_SHARE,
+    /** Settings › Talk › Contacts see my Talk volume (on by default; 2026-12-13, hen; PeerVolume.kt). */
+    val shareTalkVolume: Boolean = true,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
     /**
@@ -984,8 +988,65 @@ internal class Messaging(
     /** [key] (a contact, or a group's "chat/author") viewing the chat with this user, or not. */
     private fun takeViewing(key: String, open: Boolean) {
         val until = now() + HERE_FOR
+        val was = _state.value.viewing[key]?.let { it > now() } == true
         _state.update { it.copy(viewing = if (open) it.viewing + (key to until) else it.viewing - key) }
+        // They entered our chat: the volume their pushes play at here (PeerVolume.kt).
+        if (open && !was) {
+            volumeTold.remove(key)
+            tellVolume(key)
+        }
+        if (!open) volumeTold.remove(key)
     }
+
+    /** The Talk volume last told each contact in their chat now (VolumeContent); forgotten as they leave it. */
+    private val volumeTold = mutableMapOf<String, Int>()
+    private var volumeSettle: kotlinx.coroutines.Job? = null
+
+    /**
+     * This phone's volume may have changed (the platform tells it at each change): each contact in our chat now hears
+     * of it, once it rests ([VolumeRules.SETTLE_MS]).
+     */
+    fun volumeChanged() {
+        scope.launch {
+            volumeSettle?.cancel()
+            volumeSettle = scope.launch {
+                kotlinx.coroutines.delay(VolumeRules.SETTLE_MS)
+                val now = now()
+                _state.value.viewing.filter { (key, until) -> until > now && '/' !in key }.keys.forEach { tellVolume(it) }
+            }
+        }
+    }
+
+    /** Tells [user] (a contact in our chat now) the volume their pushes play at here, when it isn't what they have. */
+    private fun tellVolume(user: String) {
+        if (Group.idOf(user) != null || '/' in user || !settings.shareTalkVolume) return
+        val t = talkSettings()
+        val share = runCatching { talk.volume?.expectedShare(t.talkVolume.takeIf { t.unmuteForTalk }) }.getOrNull()
+        val percent = TalkHeardContent.percent(share)
+        if (percent == 0 || volumeTold[user] == percent) return
+        val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
+        volumeTold[user] = percent
+        scope.launch {
+            try {
+                sender.send(contact.user, Content(talkVolume = VolumeContent(percent)), pushKind = PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (volumeTold[user] == percent) volumeTold.remove(user)
+            }
+        }
+    }
+
+    /** [user] told the volume my pushes play at on their phone now. */
+    internal fun takeVolume(user: String, volume: VolumeContent) {
+        if (volume.percent !in 1..100) return
+        val all = settings.peerVolumes + (user to listOf(volume.percent.toLong(), now()))
+        settings.peerVolumes = all
+        _state.update { it.copy(volume = volumesOf(all)) }
+    }
+
+    private fun volumesOf(all: Map<String, List<Long>>): Map<String, PeerVolume> =
+        all.filterValues { it.size >= 2 }.mapValues { (_, v) -> PeerVolume(v[0].toInt(), v[1]) }
 
     /** The chat on the app's screen: the one open, else the Talk tab's chosen chat (whether or not the app is in front). */
     private fun chatShown(): String? = openChat ?: hereFrom[HERE_SCREEN]
@@ -1095,6 +1156,7 @@ internal class Messaging(
         // The contacts' app versions as last told (AboutContent).
         _state.update { it.copy(versions = runCatching { versionsOf(settings.contactVersions) }.getOrDefault(emptyMap())) }
         _state.update { it.copy(battery = runCatching { batteriesOf(settings.peerBatteries) }.getOrDefault(emptyMap())) }
+        _state.update { it.copy(volume = runCatching { volumesOf(settings.peerVolumes) }.getOrDefault(emptyMap())) }
         _state.update { it.copy(status = runCatching { statusesOf(settings.peerStatuses) }.getOrDefault(emptyMap())) }
         runCatching { settings.ownStatus }.getOrNull()?.takeIf { it.size >= 2 }?.let { own ->
             _state.update { it.copy(ownStatus = it.ownStatus.copy(homeSince = own[0], drivingSince = own[1])) }
@@ -2449,6 +2511,7 @@ internal class Messaging(
         talkVolume = settings.talkVolume,
         urgentFullVolume = settings.urgentFullVolume,
         urgentVolume = settings.urgentVolume,
+        shareTalkVolume = settings.shareTalkVolume,
         boostVoice = settings.boostVoice,
         talkOutput = com.chencohen.ptt.talk.TalkOutput.entries.firstOrNull { it.name == settings.talkOutput } ?: com.chencohen.ptt.talk.TalkOutput.CALL,
         keepMicReady = settings.keepMicReady,
@@ -2542,6 +2605,9 @@ internal class Messaging(
         settings.talkVolume = talk.talkVolume
         if (talk.urgentFullVolume != before.urgentFullVolume) settings.urgentFullVolume = talk.urgentFullVolume
         if (talk.urgentVolume != before.urgentVolume) settings.urgentVolume = talk.urgentVolume
+        if (talk.shareTalkVolume != before.shareTalkVolume) settings.shareTalkVolume = talk.shareTalkVolume
+        // Play voice on or the Talk volume changed: a contact in our chat now hears the new level.
+        if (talk.talkOutput != before.talkOutput || talk.talkVolume != before.talkVolume || talk.unmuteForTalk != before.unmuteForTalk) volumeChanged()
         settings.boostVoice = talk.boostVoice
         if (talk.talkOutput != before.talkOutput) settings.talkOutput = talk.talkOutput.name
         if (talk.keepMicReady != before.keepMicReady) settings.keepMicReady = talk.keepMicReady
@@ -5006,6 +5072,7 @@ internal class Messaging(
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
+        content.talkVolume?.let { takeVolume(contact.user, it) }
         content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
         content.status?.let { takeStatus(contact.user, it) }
         content.together?.let { takeTogether(contact.user, it, viaGroup = false) }

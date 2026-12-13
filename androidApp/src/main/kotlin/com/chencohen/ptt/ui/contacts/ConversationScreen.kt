@@ -3409,6 +3409,13 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                             if (headerBattery != null) shown[0] = headerBattery
                             shown[0]?.let { com.chencohen.ptt.ui.talk.BatteryLine(it) }
                         }
+                        // Their Talk volume, told as I entered (PeerVolume.kt; 2026-12-13, hen).
+                        val headerVolume = com.chencohen.ptt.ui.talk.LocalHeaderVolume.current(user)
+                        androidx.compose.animation.AnimatedVisibility(headerVolume != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                            val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerVolume?>(null) }
+                            if (headerVolume != null) shown[0] = headerVolume
+                            shown[0]?.let { com.chencohen.ptt.ui.talk.VolumeLine(it) }
+                        }
                     }
                 }
             }
