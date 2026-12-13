@@ -42,8 +42,51 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
         TalkAudio.onMediaVolume && !audio.isVolumeFixed && !TalkAudio.inCallSession && audio.mode != AudioManager.MODE_IN_CALL &&
             !NoticeRules.doNotDisturb(notifications.currentInterruptionFilter)
 
+    /**
+     * The stream talk plays on now: the call's inside a Telecom talk session or with Play voice on › Call volume (the
+     * default), media's with Media volume, the assistant's (read only: [ASSISTANT]) with Assistant volume.
+     */
+    private fun playingStream(): Int = when {
+        TalkAudio.inCallSession -> AudioManager.STREAM_VOICE_CALL
+        else -> when (TalkAudio.output()) {
+            TalkOutput.CALL -> AudioManager.STREAM_VOICE_CALL
+            TalkOutput.MEDIA -> AudioManager.STREAM_MUSIC
+            TalkOutput.ASSISTANT -> ASSISTANT
+        }
+    }
+
+    override fun playingShare(): Double? = runCatching {
+        val stream = playingStream()
+        val max = audio.getStreamMaxVolume(stream)
+        if (max <= 0) null else audio.getStreamVolume(stream).toDouble() / max
+    }.getOrNull()
+
+    /**
+     * For an urgent push (TalkLoudness.urgent): the stream talk plays on, unless it is the assistant's (Android lets no
+     * app set it), the volume is fixed, or a phone call is on. Under Do Not Disturb an urgent push plays only once the
+     * user let it through and Do Not Disturb was opened for it, so it is set then too.
+     */
+    override fun urgentStream(): TalkStream? {
+        val stream = playingStream()
+        if (stream == ASSISTANT || audio.isVolumeFixed || audio.mode == AudioManager.MODE_IN_CALL) return null
+        return object : TalkStream {
+            override fun level(): Int = audio.getStreamVolume(stream)
+            override fun max(): Int = audio.getStreamMaxVolume(stream)
+            override fun set(level: Int) {
+                // The call stream never takes 0 (Android refuses it).
+                val to = if (stream == AudioManager.STREAM_VOICE_CALL) maxOf(level, audio.getStreamMinVolume(stream), 1) else level
+                Log.i(TAG, "urgent: stream $stream ${level()} -> $to of ${max()}")
+                audio.setStreamVolume(stream, to, AudioManager.FLAG_SHOW_UI)
+                if (level() != to) Log.w(TAG, "urgent: Android left stream $stream at ${level()} (asked $to)")
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "TalkVolume"
+
+        /** Android's assistant stream (AudioSystem.STREAM_ASSISTANT, hidden): readable, not settable by an app. */
+        private const val ASSISTANT = 11
 
         /**
          * How the live room plays outside a call: as the assistant or as media (TalkAudio.outsideCallUsage), said to

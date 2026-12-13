@@ -197,6 +197,14 @@ battery is low and Turn the screen off right after talk). The two floating windo
   then only Lower other audio makes room for the voice. Talk's own sound (clips, the live room) plays as speech, which
   is how it is told from other apps' media; an app that also plays as speech (an audiobook) is raised as before. Once
   raised, the volume from before always comes back, even when a talk session or Do Not Disturb began meanwhile.
+- **Talk › Urgent pushes at full volume** (on by default, at 100%; 2026-12-13, hen: "push in urgent and it will raise
+  the phone mixer volume to max", "the same mixer my voice will be playing", "urgent is playing at full volume by
+  default and that i can tweak it"; keys `urgent_full_volume`, `urgent_volume`, written only when changed): while an
+  urgent push from anyone is heard here, the volume talk plays on (Play voice on: the call volume, or media's) goes up
+  to the slider's level under the switch (30% to 100%; `TalkLoudness.urgent`, `AndroidTalkVolume.urgentStream`), never
+  down, with Android's volume bar showing, and comes back 2 s after the last push, before the Talk volume's own. Not on
+  the assistant's volume (no app may set it), on a fixed-volume phone or in a phone call. Do Not Disturb and silent
+  still need the contact's "Let urgent pushes through" first, as before. Shows whatever Play voice on says.
 - **Talk › Boost voice** (off by default; 2026-11-25, hen): incoming talk made up to twice as loud in the
   app (`VoiceBoost`), without touching the system volume. Played clips go through a soft limiter (plain gain below 70%
   of full scale, the peaks bent smoothly under it, never clipped); the live room's voice through WebRTC's own gain.

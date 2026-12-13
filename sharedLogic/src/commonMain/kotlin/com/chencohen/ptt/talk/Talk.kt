@@ -450,6 +450,12 @@ interface TalkPrefs {
     /** The volume keys set a new Talk volume while a push was heard. */
     fun saveTalkVolume(share: Double) {}
 
+    /**
+     * Settings › Talk › Urgent pushes at full volume's level, a share of the most (on at full by default; 2026-12-13,
+     * hen; TalkLoudness.urgent); null: off.
+     */
+    val urgentVolume: Double? get() = TalkLoudness.DEFAULT_URGENT_SHARE
+
     /** Settings › Talk › Lower other audio while someone talks (TalkDuck). */
     val lowerOthers: Boolean get() = true
 
@@ -596,7 +602,12 @@ internal class Talk(
 
     /** The media volume, for the Talk volume (TalkLoudness); null: left alone. */
     var volume: TalkVolume? = null
-    private val loudness = TalkLoudness({ volume }, { prefs.unmute }, { prefs.talkVolume }, { prefs.saveTalkVolume(it) })
+    private val loudness = TalkLoudness({ volume }, { prefs.unmute }, { prefs.talkVolume }, { prefs.saveTalkVolume(it) }, { prefs.urgentVolume })
+
+    /** [burst] is heard here now: an urgent one raises the volume talk plays on (TalkLoudness.urgent). */
+    private fun loudIfUrgent(burst: Incoming) {
+        if (burst.urgent && (burst.playing || burst.heardLive)) loudness.urgent()
+    }
 
     /** Whether this phone can hear talk now (2026-11-25, hen): pushes that come while it can't are saved. */
     var hearNow: () -> Hear = { Hear.OK }
@@ -1953,7 +1964,10 @@ internal class Talk(
                 if (togetherWith(chat, s.talkerUser) && live?.inRoom(chat) == true) live?.silence(chat, "${s.talkerUser}.${s.talkerDevice}")
                 // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
                 if (live?.inRoom(chat) == true) startRecording(burst)
-                if (s.urgent) burst.urgent = true
+                if (s.urgent && !burst.urgent) {
+                    burst.urgent = true
+                    loudIfUrgent(burst)
+                }
                 scope.launch { consider(burst) }
             }
             TalkEvent.ENDED -> {
@@ -2409,6 +2423,8 @@ internal class Talk(
         keyCame(burst)
         if (clip.urgent && !burst.urgent) {
             burst.urgent = true
+            // Heard already (it turned urgent while held): its volume goes up now.
+            loudIfUrgent(burst)
             // Marked urgent after it was saved here: let through after all, if this user allows it.
             if (burst.decidedPlay && !burst.play && !burst.heardLive && burst.told != 0 && !HeardStatus.heard(burst.told)) scope.launch { reconsiderUrgent(burst) }
         }
@@ -2521,9 +2537,11 @@ internal class Talk(
         if (said in CanHearRules.SAVED || said == HeardStatus.IN_PERSON || (HeardStatus.heard(said) && before in CanHearRules.SAVED)) {
             scope.launch { runCatching { live?.tellHeard(burst.chat, "${burst.from}.${burst.device}", burst.id, said) } }
         }
+        // The volume it plays at here, once heard (2026-12-13, hen: "know which volume will i be played").
+        val at = if (HeardStatus.heard(said) && said != HeardStatus.IN_PERSON) TalkHeardContent.percent(runCatching { volume?.playingShare() }.getOrNull()) else 0
         scope.launch {
             try {
-                sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, said)), PushKind.NONE)
+                sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, said, at)), PushKind.NONE)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2718,7 +2736,15 @@ internal class Talk(
         if (!validId(heard.burstId) || heard.status !in HeardStatus.HEARING..HeardStatus.LAST) return
         val message = store.message(heard.burstId)?.takeIf { it.outgoing } ?: return
         val clip = message.clip ?: return
-        store.putMessage(message.copy(clip = clip.copy(heardBy = clip.heardBy + (from to heard.status))))
+        val at = heard.volume.takeIf { it in 1..100 && HeardStatus.heard(heard.status) }
+        store.putMessage(
+            message.copy(
+                clip = clip.copy(
+                    heardBy = clip.heardBy + (from to heard.status),
+                    heardAt = if (at != null) clip.heardAt + (from to at) else clip.heardAt - from,
+                ),
+            ),
+        )
         _state.update { s -> s.copy(heard = s.heard + (heard.burstId to (s.heard[heard.burstId].orEmpty() + (from to heard.status)))) }
         publish()
     }
@@ -2806,9 +2832,11 @@ internal class Talk(
                     cantPlay(burst)
                     return drain(burst)
                 }
-                tell(burst, heardStatus(burst))
-                // Others' music dims while it's heard (2026-11-25, hen).
+                // Others' music dims while it's heard (2026-11-25, hen); before telling, so the volume told is the
+                // one it plays at (TalkHeardContent.volume).
                 dimmer.heard("live:${burst.id}")
+                loudIfUrgent(burst)
+                tell(burst, heardStatus(burst))
                 if (burst.video) videoOut?.begin(burst.id)
                 ack(burst)
                 return drain(burst)
@@ -2893,9 +2921,10 @@ internal class Talk(
         val player = player ?: return
         // Heard while it plays (a played burst's end is its playback's, not its floor's).
         dimmer.heard("play:${burst.id}")
+        burst.playing = true
+        loudIfUrgent(burst)
         // On screen it sounds; off screen HEARING waits for the first of it played, unmuted ([progress]; 2026-11-30).
         if (awake()) tell(burst, heardStatus(burst)) else burst.checkAudible = true
-        burst.playing = true
         burst.beside = beside
         val now = NowPlaying(burst.chat, burst.id, burst.from, live = true, video = burst.video)
         _state.update { if (beside) it.copy(alsoPlaying = it.alsoPlaying + now, queued = it.queued - burst.id) else it.copy(playing = now, queued = it.queued - burst.id) }

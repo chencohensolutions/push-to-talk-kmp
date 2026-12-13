@@ -191,6 +191,10 @@ data class TalkSettings(
     val unmuteForTalk: Boolean = true,
     /** Settings › Talk › Talk volume's level, a share of the media volume's most (TalkLoudness). */
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
+    /** Settings › Talk › Urgent pushes at full volume (on by default; 2026-12-13, hen; TalkLoudness.urgent). */
+    val urgentFullVolume: Boolean = true,
+    /** Its level, a share of the most of the volume talk plays on (the most unless lowered). */
+    val urgentVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_URGENT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
     /**
@@ -1283,6 +1287,7 @@ internal class Messaging(
                 _state.update { it.copy(talkSettings = it.talkSettings.copy(talkVolume = share)) }
             }
             override val lowerOthers: Boolean get() = settings.lowerOthersForTalk
+            override val urgentVolume: Double? get() = settings.urgentVolume.takeIf { settings.urgentFullVolume }
         },
         publish = ::publish,
         awake = { foreground || stayConnected },
@@ -2442,6 +2447,8 @@ internal class Messaging(
         speechLanguage = settings.speechLanguage,
         speechLanguageFor = settings.speechLanguageFor,
         talkVolume = settings.talkVolume,
+        urgentFullVolume = settings.urgentFullVolume,
+        urgentVolume = settings.urgentVolume,
         boostVoice = settings.boostVoice,
         talkOutput = com.chencohen.ptt.talk.TalkOutput.entries.firstOrNull { it.name == settings.talkOutput } ?: com.chencohen.ptt.talk.TalkOutput.CALL,
         keepMicReady = settings.keepMicReady,
@@ -2533,6 +2540,8 @@ internal class Messaging(
         settings.speechLanguage = talk.speechLanguage
         if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
+        if (talk.urgentFullVolume != before.urgentFullVolume) settings.urgentFullVolume = talk.urgentFullVolume
+        if (talk.urgentVolume != before.urgentVolume) settings.urgentVolume = talk.urgentVolume
         settings.boostVoice = talk.boostVoice
         if (talk.talkOutput != before.talkOutput) settings.talkOutput = talk.talkOutput.name
         if (talk.keepMicReady != before.keepMicReady) settings.keepMicReady = talk.keepMicReady

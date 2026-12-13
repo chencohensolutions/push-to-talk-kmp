@@ -740,6 +740,9 @@
 "talk_output_media_body" = "The same volume as music and videos, with Talk volume.";
 "talk_output_call" = "Call volume, on the speaker";
 "talk_output_call_body" = "The call volume, on the loudspeaker (or your headset when one is on). Set it with the volume keys while someone talks.";
+"talk_urgent_volume" = "Urgent pushes at full volume";
+"talk_urgent_volume_body" = "An urgent push turns up the volume your contact’s voice plays on to this level, and yours comes back 2 seconds after. Not in a phone call, and not on the assistant’s volume.";
+"talk_urgent_volume_level" = "%1$ld%% of the volume";
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";
 "talk_keep_mic" = "Keep the microphone ready while Push shows";
@@ -1072,6 +1075,9 @@
 "heard_saved_asleep" = "Saved: phone asleep";
 "hear_asleep" = "Phone asleep";
 "heard_urgent" = "URGENT ✓ Heard";
+"heard_at" = "✓ Heard at %1$ld%%";
+"heard_urgent_at" = "URGENT ✓ Heard at %1$ld%%";
+"heard_with_volume" = "%1$@ · %2$ld%%";
 "heard_urgent_dnd" = "URGENT ✓ Heard through Do Not Disturb";
 "heard_urgent_silent" = "URGENT ✓ Heard through silent";
 "push_cant_hear" = "%1$@ can’t hear now · %2$@ · saved";
