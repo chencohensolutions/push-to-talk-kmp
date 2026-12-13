@@ -146,4 +146,86 @@ class TalkLoudnessTest {
         assertEquals(1, TalkLoudness.levelFor(-1.0, 15))
         assertTrue(TalkLoudness.levelFor(0.8, 25) == 20)
     }
+
+    /** The call stream, 1 to 7, the one talk plays on by default. */
+    private class FakeStream(var now: Int) : TalkStream {
+        val sets = mutableListOf<Int>()
+        override fun level() = now
+        override fun max() = 7
+        override fun set(level: Int) {
+            sets += level
+            now = level
+        }
+    }
+
+    private class UrgentVolume(val stream: FakeStream?, now: Int = 3) : TalkVolume by FakeVolume(now) {
+        override fun urgentStream(): TalkStream? = stream
+    }
+
+    @Test
+    fun anUrgentPushRaisesTheVolumeTalkPlaysOnToFullThenItComesBack() {
+        val call = FakeStream(now = 2)
+        val l = TalkLoudness({ UrgentVolume(call) }, { false }, { 0.8 }, {}, { TalkLoudness.DEFAULT_URGENT_SHARE })
+        l.urgent()
+        assertEquals(emptyList(), call.sets, "nothing heard yet")
+        l.begin()
+        l.urgent()
+        assertEquals(7, call.now, "full")
+        l.urgent()
+        assertEquals(listOf(7), call.sets, "once per stretch")
+        l.end()
+        assertEquals(2, call.now, "back")
+    }
+
+    @Test
+    fun anUrgentPushNeverLowersAndFollowsTheUsersLevel() {
+        val call = FakeStream(now = 6)
+        var share: Double? = 0.5
+        val l = TalkLoudness({ UrgentVolume(call) }, { false }, { 0.8 }, {}, { share })
+        l.begin()
+        l.urgent()
+        assertEquals(emptyList(), call.sets, "6 of 7 is over half already")
+        l.end()
+        call.now = 1
+        l.begin()
+        l.urgent()
+        assertEquals(4, call.now, "half of 7")
+        l.end()
+        assertEquals(1, call.now)
+        share = null
+        l.begin()
+        l.urgent()
+        l.end()
+        assertEquals(listOf(4, 1), call.sets, "off: left alone")
+    }
+
+    @Test
+    fun anUrgentPushOnTheMediaVolumeComesBackBeforeTheTalkVolume() {
+        val media = FakeVolume(now = 3)
+        val stream = object : TalkStream {
+            override fun level() = media.level()
+            override fun max() = media.max()
+            override fun set(level: Int) = media.set(level)
+        }
+        val v = object : TalkVolume by media {
+            override fun urgentStream(): TalkStream = stream
+        }
+        val saved = Saved()
+        val l = TalkLoudness({ v }, { true }, { 0.8 }, { saved.share = it }, { 1.0 })
+        l.begin()
+        assertEquals(12, media.now)
+        l.urgent()
+        assertEquals(15, media.now)
+        l.end()
+        assertEquals(listOf(12, 15, 12, 3), media.sets)
+        assertEquals(null, saved.share, "the urgent raise isn't a new Talk volume")
+    }
+
+    @Test
+    fun theVolumeToldIsAPercent() {
+        assertEquals(0, com.chencohen.ptt.messaging.TalkHeardContent.percent(null))
+        assertEquals(1, com.chencohen.ptt.messaging.TalkHeardContent.percent(0.0))
+        assertEquals(43, com.chencohen.ptt.messaging.TalkHeardContent.percent(3.0 / 7))
+        assertEquals(100, com.chencohen.ptt.messaging.TalkHeardContent.percent(1.0))
+    }
 }

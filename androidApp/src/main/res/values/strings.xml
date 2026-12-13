@@ -796,6 +796,9 @@
     <string name="talk_output_media_body">The same volume as music and videos, with Talk volume.</string>
     <string name="talk_output_call">Call volume, on the speaker</string>
     <string name="talk_output_call_body">The call volume, on the loudspeaker (or your headset when one is on). Set it with the volume keys while someone talks.</string>
+    <string name="talk_urgent_volume">Urgent pushes at full volume</string>
+    <string name="talk_urgent_volume_body">An urgent push turns up the volume your contact’s voice plays on to this level, and yours comes back 2 seconds after. Not in a phone call, and not on the assistant’s volume.</string>
+    <string name="talk_urgent_volume_level">%1$d%% of the volume</string>
     <string name="talk_boost">Boost voice</string>
     <string name="talk_boost_body">Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn\'t changed.</string>
     <string name="talk_keep_mic">Keep the microphone ready while Push shows</string>
@@ -1146,6 +1149,9 @@
     <string name="heard_saved_asleep">Saved: phone asleep</string>
     <string name="hear_asleep">Phone asleep</string>
     <string name="heard_urgent">URGENT ✓ Heard</string>
+    <string name="heard_at">✓ Heard at %1$d%%</string>
+    <string name="heard_urgent_at">URGENT ✓ Heard at %1$d%%</string>
+    <string name="heard_with_volume">%1$s · %2$d%%</string>
     <string name="heard_urgent_dnd">URGENT ✓ Heard through Do Not Disturb</string>
     <string name="heard_urgent_silent">URGENT ✓ Heard through silent</string>
     <string name="push_cant_hear">%1$s can’t hear now · %2$s · saved</string>

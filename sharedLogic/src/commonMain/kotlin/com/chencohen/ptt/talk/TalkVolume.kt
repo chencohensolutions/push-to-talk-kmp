@@ -18,6 +18,28 @@ interface TalkVolume {
      * Sharon's music went loud with each push).
      */
     fun othersPlaying(): Boolean = false
+
+    /**
+     * The volume talk plays on now (the call's, media's or the assistant's, as Settings › Talk › Play voice on says), a
+     * share of its most; null: not known. Told to the talker with each push heard here (TalkHeardContent.volume).
+     */
+    fun playingShare(): Double? = null
+
+    /**
+     * The volume talk plays on now, for an urgent push to raise (UrgentVolume); null: none the app may set (the
+     * assistant's, a fixed volume, a phone call).
+     */
+    fun urgentStream(): TalkStream? = null
+}
+
+/** One of the phone's volumes (Android: a stream). */
+interface TalkStream {
+    fun level(): Int
+
+    fun max(): Int
+
+    /** Sets it, shown as the system's volume bar. */
+    fun set(level: Int)
 }
 
 /**
@@ -39,10 +61,33 @@ class TalkLoudness(
     private val enabled: () -> Boolean,
     private val share: () -> Double,
     private val save: (Double) -> Unit,
+    /** Settings › Talk › Urgent pushes at full volume's level (UrgentVolume); null: off. */
+    private val urgentShare: () -> Double? = { null },
 ) {
     private var held = false
     private var before: Int? = null
     private var setTo: Int? = null
+
+    /** The volume an urgent push raised and its level from before ([urgent]). */
+    private var urgentRaised: Pair<TalkStream, Int>? = null
+
+    /**
+     * An urgent push is heard (2026-12-13, hen: "push in urgent and it will raise the phone mixer volume to max", "the
+     * same mixer my voice will be playing"): the volume talk plays on goes up to the urgent level (full unless the user
+     * lowered it), never down, until nothing is heard any more ([end]). Once per stretch of hearing.
+     */
+    fun urgent() {
+        if (!held || urgentRaised != null) return
+        val wanted = urgentShare() ?: return
+        val s = volume()?.urgentStream() ?: return
+        runCatching {
+            val now = s.level()
+            val to = levelFor(wanted, s.max())
+            if (to <= now) return
+            urgentRaised = s to now
+            s.set(to)
+        }
+    }
 
     /** Someone's push starts being heard. */
     fun begin() {
@@ -64,6 +109,11 @@ class TalkLoudness(
     fun end() {
         if (!held) return
         held = false
+        // The urgent raise first, so the Talk volume below finds its own level back.
+        urgentRaised?.let { (s, from) ->
+            urgentRaised = null
+            runCatching { if (s.level() != from) s.set(from) }
+        }
         val from = before ?: return
         val to = setTo
         before = null
@@ -79,6 +129,12 @@ class TalkLoudness(
 
     companion object {
         const val DEFAULT_SHARE = 0.8
+
+        /** Urgent pushes at full volume: on, at the most, unless the user lowered it (2026-12-13, hen). */
+        const val DEFAULT_URGENT_SHARE = 1.0
+
+        /** Its slider's least: an urgent push is never quieter than this. */
+        const val MIN_URGENT_SHARE = 0.3
 
         /** The stream level for [share] of [max]: never 0 (talk is meant to be heard). */
         fun levelFor(share: Double, max: Int): Int = (kotlin.math.round(max * share.coerceIn(0.0, 1.0))).toInt().coerceIn(1, maxOf(1, max))

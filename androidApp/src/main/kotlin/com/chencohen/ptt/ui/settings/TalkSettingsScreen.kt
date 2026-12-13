@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import com.chencohen.ptt.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.messaging.TalkSettings
@@ -91,6 +92,13 @@ internal fun TalkSettingsScreen(
                 if (settings.unmuteForTalk) TalkVolumeSlider(settings.talkVolume) { change(settings.copy(talkVolume = it)) }
                 RowDivider()
             }
+            // Urgent pushes at full volume (2026-12-13, hen: "urgent is playing at full volume by default and that i can
+            // tweak it"): the volume talk plays on goes up to this level for an urgent push.
+            SwitchRow(stringResource(R.string.talk_urgent_volume), stringResource(R.string.talk_urgent_volume_body), settings.urgentFullVolume) {
+                change(settings.copy(urgentFullVolume = it))
+            }
+            if (settings.urgentFullVolume) UrgentVolumeSlider(settings.urgentVolume) { change(settings.copy(urgentVolume = it)) }
+            RowDivider()
             SwitchRow(stringResource(R.string.talk_boost), stringResource(R.string.talk_boost_body), settings.boostVoice) {
                 change(settings.copy(boostVoice = it))
             }
@@ -171,6 +179,23 @@ internal fun TalkSettingsScreen(
 }
 
 /** Settings › Talk › Talk volume's level, 10% to 100% of the media volume; kept when the finger lifts. */
+/** Urgent pushes at full volume's level, 30% to 100% (TalkLoudness.MIN_URGENT_SHARE). */
+@Composable
+private fun UrgentVolumeSlider(share: Double, set: (Double) -> Unit) {
+    var value by androidx.compose.runtime.remember(share) { androidx.compose.runtime.mutableFloatStateOf(share.toFloat()) }
+    val label = stringResource(R.string.talk_urgent_volume_level, kotlin.math.round(value * 100).toInt())
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        androidx.compose.material3.Text(label, color = com.chencohen.ptt.ui.style.LibraryColors.Muted, style = com.chencohen.ptt.ui.style.LibraryType.Caption)
+        androidx.compose.material3.Slider(
+            value = value,
+            onValueChange = { value = it },
+            onValueChangeFinished = { set(value.toDouble()) },
+            valueRange = com.chencohen.ptt.talk.TalkLoudness.MIN_URGENT_SHARE.toFloat()..1f,
+            modifier = androidx.compose.ui.Modifier.testTag("talk-urgent-volume-level").semantics { contentDescription = label },
+        )
+    }
+}
+
 @Composable
 private fun TalkVolumeSlider(share: Double, set: (Double) -> Unit) {
     var value by androidx.compose.runtime.remember(share) { androidx.compose.runtime.mutableFloatStateOf(share.toFloat()) }

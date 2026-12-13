@@ -525,7 +525,19 @@ internal data class AboutContent(
 internal data class TalkHeardContent(
     @ProtoNumber(1) val burstId: String = "",
     @ProtoNumber(2) val status: Int = 0,
-)
+    /**
+     * Heard: the volume it played at there, 1 to 100 (a share of the most of the volume talk plays on, after the Talk
+     * volume or an urgent push raised it); 0 not known (older apps, the assistant's volume unread, saved). 2026-12-13,
+     * hen: "i also want to be able to know which volume will i be played".
+     */
+    @ProtoNumber(3) val volume: Int = 0,
+) {
+    companion object {
+        /** [share] as the 1 to 100 told; 0 when not known. A volume at 0 that still sounded is told as 1. */
+        fun percent(share: Double?): Int =
+            if (share == null || share.isNaN()) 0 else kotlin.math.round(share.coerceIn(0.0, 1.0) * 100).toInt().coerceIn(1, 100)
+    }
+}
 
 /** One expression of the sender's face ([code]: Expression code), a small WebP with alpha. */
 @Serializable
