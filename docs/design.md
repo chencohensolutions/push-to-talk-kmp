@@ -779,7 +779,8 @@ calls). People without one keep the letter circle.
   pixels, and only what joins the head is kept. The segmenter marks every person, so in a crowd it marked the whole
   picture (2026-12-13, hen: a selfie at a show came out with the people behind, cut by straight lines): the outline is
   kept only inside the chosen head's room (`HeadShape`), an egg around the framed face, the jaw's width plus the hair
-  above the eyes, narrowing to the cheeks below them, soft at its edge.
+  and the ears (hen: "also include the ears") down to under the nose, narrowing to the cheeks below them, soft at
+  its edge.
 - **No outlines from ML Kit**: it outlines only the most prominent face, so a picked face is looked for again close
   around it, on a grey border (a selfie's forehead at the photo's edge). When it still has none, 3DDFA_V2's 68 points
   (`HeadShape.partsOf`) give the jaw and the expressions' points, even with turning off; before, the jaw was a V and

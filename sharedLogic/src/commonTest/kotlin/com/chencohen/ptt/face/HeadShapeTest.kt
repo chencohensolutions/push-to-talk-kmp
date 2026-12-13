@@ -29,6 +29,9 @@ class HeadShapeTest {
         // The hair above the forehead, and beside the temples.
         assertEquals(1f, at(size / 2, eyeY - 130))
         assertEquals(1f, at(size / 2 + 125, eyeY - 20))
+        // The ears, beside the eyes and down to under the nose.
+        assertEquals(1f, at(size / 2 + 135, eyeY + 20))
+        assertEquals(1f, at(size / 2 - 130, eyeY + 60))
         // Someone behind, beside the cheek, and the picture's corners.
         assertEquals(0f, at(size / 2 + 150, 300))
         assertEquals(0f, at(5, 5))

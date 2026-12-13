@@ -8,15 +8,19 @@ import kotlin.math.sqrt
  * Where the chosen person's head can be in its picture (2026-12-13, hen: "the avatar not working good"). The person
  * segmenter marks every person, so in a crowded photo (a selfie at a show, people right behind) it marks the whole
  * picture, and the people behind came out cut by straight lines with the face. The head is an egg around the face
- * FaceFrame has already put in place: as wide as the jaw and a little more for the hair above the eyes, narrowing to
- * the jaw below them, from well above the brows (the hair) to just under the chin; its edge soft. The cut-out is the
+ * FaceFrame has already put in place: as wide as the jaw and a little more for the hair and the ears, narrowing to
+ * the jaw below the ears, from well above the brows (the hair) to just under the chin; its edge soft. The cut-out is the
  * segmenter's outline inside it, so nobody beside or behind the head is kept, and a plain photo keeps its head whole.
  */
 object HeadShape {
     /** The hair's room beside the face above the eyes, as a part of the jaw's half width. */
     const val HAIR_SIDE = 1.25f
-    /** Below the eyes the head narrows to the jaw's half width times this: the cheeks and a little hair. */
+    /** Below the ears the head narrows to the jaw's half width times this: the cheeks and a little hair. */
     const val CHEEKS = 1.12f
+    /** The ears (2026-12-13, hen: "also include the ears"): beside the eyes down to under the nose, this far out. */
+    const val EARS = 1.32f
+    /** How far below the eyes the ears reach, in eye distances, before the head narrows to the cheeks. */
+    const val EAR_BOTTOM = 0.85f
     /** The head's top above the eyes, in eye distances (FaceFrame.EYE_DIST of the picture). */
     const val HAIR_TOP = 1.7f
 
@@ -32,15 +36,17 @@ object HeadShape {
         val chin = max(jaw.maxOf { it.y }, eyeY + eyeDist)
         val jawHalf = max((right - left) / 2, eyeDist * 0.8f)
         val cx = (left + right) / 2
-        val above = max(jawHalf * HAIR_SIDE, eyeDist * 1.2f)
+        val above = max(jawHalf * max(HAIR_SIDE, EARS), eyeDist * 1.2f)
+        val earBottom = min(eyeY + EAR_BOTTOM * eyeDist, chin)
         val below = jawHalf * CHEEKS
         val top = eyeY - HAIR_TOP * eyeDist
         val bottom = chin + 0.2f * eyeDist
         val soft = 0.1f * eyeDist
         val out = FloatArray(size * size)
         for (y in 0 until size) {
-            val t = ((y - eyeY) / max(chin - eyeY, 1f)).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
-            val rx = if (y < eyeY) above else above + (below - above) * t
+            // As wide as the ears down to their lobes, then in to the cheeks by the chin.
+            val t = ((y - earBottom) / max(chin - earBottom, 1f)).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+            val rx = above + (below - above) * t
             val ry = if (y < eyeY) eyeY - top else bottom - eyeY
             val dy = (y - eyeY) / ry
             for (x in 0 until size) {
