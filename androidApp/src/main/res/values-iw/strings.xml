@@ -803,6 +803,9 @@
     <string name="talk_output_media_body">אותה עוצמה כמו מוזיקה וסרטונים, עם עוצמת הדיבור.</string>
     <string name="talk_output_call">עוצמת השיחה, ברמקול</string>
     <string name="talk_output_call_body">עוצמת השיחה, ברמקול (או באוזניות כשהן מחוברות). משנים אותה במקשי העוצמה בזמן שמישהו מדבר.</string>
+    <string name="talk_urgent_volume">דיבור דחוף בעוצמה מלאה</string>
+    <string name="talk_urgent_volume_body">דיבור דחוף מגביר את העוצמה שבה הקול של איש הקשר מתנגן לרמה הזו, והעוצמה שלכם חוזרת שתי שניות אחרי. לא בזמן שיחת טלפון ולא בעוצמת העוזר הדיגיטלי.</string>
+    <string name="talk_urgent_volume_level">%1$d%% מהעוצמה</string>
     <string name="talk_boost">הגברת הקול</string>
     <string name="talk_boost_body">הדיבור הנכנס נשמע חזק עד פי שניים בתוך היישומון, בלי עיוות. עוצמת המערכת לא משתנה.</string>
     <string name="talk_keep_mic">להשאיר את המיקרופון מוכן כשכפתור הדיבור מוצג</string>
@@ -1161,6 +1164,9 @@
     <string name="heard_saved_asleep">נשמר: הטלפון ישן</string>
     <string name="hear_asleep">הטלפון ישן</string>
     <string name="heard_urgent">דחוף ✓ נשמע</string>
+    <string name="heard_at">✓ נשמע ב־%1$d%%</string>
+    <string name="heard_urgent_at">דחוף ✓ נשמע ב־%1$d%%</string>
+    <string name="heard_with_volume">%1$s · %2$d%%</string>
     <string name="heard_urgent_dnd">דחוף ✓ נשמע דרך ״נא לא להפריע״</string>
     <string name="heard_urgent_silent">דחוף ✓ נשמע למרות ההשתקה</string>
     <string name="push_cant_hear">אצל %1$s לא שומעים עכשיו · %2$s · נשמר</string>

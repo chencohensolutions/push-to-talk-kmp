@@ -365,6 +365,17 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_TALK_VOLUME)?.toDoubleOrNull()?.coerceIn(0.0, 1.0) ?: com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE
         set(value) = store.putString(KEY_TALK_VOLUME, value.coerceIn(0.0, 1.0).toString())
 
+    /** Settings › Talk › Urgent pushes at full volume: on unless turned off (2026-12-13, hen; TalkLoudness.urgent). */
+    var urgentFullVolume: Boolean
+        get() = store.getString(KEY_URGENT_FULL_VOLUME) != "false"
+        set(value) = store.putString(KEY_URGENT_FULL_VOLUME, value.toString())
+
+    /** Its level, a share of the most (the most unless lowered, never under TalkLoudness.MIN_URGENT_SHARE). */
+    var urgentVolume: Double
+        get() = store.getString(KEY_URGENT_VOLUME)?.toDoubleOrNull()?.takeIf { !it.isNaN() }
+            ?.coerceIn(com.chencohen.ptt.talk.TalkLoudness.MIN_URGENT_SHARE, 1.0) ?: com.chencohen.ptt.talk.TalkLoudness.DEFAULT_URGENT_SHARE
+        set(value) = store.putString(KEY_URGENT_VOLUME, value.coerceIn(com.chencohen.ptt.talk.TalkLoudness.MIN_URGENT_SHARE, 1.0).toString())
+
     /**
      * Settings › Talk › Keep the microphone ready while Push shows: off unless turned on (2026-12-06, hen: "disable the
      * keep the microphone ready"; on by default from 2026-11-30). A new key: the old one was written with every Talk
@@ -648,6 +659,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_LOWER_OTHERS_FOR_TALK = "lower_others_for_talk"
         private const val KEY_WRITE_OUT_PUSHES = "write_out_pushes"
         private const val KEY_TALK_VOLUME = "talk_volume"
+        private const val KEY_URGENT_FULL_VOLUME = "urgent_full_volume"
+        private const val KEY_URGENT_VOLUME = "urgent_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
         private const val KEY_URGENT_LOUD = "urgent_loud"
         private const val KEY_URGENT_LOUD_LEVEL = "urgent_loud_level"

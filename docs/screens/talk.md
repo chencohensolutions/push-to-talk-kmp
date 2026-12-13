@@ -260,6 +260,13 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
 - **Talker's bubble labels** (under my push): "Saved: Do Not Disturb", "Saved: silent", "Saved: in a call", "Saved:
   urgent not allowed", "Saved: phone asleep" (it reached their phone, which couldn't sound it: 2026-11-30), "URGENT ✓ Heard", "URGENT ✓ Heard through Do Not Disturb", "URGENT ✓ Heard through silent"; red
   for urgent. In a group, each with the member's name.
+- **The volume it played at** (2026-12-13, hen: "i also want to be able to know which volume will i be played"): a
+  listener whose phone heard my push tells the volume talk played on there, as a percent of its most, after the Talk
+  volume or an urgent push raised it (`TalkHeardContent.volume`, read by `TalkVolume.playingShare`; saved and in-person
+  pushes tell none, older apps none). It is kept per listener (`Clip.heardAt`) and shown under my push: "✓ Heard at
+  40%", "URGENT ✓ Heard at 100%", or the label above with " · 100%". Nothing without a percent, as before.
+- **Urgent pushes play at full volume** on the listener's phone unless they turned it down or off (Settings › Talk ›
+  Urgent pushes at full volume; [settings.md](settings.md)).
 - **Face badges** (chat header, Chats, a group header's faces): Do Not Disturb is Android's own sign, a red filled circle
   with a white bar (never a moon); silent a crossed bell; in a call a phone. Bottom right of the face on the screen in
   either direction; it comes and goes in one move (scale with fade).

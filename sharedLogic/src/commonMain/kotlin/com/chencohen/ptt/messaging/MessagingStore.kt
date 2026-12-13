@@ -273,6 +273,8 @@ data class Clip(
     val urgent: Boolean = false,
     /** A push this phone said: what became of it at each listener ("user" to HeardStatus), as they told it. */
     val heardBy: Map<String, Int> = emptyMap(),
+    /** Of [heardBy], the volume it played at for each who heard it, 1 to 100 (TalkHeardContent.volume), as they told it. */
+    val heardAt: Map<String, Int> = emptyMap(),
     /** A push's words, written out on its talker's phone (PushTexts); null: none (yet). */
     val text: String? = null,
     /** When each word of [text] starts, in milliseconds from the clip's start; empty: not known. */

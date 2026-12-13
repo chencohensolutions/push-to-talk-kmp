@@ -194,7 +194,14 @@ internal fun heardLabel(status: Int, urgent: Boolean): String? = when (status) {
 @Composable
 internal fun HeardLabels(clip: Clip, group: Boolean, nameOf: (String) -> String, onInverse: Boolean) {
     val lines = clip.heardBy.entries.sortedBy { it.key }.mapNotNull { (user, status) ->
-        heardLabel(status, clip.urgent)?.let { label -> (if (group) "${nameOf(user)} · $label" else label) to (clip.urgent || status == HeardStatus.SAVED_URGENT_NOT_ALLOWED) }
+        // The volume it played at there, when they told it (2026-12-13, hen: "know which volume will i be played").
+        val at = clip.heardAt[user]
+        val label = when {
+            at == null -> heardLabel(status, clip.urgent)
+            status == HeardStatus.HEARING -> stringResource(if (clip.urgent) R.string.heard_urgent_at else R.string.heard_at, at)
+            else -> heardLabel(status, clip.urgent)?.let { stringResource(R.string.heard_with_volume, it, at) }
+        }
+        label?.let { (if (group) "${nameOf(user)} · $it" else it) to (clip.urgent || status == HeardStatus.SAVED_URGENT_NOT_ALLOWED) }
     }
     lines.forEach { (line, red) ->
         Text(

@@ -26,6 +26,8 @@ object RecommendedSettings {
             bubbleVideo = d.bubbleVideo,
             unmuteForTalk = d.unmuteForTalk,
             talkVolume = d.talkVolume,
+            urgentFullVolume = d.urgentFullVolume,
+            urgentVolume = d.urgentVolume,
             boostVoice = d.boostVoice,
             talkOutput = d.talkOutput,
             keepMicReady = d.keepMicReady,
