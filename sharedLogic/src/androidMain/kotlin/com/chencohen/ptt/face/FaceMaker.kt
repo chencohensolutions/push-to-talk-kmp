@@ -254,7 +254,7 @@ object FaceMaker {
      */
     suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = true): Prepared? = withContext(Dispatchers.Default) {
         initialize(context)
-        val found = face?.let { closer(photo, it) } ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() } ?: return@withContext null
+        val found = (face ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() })?.let { closer(photo, it) } ?: return@withContext null
         val box = found.box
         // The eyes level, at the same place and the same distance apart in every picture (2026-12-07, hen; FaceFrame);
         // the old crop around the face's box when its eyes weren't found.
@@ -276,8 +276,12 @@ object FaceMaker {
         val corners = listOf(box.left to box.top, box.right to box.top, box.left to box.bottom, box.right to box.bottom)
             .map { (x, y) -> frame.map(x.toFloat(), y.toFloat()) }
         // [turn] off (2026-12-08, hen: "add the face turns to front logic togglable"): the face as the photo has it.
-        val pose = if (!turn) null else turnOf(context, crop, FaceTurn.roi(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second }))
-        val turn = pose?.let { FaceTurn.moves(it, SIZE) }.orEmpty()
+        // ML Kit outlines only the most prominent face (2026-12-13: a selfie with people behind had none, so the jaw was
+        // a V and every expression the same face): then 3DDFA_V2's 68 points stand in for them, even with turning off.
+        val outlined = found.landmarks != null && found.jaw.size >= 5
+        val wantTurn = turn
+        val pose = if (!wantTurn && outlined) null else turnOf(context, crop, FaceTurn.roi(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second }))
+        val turn = if (!wantTurn) emptyList() else pose?.let { FaceTurn.moves(it, SIZE) }.orEmpty()
         val forward = if (turn.isEmpty()) null else runCatching {
             val px = IntArray(SIZE * SIZE).also { crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
             val warped = FaceMotion.warp(px, SIZE, turn)
@@ -290,13 +294,16 @@ object FaceMaker {
             val (cx, cy) = frame.map(x, y)
             return forward?.map(cx, cy)?.let { it.x to it.y } ?: (cx to cy)
         }
+        // The 68 points are the crop's already: only the turn's warp moves them.
+        fun inCrop(p: Pt): Pt = forward?.map(p.x, p.y) ?: p
+        val points = if (outlined) null else pose?.posed?.map(::inCrop)
         // The jaw line in the crop: below it (the neck, the shoulders) goes.
-        val jaw = (found.jaw.takeIf { it.size >= 5 } ?: listOf(
+        val jaw = points?.let { HeadShape.jawOf(it).map { p -> android.graphics.PointF(p.x, p.y) } } ?: (found.jaw.takeIf { it.size >= 5 } ?: listOf(
             android.graphics.PointF(box.left.toFloat(), box.centerY().toFloat()),
             android.graphics.PointF(box.centerX().toFloat(), box.bottom.toFloat()),
             android.graphics.PointF(box.right.toFloat(), box.centerY().toFloat()),
-        )).map { at(it.x, it.y).let { (x, y) -> android.graphics.PointF(x, y) } }.sortedBy { it.x }
-        val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> at(p.first, p.second) }
+        )).map { at(it.x, it.y).let { (x, y) -> android.graphics.PointF(x, y) } }).sortedBy { it.x }
+        val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> at(p.first, p.second) } ?: points?.let { Landmarks.of(HeadShape.partsOf(it)) }
         Prepared(crop, headOnly(segment(context, crop), jaw), landmarks, pose?.tooTurned == true, turned = forward != null)
     }
 
@@ -382,20 +389,28 @@ object FaceMaker {
     private suspend fun closer(photo: Bitmap, face: FoundFace): FoundFace {
         if (face.landmarks != null && face.jaw.size >= 5) return face
         val b = face.box
-        val pad = max(b.width(), b.height())
+        // Close around the face, so the people beside it are cut off or small, and on a grey border, so a face cut by
+        // the photo's edge (a selfie's forehead) isn't at the picture's edge too (2026-12-13).
+        val side = max(b.width(), b.height())
+        val pad = (side * 0.5f).toInt()
+        val margin = (side * 0.3f).toInt()
         val l = (b.left - pad).coerceAtLeast(0)
         val t = (b.top - pad).coerceAtLeast(0)
         val r = (b.right + pad).coerceAtMost(photo.width)
         val bottom = (b.bottom + pad).coerceAtMost(photo.height)
         if (r - l < 8 || bottom - t < 8) return face
-        val part = Bitmap.createBitmap(photo, l, t, r - l, bottom - t)
-        val inner = try { findFaces(part).firstOrNull() } finally { if (part !== photo) part.recycle() }
+        val part = Bitmap.createBitmap(r - l + 2 * margin, bottom - t + 2 * margin, Bitmap.Config.ARGB_8888)
+        Canvas(part).apply {
+            drawColor(Color.rgb(128, 128, 128))
+            drawBitmap(photo, Rect(l, t, r, bottom), Rect(margin, margin, margin + r - l, margin + bottom - t), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        val inner = try { findFaces(part).firstOrNull() } finally { part.recycle() }
         if (inner == null || inner.landmarks == null) return face
-        val dx = l.toFloat()
-        val dy = t.toFloat()
+        val dx = (l - margin).toFloat()
+        val dy = (t - margin).toFloat()
         fun moved(p: android.graphics.PointF) = android.graphics.PointF(p.x + dx, p.y + dy)
         return FoundFace(
-            Rect(inner.box).apply { offset(l, t) },
+            Rect(inner.box).apply { offset(l - margin, t - margin) },
             inner.jaw.map(::moved),
             inner.landmarks.map { (x, y) -> x + dx to y + dy },
             inner.eyes?.let { (a, c) -> moved(a) to moved(c) },
@@ -422,8 +437,12 @@ object FaceMaker {
         val chin = jaw.maxOf { it.y }
         val fade = SIZE * 0.025f
         for (x in 0 until SIZE) {
+            // Beside the jaw the line goes down to the chin's height over a little way, not in one step (a step left
+            // a notch of whatever was beside the cheek).
+            val ramp = SIZE * 0.08f
             val line = when {
-                x <= jaw.first().x || x >= jaw.last().x -> chin
+                x <= jaw.first().x -> jaw.first().y + (chin - jaw.first().y) * ((jaw.first().x - x) / ramp).coerceIn(0f, 1f)
+                x >= jaw.last().x -> jaw.last().y + (chin - jaw.last().y) * ((x - jaw.last().x) / ramp).coerceIn(0f, 1f)
                 else -> {
                     val i = jaw.indexOfFirst { it.x >= x }.coerceAtLeast(1)
                     val a = jaw[i - 1]; val b = jaw[i]
@@ -436,6 +455,9 @@ object FaceMaker {
                 mask[y * SIZE + x] *= keep
             }
         }
+        // Only the chosen head's room (HeadShape): the segmenter marks everyone, and in a crowd the whole picture.
+        val room = HeadShape.mask(jaw.map { Pt(it.x, it.y) }, SIZE)
+        for (i in mask.indices) mask[i] *= room[i]
         // Only what joins the head: pieces left beside it (a collar, a hand, someone behind) go.
         val start = (jaw.sumOf { it.x.toDouble() } / jaw.size).toInt().coerceIn(0, SIZE - 1) +
             ((chin - SIZE * 0.15f).toInt().coerceIn(0, SIZE - 1)) * SIZE

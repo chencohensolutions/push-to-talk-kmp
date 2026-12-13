@@ -776,7 +776,14 @@ calls). People without one keep the letter circle.
   with a progress ring. Without a network the step still opens and Skip
   works. The fast build carries them in its assets for testing.
 - **Head only** (2026-11-24, hen): below the jaw line (ML Kit's face contour) the outline fades out over a few
-  pixels, and only what joins the head is kept.
+  pixels, and only what joins the head is kept. The segmenter marks every person, so in a crowd it marked the whole
+  picture (2026-12-13, hen: a selfie at a show came out with the people behind, cut by straight lines): the outline is
+  kept only inside the chosen head's room (`HeadShape`), an egg around the framed face, the jaw's width plus the hair
+  above the eyes, narrowing to the cheeks below them, soft at its edge.
+- **No outlines from ML Kit**: it outlines only the most prominent face, so a picked face is looked for again close
+  around it, on a grey border (a selfie's forehead at the photo's edge). When it still has none, 3DDFA_V2's 68 points
+  (`HeadShape.partsOf`) give the jaw and the expressions' points, even with turning off; before, the jaw was a V and
+  every expression came out as the same face.
 - **The same frame for every face** (2026-12-07, hen: "the eyes of every face will be at the same position … same face
   size for all"): the crop is turned so the eyes are level, scaled so they are a quarter of the picture apart, and
   placed so their middle is at the centre across and 45% down (`FaceFrame`); without eyes, the old 1.9 face sizes.

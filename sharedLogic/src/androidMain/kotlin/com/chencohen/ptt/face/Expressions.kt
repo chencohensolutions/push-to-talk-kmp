@@ -37,6 +37,12 @@ class Landmarks internal constructor(
     }
 
     companion object {
+        /** From the shared code's parts (3DDFA_V2's 68 points, HeadShape.partsOf). */
+        internal fun of(p: FaceParts): Landmarks {
+            fun l(v: List<Pt>) = v.map { it.x to it.y }
+            return Landmarks(l(p.upperLip), l(p.lowerLip), l(p.upperInner), l(p.lowerInner), l(p.leftEye), l(p.rightEye), l(p.leftBrow), l(p.rightBrow), l(p.nose), l(p.outline), p.smiling)
+        }
+
         internal fun of(face: Face): Landmarks? {
             fun c(type: Int) = face.getContour(type)?.points?.map { it.x to it.y }.orEmpty()
             val marks = Landmarks(
