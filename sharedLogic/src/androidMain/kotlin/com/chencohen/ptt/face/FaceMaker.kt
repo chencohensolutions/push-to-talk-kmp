@@ -298,7 +298,7 @@ object FaceMaker {
         fun inCrop(p: Pt): Pt = forward?.map(p.x, p.y) ?: p
         val points = if (outlined) null else pose?.posed?.map(::inCrop)
         // The jaw line in the crop: below it (the neck, the shoulders) goes.
-        val jaw = points?.let { HeadShape.jawOf(it).map { p -> android.graphics.PointF(p.x, p.y) } } ?: (found.jaw.takeIf { it.size >= 5 } ?: listOf(
+        val jaw = (points?.let { HeadShape.jawOf(it).map { p -> android.graphics.PointF(p.x, p.y) } } ?: (found.jaw.takeIf { it.size >= 5 } ?: listOf(
             android.graphics.PointF(box.left.toFloat(), box.centerY().toFloat()),
             android.graphics.PointF(box.centerX().toFloat(), box.bottom.toFloat()),
             android.graphics.PointF(box.right.toFloat(), box.centerY().toFloat()),
