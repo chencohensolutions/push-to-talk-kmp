@@ -282,11 +282,20 @@ class LiveViewTest {
     @Test
     fun theChosenChatNeverShowsTwiceInTheRow() {
         // 2026-11-29, S25 log: "chat:testbot2 voice, chat:testbot voice, theirs voice" for two chats.
-        assertEquals(listOf("testbot2"), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot", theirShown = "testbot"))
+        assertEquals(listOf("testbot2"), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot", theirShown = "testbot", floating = listOf("testbot", "testbot2")) { false })
         // Mid-switch: the row is testbot2's now, testbot's pill still "theirs" going up.
-        assertEquals(emptyList<String>(), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot2", theirShown = "testbot"))
+        assertEquals(emptyList<String>(), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot2", theirShown = "testbot", floating = listOf("testbot", "testbot2")) { false })
         // A steady order, whoever renewed last.
-        assertEquals(listOf("a", "b"), OtherChatPills.of(listOf("b", "a", "c"), rowChat = "c", theirShown = null))
+        assertEquals(listOf("a", "b"), OtherChatPills.of(listOf("b", "a", "c"), rowChat = "c", theirShown = null, floating = listOf("a", "b", "c")) { false })
+    }
+
+    @Test
+    fun onlyChatsTheFloatingRowHoldsAndNeverTheCallsChat() {
+        // 2026-12-14, hen's S25 ("why i see the old face in addition to the call pill"): the app in front, no bar, the
+        // floating row empty: the hands-free chat live to me is no "other chat" of the row.
+        assertEquals(emptyList<String>(), OtherChatPills.of(listOf("sharon"), rowChat = null, theirShown = null, floating = emptyList()) { false })
+        // Floating, a chat the call draws (hands-free, or a voice push: CallOfLive.onTop) has no old pill either.
+        assertEquals(listOf("dana"), OtherChatPills.of(listOf("sharon", "dana"), rowChat = null, theirShown = null, floating = listOf("sharon", "dana")) { it == "sharon" })
     }
 
     @Test

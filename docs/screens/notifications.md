@@ -266,11 +266,19 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     always (joined when both of us are hands-free), and each other chat talking to me as its own voice pill after them,
     in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move. The chosen chat is
     never one of them (`OtherChatPills`, shared), and they keep a steady order.
+    Only chats the floating view's row holds come as such a pill, and never a chat the call draws (2026-12-14, hen's
+    S25: "why i see the old face in addition to the call pill": as the phone was unlocked in a hands-free call, the
+    call's window closed with the app in front and no bar, and the row took the call's own chat for "another chat": her
+    face in an old round pill at the top centre, over the app's call pill, and still there over other apps). A top
+    row left with nothing floating goes at the next step.
   - **What I hear is always seen** (2026-12-01, hen: "when leaving app, i don't see the floating layout, i still hear
     him"): a chat floats while someone is talking to me there **or their live push still plays here** after they
     stopped talking (played from behind: `HangUps.liveToMe`), with their pill in the row. And a view that couldn't be
-    drawn (the screen off or locked, or quiet for a woken video) is drawn on the next step, and at once when the screen
-    comes on or is unlocked, though nothing else changed (before, the bar waited for the talk state to change). A bar
+    drawn (the screen off or locked) is drawn on the next step, and at once when the screen
+    comes on or is unlocked, though nothing else changed (before, the bar waited for the talk state to change). A push
+    that woke the screen (`TalkPlaying.quiet`) no longer keeps the window away by itself (2026-12-14, hen: "why i don't
+    see the call pill": it stayed on while they were heard, so a hands-free call whose renewal woke the screen had no
+    bar and no call pill over other apps until it ended); the call's window follows the same rule as the bar (`allowed`). A bar
     swiped away stays away as before (until their next push).
   - **One Hang up** (2026-12-01, hen: `mockups/hang-up-redesign`, look B and menu E; it replaced the same day's button
     per live chat in its bubble colour, and 2026-11-30's one End call): right after Push (under it, upright), one round
