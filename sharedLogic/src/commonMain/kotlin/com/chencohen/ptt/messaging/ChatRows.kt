@@ -745,6 +745,12 @@ class ChatRows private constructor(
                     continue
                 }
                 if (input.liveElsewhere && clip != null && !message.deleted && liveNow(message)) continue
+                // The message a draft became keeps the draft's row only while it is a plain message. Once a thread grows
+                // under it (a reply, the writing box opened on it, a draft written in its thread) it is a message's row
+                // for good, with its tray where the box and the replies go (2026-12-14, hen: "when someone live typing i
+                // still can't response on the previous message"; the box's chip had no row to stand in and fell to the
+                // chat's end, and the opening gave up).
+                if (message.id in landedKey && (replies.threads[message.id] != null || threadDrafts.any { it.root == message.id })) landedKey = landedKey - message.id
                 val landed = landedKey[message.id]
                 if (landed != null) {
                     rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id], ChatTones.stamp(message.tone, words.time(message.shownAt)))

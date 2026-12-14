@@ -707,6 +707,8 @@ It answers as any other message does too (2026-12-14, hen: "when someone live ty
 previous message"): a swipe replies, a double tap opens the reply box and a long press selects it. It stays the draft's
 row for as long as the chat is open, and that row used to have none of them, so a message that had landed from a draft
 couldn't be answered until the chat was left and opened again.
+Once a thread grows under it (a reply, the writing box opened on it, a draft written in its thread) it becomes a
+message's own row for good (ChatRows drops it from `landedKey`), with the tray where the box and the replies stand.
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
 
