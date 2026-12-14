@@ -36,10 +36,11 @@ class ChatRowsTest {
         suggestCall: Boolean = false,
         liveEdits: Map<String, LiveEdit> = emptyMap(),
         now: Long = 1_000_000,
+        box: SentBox? = null,
     ) = ChatRowsInput(
         messages = messages, window = window, members = members, endReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = keepVideo,
         ownClip = ownClip, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = drafts,
-        liveEdits = liveEdits, suggestCall = suggestCall, now = now,
+        liveEdits = liveEdits, suggestCall = suggestCall, now = now, box = box,
     )
 
     private fun build(input: ChatRowsInput, previous: ChatRows? = null) = ChatRows.build(input, words, previous)
@@ -200,6 +201,30 @@ class ChatRowsTest {
         val plain = build(input(sent + mine("c", 3) + theirs("d", 4)), done)
         assertIs<ChatRow.Message>(plain.row("c"))
         assertIs<ChatRow.Message>(plain.row("d"))
+    }
+
+    @Test
+    fun aMessageThatLandedFromADraftTakesTheWritingBoxUnderIt() {
+        // 2026-12-14, hen: "when someone live typing i still can't response on the previous message".
+        val chat = listOf(mine("a", 1))
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))))
+        val draft = assertIs<ChatRow.LiveDraft>(writing.rows.first())
+        val sent = chat + theirs("b", 2).copy(body = "hello")
+        val landed = build(input(sent, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))), writing)
+        assertIs<ChatRow.Landed>(landed.row(draft.key))
+        // They write on (a new draft) while I open the writing box on it: it is the message's own row now, with the box under it.
+        val box = SentBox("chat/b/#1", "b", "", "", 0)
+        val answering = build(input(sent, drafts = listOf(ChatDraftLine(null, "and", null, null)), box = box), landed)
+        assertNull(answering.row(draft.key))
+        assertEquals("b", answering.rowOfDraft(box.key))
+        assertEquals(listOf(box.key), answering.message("b").live.map { it.key })
+        assertEquals("b", answering.boxPlace("b", "")?.row)
+        // And stays so once the box has closed (no row that turns back and forth).
+        val closed = build(input(sent, drafts = listOf(ChatDraftLine(null, "and", null, null))), answering)
+        assertIs<ChatRow.Message>(closed.row("b"))
+        // One that came without a box stays the draft's row.
+        val other = build(input(sent, drafts = listOf(ChatDraftLine(null, "and", null, null))), landed)
+        assertIs<ChatRow.Landed>(other.row(draft.key))
     }
 
     @Test
