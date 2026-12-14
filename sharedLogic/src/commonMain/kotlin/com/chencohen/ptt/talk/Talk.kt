@@ -2943,6 +2943,21 @@ internal class Talk(
         )
         drain(burst)
         watchPlayback(burst)
+        // Begun after its floor ended, or woken for it with no floor seen here, with nothing of it here yet: only the
+        // server's copy can bring it. Nothing in END_STUCK_MS and it is over. A push that went into the room only has
+        // no clip, and its playback, woken off screen, waited for ever with Hang up showing (2026-12-14, hen on the
+        // S25: "sharon no longer pushing, it looks she is still pushing"); endTheirs' own check had passed before it
+        // began.
+        if ((burst.ended || !burst.announced) && burst.lastSign == 0L) {
+            val at = burst.next
+            scope.launch {
+                delay(END_STUCK_MS)
+                if (!burst.playing || burst.next != at || burst.kept || burst.lastSign != 0L) return@launch
+                burst.fetch?.cancel()
+                if (burst.lastIndex == null) burst.lastIndex = burst.next - 1
+                if (burst.key == null) burst.playback?.finish() else drain(burst)
+            }
+        }
     }
 
     /**
@@ -2971,13 +2986,8 @@ internal class Talk(
                 }
                 return@launch
             }
-            // Nothing of it ever came here: while its floor is still on the live row, left to its floor's end. Once
-            // that is gone, this check (TalkBeat.LOST_MS after it began playing, or after the floor's news) finds it
-            // over: a push that went into the room only has no clip, and woken off screen its playback found nothing
-            // to play and waited for ever, Hang up showing (2026-12-14, hen on the S25: "sharon no longer pushing, it
-            // looks she is still pushing").
-            if (burst.lastSign == 0L && _state.value.talking.values.any { list -> list.any { it.clip == burst.id } }) return@launch
-            if (burst.lastSign > 0 && now() - burst.lastSign < TalkBeat.LOST_MS) return@launch
+            // Only a push that was coming here (a talker heard only in the room has no sign: left to its floor's end).
+            if (burst.lastSign == 0L || now() - burst.lastSign < TalkBeat.LOST_MS) return@launch
             // Still listed with a fresh beat (a silent hold in the room): not over.
             val listed = _state.value.talking.values.any { list -> list.any { it.clip == burst.id } } &&
                 signs.freshWithin(TalkBeat.LOST_MS).contains(burst.id)
