@@ -52,15 +52,24 @@ class PortraitLightTest {
         val out = PortraitLight.even(px, side, disc())
         val before = luma(px[64 * side + 40]) / luma(px[64 * side + 88])
         val after = luma(out[64 * side + 40]) / luma(out[64 * side + 88])
-        assertTrue(after < before && after < 1.25f, "left/right $before -> $after")
+        assertTrue(after < before && after < 1.3f, "left/right $before -> $after")
     }
 
-    @Test fun aBlueCastIsMostlyTakenOut() {
+    @Test fun aBlueCastIsPartlyTakenOut() {
         val px = IntArray(side * side) { (0xff shl 24) or (120 shl 16) or (120 shl 8) or 150 }
         val out = PortraitLight.even(px, side, disc())
         val p = out[64 * side + 64]
         val r = (p shr 16) and 0xff; val b = p and 0xff
-        assertTrue(b < r, "r $r b $b")
+        assertTrue(b.toFloat() / r < 150f / 120 * 0.9f, "r $r b $b")
+    }
+
+    @Test fun aRedStageLightStaysWarm() {
+        // A concert's red light on skin (2026-12-14: it came out grey-green).
+        val px = IntArray(side * side) { (0xff shl 24) or (150 shl 16) or (60 shl 8) or 45 }
+        val p = PortraitLight.even(px, side, disc())[64 * side + 64]
+        val r = (p shr 16) and 0xff; val g = (p shr 8) and 0xff; val b = p and 0xff
+        assertTrue(g < r * 0.86f && b < g, "r $r g $g b $b")
+        assertTrue(g > 60 * r / 150, "a little less red: r $r g $g")
     }
 
     @Test fun alphaIsKept() {

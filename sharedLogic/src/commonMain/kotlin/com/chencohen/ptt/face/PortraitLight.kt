@@ -12,15 +12,23 @@ import kotlin.math.pow
  *    than [MOST_GAIN] brighter or darker), so a side light becomes front light and the features stay;
  *  - exposure: a gain and a gamma that bring the skin's middle brightness to [TARGET] (a very dark photo only most of
  *    the way);
- *  - colour cast: the skin's colour moved half way toward a usual skin balance, at most [MOST_CAST] a channel, so a
- *    blue evening or a yellow lamp is mostly taken out and the person's own skin tone stays.
+ *  - colour cast: the skin's colour moved [UNCAST] of the way toward a usual skin balance, at most [MOST_CAST] a
+ *    channel, and never past [WARM_G] green and [WARM_B] blue to its red, so a blue evening or a yellow lamp is partly
+ *    taken out and the person's own skin tone stays.
+ * Gentler since the concert selfies (2026-12-14, hen: "i think we can do better"): halving a red stage light's cast and
+ * flattening it hard made the skin grey-green and blotchy, and the drawing read it as pale skin and grey hair.
  */
 object PortraitLight {
     const val TARGET = 0.62f
-    const val MOST_GAIN = 1.8f
-    const val MOST_CAST = 0.2f
+    const val MOST_GAIN = 1.5f
+    const val MOST_CAST = 0.12f
     /** How much of the shadow is evened out. */
-    const val FLATTEN = 0.75f
+    const val FLATTEN = 0.6f
+    /** How much of a colour cast is taken out. */
+    const val UNCAST = 0.35f
+    /** Skin stays warm: its green at most this much of its red, its blue at most [WARM_B]. */
+    const val WARM_G = 0.85f
+    const val WARM_B = 0.75f
     /** A usual skin's green and blue against its red. */
     const val SKIN_G = 0.80f
     const val SKIN_B = 0.70f
@@ -47,10 +55,12 @@ object PortraitLight {
         val mg = median(skin.map { g[it] }).coerceAtLeast(1e-3f)
         val mb = median(skin.map { b[it] }).coerceAtLeast(1e-3f)
         val y = 0.299f * mr + 0.587f * mg + 0.114f * mb
-        // The usual balance at the same brightness, then half way there.
+        // The usual balance at the same brightness, then part of the way there, the skin kept warm.
         val unit = y / (0.299f + 0.587f * SKIN_G + 0.114f * SKIN_B)
-        fun toward(have: Float, want: Float) = (1 + ((want / have) - 1) * 0.5f).coerceIn(1 - MOST_CAST, 1 + MOST_CAST)
-        var kr = toward(mr, unit); var kg = toward(mg, unit * SKIN_G); var kb = toward(mb, unit * SKIN_B)
+        fun toward(have: Float, want: Float) = (1 + ((want / have) - 1) * UNCAST).coerceIn(1 - MOST_CAST, 1 + MOST_CAST)
+        var kr = toward(mr, unit)
+        var kg = toward(mg, unit * SKIN_G).coerceAtMost(WARM_G * mr * kr / mg).coerceAtLeast(1 - MOST_CAST)
+        var kb = toward(mb, unit * SKIN_B).coerceAtMost(WARM_B * mr * kr / mb).coerceAtLeast(1 - MOST_CAST)
         // Exposure: the skin's middle to TARGET, by a gain (at most half again, so highlights don't burn) and a gamma.
         val cast = (0.299f * mr * kr + 0.587f * mg * kg + 0.114f * mb * kb).coerceIn(0.02f, 0.98f)
         val lift = (TARGET / cast).coerceIn(0.85f, 1.5f)

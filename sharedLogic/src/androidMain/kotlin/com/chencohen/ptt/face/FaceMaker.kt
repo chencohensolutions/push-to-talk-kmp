@@ -633,10 +633,20 @@ object FaceMaker {
         val points = PortraitCanvas.Points.of(
             outline, c(com.google.mlkit.vision.face.FaceContour.LEFT_EYE), c(com.google.mlkit.vision.face.FaceContour.RIGHT_EYE),
         ) ?: return null
+        var t = System.nanoTime()
+        fun took(what: String) { val now = System.nanoTime(); Log.i("FaceMaker", "portrait $what: ${(now - t) / 1_000_000} ms"); t = now }
+        // The models first (the first face downloads them): the head's cut-out is one of them.
+        if (!Portrait.fetch(context)) return null
+        took("models here")
         var px = IntArray(WIDE * WIDE).also { crop.getPixels(it, 0, WIDE, 0, 0, WIDE, WIDE) }
-        for (i in px.indices) px[i] = withAlpha(px[i], cropMask[i])
+        val ours = PortraitLight.inside(FloatArray(outline.size) { outline[it].x }, FloatArray(outline.size) { outline[it].y }, WIDE)
+        // Only this person's hair and face (PortraitHead); the selfie segmenter's person when the segmenter can't run.
+        val mask = Portrait.head(context, px, WIDE, ours) ?: cropMask
+        took("head cut out")
+        for (i in px.indices) px[i] = withAlpha(px[i], mask[i])
         // Even light (2026-12-14, hen: "can you make the lightning even on all images?").
-        px = PortraitLight.even(px, WIDE, PortraitLight.inside(FloatArray(outline.size) { outline[it].x }, FloatArray(outline.size) { outline[it].y }, WIDE))
+        px = PortraitLight.even(px, WIDE, ours)
+        took("light evened")
         val head = Bitmap.createBitmap(px, WIDE, WIDE, Bitmap.Config.ARGB_8888)
         debug.save("1-head", px, WIDE)
         try {
@@ -649,7 +659,9 @@ object FaceMaker {
             ref.recycle()
             val identity = IntArray(PortraitSteps.CLIP * PortraitSteps.CLIP).also { clip.getPixels(it, 0, PortraitSteps.CLIP, 0, 0, PortraitSteps.CLIP, PortraitSteps.CLIP) }
             clip.recycle()
+            took("canvas and reference")
             val rgb = Portrait.draw(context, canvas, identity) ?: return null
+            took("drawn")
             debug.save("4-drawn", rgb, side)
             val alpha = Portrait.alpha(context, rgb) ?: return null
             debug.save("5-alpha", IntArray(alpha.size) { (alpha[it] * 255).toInt().coerceIn(0, 255) * 0x010101 }, side)
@@ -664,6 +676,7 @@ object FaceMaker {
             val cut = PortraitMatte.cut(rgb, alpha, person, side, box.left, box.top, box.right, box.bottom)
             val framed = Portrait.framed(cut, side)
             val out = IntArray(side * side).also { framed.getPixels(it, 0, side, 0, 0, side, side) }
+            took("cut out and framed")
             debug.save("6-portrait", out, side, alpha = true)
             // The framed face's points, for the expressions: found on grey, as the transparent edge would confuse it.
             val onGrey = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)

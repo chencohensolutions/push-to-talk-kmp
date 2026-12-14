@@ -55,7 +55,8 @@ object Portrait {
         MODNET("modnet.tflite", "modnet.bin", listOf("input"), listOf("output" to PortraitSteps.SIDE * PortraitSteps.SIDE)),
     }
 
-    private class Remote(val path: String, val bytes: Long, val sha256: String)
+    /** A file of the set: [path] under the set's URL, or at [url] when it comes from elsewhere. */
+    private class Remote(val path: String, val bytes: Long, val sha256: String, val url: String? = null)
 
     /** The NPU's set: hencohen83/talk-face-sd15-qnn-sm8750, QAIRT 2.40 for the Snapdragon 8 Elite (SM8750). */
     private const val NPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-qnn-sm8750/resolve/bc0b5a102496659a270c707872304fb04d30bbc8"
@@ -89,7 +90,14 @@ object Portrait {
         Remote("assets/noise/step_noise_3.f16", 32_768, "2b32b7451d376a79f9a7081fcfc5a088d9b9a60083dbb0e755608f69364823cb"),
         Remote("assets/noise/step_noise_4.f16", 32_768, "c1c6b5d8b38d332c90805015ef46945d74ac4b93729a65f1a3bf5ddda4ac4d6a"),
         Remote("assets/noise/step_noise_5.f16", 32_768, "c2183d9f37d82c91d7fa264e91bace84349c173acdfcb7a8cb4939c76ea75c43"),
+        // The head's cut-out (PortraitHead): MediaPipe's multiclass selfie segmenter (Apache-2.0), version 1, on the CPU.
+        Remote(
+            SEGMENTER, 16_371_837, "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
+            "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/$SEGMENTER",
+        ),
     )
+
+    private const val SEGMENTER = "selfie_multiclass_256x256.tflite"
 
     /**
      * Opens one of the NPU set's context binaries, set by the app on the S25 (androidApp's QnnPortrait: the QNN bridge
@@ -127,7 +135,7 @@ object Portrait {
             if (target.length() == r.bytes) continue
             val part = File(dir, target.name + ".part")
             try {
-                val connection = URL("$base/${r.path}").openConnection() as HttpURLConnection
+                val connection = URL(r.url ?: "$base/${r.path}").openConnection() as HttpURLConnection
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
                 connection.instanceFollowRedirects = true
@@ -178,6 +186,55 @@ object Portrait {
     private fun asset(context: Context, npu: Boolean, name: String): FloatArray =
         PortraitSteps.halfs(File(dir(context, npu), name).readBytes())
 
+    /** Gets this phone's set if it isn't here yet (the first face); true when it is all here. */
+    suspend fun fetch(context: Context): Boolean = lock.withLock { download(context, onNpu) }
+
+    /**
+     * The head in [rgb] ([side]² pixels 0xRRGGBB, the portrait's crop of the photo) whose face fills [ours], 0..1
+     * (PortraitHead); null when the segmenter isn't here or can't run.
+     */
+    suspend fun head(context: Context, rgb: IntArray, side: Int, ours: BooleanArray): FloatArray? = withContext(Dispatchers.Default) {
+        runCatching {
+            val file = File(dir(context, onNpu), SEGMENTER)
+            val n = 256
+            val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(IntArray(rgb.size) { rgb[it] or 0xff000000.toInt() }, side, side, Bitmap.Config.ARGB_8888), n, n, true)
+            val px = IntArray(n * n).also { small.getPixels(it, 0, n, 0, 0, n, n) }
+            small.recycle()
+            val input = ByteBuffer.allocateDirect(n * n * 3 * 4).order(ByteOrder.nativeOrder())
+            for (p in px) for (shift in intArrayOf(16, 8, 0)) input.putFloat(((p ushr shift) and 0xff) / 127.5f - 1f)
+            input.rewind()
+            val output = ByteBuffer.allocateDirect(n * n * CLASSES * 4).order(ByteOrder.nativeOrder())
+            InterpreterApi.create(file, InterpreterApi.Options().setRuntime(InterpreterApi.Options.TfLiteRuntime.FROM_SYSTEM_ONLY).setNumThreads(4)).use {
+                it.run(input, output)
+            }
+            output.rewind()
+            val logits = FloatArray(n * n * CLASSES).also { output.asFloatBuffer().get(it) }
+            // Each pixel's chances (a softmax over its classes), for hair, face skin and accessories, up to [side].
+            fun chance(c: Int): FloatArray {
+                val low = FloatArray(n * n) { i ->
+                    val o = i * CLASSES
+                    var top = logits[o]; for (k in 1 until CLASSES) top = maxOf(top, logits[o + k])
+                    var sum = 0f; for (k in 0 until CLASSES) sum += kotlin.math.exp(logits[o + k] - top)
+                    kotlin.math.exp(logits[o + c] - top) / sum
+                }
+                return FloatArray(side * side) { i ->
+                    val fx = ((i % side + 0.5f) * n / side - 0.5f).coerceIn(0f, n - 1f)
+                    val fy = ((i / side + 0.5f) * n / side - 0.5f).coerceIn(0f, n - 1f)
+                    val x0 = fx.toInt(); val y0 = fy.toInt(); val x1 = minOf(x0 + 1, n - 1); val y1 = minOf(y0 + 1, n - 1)
+                    val tx = fx - x0; val ty = fy - y0
+                    (low[y0 * n + x0] * (1 - tx) + low[y0 * n + x1] * tx) * (1 - ty) + (low[y1 * n + x0] * (1 - tx) + low[y1 * n + x1] * tx) * ty
+                }
+            }
+            PortraitHead.mask(chance(HAIR), chance(FACE_SKIN), chance(ACCESSORIES), ours, side)
+        }.onFailure { Log.w(TAG, "no head cut-out", it) }.getOrNull()
+    }
+
+    /** The multiclass segmenter's classes: background, hair, body skin, face skin, clothes, accessories. */
+    private const val CLASSES = 6
+    private const val HAIR = 1
+    private const val FACE_SKIN = 3
+    private const val ACCESSORIES = 5
+
     /**
      * Draws the portrait from [canvas] (the passport canvas, [PortraitSteps.SIDE]² pixels 0xRRGGBB) and [identity] (the
      * face's tight crop, [PortraitSteps.CLIP]², the same), getting the models first if they aren't here. Null when they
@@ -189,8 +246,12 @@ object Portrait {
             try {
                 if (!download(context, npu)) return@withContext null
                 state.value = PortraitProgress(PortraitProgress.Stage.READING)
+                var t = System.nanoTime()
+                fun took(what: String) { val now = System.nanoTime(); Log.i(TAG, "$what: ${(now - t) / 1_000_000} ms (${if (npu) "NPU" else "CPU"})"); t = now }
                 val ip = use(context, Model.IMAGE_ENCODER, npu) { it.run(listOf(PortraitSteps.clipPixels(identity)))[0] }
+                took("image encoder")
                 val (mean, std) = use(context, Model.VAE_ENCODER, npu) { it.run(listOf(PortraitSteps.vaePixels(canvas))) }
+                took("VAE encoder")
                 var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), asset(context, npu, "init_noise.f16"))
                 val cond = asset(context, npu, "person_cond.f16")
                 val uncond = asset(context, npu, "person_uncond.f16")
@@ -208,7 +269,9 @@ object Portrait {
                     }
                     latent
                 }
+                took("UNet, ${steps.size} steps")
                 val image = use(context, Model.VAE_DECODER, npu) { it.run(listOf(x))[0] }
+                took("VAE decoder")
                 PortraitSteps.pixelsOf(image)
             } catch (e: Throwable) {
                 Log.w(TAG, "the portrait wasn't drawn", e)
@@ -221,7 +284,9 @@ object Portrait {
     /** MODNet's alpha for [rgb] ([PortraitSteps.SIDE]²), 0..1; null when it can't run. */
     suspend fun alpha(context: Context, rgb: IntArray): FloatArray? = withContext(Dispatchers.Default) {
         state.value = PortraitProgress(PortraitProgress.Stage.CUTTING)
+        val t = System.nanoTime()
         runCatching { use(context, Model.MODNET, onNpu) { it.run(listOf(PortraitSteps.vaePixels(rgb)))[0] } }
+            .onSuccess { Log.i(TAG, "MODNet: ${(System.nanoTime() - t) / 1_000_000} ms") }
             .onFailure { Log.w(TAG, "no matting", it) }.getOrNull()
             .also { state.value = PortraitProgress(PortraitProgress.Stage.IDLE) }
     }
