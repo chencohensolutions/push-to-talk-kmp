@@ -1920,8 +1920,33 @@ private fun ConversationScreenIn(
                             // written with Live typing showed no faces while the chat stayed open, and the faces that
                             // belonged under it waited in the gap above, which looked as if nobody had it).
                             val landed = (row as? ChatRow.Landed)?.message?.takeIf { gapUnder(it) }
+                            // The message it became answers as any other message does (2026-12-14, hen: "when someone live typing i
+                            // still can't response on the previous message"): a swipe replies, a double tap opens the reply box, a
+                            // long press selects it (the bar's Reply). It stays this row for as long as the chat is open, so it had
+                            // none of them until the chat was left and opened again. The swipe is there for the draft too, only
+                            // never started on it: a SwipeToReply turned on or off draws its content anew, which would cut the
+                            // draft's fill into the message.
+                            val sent = (row as? ChatRow.Landed)?.message
+                            val answers = sent?.takeIf { canReply(it) }
+                            val answersNow = androidx.compose.runtime.rememberUpdatedState(answers)
+                            val sentNow = androidx.compose.runtime.rememberUpdatedState(sent)
+                            val selectingNow = androidx.compose.runtime.rememberUpdatedState(selected.isNotEmpty())
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (landed != null && marks[landed.id].orEmpty().isNotEmpty()) 1f else 0f).rowSpace(row)) {
-                                Box(Modifier.growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
+                                SwipeToReply(true, { answersNow.value?.let { actions.replyTo?.invoke(it.id, "") } }, startsAt = { answersNow.value != null }) {
+                                Box(
+                                    Modifier.growIn(line is LiveLine.Draft).seeThrough(seeThrough)
+                                        .background(if (sent != null && sent.id in selected) LibraryColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(10.dp))
+                                        .pointerInput(sent?.id) {
+                                            val id = sent?.id ?: return@pointerInput
+                                            fun toggle() { if (id in selected) selected.remove(id) else selected.add(id) }
+                                            detectTapGestures(
+                                                onTap = { if (selectingNow.value) toggle() },
+                                                onDoubleTap = { if (!selectingNow.value) answersNow.value?.let { openReplyBox(it.id, "") } },
+                                                onLongPress = { if (sentNow.value?.deleted == false) toggle() },
+                                            )
+                                        },
+                                ) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
+                                }
                                 if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi)
                             }
                         }
