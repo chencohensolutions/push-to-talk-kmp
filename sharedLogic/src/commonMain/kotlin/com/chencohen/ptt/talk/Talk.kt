@@ -2059,8 +2059,6 @@ internal class Talk(
                 field = value
                 if (playing) watchPlayback(this)
             }
-        /** When its playback began here ([start]). */
-        var playingSince = 0L
         /** The check that ends its live playback when nothing more of it comes ([watchPlayback]). */
         var quiet: Job? = null
     }
@@ -2930,7 +2928,6 @@ internal class Talk(
         // Heard while it plays (a played burst's end is its playback's, not its floor's).
         dimmer.heard("play:${burst.id}")
         burst.playing = true
-        burst.playingSince = now()
         loudIfUrgent(burst)
         // On screen it sounds; off screen HEARING waits for the first of it played, unmuted ([progress]; 2026-11-30).
         if (awake()) tell(burst, heardStatus(burst)) else burst.checkAudible = true
@@ -2975,16 +2972,12 @@ internal class Talk(
                 return@launch
             }
             // Nothing of it ever came here: while its floor is still on the live row, left to its floor's end. Once
-            // that is gone it is over, counted from when it began playing: a push that went into the room only has no
-            // clip, and woken off screen its playback found nothing to play and waited for ever, Hang up showing
-            // (2026-12-14, hen on the S25: "sharon no longer pushing, it looks she is still pushing").
+            // that is gone, this check (TalkBeat.LOST_MS after it began playing, or after the floor's news) finds it
+            // over: a push that went into the room only has no clip, and woken off screen its playback found nothing
+            // to play and waited for ever, Hang up showing (2026-12-14, hen on the S25: "sharon no longer pushing, it
+            // looks she is still pushing").
             if (burst.lastSign == 0L && _state.value.talking.values.any { list -> list.any { it.clip == burst.id } }) return@launch
-            val since = if (burst.lastSign > 0) burst.lastSign else burst.playingSince
-            if (now() - since < TalkBeat.LOST_MS) {
-                // A sign since starts it again; with none yet, it looks again in a moment.
-                if (burst.lastSign == 0L) watchPlayback(burst)
-                return@launch
-            }
+            if (burst.lastSign > 0 && now() - burst.lastSign < TalkBeat.LOST_MS) return@launch
             // Still listed with a fresh beat (a silent hold in the room): not over.
             val listed = _state.value.talking.values.any { list -> list.any { it.clip == burst.id } } &&
                 signs.freshWithin(TalkBeat.LOST_MS).contains(burst.id)
