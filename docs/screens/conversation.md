@@ -703,6 +703,10 @@ are the language's (the bubble at the start side, the grow origin at its bottom 
 The message it became has its gap of faces under it as any other (2026-12-06, hen's S25: in a group, a message written
 with Live typing had none while the chat stayed open, so the faces that belonged under it, who has it and who read up
 to it, waited in the gap above).
+It answers as any other message does too (2026-12-14, hen: "when someone live typing i still can't response on the
+previous message"): a swipe replies, a double tap opens the reply box and a long press selects it. It stays the draft's
+row for as long as the chat is open, and that row used to have none of them, so a message that had landed from a draft
+couldn't be answered until the chat was left and opened again.
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
 
