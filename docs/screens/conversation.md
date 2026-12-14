@@ -808,7 +808,10 @@ fill does):
   before it that isn't theirs; otherwise their faces stay where their receipts put them (2026-12-06, hen: a message can
   be sent before someone else's reached them). "The last one" is the last the chat shows: a push-to-talk burst it doesn't
   keep doesn't count (2026-12-06, hen's S25: one heard with the chat closed only gets a delivered receipt, and kept the
-  writer's face, and with it everyone's, up above their own new message). The same one to one. Sending from a chat (its screen or the floating window) sends the read
+  writer's face, and with it everyone's, up above their own new message). The same one to one: their face then sits
+  under their own message, and stays there after I send the next one, until they read it (2026-12-14, hen: "why i don't
+  see sharon face after i sent a message": one to one only my messages and the chat's last had a gap, so the face
+  under their message went the moment mine followed it). Sending from a chat (its screen or the floating window) sends the read
   receipt for what came before first.
 - A face moves only when their receipt comes (2026-12-06, hen). Before, a message sent while they had the chat in view
   was taken as read at once, so a ring showed read while the bubble still waited for their phone to say it had it.

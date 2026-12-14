@@ -817,7 +817,11 @@ internal object FloatingRow {
         // (2026-11-29, S25 log: the chosen chat showed twice, as "theirs" and as its own pill).
         val shownAsTheirs = theirShownChat
         val view = view(context)
-        return com.chencohen.ptt.talk.live.OtherChatPills.of(view.live.keys, own, shownAsTheirs).mapNotNull { c ->
+        // Only what the floating view's row holds (nothing with the app in front), and never a chat the call draws.
+        val floating = com.chencohen.ptt.FloatingWindows.floating.row.map { it.chat }
+        return com.chencohen.ptt.talk.live.OtherChatPills.of(view.live.keys, own, shownAsTheirs, floating) {
+            com.chencohen.ptt.talk.live.CallOfLive.onTop(view.chat(it))
+        }.mapNotNull { c ->
             view.chat(c).newest?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since) }
         }
     }

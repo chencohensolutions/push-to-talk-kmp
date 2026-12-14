@@ -447,10 +447,15 @@ object BarButtons {
  * The other chats' pills in the floating window's row (2026-11-29, hen: the row shows every live chat): every chat
  * live to me but the row's own ([rowChat]) and the one whose pill is the row's "theirs" now or still going up
  * ([theirShown]), in a steady order (by name, not by whose push renewed last). The chosen chat never shows twice.
+ *
+ * Only chats the floating window shows now ([floating]: the chats of FloatingView.row), and never one the call draws
+ * ([onCall]: CallOfLive.onTop). 2026-12-14, hen's S25: "why i see the old face in addition to the call pill": with
+ * the app in front and no bar, the row took every chat live to me as "another chat", so the call's own chat came as
+ * an old round pill at the top, over the app's call pill, and stayed over other apps after.
  */
 object OtherChatPills {
-    fun of(live: Collection<String>, rowChat: String?, theirShown: String?): List<String> =
-        live.filter { it != rowChat && it != theirShown }.distinct().sorted()
+    fun of(live: Collection<String>, rowChat: String?, theirShown: String?, floating: Collection<String>, onCall: (String) -> Boolean): List<String> =
+        live.filter { it != rowChat && it != theirShown && it in floating && !onCall(it) }.distinct().sorted()
 
     /**
      * The other chats' small pills in [chat]'s own live row (2026-11-30, hen, "C as drawn"): one per other chat I'm

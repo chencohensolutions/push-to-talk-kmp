@@ -1079,11 +1079,12 @@ private fun ConversationScreenIn(
         // The line of faces under my last message, folded away while a reply is written (hen: "in writing a reply, don't show the avatars line").
         val facesLine: () -> Float = remember(boxUi) { { com.chencohen.ptt.messaging.ReplyBoxMotion.facesShown(boxUi.box.phase, boxUi.p) } }
         val lastMine = rows.lastMine
-        // The chat's last message when it is theirs: it has a gap too, where their face sits at the end (ReadMarks.toEnd).
-        val endId = rows.messages.lastOrNull()?.takeIf { !it.outgoing }?.id
-        // Messages with a gap for faces: mine, the end's (above), and in a group every one (a member's face sits after
-        // the last message they read, whoever wrote it; 2026-12-05, hen).
-        val gapUnder = { m: TextMessage -> m.outgoing || group != null || m.id == endId }
+        // Every message has a gap for faces (it takes no room without one): in a group a member's face sits after the
+        // last message they read, whoever wrote it (2026-12-05, hen), and one to one their face sits under their own
+        // message once they wrote it after reading mine (ReadMarks.progress). One to one only mine and the chat's last
+        // message had a gap until 2026-12-14, so their face under their last message was gone the moment I sent the
+        // next one, until they read it (hen: "why i don't see sharon face after i sent a message").
+        val gapUnder = { _: TextMessage -> true }
         // While gaps open and close, the bubbles follow them in the same frame (no glide of their own trailing).
         val gapsNow = marks.filterValues { faces -> faces.any { !it.under } }.keys
         val gapsWere = remember(user) { arrayOf(gapsNow) }
