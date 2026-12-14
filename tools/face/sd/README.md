@@ -13,6 +13,7 @@ in git. The manifests list every runtime file with its size and sha256.
 
 | File | What |
 |---|---|
+| `canvas.py` | The two pipeline inputs, made from the app's head cut-out (RGBA) + its Face Mesh landmarks: `canvas()` (512 passport canvas: grey, neck, t-shirt, head placed with the landmark box 190 px tall centred at (256, 250)) and `ref()` (512 identity crop on light grey with a skin-coloured neck patch). numpy + PIL + scipy. Rebuilt from the test cut-outs it matches the tested inputs within 0.5–1.9/255 mean (landmarks mapped, not re-detected). |
 | `litert_pipeline.py` | Reference pipeline: LiteRT Interpreter (XNNPACK) + numpy. Runs from a 512 passport canvas + identity crop. |
 | `scheduler.json` | LCM timesteps 859/719/579/439/299/159, alphas, c_skip/c_out, the formulas. |
 | `prompts.json` | The texts behind the stored embeddings (`man`, `woman`, `man_glasses`, `woman_glasses`, `person`). |
@@ -24,6 +25,16 @@ in git. The manifests list every runtime file with its size and sha256.
 
 The scripts assume the Mac layout they were written in (`~/Developer/face-sd-test/{slim,onnx,litert,qnn,batch}`), and
 `ref_capture.py`/`calib_capture.py` read the test portraits from `batch/`. Copy them there, or adjust the paths, to rebuild.
+
+## Which prompt
+
+The stored embeddings are `person`, `man`, `woman`, `man_glasses` and `woman_glasses`.
+- **`person` is the tested default.** The p1..p4 results and every number below use it, and it is fine on its own:
+  identity comes from the IP-Adapter reference, which already carries gender, hair and glasses.
+- The gendered variants differ from `person` only in the description ("a man", "a woman wearing glasses", ...), and their
+  negative prompts add "hat" (and "glasses" when the person has none). They were used in calibration runs but haven't
+  been compared side by side yet. If the app knows gender and glasses (glasses can come from the segmenter's
+  accessories class), pick the matching one. Otherwise use `person`.
 
 ## Rebuild
 
