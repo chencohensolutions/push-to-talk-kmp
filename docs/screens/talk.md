@@ -344,9 +344,9 @@ of at once and said stopped through the room (`Talk.lateGrant`). Before, nothing
 
 **A woken push with nothing to play** (2026-12-14, hen: "sharon no longer pushing, it looks she is still pushing"). A
 push that went into the room only leaves no clip. A phone off screen, woken for it after its floor ended, began playing
-it and waited for its clip for ever, so Hang up stayed. A playback that got nothing at all ends `TalkBeat.LOST_MS` after
-it began once its floor is off the live row, and the server's copy read to its end is all of it, even with no last
-segment (`Talk.watchPlayback`, `follow`).
+it and waited for its clip for ever, so Hang up stayed. A playback begun after its floor ended (or woken with no floor
+seen) that gets nothing of it in 6 s (`Talk.END_STUCK_MS`) ends, and the server's copy read to its end is all of it,
+even with no last segment (`Talk.start`, `follow`).
 
 ## H.265 only when everyone can play it (2026-11-26, hen: "if one phone can't play H.265, fall back both phones to VP8")
 
