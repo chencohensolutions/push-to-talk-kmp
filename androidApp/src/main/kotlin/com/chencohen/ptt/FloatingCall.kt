@@ -101,7 +101,9 @@ internal object FloatingCall {
         // away; the row draws no call of its own, FloatingRow.refreshTop).
         val shows = (FloatingWindows.pillWindow != null || floatingChat != null || view.row.isNotEmpty()) &&
             !FloatingWindows.frontNow.appOn.and(FloatingWindows.lockHost == null) &&
-            (!TalkPlaying.quiet || FloatingWindows.lockHost != null) && chats.isNotEmpty()
+            // Where the floating window may show at all (not over the lock screen, where the bar doesn't come either:
+            // the call's window flashed there alone as the phone was unlocked, 2026-12-14).
+            FloatingWindows.allowed(app) && chats.isNotEmpty()
         val live = liveView(app)
         val now = System.currentTimeMillis()
         val called = if (!shows) null else

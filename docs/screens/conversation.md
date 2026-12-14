@@ -673,6 +673,18 @@ header's line stays as it was (typing only).
 In a one-to-one chat the read face at the chat's end no longer shows whether they're here (the header's ring does);
 in a group it still does, as a group's header has no ring (2026-11-25, hen).
 
+## Their Talk volume in the header (2026-12-13, hen: "i want to see the volume at sharon phone on the chat, before sending", "only when i enter the chat", "i don't want her to send me the volume when both of us in background")
+
+In a one-to-one chat the header's line shows, after their battery, a small speaker and the volume my pushes play at on
+their phone now ("🔈 40%", `VolumeLine`, test tag `header-volume`): Play voice on's volume there, or with Media volume
+and the Talk volume on, the Talk volume (`TalkVolume.expectedShare`). Their phone tells it only when I enter the chat:
+the "in this chat" news entering already sends (`ViewingContent`, every 20 s while I stay, gone 30 s after the last)
+makes it answer with `VolumeContent`, and a change of its volume while I am there (Android's volume news, a Play voice
+on or Talk volume change) is told once it rests 0.8 s. Nothing goes while I am not in our chat, nor when I hide being
+online (no viewing news then). A level older than 30 minutes isn't shown (`PeerVolume.fresh`). Their Settings › Talk ›
+Contacts see my Talk volume (on by default) turns it off ([settings.md](settings.md)). Code: `messaging/PeerVolume.kt`,
+`Messaging.tellVolume`, `takeVolume`.
+
 ## A group's header: its members' faces (2026-11-25, hen chose "B")
 
 The other members' faces (36 dp, about 6 dp apart; 2026-11-25, hen: a little bigger, a little room) sit in a row at the
@@ -691,6 +703,12 @@ are the language's (the bubble at the start side, the grow origin at its bottom 
 The message it became has its gap of faces under it as any other (2026-12-06, hen's S25: in a group, a message written
 with Live typing had none while the chat stayed open, so the faces that belonged under it, who has it and who read up
 to it, waited in the gap above).
+It answers as any other message does too (2026-12-14, hen: "when someone live typing i still can't response on the
+previous message"): a swipe replies, a double tap opens the reply box and a long press selects it. It stays the draft's
+row for as long as the chat is open, and that row used to have none of them, so a message that had landed from a draft
+couldn't be answered until the chat was left and opened again.
+Once a thread grows under it (a reply, the writing box opened on it, a draft written in its thread) it becomes a
+message's own row for good (ChatRows drops it from `landedKey`), with the tray where the box and the replies stand.
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
 
@@ -790,7 +808,10 @@ fill does):
   before it that isn't theirs; otherwise their faces stay where their receipts put them (2026-12-06, hen: a message can
   be sent before someone else's reached them). "The last one" is the last the chat shows: a push-to-talk burst it doesn't
   keep doesn't count (2026-12-06, hen's S25: one heard with the chat closed only gets a delivered receipt, and kept the
-  writer's face, and with it everyone's, up above their own new message). The same one to one. Sending from a chat (its screen or the floating window) sends the read
+  writer's face, and with it everyone's, up above their own new message). The same one to one: their face then sits
+  under their own message, and stays there after I send the next one, until they read it (2026-12-14, hen: "why i don't
+  see sharon face after i sent a message": one to one only my messages and the chat's last had a gap, so the face
+  under their message went the moment mine followed it). Sending from a chat (its screen or the floating window) sends the read
   receipt for what came before first.
 - A face moves only when their receipt comes (2026-12-06, hen). Before, a message sent while they had the chat in view
   was taken as read at once, so a ring showed read while the bubble still waited for their phone to say it had it.
