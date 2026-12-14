@@ -334,10 +334,15 @@ object FaceMaker {
      * and its head's outline: the segmenter's person cut under the [jaw] (in the small crop's pixels), the piece joined to
      * the head only. Not held to HeadShape's egg, which cut wide hair; a crowd's neighbours go as pieces not joined.
      */
+    /** The face's crop to the wide one: x * [WIDE_A] + [WIDE_BX], y * [WIDE_A] + [WIDE_BY]. */
+    private const val WIDE_A = WIDE_ZOOM * WIDE / SIZE
+    private const val WIDE_BX = WIDE / 2f - SIZE / 2f * WIDE_A
+    private val WIDE_BY = WIDE_EYE * WIDE - FaceFrame.EYE_Y * SIZE * WIDE_A
+
     private fun wideCrop(context: Context, photo: Bitmap, frame: FaceFrame, turn: List<FaceMotion.Move>, jaw: List<android.graphics.PointF>): Pair<Bitmap, FloatArray> {
-        val a = WIDE_ZOOM * WIDE / SIZE
-        val bx = WIDE / 2f - SIZE / 2f * a
-        val by = WIDE_EYE * WIDE - FaceFrame.EYE_Y * SIZE * a
+        val a = WIDE_A
+        val bx = WIDE_BX
+        val by = WIDE_BY
         fun w(p: Pt) = Pt(p.x * a + bx, p.y * a + by)
         val wide = Bitmap.createBitmap(WIDE, WIDE, Bitmap.Config.ARGB_8888)
         Canvas(wide).apply {
@@ -623,20 +628,32 @@ object FaceMaker {
     private suspend fun drawPortrait(context: Context, prepared: Prepared): PortraitDrawn? {
         initialize(context)
         val side = PortraitSteps.SIDE
-        val crop = prepared.wide ?: return null
+        val crop = prepared.wide ?: return null.also { Log.w("FaceMaker", "portrait: no wide crop") }
         val cropMask = prepared.wideMask ?: return null
         val debug = PortraitDebug(context)
         // The head cut out (its outline in the alpha), and where its face is: ML Kit's outlines of the face and the eyes.
-        val face = biggestFace(crop) ?: return null
-        fun c(type: Int) = face.getContour(type)?.points.orEmpty()
-        val outline = c(com.google.mlkit.vision.face.FaceContour.FACE)
-        val points = PortraitCanvas.Points.of(
+        // ML Kit outlines only the face it finds most prominent, and in the wider crop sometimes none (2026-12-14, hen:
+        // replacing Sharon's face drew it the old way): then the outlines found in the face's own crop, moved to this one.
+        val face = biggestFace(crop)
+        fun c(type: Int) = face?.getContour(type)?.points.orEmpty()
+        var outline = c(com.google.mlkit.vision.face.FaceContour.FACE)
+        var points = PortraitCanvas.Points.of(
             outline, c(com.google.mlkit.vision.face.FaceContour.LEFT_EYE), c(com.google.mlkit.vision.face.FaceContour.RIGHT_EYE),
-        ) ?: return null
+        )
+        if (points == null) {
+            val marks = prepared.landmarks
+            fun w(v: List<Pair<Float, Float>>) = v.map { (x, y) -> android.graphics.PointF(x * WIDE_A + WIDE_BX, y * WIDE_A + WIDE_BY) }
+            if (marks != null) {
+                outline = w(marks.outline)
+                points = PortraitCanvas.Points.of(outline, w(marks.leftEye), w(marks.rightEye))
+            }
+            Log.w("FaceMaker", "portrait: ML Kit outlined ${if (face == null) "no face" else "the face only partly"} in the wide crop; ${if (points != null) "the face crop's outline is used" else "drawn the old way"}")
+        }
+        if (points == null) return null
         var t = System.nanoTime()
         fun took(what: String) { val now = System.nanoTime(); Log.i("FaceMaker", "portrait $what: ${(now - t) / 1_000_000} ms"); t = now }
         // The models first (the first face downloads them): the head's cut-out is one of them.
-        if (!Portrait.fetch(context)) return null
+        if (!Portrait.fetch(context)) return null.also { Log.w("FaceMaker", "portrait: the models aren't here") }
         took("models here")
         var px = IntArray(WIDE * WIDE).also { crop.getPixels(it, 0, WIDE, 0, 0, WIDE, WIDE) }
         val ours = PortraitLight.inside(FloatArray(outline.size) { outline[it].x }, FloatArray(outline.size) { outline[it].y }, WIDE)
@@ -660,7 +677,7 @@ object FaceMaker {
             val identity = IntArray(PortraitSteps.CLIP * PortraitSteps.CLIP).also { clip.getPixels(it, 0, PortraitSteps.CLIP, 0, 0, PortraitSteps.CLIP, PortraitSteps.CLIP) }
             clip.recycle()
             took("canvas and reference")
-            val rgb = Portrait.draw(context, canvas, identity) ?: return null
+            val rgb = Portrait.draw(context, canvas, identity) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
             took("drawn")
             debug.save("4-drawn", rgb, side)
             val alpha = Portrait.alpha(context, rgb) ?: return null
