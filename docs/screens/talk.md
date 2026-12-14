@@ -342,6 +342,12 @@ is shown as failed and its microphone closes; when the server's answer comes aft
 of at once and said stopped through the room (`Talk.lateGrant`). Before, nothing ever ended that floor but the server's
 60 s limit, and the other phone showed the talker talking all that time.
 
+**A woken push with nothing to play** (2026-12-14, hen: "sharon no longer pushing, it looks she is still pushing"). A
+push that went into the room only leaves no clip. A phone off screen, woken for it after its floor ended, began playing
+it and waited for its clip for ever, so Hang up stayed. A playback that got nothing at all ends `TalkBeat.LOST_MS` after
+it began once its floor is off the live row, and the server's copy read to its end is all of it, even with no last
+segment (`Talk.watchPlayback`, `follow`).
+
 ## H.265 only when everyone can play it (2026-11-26, hen: "if one phone can't play H.265, fall back both phones to VP8")
 
 Settings › Calls › Video is "Prefer H.265". Each phone says, with everything it sends, whether it decodes H.265

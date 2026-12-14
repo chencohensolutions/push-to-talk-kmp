@@ -2059,6 +2059,8 @@ internal class Talk(
                 field = value
                 if (playing) watchPlayback(this)
             }
+        /** When its playback began here ([start]). */
+        var playingSince = 0L
         /** The check that ends its live playback when nothing more of it comes ([watchPlayback]). */
         var quiet: Job? = null
     }
@@ -2895,6 +2897,12 @@ internal class Talk(
                 blobs.read(burst.id) { bytes ->
                     reader.feed(bytes).forEach { onSegment(it.copy(burstId = burst.id), live = false) }
                 }
+                // The server's copy read to its end is all of it (it is followed while it grows), even with no last
+                // segment: a push that went into the room only leaves an empty one. What came is played, then it ends.
+                if (burst.lastIndex == null && burst.ended) {
+                    burst.lastIndex = maxOf(burst.next - 1, burst.segments.keys.maxOrNull() ?: -1)
+                    if (burst.key == null) burst.playback?.finish() else drain(burst)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2922,6 +2930,7 @@ internal class Talk(
         // Heard while it plays (a played burst's end is its playback's, not its floor's).
         dimmer.heard("play:${burst.id}")
         burst.playing = true
+        burst.playingSince = now()
         loudIfUrgent(burst)
         // On screen it sounds; off screen HEARING waits for the first of it played, unmuted ([progress]; 2026-11-30).
         if (awake()) tell(burst, heardStatus(burst)) else burst.checkAudible = true
@@ -2965,8 +2974,17 @@ internal class Talk(
                 }
                 return@launch
             }
-            // Only a push that was coming here (a talker heard only in the room has no sign: left to its floor's end).
-            if (burst.lastSign == 0L || now() - burst.lastSign < TalkBeat.LOST_MS) return@launch
+            // Nothing of it ever came here: while its floor is still on the live row, left to its floor's end. Once
+            // that is gone it is over, counted from when it began playing: a push that went into the room only has no
+            // clip, and woken off screen its playback found nothing to play and waited for ever, Hang up showing
+            // (2026-12-14, hen on the S25: "sharon no longer pushing, it looks she is still pushing").
+            if (burst.lastSign == 0L && _state.value.talking.values.any { list -> list.any { it.clip == burst.id } }) return@launch
+            val since = if (burst.lastSign > 0) burst.lastSign else burst.playingSince
+            if (now() - since < TalkBeat.LOST_MS) {
+                // A sign since starts it again; with none yet, it looks again in a moment.
+                if (burst.lastSign == 0L) watchPlayback(burst)
+                return@launch
+            }
             // Still listed with a fresh beat (a silent hold in the room): not over.
             val listed = _state.value.talking.values.any { list -> list.any { it.clip == burst.id } } &&
                 signs.freshWithin(TalkBeat.LOST_MS).contains(burst.id)
