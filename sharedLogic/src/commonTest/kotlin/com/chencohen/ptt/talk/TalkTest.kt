@@ -1540,6 +1540,38 @@ class TalkTest {
     }
 
     @Test
+    fun aWokenPushWithNothingToPlayStopsPlaying() = runTest {
+        // 2026-12-14, hen on the S25: "sharon no longer pushing, it looks she is still pushing". Her push went into the
+        // room only (no clip); hen's phone, off screen, was woken for it and readied to play after its floor had ended.
+        // Nothing of it ever came, and its playback waited for ever, so Hang up showed her live.
+        val (server, hen, bot) = paired("testbot")
+        hen.controller.stop()
+        advanceUntilIdle()
+        hen.work.launch { hen.messaging.wake() }
+        advanceTimeBy(1_000)
+        hen.host.takes = 8_000
+        server.clips[burstX] = mutableListOf()
+        server.completeClips += burstX
+        theyStart(hen)
+        theyRelease(hen)
+        repeat(10) {
+            hen.clock += 1_000
+            advanceTimeBy(1_000)
+        }
+        runCurrent()
+        assertEquals(1, hen.host.prepared, "woken for it")
+        assertEquals(1, hen.speaker.played.size, "its playback began")
+        repeat(5) {
+            hen.clock += 1_000
+            advanceTimeBy(1_000)
+        }
+        runCurrent()
+        assertNull(hen.state.talk.playing, "nothing came: no longer playing")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun whatComesWhileAPhoneOffScreenReadiesToPlayIsPlayedFromItsFirstWord() = runTest {
         // Readying to play off screen takes seconds (a talk session); the segments that came meanwhile were skipped.
         val (_, hen, dana) = paired()
