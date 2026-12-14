@@ -627,17 +627,19 @@ object FaceMaker {
         val cropMask = prepared.wideMask ?: return null
         val debug = PortraitDebug(context)
         // The head cut out (its outline in the alpha), and where its face is: ML Kit's outlines of the face and the eyes.
-        val px = IntArray(WIDE * WIDE).also { crop.getPixels(it, 0, WIDE, 0, 0, WIDE, WIDE) }
+        val face = biggestFace(crop) ?: return null
+        fun c(type: Int) = face.getContour(type)?.points.orEmpty()
+        val outline = c(com.google.mlkit.vision.face.FaceContour.FACE)
+        val points = PortraitCanvas.Points.of(
+            outline, c(com.google.mlkit.vision.face.FaceContour.LEFT_EYE), c(com.google.mlkit.vision.face.FaceContour.RIGHT_EYE),
+        ) ?: return null
+        var px = IntArray(WIDE * WIDE).also { crop.getPixels(it, 0, WIDE, 0, 0, WIDE, WIDE) }
         for (i in px.indices) px[i] = withAlpha(px[i], cropMask[i])
+        // Even light (2026-12-14, hen: "can you make the lightning even on all images?").
+        px = PortraitLight.even(px, WIDE, PortraitLight.inside(FloatArray(outline.size) { outline[it].x }, FloatArray(outline.size) { outline[it].y }, WIDE))
         val head = Bitmap.createBitmap(px, WIDE, WIDE, Bitmap.Config.ARGB_8888)
         debug.save("1-head", px, WIDE)
         try {
-            val face = biggestFace(crop) ?: return null
-            fun c(type: Int) = face.getContour(type)?.points.orEmpty()
-            val points = PortraitCanvas.Points.of(
-                c(com.google.mlkit.vision.face.FaceContour.FACE),
-                c(com.google.mlkit.vision.face.FaceContour.LEFT_EYE), c(com.google.mlkit.vision.face.FaceContour.RIGHT_EYE),
-            ) ?: return null
             val canvas = PortraitCanvas.canvas(head, points)
             val reference = PortraitCanvas.reference(head, points)
             debug.save("2-canvas", canvas, side)

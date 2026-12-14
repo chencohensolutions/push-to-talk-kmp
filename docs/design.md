@@ -774,7 +774,7 @@ calls). People without one keep the letter circle.
   hair"): drawn first, with DCT-Net below as the fallback when it can't be (no network, ML Kit outlines no face, too
   little memory). Stable Diffusion 1.5 on the phone (`Portrait`): a 50/50 merge of Realistic Vision 5.1 and
   DisneyPixarCartoon768 with LCM-LoRA fused in, 6 LCM steps at guidance 1.5, img2img at strength 0.9 from a passport
-  canvas (the head cut-out on grey with a simple neck and shirt, `PortraitCanvas`; the head from a crop of its own, 512 px with the face 0.62 times as big as the picture's and the eyes halfway down, held only below the jaw and to the piece joined to the head, so tall or curly hair isn't cut: hen's first portrait on the S25 lost his curls), the person kept by IP-Adapter
+  canvas (the head cut-out on grey with a simple neck and shirt, `PortraitCanvas`; the head from a crop of its own, 512 px with the face 0.62 times as big as the picture's and the eyes halfway down, held only below the jaw and to the piece joined to the head, so tall or curly hair isn't cut: hen's first portrait on the S25 lost his curls; its light evened out first, `PortraitLight`: the face's shadows mostly flattened, its skin brought to the same brightness and half of a colour cast taken out, hen: "can you make the lightning even on all images?"), the person kept by IP-Adapter
   full-face (CLIP ViT-H in the same graph) from the head alone; the prompt ("a person") is stored, so there is no text
   encoder. Then MODNet's matte held to the selfie segmenter's person and its biggest piece, the grey background
   un-mixed from the edge, and framing: the face 52% of the square, centred on the face, the hair's top 5% down
