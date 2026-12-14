@@ -1075,6 +1075,10 @@
     <string name="face_no_face">לא נמצאו פנים בתמונה. נסו תמונה שבה הפנים ברורות ומול המצלמה.</string>
     <string name="face_no_camera">‏Talk צריכה את המצלמה בשביל צילום עצמי. אפשרו אותה, או בחרו תמונה במקום.</string>
     <string name="face_offline">צריך מרשתת פעם אחת</string>
+    <string name="face_portrait_downloading">מורידים את מודלי הפנים, פעם אחת: %1$d%%</string>
+    <string name="face_portrait_reading">קוראים את הפנים…</string>
+    <string name="face_portrait_drawing">מציירים, שלב %1$d מתוך %2$d</string>
+    <string name="face_portrait_cutting">גוזרים…</string>
     <string name="settings_picture_title">התמונה שלך</string>
     <string name="settings_picture_body">ציור של הפנים שלך, שנעשה בטלפון</string>
     <string name="face_expressions">הפרצופים שלך, לשליחה בהתכתבויות</string>

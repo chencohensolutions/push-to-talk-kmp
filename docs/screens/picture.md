@@ -10,6 +10,10 @@ home. A phone that just joined offers it in Get ready instead, as its first step
 - **After a photo:** the face drawn in the one style (Soft; 2026-12-06, hen: "use only the first style, remove the
   other styles"), one large tile split light and dark down the middle, so the cut-out shows on both themes. It shows
   a progress ring while its model downloads, a spinner while it draws, or "Needs the internet once". Nothing to pick.
+  Since 2026-12-14 it is the passport portrait (docs/design.md): a face and a little neck and shoulders, transparent
+  around. While it comes the tile shows a ring and a muted line under it (hen: "can i see progress when phone generate
+  the image?"): "Getting the face models, once: 40%" (1.7 GB, only the first time), "Reading the face…", "Drawing,
+  step 3 of 6" (the ring fills by step), "Cutting it out…". When it can't be drawn, the old drawing shows instead.
 - **Use this picture** saves it and sends it to contacts and groups, end to end. Take a selfie and Pick a photo stay
   below to try again.
 - No face in the photo: a red line asks for one with the face clear and facing the camera.

@@ -1,0 +1,264 @@
+package com.chencohen.ptt.face
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.tensorflow.lite.InterpreterApi
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+
+/** One of the portrait's models, loaded: float arrays in and out, in [Portrait.Model]'s order. */
+interface PortraitGraph : AutoCloseable {
+    fun run(inputs: List<FloatArray>): List<FloatArray>
+}
+
+/** Where the portrait is: getting its models ([done] of [total] bytes), or drawing ([step] of [steps]). */
+data class PortraitProgress(
+    val stage: Stage = Stage.IDLE,
+    val done: Long = 0,
+    val total: Long = 0,
+    val step: Int = 0,
+    val steps: Int = 0,
+) {
+    enum class Stage { IDLE, DOWNLOADING, READING, DRAWING, CUTTING, FAILED }
+}
+
+/**
+ * The passport portrait (2026-12-14, hen: "it should look like a passport photo, but inside a circle"; "the background
+ * should be transparent"): Stable Diffusion 1.5 on the phone, the person's face kept by an IP-Adapter, then MODNet's
+ * cut-out, framed by PortraitMatte. The models (1.7 GB) come from Hugging Face the first time a face is generated, and
+ * only the set this phone runs (hen: "download first only when trying to generate face"): the S25's NPU (QAIRT context
+ * binaries, run by androidApp's QnnPortrait through [npu]) or LiteRT on the CPU elsewhere. PortraitSteps is the
+ * arithmetic between them; tools/face/sd builds them and litert_pipeline.py is the reference this follows.
+ */
+object Portrait {
+    /** A model's tensors: the names its QNN graph and the manifest give, in the order LiteRT numbers them. */
+    enum class Model(val litert: String, val qnn: String, val inputs: List<String>, val outputs: List<Pair<String, Int>>) {
+        IMAGE_ENCODER("image_encoder_dyn_int8.tflite", "image_encoder.bin", listOf("pixel_values"), listOf("ip_tokens" to PortraitSteps.IP)),
+        VAE_ENCODER("vae_encoder.tflite", "vae_encoder.bin", listOf("image"), listOf("mean" to PortraitSteps.LATENT, "std" to PortraitSteps.LATENT)),
+        UNET("unet_dyn_int8.tflite", "unet.bin", listOf("sample", "timestep", "text_embeds", "ip_tokens"), listOf("noise_pred" to PortraitSteps.LATENT)),
+        VAE_DECODER("vae_decoder.tflite", "vae_decoder.bin", listOf("latents"), listOf("image" to 3 * PortraitSteps.SIDE * PortraitSteps.SIDE)),
+        MODNET("modnet.tflite", "modnet.bin", listOf("input"), listOf("output" to PortraitSteps.SIDE * PortraitSteps.SIDE)),
+    }
+
+    private class Remote(val path: String, val bytes: Long, val sha256: String)
+
+    /** The NPU's set: hencohen83/talk-face-sd15-qnn-sm8750, QAIRT 2.40 for the Snapdragon 8 Elite (SM8750). */
+    private const val NPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-qnn-sm8750/resolve/bc0b5a102496659a270c707872304fb04d30bbc8"
+    private val NPU_FILES = listOf(
+        Remote("image_encoder.bin", 624_979_968, "ba4e5ca639c33809f8c279abd3f7a6258303fabcebe5889864502a31acf70025"),
+        Remote("vae_encoder.bin", 76_136_448, "c4131441fe1ab075362e5830709649471269b8e08d76da09aa8be6d7549ce7a5"),
+        Remote("unet.bin", 895_025_152, "7a488b844f552493f5a6b751c981d44ca43e12f46d8a7809bdd2e17b0e067b03"),
+        Remote("vae_decoder.bin", 111_288_320, "63505de7c684c5943f4518d47297d416c542dd447de390278e0884764eaad47e"),
+        Remote("modnet.bin", 15_765_504, "7eb89e590a1125d74bc63007ac0821a4d2a63144197898b6d810c0134325679b"),
+    )
+
+    /** The CPU's set: hencohen83/talk-face-sd15-litert. */
+    private const val CPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-litert/resolve/e29dd6ffd83eedb3f6e235c065780c7f70176476"
+    private val CPU_FILES = listOf(
+        Remote("models/image_encoder_dyn_int8.tflite", 620_945_072, "618da92837ea2a9621fc0f0d8517a49ae594d6222e0137d6a95922a149bb9da5"),
+        Remote("models/vae_encoder.tflite", 68_596_448, "ab96423fea7a1b8fbe31a5d25851d98919f412c985bdcaf581dbc8d3bc85a96f"),
+        Remote("models/unet_dyn_int8.tflite", 885_940_304, "e76734b0572899c5268c6a67f5c7a879dc219883ec388147ac0641e64b1308b4"),
+        Remote("models/vae_decoder.tflite", 99_339_456, "a84fd01182967ca0a5c5136807e8bc2554cec404f45706fcbb2b6adc69b366a5"),
+        Remote("models/modnet.tflite", 26_019_240, "b1ed66b6fdf8a8725c2ddefd23d1bf32f760ef5f3e29a4f95583edee16d1b9d9"),
+    )
+
+    /** What both sets carry: the stored prompt ("a person"), the no-face tokens, the seed's noise. */
+    private val ASSETS = listOf(
+        Remote("assets/ip_uncond.f16", 394_752, "bacf2b70b331701148e7cead999bb36ca82e1368dd2be70d29ee299a502064f0"),
+        Remote("assets/prompts/person_cond.f16", 118_272, "65445fb574fb9caa7619ccfc9fbf1899bf8017f7c840fd7df3241bf72941dd97"),
+        Remote("assets/prompts/person_uncond.f16", 118_272, "cf34d789c2094234f41f385dca0ad0429444fe590b1e68ed8b9a3af145548794"),
+        Remote("assets/noise/vae_eps.f16", 32_768, "d5cbc5c75acc005298edb5ff9c1aba574415d120bee9517e5e3feab727130829"),
+        Remote("assets/noise/init_noise.f16", 32_768, "06bcd7e6acd2711abaa381d527bd0413e2ebcc00c68275e684784983e36e2bbc"),
+        Remote("assets/noise/step_noise_1.f16", 32_768, "e243a3af3fbf1cf280b3227b29a4b4ef25bcf0981d652a7a9541c1b4cde4f741"),
+        Remote("assets/noise/step_noise_2.f16", 32_768, "987382eac092f8ece855125263d02f9a3393a34b2f72e88986cb300aab2c5995"),
+        Remote("assets/noise/step_noise_3.f16", 32_768, "2b32b7451d376a79f9a7081fcfc5a088d9b9a60083dbb0e755608f69364823cb"),
+        Remote("assets/noise/step_noise_4.f16", 32_768, "c1c6b5d8b38d332c90805015ef46945d74ac4b93729a65f1a3bf5ddda4ac4d6a"),
+        Remote("assets/noise/step_noise_5.f16", 32_768, "c2183d9f37d82c91d7fa264e91bace84349c173acdfcb7a8cb4939c76ea75c43"),
+    )
+
+    /**
+     * Opens one of the NPU set's context binaries, set by the app on the S25 (androidApp's QnnPortrait: the QNN bridge
+     * and Qualcomm's libraries are the app's). Null: this phone draws on the CPU.
+     */
+    @Volatile var npu: ((Model, File) -> PortraitGraph)? = null
+
+    private const val NPU_CHIP = "SM8750"
+    private val onNpu: Boolean get() = npu != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL == NPU_CHIP
+
+    private val state = MutableStateFlow(PortraitProgress())
+    val progress: StateFlow<PortraitProgress> = state
+    private val lock = Mutex()
+
+    private fun dir(context: Context, npu: Boolean) = File(context.filesDir, if (npu) "face-portrait-npu" else "face-portrait-cpu").apply { mkdirs() }
+
+    private fun files(npu: Boolean) = (if (npu) NPU_FILES else CPU_FILES) + ASSETS
+
+    private fun local(dir: File, r: Remote) = File(dir, r.path.substringAfterLast('/'))
+
+    /** Whether this phone's set is here already (nothing is downloaded by asking). */
+    fun ready(context: Context): Boolean = files(onNpu).all { local(dir(context, onNpu), it).length() == it.bytes }
+
+    /** Gets this phone's set, only it, file by file with its SHA-256 checked; true when all of it is here. */
+    private suspend fun download(context: Context, npu: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val dir = dir(context, npu)
+        val all = files(npu)
+        val total = all.sumOf { it.bytes }
+        var done = all.filter { local(dir, it).length() == it.bytes }.sumOf { it.bytes }
+        if (done == total) return@withContext true
+        state.value = PortraitProgress(PortraitProgress.Stage.DOWNLOADING, done, total)
+        val base = if (npu) NPU_URL else CPU_URL
+        for (r in all) {
+            val target = local(dir, r)
+            if (target.length() == r.bytes) continue
+            val part = File(dir, target.name + ".part")
+            try {
+                val connection = URL("$base/${r.path}").openConnection() as HttpURLConnection
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 30_000
+                connection.instanceFollowRedirects = true
+                // Picks up where a broken download stopped.
+                val have = part.length()
+                if (have in 1 until r.bytes) connection.setRequestProperty("Range", "bytes=$have-")
+                val resumed = connection.responseCode == 206
+                if (!resumed) part.delete()
+                var got = if (resumed) have else 0L
+                connection.inputStream.use { input ->
+                    java.io.FileOutputStream(part, resumed).use { out ->
+                        val buffer = ByteArray(256 * 1024)
+                        var shown = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            got += n
+                            if (got - shown > (4 shl 20)) {
+                                shown = got
+                                state.value = PortraitProgress(PortraitProgress.Stage.DOWNLOADING, done + got, total)
+                            }
+                        }
+                    }
+                }
+                if (part.length() != r.bytes) error("${r.path}: ${part.length()} bytes of ${r.bytes}")
+                val digest = MessageDigest.getInstance("SHA-256")
+                part.inputStream().use { input -> val b = ByteArray(1 shl 20); while (true) { val n = input.read(b); if (n < 0) break; digest.update(b, 0, n) } }
+                val sum = digest.digest().joinToString("") { "%02x".format(it) }
+                if (sum != r.sha256) { part.delete(); error("${r.path}: SHA-256 $sum, expected ${r.sha256}") }
+                part.renameTo(target)
+                done += r.bytes
+                state.value = PortraitProgress(PortraitProgress.Stage.DOWNLOADING, done, total)
+            } catch (e: Exception) {
+                Log.w(TAG, "${r.path} didn't download", e)
+                state.value = PortraitProgress(PortraitProgress.Stage.FAILED)
+                return@withContext false
+            }
+        }
+        true
+    }
+
+    private fun open(context: Context, model: Model, npu: Boolean): PortraitGraph {
+        val dir = dir(context, npu)
+        return if (npu) this.npu!!.invoke(model, File(dir, model.qnn)) else LiteRtGraph(File(dir, model.litert), model)
+    }
+
+    private fun asset(context: Context, npu: Boolean, name: String): FloatArray =
+        PortraitSteps.halfs(File(dir(context, npu), name).readBytes())
+
+    /**
+     * Draws the portrait from [canvas] (the passport canvas, [PortraitSteps.SIDE]² pixels 0xRRGGBB) and [identity] (the
+     * face's tight crop, [PortraitSteps.CLIP]², the same), getting the models first if they aren't here. Null when they
+     * can't be had or can't run (no network, too little memory): the caller draws the old way.
+     */
+    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray): IntArray? = lock.withLock {
+        withContext(Dispatchers.Default) {
+            val npu = onNpu
+            try {
+                if (!download(context, npu)) return@withContext null
+                state.value = PortraitProgress(PortraitProgress.Stage.READING)
+                val ip = use(context, Model.IMAGE_ENCODER, npu) { it.run(listOf(PortraitSteps.clipPixels(identity)))[0] }
+                val (mean, std) = use(context, Model.VAE_ENCODER, npu) { it.run(listOf(PortraitSteps.vaePixels(canvas))) }
+                var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), asset(context, npu, "init_noise.f16"))
+                val cond = asset(context, npu, "person_cond.f16")
+                val uncond = asset(context, npu, "person_uncond.f16")
+                val ipUncond = asset(context, npu, "ip_uncond.f16")
+                val steps = PortraitSteps.STEPS
+                state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = 0, steps = steps.size)
+                x = use(context, Model.UNET, npu) { unet ->
+                    var latent = x
+                    for ((i, s) in steps.withIndex()) {
+                        val t = floatArrayOf(s.timestep.toFloat())
+                        val eU = unet.run(listOf(latent, t, uncond, ipUncond))[0]
+                        val eC = unet.run(listOf(latent, t, cond, ip))[0]
+                        latent = PortraitSteps.step(latent, s, eU, eC, s.noise?.let { asset(context, npu, "$it.f16") })
+                        state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = i + 1, steps = steps.size)
+                    }
+                    latent
+                }
+                val image = use(context, Model.VAE_DECODER, npu) { it.run(listOf(x))[0] }
+                PortraitSteps.pixelsOf(image)
+            } catch (e: Throwable) {
+                Log.w(TAG, "the portrait wasn't drawn", e)
+                state.value = PortraitProgress(PortraitProgress.Stage.FAILED)
+                null
+            }
+        }
+    }
+
+    /** MODNet's alpha for [rgb] ([PortraitSteps.SIDE]²), 0..1; null when it can't run. */
+    suspend fun alpha(context: Context, rgb: IntArray): FloatArray? = withContext(Dispatchers.Default) {
+        state.value = PortraitProgress(PortraitProgress.Stage.CUTTING)
+        runCatching { use(context, Model.MODNET, onNpu) { it.run(listOf(PortraitSteps.vaePixels(rgb)))[0] } }
+            .onFailure { Log.w(TAG, "no matting", it) }.getOrNull()
+            .also { state.value = PortraitProgress(PortraitProgress.Stage.IDLE) }
+    }
+
+    /** [cut] placed in a [side]² square: scaled and moved as PortraitMatte framed it. */
+    fun framed(cut: PortraitMatte.Cut, side: Int): Bitmap {
+        val raw = Bitmap.createBitmap(cut.pixels, side, side, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(raw, Matrix().apply { postScale(cut.scale, cut.scale); postTranslate(cut.dx, cut.dy) }, Paint(Paint.FILTER_BITMAP_FLAG))
+        raw.recycle()
+        return out
+    }
+
+    /** One model loaded for [block], then let go: the UNet and the image encoder together are 1.5 GB. */
+    private inline fun <T> use(context: Context, model: Model, npu: Boolean, block: (PortraitGraph) -> T): T =
+        open(context, model, npu).use(block)
+
+    private const val TAG = "Portrait"
+
+    /** A model on LiteRT from Play services (the CPU, XNNPACK): its signature's args_N in, output_N out. */
+    private class LiteRtGraph(file: File, private val model: Model) : PortraitGraph {
+        private val api = InterpreterApi.create(
+            file, InterpreterApi.Options().setRuntime(InterpreterApi.Options.TfLiteRuntime.FROM_SYSTEM_ONLY).setNumThreads(4),
+        )
+
+        override fun run(inputs: List<FloatArray>): List<FloatArray> {
+            val ins = inputs.withIndex().associate { (i, v) -> "args_$i" to buffer(v.size).apply { asFloatBuffer().put(v) } as Any }
+            val outs = model.outputs.withIndex().associate { (i, o) -> "output_$i" to buffer(o.second) }
+            api.runSignature(ins, outs, "serving_default")
+            return model.outputs.indices.map { i ->
+                val b = outs.getValue("output_$i").also { it.rewind() }.asFloatBuffer()
+                FloatArray(b.remaining()).also { b.get(it) }
+            }
+        }
+
+        override fun close() = api.close()
+
+        private fun buffer(floats: Int): ByteBuffer = ByteBuffer.allocateDirect(floats * 4).order(ByteOrder.nativeOrder())
+    }
+}

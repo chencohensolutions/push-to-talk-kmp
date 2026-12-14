@@ -768,6 +768,25 @@ calls). People without one keep the letter circle.
   face widths) are cropped to 384 px; MediaPipe's selfie segmenter (Apache-2.0, bundled, 250 KB) gives the outline,
   firmed up, softened and faded out at the bottom; a style model draws it; the result is a 256 px WebP with alpha,
   about 15 KB (`FaceMaker`).
+- **The passport portrait** (2026-12-14, hen: "more resemble the real person and less cartoon"; "it should look like
+  a passport photo, but inside a circle … the neck and a little shoulders … only the circle cut the image"; "the
+  background should be transparent, zoomed a little, more face, less shoulders, don't crop the face or the top of the
+  hair"): drawn first, with DCT-Net below as the fallback when it can't be (no network, ML Kit outlines no face, too
+  little memory). Stable Diffusion 1.5 on the phone (`Portrait`): a 50/50 merge of Realistic Vision 5.1 and
+  DisneyPixarCartoon768 with LCM-LoRA fused in, 6 LCM steps at guidance 1.5, img2img at strength 0.9 from a passport
+  canvas (the head cut-out on grey with a simple neck and shirt, `PortraitCanvas`), the person kept by IP-Adapter
+  full-face (CLIP ViT-H in the same graph) from the head alone; the prompt ("a person") is stored, so there is no text
+  encoder. Then MODNet's matte held to the selfie segmenter's person and its biggest piece, the grey background
+  un-mixed from the edge, and framing: the face 52% of the square, centred on the face, the hair's top 5% down
+  (`PortraitMatte`, `PortraitSteps`: the arithmetic, tested on the JVM). The expressions bend the portrait itself
+  (`Expressions.onPhoto`). The "Turn to face the camera" switch still turns the head before it is drawn (FaceTurn).
+  Models, 1.7 GB, only this phone's set and only the first time a face is generated (hen: "download first only when
+  trying to generate face"), pinned to a Hugging Face commit and checked by SHA-256, resumed when cut: on the S25
+  (SM8750) QAIRT 2.40 context binaries from `hencohen83/talk-face-sd15-qnn-sm8750` (UNet and image encoder w8a16,
+  VAE and MODNet fp16; `QnnPortrait`, `src/main/cpp/qnn_graph.cpp`), elsewhere LiteRT dynamic int8 on the CPU from
+  `hencohen83/talk-face-sd15-litert` (about 22 s on an M5; RAM about 3 GB for the UNet). No ONNX Runtime (hen: "don't
+  add onnx"). `tools/face/sd/` builds both sets; `litert_pipeline.py` and `canvas.py` are the reference the Kotlin
+  follows. The models' licences are non-commercial or OpenRAIL-M (hen: "my app is for non commercial use").
 - **One style**, Soft: DCT-Net (menyifang/DCT-Net, Apache-2.0: 3d), converted to LiteRT fp16 at 384 px by
   `tools/face/` (3.25 MB). Painted, Hand-drawn (DCT-Net) and Ink (Informative Drawings) were offered too until
   2026-12-06 (hen: "use only the first style, remove the other styles"); a phone deletes their downloaded models. Anime

@@ -246,7 +246,14 @@ object FaceMaker {
         val tooTurned: Boolean = false,
         /** The face was turned to look at the camera (FaceTurn): the screen offers to keep it as the photo has it. */
         val turned: Boolean = false,
-    )
+    ) {
+        /** The passport portrait drawn from it ([PortraitDrawn]), once; [portraitTried] when it couldn't be. */
+        @Volatile internal var portrait: PortraitDrawn? = null
+        @Volatile internal var portraitTried = false
+    }
+
+    /** The portrait, [PortraitSteps.SIDE]² with its alpha, framed, and its face's points for the expressions. */
+    internal class PortraitDrawn(val pixels: IntArray, val landmarks: Landmarks?)
 
     /**
      * Finds the face in [photo] (upright) and cuts out the head only (2026-11-24, hen: "the face illustration should be
@@ -493,8 +500,8 @@ object FaceMaker {
         return false
     }
 
-    /** The person's outline in [crop]: 0 background, 1 person, for each of its [SIZE]² pixels, the edge a little soft. */
-    private fun segment(context: Context, crop: Bitmap): FloatArray {
+    /** The person's outline in [crop]: 0 background, 1 person, for each of its [side]² pixels, the edge a little soft. */
+    private fun segment(context: Context, crop: Bitmap, side: Int = SIZE, fadeSides: Boolean = true): FloatArray {
         val n = 256
         val small = Bitmap.createScaledBitmap(crop, n, n, true)
         val pixels = IntArray(n * n).also { small.getPixels(it, 0, n, 0, 0, n, n) }
@@ -507,29 +514,31 @@ object FaceMaker {
         interpreter(context, SEGMENTER, bundled = true).run(input, output)
         output.rewind()
         val raw = FloatArray(n * n) { output.float }
-        // Up to SIZE, firmed up in the middle, then softened a little at the edge.
-        val mask = FloatArray(SIZE * SIZE)
-        for (y in 0 until SIZE) for (x in 0 until SIZE) {
-            val v = bilinear(raw, n, x * (n - 1f) / (SIZE - 1), y * (n - 1f) / (SIZE - 1))
-            mask[y * SIZE + x] = ((v - 0.35f) / 0.3f).coerceIn(0f, 1f)
+        // Up to side, firmed up in the middle, then softened a little at the edge.
+        val mask = FloatArray(side * side)
+        for (y in 0 until side) for (x in 0 until side) {
+            val v = bilinear(raw, n, x * (n - 1f) / (side - 1), y * (n - 1f) / (side - 1))
+            mask[y * side + x] = ((v - 0.35f) / 0.3f).coerceIn(0f, 1f)
         }
-        val soft = blur(mask, SIZE, 2)
-        // The sides fade out a little, in case long hair reaches the square's edge.
-        for (y in 0 until SIZE) for (x in 0 until SIZE) {
-            soft[y * SIZE + x] *= (minOf(x, SIZE - 1 - x) / (SIZE * 0.04f)).coerceIn(0f, 1f)
+        val soft = blur(mask, side, 2)
+        // The sides fade out a little, in case long hair reaches the square's edge (not the portrait's shoulders).
+        if (fadeSides) for (y in 0 until side) for (x in 0 until side) {
+            soft[y * side + x] *= (minOf(x, side - 1 - x) / (side * 0.04f)).coerceIn(0f, 1f)
         }
         return soft
     }
 
     /** [prepared] drawn in [style]: the 256 px picture (alpha outside the person). */
     suspend fun draw(context: Context, prepared: Prepared, style: FaceStyle): Bitmap? =
-        drawFull(context, prepared, style)?.let { Bitmap.createScaledBitmap(it, OUT, OUT, true) }
+        portraitOf(context, prepared)?.let { portraitBitmap(it.pixels) }
+            ?: drawFull(context, prepared, style)?.let { Bitmap.createScaledBitmap(it, OUT, OUT, true) }
 
     /**
      * [prepared] drawn in [style] with each [Expression] (2026-11-24, hen: the faces as emoticons): the style once, then
      * the face bent into each expression on the phone (Expressions); 256 px each, alpha outside the head.
      */
     suspend fun drawSet(context: Context, prepared: Prepared, style: FaceStyle, strength: Float = FaceMotion.CARTOON): Map<Expression, Bitmap>? = withContext(Dispatchers.Default) {
+        portraitOf(context, prepared)?.let { p -> return@withContext Expression.entries.associateWith { e -> portraitOne(p, e, strength) } }
         val full = drawFull(context, prepared, style) ?: return@withContext null
         Expression.entries.associateWith { e -> drawOne(context, prepared, style, e, strength, full) }
     }
@@ -541,8 +550,102 @@ object FaceMaker {
      * alpha, so the outline moves with the face. Null: the style couldn't draw.
      */
     suspend fun drawOne(context: Context, prepared: Prepared, style: FaceStyle, e: Expression, strength: Float): Bitmap? = withContext(Dispatchers.Default) {
+        portraitOf(context, prepared)?.let { p -> return@withContext portraitOne(p, e, strength) }
         val full = drawFull(context, prepared, style) ?: return@withContext null
         drawOne(context, prepared, style, e, strength, full)
+    }
+
+    private val portraits = Mutex()
+
+    /**
+     * [prepared]'s passport portrait (2026-12-14, hen: "it should look like a passport photo, but inside a circle";
+     * Portrait), drawn the first time it is asked for, the models downloaded then; null when it can't be (no network, a
+     * face ML Kit doesn't outline, too little memory): the face is drawn by DCT-Net as before.
+     */
+    private suspend fun portraitOf(context: Context, prepared: Prepared): PortraitDrawn? = portraits.withLock {
+        prepared.portrait?.let { return@withLock it }
+        if (prepared.portraitTried) return@withLock null
+        prepared.portraitTried = true
+        runCatching { drawPortrait(context, prepared) }.onFailure { Log.w("FaceMaker", "no portrait", it) }.getOrNull()
+            ?.also { prepared.portrait = it }
+    }
+
+    private suspend fun drawPortrait(context: Context, prepared: Prepared): PortraitDrawn? {
+        initialize(context)
+        val side = PortraitSteps.SIDE
+        // The head cut out (its outline in the alpha), and where its face is: ML Kit's outlines of the face and the eyes.
+        val px = IntArray(SIZE * SIZE).also { prepared.crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
+        for (i in px.indices) px[i] = withAlpha(px[i], prepared.mask[i])
+        val head = Bitmap.createBitmap(px, SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        try {
+            val face = biggestFace(prepared.crop) ?: return null
+            fun c(type: Int) = face.getContour(type)?.points.orEmpty()
+            val points = PortraitCanvas.Points.of(
+                c(com.google.mlkit.vision.face.FaceContour.FACE),
+                c(com.google.mlkit.vision.face.FaceContour.LEFT_EYE), c(com.google.mlkit.vision.face.FaceContour.RIGHT_EYE),
+            ) ?: return null
+            val canvas = PortraitCanvas.canvas(head, points)
+            val reference = PortraitCanvas.reference(head, points)
+            val ref = Bitmap.createBitmap(reference, side, side, Bitmap.Config.ARGB_8888)
+            val clip = Bitmap.createScaledBitmap(ref, PortraitSteps.CLIP, PortraitSteps.CLIP, true)
+            ref.recycle()
+            val identity = IntArray(PortraitSteps.CLIP * PortraitSteps.CLIP).also { clip.getPixels(it, 0, PortraitSteps.CLIP, 0, 0, PortraitSteps.CLIP, PortraitSteps.CLIP) }
+            clip.recycle()
+            val rgb = Portrait.draw(context, canvas, identity) ?: return null
+            val alpha = Portrait.alpha(context, rgb) ?: return null
+            // The person (the selfie segmenter) holds MODNet's alpha; the face's box frames it.
+            val drawn = Bitmap.createBitmap(IntArray(rgb.size) { rgb[it] or 0xff000000.toInt() }, side, side, Bitmap.Config.ARGB_8888)
+            val person = segment(context, drawn, side, fadeSides = false)
+            val found = biggestFace(drawn)
+            drawn.recycle()
+            val outline = found?.getContour(com.google.mlkit.vision.face.FaceContour.FACE)?.points.orEmpty()
+            val box = if (outline.size >= 10) android.graphics.RectF(outline.minOf { it.x }, outline.minOf { it.y }, outline.maxOf { it.x }, outline.maxOf { it.y })
+            else found?.boundingBox?.let { android.graphics.RectF(it) } ?: PortraitCanvas.placed(points)
+            val cut = PortraitMatte.cut(rgb, alpha, person, side, box.left, box.top, box.right, box.bottom)
+            val framed = Portrait.framed(cut, side)
+            val out = IntArray(side * side).also { framed.getPixels(it, 0, side, 0, 0, side, side) }
+            // The framed face's points, for the expressions: found on grey, as the transparent edge would confuse it.
+            val onGrey = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            Canvas(onGrey).apply { drawColor(Color.rgb(200, 200, 200)); drawBitmap(framed, 0f, 0f, null) }
+            framed.recycle()
+            val marks = biggestFace(onGrey)?.let { Landmarks.of(it) }
+            onGrey.recycle()
+            return PortraitDrawn(out, marks)
+        } finally {
+            head.recycle()
+        }
+    }
+
+    /** One expression of the portrait: the drawing itself moved (Expressions.onPhoto), its alpha moving with it. */
+    private fun portraitOne(p: PortraitDrawn, e: Expression, strength: Float): Bitmap {
+        val side = PortraitSteps.SIDE
+        val moved = if (e == Expression.NEUTRAL || p.landmarks == null) null else runCatching {
+            Expressions.onPhoto(p.pixels.copyOf(), side, p.landmarks, e, strength)
+        }.onFailure { Log.w("FaceMaker", "couldn't make $e", it) }.getOrNull()
+        return portraitBitmap(moved ?: p.pixels)
+    }
+
+    private fun portraitBitmap(pixels: IntArray): Bitmap {
+        val side = PortraitSteps.SIDE
+        val full = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+        return Bitmap.createScaledBitmap(full, OUT, OUT, true).also { if (it !== full) full.recycle() }
+    }
+
+    /** The biggest face ML Kit finds in [picture], with its outlines; null when none. */
+    private suspend fun biggestFace(picture: Bitmap): com.google.mlkit.vision.face.Face? {
+        val detector = FaceDetection.getClient(
+            FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL).setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build(),
+        )
+        return try {
+            suspendCancellableCoroutine { c ->
+                detector.process(InputImage.fromBitmap(picture, 0))
+                    .addOnSuccessListener { faces -> c.resume(faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }) }
+                    .addOnFailureListener { c.resume(null) }
+            }
+        } finally {
+            detector.close()
+        }
     }
 
     private suspend fun drawOne(context: Context, prepared: Prepared, style: FaceStyle, e: Expression, strength: Float, full: Bitmap): Bitmap {

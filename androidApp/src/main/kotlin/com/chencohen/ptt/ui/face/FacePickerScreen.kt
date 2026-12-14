@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.chencohen.ptt.R
 import com.chencohen.ptt.face.FaceMaker
+import com.chencohen.ptt.face.Portrait
+import com.chencohen.ptt.face.PortraitProgress
 import com.chencohen.ptt.face.FaceStyle
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -510,10 +512,15 @@ internal fun expressionName(e: com.chencohen.ptt.face.Expression): Int = when (e
     com.chencohen.ptt.face.Expression.ANGRY -> R.string.face_expr_angry
 }
 
+private val PORTRAIT_BUSY = setOf(
+    PortraitProgress.Stage.DOWNLOADING, PortraitProgress.Stage.READING, PortraitProgress.Stage.DRAWING, PortraitProgress.Stage.CUTTING,
+)
+
 /** The drawn face on light and dark at once (split down the middle), a ring while its model comes. */
 @Composable
 private fun StyleTile(style: FaceStyle, picture: Bitmap?, modifier: Modifier) {
     val progress by FaceMaker.progressOf(style).collectAsState()
+    val portrait by Portrait.progress.collectAsState()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
@@ -524,6 +531,27 @@ private fun StyleTile(style: FaceStyle, picture: Bitmap?, modifier: Modifier) {
             if (picture != null) {
                 val image = remember(picture) { picture.asImageBitmap() }
                 Image(image, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
+            } else if (portrait.stage in PORTRAIT_BUSY) {
+                // The passport portrait on its way (2026-12-14, hen: "can i see progress when phone generate the image?"):
+                // its models' download once, then its drawing step by step.
+                val ring = when (portrait.stage) {
+                    PortraitProgress.Stage.DOWNLOADING -> if (portrait.total > 0) portrait.done.toFloat() / portrait.total else null
+                    PortraitProgress.Stage.DRAWING -> if (portrait.steps > 0) portrait.step.toFloat() / portrait.steps else null
+                    else -> null
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp).testTag("face-portrait-progress")) {
+                    if (ring != null) CircularProgressIndicator({ ring }, Modifier.size(40.dp), color = LibraryColors.Muted, strokeWidth = 3.dp)
+                    else CircularProgressIndicator(Modifier.size(40.dp), color = LibraryColors.Muted, strokeWidth = 3.dp)
+                    Text(
+                        when (portrait.stage) {
+                            PortraitProgress.Stage.DOWNLOADING -> stringResource(R.string.face_portrait_downloading, ((ring ?: 0f) * 100).toInt())
+                            PortraitProgress.Stage.READING -> stringResource(R.string.face_portrait_reading)
+                            PortraitProgress.Stage.DRAWING -> stringResource(R.string.face_portrait_drawing, portrait.step, portrait.steps)
+                            else -> stringResource(R.string.face_portrait_cutting)
+                        },
+                        color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             } else {
                 val ring = if (progress.total > 0 && !progress.ready) progress.done.toFloat() / progress.total else null
                 if (progress.failed) Text(stringResource(R.string.face_offline), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
