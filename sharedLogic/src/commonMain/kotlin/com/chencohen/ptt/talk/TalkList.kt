@@ -22,4 +22,26 @@ object TalkList {
 
     /** A chat's last message is a call of theirs I didn't answer: its row's line is said in red (the Calls tab is gone). */
     fun missedCall(last: TextMessage?): Boolean = last != null && !last.outgoing && last.call?.outcome == CallOutcome.MISSED
+
+    /**
+     * A list row's name (2026-12-15, hen picked "B with bigger faces"): the face says who it is, so a contact with a
+     * face has none; a group, or a contact still without a face (a letter circle), keeps a small one over its bubble.
+     */
+    fun nameShown(group: Boolean, hasFace: Boolean): Boolean = group || !hasFace
+
+    /**
+     * How a list row's time at its end is said, for a message at [at] ([startOfToday]: this phone's midnight today):
+     * the clock today, the weekday within the last six days, else the date.
+     */
+    fun stamp(at: Long, startOfToday: Long): RowStamp = when {
+        at >= startOfToday -> RowStamp.CLOCK
+        at >= startOfToday - 6 * DAY -> RowStamp.WEEKDAY
+        else -> RowStamp.DATE
+    }
+
+    private const val DAY = 24 * 60 * 60 * 1000L
 }
+
+/** How a Talk list row's time is said ([TalkList.stamp]). */
+enum class RowStamp { CLOCK, WEEKDAY, DATE }
+

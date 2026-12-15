@@ -25,9 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,15 +49,77 @@ import kotlin.io.encoding.Base64
 // The pieces the group screens share (docs/screens/groups.md): the group's picture, its row in Chats, and a contact
 // to tick.
 
-/** The group's picture in a circle, or its first letter with the group icon's look when it has none. */
+/**
+ * The group's picture in a circle; without one, its members' faces in a ring ([GroupFaceRing]) when [people] (ring
+ * order, GroupRing.people) has a face among those shown; else its first letter with the group icon's look.
+ */
 @Composable
-internal fun GroupAvatar(name: String, picture: String?, size: Dp = 48.dp) {
+internal fun GroupAvatar(name: String, picture: String?, size: Dp = 48.dp, people: List<String> = emptyList()) {
     val bitmap = remember(picture) { picture?.let { runCatching { Base64.decode(it) }.getOrNull() }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val me = remember { com.chencohen.ptt.myUser(context) }
+    // My own face is kept under "" (Faces).
+    val ring = if (bitmap != null || people.size < 2) emptyList() else people.map { if (it == me) "" else it }
+    val layout = remember(ring, size) { com.chencohen.ptt.messaging.GroupRing.layout(ring, size.value) }
+    val faces = layout.places.associate { it.user to androidx.compose.runtime.key(it.user) { com.chencohen.ptt.ui.face.wholeFaceOf(it.user) } }
     Box(Modifier.size(size).clip(CircleShape).background(LibraryColors.Theirs), contentAlignment = Alignment.Center) {
         when {
             bitmap != null -> Image(bitmap.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+            faces.values.any { it != null } -> GroupFaceRing(layout, faces, me, size)
             com.chencohen.ptt.messaging.FaceLetter.of(name) != null -> Text(com.chencohen.ptt.messaging.FaceLetter.of(name)!!, color = LibraryColors.OnTheirs, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
             else -> Icon(LibraryIcons.Group, null, tint = LibraryColors.Muted, modifier = Modifier.size(size / 2))
+        }
+    }
+}
+
+/**
+ * The members' faces round the circle, the tops of their heads to the centre (GroupRing; docs/screens/groups.md): each
+ * whole picture turned in its place and drawn back to front, the circle the only cut. A member with no face is a round
+ * head in the ink colour with their letter, upright; "+N" sits upright in the centre.
+ */
+@Composable
+private fun GroupFaceRing(layout: com.chencohen.ptt.messaging.GroupRing.Layout, faces: Map<String, androidx.compose.ui.graphics.ImageBitmap?>, me: String, size: Dp) {
+    val names = com.chencohen.ptt.ui.contacts.LocalMemberNames.current
+    val letterColor = LibraryColors.Inverse
+    val onLetter = LibraryColors.OnInverse
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val r = this.size.minDimension / 2
+        val c = center
+        for (place in layout.places) {
+            val side = place.side * r
+            val at = androidx.compose.ui.geometry.Offset(c.x + place.x * r, c.y + place.y * r)
+            val face = faces[place.user]
+            if (face != null) {
+                rotate(place.rotation, at) {
+                    drawImage(
+                        face,
+                        dstOffset = androidx.compose.ui.unit.IntOffset((at.x - side / 2).toInt(), (at.y - side / 2).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(side.toInt(), side.toInt()),
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                    )
+                }
+            } else {
+                // Where a face's head would be: a little towards the centre from the square's middle.
+                val inward = side * 0.08f
+                val len = kotlin.math.hypot(place.x, place.y).coerceAtLeast(0.0001f)
+                val head = androidx.compose.ui.geometry.Offset(at.x - place.x / len * inward, at.y - place.y / len * inward)
+                val radius = side * 0.27f
+                drawCircle(letterColor, radius, head)
+                val user = place.user.ifEmpty { me }
+                val letter = com.chencohen.ptt.messaging.FaceLetter.of(names[user] ?: user)
+                if (letter != null) {
+                    val text = measurer.measure(letter.toString(), androidx.compose.ui.text.TextStyle(color = onLetter, fontSize = (radius * 1.1f).toSp(), fontWeight = FontWeight.Bold))
+                    drawText(text, topLeft = androidx.compose.ui.geometry.Offset(head.x - text.size.width / 2f, head.y - text.size.height / 2f))
+                }
+            }
+        }
+        if (layout.showMore) {
+            val text = measurer.measure("+${layout.more}", androidx.compose.ui.text.TextStyle(color = onLetter, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+            val w = text.size.width + 8.dp.toPx()
+            val h = text.size.height + 2.dp.toPx()
+            drawRoundRect(letterColor, androidx.compose.ui.geometry.Offset(c.x - w / 2, c.y - h / 2), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+            drawText(text, topLeft = androidx.compose.ui.geometry.Offset(c.x - text.size.width / 2f, c.y - text.size.height / 2f))
         }
     }
 }
@@ -71,7 +135,7 @@ internal fun GroupRow(group: Group, last: TextMessage?, author: String?, unread:
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GroupAvatar(group.name, group.picture)
+        GroupAvatar(group.name, group.picture, people = com.chencohen.ptt.messaging.GroupRing.people(group))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(groupName(group), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -253,7 +253,7 @@ data class ConversationHeader(val typing: Boolean, val presence: UserPresence?)
  * A group's chat instead of a contact's: its [name] and [picture] in the header, [line] under it (who is typing, or
  * how many members), and [note] in place of the line to write in when this user can't write (an invitation, gone).
  */
-data class GroupChat(val name: String, val picture: String?, val line: String, val note: String?, val members: List<String> = emptyList())
+data class GroupChat(val name: String, val picture: String?, val line: String, val note: String?, val members: List<String> = emptyList(), val people: List<String> = emptyList())
 
 /**
  * A conversation (docs/screens/conversation.md), Signal's: the contact in the header (a tap opens their page), the
@@ -3097,7 +3097,8 @@ private fun Modifier.fadeIn(): Modifier {
 private const val DRAFT_HOLD_MS = 1_500L
 
 /** The chat header's height under the status bar, and its face (2026-11-25, hen: slimmer; the live row rests below it). */
-private val HEADER_HEIGHT = 48.dp
+// 56 dp since its faces grew (2026-12-15, hen).
+private val HEADER_HEIGHT = 56.dp
 
 /**
  * [ring]: 2 a whole teal ring (on this chat's screen), 1 a dashed one (in its talk room), 0 none. From one to another
@@ -3358,7 +3359,9 @@ internal fun androidx.compose.foundation.lazy.LazyListState.unreadLineRoom(densi
 private val UNREAD_LINE_HEIGHT = 32.dp
 private val UNREAD_LINE_TOP = 96.dp
 
-private val HEADER_FACE = 32.dp
+// Bigger faces (2026-12-15, hen: "the faces in header ... will be bigger"): 44 dp, it was 32, so the header is 56 dp.
+private val HEADER_FACE = 44.dp
+private val GROUP_PICTURE = 40.dp
 
 @Composable
 private fun Header(user: String, contact: Contact?, header: ConversationHeader, actions: ConversationActions, canTalk: Boolean, here: Boolean = false, thread: (() -> Unit)? = null, threadSubtitle: String? = null) {
@@ -3464,7 +3467,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
             Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = actions.openContact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            com.chencohen.ptt.ui.groups.GroupAvatar(group.name, group.picture, HEADER_FACE)
+            com.chencohen.ptt.ui.groups.GroupAvatar(group.name, group.picture, GROUP_PICTURE, group.people)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(group.name, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 // "2 of 4 can hear now" while someone can't (2026-11-25, hen), else the group's own line.
@@ -3498,10 +3501,10 @@ private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<St
     if (members.isEmpty()) return
     val sorted = members.sortedBy { if (it in here) 0 else if (it in inRoom) 1 else 2 }
     val together = com.chencohen.ptt.ui.talk.LocalTogether.current
-    // A little bigger, with a little room between them (2026-11-25, hen).
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 196.dp).fillMaxHeight()) {
-        val step = 46.dp
-        val face = 36.dp
+    // A little bigger, with a little room between them (2026-11-25, hen); bigger again (2026-12-15, hen): 44 dp, it was 36.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 216.dp).fillMaxHeight()) {
+        val step = 52.dp
+        val face = 44.dp
         val fit = ((maxWidth - 8.dp) / step).toInt().coerceAtLeast(1)
         val shown = if (sorted.size <= fit) sorted else sorted.take((fit - 1).coerceAtLeast(1))
         val more = sorted.size - shown.size

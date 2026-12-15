@@ -1859,6 +1859,7 @@ object QuickReplyWindow {
                         name = title,
                         picture = group?.picture,
                         members = group?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
+                        people = group?.let { com.chencohen.ptt.messaging.GroupRing.people(it) }.orEmpty(),
                         line = "",
                         note = when (com.chencohen.ptt.messaging.GroupPage.note(group, me)) {
                             com.chencohen.ptt.messaging.GroupNote.MISSING -> context.getString(R.string.group_missing)

@@ -136,7 +136,7 @@ internal fun NewGroupScreen(
                 Modifier.clickable(role = Role.Button) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GroupAvatar(name, picture, 80.dp)
+                GroupAvatar(name, picture, 80.dp, remember(picked) { listOf(com.chencohen.ptt.myUser(context)) + picked })
                 Text(stringResource(if (picture == null) R.string.group_picture_add else R.string.group_picture_change), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(top = 6.dp))
             }
         }

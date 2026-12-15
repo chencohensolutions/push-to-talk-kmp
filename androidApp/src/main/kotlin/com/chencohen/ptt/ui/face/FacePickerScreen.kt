@@ -461,10 +461,13 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                     saving = true
                     scope.launch {
                         val bytes = withContext(Dispatchers.Default) { FaceMaker.encode(pickedNow) }
-                        val faces = withContext(Dispatchers.Default) {
-                            set.orEmpty().filterKeys { it != com.chencohen.ptt.face.Expression.NEUTRAL }.map { (e, b) -> e.code to FaceMaker.encode(b) }.toMap()
+                        val others = set.orEmpty().filterKeys { it != com.chencohen.ptt.face.Expression.NEUTRAL }
+                        val faces = withContext(Dispatchers.Default) { others.map { (e, b) -> e.code to FaceMaker.encode(b) }.toMap() }
+                        // Full size and lossless too, each sent after the small ones (2026-12-15, hen).
+                        val full = withContext(Dispatchers.Default) {
+                            others.map { (e, b) -> e.code to FaceMaker.encodeFull(b) }.toMap() + (com.chencohen.ptt.messaging.FullFaces.MAIN to FaceMaker.encodeFull(pickedNow))
                         }
-                        com.chencohen.ptt.sendFaceGift(context, forUser, bytes, faces, fallback)
+                        com.chencohen.ptt.sendFaceGift(context, forUser, bytes, faces, fallback, full)
                         saving = false
                         finish()
                     }
@@ -475,10 +478,13 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                     scope.launch {
                         val bytes = withContext(Dispatchers.Default) { FaceMaker.encode(pickedNow) }
                         // The expressions too, for the emoticons (each about 12 KB).
-                        val faces = withContext(Dispatchers.Default) {
-                            (set.orEmpty() + real).filterKeys { it != com.chencohen.ptt.face.Expression.NEUTRAL }.map { (e, b) -> e.code to FaceMaker.encode(b) }.toMap()
+                        val others = (set.orEmpty() + real).filterKeys { it != com.chencohen.ptt.face.Expression.NEUTRAL }
+                        val faces = withContext(Dispatchers.Default) { others.map { (e, b) -> e.code to FaceMaker.encode(b) }.toMap() }
+                        // Full size and lossless too, shown here and sent after the small ones (2026-12-15, hen).
+                        val full = withContext(Dispatchers.Default) {
+                            others.map { (e, b) -> e.code to FaceMaker.encodeFull(b) }.toMap() + (com.chencohen.ptt.messaging.FullFaces.MAIN to FaceMaker.encodeFull(pickedNow))
                         }
-                        com.chencohen.ptt.setMyFaces(context, bytes, faces)
+                        com.chencohen.ptt.setMyFaces(context, bytes, faces, full)
                         PictureAsked.setChosen(context, true)
                         saving = false
                         finish()

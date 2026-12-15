@@ -317,10 +317,11 @@ internal fun Modifier.myHalfBubble(look: BubbleLook, top: Boolean, progress: Flo
 // --- Faces in the gaps between messages --------------------------------------------------------------------------------
 
 /** A face in a gap, and the room a gap with faces takes under its bubble (the face floats in the middle of the gap). */
-internal val MARK_FACE = 22.dp
+// 30 dp (2026-12-15, hen: "the faces that indicates readings will be bigger"; it was 22).
+internal val MARK_FACE = 30.dp
 internal val MARK_SPACE = 4.dp
 private val MARK_TOP = 5.dp
-internal val MARK_ROOM = 26.dp
+internal val MARK_ROOM = 34.dp
 
 /** How many faces stand side by side in a row of [width]. */
 internal fun marksAcross(width: Dp): Int = ((width + MARK_SPACE) / (MARK_FACE + MARK_SPACE)).toInt().coerceAtLeast(2)
@@ -590,7 +591,7 @@ internal fun MarkPicture(who: String, read: Boolean) {
             ) {
                 Text(
                     com.chencohen.ptt.messaging.FaceLetter.of(who).orEmpty(), color = if (read) (if (theirs) LibraryColors.OnTheirs else LibraryColors.OnMine) else if (theirs) LibraryColors.TheirLine else LibraryColors.Muted,
-                    style = LibraryType.Tiny.copy(fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp)), maxLines = 1,
+                    style = LibraryType.Tiny.copy(fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp)), maxLines = 1,
                 )
             }
         }
