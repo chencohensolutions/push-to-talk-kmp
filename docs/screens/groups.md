@@ -5,6 +5,17 @@
 [design.md](../design.md), "Phase 4: groups".
 
 - **New chat** has **New group** first (the group icon in a Raised circle), then Add contact and the contacts.
+- **The group's picture** without a photo (2026-12-15, hen: "all faces surrounding the circle while their top of the
+  face is in direction to the center"; "don't add shoulder, use only the faces the app uses"; "b overlap"): the
+  members' faces in a ring (`GroupRing` in sharedLogic, `GroupAvatar` in `GroupParts.kt`). Each member's whole face
+  picture lies with its bottom edge just past the circle (1.02 of the radius), turned so the top of the head points at
+  the centre: the owner at the bottom, upright, the others clockwise in the group's order, me included. Only the
+  circle cuts, so it takes whatever neck or shoulders the picture has; neighbours overlap a little, drawn from the one
+  opposite the owner to the owner, in front. Pictures are 0.99 of the radius for up to 4, 0.88 for 5–6, 0.78 for 7–8.
+  Under 64 dp the first 6 show with no number; from 64 dp the first 8 and "+N" upright in the centre. A member with no
+  face is a round head in the ink colour with their letter, upright. A photo the owner picks still wins; with no face
+  among those shown it is the letter as before. Every phone draws it from the faces it holds; nothing is sent. New
+  group shows it as people are ticked. Mocks: the project's `group-ring-faces/`.
 - **New group:** the picture (a tap picks a photo; it is made small, at most 192 pixels a side), "Group name", and
   "Add people" (2026-12-06, hen: groups take anyone): **Add by email** (who has the address is ticked, "On Talk"; an
   address nobody has shows "Not on Talk: gets an invite once the group is made", ticked), then the paired contacts that

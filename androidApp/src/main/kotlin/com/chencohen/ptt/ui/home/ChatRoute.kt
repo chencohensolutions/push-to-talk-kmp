@@ -384,7 +384,7 @@ internal fun ChatRoute(
             name = optionsName,
             user = chat.takeIf { !isGroup },
             face = { size ->
-                if (groupChat != null) com.chencohen.ptt.ui.groups.GroupAvatar(groupChat.name, groupChat.picture, size)
+                if (groupChat != null) com.chencohen.ptt.ui.groups.GroupAvatar(groupChat.name, groupChat.picture, size, com.chencohen.ptt.messaging.GroupRing.people(groupChat))
                 else com.chencohen.ptt.ui.contacts.Avatar(chat, size, optionsName)
             },
             set = { option, on -> messaging.setChatOption(chat, option, on) },

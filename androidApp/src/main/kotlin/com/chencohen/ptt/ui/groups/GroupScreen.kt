@@ -98,7 +98,7 @@ internal fun GroupScreen(
                 Modifier.then(if (owner) Modifier.clickable(role = Role.Button) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GroupAvatar(group.name, group.picture, 80.dp)
+                GroupAvatar(group.name, group.picture, 80.dp, com.chencohen.ptt.messaging.GroupRing.people(group))
                 if (owner) Text(stringResource(R.string.group_picture_change), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(top = 6.dp))
             }
             Text(groupName(group), color = LibraryColors.OnBackground, style = LibraryType.PageTitle, modifier = Modifier.padding(top = 12.dp))

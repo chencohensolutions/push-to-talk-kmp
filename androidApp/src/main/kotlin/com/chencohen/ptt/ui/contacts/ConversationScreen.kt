@@ -3467,7 +3467,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
             Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = actions.openContact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            com.chencohen.ptt.ui.groups.GroupAvatar(group.name, group.picture, GROUP_PICTURE)
+            com.chencohen.ptt.ui.groups.GroupAvatar(group.name, group.picture, GROUP_PICTURE, com.chencohen.ptt.messaging.GroupRing.people(group))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(group.name, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 // "2 of 4 can hear now" while someone can't (2026-11-25, hen), else the group's own line.
