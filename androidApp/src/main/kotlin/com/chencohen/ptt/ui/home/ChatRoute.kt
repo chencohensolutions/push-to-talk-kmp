@@ -157,6 +157,7 @@ internal fun ChatRoute(
             GroupChat(
                 name = chatName,
                 members = group?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
+                people = group?.let { com.chencohen.ptt.messaging.GroupRing.people(it) }.orEmpty(),
                 picture = group?.picture,
                 line = when {
                     typers.isNotEmpty() -> com.chencohen.ptt.Gendered.stringFor(context, R.string.group_typing, typers, typers.joinToString(", "))
@@ -384,7 +385,7 @@ internal fun ChatRoute(
             name = optionsName,
             user = chat.takeIf { !isGroup },
             face = { size ->
-                if (groupChat != null) com.chencohen.ptt.ui.groups.GroupAvatar(groupChat.name, groupChat.picture, size, com.chencohen.ptt.messaging.GroupRing.people(groupChat))
+                if (groupChat != null) com.chencohen.ptt.ui.groups.GroupAvatar(groupChat.name, groupChat.picture, size, groupChat.people)
                 else com.chencohen.ptt.ui.contacts.Avatar(chat, size, optionsName)
             },
             set = { option, on -> messaging.setChatOption(chat, option, on) },
