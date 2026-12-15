@@ -50,6 +50,14 @@ internal object Faces {
         return withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { circled(it).asImageBitmap() } }
             ?.also { cache.put("$user/$id", it) }
     }
+
+    /** The whole picture, not cut by a circle: what a group's ring of faces draws (GroupRing). */
+    suspend fun loadWhole(context: Context, user: String, id: String): ImageBitmap? {
+        cached("$user#whole", id)?.let { return it }
+        val bytes = pictureOf(context, user) ?: return null
+        return withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+            ?.also { cache.put("$user#whole/$id", it) }
+    }
 }
 
 /** [user]'s face in expression [code] (this user's own: ""), or null while it loads or when there is none. */
@@ -70,6 +78,16 @@ internal fun faceOf(user: String): ImageBitmap? {
     val ids by Faces.ids(context).collectAsState()
     val id = ids[user] ?: return null
     val face by produceState(Faces.cached(user, id), user, id) { value = Faces.load(context, user, id) }
+    return face
+}
+
+/** [user]'s whole face picture, not circled (this user's own: ""), or null while it loads or when they have none. */
+@Composable
+internal fun wholeFaceOf(user: String): ImageBitmap? {
+    val context = LocalContext.current
+    val ids by Faces.ids(context).collectAsState()
+    val id = ids[user] ?: return null
+    val face by produceState(Faces.cached("$user#whole", id), user, id) { value = Faces.loadWhole(context, user, id) }
     return face
 }
 

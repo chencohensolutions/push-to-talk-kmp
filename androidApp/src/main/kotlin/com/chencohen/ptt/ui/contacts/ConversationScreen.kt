@@ -253,7 +253,7 @@ data class ConversationHeader(val typing: Boolean, val presence: UserPresence?)
  * A group's chat instead of a contact's: its [name] and [picture] in the header, [line] under it (who is typing, or
  * how many members), and [note] in place of the line to write in when this user can't write (an invitation, gone).
  */
-data class GroupChat(val name: String, val picture: String?, val line: String, val note: String?, val members: List<String> = emptyList())
+data class GroupChat(val name: String, val picture: String?, val line: String, val note: String?, val members: List<String> = emptyList(), val people: List<String> = emptyList())
 
 /**
  * A conversation (docs/screens/conversation.md), Signal's: the contact in the header (a tap opens their page), the
@@ -3467,7 +3467,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
             Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = actions.openContact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            com.chencohen.ptt.ui.groups.GroupAvatar(group.name, group.picture, GROUP_PICTURE)
+            com.chencohen.ptt.ui.groups.GroupAvatar(group.name, group.picture, GROUP_PICTURE, group.people)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(group.name, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 // "2 of 4 can hear now" while someone can't (2026-11-25, hen), else the group's own line.

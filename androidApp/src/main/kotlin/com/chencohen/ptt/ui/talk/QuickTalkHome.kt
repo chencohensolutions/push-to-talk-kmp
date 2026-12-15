@@ -693,7 +693,7 @@ private fun MyRowFace(me: String, size: Dp) {
 
 @Composable
 private fun RowFace(item: TalkListItem, size: Dp) {
-    if (item.group) GroupAvatar(item.name, item.groupPicture, size)
+    if (item.group) GroupAvatar(item.name, item.groupPicture, size, item.row?.group?.let(com.chencohen.ptt.messaging.GroupRing::people).orEmpty())
     else HearFace(item.chat, size) { Avatar(item.chat, size) }
 }
 
