@@ -138,4 +138,28 @@ class PortraitTest {
         kotlin.test.assertEquals(PortraitSteps.MOST_WORDS, PortraitSteps.wordsGuidance(1f))
         kotlin.test.assertEquals(PortraitSteps.LEAST_FACE, PortraitSteps.faceGuidance(1f))
     }
+
+    @Test fun theScheduleOfSixIsTheStoredOne() {
+        val made = PortraitSteps.schedule(6)
+        assertEquals(PortraitSteps.STEPS.map { it.timestep }, made.map { it.timestep })
+        for ((a, b) in PortraitSteps.STEPS.zip(made)) {
+            assertEquals(a.alpha, b.alpha, 1e-5f)
+            assertEquals(a.alphaPrev ?: -1f, b.alphaPrev ?: -1f, 1e-5f)
+            assertEquals(a.cSkip, b.cSkip, 1e-12f)
+            assertEquals(a.cOut, b.cOut, 1e-6f)
+        }
+    }
+
+    @Test fun twentySteps() {
+        val s = PortraitSteps.schedule(20)
+        assertEquals(20, s.size)
+        assertEquals(859, s.first().timestep)
+        assertEquals(99, s.last().timestep)
+        assertEquals(null, s.last().noise)
+        val n = PortraitSteps.stepNoise(1)
+        val mean = n.average()
+        val sd = kotlin.math.sqrt(n.map { (it - mean) * (it - mean) }.average())
+        kotlin.test.assertTrue(kotlin.math.abs(mean) < 0.05 && kotlin.math.abs(sd - 1) < 0.05, "$mean $sd")
+        kotlin.test.assertContentEquals(n, PortraitSteps.stepNoise(1))
+    }
 }

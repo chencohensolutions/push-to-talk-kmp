@@ -87,11 +87,6 @@ object Portrait {
         Remote("assets/prompts/person_uncond.f16", 118_272, "cf34d789c2094234f41f385dca0ad0429444fe590b1e68ed8b9a3af145548794"),
         Remote("assets/noise/vae_eps.f16", 32_768, "d5cbc5c75acc005298edb5ff9c1aba574415d120bee9517e5e3feab727130829"),
         Remote("assets/noise/init_noise.f16", 32_768, "06bcd7e6acd2711abaa381d527bd0413e2ebcc00c68275e684784983e36e2bbc"),
-        Remote("assets/noise/step_noise_1.f16", 32_768, "e243a3af3fbf1cf280b3227b29a4b4ef25bcf0981d652a7a9541c1b4cde4f741"),
-        Remote("assets/noise/step_noise_2.f16", 32_768, "987382eac092f8ece855125263d02f9a3393a34b2f72e88986cb300aab2c5995"),
-        Remote("assets/noise/step_noise_3.f16", 32_768, "2b32b7451d376a79f9a7081fcfc5a088d9b9a60083dbb0e755608f69364823cb"),
-        Remote("assets/noise/step_noise_4.f16", 32_768, "c1c6b5d8b38d332c90805015ef46945d74ac4b93729a65f1a3bf5ddda4ac4d6a"),
-        Remote("assets/noise/step_noise_5.f16", 32_768, "c2183d9f37d82c91d7fa264e91bace84349c173acdfcb7a8cb4939c76ea75c43"),
         // The head's cut-out (PortraitHead): MediaPipe's multiclass selfie segmenter (Apache-2.0), version 1, on the CPU.
         Remote(
             SEGMENTER, 16_371_837, "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
@@ -275,7 +270,7 @@ object Portrait {
                 val cond = words?.let { encode(context, npu, it).also { took("text encoder") } } ?: asset(context, npu, "person_cond.f16")
                 val uncond = avoid?.let { encode(context, npu, it) } ?: asset(context, npu, "person_uncond.f16")
                 val ipUncond = asset(context, npu, "ip_uncond.f16")
-                val steps = PortraitSteps.STEPS
+                val steps = PortraitSteps.schedule(PortraitSteps.COUNT)
                 state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = 0, steps = steps.size)
                 x = use(context, Model.UNET, npu) { unet ->
                     var latent = x
@@ -283,7 +278,7 @@ object Portrait {
                         val t = floatArrayOf(s.timestep.toFloat())
                         val eU = unet.run(listOf(latent, t, uncond, ipUncond))[0]
                         val eC = unet.run(listOf(latent, t, cond, ip))[0]
-                        val noise = s.noise?.let { asset(context, npu, "$it.f16") }
+                        val noise = s.alphaPrev?.let { PortraitSteps.stepNoise(i + 1) }
                         latent = if (words == null) PortraitSteps.step(latent, s, eU, eC, noise) else {
                             // The words and the face guided apart, by the dial: one more pass, the words without the face.
                             val eW = unet.run(listOf(latent, t, cond, ipUncond))[0]

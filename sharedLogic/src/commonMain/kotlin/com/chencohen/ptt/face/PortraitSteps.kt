@@ -38,6 +38,50 @@ object PortraitSteps {
         Step(159, 0.8149898052215576f, null, 9.88884835559824e-08f, 0.999999950555757f, null),
     )
 
+    /** How many LCM steps the portrait takes (2026-12-15, hen: "replace 6 step with 20-25 steps"). */
+    const val COUNT = 20
+
+    /**
+     * [n] LCM steps from timestep 859 (strength 0.9), as diffusers' LCMScheduler spaces them: the 50 original steps'
+     * grid (19, 39 … 999), from 859 down, every (43 / n)th; [STEPS] is [schedule] (6). SD 1.5's scaled-linear
+     * alpha_cumprod, LCM's boundary condition (σ_data 0.5, timestep scaling 10). A step's noise: [stepNoise].
+     */
+    fun schedule(n: Int): List<Step> {
+        val grid = (859 downTo 19 step 20).toList()
+        val skip = (grid.size / n).coerceAtLeast(1)
+        val ts = grid.indices.step(skip).map { grid[it] }.take(n)
+        return ts.mapIndexed { i, t ->
+            val scaled = t * 10.0
+            val cSkip = 0.25 / (scaled * scaled + 0.25)
+            val cOut = scaled / sqrt(scaled * scaled + 0.25)
+            val prev = ts.getOrNull(i + 1)
+            Step(t, ALPHAS[t].toFloat(), prev?.let { ALPHAS[it].toFloat() }, cSkip.toFloat(), cOut.toFloat(), prev?.let { "step_$i" })
+        }
+    }
+
+    /** SD 1.5's alpha_cumprod for each of the 1000 timesteps (scaled-linear betas 0.00085 to 0.012). */
+    private val ALPHAS: DoubleArray by lazy {
+        val a = sqrt(0.00085)
+        val b = sqrt(0.012)
+        var cum = 1.0
+        DoubleArray(1000) { t -> val beta = (a + (b - a) * t / 999.0).let { it * it }; cum *= 1 - beta; cum }
+    }
+
+    /** Step [i]'s noise: Gaussian, the same for the same step every time (seeded), so a face draws the same again. */
+    fun stepNoise(i: Int): FloatArray {
+        val r = kotlin.random.Random(3_000 + i)
+        val out = FloatArray(LATENT)
+        var k = 0
+        while (k < LATENT) {
+            val u1 = r.nextDouble().coerceAtLeast(1e-12)
+            val u2 = r.nextDouble()
+            val m = sqrt(-2.0 * kotlin.math.ln(u1))
+            out[k++] = (m * kotlin.math.cos(2 * kotlin.math.PI * u2)).toFloat()
+            if (k < LATENT) out[k++] = (m * kotlin.math.sin(2 * kotlin.math.PI * u2)).toFloat()
+        }
+        return out
+    }
+
     /** The stored noise (seed 3), as tools/face/sd's assets/noise names them. */
     val NOISES = listOf("vae_eps", "init_noise") + (1..5).map { "step_noise_$it" }
 
