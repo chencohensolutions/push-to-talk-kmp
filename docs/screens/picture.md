@@ -26,6 +26,8 @@ home. A phone that just joined offers it in Get ready instead, as its first step
   gets a muted line under the drawing: "The head is turned a lot. A photo facing the camera looks best."
 - The prompt box starts with "cartoon man cute" / "cartoon woman cute" (the user's own gender; "person" when not set),
   the things to avoid empty, and the dial at Like the words (2026-12-15, hen).
+- Draw again keeps the face (and its expressions) on screen until the new one is drawn, then crossfades to it; the
+  progress (download, then the drawing's steps) shows under the picture (2026-12-15, hen).
 - Take a selfie asks for the camera permission first when Talk doesn't have it (Android refuses the camera app's
   intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
   camera for a selfie, or to pick a photo instead.
