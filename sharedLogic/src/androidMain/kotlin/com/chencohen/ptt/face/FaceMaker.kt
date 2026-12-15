@@ -45,7 +45,7 @@ data class ModelProgress(val done: Long = 0, val total: Long = 0, val ready: Boo
 
 /**
  * Makes a person's picture on the phone only (2026-11-24, hen): their face found in a photo (ML Kit), head cut out on a clear background (MediaPipe selfie segmenter, Apache-2.0, bundled), drawn in a [FaceStyle],
- * 256 px WebP with alpha, about 15 KB. The photo is never kept or sent.
+ * kept at the size drawn (512 px portrait) as lossless WebP, with a 256 px small copy for older apps. The photo is never kept or sent.
  */
 object FaceMaker {
     /** The styles' models are published here (a release of the app's repository). */
@@ -613,14 +613,16 @@ object FaceMaker {
         return soft
     }
 
-    /** [prepared] drawn in [style]: the 256 px picture (alpha outside the person). */
+    /**
+     * [prepared] drawn in [style], at the size it is drawn at (alpha outside the person): 512 px for the portrait,
+     * 384 for the older styles (2026-12-15, hen: "save the original resolution"). [encode] makes the small copy.
+     */
     suspend fun draw(context: Context, prepared: Prepared, style: FaceStyle): Bitmap? =
-        portraitOf(context, prepared)?.let { portraitBitmap(it.pixels) }
-            ?: drawFull(context, prepared, style)?.let { Bitmap.createScaledBitmap(it, OUT, OUT, true) }
+        portraitOf(context, prepared)?.let { portraitBitmap(it.pixels) } ?: drawFull(context, prepared, style)
 
     /**
      * [prepared] drawn in [style] with each [Expression] (2026-11-24, hen: the faces as emoticons): the style once, then
-     * the face bent into each expression on the phone (Expressions); 256 px each, alpha outside the head.
+     * the face bent into each expression on the phone (Expressions); at the size drawn, alpha outside the head.
      */
     suspend fun drawSet(context: Context, prepared: Prepared, style: FaceStyle, strength: Float = FaceMotion.CARTOON): Map<Expression, Bitmap>? = withContext(Dispatchers.Default) {
         portraitOf(context, prepared)?.let { p -> return@withContext Expression.entries.associateWith { e -> portraitOne(p, e, strength) } }
@@ -779,8 +781,7 @@ object FaceMaker {
 
     private fun portraitBitmap(pixels: IntArray): Bitmap {
         val side = PortraitSteps.SIDE
-        val full = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
-        return Bitmap.createScaledBitmap(full, OUT, OUT, true).also { if (it !== full) full.recycle() }
+        return Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
     }
 
     /** The biggest face ML Kit finds in [picture], with its outlines; null when none. */
@@ -812,7 +813,7 @@ object FaceMaker {
             val mask = FloatArray(px.size) { ((px[it] ushr 24) and 0xff) / 255f }
             drawFull(context, Prepared(crop, mask, marks), style)
         } ?: full
-        return Bitmap.createScaledBitmap(drawn, OUT, OUT, true)
+        return drawn
     }
 
     /**
@@ -860,8 +861,21 @@ object FaceMaker {
         Bitmap.createBitmap(out, SIZE, SIZE, Bitmap.Config.ARGB_8888)
     }
 
-    /** The picture as sent: WebP with alpha, about 15 KB. */
-    fun encode(picture: Bitmap): ByteArray = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, 80, it) }.toByteArray()
+    /**
+     * The small copy, as phones with older apps take it inline (ProfileContent, FaceGiftContent): 256 px WebP with
+     * alpha, about 12 KB.
+     */
+    fun encode(picture: Bitmap): ByteArray {
+        val small = if (picture.width > OUT) Bitmap.createScaledBitmap(picture, OUT, OUT, true) else picture
+        return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.WEBP_LOSSY, 80, it) }.toByteArray()
+            .also { if (small !== picture) small.recycle() }
+    }
+
+    /**
+     * The full-size copy, lossless WebP with alpha (2026-12-15, hen: "save the original resolution", lossless WebP
+     * picked over PNG, ~40% smaller): 70 to 140 KB, so each goes in its own message (FullFaceContent).
+     */
+    fun encodeFull(picture: Bitmap): ByteArray = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, it) }.toByteArray()
 
     private fun withAlpha(color: Int, a: Float): Int = (color and 0x00ffffff) or ((a * 255).roundToInt().coerceIn(0, 255) shl 24)
 

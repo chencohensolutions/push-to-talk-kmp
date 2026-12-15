@@ -946,18 +946,18 @@ suspend fun faceImageOf(context: Context, user: String, code: Int): ByteArray? {
 }
 
 /** This user's picture and its expressions, end to end to their contacts and groups. */
-fun setMyFaces(context: Context, image: ByteArray?, faces: Map<Int, ByteArray>) {
+fun setMyFaces(context: Context, image: ByteArray?, faces: Map<Int, ByteArray>, full: Map<Int, ByteArray> = emptyMap()) {
     val messaging = hub(context)
-    background.launch { messaging.setMyPicture(image, faces) }
+    background.launch { messaging.setMyPicture(image, faces, full) }
 }
 
 /**
  * Sends [user] a face this user made for them from a photo ([image] and its expressions; 2026-12-07, hen): their phone
  * takes it as their own picture unless they have one. Older apps show [fallback].
  */
-fun sendFaceGift(context: Context, user: String, image: ByteArray, faces: Map<Int, ByteArray>, fallback: String) {
+fun sendFaceGift(context: Context, user: String, image: ByteArray, faces: Map<Int, ByteArray>, fallback: String, full: Map<Int, ByteArray> = emptyMap()) {
     val messaging = hub(context)
-    background.launch { messaging.sendFaceGift(user, image, faces, fallback) }
+    background.launch { messaging.sendFaceGift(user, image, faces, fallback, full) }
 }
 
 /** Keep it, on the card of a face a contact made for this user ([id]). */
