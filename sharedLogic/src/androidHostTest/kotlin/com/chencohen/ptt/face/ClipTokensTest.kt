@@ -45,18 +45,23 @@ class PortraitPromptTest {
     private val tokens get() = clip
 
     @Test fun theStoredPromptsFit() {
-        kotlin.test.assertTrue(tokens.count(PortraitPrompt.PROMPT) <= ClipTokens.LENGTH)
-        kotlin.test.assertTrue(tokens.count(PortraitPrompt.NEGATIVE) <= ClipTokens.LENGTH)
-        assertEquals(PortraitPrompt.PROMPT, PortraitPrompt.fit(PortraitPrompt.PROMPT, tokens::count))
+        kotlin.test.assertTrue(tokens.count(PortraitPrompt.STORED_PROMPT) <= ClipTokens.LENGTH)
+        kotlin.test.assertTrue(tokens.count(PortraitPrompt.STORED_NEGATIVE) <= ClipTokens.LENGTH)
+        assertEquals(PortraitPrompt.STORED_PROMPT, PortraitPrompt.fit(PortraitPrompt.STORED_PROMPT, tokens::count))
         // The stored negative as CLIP read it: its 77 tokens are the longer stored text's, cut.
-        val longer = PortraitPrompt.NEGATIVE + ", deformed, wrinkles, harsh skin"
-        kotlin.test.assertContentEquals(tokens.ids(longer), tokens.ids(PortraitPrompt.NEGATIVE))
+        val longer = PortraitPrompt.STORED_NEGATIVE + ", deformed, wrinkles, harsh skin"
+        kotlin.test.assertContentEquals(tokens.ids(longer), tokens.ids(PortraitPrompt.STORED_NEGATIVE))
     }
 
     @Test fun aLongTextIsCutToFit() {
         val p = PortraitPrompt.fit("a pirate with a big hat, ".repeat(20), tokens::count)
         kotlin.test.assertTrue(tokens.count(p) <= ClipTokens.LENGTH)
         kotlin.test.assertTrue(p.startsWith("a pirate with a big hat") && !p.endsWith(","))
+    }
+
+    @Test fun nothingToAvoidIsJustTheEnds() {
+        assertEquals("", PortraitPrompt.fit(PortraitPrompt.NEGATIVE, tokens::count))
+        kotlin.test.assertContentEquals(intArrayOf(49406) + IntArray(76) { 49407 }, tokens.ids(""))
     }
 
     @Test fun spacesAreMadeSingle() = assertEquals("a b, c", PortraitPrompt.fit("  a   b,\n c ", tokens::count))

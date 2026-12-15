@@ -253,7 +253,7 @@ object FaceMaker {
         /** The portrait's crop ([WIDE] px, more room around the head) and its head's outline; null: the portrait isn't drawn. */
         internal var wide: Bitmap? = null
         internal var wideMask: FloatArray? = null
-        /** The portrait's prompt and things to avoid, as the person wrote them (the stored ones until edited). */
+        /** The portrait's prompt and things to avoid, as the person wrote them (PortraitPrompt's first ones until edited). */
         @Volatile var prompt: String = PortraitPrompt.PROMPT
             internal set
         @Volatile var negative: String = PortraitPrompt.NEGATIVE
@@ -697,15 +697,14 @@ object FaceMaker {
             val identity = IntArray(PortraitSteps.CLIP * PortraitSteps.CLIP).also { clip.getPixels(it, 0, PortraitSteps.CLIP, 0, 0, PortraitSteps.CLIP, PortraitSteps.CLIP) }
             clip.recycle()
             took("canvas and reference")
-            // The person's own prompt and things to avoid (2026-12-15, hen: "i want to be able to edit the whole prompt"):
-            // the stored ones as their stored embeddings; edited, their Hebrew pieces in English, cut to 77 tokens.
-            val edited = prepared.prompt != PortraitPrompt.PROMPT || prepared.negative != PortraitPrompt.NEGATIVE
-            val tokens = if (edited && Portrait.fetchWords(context)) Portrait.tokens(context) else null
-            suspend fun mine(text: String, stored: String) =
-                if (text == stored || tokens == null) null else PortraitPrompt.fit(PortraitWords.englishPieces(text), tokens::count)
-            val prompt = mine(prepared.prompt, PortraitPrompt.PROMPT)
-            val negative = mine(prepared.negative, PortraitPrompt.NEGATIVE)
-            if (edited) Log.i("Portrait", "prompt: ${prompt ?: "(stored)"} | avoid: ${negative ?: "(stored)"}")
+            // The person's own prompt and things to avoid (2026-12-15, hen: "i want to be able to edit the whole prompt";
+            // "cartoon" and nothing to avoid at first): their Hebrew pieces in English, cut to 77 tokens. Without the text
+            // encoder (not downloaded), the stored prompt's embeddings (PortraitPrompt.STORED_PROMPT).
+            val tokens = if (Portrait.fetchWords(context)) Portrait.tokens(context) else null
+            suspend fun mine(text: String) = tokens?.let { PortraitPrompt.fit(PortraitWords.englishPieces(text), it::count) }
+            val prompt = mine(prepared.prompt)
+            val negative = mine(prepared.negative)
+            Log.i("Portrait", "prompt: ${prompt ?: "(stored)"} | avoid: ${negative ?: "(stored)"}")
             took("words")
             val rgb = Portrait.draw(context, canvas, identity, prompt, negative, prepared.dial) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
             took("drawn")

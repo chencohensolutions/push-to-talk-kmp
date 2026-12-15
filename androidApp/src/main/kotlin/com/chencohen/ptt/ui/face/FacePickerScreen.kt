@@ -356,9 +356,9 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                     promptText = P.PROMPT
                     negativeText = P.NEGATIVE
                 }, enabled = !redrawingAll)
-                // The dial (2026-12-15, hen: "yes, add the dial"): how far the prompt pulls against the photo.
-                val edited = P.tidy(promptText) != P.PROMPT
-                if (edited) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                // The dial (2026-12-15, hen: "yes, add the dial"): how far the prompt pulls against the photo; always, since the
+                // prompt is always the person's ("cartoon" at first).
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                     val title = stringResource(R.string.face_prompt_dial)
                     Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
                     Slider(
@@ -371,7 +371,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                         Text(stringResource(R.string.face_prompt_dial_words), color = LibraryColors.Muted, style = LibraryType.Small)
                     }
                 }
-                val changed = P.tidy(promptText) != portrait.prompt || P.tidy(negativeText) != portrait.negative || (edited && dial != portrait.dial)
+                val changed = P.tidy(promptText) != portrait.prompt || P.tidy(negativeText) != portrait.negative || dial != portrait.dial
                 if (changed) SecondaryButton(stringResource(R.string.face_prompt_draw), {
                     redrawingAll = true
                     scope.launch {
