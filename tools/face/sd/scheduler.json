@@ -1,0 +1,85 @@
+{
+ "scheduler": "LCMScheduler",
+ "train_timesteps": 1000,
+ "beta_schedule": "scaled_linear",
+ "beta_start": 0.00085,
+ "beta_end": 0.012,
+ "num_inference_steps": 7,
+ "strength": 0.9,
+ "guidance_scale": 1.5,
+ "ip_adapter_scale": 1.0,
+ "vae_scaling_factor": 0.18215,
+ "latent_timestep": 859,
+ "latent_alpha_cumprod": 0.021362485364079475,
+ "seed": 3,
+ "steps": [
+  {
+   "timestep": 859,
+   "alpha_cumprod": 0.021362485364079475,
+   "prev_timestep": 719,
+   "alpha_cumprod_prev": 0.0715966746211052,
+   "c_skip": 3.388080180313356e-09,
+   "c_out": 0.9999999983059599,
+   "noise": "step_noise_1"
+  },
+  {
+   "timestep": 719,
+   "alpha_cumprod": 0.0715966746211052,
+   "prev_timestep": 579,
+   "alpha_cumprod_prev": 0.18195202946662903,
+   "c_skip": 4.835954719814673e-09,
+   "c_out": 0.9999999975820226,
+   "noise": "step_noise_2"
+  },
+  {
+   "timestep": 579,
+   "alpha_cumprod": 0.18195202946662903,
+   "prev_timestep": 439,
+   "alpha_cumprod_prev": 0.36357131600379944,
+   "c_skip": 7.45732169202662e-09,
+   "c_out": 0.9999999962713391,
+   "noise": "step_noise_3"
+  },
+  {
+   "timestep": 439,
+   "alpha_cumprod": 0.36357131600379944,
+   "prev_timestep": 299,
+   "alpha_cumprod_prev": 0.5921828150749207,
+   "c_skip": 1.297212015073448e-08,
+   "c_out": 0.9999999935139399,
+   "noise": "step_noise_4"
+  },
+  {
+   "timestep": 299,
+   "alpha_cumprod": 0.5921828150749207,
+   "prev_timestep": 159,
+   "alpha_cumprod_prev": 0.8149898052215576,
+   "c_skip": 2.7963892239351566e-08,
+   "c_out": 0.9999999860180537,
+   "noise": "step_noise_5"
+  },
+  {
+   "timestep": 159,
+   "alpha_cumprod": 0.8149898052215576,
+   "prev_timestep": null,
+   "alpha_cumprod_prev": null,
+   "c_skip": 9.88884835559824e-08,
+   "c_out": 0.999999950555757,
+   "noise": null
+  }
+ ],
+ "formulas": {
+  "init": "latents = 0.18215*(mean + std*vae_eps); latents = sqrt(a)*latents + sqrt(1-a)*init_noise  (a = latent_alpha_cumprod)",
+  "cfg": "eps = eps_uncond + guidance_scale*(eps_cond - eps_uncond)",
+  "step": "x0 = (x - sqrt(1-a_t)*eps)/sqrt(a_t); d = c_out*x0 + c_skip*x; x = sqrt(a_prev)*d + sqrt(1-a_prev)*noise  (last step: x = d)"
+ },
+ "scheduler_timesteps": [
+  899,
+  779,
+  659,
+  519,
+  399,
+  259,
+  139
+ ]
+}

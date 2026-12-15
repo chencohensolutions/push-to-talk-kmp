@@ -60,6 +60,9 @@ kotlin {
             api(libs.livekit.android)
             // Follow my face in video calls (on the phone, bundled: works offline).
             implementation(libs.mlkit.face.detection)
+            // The portrait's prompt box in Hebrew (face/Portrait.kt): ML Kit's on-device translation to English, its model
+            // downloaded the first time Hebrew is written.
+            implementation(libs.mlkit.translate)
             // Shared videos' previews (media/AndroidMediaPreparer.kt): HEVC through Media3 Transformer.
             implementation(libs.androidx.media3.transformer)
             // Silero VAD for hands-free bursts in the car on LiteRT from Google Play services (talk/SileroSpeechDetector.kt):

@@ -1,0 +1,410 @@
+{
+ "format": "QNN HTP context binaries, Snapdragon 8 Elite (SM8750, Hexagon v79), QAIRT 2.40.0.251030 (loads with the 2.40 and 2.52 runtimes). IO float32, NCHW (layout and datatype preserved). Same assets and pipeline as the LiteRT set.",
+ "files": [
+  {
+   "file": "image_encoder.bin",
+   "bytes": 624979968,
+   "sha256": "ba4e5ca639c33809f8c279abd3f7a6258303fabcebe5889864502a31acf70025",
+   "graph": "image_encoder",
+   "note": "w8a16, calibrated on 16 identity crops.",
+   "inputs": [
+    {
+     "name": "pixel_values",
+     "shape": [
+      1,
+      3,
+      224,
+      224
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "ip_tokens",
+     "shape": [
+      1,
+      257,
+      768
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "modnet.bin",
+   "bytes": 15765504,
+   "sha256": "7eb89e590a1125d74bc63007ac0821a4d2a63144197898b6d810c0134325679b",
+   "graph": "modnet",
+   "note": "float16.",
+   "inputs": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      3,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "output",
+     "shape": [
+      1,
+      1,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "unet.bin",
+   "bytes": 895025152,
+   "sha256": "7a488b844f552493f5a6b751c981d44ca43e12f46d8a7809bdd2e17b0e067b03",
+   "graph": "unet",
+   "note": "w8a16: 8-bit per-channel weights, 16-bit activations, calibrated on 32 UNet calls.",
+   "inputs": [
+    {
+     "name": "sample",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "timestep",
+     "shape": [
+      1
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "text_embeds",
+     "shape": [
+      1,
+      77,
+      768
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "ip_tokens",
+     "shape": [
+      1,
+      257,
+      768
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "noise_pred",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "vae_decoder.bin",
+   "bytes": 111288320,
+   "sha256": "63505de7c684c5943f4518d47297d416c542dd447de390278e0884764eaad47e",
+   "graph": "vae_decoder",
+   "note": "float16.",
+   "inputs": [
+    {
+     "name": "latents",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "shape": [
+      1,
+      3,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "vae_encoder.bin",
+   "bytes": 76136448,
+   "sha256": "c4131441fe1ab075362e5830709649471269b8e08d76da09aa8be6d7549ce7a5",
+   "graph": "vae_encoder",
+   "note": "float16.",
+   "inputs": [
+    {
+     "name": "image",
+     "shape": [
+      1,
+      3,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mean",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "std",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "assets/scheduler.json",
+   "bytes": 2182,
+   "sha256": "a694434d68da32b3ab2e6a71503f8ef2b3a0f8d3d1e51a2ea41d5ab1b1e81323"
+  },
+  {
+   "file": "assets/ip_uncond.f16",
+   "bytes": 394752,
+   "sha256": "bacf2b70b331701148e7cead999bb36ca82e1368dd2be70d29ee299a502064f0",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    257,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/prompts.json",
+   "bytes": 3527,
+   "sha256": "6fc1119ffff353d30afc12f29a60dc9994a73a981b567b836226d6bf567a4254"
+  },
+  {
+   "file": "assets/prompts/man_cond.f16",
+   "bytes": 118272,
+   "sha256": "3000e9bd1a8bc3d608dcb5964d34a7c374656d5f666e022804b86df3c56553bf",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/man_glasses_cond.f16",
+   "bytes": 118272,
+   "sha256": "381b3794a951f7b75518775a2ca9918c8d3bb95287cd54a763bab5268fc1e1ba",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/man_glasses_uncond.f16",
+   "bytes": 118272,
+   "sha256": "3679acbbc61b4d8353bf22f93ca95b7875668e652b3eb16a5b9a24ccb9ca5f2e",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/man_uncond.f16",
+   "bytes": 118272,
+   "sha256": "734d11e99aecd674bb64fb4fe2910e58b1e17bfe637204aba46557f40c07a903",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/person_cond.f16",
+   "bytes": 118272,
+   "sha256": "65445fb574fb9caa7619ccfc9fbf1899bf8017f7c840fd7df3241bf72941dd97",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/person_uncond.f16",
+   "bytes": 118272,
+   "sha256": "cf34d789c2094234f41f385dca0ad0429444fe590b1e68ed8b9a3af145548794",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_cond.f16",
+   "bytes": 118272,
+   "sha256": "2394d8e040bad4aaa7d59fcc0693b3d2854f1d45c2fa9ad84dfc8a8bf9f003af",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_glasses_cond.f16",
+   "bytes": 118272,
+   "sha256": "c08d2ca737e23f9d53d47027c4cb88d304200019dd08482c6fa76ed33376569f",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_glasses_uncond.f16",
+   "bytes": 118272,
+   "sha256": "3679acbbc61b4d8353bf22f93ca95b7875668e652b3eb16a5b9a24ccb9ca5f2e",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_uncond.f16",
+   "bytes": 118272,
+   "sha256": "734d11e99aecd674bb64fb4fe2910e58b1e17bfe637204aba46557f40c07a903",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/noise/init_noise.f16",
+   "bytes": 32768,
+   "sha256": "06bcd7e6acd2711abaa381d527bd0413e2ebcc00c68275e684784983e36e2bbc",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_1.f16",
+   "bytes": 32768,
+   "sha256": "e243a3af3fbf1cf280b3227b29a4b4ef25bcf0981d652a7a9541c1b4cde4f741",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_2.f16",
+   "bytes": 32768,
+   "sha256": "987382eac092f8ece855125263d02f9a3393a34b2f72e88986cb300aab2c5995",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_3.f16",
+   "bytes": 32768,
+   "sha256": "2b32b7451d376a79f9a7081fcfc5a088d9b9a60083dbb0e755608f69364823cb",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_4.f16",
+   "bytes": 32768,
+   "sha256": "c1c6b5d8b38d332c90805015ef46945d74ac4b93729a65f1a3bf5ddda4ac4d6a",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_5.f16",
+   "bytes": 32768,
+   "sha256": "c2183d9f37d82c91d7fa264e91bace84349c173acdfcb7a8cb4939c76ea75c43",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/vae_eps.f16",
+   "bytes": 32768,
+   "sha256": "d5cbc5c75acc005298edb5ff9c1aba574415d120bee9517e5e3feab727130829",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  }
+ ],
+ "total_bytes": 1725007949
+}
