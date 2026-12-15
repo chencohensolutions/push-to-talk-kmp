@@ -1067,6 +1067,9 @@
     <string name="settings_picture_title">Your picture</string>
     <string name="settings_picture_body">A drawing of your face, made on this phone</string>
     <string name="face_expressions">Your faces, to send in chats</string>
+    <string name="face_prompt_label">Describe it (optional)</string>
+    <string name="face_prompt_hint">e.g. pixar style, red hair, a hat</string>
+    <string name="face_prompt_draw">Draw again</string>
     <string name="face_turn_front">Turn to face the camera</string>
     <string name="face_too_turned">The head is turned a lot. A photo facing the camera looks best.</string>
     <string name="face_motion">How much: %s</string>

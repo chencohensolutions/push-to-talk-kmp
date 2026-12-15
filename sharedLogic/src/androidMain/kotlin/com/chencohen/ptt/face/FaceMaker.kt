@@ -253,6 +253,19 @@ object FaceMaker {
         /** The portrait's crop ([WIDE] px, more room around the head) and its head's outline; null: the portrait isn't drawn. */
         internal var wide: Bitmap? = null
         internal var wideMask: FloatArray? = null
+        /** The person's own words for the portrait (the prompt box), as written; empty: the stored prompt. */
+        @Volatile var words: String = ""
+            internal set
+    }
+
+    /**
+     * [prepared]'s portrait drawn again with [words] (2026-12-14, hen: "yes, add the prompt box"): the next draw, drawSet
+     * or drawOne draws it anew.
+     */
+    suspend fun reword(prepared: Prepared, words: String) = portraits.withLock {
+        prepared.words = words.trim()
+        prepared.portrait = null
+        prepared.portraitTried = false
     }
 
     /** The portrait, [PortraitSteps.SIDE]² with its alpha, framed, and its face's points for the expressions. */
@@ -677,7 +690,14 @@ object FaceMaker {
             val identity = IntArray(PortraitSteps.CLIP * PortraitSteps.CLIP).also { clip.getPixels(it, 0, PortraitSteps.CLIP, 0, 0, PortraitSteps.CLIP, PortraitSteps.CLIP) }
             clip.recycle()
             took("canvas and reference")
-            val rgb = Portrait.draw(context, canvas, identity) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
+            // The person's words, in English, between the passport framing and the background (PortraitPrompt).
+            val prompt = prepared.words.takeIf { it.isNotEmpty() }?.let { w ->
+                if (!Portrait.fetchWords(context)) return@let null
+                val english = PortraitWords.english(w)
+                Portrait.tokens(context)?.let { t -> PortraitPrompt.of(english, t::count) }
+            }
+            took("words")
+            val rgb = Portrait.draw(context, canvas, identity, prompt) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
             took("drawn")
             debug.save("4-drawn", rgb, side)
             val alpha = Portrait.alpha(context, rgb) ?: return null

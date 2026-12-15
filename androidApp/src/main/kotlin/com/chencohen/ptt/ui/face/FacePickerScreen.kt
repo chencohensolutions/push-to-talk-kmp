@@ -115,6 +115,9 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     val levels = remember { mutableStateMapOf<com.chencohen.ptt.face.Expression, Float>() }
     var sliding by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
     var redrawing by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
+    // The prompt box's words, and whether the portrait is being drawn again with them.
+    var words by remember { mutableStateOf("") }
+    var redrawingAll by remember { mutableStateOf(false) }
     LaunchedEffect(prepared, chosen) {
         set = null
         levels.clear()
@@ -329,6 +332,31 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
+                // The prompt box (2026-12-14, hen: "yes, add the prompt box"): the person's words, the face kept centred
+                // in the passport framing (PortraitPrompt); Draw again draws the portrait and its expressions anew.
+                val portrait = it
+                androidx.compose.material3.OutlinedTextField(
+                    value = words, onValueChange = { v -> words = v.take(200) },
+                    label = { Text(stringResource(R.string.face_prompt_label)) },
+                    placeholder = { Text(stringResource(R.string.face_prompt_hint)) },
+                    singleLine = true, enabled = !redrawingAll,
+                    modifier = Modifier.fillMaxWidth().testTag("face-prompt"),
+                )
+                if (words.trim() != portrait.words) SecondaryButton(stringResource(R.string.face_prompt_draw), {
+                    redrawingAll = true
+                    scope.launch {
+                        try {
+                            FaceMaker.reword(portrait, words)
+                            drawn.clear()
+                            chosen = null
+                            set = null
+                            for (style in FaceStyle.entries) {
+                                runCatching { FaceMaker.draw(context, portrait, style) }.getOrNull()
+                                    ?.let { b -> if (prepared === portrait) { drawn[style] = b; if (chosen == null) chosen = style } }
+                            }
+                        } finally { redrawingAll = false }
+                    }
+                }, Modifier.fillMaxWidth().testTag("face-prompt-draw"), enabled = !redrawingAll)
                 // Back to the same photo's faces, in case the tap landed on the wrong one.
                 if (many != null) TextAction(stringResource(R.string.face_pick_another), {
                     prepared = null

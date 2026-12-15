@@ -53,13 +53,15 @@ object Portrait {
         UNET("unet_dyn_int8.tflite", "unet.bin", listOf("sample", "timestep", "text_embeds", "ip_tokens"), listOf("noise_pred" to PortraitSteps.LATENT)),
         VAE_DECODER("vae_decoder.tflite", "vae_decoder.bin", listOf("latents"), listOf("image" to 3 * PortraitSteps.SIDE * PortraitSteps.SIDE)),
         MODNET("modnet.tflite", "modnet.bin", listOf("input"), listOf("output" to PortraitSteps.SIDE * PortraitSteps.SIDE)),
+        /** CLIP's text encoder, from the tokens' embeddings (looked up in token_embeds.f16) to the prompt's. */
+        TEXT_ENCODER("text_encoder_int8.tflite", "text_encoder.bin", listOf("tokens"), listOf("last_hidden_state" to PortraitSteps.TEXT)),
     }
 
     /** A file of the set: [path] under the set's URL, or at [url] when it comes from elsewhere. */
     private class Remote(val path: String, val bytes: Long, val sha256: String, val url: String? = null)
 
     /** The NPU's set: hencohen83/talk-face-sd15-qnn-sm8750, QAIRT 2.40 for the Snapdragon 8 Elite (SM8750). */
-    private const val NPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-qnn-sm8750/resolve/bc0b5a102496659a270c707872304fb04d30bbc8"
+    private const val NPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-qnn-sm8750/resolve/80b2fe5798a4c4b461aaa8a14f996bcb6435ebdc"
     private val NPU_FILES = listOf(
         Remote("image_encoder.bin", 624_979_968, "ba4e5ca639c33809f8c279abd3f7a6258303fabcebe5889864502a31acf70025"),
         Remote("vae_encoder.bin", 76_136_448, "c4131441fe1ab075362e5830709649471269b8e08d76da09aa8be6d7549ce7a5"),
@@ -69,7 +71,7 @@ object Portrait {
     )
 
     /** The CPU's set: hencohen83/talk-face-sd15-litert. */
-    private const val CPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-litert/resolve/e29dd6ffd83eedb3f6e235c065780c7f70176476"
+    private const val CPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-litert/resolve/604769962cc61ffd1dd03918f9afddb2a436724f"
     private val CPU_FILES = listOf(
         Remote("models/image_encoder_dyn_int8.tflite", 620_945_072, "618da92837ea2a9621fc0f0d8517a49ae594d6222e0137d6a95922a149bb9da5"),
         Remote("models/vae_encoder.tflite", 68_596_448, "ab96423fea7a1b8fbe31a5d25851d98919f412c985bdcaf581dbc8d3bc85a96f"),
@@ -99,6 +101,18 @@ object Portrait {
 
     private const val SEGMENTER = "selfie_multiclass_256x256.tflite"
 
+    /** The prompt box's (2026-12-14, hen: "yes, add the prompt box"), downloaded only the first time words are given. */
+    private val NPU_TEXT = listOf(Remote("text_encoder.bin", 171_737_088, "1c633ac9909c4c9e26e4bf09ece317a44a06f3ec4dd3963bbaa94b95520fdfbe"))
+    private val CPU_TEXT = listOf(Remote("models/text_encoder_int8.tflite", 86_808_320, "28068ffbd54244550426ca97412ceb1470906feb949b353c1c2cffb187f0cc40"))
+    private val TEXT_ASSETS = listOf(
+        Remote("assets/text/token_embeds.f16", 75_890_688, "8b8bbbc41212ee7bd3e3da0206db5374061a39ee368caee9d0bc0ede2592dcb8"),
+        Remote("assets/text/merges.txt", 524_619, "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"),
+    )
+
+    private fun textFiles(npu: Boolean) = (if (npu) NPU_TEXT else CPU_TEXT) + TEXT_ASSETS
+
+    @Volatile private var tokens: ClipTokens? = null
+
     /**
      * Opens one of the NPU set's context binaries, set by the app on the S25 (androidApp's QnnPortrait: the QNN bridge
      * and Qualcomm's libraries are the app's). Null: this phone draws on the CPU.
@@ -122,9 +136,8 @@ object Portrait {
     fun ready(context: Context): Boolean = files(onNpu).all { local(dir(context, onNpu), it).length() == it.bytes }
 
     /** Gets this phone's set, only it, file by file with its SHA-256 checked; true when all of it is here. */
-    private suspend fun download(context: Context, npu: Boolean): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun download(context: Context, npu: Boolean, all: List<Remote> = files(npu)): Boolean = withContext(Dispatchers.IO) {
         val dir = dir(context, npu)
-        val all = files(npu)
         val total = all.sumOf { it.bytes }
         var done = all.filter { local(dir, it).length() == it.bytes }.sumOf { it.bytes }
         if (done == total) return@withContext true
@@ -186,6 +199,9 @@ object Portrait {
     private fun asset(context: Context, npu: Boolean, name: String): FloatArray =
         PortraitSteps.halfs(File(dir(context, npu), name).readBytes())
 
+    /** Gets the prompt box's files if they aren't here yet (the first words); true when they are. */
+    suspend fun fetchWords(context: Context): Boolean = lock.withLock { download(context, onNpu, textFiles(onNpu)) }
+
     /** Gets this phone's set if it isn't here yet (the first face); true when it is all here. */
     suspend fun fetch(context: Context): Boolean = lock.withLock { download(context, onNpu) }
 
@@ -240,11 +256,12 @@ object Portrait {
      * face's tight crop, [PortraitSteps.CLIP]², the same), getting the models first if they aren't here. Null when they
      * can't be had or can't run (no network, too little memory): the caller draws the old way.
      */
-    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray): IntArray? = lock.withLock {
+    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray, prompt: String? = null): IntArray? = lock.withLock {
         withContext(Dispatchers.Default) {
             val npu = onNpu
             try {
                 if (!download(context, npu)) return@withContext null
+                val words = prompt?.takeIf { textFiles(npu).all { r -> local(dir(context, npu), r).length() == r.bytes } }
                 state.value = PortraitProgress(PortraitProgress.Stage.READING)
                 var t = System.nanoTime()
                 fun took(what: String) { val now = System.nanoTime(); Log.i(TAG, "$what: ${(now - t) / 1_000_000} ms (${if (npu) "NPU" else "CPU"})"); t = now }
@@ -253,7 +270,7 @@ object Portrait {
                 val (mean, std) = use(context, Model.VAE_ENCODER, npu) { it.run(listOf(PortraitSteps.vaePixels(canvas))) }
                 took("VAE encoder")
                 var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), asset(context, npu, "init_noise.f16"))
-                val cond = asset(context, npu, "person_cond.f16")
+                val cond = words?.let { encode(context, npu, it).also { took("text encoder") } } ?: asset(context, npu, "person_cond.f16")
                 val uncond = asset(context, npu, "person_uncond.f16")
                 val ipUncond = asset(context, npu, "ip_uncond.f16")
                 val steps = PortraitSteps.STEPS
@@ -279,6 +296,27 @@ object Portrait {
                 null
             }
         }
+    }
+
+    /** The CLIP tokenizer, from the downloaded merges. */
+    fun tokens(context: Context): ClipTokens? = tokens ?: File(dir(context, onNpu), "merges.txt").takeIf { it.isFile }
+        ?.let { ClipTokens(it.readText().trim().split("\n")) }?.also { tokens = it }
+
+    /** [prompt]'s embedding ([PortraitSteps.TEXT] floats): its tokens looked up in the table, then the encoder. */
+    private fun encode(context: Context, npu: Boolean, prompt: String): FloatArray {
+        val dir = dir(context, npu)
+        val ids = (tokens(context) ?: error("no merges")).ids(prompt)
+        val w = PortraitSteps.TEXT / ClipTokens.LENGTH
+        val embeds = FloatArray(ids.size * w)
+        java.io.RandomAccessFile(File(dir, "token_embeds.f16"), "r").use { table ->
+            val row = ByteArray(2 * w)
+            for ((t, id) in ids.withIndex()) {
+                table.seek(id.toLong() * row.size)
+                table.readFully(row)
+                PortraitSteps.halfs(row).copyInto(embeds, t * w)
+            }
+        }
+        return use(context, Model.TEXT_ENCODER, npu) { it.run(listOf(embeds))[0] }
     }
 
     /** MODNet's alpha for [rgb] ([PortraitSteps.SIDE]²), 0..1; null when it can't run. */
