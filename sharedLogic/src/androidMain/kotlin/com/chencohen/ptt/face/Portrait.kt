@@ -50,7 +50,8 @@ object Portrait {
     enum class Model(val litert: String, val qnn: String, val inputs: List<String>, val outputs: List<Pair<String, Int>>) {
         IMAGE_ENCODER("image_encoder_dyn_int8.tflite", "image_encoder.bin", listOf("pixel_values"), listOf("ip_tokens" to PortraitSteps.IP)),
         VAE_ENCODER("vae_encoder.tflite", "vae_encoder.bin", listOf("image"), listOf("mean" to PortraitSteps.LATENT, "std" to PortraitSteps.LATENT)),
-        UNET("unet_dyn_int8.tflite", "unet.bin", listOf("sample", "timestep", "text_embeds", "ip_tokens"), listOf("noise_pred" to PortraitSteps.LATENT)),
+        /** The normal UNet (no LCM-LoRA; 2026-12-15, hen), the IP-Adapter's scale its fifth input (the dial). */
+        UNET("unet_normal_dyn_int8.tflite", "unet_normal.bin", listOf("sample", "timestep", "text_embeds", "ip_tokens", "ip_scale"), listOf("noise_pred" to PortraitSteps.LATENT)),
         VAE_DECODER("vae_decoder.tflite", "vae_decoder.bin", listOf("latents"), listOf("image" to 3 * PortraitSteps.SIDE * PortraitSteps.SIDE)),
         MODNET("modnet.tflite", "modnet.bin", listOf("input"), listOf("output" to PortraitSteps.SIDE * PortraitSteps.SIDE)),
         /** CLIP's text encoder, from the tokens' embeddings (looked up in token_embeds.f16) to the prompt's. */
@@ -61,21 +62,21 @@ object Portrait {
     private class Remote(val path: String, val bytes: Long, val sha256: String, val url: String? = null)
 
     /** The NPU's set: hencohen83/talk-face-sd15-qnn-sm8750, QAIRT 2.40 for the Snapdragon 8 Elite (SM8750). */
-    private const val NPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-qnn-sm8750/resolve/80b2fe5798a4c4b461aaa8a14f996bcb6435ebdc"
+    private const val NPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-qnn-sm8750/resolve/0fefe752f41f9f6e7d94fbfe4ecdbcd11fc62f64"
     private val NPU_FILES = listOf(
         Remote("image_encoder.bin", 624_979_968, "ba4e5ca639c33809f8c279abd3f7a6258303fabcebe5889864502a31acf70025"),
         Remote("vae_encoder.bin", 76_136_448, "c4131441fe1ab075362e5830709649471269b8e08d76da09aa8be6d7549ce7a5"),
-        Remote("unet.bin", 895_025_152, "7a488b844f552493f5a6b751c981d44ca43e12f46d8a7809bdd2e17b0e067b03"),
+        Remote("unet_normal.bin", 894_410_752, "984558453a3ca02229d92df2ffe0b1863e0e3501e47af222f475b52a1e922315"),
         Remote("vae_decoder.bin", 111_288_320, "63505de7c684c5943f4518d47297d416c542dd447de390278e0884764eaad47e"),
         Remote("modnet.bin", 15_765_504, "7eb89e590a1125d74bc63007ac0821a4d2a63144197898b6d810c0134325679b"),
     )
 
     /** The CPU's set: hencohen83/talk-face-sd15-litert. */
-    private const val CPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-litert/resolve/604769962cc61ffd1dd03918f9afddb2a436724f"
+    private const val CPU_URL = "https://huggingface.co/hencohen83/talk-face-sd15-litert/resolve/1e0a24b155887f626d382e74f6dc9ae68bebb940"
     private val CPU_FILES = listOf(
         Remote("models/image_encoder_dyn_int8.tflite", 620_945_072, "618da92837ea2a9621fc0f0d8517a49ae594d6222e0137d6a95922a149bb9da5"),
         Remote("models/vae_encoder.tflite", 68_596_448, "ab96423fea7a1b8fbe31a5d25851d98919f412c985bdcaf581dbc8d3bc85a96f"),
-        Remote("models/unet_dyn_int8.tflite", 885_940_304, "e76734b0572899c5268c6a67f5c7a879dc219883ec388147ac0641e64b1308b4"),
+        Remote("models/unet_normal_dyn_int8.tflite", 885_936_464, "8f80210986f1e592b2a646936afe285febb2e0c5b9d12dd7c8c88da743b6ca6d"),
         Remote("models/vae_decoder.tflite", 99_339_456, "a84fd01182967ca0a5c5136807e8bc2554cec404f45706fcbb2b6adc69b366a5"),
         Remote("models/modnet.tflite", 26_019_240, "b1ed66b6fdf8a8725c2ddefd23d1bf32f760ef5f3e29a4f95583edee16d1b9d9"),
     )
@@ -95,6 +96,9 @@ object Portrait {
     )
 
     private const val SEGMENTER = "selfie_multiclass_256x256.tflite"
+
+    /** Files of an earlier set, removed from the phone. */
+    private val STALE = listOf("unet.bin", "unet.bin.part", "unet_dyn_int8.tflite", "unet_dyn_int8.tflite.part")
 
     /** The prompt box's (2026-12-14, hen: "yes, add the prompt box"), downloaded only the first time words are given. */
     private val NPU_TEXT = listOf(Remote("text_encoder.bin", 171_737_088, "1c633ac9909c4c9e26e4bf09ece317a44a06f3ec4dd3963bbaa94b95520fdfbe"))
@@ -133,6 +137,8 @@ object Portrait {
     /** Gets this phone's set, only it, file by file with its SHA-256 checked; true when all of it is here. */
     private suspend fun download(context: Context, npu: Boolean, all: List<Remote> = files(npu)): Boolean = withContext(Dispatchers.IO) {
         val dir = dir(context, npu)
+        // The LCM UNet the normal one replaced (2026-12-15): 0.9 GB not needed any more.
+        for (old in STALE) File(dir, old).delete()
         val total = all.sumOf { it.bytes }
         var done = all.filter { local(dir, it).length() == it.bytes }.sumOf { it.bytes }
         if (done == total) return@withContext true
@@ -266,29 +272,31 @@ object Portrait {
                 took("image encoder")
                 val (mean, std) = use(context, Model.VAE_ENCODER, npu) { it.run(listOf(PortraitSteps.vaePixels(canvas))) }
                 took("VAE encoder")
-                var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), if (seed == 0) asset(context, npu, "init_noise.f16") else PortraitSteps.initNoise(seed))
+                var x = PortraitSteps.normalStart(mean, std, asset(context, npu, "vae_eps.f16"), if (seed == 0) asset(context, npu, "init_noise.f16") else PortraitSteps.initNoise(seed))
                 val cond = words?.let { encode(context, npu, it).also { took("text encoder") } } ?: asset(context, npu, "person_cond.f16")
                 val uncond = avoid?.let { encode(context, npu, it) } ?: asset(context, npu, "person_uncond.f16")
                 val ipUncond = asset(context, npu, "ip_uncond.f16")
-                val steps = PortraitSteps.schedule(PortraitSteps.COUNT)
-                state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = 0, steps = steps.size)
+                // DPM++ 2M Karras, classifier-free guidance 7, the face kept by the dial's IP-Adapter scale (2026-12-15, hen:
+                // the normal model, "without the shortcut"): two passes a step.
+                val steps = PortraitSteps.NORMAL_STEPS
+                val scale = floatArrayOf(PortraitSteps.faceScale(dial))
+                state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = 0, steps = steps)
                 x = use(context, Model.UNET, npu) { unet ->
                     var latent = x
-                    for ((i, s) in steps.withIndex()) {
-                        val t = floatArrayOf(s.timestep.toFloat())
-                        val eU = unet.run(listOf(latent, t, uncond, ipUncond))[0]
-                        val eC = unet.run(listOf(latent, t, cond, ip))[0]
-                        val noise = s.alphaPrev?.let { PortraitSteps.stepNoise(i + 1, seed) }
-                        latent = if (words == null) PortraitSteps.step(latent, s, eU, eC, noise) else {
-                            // The words and the face guided apart, by the dial: one more pass, the words without the face.
-                            val eW = unet.run(listOf(latent, t, cond, ipUncond))[0]
-                            PortraitSteps.stepApart(latent, s, eU, eW, eC, PortraitSteps.wordsGuidance(dial), PortraitSteps.faceGuidance(dial), noise)
-                        }
-                        state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = i + 1, steps = steps.size)
+                    var prev: FloatArray? = null
+                    for (k in 0 until steps) {
+                        val t = floatArrayOf(PortraitSteps.NORMAL_TIMESTEPS[PortraitSteps.NORMAL_START + k].toFloat())
+                        val eU = unet.run(listOf(latent, t, uncond, ipUncond, scale))[0]
+                        val eC = unet.run(listOf(latent, t, cond, ip, scale))[0]
+                        val eps = FloatArray(PortraitSteps.LATENT) { j -> eU[j] + PortraitSteps.CFG * (eC[j] - eU[j]) }
+                        val (next, x0) = PortraitSteps.dpmStep(latent, k, eps, prev)
+                        latent = next
+                        prev = x0
+                        state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = k + 1, steps = steps)
                     }
                     latent
                 }
-                took("UNet, ${steps.size} steps")
+                took("UNet, $steps steps")
                 val image = use(context, Model.VAE_DECODER, npu) { it.run(listOf(x))[0] }
                 took("VAE decoder")
                 PortraitSteps.pixelsOf(image)
