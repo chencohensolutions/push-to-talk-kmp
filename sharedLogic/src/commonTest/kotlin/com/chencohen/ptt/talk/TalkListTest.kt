@@ -36,4 +36,23 @@ class TalkListTest {
         assertFalse(TalkList.missedCall(TextMessage("t", "dana", false, "hi", 1L)))
         assertFalse(TalkList.missedCall(null))
     }
+
+    @Test
+    fun aFaceSaysWhoItIsSoOnlyGroupsAndFacelessContactsKeepTheirName() {
+        assertFalse(TalkList.nameShown(group = false, hasFace = true))
+        assertTrue(TalkList.nameShown(group = false, hasFace = false))
+        assertTrue(TalkList.nameShown(group = true, hasFace = false))
+        assertTrue(TalkList.nameShown(group = true, hasFace = true))
+    }
+
+    @Test
+    fun aRowsTimeIsTheClockTodayTheWeekdayThisWeekElseTheDate() {
+        val day = 24 * 60 * 60 * 1000L
+        val midnight = 100 * day
+        assertEquals(RowStamp.CLOCK, TalkList.stamp(midnight, midnight))
+        assertEquals(RowStamp.CLOCK, TalkList.stamp(midnight + 5000, midnight))
+        assertEquals(RowStamp.WEEKDAY, TalkList.stamp(midnight - 1, midnight))
+        assertEquals(RowStamp.WEEKDAY, TalkList.stamp(midnight - 6 * day, midnight))
+        assertEquals(RowStamp.DATE, TalkList.stamp(midnight - 6 * day - 1, midnight))
+    }
 }

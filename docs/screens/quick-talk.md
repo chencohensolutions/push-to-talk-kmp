@@ -10,17 +10,28 @@ hen: "remove call screen and chat screen. every contact will be in talk screen",
 contact chat settings". The Chats and Calls tabs are gone, and so is the tab pill: Push sits lower, where it was
 ([chats.md](chats.md) says where each tab's parts went).
 
-- **The stage:** the chosen chat, in a raised card fixed under the header (`talk-stage`): its face (56 dp) with its
+- **The stage:** the chosen chat, in a raised card fixed under the header (`talk-stage`): its face (72 dp) with its
   ring, its name (17 sp) and its line; its live voice and video are drawn in it as they were in the chosen row (below).
   A touch opens its chat (the chat rises out of the card, as it rose out of the row). Scrolling the list shrinks the
-  stage to a slim card (the face 36 dp, no line; 250 ms), never away, so who Push talks to stays in sight; back at the
+  stage to a slim card (the face 44 dp, no line; 250 ms), never away, so who Push talks to stays in sight; back at the
   list's top it grows again.
 - **The list** under it, everyone but the chosen one (`TalkList.rows`): every other contact and group, the latest
-  first (`ChatList.rows`' order; faces 40 dp). A row: its face and ring, its name, its line (the Chats row's: Blocked, "Safety number changed" in orange,
+  first (`ChatList.rows`' order; faces 80 dp, see "Bigger faces, no names" below). A row: its face and ring, its line (the Chats row's: Blocked, "Safety number changed" in orange,
   "Waiting for them to confirm", "You: …", a group's "author: …", Paired; a missed call of theirs in red; someone
   talking in teal), its unread count. One touch opens its chat (`talk-row-<chat>`; 2026-12-02, hen: "its weird that you need to tap twice on person to go to chat screen"; option A of mockups/talk-one-tap): the chat rises out of the row, and that chat is on the stage when you come back (Push talks to it), unless my push runs (then the stage stays). Back lands the chat on the stage. The stage and the list are one
   piece moved from chat to chat (`movableContentOf`) as the chosen one changes, so the stage's card fades in as the old
   one goes (300 ms) and the rows glide to their places (`animateItem`), together, and the list keeps its scroll.
+- **Bigger faces, no names** (2026-12-15, hen: "suggest better ux with bigger faces in mind and names can be
+  removed", then "b with bigger faces": option B of project files `chat-list-faces/`, in the repo at
+  `docs/screens/mocks/chat-list-faces/`, its faces 80 dp rather than the mock's 60). A list row is its face (80 dp)
+  with its ring and badges, its line as a bubble coming out of the face, and the time at the row's end (the clock
+  today, the weekday this week, else the date: `TalkList.stamp`). No name: the face says who it is. A group, or a
+  contact still without a face (a letter circle), keeps a small muted name over the bubble (`TalkList.nameShown`).
+  Their last message is a plain bubble beside the face (its corner by the face pointed); mine is a teal-tinted bubble
+  at the row's far side, without "You:" (`talk-bubble-<chat>`); a group's keeps "author:". Someone talking: the
+  bubble is teal ("… is talking") and Silence and Hang up take the time's place. A missed call is red, a changed
+  safety number orange, unread bold, and the unread count sits on the face's corner toward the bubble
+  (`talk-unread-<chat>`). The stage keeps its name and line.
 - **No pinned chats** (2026-12-04, hen: "remove the 'show in talk screen' from contact settings"): the **Show on the
   Talk screen** switch is gone from a contact's and a group's page, on both apps, and with it the Pinned and Everyone
   parts of the list. Pins made before are no longer read (`talk_quick_chats` stays in the phone's settings, unused), so

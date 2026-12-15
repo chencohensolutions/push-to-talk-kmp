@@ -372,9 +372,10 @@ private fun HeaderButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 }
 
 /** The faces' sizes: the stage's (and slim, once the list is scrolled), a row's. */
-private val STAGE_FACE = 56.dp
-private val STAGE_FACE_SLIM = 36.dp
-private val ROW_FACE = 40.dp
+private val STAGE_FACE = 72.dp
+private val STAGE_FACE_SLIM = 44.dp
+// The faces are what the list is read by (2026-12-15, hen: "bigger faces in mind and names can be removed").
+private val ROW_FACE = 80.dp
 
 /**
  * One chat: its face ([face]) with its ring and can't-hear badge, its name, one line (unless not [line]), its unread
@@ -476,6 +477,13 @@ private fun TalkRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     RowFace(item, faceSize)
+                    // A list row's unread count on its face's corner, toward the bubble.
+                    if (!chosen && item.unread > 0) Text(
+                        com.chencohen.ptt.messaging.ChatList.badge(item.unread), color = Color.White, style = LibraryType.Tiny,
+                        modifier = Modifier.align(Alignment.TopEnd).testTag("talk-unread-${item.chat}")
+                            .background(LibraryColors.Background, CircleShape).padding(2.dp)
+                            .background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+                    )
                     // Home or driving, as they share it (2026-12-05, hen): a small teal badge on the face's corner.
                     if (!item.group) {
                         val statusContext = androidx.compose.ui.platform.LocalContext.current
@@ -486,7 +494,12 @@ private fun TalkRow(
                     }
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            // A list row (2026-12-15, hen picked "B with bigger faces"): no name, its line as a bubble out of the face.
+            if (!chosen) RowBubble(
+                item, talker != null, if (talker != null) talkLine(item.chat, talk, nameOf, me) else null,
+                if (layout == com.chencohen.ptt.talk.live.RowLive.JOINED) ticking(shownLive.clockSince.takeIf { it > 0 } ?: System.currentTimeMillis()) else null,
+                Modifier.weight(1f).padding(start = 10.dp),
+            ) else Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground, style = LibraryType.RowTitle.copy(fontSize = if (chosen && line) 17.sp else 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // What is wrong first (blocked, a changed safety number, not confirmed), else the last message (the
                 // chats list's line, shared); a call of theirs I didn't answer in red, now that there is no Calls tab.
@@ -529,8 +542,12 @@ private fun TalkRow(
                     PushHearChip(own.clip, listeners, item.group)
                 }
             }
+            // A list row's time at its end, while nothing live takes its place.
+            if (!chosen && talker == null && !live.muted && layout == com.chencohen.ptt.talk.live.RowLive.NONE) item.last?.let {
+                Text(rowStamp(it.at), color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
             when {
-                item.unread > 0 -> Text(
+                chosen && item.unread > 0 -> Text(
                     item.unread.toString(), color = Color.White, style = LibraryType.Tiny,
                     modifier = Modifier.background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
@@ -704,4 +721,72 @@ private fun Empty(modifier: Modifier, cards: @Composable () -> Unit, add: () -> 
             )
         }
     }
+}
+
+/**
+ * A list row's middle (2026-12-15, hen picked option B of project files chat-list-faces/, "b with bigger faces"): no
+ * name, the face says who it is (a group or a contact without a face keeps a small one, TalkList.nameShown); the line
+ * is a bubble out of the face, as in the chat: theirs plain beside the face, mine tinted at the far side; someone
+ * talking in teal; a missed call in red, a changed safety number in orange, unread in bold.
+ */
+@Composable
+private fun RowBubble(item: TalkListItem, talking: Boolean, talkText: String?, clock: String?, modifier: Modifier) {
+    val hasFace = item.group || com.chencohen.ptt.ui.face.faceOf(item.chat) != null
+    val rowLine = item.row?.let { com.chencohen.ptt.messaging.ChatList.lineOf(it) }
+    val missed = com.chencohen.ptt.talk.TalkList.missedCall(item.last)
+    val mine = rowLine != null && rowLine.kind == com.chencohen.ptt.messaging.RowLineKind.LAST && rowLine.mine && !talking && clock == null
+    val text = when {
+        clock != null -> clock
+        talkText != null -> talkText
+        rowLine == null -> item.last?.let { previewOf(it) }.orEmpty()
+        // Mine is said by where the bubble is, not "You: ".
+        mine -> previewOf(rowLine.last!!)
+        else -> rowLineText(rowLine)
+    }
+    Column(modifier, horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        if (com.chencohen.ptt.talk.TalkList.nameShown(item.group, hasFace)) Text(
+            item.name, color = if (talking) LibraryColors.Accent else LibraryColors.Muted,
+            style = LibraryType.Small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        if (text.isNotEmpty()) {
+            val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
+            Text(
+                text,
+                color = when {
+                    talking -> LibraryColors.Accent
+                    missed -> LibraryColors.Error
+                    rowLine?.warning == true -> LibraryColors.Warning
+                    item.unread > 0 || mine -> LibraryColors.OnBackground
+                    else -> LibraryColors.OnBackground.copy(alpha = 0.8f)
+                },
+                style = LibraryType.Small.copy(fontSize = 14.sp, fontWeight = if (item.unread > 0 || talking) FontWeight.SemiBold else FontWeight.Normal),
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("talk-bubble-${item.chat}")
+                    .background(
+                        when {
+                            talking || mine -> LibraryColors.Accent.copy(alpha = 0.14f)
+                            else -> LibraryColors.Raised
+                        },
+                        shape,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
+    }
+}
+
+/** A list row's time: the clock today, the weekday this week, else the date (TalkList.stamp). */
+@Composable
+private fun rowStamp(at: Long): String {
+    val context = LocalContext.current
+    val midnight = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val flags = when (com.chencohen.ptt.talk.TalkList.stamp(at, midnight)) {
+        com.chencohen.ptt.talk.RowStamp.CLOCK -> android.text.format.DateUtils.FORMAT_SHOW_TIME
+        com.chencohen.ptt.talk.RowStamp.WEEKDAY -> android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_WEEKDAY
+        com.chencohen.ptt.talk.RowStamp.DATE -> android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_NO_YEAR or android.text.format.DateUtils.FORMAT_ABBREV_MONTH
+    }
+    return android.text.format.DateUtils.formatDateTime(context, at, flags)
 }
