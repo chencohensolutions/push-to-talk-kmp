@@ -47,6 +47,13 @@ the new one. A channel's sound can't change once made, so each kind has a channe
 | Missed call | `calls_missed_chime` | yes: Phone's sound posts on `calls_missed` |
 | App updates | `app_updates_chime` | no, always Talk's |
 
+**A busy group beeps once** (2026-12-15, hen: "message in groups shouldn't beep on every message, first message make
+a beep, and silent until 5 minutes of group idle"; `GroupBeeps`): a group's message beeps only when nothing came in
+that group (anyone's message, mine too) in the five minutes before it. Each message starts the five minutes again,
+so a lively group beeps once and then comes silently: the notification is updated, listed and counted, without sound
+or vibration, and the quick-reply window, when it takes the message, plays no sound either. One-to-one chats beep on
+every message; urgent and quiet messages keep their own rules.
+
 The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
 numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other
 resources. Each channel above takes over importance, vibration, badge and lock-screen visibility from its earlier
