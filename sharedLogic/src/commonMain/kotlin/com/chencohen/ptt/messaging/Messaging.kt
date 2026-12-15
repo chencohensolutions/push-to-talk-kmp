@@ -4010,6 +4010,9 @@ internal class Messaging(
     fun noticeTone(chat: String, from: String, tone: Int): Int =
         ChatSilences.noticeTone(talkSettings(), chat, from, tone, talk.dismissedUntil(chat), now())
 
+    /** Whether a group chat's newest unread makes a sound ([GroupBeeps]); one-to-one chats always do. */
+    fun groupBeeps(chat: String): Boolean = Group.idOf(chat) == null || GroupBeeps.beeps(store.messagesWith(chat))
+
     /** A message or push in [chat] used its tone: "just the next one" is over. */
     internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
 

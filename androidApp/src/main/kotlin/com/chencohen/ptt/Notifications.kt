@@ -44,7 +44,7 @@ class Notifications(private val context: Context) : MessageNotifier {
      * floating window, it shouldn't"): heard, they are read and never come here; not heard, the shade (or the window
      * already open on that chat takes them, as it would any message).
      */
-    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int, tone: Int = Tone.NORMAL, loud: Boolean = false, voice: Boolean = false) {
+    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int, tone: Int = Tone.NORMAL, loud: Boolean = false, voice: Boolean = false, beep: Boolean = true) {
         if (count == 0) return
         // Sent quietly (2026-12-01, hen): no sound, no vibration, no heads-up, no quick-reply window: only the shade.
         if (tone == Tone.QUIET) {
@@ -72,12 +72,12 @@ class Notifications(private val context: Context) : MessageNotifier {
             com.chencohen.ptt.messaging.MessagePlace.HELD_WHILE_WOKEN -> android.util.Log.i(TAG, "message for $chat: held while a woken burst plays")
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_OPENED -> {
                 android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
-                QuickReplyWindow.alertWhenShown(context)
+                if (beep) QuickReplyWindow.alertWhenShown(context)
             }
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_HAS_IT -> android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
             com.chencohen.ptt.messaging.MessagePlace.SHADE -> {
-                android.util.Log.i(TAG, "message for $chat: notification")
-                show(chat, style, count, tone = tone)
+                android.util.Log.i(TAG, "message for $chat: ${if (beep) "notification" else "silent notification, the group was busy"}")
+                show(chat, style, count, silent = !beep, tone = tone)
             }
         }
     }
@@ -112,7 +112,7 @@ class Notifications(private val context: Context) : MessageNotifier {
     fun fullScreen(chat: String) {
         val (style, count) = hold.unanswered(chat) ?: return
         android.util.Log.i(TAG, "message for $chat: a full-screen app has the screen, notification")
-        show(chat, style, count)
+        show(chat, style, count, silent = !groupBeeps(context, chat))
     }
 
     /** [chat] was answered or opened from the window: nothing to post. */
@@ -140,7 +140,8 @@ class Notifications(private val context: Context) : MessageNotifier {
             style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
         val author = unread.lastOrNull()?.author.orEmpty()
-        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null)
+        // One beep for a busy group (2026-12-15, hen): silent while its last message came within five minutes (GroupBeeps).
+        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null, beep = groupBeeps(context, group.chat))
     }
 
     /** [user]: the conversation's key (a contact, or a group's chat). */
