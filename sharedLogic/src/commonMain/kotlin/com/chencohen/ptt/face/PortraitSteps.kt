@@ -4,10 +4,10 @@ import kotlin.math.sqrt
 
 /**
  * The passport portrait's arithmetic (2026-12-14, hen: "it should look like a passport photo, but inside a circle"),
- * everything between the models: Stable Diffusion 1.5 img2img from the grey passport canvas at strength 0.9, six LCM
- * steps with classifier-free guidance 1.5, the IP-Adapter's face tokens keeping the person's likeness. The models are
+ * everything between the models: Stable Diffusion 1.5 img2img from the grey passport canvas at strength 0.9, 25 DPM++ 2M
+ * Karras steps with classifier-free guidance 7, the IP-Adapter's face tokens keeping the person's likeness. The models are
  * hencohen83/talk-face-sd15-litert (CPU) and -qnn-sm8750 (the S25's NPU), built by tools/face/sd; this follows its
- * litert_pipeline.py line by line (scheduler.json's numbers). All tensors are float NCHW, batch 1.
+ * litert_pipeline.py (the steps: diffusers' DPMSolverMultistepScheduler). All tensors are float NCHW, batch 1.
  */
 object PortraitSteps {
     /** The latent: 4 × 64 × 64. */
@@ -21,55 +21,7 @@ object PortraitSteps {
     /** The IP-Adapter's face tokens: 257 × 768. */
     const val IP = 257 * 768
 
-    const val GUIDANCE = 1.5f
     const val VAE_SCALE = 0.18215f
-    /** The noise the canvas's latent gets: alpha_cumprod at timestep 859 (strength 0.9). */
-    const val LATENT_ALPHA = 0.021362485364079475f
-
-    /** One LCM step: its timestep, alpha_cumprod there and at the next step, its c_skip and c_out, its noise's name. */
-    class Step(val timestep: Int, val alpha: Float, val alphaPrev: Float?, val cSkip: Float, val cOut: Float, val noise: String?)
-
-    val STEPS = listOf(
-        Step(859, 0.021362485364079475f, 0.0715966746211052f, 3.388080180313356e-09f, 0.9999999983059599f, "step_noise_1"),
-        Step(719, 0.0715966746211052f, 0.18195202946662903f, 4.835954719814673e-09f, 0.9999999975820226f, "step_noise_2"),
-        Step(579, 0.18195202946662903f, 0.36357131600379944f, 7.45732169202662e-09f, 0.9999999962713391f, "step_noise_3"),
-        Step(439, 0.36357131600379944f, 0.5921828150749207f, 1.297212015073448e-08f, 0.9999999935139399f, "step_noise_4"),
-        Step(299, 0.5921828150749207f, 0.8149898052215576f, 2.7963892239351566e-08f, 0.9999999860180537f, "step_noise_5"),
-        Step(159, 0.8149898052215576f, null, 9.88884835559824e-08f, 0.999999950555757f, null),
-    )
-
-    /** How many LCM steps the portrait takes (2026-12-15, hen: "replace 6 step with 20-25 steps"). */
-    const val COUNT = 20
-
-    /**
-     * [n] LCM steps from timestep 859 (strength 0.9), as diffusers' LCMScheduler spaces them: the 50 original steps'
-     * grid (19, 39 … 999), from 859 down, every (43 / n)th; [STEPS] is [schedule] (6). SD 1.5's scaled-linear
-     * alpha_cumprod, LCM's boundary condition (σ_data 0.5, timestep scaling 10). A step's noise: [stepNoise].
-     */
-    fun schedule(n: Int): List<Step> {
-        val grid = (859 downTo 19 step 20).toList()
-        val skip = (grid.size / n).coerceAtLeast(1)
-        val ts = grid.indices.step(skip).map { grid[it] }.take(n)
-        return ts.mapIndexed { i, t ->
-            val scaled = t * 10.0
-            val cSkip = 0.25 / (scaled * scaled + 0.25)
-            val cOut = scaled / sqrt(scaled * scaled + 0.25)
-            val prev = ts.getOrNull(i + 1)
-            Step(t, ALPHAS[t].toFloat(), prev?.let { ALPHAS[it].toFloat() }, cSkip.toFloat(), cOut.toFloat(), prev?.let { "step_$i" })
-        }
-    }
-
-    /** SD 1.5's alpha_cumprod for each of the 1000 timesteps (scaled-linear betas 0.00085 to 0.012). */
-    private val ALPHAS: DoubleArray by lazy {
-        val a = sqrt(0.00085)
-        val b = sqrt(0.012)
-        var cum = 1.0
-        DoubleArray(1000) { t -> val beta = (a + (b - a) * t / 999.0).let { it * it }; cum *= 1 - beta; cum }
-    }
-
-    /** Step [i]'s noise: Gaussian, the same for the same step and [seed] every time, so a face draws the same again. */
-    fun stepNoise(i: Int, seed: Int = 0): FloatArray = gaussian(3_000 + i + 100_000 * seed)
-
     /** The noise img2img adds to the canvas for a [seed] other than 0 (0: the stored init_noise). */
     fun initNoise(seed: Int): FloatArray = gaussian(7_000 + 100_000 * seed)
 
@@ -86,9 +38,6 @@ object PortraitSteps {
         }
         return out
     }
-
-    /** The stored noise (seed 3), as tools/face/sd's assets/noise names them. */
-    val NOISES = listOf("vae_eps", "init_noise") + (1..5).map { "step_noise_$it" }
 
     private val CLIP_MEAN = floatArrayOf(0.48145466f, 0.4578275f, 0.40821073f)
     private val CLIP_STD = floatArrayOf(0.26862954f, 0.26130258f, 0.27577711f)
@@ -130,56 +79,74 @@ object PortraitSteps {
         }
     }
 
-    /** The canvas's latent, noised to the first step: sample the VAE's distribution, then img2img's noise. */
-    fun startLatent(mean: FloatArray, std: FloatArray, vaeEps: FloatArray, initNoise: FloatArray): FloatArray {
-        val a = sqrt(LATENT_ALPHA)
-        val b = sqrt(1f - LATENT_ALPHA)
-        return FloatArray(LATENT) { i -> a * (VAE_SCALE * (mean[i] + std[i] * vaeEps[i])) + b * initNoise[i] }
-    }
-
-    /**
-     * One LCM step from [x]: the two noise guesses (without and with the prompt and face) mixed by the guidance, the
-     * clean latent they point to, and, but for the last step, that latent noised again to the next step with [noise].
-     */
-    fun step(x: FloatArray, step: Step, uncond: FloatArray, cond: FloatArray, noise: FloatArray?): FloatArray {
-        val sa = sqrt(step.alpha)
-        val sb = sqrt(1f - step.alpha)
-        val prev = step.alphaPrev
-        return FloatArray(LATENT) { i ->
-            val eps = uncond[i] + GUIDANCE * (cond[i] - uncond[i])
-            val x0 = (x[i] - sb * eps) / sa
-            val d = step.cOut * x0 + step.cSkip * x[i]
-            if (prev == null || noise == null) d else sqrt(prev) * d + sqrt(1f - prev) * noise[i]
-        }
-    }
-
-    /**
-     * How far the words pull against the photo (2026-12-15, hen: "yes, add the dial"): at 0 the words' guidance and the
-     * face's are both [GUIDANCE] (as without words); at 1 the words [MOST_WORDS], the face [LEAST_FACE], where "girl" or
-     * "boy" turns the drawing but the likeness mostly goes (tried on the Mac).
-     */
     /** Where the dial starts (2026-12-15, hen: "make the strength 100% to words by default"). */
     const val FIRST_DIAL = 1f
-    const val MOST_WORDS = 3f
-    const val LEAST_FACE = 1f
-
-    fun wordsGuidance(dial: Float) = GUIDANCE + (MOST_WORDS - GUIDANCE) * dial.coerceIn(0f, 1f)
-    fun faceGuidance(dial: Float) = GUIDANCE + (LEAST_FACE - GUIDANCE) * dial.coerceIn(0f, 1f)
 
     /**
-     * One LCM step with the words and the face guided apart: [uncond] without either, [words] with the words only, [both]
-     * with the words and the face; eps = uncond + w·(words − uncond) + f·(both − words).
+     * The normal model's steps (2026-12-15, hen: "test the normal model without the shortcut", then "continue"): the
+     * same UNet without LCM-LoRA, DPM++ 2M Karras as diffusers' DPMSolverMultistepScheduler(use_karras_sigmas,
+     * dpmsolver++) sets 28 steps for SD 1.5; img2img at strength 0.9 takes the last 25 ([NORMAL_START] on). Classifier-
+     * free guidance [CFG]; the IP-Adapter's scale is the graph's input, by the dial ([faceScale]).
      */
-    fun stepApart(x: FloatArray, step: Step, uncond: FloatArray, words: FloatArray, both: FloatArray, w: Float, f: Float, noise: FloatArray?): FloatArray {
-        val mixed = FloatArray(LATENT) { i -> uncond[i] + w * (words[i] - uncond[i]) + f * (both[i] - words[i]) }
-        val sa = sqrt(step.alpha)
-        val sb = sqrt(1f - step.alpha)
-        val prev = step.alphaPrev
-        return FloatArray(LATENT) { i ->
-            val x0 = (x[i] - sb * mixed[i]) / sa
-            val d = step.cOut * x0 + step.cSkip * x[i]
-            if (prev == null || noise == null) d else sqrt(prev) * d + sqrt(1f - prev) * noise[i]
+    val NORMAL_TIMESTEPS = intArrayOf(999, 973, 946, 916, 885, 851, 815, 776, 733, 687, 637, 582, 523, 460, 394, 327, 261, 200, 146, 101, 66, 41, 24, 13, 7, 3, 1, 0)
+    val NORMAL_SIGMAS = floatArrayOf(
+        14.614646911621094f, 12.525238990783691f, 10.697286605834961f, 9.102936744689941f, 7.716763496398926f,
+        6.515603065490723f, 5.478401184082031f, 4.5860676765441895f, 3.82133150100708f, 3.1686110496520996f,
+        2.6138854026794434f, 2.144573926925659f, 1.7494231462478638f, 1.4183982610702515f, 1.142581582069397f,
+        0.9140765070915222f, 0.7259169220924377f, 0.5719829201698303f, 0.44692090153694153f, 0.3460693061351776f,
+        0.26538920402526855f, 0.20139986276626587f, 0.15111851692199707f, 0.11200513690710068f, 0.08191104978322983f,
+        0.05903192237019539f, 0.041864555329084396f, 0.029167532920837402f, 0.0f,
+    )
+    const val NORMAL_START = 3
+    const val CFG = 7f
+
+    /** The IP-Adapter's scale for the dial: at Like the photo 1.0, at Like the words 0.5 (tried on the Mac). */
+    fun faceScale(dial: Float) = 1f - 0.5f * dial.coerceIn(0f, 1f)
+
+    /** How many UNet steps the normal model takes. */
+    val NORMAL_STEPS: Int get() = NORMAL_TIMESTEPS.size - NORMAL_START
+
+    private fun alphaOf(sigma: Float) = 1f / sqrt(sigma * sigma + 1f)
+
+    /** The canvas's latent noised to the first step: VAE_SCALE·(mean + std·vaeEps), then α·x + σ·noise at its sigma. */
+    fun normalStart(mean: FloatArray, std: FloatArray, vaeEps: FloatArray, noise: FloatArray): FloatArray {
+        val sigma = NORMAL_SIGMAS[NORMAL_START]
+        val a = alphaOf(sigma)
+        val s = sigma * a
+        return FloatArray(LATENT) { i -> a * (VAE_SCALE * (mean[i] + std[i] * vaeEps[i])) + s * noise[i] }
+    }
+
+    /**
+     * DPM++ 2M, one step: [k] counts from 0 at [NORMAL_START]; [eps] the guided noise; [prevX0] the clean latent the step
+     * before pointed to (null at the first, which is first order); the last step (sigma 0) gives the clean latent.
+     * Returns the next latent and this step's clean latent.
+     */
+    fun dpmStep(x: FloatArray, k: Int, eps: FloatArray, prevX0: FloatArray?): Pair<FloatArray, FloatArray> {
+        val i = NORMAL_START + k
+        val sc = NORMAL_SIGMAS[i]
+        val sn = NORMAL_SIGMAS[i + 1]
+        val ac = alphaOf(sc).toDouble()
+        val scc = sc * ac
+        val x0 = FloatArray(LATENT) { j -> ((x[j] - scc * eps[j]) / ac).toFloat() }
+        if (sn == 0f) return x0 to x0
+        val an = alphaOf(sn).toDouble()
+        val snn = sn * an
+        val lt = kotlin.math.ln(an) - kotlin.math.ln(snn)
+        val ls = kotlin.math.ln(ac) - kotlin.math.ln(scc)
+        val h = lt - ls
+        val e = kotlin.math.exp(-h) - 1
+        val ratio = snn / scc
+        val next = if (prevX0 == null || k == 0) FloatArray(LATENT) { j -> (ratio * x[j] - an * e * x0[j]).toFloat() } else {
+            val sp = NORMAL_SIGMAS[i - 1]
+            val ap = alphaOf(sp).toDouble()
+            val l1 = kotlin.math.ln(ap) - kotlin.math.ln(sp * ap)
+            val r0 = (ls - l1) / h
+            FloatArray(LATENT) { j ->
+                val d1 = (x0[j] - prevX0[j]) / r0
+                (ratio * x[j] - an * e * x0[j] - 0.5 * an * e * d1).toFloat()
+            }
         }
+        return next to x0
     }
 
     /** A little-endian float16 file's values. */

@@ -17,39 +17,6 @@ class PortraitTest {
     }
 
     @Test
-    fun theScheduleIsSixStepsDown() {
-        val s = PortraitSteps.STEPS
-        assertEquals(6, s.size)
-        assertEquals(listOf(859, 719, 579, 439, 299, 159), s.map { it.timestep })
-        for (i in 0 until s.size - 1) assertEquals(s[i + 1].alpha, s[i].alphaPrev)
-        assertEquals(null, s.last().noise)
-        assertEquals(PortraitSteps.LATENT_ALPHA, s.first().alpha)
-    }
-
-    @Test
-    fun aStepWithPerfectGuessesGivesTheCleanLatent() {
-        // x = sqrt(a) x0 + sqrt(1-a) eps: with eps guessed right both times, the last step returns x0 (c_out ≈ 1).
-        val step = PortraitSteps.STEPS.last()
-        val n = PortraitSteps.LATENT
-        val x0 = FloatArray(n) { (it % 7) * 0.1f - 0.3f }
-        val eps = FloatArray(n) { (it % 5) * 0.2f - 0.4f }
-        val x = FloatArray(n) { sqrt(step.alpha) * x0[it] + sqrt(1 - step.alpha) * eps[it] }
-        val out = PortraitSteps.step(x, step, eps, eps, null)
-        for (i in 0 until n step 997) assertTrue(abs(out[i] - x0[i]) < 1e-4f, "at $i: ${out[i]} vs ${x0[i]}")
-    }
-
-    @Test
-    fun guidanceLeansTowardsThePrompt() {
-        // eps = uncond + 1.5 (cond − uncond): with uncond 0 and cond 1, the step sees 1.5.
-        val step = PortraitSteps.STEPS.last()
-        val n = PortraitSteps.LATENT
-        val x = FloatArray(n)
-        val out = PortraitSteps.step(x, step, FloatArray(n), FloatArray(n) { 1f }, null)
-        val expected = step.cOut * (-sqrt(1 - step.alpha) * 1.5f / sqrt(step.alpha))
-        assertTrue(abs(out[0] - expected) < 1e-4f)
-    }
-
-    @Test
     fun pixelsGoInChannelsFirst() {
         val side = PortraitSteps.SIDE
         val rgb = IntArray(side * side) { 0xff8000 }
@@ -125,41 +92,46 @@ class PortraitTest {
         assertEquals(255, cut.pixels[30 * side + 30] ushr 24)
     }
 
-    @Test fun wordsAndFaceAtTheSameGuidanceStepAsOne() {
-        // The dial at 0: the words and the face guided apart step exactly as the two-pass guidance.
-        val r = kotlin.random.Random(1)
-        val n = PortraitSteps.LATENT
-        val x = FloatArray(n) { r.nextFloat() }; val u = FloatArray(n) { r.nextFloat() }
-        val w = FloatArray(n) { r.nextFloat() }; val b = FloatArray(n) { r.nextFloat() }; val z = FloatArray(n) { r.nextFloat() }
-        val s = PortraitSteps.STEPS[1]
-        val one = PortraitSteps.step(x, s, u, b, z)
-        val apart = PortraitSteps.stepApart(x, s, u, w, b, PortraitSteps.wordsGuidance(0f), PortraitSteps.faceGuidance(0f), z)
-        for (i in 0 until n step 997) kotlin.test.assertEquals(one[i], apart[i], 1e-4f)
-        kotlin.test.assertEquals(PortraitSteps.MOST_WORDS, PortraitSteps.wordsGuidance(1f))
-        kotlin.test.assertEquals(PortraitSteps.LEAST_FACE, PortraitSteps.faceGuidance(1f))
-    }
-
-    @Test fun theScheduleOfSixIsTheStoredOne() {
-        val made = PortraitSteps.schedule(6)
-        assertEquals(PortraitSteps.STEPS.map { it.timestep }, made.map { it.timestep })
-        for ((a, b) in PortraitSteps.STEPS.zip(made)) {
-            assertEquals(a.alpha, b.alpha, 1e-5f)
-            assertEquals(a.alphaPrev ?: -1f, b.alphaPrev ?: -1f, 1e-5f)
-            assertEquals(a.cSkip, b.cSkip, 1e-12f)
-            assertEquals(a.cOut, b.cOut, 1e-6f)
-        }
-    }
-
-    @Test fun twentySteps() {
-        val s = PortraitSteps.schedule(20)
-        assertEquals(20, s.size)
-        assertEquals(859, s.first().timestep)
-        assertEquals(99, s.last().timestep)
-        assertEquals(null, s.last().noise)
-        val n = PortraitSteps.stepNoise(1)
+    @Test fun theDialSetsTheFaceKept() {
+        assertEquals(1f, PortraitSteps.faceScale(0f))
+        assertEquals(0.5f, PortraitSteps.faceScale(1f))
+        assertEquals(0.5f, PortraitSteps.faceScale(PortraitSteps.FIRST_DIAL))
+        val n = PortraitSteps.initNoise(1)
         val mean = n.average()
-        val sd = kotlin.math.sqrt(n.map { (it - mean) * (it - mean) }.average())
-        kotlin.test.assertTrue(kotlin.math.abs(mean) < 0.05 && kotlin.math.abs(sd - 1) < 0.05, "$mean $sd")
-        kotlin.test.assertContentEquals(n, PortraitSteps.stepNoise(1))
+        val sd = sqrt(n.map { (it - mean) * (it - mean) }.average())
+        assertTrue(abs(mean) < 0.05 && abs(sd - 1) < 0.05, "$mean $sd")
+        kotlin.test.assertContentEquals(n, PortraitSteps.initNoise(1))
+    }
+
+    @Test fun theLastStepGivesTheCleanLatent() {
+        // At the last step (to sigma 0) DPM++ returns the clean latent the noise guess points to.
+        val n = PortraitSteps.LATENT
+        val k = PortraitSteps.NORMAL_STEPS - 1
+        val sigma = PortraitSteps.NORMAL_SIGMAS[PortraitSteps.NORMAL_START + k]
+        val a = 1f / sqrt(sigma * sigma + 1f)
+        val x0 = FloatArray(n) { (it % 7) * 0.1f - 0.3f }
+        val eps = FloatArray(n) { (it % 5) * 0.2f - 0.4f }
+        val x = FloatArray(n) { a * x0[it] + sigma * a * eps[it] }
+        val (out, _) = PortraitSteps.dpmStep(x, k, eps, x0)
+        for (i in 0 until n step 997) assertEquals(x0[i], out[i], 1e-4f)
+    }
+
+    @Test fun dpmStepsAsDiffusers() {
+        // diffusers' DPMSolverMultistepScheduler (karras, dpmsolver++, 28 steps from index 3) on the same made-up noise
+        // guesses gave these (tools: the same latent sin(0.01 j), noise cos(0.013 j), eps tanh(0.3 x + t / 1000)).
+        val n = PortraitSteps.LATENT
+        val mean = FloatArray(n) { kotlin.math.sin(it * 0.01).toFloat() / PortraitSteps.VAE_SCALE }
+        val noise = FloatArray(n) { kotlin.math.cos(it * 0.013).toFloat() }
+        var x = PortraitSteps.normalStart(mean, FloatArray(n), FloatArray(n), noise)
+        var prev: FloatArray? = null
+        for (k in 0 until PortraitSteps.NORMAL_STEPS) {
+            val t = PortraitSteps.NORMAL_TIMESTEPS[PortraitSteps.NORMAL_START + k]
+            val eps = FloatArray(n) { kotlin.math.tanh(x[it] * 0.3 + t / 1000.0).toFloat() }
+            val (next, x0) = PortraitSteps.dpmStep(x, k, eps, prev)
+            x = next; prev = x0
+        }
+        assertEquals(25, PortraitSteps.NORMAL_STEPS)
+        val want = mapOf(0 to 1.953328251838684f, 100 to -1.3667385578155518f, 1000 to 1.0595147609710693f, 5000 to -6.038010597229004f)
+        for ((j, v) in want) assertEquals(v, x[j], 2e-3f * maxOf(1f, kotlin.math.abs(v)))
     }
 }
