@@ -64,5 +64,11 @@ class PortraitPromptTest {
         kotlin.test.assertContentEquals(intArrayOf(49406) + IntArray(76) { 49407 }, tokens.ids(""))
     }
 
+    @Test fun theFirstPromptIsByGender() {
+        assertEquals("cartoon man cute", PortraitPrompt.firstFor(com.chencohen.ptt.messaging.Gender.MALE))
+        assertEquals("cartoon woman cute", PortraitPrompt.firstFor(com.chencohen.ptt.messaging.Gender.FEMALE))
+        assertEquals("cartoon person cute", PortraitPrompt.firstFor(com.chencohen.ptt.messaging.Gender.NOT_SET))
+    }
+
     @Test fun spacesAreMadeSingle() = assertEquals("a b, c", PortraitPrompt.fit("  a   b,\n c ", tokens::count))
 }

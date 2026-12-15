@@ -250,16 +250,21 @@ object FaceMaker {
         /** The passport portrait drawn from it ([PortraitDrawn]), once; [portraitTried] when it couldn't be. */
         @Volatile internal var portrait: PortraitDrawn? = null
         @Volatile internal var portraitTried = false
+        /** Every portrait drawn for it, oldest first, at most [PAST] (2026-12-15, hen: "be able to choose between previous results"). */
+        internal val past = java.util.Collections.synchronizedList(mutableListOf<PortraitDrawn>())
         /** The portrait's crop ([WIDE] px, more room around the head) and its head's outline; null: the portrait isn't drawn. */
         internal var wide: Bitmap? = null
         internal var wideMask: FloatArray? = null
-        /** The portrait's prompt and things to avoid, as the person wrote them (PortraitPrompt's first ones until edited). */
-        @Volatile var prompt: String = PortraitPrompt.PROMPT
+        /** The portrait's prompt and things to avoid, as the person wrote them (null: PortraitPrompt.firstFor this user's gender). */
+        @Volatile var prompt: String? = null
             internal set
         @Volatile var negative: String = PortraitPrompt.NEGATIVE
             internal set
         /** How far the words pull against the photo, 0..1 (the dial). */
-        @Volatile var dial: Float = 0.5f
+        @Volatile var dial: Float = PortraitSteps.FIRST_DIAL
+            internal set
+        /** Which noise the next portrait starts from: a new one each Draw again, so the same words give another face. */
+        @Volatile var seed: Int = 0
             internal set
     }
 
@@ -271,6 +276,7 @@ object FaceMaker {
         prepared.prompt = PortraitPrompt.tidy(prompt)
         prepared.negative = PortraitPrompt.tidy(negative)
         prepared.dial = dial
+        prepared.seed++
         prepared.portrait = null
         prepared.portraitTried = false
     }
@@ -282,7 +288,11 @@ object FaceMaker {
      * Finds the face in [photo] (upright) and cuts out the head only (2026-11-24, hen: "the face illustration should be
      * only face"): face and hair, centred, nothing below the jaw line; null when there's no face.
      */
-    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = true): Prepared? = withContext(Dispatchers.Default) {
+    /** This user's own gender (Settings › Profile, Gender), as the app keeps it. */
+    fun myGender(context: Context): Int =
+        context.getSharedPreferences("ptt_prefs", Context.MODE_PRIVATE).getString("my_gender", null)?.toIntOrNull() ?: 0
+
+    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = false): Prepared? = withContext(Dispatchers.Default) {
         initialize(context)
         val found = (face ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() })?.let { closer(photo, it) } ?: return@withContext null
         val box = found.box
@@ -642,7 +652,29 @@ object FaceMaker {
         if (prepared.portraitTried) return@withLock null
         prepared.portraitTried = true
         runCatching { drawPortrait(context, prepared) }.onFailure { Log.w("FaceMaker", "no portrait", it) }.getOrNull()
-            ?.also { prepared.portrait = it }
+            ?.also {
+                prepared.portrait = it
+                prepared.past.add(it)
+                while (prepared.past.size > PAST) prepared.past.removeAt(0)
+            }
+    }
+
+    /** How many portraits are kept to choose from. */
+    private const val PAST = 12
+
+    /** How many portraits were drawn for [prepared] (kept to choose from), and which is shown (-1: none). */
+    fun pastCount(prepared: Prepared): Int = prepared.past.size
+    fun pastShown(prepared: Prepared): Int = prepared.past.indexOf(prepared.portrait)
+
+    /** Portrait [i] of [prepared]'s past ones, as [draw] gives it. */
+    fun pastPicture(prepared: Prepared, i: Int): Bitmap? = prepared.past.getOrNull(i)?.let { portraitBitmap(it.pixels) }
+
+    /** Portrait [i] shown again: the next draw, drawSet or drawOne give it and its expressions. */
+    suspend fun choosePast(prepared: Prepared, i: Int) = portraits.withLock {
+        prepared.past.getOrNull(i)?.let {
+            prepared.portrait = it
+            prepared.portraitTried = true
+        }
     }
 
     private suspend fun drawPortrait(context: Context, prepared: Prepared): PortraitDrawn? {
@@ -702,11 +734,11 @@ object FaceMaker {
             // encoder (not downloaded), the stored prompt's embeddings (PortraitPrompt.STORED_PROMPT).
             val tokens = if (Portrait.fetchWords(context)) Portrait.tokens(context) else null
             suspend fun mine(text: String) = tokens?.let { PortraitPrompt.fit(PortraitWords.englishPieces(text), it::count) }
-            val prompt = mine(prepared.prompt)
+            val prompt = mine(prepared.prompt ?: PortraitPrompt.firstFor(myGender(context)))
             val negative = mine(prepared.negative)
             Log.i("Portrait", "prompt: ${prompt ?: "(stored)"} | avoid: ${negative ?: "(stored)"}")
             took("words")
-            val rgb = Portrait.draw(context, canvas, identity, prompt, negative, prepared.dial) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
+            val rgb = Portrait.draw(context, canvas, identity, prompt, negative, prepared.dial, prepared.seed) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
             took("drawn")
             debug.save("4-drawn", rgb, side)
             val alpha = Portrait.alpha(context, rgb) ?: return null

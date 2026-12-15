@@ -1090,7 +1090,6 @@
     <string name="face_prompt_dial">כמה המילים משנות</string>
     <string name="face_prompt_dial_photo">כמו בתמונה</string>
     <string name="face_prompt_dial_words">כמו במילים</string>
-    <string name="face_turn_front">סיבוב הפנים אל המצלמה</string>
     <string name="face_too_turned">הראש מסובב הרבה. תמונה מול המצלמה תיראה הכי טוב.</string>
     <string name="face_motion">כמה: %s</string>
     <string name="face_motion_tap">הקישו על פרצוף כדי לקבוע כמה הוא מובע</string>

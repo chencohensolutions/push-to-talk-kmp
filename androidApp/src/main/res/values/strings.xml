@@ -1075,7 +1075,6 @@
     <string name="face_prompt_dial">How far the words go</string>
     <string name="face_prompt_dial_photo">Like the photo</string>
     <string name="face_prompt_dial_words">Like the words</string>
-    <string name="face_turn_front">Turn to face the camera</string>
     <string name="face_too_turned">The head is turned a lot. A photo facing the camera looks best.</string>
     <string name="face_motion">How much: %s</string>
     <string name="face_motion_tap">Tap a face to set how much it shows</string>

@@ -21,10 +21,16 @@ home. A phone that just joined offers it in Get ready instead, as its first step
   face" for a contact). A face too small to draw has a dashed ring; tapping it says so. After the drawing,
   **Another face** goes back to the same photo's faces.
 - Every face is framed the same: eyes level, at the same height and the same distance apart (docs/design.md).
-- A turned face is turned to look at the camera (docs/design.md, "Looking straight"). Under the drawing, once a face
-  was turned, the switch **Turn to face the camera** (on by default; 2026-12-08, hen: "add the face turns to front logic
-  togglable") draws the same photo again as it has the face; it stays while off. A head turned past 40° gets a
-  muted line under the drawing: "The head is turned a lot. A photo facing the camera looks best."
+- A turned face is drawn as the photo has it: turning it to the camera is gone (2026-12-15, hen: "remove the turn
+  face feature, it is not working good"; it bent the face, docs/design.md, "Looking straight"). A head turned past 40°
+  gets a muted line under the drawing: "The head is turned a lot. A photo facing the camera looks best."
+- The prompt box starts with "cartoon man cute" / "cartoon woman cute" (the user's own gender; "person" when not set),
+  the things to avoid empty, and the dial at Like the words (2026-12-15, hen).
+- Draw again keeps the face (and its expressions) on screen until the new one is drawn, then crossfades to it; the
+  progress (download, then the drawing's steps) shows under the picture (2026-12-15, hen).
+- Each face drawn for the photo is kept (up to 12): once there are two, a row of small circles under the face shows
+  them, the one shown ringed; a tap shows that one again, with its expressions (2026-12-15, hen: "i want to generate
+  again and be able to choose between previous results").
 - Take a selfie asks for the camera permission first when Talk doesn't have it (Android refuses the camera app's
   intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
   camera for a selfie, or to pick a photo instead.
