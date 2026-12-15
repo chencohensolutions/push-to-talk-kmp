@@ -1467,6 +1467,40 @@ class MessagingTest {
     }
 
     @Test
+    fun fullSizeFacesFollowTheSmallOnesOnePerMessage() = runTest {
+        // 2026-12-15 (hen): "save the original resolution", "all expressions should save lossless".
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val small = ByteArray(1_800) { 3 }
+        val smallSmile = ByteArray(300) { 4 }
+        // Together bigger than one message may carry: each goes on its own.
+        val full = ByteArray(200_000) { 5 }
+        val fullSmile = ByteArray(200_000) { 6 }
+        hen.messaging.setMyPicture(small, mapOf(2 to smallSmile), mapOf(FullFaceContent.MAIN to full, 2 to fullSmile))
+        advanceUntilIdle()
+        assertContentEquals(full, hen.messaging.picture(""), "shown full size here")
+        assertContentEquals(full, dana.messaging.picture("hen"), "and on Dana's phone")
+        assertContentEquals(fullSmile, dana.messaging.face("hen", 2))
+        assertEquals(listOf(2), dana.messaging.faceCodes("hen"))
+        // The small copies stay for phones with older apps (a reinstall's face back goes inline).
+        assertContentEquals(small, dana.store.smallPicture("hen"))
+        assertContentEquals(smallSmile, dana.store.smallFace("hen", 2))
+
+        // A face hen makes for someone: its full size follows the gift, and goes on to her contacts as hers.
+        val sharon = Phone(server, "sharon", 1, this, 3)
+        pairedByQr(server, hen, sharon)
+        pairedByQr(server, dana, sharon)
+        hen.messaging.sendFaceGift("sharon", ByteArray(1_500) { 7 }, mapOf(1 to ByteArray(400) { 8 }), "I made you a face", mapOf(FullFaceContent.MAIN to ByteArray(150_000) { 9 }, 1 to ByteArray(150_000) { 10 }))
+        advanceUntilIdle()
+        assertContentEquals(ByteArray(150_000) { 9 }, sharon.messaging.picture(""))
+        assertContentEquals(ByteArray(150_000) { 10 }, sharon.messaging.face("", 1))
+        assertContentEquals(ByteArray(150_000) { 9 }, dana.messaging.picture("sharon"), "passed on to her contacts")
+        assertContentEquals(ByteArray(150_000) { 10 }, dana.messaging.face("sharon", 1))
+    }
+
+    @Test
     fun aNewInstallGetsItsFaceBackWithItsHistory() = runTest {
         // 2026-12-07 (hen): "when user reinstall the app and recover history from members it should recover his face
         // from the first member".

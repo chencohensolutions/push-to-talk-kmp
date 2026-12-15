@@ -442,6 +442,9 @@ private const val LATE_KEYS = "late_keys"
 
 /** Not a user (users have no "!"): where a face made for a user waits among the pictures ([MessagingStore.faceGift]). */
 private const val FACE_GIFT = "!gift/"
+private const val FACE_GIFT_FULL = "!giftfull/"
+/** The small copy of a face kept beside its full-size one (FullFaceContent), for phones with older apps. */
+private const val SMALL = "~s/"
 
 /** Not a message id (ids have no #): where [MessagingStore.draftUploads] are kept among the media sources. */
 private const val DRAFT_UPLOADS = "#drafts"
@@ -611,6 +614,7 @@ internal class MessagingStore(val store: SecureStore) {
 
     fun putPicture(user: String, id: String, bytes: ByteArray, faces: Map<Int, ByteArray> = emptyMap()) {
         removeFaces(user)
+        removeSmall(user)
         store.put(Spaces.PICTURES, user, bytes)
         for ((code, image) in faces) store.put(Spaces.PICTURES, "$user#$code", image)
         store.put(Spaces.PICTURE_IDS, user, id.encodeToByteArray())
@@ -618,6 +622,7 @@ internal class MessagingStore(val store: SecureStore) {
 
     fun removePicture(user: String) {
         removeFaces(user)
+        removeSmall(user)
         store.remove(Spaces.PICTURES, user)
         store.remove(Spaces.PICTURE_IDS, user)
     }
@@ -627,6 +632,45 @@ internal class MessagingStore(val store: SecureStore) {
 
     /** The expressions [user] has faces for. */
     fun faceCodes(user: String): List<Int> = store.keys(Spaces.PICTURES).filter { it.startsWith("$user#") }.mapNotNull { it.substringAfter('#').toIntOrNull() }.sorted()
+
+    /**
+     * [user]'s full-size face [code] (FullFaceContent.MAIN: the picture itself), lossless (2026-12-15, hen), in place
+     * of the small one, which is kept beside it for phones with older apps. A face not in the picture is skipped.
+     */
+    fun putFullFace(user: String, code: Int, bytes: ByteArray) {
+        val key = if (code == FullFaceContent.MAIN) user else "$user#$code"
+        val small = store.get(Spaces.PICTURES, key) ?: return
+        if (store.get(Spaces.PICTURES, "$SMALL$key") == null) store.put(Spaces.PICTURES, "$SMALL$key", small)
+        store.put(Spaces.PICTURES, key, bytes)
+    }
+
+    /** [user]'s picture as sent inline (ProfileContent, FaceGiftContent): the small copy when a full-size one is here. */
+    fun smallPicture(user: String): ByteArray? = store.get(Spaces.PICTURES, "$SMALL$user") ?: picture(user)
+
+    /** [user]'s face [code] as sent inline: the small copy when a full-size one is here. */
+    fun smallFace(user: String, code: Int): ByteArray? = store.get(Spaces.PICTURES, "$SMALL$user#$code") ?: face(user, code)
+
+    /** [user]'s full-size faces here, by code (FullFaceContent.MAIN: the picture). */
+    fun fullFaces(user: String): Map<Int, ByteArray> = store.keys(Spaces.PICTURES).mapNotNull { k ->
+        when {
+            k == "$SMALL$user" -> FullFaceContent.MAIN
+            k.startsWith("$SMALL$user#") -> k.substringAfter("$SMALL$user#").toIntOrNull()
+            else -> null
+        }
+    }.mapNotNull { code -> (if (code == FullFaceContent.MAIN) picture(user) else face(user, code))?.let { code to it } }.toMap()
+
+    private fun removeSmall(user: String) {
+        store.keys(Spaces.PICTURES).filter { it == "$SMALL$user" || it.startsWith("$SMALL$user#") }.forEach { store.remove(Spaces.PICTURES, it) }
+    }
+
+    /** The full-size faces of the face this user last made for [user], sent after it (FullFaceContent). */
+    internal fun faceGiftFull(user: String): Map<Int, ByteArray> = store.keys(Spaces.PICTURES).filter { it.startsWith("$FACE_GIFT_FULL$user#") }
+        .mapNotNull { k -> k.substringAfterLast('#').toIntOrNull()?.let { c -> store.get(Spaces.PICTURES, k)?.let { c to it } } }.toMap()
+
+    internal fun putFaceGiftFull(user: String, faces: Map<Int, ByteArray>) {
+        store.keys(Spaces.PICTURES).filter { it.startsWith("$FACE_GIFT_FULL$user#") }.forEach { store.remove(Spaces.PICTURES, it) }
+        for ((code, bytes) in faces) store.put(Spaces.PICTURES, "$FACE_GIFT_FULL$user#$code", bytes)
+    }
 
     private fun removeFaces(user: String) {
         store.keys(Spaces.PICTURES).filter { it.startsWith("$user#") }.forEach { store.remove(Spaces.PICTURES, it) }

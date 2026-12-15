@@ -849,6 +849,16 @@ calls). People without one keep the letter circle. Since 2026-12-15 every face i
   group message. Which id each chat was sent is kept (`picture_sent`), so the profile said again at each start sends no
   bytes. A phone told of an id it doesn't have (it had an app without pictures) asks with `needPicture`, and the bytes go
   again. The server sees only sealed envelopes.
+- **Full size, lossless** (2026-12-15, hen: "save the original resolution", "all expressions should save lossless",
+  lossless WebP picked over PNG). Faces are kept at the size they are drawn (the portrait 512 px) as lossless WebP
+  (70 to 140 KB each), which a profile can't carry inline (the server's 256 KiB envelope). So the inline bytes above
+  stay the small copy (256 px lossy WebP, `FaceMaker.encode`), which older apps take as before, and right after them
+  each full-size face goes in its own message: `Content.full_face` (48: `FullFaceContent` `picture_id`, `code` (-1
+  the picture, else the Expression code), `image`, at most 240 KB taken). A phone holding that picture id shows it
+  in place of the small one and keeps the small copy beside it (`MessagingStore.putFullFace`) for what it sends inline
+  (a reinstall's face back). They go once per chat, with the picture (`picture_sent`). A face gift's follow after
+  its message goes, under the id its receiver gives it ("g" + the message id); the receiver's own contacts get them
+  from it as they arrive.
 - **A face for someone who has none** (2026-12-07, hen: "set someone else's face if he hasn't generated one … he can
   remove it if he wants and i could set it again"; `messaging/FaceGift.kt`). A paired contact draws it from a photo
   on their phone and sends `Content.face_gift` (45: `FaceGiftContent` `picture`, `faces`) beside a `text` that older

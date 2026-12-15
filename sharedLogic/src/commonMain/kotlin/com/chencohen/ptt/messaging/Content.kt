@@ -162,7 +162,35 @@ internal data class Content(
      * entering the chat (ViewingContent) or as it changes while they are in it. Queued, never a push. Older apps skip it.
      */
     @ProtoNumber(47) val talkVolume: VolumeContent? = null,
+    /**
+     * One full-size face (FullFaceContent; 2026-12-15, hen: lossless), after the profile or face gift that carried its
+     * small copy: one per message, as a full set doesn't fit in one. Older apps skip it and keep the small ones.
+     */
+    @ProtoNumber(48) val fullFace: FullFaceContent? = null,
 )
+
+/**
+ * A full-size, lossless face ([image], WebP) of picture [pictureId]: the picture itself ([code] [MAIN]) or one of its
+ * expressions (an Expression code). Taken only by a phone holding that picture, in place of its small copy.
+ */
+@Serializable
+internal data class FullFaceContent(
+    @ProtoNumber(1) val pictureId: String = "",
+    @ProtoNumber(2) val code: Int = MAIN,
+    @ProtoNumber(3) val image: ByteArray = ByteArray(0),
+) {
+    override fun equals(other: Any?): Boolean = other is FullFaceContent && pictureId == other.pictureId && code == other.code && image.contentEquals(other.image)
+    override fun hashCode(): Int = pictureId.hashCode() * 31 + code
+
+    companion object {
+        const val MAIN = FullFaces.MAIN
+    }
+}
+
+/** The code of the picture itself among its full-size faces (an expression's is its Expression code). */
+object FullFaces {
+    const val MAIN = -1
+}
 
 /** A drawn face for the receiver ([picture], a small WebP with a clear background) and its expressions ([faces]). */
 @Serializable

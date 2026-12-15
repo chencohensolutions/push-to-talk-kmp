@@ -81,6 +81,7 @@ internal class Groups(
     /** A member has the group's chat in view, or left it (ViewingContent). */
     private val onViewing: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
     private val onProfile: (group: Group, author: String, profile: ProfileContent) -> Unit = { _, _, _ -> },
+    private val onFullFace: (group: Group, author: String, face: FullFaceContent) -> Unit = { _, _, _ -> },
     private val onReaction: (group: Group, author: String, reaction: ReactionContent) -> Unit = { _, _, _ -> },
     private val onLiveWaiting: (group: Group, author: String, waiting: Boolean) -> Unit = { _, _, _ -> },
     /** A member opened (or left) the group's chat: its talk room is joined quietly (Content.warm). */
@@ -936,6 +937,7 @@ internal class Groups(
         content.restore?.let { onRestore(group, author, envelope.senderDevice, it) }
         content.viewing?.let { onViewing(group, author, it.open) }
         content.profile?.let { onProfile(group, author, it) }
+        content.fullFace?.let { onFullFace(group, author, it) }
         content.reaction?.let { onReaction(group, author, it) }
         content.liveWaiting?.let { onLiveWaiting(group, author, it.open) }
         content.warm?.let { onWarm(group, author, it.open) }
