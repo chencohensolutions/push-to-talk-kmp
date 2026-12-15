@@ -4,7 +4,7 @@
 Signal's conversation in the library's look. How texts, receipts, typing and presence work is in
 [design.md](../design.md), "Phase 3".
 
-- **Header:** slim (2026-11-25, hen: "shrink the header height"): 48 dp under the status bar, with a 32 dp face; back
+- **Header:** slim (2026-11-25, hen: "shrink the header height"): 56 dp under the status bar, with a 44 dp face (2026-12-15, hen: bigger faces; it was 48 dp with a 32 dp face, and a group's picture is 40 dp); back
   and the name's row keep 48 dp touch targets. Back; the contact's letter circle, their name (the display name when they gave one) and a shield (amber) only while
   their safety number is not verified, a tap on it opening the safety number (2026-11-26, hen); under it "typing…" or "online" (teal), or "last seen <time>" (muted; a date before today), or nothing when
   it isn't known or hidden. A tap on the name opens the [contact's page](contacts.md) (safety number, block, remove).
@@ -687,7 +687,7 @@ Contacts see my Talk volume (on by default) turns it off ([settings.md](settings
 
 ## A group's header: its members' faces (2026-11-25, hen chose "B")
 
-The other members' faces (36 dp, about 6 dp apart; 2026-11-25, hen: a little bigger, a little room) sit in a row at the
+The other members' faces (44 dp, about 8 dp apart; 2026-11-25, hen: a little bigger, a little room; 44 dp since 2026-12-15, it was 36) sit in a row at the
 header's end, the group's name at its start. Each has its ring: solid,
 on this chat's screen; dashed, in its talk room; none, away. Those here come first, then those in the room, then the
 rest, each in a steady order; as many as fit, then "+N"; a tap opens the group's page with its members. When someone's
@@ -770,7 +770,7 @@ fill does):
 - A screen reader hears the same as the bubble's state ("Waiting to send", "Sent", "Delivered", "Not sent · tap to try
   again").
 
-**Their faces** (22 dp), in the gap under a message of mine, on my side (the bubbles' own edge; the left in Hebrew):
+**Their faces** (30 dp, 2026-12-15, hen: bigger; it was 22), in the gap under a message of mine, on my side (the bubbles' own edge; the left in Hebrew):
 
 - A face in a whole green ring after the last message of mine they read (none comes with their Show I've read off); a faint
   face in a dashed circle under the last one their phone has. In the same gap only the ringed face shows.
@@ -794,7 +794,7 @@ fill does):
   coming in) stays where it is until it is, then glides.
 - **In threads** (2026-12-06, hen, after two faces stacked under a picture: read for the picture, received for a reply on
   it): the chat's messages and the replies are one line in time, so each person still has one ringed face and one
-  dashed circle, at the same 22 dp, where they stop (`ReadMarks.inThreads`). Stopped at the message itself, before
+  dashed circle, at the same 30 dp, where they stop (`ReadMarks.inThreads`). Stopped at the message itself, before
   its replies: inside the tray, over its first reply. Stopped at a reply: inside the tray, after that reply. Stopped at
   the last reply of a place a thread shows (the replies under the message, or a later part): outside the thread, in the
   gap after it; so once someone has, or read, all of a thread, its tray has no faces. Every reply is such a place, in a
