@@ -16,6 +16,12 @@ import kotlin.coroutines.resume
 object PortraitWords {
     private val HEBREW = Regex("[\\u0590-\\u05FF]")
 
+    /** [text] with its Hebrew pieces (between commas) in English; the English ones as written. */
+    suspend fun englishPieces(text: String): String {
+        if (!HEBREW.containsMatchIn(text)) return text
+        return text.split(',').map { piece -> if (HEBREW.containsMatchIn(piece)) " " + english(piece.trim()) else piece }.joinToString(",").trim()
+    }
+
     suspend fun english(words: String): String {
         if (!HEBREW.containsMatchIn(words)) return words
         val translator = Translation.getClient(

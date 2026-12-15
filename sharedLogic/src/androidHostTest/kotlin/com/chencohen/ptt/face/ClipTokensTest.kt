@@ -5,8 +5,10 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
 /** ClipTokens against transformers' CLIPTokenizer (the face pipeline's, Yntec/DisneyPixarCartoon768), on its merges.txt. */
+private val clip by lazy { ClipTokens(ClipTokensTest::class.java.getResource("/clip/merges.txt")!!.readText().trim().split("\n")) }
+
 class ClipTokensTest {
-    private val tokens = ClipTokens(javaClass.getResource("/clip/merges.txt")!!.readText().trim().split("\n"))
+    private val tokens get() = clip
 
     private fun check(text: String, expected: IntArray) {
         val got = tokens.ids(text)
@@ -40,18 +42,22 @@ class ClipTokensTest {
 }
 
 class PortraitPromptTest {
-    private val tokens = ClipTokens(javaClass.getResource("/clip/merges.txt")!!.readText().trim().split("\n"))
+    private val tokens get() = clip
 
-    @Test fun noWordsNoPrompt() = assertEquals(null, PortraitPrompt.of("  ", tokens::count))
-
-    @Test fun wordsGoBetweenTheFramingAndTheBackground() {
-        val p = PortraitPrompt.of("pixar style, red hair", tokens::count)!!
-        assertEquals("${PortraitPrompt.FRAMING}, pixar style, red hair, ${PortraitPrompt.BACKGROUND}", p)
+    @Test fun theStoredPromptsFit() {
+        kotlin.test.assertTrue(tokens.count(PortraitPrompt.PROMPT) <= ClipTokens.LENGTH)
+        kotlin.test.assertTrue(tokens.count(PortraitPrompt.NEGATIVE) <= ClipTokens.LENGTH)
+        assertEquals(PortraitPrompt.PROMPT, PortraitPrompt.fit(PortraitPrompt.PROMPT, tokens::count))
+        // The stored negative as CLIP read it: its 77 tokens are the longer stored text's, cut.
+        val longer = PortraitPrompt.NEGATIVE + ", deformed, wrinkles, harsh skin"
+        kotlin.test.assertContentEquals(tokens.ids(longer), tokens.ids(PortraitPrompt.NEGATIVE))
     }
 
     @Test fun aLongTextIsCutToFit() {
-        val p = PortraitPrompt.of("a pirate with a big hat ".repeat(20), tokens::count)!!
-        kotlin.test.assertTrue(tokens.count(p) <= ClipTokens.LENGTH, "${tokens.count(p)} tokens")
-        kotlin.test.assertTrue(p.startsWith(PortraitPrompt.FRAMING) && p.endsWith(PortraitPrompt.BACKGROUND))
+        val p = PortraitPrompt.fit("a pirate with a big hat, ".repeat(20), tokens::count)
+        kotlin.test.assertTrue(tokens.count(p) <= ClipTokens.LENGTH)
+        kotlin.test.assertTrue(p.startsWith("a pirate with a big hat") && !p.endsWith(","))
     }
+
+    @Test fun spacesAreMadeSingle() = assertEquals("a b, c", PortraitPrompt.fit("  a   b,\n c ", tokens::count))
 }

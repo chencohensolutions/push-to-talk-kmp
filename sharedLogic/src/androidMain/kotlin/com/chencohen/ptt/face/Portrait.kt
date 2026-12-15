@@ -256,12 +256,14 @@ object Portrait {
      * face's tight crop, [PortraitSteps.CLIP]², the same), getting the models first if they aren't here. Null when they
      * can't be had or can't run (no network, too little memory): the caller draws the old way.
      */
-    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray, prompt: String? = null, dial: Float = 0.5f): IntArray? = lock.withLock {
+    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray, prompt: String? = null, negative: String? = null, dial: Float = 0.5f): IntArray? = lock.withLock {
         withContext(Dispatchers.Default) {
             val npu = onNpu
             try {
                 if (!download(context, npu)) return@withContext null
-                val words = prompt?.takeIf { textFiles(npu).all { r -> local(dir(context, npu), r).length() == r.bytes } }
+                val texts = textFiles(npu).all { r -> local(dir(context, npu), r).length() == r.bytes }
+                val words = prompt?.takeIf { texts }
+                val avoid = negative?.takeIf { texts }
                 state.value = PortraitProgress(PortraitProgress.Stage.READING)
                 var t = System.nanoTime()
                 fun took(what: String) { val now = System.nanoTime(); Log.i(TAG, "$what: ${(now - t) / 1_000_000} ms (${if (npu) "NPU" else "CPU"})"); t = now }
@@ -271,8 +273,7 @@ object Portrait {
                 took("VAE encoder")
                 var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), asset(context, npu, "init_noise.f16"))
                 val cond = words?.let { encode(context, npu, it).also { took("text encoder") } } ?: asset(context, npu, "person_cond.f16")
-                // With words, the negative without "younger" and "wrinkles", which held every face young.
-                val uncond = if (words != null) encode(context, npu, WORDS_NEGATIVE) else asset(context, npu, "person_uncond.f16")
+                val uncond = avoid?.let { encode(context, npu, it) } ?: asset(context, npu, "person_uncond.f16")
                 val ipUncond = asset(context, npu, "ip_uncond.f16")
                 val steps = PortraitSteps.STEPS
                 state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = 0, steps = steps.size)
@@ -303,11 +304,6 @@ object Portrait {
             }
         }
     }
-
-    /** The stored negative prompt without the words that keep a face young. */
-    private const val WORDS_NEGATIVE = "room, interior, furniture, objects, window, plants, hand, fingers, collar flap, shirt collar, scarf, " +
-        "long neck, turned head, side view, looking away, tilted head, cropped head, dark background, shadow on background, " +
-        "smooth plastic skin, moustache, beard, mole, text, extra people, blurry, deformed"
 
     /** The CLIP tokenizer, from the downloaded merges. */
     fun tokens(context: Context): ClipTokens? = tokens ?: File(dir(context, onNpu), "merges.txt").takeIf { it.isFile }

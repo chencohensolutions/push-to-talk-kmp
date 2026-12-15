@@ -115,8 +115,9 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     val levels = remember { mutableStateMapOf<com.chencohen.ptt.face.Expression, Float>() }
     var sliding by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
     var redrawing by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
-    // The prompt box's words, and whether the portrait is being drawn again with them.
-    var words by remember { mutableStateOf("") }
+    // The prompt and the things to avoid as being edited, and whether the portrait is being drawn again with them.
+    var promptText by remember { mutableStateOf(com.chencohen.ptt.face.PortraitPrompt.PROMPT) }
+    var negativeText by remember { mutableStateOf(com.chencohen.ptt.face.PortraitPrompt.NEGATIVE) }
     var redrawingAll by remember { mutableStateOf(false) }
     var dial by remember { mutableFloatStateOf(0.5f) }
     LaunchedEffect(prepared, chosen) {
@@ -333,18 +334,31 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
-                // The prompt box (2026-12-14, hen: "yes, add the prompt box"): the person's words, the face kept centred
-                // in the passport framing (PortraitPrompt); Draw again draws the portrait and its expressions anew.
+                // The whole prompt, the person's to edit (2026-12-15, hen: "i want to be able to edit the whole prompt"):
+                // the prompt and the things to avoid, filled with the stored ones; Draw again draws the portrait and its
+                // expressions anew with them.
                 val portrait = it
+                val P = com.chencohen.ptt.face.PortraitPrompt
                 androidx.compose.material3.OutlinedTextField(
-                    value = words, onValueChange = { v -> words = v.take(200) },
+                    value = promptText, onValueChange = { v -> promptText = v.take(600) },
                     label = { Text(stringResource(R.string.face_prompt_label)) },
-                    placeholder = { Text(stringResource(R.string.face_prompt_hint)) },
-                    singleLine = true, enabled = !redrawingAll,
+                    minLines = 3, maxLines = 8, enabled = !redrawingAll,
                     modifier = Modifier.fillMaxWidth().testTag("face-prompt"),
                 )
-                // The dial (2026-12-15, hen: "yes, add the dial"): how far the words pull against the photo.
-                if (words.isNotBlank()) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = negativeText, onValueChange = { v -> negativeText = v.take(600) },
+                    label = { Text(stringResource(R.string.face_negative_label)) },
+                    minLines = 3, maxLines = 8, enabled = !redrawingAll,
+                    modifier = Modifier.fillMaxWidth().testTag("face-negative"),
+                )
+                Text(stringResource(R.string.face_prompt_note), color = LibraryColors.Muted, style = LibraryType.Caption)
+                if (P.tidy(promptText) != P.PROMPT || P.tidy(negativeText) != P.NEGATIVE) TextAction(stringResource(R.string.face_prompt_reset), {
+                    promptText = P.PROMPT
+                    negativeText = P.NEGATIVE
+                }, enabled = !redrawingAll)
+                // The dial (2026-12-15, hen: "yes, add the dial"): how far the prompt pulls against the photo.
+                val edited = P.tidy(promptText) != P.PROMPT
+                if (edited) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                     val title = stringResource(R.string.face_prompt_dial)
                     Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
                     Slider(
@@ -357,11 +371,12 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                         Text(stringResource(R.string.face_prompt_dial_words), color = LibraryColors.Muted, style = LibraryType.Small)
                     }
                 }
-                if (words.trim() != portrait.words || (words.isNotBlank() && dial != portrait.dial)) SecondaryButton(stringResource(R.string.face_prompt_draw), {
+                val changed = P.tidy(promptText) != portrait.prompt || P.tidy(negativeText) != portrait.negative || (edited && dial != portrait.dial)
+                if (changed) SecondaryButton(stringResource(R.string.face_prompt_draw), {
                     redrawingAll = true
                     scope.launch {
                         try {
-                            FaceMaker.reword(portrait, words, dial)
+                            FaceMaker.reword(portrait, promptText, negativeText, dial)
                             drawn.clear()
                             chosen = null
                             set = null

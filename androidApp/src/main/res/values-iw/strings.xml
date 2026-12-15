@@ -1082,8 +1082,10 @@
     <string name="settings_picture_title">התמונה שלך</string>
     <string name="settings_picture_body">ציור של הפנים שלך, שנעשה בטלפון</string>
     <string name="face_expressions">הפרצופים שלך, לשליחה בהתכתבויות</string>
-    <string name="face_prompt_label">תיאור (לא חובה)</string>
-    <string name="face_prompt_hint">למשל: בסגנון פיקסאר, שיער אדום, כובע</string>
+    <string name="face_prompt_label">פרומפט</string>
+    <string name="face_negative_label">מה לא לצייר</string>
+    <string name="face_prompt_note">באנגלית; עברית מתורגמת. עד כ־60 מילים בכל אחד.</string>
+    <string name="face_prompt_reset">חזרה לברירת המחדל</string>
     <string name="face_prompt_draw">לצייר שוב</string>
     <string name="face_prompt_dial">כמה המילים משנות</string>
     <string name="face_prompt_dial_photo">כמו בתמונה</string>

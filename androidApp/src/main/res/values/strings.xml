@@ -1067,8 +1067,10 @@
     <string name="settings_picture_title">Your picture</string>
     <string name="settings_picture_body">A drawing of your face, made on this phone</string>
     <string name="face_expressions">Your faces, to send in chats</string>
-    <string name="face_prompt_label">Describe it (optional)</string>
-    <string name="face_prompt_hint">e.g. pixar style, red hair, a hat</string>
+    <string name="face_prompt_label">Prompt</string>
+    <string name="face_negative_label">Things to avoid</string>
+    <string name="face_prompt_note">In English; Hebrew is translated. Up to about 60 words each.</string>
+    <string name="face_prompt_reset">Back to the default</string>
     <string name="face_prompt_draw">Draw again</string>
     <string name="face_prompt_dial">How far the words go</string>
     <string name="face_prompt_dial_photo">Like the photo</string>

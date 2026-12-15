@@ -253,8 +253,10 @@ object FaceMaker {
         /** The portrait's crop ([WIDE] px, more room around the head) and its head's outline; null: the portrait isn't drawn. */
         internal var wide: Bitmap? = null
         internal var wideMask: FloatArray? = null
-        /** The person's own words for the portrait (the prompt box), as written; empty: the stored prompt. */
-        @Volatile var words: String = ""
+        /** The portrait's prompt and things to avoid, as the person wrote them (the stored ones until edited). */
+        @Volatile var prompt: String = PortraitPrompt.PROMPT
+            internal set
+        @Volatile var negative: String = PortraitPrompt.NEGATIVE
             internal set
         /** How far the words pull against the photo, 0..1 (the dial). */
         @Volatile var dial: Float = 0.5f
@@ -265,8 +267,9 @@ object FaceMaker {
      * [prepared]'s portrait drawn again with [words] (2026-12-14, hen: "yes, add the prompt box"): the next draw, drawSet
      * or drawOne draws it anew.
      */
-    suspend fun reword(prepared: Prepared, words: String, dial: Float = prepared.dial) = portraits.withLock {
-        prepared.words = words.trim()
+    suspend fun reword(prepared: Prepared, prompt: String, negative: String, dial: Float = prepared.dial) = portraits.withLock {
+        prepared.prompt = PortraitPrompt.tidy(prompt)
+        prepared.negative = PortraitPrompt.tidy(negative)
         prepared.dial = dial
         prepared.portrait = null
         prepared.portraitTried = false
@@ -694,14 +697,17 @@ object FaceMaker {
             val identity = IntArray(PortraitSteps.CLIP * PortraitSteps.CLIP).also { clip.getPixels(it, 0, PortraitSteps.CLIP, 0, 0, PortraitSteps.CLIP, PortraitSteps.CLIP) }
             clip.recycle()
             took("canvas and reference")
-            // The person's words, in English, between the passport framing and the background (PortraitPrompt).
-            val prompt = prepared.words.takeIf { it.isNotEmpty() }?.let { w ->
-                if (!Portrait.fetchWords(context)) return@let null
-                val english = PortraitWords.english(w)
-                Portrait.tokens(context)?.let { t -> PortraitPrompt.of(english, t::count) }
-            }
+            // The person's own prompt and things to avoid (2026-12-15, hen: "i want to be able to edit the whole prompt"):
+            // the stored ones as their stored embeddings; edited, their Hebrew pieces in English, cut to 77 tokens.
+            val edited = prepared.prompt != PortraitPrompt.PROMPT || prepared.negative != PortraitPrompt.NEGATIVE
+            val tokens = if (edited && Portrait.fetchWords(context)) Portrait.tokens(context) else null
+            suspend fun mine(text: String, stored: String) =
+                if (text == stored || tokens == null) null else PortraitPrompt.fit(PortraitWords.englishPieces(text), tokens::count)
+            val prompt = mine(prepared.prompt, PortraitPrompt.PROMPT)
+            val negative = mine(prepared.negative, PortraitPrompt.NEGATIVE)
+            if (edited) Log.i("Portrait", "prompt: ${prompt ?: "(stored)"} | avoid: ${negative ?: "(stored)"}")
             took("words")
-            val rgb = Portrait.draw(context, canvas, identity, prompt, prepared.dial) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
+            val rgb = Portrait.draw(context, canvas, identity, prompt, negative, prepared.dial) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
             took("drawn")
             debug.save("4-drawn", rgb, side)
             val alpha = Portrait.alpha(context, rgb) ?: return null
