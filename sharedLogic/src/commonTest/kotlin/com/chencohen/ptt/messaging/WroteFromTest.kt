@@ -90,6 +90,17 @@ class WroteFromTest {
     }
 
     @Test
+    fun whatTheyHadSortingAfterTheMessageIsNoLine() {
+        // Avi's phone had Sharon's, but its clock is behind: his message sorts above hers. Nothing missed, no crash.
+        val chat = listOf(by("dana", "d", 0), by("avi", "a", 5 * min, Seen("s", 10 * min)), by("sharon", "s", 10 * min))
+        assertTrue(WroteFrom.missed(chat, 1).isEmpty())
+        // Right under it too (from + 1 > at by one, as on Sharon's phone).
+        val next = listOf(by("dana", "d", 0), by("avi", "a", 5 * min, Seen("s", 11 * min)), by("me", "h", 9 * min), by("sharon", "s", 11 * min))
+        assertTrue(WroteFrom.missed(next, 1).isEmpty())
+        assertTrue(rows(next).rows.none { it is ChatRow.WroteFrom })
+    }
+
+    @Test
     fun aMessageItsWriterHadNoneOfFallsBackToTime() {
         // The message they had isn't on this phone (its history isn't here): what is newer than its time.
         val chat = listOf(by("sharon", "s", 3 * min), by("avi", "a", 40 * min, Seen("gone", 1 * min)))
