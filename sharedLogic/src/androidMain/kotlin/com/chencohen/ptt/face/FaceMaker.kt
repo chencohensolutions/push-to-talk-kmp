@@ -246,15 +246,55 @@ object FaceMaker {
         val tooTurned: Boolean = false,
         /** The face was turned to look at the camera (FaceTurn): the screen offers to keep it as the photo has it. */
         val turned: Boolean = false,
-    )
+    ) {
+        /** The passport portrait drawn from it ([PortraitDrawn]), once; [portraitTried] when it couldn't be. */
+        @Volatile internal var portrait: PortraitDrawn? = null
+        @Volatile internal var portraitTried = false
+        /** Every portrait drawn for it, oldest first, at most [PAST] (2026-12-15, hen: "be able to choose between previous results"). */
+        internal val past = java.util.Collections.synchronizedList(mutableListOf<PortraitDrawn>())
+        /** The portrait's crop ([WIDE] px, more room around the head) and its head's outline; null: the portrait isn't drawn. */
+        internal var wide: Bitmap? = null
+        internal var wideMask: FloatArray? = null
+        /** The portrait's prompt and things to avoid, as the person wrote them (null: PortraitPrompt.firstFor this user's gender). */
+        @Volatile var prompt: String? = null
+            internal set
+        @Volatile var negative: String = PortraitPrompt.NEGATIVE
+            internal set
+        /** How far the words pull against the photo, 0..1 (the dial). */
+        @Volatile var dial: Float = PortraitSteps.FIRST_DIAL
+            internal set
+        /** Which noise the next portrait starts from: a new one each Draw again, so the same words give another face. */
+        @Volatile var seed: Int = 0
+            internal set
+    }
+
+    /**
+     * [prepared]'s portrait drawn again with [words] (2026-12-14, hen: "yes, add the prompt box"): the next draw, drawSet
+     * or drawOne draws it anew.
+     */
+    suspend fun reword(prepared: Prepared, prompt: String, negative: String, dial: Float = prepared.dial) = portraits.withLock {
+        prepared.prompt = PortraitPrompt.tidy(prompt)
+        prepared.negative = PortraitPrompt.tidy(negative)
+        prepared.dial = dial
+        prepared.seed++
+        prepared.portrait = null
+        prepared.portraitTried = false
+    }
+
+    /** The portrait, [PortraitSteps.SIDE]² with its alpha, framed, and its face's points for the expressions. */
+    internal class PortraitDrawn(val pixels: IntArray, val landmarks: Landmarks?)
 
     /**
      * Finds the face in [photo] (upright) and cuts out the head only (2026-11-24, hen: "the face illustration should be
      * only face"): face and hair, centred, nothing below the jaw line; null when there's no face.
      */
-    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = true): Prepared? = withContext(Dispatchers.Default) {
+    /** This user's own gender (Settings › Profile, Gender), as the app keeps it. */
+    fun myGender(context: Context): Int =
+        context.getSharedPreferences("ptt_prefs", Context.MODE_PRIVATE).getString("my_gender", null)?.toIntOrNull() ?: 0
+
+    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = false): Prepared? = withContext(Dispatchers.Default) {
         initialize(context)
-        val found = face?.let { closer(photo, it) } ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() } ?: return@withContext null
+        val found = (face ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() })?.let { closer(photo, it) } ?: return@withContext null
         val box = found.box
         // The eyes level, at the same place and the same distance apart in every picture (2026-12-07, hen; FaceFrame);
         // the old crop around the face's box when its eyes weren't found.
@@ -276,8 +316,12 @@ object FaceMaker {
         val corners = listOf(box.left to box.top, box.right to box.top, box.left to box.bottom, box.right to box.bottom)
             .map { (x, y) -> frame.map(x.toFloat(), y.toFloat()) }
         // [turn] off (2026-12-08, hen: "add the face turns to front logic togglable"): the face as the photo has it.
-        val pose = if (!turn) null else turnOf(context, crop, FaceTurn.roi(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second }))
-        val turn = pose?.let { FaceTurn.moves(it, SIZE) }.orEmpty()
+        // ML Kit outlines only the most prominent face (2026-12-13: a selfie with people behind had none, so the jaw was
+        // a V and every expression the same face): then 3DDFA_V2's 68 points stand in for them, even with turning off.
+        val outlined = found.landmarks != null && found.jaw.size >= 5
+        val wantTurn = turn
+        val pose = if (!wantTurn && outlined) null else turnOf(context, crop, FaceTurn.roi(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second }))
+        val turn = if (!wantTurn) emptyList() else pose?.let { FaceTurn.moves(it, SIZE) }.orEmpty()
         val forward = if (turn.isEmpty()) null else runCatching {
             val px = IntArray(SIZE * SIZE).also { crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
             val warped = FaceMotion.warp(px, SIZE, turn)
@@ -290,14 +334,67 @@ object FaceMaker {
             val (cx, cy) = frame.map(x, y)
             return forward?.map(cx, cy)?.let { it.x to it.y } ?: (cx to cy)
         }
+        // The 68 points are the crop's already: only the turn's warp moves them.
+        fun inCrop(p: Pt): Pt = forward?.map(p.x, p.y) ?: p
+        val points = if (outlined) null else pose?.posed?.map(::inCrop)
         // The jaw line in the crop: below it (the neck, the shoulders) goes.
-        val jaw = (found.jaw.takeIf { it.size >= 5 } ?: listOf(
+        val jaw = (points?.let { HeadShape.jawOf(it).map { p -> android.graphics.PointF(p.x, p.y) } } ?: (found.jaw.takeIf { it.size >= 5 } ?: listOf(
             android.graphics.PointF(box.left.toFloat(), box.centerY().toFloat()),
             android.graphics.PointF(box.centerX().toFloat(), box.bottom.toFloat()),
             android.graphics.PointF(box.right.toFloat(), box.centerY().toFloat()),
-        )).map { at(it.x, it.y).let { (x, y) -> android.graphics.PointF(x, y) } }.sortedBy { it.x }
-        val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> at(p.first, p.second) }
-        Prepared(crop, headOnly(segment(context, crop), jaw), landmarks, pose?.tooTurned == true, turned = forward != null)
+        )).map { at(it.x, it.y).let { (x, y) -> android.graphics.PointF(x, y) } }).sortedBy { it.x }
+        val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> at(p.first, p.second) } ?: points?.let { Landmarks.of(HeadShape.partsOf(it)) }
+        // The portrait's own crop: the same face smaller and lower in a bigger square, so tall or curly hair isn't cut at
+        // the top (2026-12-14, hen's first portrait on the S25 came out with short flat hair: the 384 px crop ends a
+        // little above the eyes' 1.8 eye distances).
+        val wide = runCatching { wideCrop(context, photo, frame, turn, jaw) }.onFailure { Log.w("FaceMaker", "no portrait crop", it) }.getOrNull()
+        Prepared(crop, headOnly(segment(context, crop), jaw), landmarks, pose?.tooTurned == true, turned = forward != null).also {
+            it.wide = wide?.first
+            it.wideMask = wide?.second
+        }
+    }
+
+    /** The portrait's crop: [WIDE] px, the face [WIDE_ZOOM] times the picture's size, the eyes [WIDE_EYE] down. */
+    private const val WIDE = 512
+    private const val WIDE_ZOOM = 0.62f
+    private const val WIDE_EYE = 0.5f
+
+    /**
+     * [photo] framed as [frame] does, then made smaller around the eyes into a [WIDE] square, turned by the same [turn],
+     * and its head's outline: the segmenter's person cut under the [jaw] (in the small crop's pixels), the piece joined to
+     * the head only. Not held to HeadShape's egg, which cut wide hair; a crowd's neighbours go as pieces not joined.
+     */
+    /** The face's crop to the wide one: x * [WIDE_A] + [WIDE_BX], y * [WIDE_A] + [WIDE_BY]. */
+    private const val WIDE_A = WIDE_ZOOM * WIDE / SIZE
+    private const val WIDE_BX = WIDE / 2f - SIZE / 2f * WIDE_A
+    private val WIDE_BY = WIDE_EYE * WIDE - FaceFrame.EYE_Y * SIZE * WIDE_A
+
+    private fun wideCrop(context: Context, photo: Bitmap, frame: FaceFrame, turn: List<FaceMotion.Move>, jaw: List<android.graphics.PointF>): Pair<Bitmap, FloatArray> {
+        val a = WIDE_A
+        val bx = WIDE_BX
+        val by = WIDE_BY
+        fun w(p: Pt) = Pt(p.x * a + bx, p.y * a + by)
+        val wide = Bitmap.createBitmap(WIDE, WIDE, Bitmap.Config.ARGB_8888)
+        Canvas(wide).apply {
+            drawColor(Color.WHITE)
+            val m = Matrix().apply {
+                postTranslate(-frame.fromX, -frame.fromY)
+                postRotate(frame.turn)
+                postScale(frame.scale, frame.scale)
+                postTranslate(frame.toX, frame.toY)
+                postScale(a, a)
+                postTranslate(bx, by)
+            }
+            drawBitmap(photo, m, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        if (turn.isNotEmpty()) {
+            val px = IntArray(WIDE * WIDE).also { wide.getPixels(it, 0, WIDE, 0, 0, WIDE, WIDE) }
+            val warped = FaceMotion.warp(px, WIDE, turn.map { FaceMotion.Move(w(it.from), w(it.to)) })
+            for (i in warped.indices) if ((warped[i] ushr 24) < 255) warped[i] = Color.WHITE
+            wide.setPixels(warped, 0, WIDE, 0, 0, WIDE, WIDE)
+        }
+        val jawWide = jaw.map { android.graphics.PointF(it.x * a + bx, it.y * a + by) }
+        return wide to headOnly(segment(context, wide, WIDE, fadeSides = false), jawWide, WIDE, room = false)
     }
 
     /** Whether [photo]'s face shows [expression], as far as the detector tells (smiling, eyes open); true when it can't tell. */
@@ -382,20 +479,28 @@ object FaceMaker {
     private suspend fun closer(photo: Bitmap, face: FoundFace): FoundFace {
         if (face.landmarks != null && face.jaw.size >= 5) return face
         val b = face.box
-        val pad = max(b.width(), b.height())
+        // Close around the face, so the people beside it are cut off or small, and on a grey border, so a face cut by
+        // the photo's edge (a selfie's forehead) isn't at the picture's edge too (2026-12-13).
+        val side = max(b.width(), b.height())
+        val pad = (side * 0.5f).toInt()
+        val margin = (side * 0.3f).toInt()
         val l = (b.left - pad).coerceAtLeast(0)
         val t = (b.top - pad).coerceAtLeast(0)
         val r = (b.right + pad).coerceAtMost(photo.width)
         val bottom = (b.bottom + pad).coerceAtMost(photo.height)
         if (r - l < 8 || bottom - t < 8) return face
-        val part = Bitmap.createBitmap(photo, l, t, r - l, bottom - t)
-        val inner = try { findFaces(part).firstOrNull() } finally { if (part !== photo) part.recycle() }
+        val part = Bitmap.createBitmap(r - l + 2 * margin, bottom - t + 2 * margin, Bitmap.Config.ARGB_8888)
+        Canvas(part).apply {
+            drawColor(Color.rgb(128, 128, 128))
+            drawBitmap(photo, Rect(l, t, r, bottom), Rect(margin, margin, margin + r - l, margin + bottom - t), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        val inner = try { findFaces(part).firstOrNull() } finally { part.recycle() }
         if (inner == null || inner.landmarks == null) return face
-        val dx = l.toFloat()
-        val dy = t.toFloat()
+        val dx = (l - margin).toFloat()
+        val dy = (t - margin).toFloat()
         fun moved(p: android.graphics.PointF) = android.graphics.PointF(p.x + dx, p.y + dy)
         return FoundFace(
-            Rect(inner.box).apply { offset(l, t) },
+            Rect(inner.box).apply { offset(l - margin, t - margin) },
             inner.jaw.map(::moved),
             inner.landmarks.map { (x, y) -> x + dx to y + dy },
             inner.eyes?.let { (a, c) -> moved(a) to moved(c) },
@@ -418,12 +523,16 @@ object FaceMaker {
      * [mask] kept only above the jaw: under the jaw line (between its ends) it fades out over a few pixels, so the chin
      * stays and the neck goes; beside the face the hair is kept down to the chin's height.
      */
-    private fun headOnly(mask: FloatArray, jaw: List<android.graphics.PointF>): FloatArray {
+    private fun headOnly(mask: FloatArray, jaw: List<android.graphics.PointF>, side: Int = SIZE, room: Boolean = true): FloatArray {
         val chin = jaw.maxOf { it.y }
-        val fade = SIZE * 0.025f
-        for (x in 0 until SIZE) {
+        val fade = side * 0.025f
+        for (x in 0 until side) {
+            // Beside the jaw the line goes down to the chin's height over a little way, not in one step (a step left
+            // a notch of whatever was beside the cheek).
+            val ramp = side * 0.08f
             val line = when {
-                x <= jaw.first().x || x >= jaw.last().x -> chin
+                x <= jaw.first().x -> jaw.first().y + (chin - jaw.first().y) * ((jaw.first().x - x) / ramp).coerceIn(0f, 1f)
+                x >= jaw.last().x -> jaw.last().y + (chin - jaw.last().y) * ((x - jaw.last().x) / ramp).coerceIn(0f, 1f)
                 else -> {
                     val i = jaw.indexOfFirst { it.x >= x }.coerceAtLeast(1)
                     val a = jaw[i - 1]; val b = jaw[i]
@@ -431,48 +540,53 @@ object FaceMaker {
                     a.y + (b.y - a.y) * t
                 }
             }
-            for (y in 0 until SIZE) {
+            for (y in 0 until side) {
                 val keep = ((line + fade - y) / fade).coerceIn(0f, 1f)
-                mask[y * SIZE + x] *= keep
+                mask[y * side + x] *= keep
             }
         }
+        // Only the chosen head's room (HeadShape): the segmenter marks everyone, and in a crowd the whole picture.
+        if (room) {
+            val shape = HeadShape.mask(jaw.map { Pt(it.x, it.y) }, side)
+            for (i in mask.indices) mask[i] *= shape[i]
+        }
         // Only what joins the head: pieces left beside it (a collar, a hand, someone behind) go.
-        val start = (jaw.sumOf { it.x.toDouble() } / jaw.size).toInt().coerceIn(0, SIZE - 1) +
-            ((chin - SIZE * 0.15f).toInt().coerceIn(0, SIZE - 1)) * SIZE
-        val joined = BooleanArray(SIZE * SIZE)
-        val stack = IntArray(SIZE * SIZE)
+        val start = (jaw.sumOf { it.x.toDouble() } / jaw.size).toInt().coerceIn(0, side - 1) +
+            ((chin - side * 0.15f).toInt().coerceIn(0, side - 1)) * side
+        val joined = BooleanArray(side * side)
+        val stack = IntArray(side * side)
         var top = 0
         if (mask[start] > 0.3f) { joined[start] = true; stack[top++] = start }
         while (top > 0) {
             val i = stack[--top]
-            val x = i % SIZE; val y = i / SIZE
+            val x = i % side; val y = i / side
             for ((dx, dy) in NEIGHBOURS) {
                 val nx = x + dx; val ny = y + dy
-                if (nx !in 0 until SIZE || ny !in 0 until SIZE) continue
-                val n = ny * SIZE + nx
+                if (nx !in 0 until side || ny !in 0 until side) continue
+                val n = ny * side + nx
                 if (!joined[n] && mask[n] > 0.3f) { joined[n] = true; stack[top++] = n }
             }
         }
         if (top == 0 && joined.any { it }) {
             // Keep the soft edge: what is next to the head stays as it was.
-            for (i in mask.indices) if (!joined[i] && !nearJoined(joined, i)) mask[i] = 0f
+            for (i in mask.indices) if (!joined[i] && !nearJoined(joined, i, side)) mask[i] = 0f
         }
         return mask
     }
 
     private val NEIGHBOURS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
 
-    private fun nearJoined(joined: BooleanArray, i: Int): Boolean {
-        val x = i % SIZE; val y = i / SIZE
+    private fun nearJoined(joined: BooleanArray, i: Int, side: Int): Boolean {
+        val x = i % side; val y = i / side
         for (dy in -3..3) for (dx in -3..3) {
             val nx = x + dx; val ny = y + dy
-            if (nx in 0 until SIZE && ny in 0 until SIZE && joined[ny * SIZE + nx]) return true
+            if (nx in 0 until side && ny in 0 until side && joined[ny * side + nx]) return true
         }
         return false
     }
 
-    /** The person's outline in [crop]: 0 background, 1 person, for each of its [SIZE]² pixels, the edge a little soft. */
-    private fun segment(context: Context, crop: Bitmap): FloatArray {
+    /** The person's outline in [crop]: 0 background, 1 person, for each of its [side]² pixels, the edge a little soft. */
+    private fun segment(context: Context, crop: Bitmap, side: Int = SIZE, fadeSides: Boolean = true): FloatArray {
         val n = 256
         val small = Bitmap.createScaledBitmap(crop, n, n, true)
         val pixels = IntArray(n * n).also { small.getPixels(it, 0, n, 0, 0, n, n) }
@@ -485,29 +599,31 @@ object FaceMaker {
         interpreter(context, SEGMENTER, bundled = true).run(input, output)
         output.rewind()
         val raw = FloatArray(n * n) { output.float }
-        // Up to SIZE, firmed up in the middle, then softened a little at the edge.
-        val mask = FloatArray(SIZE * SIZE)
-        for (y in 0 until SIZE) for (x in 0 until SIZE) {
-            val v = bilinear(raw, n, x * (n - 1f) / (SIZE - 1), y * (n - 1f) / (SIZE - 1))
-            mask[y * SIZE + x] = ((v - 0.35f) / 0.3f).coerceIn(0f, 1f)
+        // Up to side, firmed up in the middle, then softened a little at the edge.
+        val mask = FloatArray(side * side)
+        for (y in 0 until side) for (x in 0 until side) {
+            val v = bilinear(raw, n, x * (n - 1f) / (side - 1), y * (n - 1f) / (side - 1))
+            mask[y * side + x] = ((v - 0.35f) / 0.3f).coerceIn(0f, 1f)
         }
-        val soft = blur(mask, SIZE, 2)
-        // The sides fade out a little, in case long hair reaches the square's edge.
-        for (y in 0 until SIZE) for (x in 0 until SIZE) {
-            soft[y * SIZE + x] *= (minOf(x, SIZE - 1 - x) / (SIZE * 0.04f)).coerceIn(0f, 1f)
+        val soft = blur(mask, side, 2)
+        // The sides fade out a little, in case long hair reaches the square's edge (not the portrait's shoulders).
+        if (fadeSides) for (y in 0 until side) for (x in 0 until side) {
+            soft[y * side + x] *= (minOf(x, side - 1 - x) / (side * 0.04f)).coerceIn(0f, 1f)
         }
         return soft
     }
 
     /** [prepared] drawn in [style]: the 256 px picture (alpha outside the person). */
     suspend fun draw(context: Context, prepared: Prepared, style: FaceStyle): Bitmap? =
-        drawFull(context, prepared, style)?.let { Bitmap.createScaledBitmap(it, OUT, OUT, true) }
+        portraitOf(context, prepared)?.let { portraitBitmap(it.pixels) }
+            ?: drawFull(context, prepared, style)?.let { Bitmap.createScaledBitmap(it, OUT, OUT, true) }
 
     /**
      * [prepared] drawn in [style] with each [Expression] (2026-11-24, hen: the faces as emoticons): the style once, then
      * the face bent into each expression on the phone (Expressions); 256 px each, alpha outside the head.
      */
     suspend fun drawSet(context: Context, prepared: Prepared, style: FaceStyle, strength: Float = FaceMotion.CARTOON): Map<Expression, Bitmap>? = withContext(Dispatchers.Default) {
+        portraitOf(context, prepared)?.let { p -> return@withContext Expression.entries.associateWith { e -> portraitOne(p, e, strength) } }
         val full = drawFull(context, prepared, style) ?: return@withContext null
         Expression.entries.associateWith { e -> drawOne(context, prepared, style, e, strength, full) }
     }
@@ -519,8 +635,169 @@ object FaceMaker {
      * alpha, so the outline moves with the face. Null: the style couldn't draw.
      */
     suspend fun drawOne(context: Context, prepared: Prepared, style: FaceStyle, e: Expression, strength: Float): Bitmap? = withContext(Dispatchers.Default) {
+        portraitOf(context, prepared)?.let { p -> return@withContext portraitOne(p, e, strength) }
         val full = drawFull(context, prepared, style) ?: return@withContext null
         drawOne(context, prepared, style, e, strength, full)
+    }
+
+    private val portraits = Mutex()
+
+    /**
+     * [prepared]'s passport portrait (2026-12-14, hen: "it should look like a passport photo, but inside a circle";
+     * Portrait), drawn the first time it is asked for, the models downloaded then; null when it can't be (no network, a
+     * face ML Kit doesn't outline, too little memory): the face is drawn by DCT-Net as before.
+     */
+    private suspend fun portraitOf(context: Context, prepared: Prepared): PortraitDrawn? = portraits.withLock {
+        prepared.portrait?.let { return@withLock it }
+        if (prepared.portraitTried) return@withLock null
+        prepared.portraitTried = true
+        runCatching { drawPortrait(context, prepared) }.onFailure { Log.w("FaceMaker", "no portrait", it) }.getOrNull()
+            ?.also {
+                prepared.portrait = it
+                prepared.past.add(it)
+                while (prepared.past.size > PAST) prepared.past.removeAt(0)
+            }
+    }
+
+    /** How many portraits are kept to choose from. */
+    private const val PAST = 12
+
+    /** How many portraits were drawn for [prepared] (kept to choose from), and which is shown (-1: none). */
+    fun pastCount(prepared: Prepared): Int = prepared.past.size
+    fun pastShown(prepared: Prepared): Int = prepared.past.indexOf(prepared.portrait)
+
+    /** Portrait [i] of [prepared]'s past ones, as [draw] gives it. */
+    fun pastPicture(prepared: Prepared, i: Int): Bitmap? = prepared.past.getOrNull(i)?.let { portraitBitmap(it.pixels) }
+
+    /** Portrait [i] shown again: the next draw, drawSet or drawOne give it and its expressions. */
+    suspend fun choosePast(prepared: Prepared, i: Int) = portraits.withLock {
+        prepared.past.getOrNull(i)?.let {
+            prepared.portrait = it
+            prepared.portraitTried = true
+        }
+    }
+
+    private suspend fun drawPortrait(context: Context, prepared: Prepared): PortraitDrawn? {
+        initialize(context)
+        val side = PortraitSteps.SIDE
+        val crop = prepared.wide ?: return null.also { Log.w("FaceMaker", "portrait: no wide crop") }
+        val cropMask = prepared.wideMask ?: return null
+        val debug = PortraitDebug(context)
+        // The head cut out (its outline in the alpha), and where its face is: ML Kit's outlines of the face and the eyes.
+        // ML Kit outlines only the face it finds most prominent, and in the wider crop sometimes none (2026-12-14, hen:
+        // replacing Sharon's face drew it the old way): then the outlines found in the face's own crop, moved to this one.
+        val face = biggestFace(crop)
+        fun c(type: Int) = face?.getContour(type)?.points.orEmpty()
+        var outline = c(com.google.mlkit.vision.face.FaceContour.FACE)
+        var points = PortraitCanvas.Points.of(
+            outline, c(com.google.mlkit.vision.face.FaceContour.LEFT_EYE), c(com.google.mlkit.vision.face.FaceContour.RIGHT_EYE),
+        )
+        if (points == null) {
+            val marks = prepared.landmarks
+            fun w(v: List<Pair<Float, Float>>) = v.map { (x, y) -> android.graphics.PointF(x * WIDE_A + WIDE_BX, y * WIDE_A + WIDE_BY) }
+            if (marks != null) {
+                outline = w(marks.outline)
+                points = PortraitCanvas.Points.of(outline, w(marks.leftEye), w(marks.rightEye))
+            }
+            Log.w("FaceMaker", "portrait: ML Kit outlined ${if (face == null) "no face" else "the face only partly"} in the wide crop; ${if (points != null) "the face crop's outline is used" else "drawn the old way"}")
+        }
+        if (points == null) return null
+        var t = System.nanoTime()
+        fun took(what: String) { val now = System.nanoTime(); Log.i("FaceMaker", "portrait $what: ${(now - t) / 1_000_000} ms"); t = now }
+        // The models first (the first face downloads them): the head's cut-out is one of them.
+        if (!Portrait.fetch(context)) return null.also { Log.w("FaceMaker", "portrait: the models aren't here") }
+        took("models here")
+        var px = IntArray(WIDE * WIDE).also { crop.getPixels(it, 0, WIDE, 0, 0, WIDE, WIDE) }
+        val ours = PortraitLight.inside(FloatArray(outline.size) { outline[it].x }, FloatArray(outline.size) { outline[it].y }, WIDE)
+        // Only this person's hair and face (PortraitHead); the selfie segmenter's person when the segmenter can't run.
+        val mask = Portrait.head(context, px, WIDE, ours) ?: cropMask
+        took("head cut out")
+        for (i in px.indices) px[i] = withAlpha(px[i], mask[i])
+        // Even light (2026-12-14, hen: "can you make the lightning even on all images?").
+        px = PortraitLight.even(px, WIDE, ours)
+        took("light evened")
+        val head = Bitmap.createBitmap(px, WIDE, WIDE, Bitmap.Config.ARGB_8888)
+        debug.save("1-head", px, WIDE)
+        try {
+            val canvas = PortraitCanvas.canvas(head, points)
+            val reference = PortraitCanvas.reference(head, points)
+            debug.save("2-canvas", canvas, side)
+            debug.save("3-reference", reference, side)
+            val ref = Bitmap.createBitmap(reference, side, side, Bitmap.Config.ARGB_8888)
+            val clip = Bitmap.createScaledBitmap(ref, PortraitSteps.CLIP, PortraitSteps.CLIP, true)
+            ref.recycle()
+            val identity = IntArray(PortraitSteps.CLIP * PortraitSteps.CLIP).also { clip.getPixels(it, 0, PortraitSteps.CLIP, 0, 0, PortraitSteps.CLIP, PortraitSteps.CLIP) }
+            clip.recycle()
+            took("canvas and reference")
+            // The person's own prompt and things to avoid (2026-12-15, hen: "i want to be able to edit the whole prompt";
+            // "cartoon" and nothing to avoid at first): their Hebrew pieces in English, cut to 77 tokens. Without the text
+            // encoder (not downloaded), the stored prompt's embeddings (PortraitPrompt.STORED_PROMPT).
+            val tokens = if (Portrait.fetchWords(context)) Portrait.tokens(context) else null
+            suspend fun mine(text: String) = tokens?.let { PortraitPrompt.fit(PortraitWords.englishPieces(text), it::count) }
+            val prompt = mine(prepared.prompt ?: PortraitPrompt.firstFor(myGender(context)))
+            val negative = mine(prepared.negative)
+            Log.i("Portrait", "prompt: ${prompt ?: "(stored)"} | avoid: ${negative ?: "(stored)"}")
+            took("words")
+            val rgb = Portrait.draw(context, canvas, identity, prompt, negative, prepared.dial, prepared.seed) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
+            took("drawn")
+            debug.save("4-drawn", rgb, side)
+            val alpha = Portrait.alpha(context, rgb) ?: return null
+            debug.save("5-alpha", IntArray(alpha.size) { (alpha[it] * 255).toInt().coerceIn(0, 255) * 0x010101 }, side)
+            // The person (the selfie segmenter) holds MODNet's alpha; the face's box frames it.
+            val drawn = Bitmap.createBitmap(IntArray(rgb.size) { rgb[it] or 0xff000000.toInt() }, side, side, Bitmap.Config.ARGB_8888)
+            val person = segment(context, drawn, side, fadeSides = false)
+            val found = biggestFace(drawn)
+            drawn.recycle()
+            val outline = found?.getContour(com.google.mlkit.vision.face.FaceContour.FACE)?.points.orEmpty()
+            val box = if (outline.size >= 10) android.graphics.RectF(outline.minOf { it.x }, outline.minOf { it.y }, outline.maxOf { it.x }, outline.maxOf { it.y })
+            else found?.boundingBox?.let { android.graphics.RectF(it) } ?: PortraitCanvas.placed(points)
+            val cut = PortraitMatte.cut(rgb, alpha, person, side, box.left, box.top, box.right, box.bottom)
+            val framed = Portrait.framed(cut, side)
+            val out = IntArray(side * side).also { framed.getPixels(it, 0, side, 0, 0, side, side) }
+            took("cut out and framed")
+            debug.save("6-portrait", out, side, alpha = true)
+            // The framed face's points, for the expressions: found on grey, as the transparent edge would confuse it.
+            val onGrey = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            Canvas(onGrey).apply { drawColor(Color.rgb(200, 200, 200)); drawBitmap(framed, 0f, 0f, null) }
+            framed.recycle()
+            val marks = biggestFace(onGrey)?.let { Landmarks.of(it) }
+            onGrey.recycle()
+            return PortraitDrawn(out, marks)
+        } finally {
+            head.recycle()
+        }
+    }
+
+    /** One expression of the portrait: the drawing itself moved (Expressions.onPhoto), its alpha moving with it. */
+    private fun portraitOne(p: PortraitDrawn, e: Expression, strength: Float): Bitmap {
+        val side = PortraitSteps.SIDE
+        val moved = if (e == Expression.NEUTRAL || p.landmarks == null) null else runCatching {
+            Expressions.onPhoto(p.pixels.copyOf(), side, p.landmarks, e, strength)
+        }.onFailure { Log.w("FaceMaker", "couldn't make $e", it) }.getOrNull()
+        return portraitBitmap(moved ?: p.pixels)
+    }
+
+    private fun portraitBitmap(pixels: IntArray): Bitmap {
+        val side = PortraitSteps.SIDE
+        val full = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+        return Bitmap.createScaledBitmap(full, OUT, OUT, true).also { if (it !== full) full.recycle() }
+    }
+
+    /** The biggest face ML Kit finds in [picture], with its outlines; null when none. */
+    private suspend fun biggestFace(picture: Bitmap): com.google.mlkit.vision.face.Face? {
+        val detector = FaceDetection.getClient(
+            FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL).setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build(),
+        )
+        return try {
+            suspendCancellableCoroutine { c ->
+                detector.process(InputImage.fromBitmap(picture, 0))
+                    .addOnSuccessListener { faces -> c.resume(faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }) }
+                    .addOnFailureListener { c.resume(null) }
+            }
+        } finally {
+            detector.close()
+        }
     }
 
     private suspend fun drawOne(context: Context, prepared: Prepared, style: FaceStyle, e: Expression, strength: Float, full: Bitmap): Bitmap {

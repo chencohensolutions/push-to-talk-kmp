@@ -26,6 +26,13 @@ interface TalkVolume {
     fun playingShare(): Double? = null
 
     /**
+     * The volume a push would play at here now, a share of the most; null: not known. Play voice on's volume, or with
+     * Media volume and the Talk volume on ([talkVolume], null when off) the Talk volume, unless another app plays then
+     * (it isn't raised). Told to a contact who enters the chat (VolumeContent).
+     */
+    fun expectedShare(talkVolume: Double?): Double? = null
+
+    /**
      * The volume talk plays on now, for an urgent push to raise (UrgentVolume); null: none the app may set (the
      * assistant's, a fixed volume, a phone call).
      */

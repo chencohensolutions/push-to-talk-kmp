@@ -26,6 +26,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -131,3 +134,22 @@ internal fun BatteryUnderName(battery: PeerBattery) {
     Text("$ago · $state", color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
 }
 
+/** Each contact's Talk volume as their chat's header shows it (PeerVolume.kt; 2026-12-13, hen); null: not known now. */
+internal val LocalHeaderVolume = compositionLocalOf<(String) -> com.chencohen.ptt.messaging.PeerVolume?> { { null } }
+
+/**
+ * Their Talk volume in the chat's header, beside their battery (2026-12-13, hen: "i want to see the volume at sharon
+ * phone on the chat, before sending"): a small speaker and the percent a push of mine plays at there now.
+ */
+@Composable
+internal fun VolumeLine(volume: com.chencohen.ptt.messaging.PeerVolume) {
+    val label = stringResource(R.string.chat_their_volume, volume.percent)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.testTag("header-volume").semantics(mergeDescendants = true) { contentDescription = label },
+    ) {
+        androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.Speaker, null, tint = com.chencohen.ptt.ui.style.LibraryColors.Muted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(stringResource(R.string.battery_percent, volume.percent), color = com.chencohen.ptt.ui.style.LibraryColors.Muted, style = com.chencohen.ptt.ui.style.LibraryType.Caption, maxLines = 1)
+    }
+}

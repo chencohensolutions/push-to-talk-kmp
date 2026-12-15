@@ -59,6 +59,8 @@ class TalkApp : Application() {
         messagingState(this).value.talkSettings.let { talk ->
             if (talk.writeOutPushes) speech.prepare(talk.speechLanguagesInUse(java.util.Locale.getDefault().language))
         }
+        // The passport portrait on the S25's NPU (2026-12-14, hen); the CPU elsewhere. Nothing is downloaded here.
+        com.chencohen.ptt.face.QnnPortrait.register(this)
         CallNotifications.createChannels(this)
         // Driving (2026-12-05, hen: "only when android auto is connected or disconnected"; Status.kt): Android Auto's own
         // word that the phone is projected or in a car with Android Automotive. Only told to contacts it's shared with.

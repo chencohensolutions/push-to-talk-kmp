@@ -22,8 +22,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 
-// People's pictures (2026-11-24, hen): an illustrated face cut out on a clear background, drawn free-standing wherever
-// the letter circle was. Decoded once per picture id and kept in a small cache.
+// People's pictures (2026-11-24, hen): an illustrated face cut out on a clear background, wherever the letter circle
+// was. Since 2026-12-15 cut by a circle everywhere ([circled]). Decoded once per picture id and kept in a small cache.
 internal object Faces {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var ids: StateFlow<Map<String, String>>? = null
@@ -40,14 +40,14 @@ internal object Faces {
     suspend fun loadFace(context: Context, user: String, code: Int, id: String): ImageBitmap? {
         cached("$user#$code", id)?.let { return it }
         val bytes = com.chencohen.ptt.faceImageOf(context, user, code) ?: return null
-        return withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        return withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { circled(it).asImageBitmap() } }
             ?.also { cache.put("$user#$code/$id", it) }
     }
 
     suspend fun load(context: Context, user: String, id: String): ImageBitmap? {
         cached(user, id)?.let { return it }
         val bytes = pictureOf(context, user) ?: return null
-        return withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        return withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { circled(it).asImageBitmap() } }
             ?.also { cache.put("$user/$id", it) }
     }
 }
@@ -71,4 +71,25 @@ internal fun faceOf(user: String): ImageBitmap? {
     val id = ids[user] ?: return null
     val face by produceState(Faces.cached(user, id), user, id) { value = Faces.load(context, user, id) }
     return face
+}
+
+/** How much bigger the picture is drawn in its circle, its bottom on the circle's bottom ([circled]). */
+internal const val FACE_ZOOM = 1.03f
+
+/**
+ * [picture] in a circle (2026-12-15, hen: "in all the app, the circle should crop the face, i think the image should be
+ * a little bigger so the image will start at the bottom of the circle but avoid to crop the hair"): drawn [FACE_ZOOM]
+ * times as big from its bottom middle, so the shoulders fill the circle's bottom, and cut by the circle; the portrait's
+ * hair top (5% down, PortraitMatte.TOP) stays inside. Same size, clear outside the circle.
+ */
+internal fun circled(picture: android.graphics.Bitmap): android.graphics.Bitmap {
+    val w = picture.width
+    val h = picture.height
+    val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(out)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+    canvas.drawCircle(w / 2f, h / 2f, minOf(w, h) / 2f, paint)
+    paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+    canvas.drawBitmap(picture, android.graphics.Matrix().apply { postScale(FACE_ZOOM, FACE_ZOOM, w / 2f, h.toFloat()) }, paint)
+    return out
 }

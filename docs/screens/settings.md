@@ -205,6 +205,9 @@ battery is low and Turn the screen off right after talk). The two floating windo
   down, with Android's volume bar showing, and comes back 2 s after the last push, before the Talk volume's own. Not on
   the assistant's volume (no app may set it), on a fixed-volume phone or in a phone call. Do Not Disturb and silent
   still need the contact's "Let urgent pushes through" first, as before. Shows whatever Play voice on says.
+- **Talk › Contacts see my Talk volume** (on by default; 2026-12-13, hen; key `share_talk_volume`): a contact who
+  enters our one-to-one chat sees in its header the volume their pushes play at on this phone
+  ([conversation.md](conversation.md), "Their Talk volume in the header"). Off: it isn't told.
 - **Talk › Boost voice** (off by default; 2026-11-25, hen): incoming talk made up to twice as loud in the
   app (`VoiceBoost`), without touching the system volume. Played clips go through a soft limiter (plain gain below 70%
   of full scale, the peaks bent smoothly under it, never clipped); the live room's voice through WebRTC's own gain.

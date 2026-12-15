@@ -1079,11 +1079,12 @@ private fun ConversationScreenIn(
         // The line of faces under my last message, folded away while a reply is written (hen: "in writing a reply, don't show the avatars line").
         val facesLine: () -> Float = remember(boxUi) { { com.chencohen.ptt.messaging.ReplyBoxMotion.facesShown(boxUi.box.phase, boxUi.p) } }
         val lastMine = rows.lastMine
-        // The chat's last message when it is theirs: it has a gap too, where their face sits at the end (ReadMarks.toEnd).
-        val endId = rows.messages.lastOrNull()?.takeIf { !it.outgoing }?.id
-        // Messages with a gap for faces: mine, the end's (above), and in a group every one (a member's face sits after
-        // the last message they read, whoever wrote it; 2026-12-05, hen).
-        val gapUnder = { m: TextMessage -> m.outgoing || group != null || m.id == endId }
+        // Every message has a gap for faces (it takes no room without one): in a group a member's face sits after the
+        // last message they read, whoever wrote it (2026-12-05, hen), and one to one their face sits under their own
+        // message once they wrote it after reading mine (ReadMarks.progress). One to one only mine and the chat's last
+        // message had a gap until 2026-12-14, so their face under their last message was gone the moment I sent the
+        // next one, until they read it (hen: "why i don't see sharon face after i sent a message").
+        val gapUnder = { _: TextMessage -> true }
         // While gaps open and close, the bubbles follow them in the same frame (no glide of their own trailing).
         val gapsNow = marks.filterValues { faces -> faces.any { !it.under } }.keys
         val gapsWere = remember(user) { arrayOf(gapsNow) }
@@ -1920,8 +1921,33 @@ private fun ConversationScreenIn(
                             // written with Live typing showed no faces while the chat stayed open, and the faces that
                             // belonged under it waited in the gap above, which looked as if nobody had it).
                             val landed = (row as? ChatRow.Landed)?.message?.takeIf { gapUnder(it) }
+                            // The message it became answers as any other message does (2026-12-14, hen: "when someone live typing i
+                            // still can't response on the previous message"): a swipe replies, a double tap opens the reply box, a
+                            // long press selects it (the bar's Reply). It stays this row for as long as the chat is open, so it had
+                            // none of them until the chat was left and opened again. The swipe is there for the draft too, only
+                            // never started on it: a SwipeToReply turned on or off draws its content anew, which would cut the
+                            // draft's fill into the message.
+                            val sent = (row as? ChatRow.Landed)?.message
+                            val answers = sent?.takeIf { canReply(it) }
+                            val answersNow = androidx.compose.runtime.rememberUpdatedState(answers)
+                            val sentNow = androidx.compose.runtime.rememberUpdatedState(sent)
+                            val selectingNow = androidx.compose.runtime.rememberUpdatedState(selected.isNotEmpty())
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (landed != null && marks[landed.id].orEmpty().isNotEmpty()) 1f else 0f).rowSpace(row)) {
-                                Box(Modifier.growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
+                                SwipeToReply(true, { answersNow.value?.let { actions.replyTo?.invoke(it.id, "") } }, startsAt = { answersNow.value != null }) {
+                                Box(
+                                    Modifier.growIn(line is LiveLine.Draft).seeThrough(seeThrough)
+                                        .background(if (sent != null && sent.id in selected) LibraryColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(10.dp))
+                                        .pointerInput(sent?.id) {
+                                            val id = sent?.id ?: return@pointerInput
+                                            fun toggle() { if (id in selected) selected.remove(id) else selected.add(id) }
+                                            detectTapGestures(
+                                                onTap = { if (selectingNow.value) toggle() },
+                                                onDoubleTap = { if (!selectingNow.value) answersNow.value?.let { openReplyBox(it.id, "") } },
+                                                onLongPress = { if (sentNow.value?.deleted == false) toggle() },
+                                            )
+                                        },
+                                ) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
+                                }
                                 if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi)
                             }
                         }
@@ -3408,6 +3434,13 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                             val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerBattery?>(null) }
                             if (headerBattery != null) shown[0] = headerBattery
                             shown[0]?.let { com.chencohen.ptt.ui.talk.BatteryLine(it) }
+                        }
+                        // Their Talk volume, told as I entered (PeerVolume.kt; 2026-12-13, hen).
+                        val headerVolume = com.chencohen.ptt.ui.talk.LocalHeaderVolume.current(user)
+                        androidx.compose.animation.AnimatedVisibility(headerVolume != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                            val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerVolume?>(null) }
+                            if (headerVolume != null) shown[0] = headerVolume
+                            shown[0]?.let { com.chencohen.ptt.ui.talk.VolumeLine(it) }
                         }
                     }
                 }

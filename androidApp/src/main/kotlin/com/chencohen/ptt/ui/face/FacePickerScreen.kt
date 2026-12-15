@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -57,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.chencohen.ptt.R
 import com.chencohen.ptt.face.FaceMaker
+import com.chencohen.ptt.face.Portrait
+import com.chencohen.ptt.face.PortraitProgress
 import com.chencohen.ptt.face.FaceStyle
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -113,12 +116,26 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     val levels = remember { mutableStateMapOf<com.chencohen.ptt.face.Expression, Float>() }
     var sliding by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
     var redrawing by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
-    LaunchedEffect(prepared, chosen) {
-        set = null
-        levels.clear()
+    // The prompt and the things to avoid as being edited, and whether the portrait is being drawn again with them.
+    // The first prompt in this user's gender (2026-12-15, hen: "cartoon [gender (man/woman) according to user gender] cute").
+    val firstPrompt = remember { com.chencohen.ptt.face.PortraitPrompt.firstFor(com.chencohen.ptt.face.FaceMaker.myGender(context)) }
+    var promptText by remember { mutableStateOf(firstPrompt) }
+    var negativeText by remember { mutableStateOf(com.chencohen.ptt.face.PortraitPrompt.NEGATIVE) }
+    var redrawingAll by remember { mutableStateOf(false) }
+    var dial by remember { mutableFloatStateOf(com.chencohen.ptt.face.PortraitSteps.FIRST_DIAL) }
+    // The expressions, drawn again after each new portrait ([redrawn]); a redraw keeps the old ones until the new are
+    // ready (2026-12-15, hen: "keep the old image until the generation completed").
+    var redrawn by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var pastPick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var setFor by remember { mutableStateOf<FaceMaker.Prepared?>(null) }
+    LaunchedEffect(prepared, chosen, redrawn) {
+        if (setFor !== prepared) set = null
         val p = prepared ?: return@LaunchedEffect
         val s = chosen ?: return@LaunchedEffect
-        set = runCatching { FaceMaker.drawSet(context, p, s) }.onFailure { android.util.Log.w("FacePicker", "no expressions", it) }.getOrNull()
+        val next = runCatching { FaceMaker.drawSet(context, p, s) }.onFailure { android.util.Log.w("FacePicker", "no expressions", it) }.getOrNull()
+        levels.clear()
+        set = next
+        setFor = p
     }
     fun relevel(e: com.chencohen.ptt.face.Expression, level: Float) {
         val p = prepared ?: return
@@ -144,9 +161,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     var tooSmall by remember { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { many?.first?.recycle() } }
 
-    // Turn the face to look at the camera (2026-12-08, hen: "add the face turns to front logic togglable"): on by
-    // default; the photo and its face are kept so a flip draws it again either way.
-    var turnFront by remember { mutableStateOf(true) }
+    // The photo and its face, kept for drawing it again. Turning the face to the camera is gone (2026-12-15, hen:
+    // "remove the turn face feature, it is not working good"): the face is drawn as the photo has it.
     var source by remember { mutableStateOf<Pair<Bitmap, FaceMaker.FoundFace?>?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { source?.first?.takeIf { it !== many?.first }?.recycle() } }
 
@@ -161,7 +177,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
         chosen = null
         prepared = null
         scope.launch {
-            val p = runCatching { FaceMaker.prepare(context, photo, face, turnFront) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
+            val p = runCatching { FaceMaker.prepare(context, photo, face, turn = false) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
             prepared = p
             working = false
             if (p == null) {
@@ -312,21 +328,98 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             if (working) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp), color = LibraryColors.OnBackground, strokeWidth = 3.dp)
             if (noCamera) Text(stringResource(R.string.face_no_camera), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             if (noFace) Text(stringResource(R.string.face_no_face), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
-            // A head turned too far to look straight well (FaceTurn): drawn anyway, with a word on a better photo.
-            // The switch shows once a face was turned, and stays while it is off.
-            if (prepared?.turned == true || (!turnFront && prepared != null)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("face-turn"), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.face_turn_front), color = LibraryColors.OnBackground, style = LibraryType.Body, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.Switch(turnFront, { on ->
-                        turnFront = on
-                        source?.let { (photo, face) -> draw(photo, face) }
-                    }, enabled = !working)
-                }
-            }
-            if (turnFront && prepared?.tooTurned == true) Text(stringResource(R.string.face_too_turned), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
+            // A head turned a lot: drawn as it is, with a word on a better photo.
+            if (prepared?.tooTurned == true) Text(stringResource(R.string.face_too_turned), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
+                // The faces drawn before for this photo, to go back to one (2026-12-15, hen: "i want to generate again and
+                // be able to choose between previous results").
+                val pastCount = remember(it, redrawn) { FaceMaker.pastCount(it) }
+                if (pastCount > 1) {
+                    val shown = remember(it, redrawn, pastPick) { FaceMaker.pastShown(it) }
+                    val pictures = remember(it, pastCount) { (0 until pastCount).map { i -> FaceMaker.pastPicture(it, i)?.let { b -> circled(b).asImageBitmap() } } }
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("face-past"),
+                    ) {
+                        items(pastCount) { i ->
+                            val picture = pictures.getOrNull(i) ?: return@items
+                            Box(
+                                Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(Brush.horizontalGradient(0.5f to Color(0xFFF4F4F2), 0.5f to Color(0xFF1C1E20)))
+                                    .then(if (i == shown) Modifier.border(2.dp, LibraryColors.OnBackground, androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                    .clickable(enabled = !redrawingAll && i != shown, role = Role.Button) {
+                                        val portrait = it
+                                        scope.launch {
+                                            FaceMaker.choosePast(portrait, i)
+                                            for (style in FaceStyle.entries) {
+                                                runCatching { FaceMaker.draw(context, portrait, style) }.getOrNull()
+                                                    ?.let { b -> if (prepared === portrait) drawn[style] = b }
+                                            }
+                                            pastPick++
+                                            if (prepared === portrait) redrawn++
+                                        }
+                                    }
+                                    .testTag("face-past-$i"),
+                            ) { Image(picture, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+                        }
+                    }
+                }
+                // The whole prompt, the person's to edit (2026-12-15, hen: "i want to be able to edit the whole prompt"):
+                // the prompt and the things to avoid, filled with the stored ones; Draw again draws the portrait and its
+                // expressions anew with them.
+                val portrait = it
+                val P = com.chencohen.ptt.face.PortraitPrompt
+                androidx.compose.material3.OutlinedTextField(
+                    value = promptText, onValueChange = { v -> promptText = v.take(600) },
+                    label = { Text(stringResource(R.string.face_prompt_label)) },
+                    minLines = 3, maxLines = 8, enabled = !redrawingAll,
+                    modifier = Modifier.fillMaxWidth().testTag("face-prompt"),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = negativeText, onValueChange = { v -> negativeText = v.take(600) },
+                    label = { Text(stringResource(R.string.face_negative_label)) },
+                    minLines = 3, maxLines = 8, enabled = !redrawingAll,
+                    modifier = Modifier.fillMaxWidth().testTag("face-negative"),
+                )
+                Text(stringResource(R.string.face_prompt_note), color = LibraryColors.Muted, style = LibraryType.Caption)
+                if (P.tidy(promptText) != firstPrompt || P.tidy(negativeText) != P.NEGATIVE) TextAction(stringResource(R.string.face_prompt_reset), {
+                    promptText = firstPrompt
+                    negativeText = P.NEGATIVE
+                }, enabled = !redrawingAll)
+                // The dial (2026-12-15, hen: "yes, add the dial"): how far the prompt pulls against the photo; always, since the
+                // prompt is always the person's ("cartoon" at first).
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    val title = stringResource(R.string.face_prompt_dial)
+                    Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+                    Slider(
+                        value = dial, onValueChange = { v -> dial = v }, enabled = !redrawingAll,
+                        colors = SliderDefaults.colors(thumbColor = LibraryColors.OnBackground, activeTrackColor = LibraryColors.OnBackground),
+                        modifier = Modifier.testTag("face-prompt-dial").semantics { contentDescription = title },
+                    )
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.face_prompt_dial_photo), color = LibraryColors.Muted, style = LibraryType.Small, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.face_prompt_dial_words), color = LibraryColors.Muted, style = LibraryType.Small)
+                    }
+                }
+                // Always there (2026-12-15, hen: "i want to generate again"): each tap starts from new noise, so the same
+                // words give another face, the ones before kept to choose from.
+                SecondaryButton(stringResource(R.string.face_prompt_draw), {
+                    redrawingAll = true
+                    scope.launch {
+                        try {
+                            // The old face stays until the new one is drawn, then crossfades to it (2026-12-15, hen: "keep
+                            // the old image until the generation completed and crossfade when new image ready").
+                            FaceMaker.reword(portrait, promptText, negativeText, dial)
+                            for (style in FaceStyle.entries) {
+                                runCatching { FaceMaker.draw(context, portrait, style) }.getOrNull()
+                                    ?.let { b -> if (prepared === portrait) { drawn[style] = b; if (chosen == null) chosen = style } }
+                            }
+                            if (prepared === portrait) redrawn++
+                        } finally { redrawingAll = false }
+                    }
+                }, Modifier.fillMaxWidth().testTag("face-prompt-draw"), enabled = !redrawingAll)
                 // Back to the same photo's faces, in case the tap landed on the wrong one.
                 if (many != null) TextAction(stringResource(R.string.face_pick_another), {
                     prepared = null
@@ -486,7 +579,7 @@ private fun MotionSlider(title: String, value: Float, redrawing: Boolean, slide:
 private fun FacesRow(faces: Map<com.chencohen.ptt.face.Expression, Bitmap>, picked: com.chencohen.ptt.face.Expression?, pick: (com.chencohen.ptt.face.Expression) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(faces.entries.filter { it.key != com.chencohen.ptt.face.Expression.NEUTRAL }.toList(), key = { it.key.code }) { (e, b) ->
-            val image = remember(b) { b.asImageBitmap() }
+            val image = remember(b) { circled(b).asImageBitmap() }
             Column(
                 Modifier.clip(RoundedCornerShape(12.dp))
                     .then(if (e == picked) Modifier.border(2.dp, LibraryColors.OnBackground, RoundedCornerShape(12.dp)) else Modifier)
@@ -510,10 +603,15 @@ internal fun expressionName(e: com.chencohen.ptt.face.Expression): Int = when (e
     com.chencohen.ptt.face.Expression.ANGRY -> R.string.face_expr_angry
 }
 
+private val PORTRAIT_BUSY = setOf(
+    PortraitProgress.Stage.DOWNLOADING, PortraitProgress.Stage.READING, PortraitProgress.Stage.DRAWING, PortraitProgress.Stage.CUTTING,
+)
+
 /** The drawn face on light and dark at once (split down the middle), a ring while its model comes. */
 @Composable
 private fun StyleTile(style: FaceStyle, picture: Bitmap?, modifier: Modifier) {
     val progress by FaceMaker.progressOf(style).collectAsState()
+    val portrait by Portrait.progress.collectAsState()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
@@ -521,14 +619,49 @@ private fun StyleTile(style: FaceStyle, picture: Bitmap?, modifier: Modifier) {
                 .border(1.dp, LibraryColors.Muted.copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (picture != null) {
-                val image = remember(picture) { picture.asImageBitmap() }
-                Image(image, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
-            } else {
-                val ring = if (progress.total > 0 && !progress.ready) progress.done.toFloat() / progress.total else null
-                if (progress.failed) Text(stringResource(R.string.face_offline), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
-                else if (ring != null) CircularProgressIndicator({ ring }, Modifier.size(32.dp), color = LibraryColors.Muted, strokeWidth = 3.dp)
-                else CircularProgressIndicator(Modifier.size(24.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
+            // A new face crossfades over the one before (2026-12-15, hen: "crossfade when new image ready").
+            androidx.compose.animation.Crossfade(picture, animationSpec = androidx.compose.animation.core.tween(600), label = "face") { shown ->
+                if (shown != null) {
+                    val image = remember(shown) { circled(shown).asImageBitmap() }
+                    Image(image, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
+                } else Box(Modifier.fillMaxSize())
+            }
+        }
+        // The progress under the picture (2026-12-15, hen: "show the progress below the image"): the passport portrait's
+        // models' download once, then its drawing step by step (2026-12-14, hen: "can i see progress when phone generate
+        // the image?"); else, with no picture yet, the style's own.
+        if (portrait.stage in PORTRAIT_BUSY) {
+            val ring = when (portrait.stage) {
+                PortraitProgress.Stage.DOWNLOADING -> if (portrait.total > 0) portrait.done.toFloat() / portrait.total else null
+                PortraitProgress.Stage.DRAWING -> if (portrait.steps > 0) portrait.step.toFloat() / portrait.steps else null
+                else -> null
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 10.dp).testTag("face-portrait-progress"),
+            ) {
+                if (ring != null) CircularProgressIndicator({ ring }, Modifier.size(18.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
+                else CircularProgressIndicator(Modifier.size(18.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
+                Text(
+                    when (portrait.stage) {
+                        PortraitProgress.Stage.DOWNLOADING -> stringResource(R.string.face_portrait_downloading, ((ring ?: 0f) * 100).toInt())
+                        PortraitProgress.Stage.READING -> stringResource(R.string.face_portrait_reading)
+                        PortraitProgress.Stage.DRAWING -> stringResource(R.string.face_portrait_drawing, portrait.step, portrait.steps)
+                        else -> stringResource(R.string.face_portrait_cutting)
+                    },
+                    color = LibraryColors.Muted, style = LibraryType.Caption,
+                )
+            }
+            if (ring != null) androidx.compose.material3.LinearProgressIndicator(
+                { ring }, Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).clip(RoundedCornerShape(2.dp)),
+                color = LibraryColors.Muted, trackColor = LibraryColors.Muted.copy(alpha = 0.2f),
+            )
+        } else if (picture == null) {
+            val ring = if (progress.total > 0 && !progress.ready) progress.done.toFloat() / progress.total else null
+            Box(Modifier.padding(top = 10.dp)) {
+                if (progress.failed) Text(stringResource(R.string.face_offline), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
+                else if (ring != null) CircularProgressIndicator({ ring }, Modifier.size(18.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
+                else CircularProgressIndicator(Modifier.size(18.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
             }
         }
     }

@@ -760,14 +760,34 @@ back and widget bursts (not turned on there).
 ## Pictures (2026-11-24, hen)
 
 Each user can have a picture: an illustration of their face, made on their own phone, cut out on a clear background and
-drawn free-standing wherever the letter circle was (chats, the chat list, the reader circle, the floating window,
-calls). People without one keep the letter circle.
+drawn wherever the letter circle was (chats, the chat list, the reader circle, the floating window,
+calls). People without one keep the letter circle. Since 2026-12-15 every face is cut by a circle (hen: "in all the app, the circle should crop the face … a little bigger so the image will start at the bottom of the circle but avoid to crop the hair"): drawn 1.03 times as big from its bottom middle, so the shoulders fill the circle's bottom and the hair's top stays inside (`circled` in `ui/face/Faces.kt`, applied as each picture is decoded, so the floating window has it too).
 
 - **Made on the phone only.** A selfie or a photo from the gallery is the input and is never kept or sent (the camera
   writes it to `cache/selfie`, which is read once and deleted). ML Kit finds the face; the head and shoulders (about 2.4
   face widths) are cropped to 384 px; MediaPipe's selfie segmenter (Apache-2.0, bundled, 250 KB) gives the outline,
   firmed up, softened and faded out at the bottom; a style model draws it; the result is a 256 px WebP with alpha,
   about 15 KB (`FaceMaker`).
+- **The passport portrait** (2026-12-14, hen: "more resemble the real person and less cartoon"; "it should look like
+  a passport photo, but inside a circle … the neck and a little shoulders … only the circle cut the image"; "the
+  background should be transparent, zoomed a little, more face, less shoulders, don't crop the face or the top of the
+  hair"): drawn first, with DCT-Net below as the fallback when it can't be (no network, ML Kit outlines no face, too
+  little memory). Stable Diffusion 1.5 on the phone (`Portrait`): a 50/50 merge of Realistic Vision 5.1 and
+  DisneyPixarCartoon768 (no LCM-LoRA since 2026-12-15, hen: "test the normal model without the shortcut"), 25 DPM++ 2M
+  Karras steps at classifier-free guidance 7, the like-the-photo/like-the-words dial setting the IP-Adapter's scale
+  (1.0 to 0.5, a graph input), img2img at strength 0.9 from a passport
+  canvas (the head cut-out on grey with a simple neck and shirt, `PortraitCanvas`; the head from a crop of its own, 512 px, cut by MediaPipe's multiclass selfie segmenter (hair, face skin and glasses only, each pixel given to the nearest face, within 0.75 face heights and above the chin, `PortraitHead`: a concert selfie kept the crowd and the next person's face; downloaded with the portrait set), with the face 0.62 times as big as the picture's and the eyes halfway down, held only below the jaw and to the piece joined to the head, so tall or curly hair isn't cut: hen's first portrait on the S25 lost his curls; its light evened out first, `PortraitLight`: the face's shadows partly flattened, its skin brought to the same brightness and about a third of a colour cast taken out, the skin kept warm, hen: "can you make the lightning even on all images?"; gentler since a red stage light came out grey-green), the person kept by IP-Adapter
+  full-face (CLIP ViT-H in the same graph) from the head alone; the prompt ("a person") is stored; with the prompt box's words (hen: "yes, add the prompt box") the prompt is the passport framing, the words (Hebrew translated by ML Kit on the phone), then the background, cut to 77 tokens (`PortraitPrompt`, `ClipTokens`), and CLIP's text encoder runs on the phone (fp16 QAIRT on the S25, int8 LiteRT elsewhere, tools/face/sd/textenc.py), downloaded only the first time words are given. Then MODNet's matte held to the selfie segmenter's person and its biggest piece, the grey background
+  un-mixed from the edge, and framing: the face 52% of the square, centred on the face, the hair's top 5% down
+  (`PortraitMatte`, `PortraitSteps`: the arithmetic, tested on the JVM). A debug build keeps each step's picture in Android/data/<app>/files/portrait/ (`PortraitDebug`). The expressions bend the portrait itself
+  (`Expressions.onPhoto`). The head is drawn as the photo has it (turning it is gone, 2026-12-15).
+  Models, 1.7 GB, only this phone's set and only the first time a face is generated (hen: "download first only when
+  trying to generate face"), pinned to a Hugging Face commit and checked by SHA-256, resumed when cut: on the S25
+  (SM8750) QAIRT 2.40 context binaries from `hencohen83/talk-face-sd15-qnn-sm8750` (UNet and image encoder w8a16,
+  VAE and MODNet fp16; `QnnPortrait`, `src/main/cpp/qnn_graph.cpp`), elsewhere LiteRT dynamic int8 on the CPU from
+  `hencohen83/talk-face-sd15-litert` (about 22 s on an M5; RAM about 3 GB for the UNet). No ONNX Runtime (hen: "don't
+  add onnx"). `tools/face/sd/` builds both sets; `litert_pipeline.py` and `canvas.py` are the reference the Kotlin
+  follows. The models' licences are non-commercial or OpenRAIL-M (hen: "my app is for non commercial use").
 - **One style**, Soft: DCT-Net (menyifang/DCT-Net, Apache-2.0: 3d), converted to LiteRT fp16 at 384 px by
   `tools/face/` (3.25 MB). Painted, Hand-drawn (DCT-Net) and Ink (Informative Drawings) were offered too until
   2026-12-06 (hen: "use only the first style, remove the other styles"); a phone deletes their downloaded models. Anime
@@ -776,7 +796,15 @@ calls). People without one keep the letter circle.
   with a progress ring. Without a network the step still opens and Skip
   works. The fast build carries them in its assets for testing.
 - **Head only** (2026-11-24, hen): below the jaw line (ML Kit's face contour) the outline fades out over a few
-  pixels, and only what joins the head is kept.
+  pixels, and only what joins the head is kept. The segmenter marks every person, so in a crowd it marked the whole
+  picture (2026-12-13, hen: a selfie at a show came out with the people behind, cut by straight lines): the outline is
+  kept only inside the chosen head's room (`HeadShape`), an egg around the framed face, the jaw's width plus the hair
+  and the ears (hen: "also include the ears") down to under the nose, narrowing to the cheeks below them, soft at
+  its edge.
+- **No outlines from ML Kit**: it outlines only the most prominent face, so a picked face is looked for again close
+  around it, on a grey border (a selfie's forehead at the photo's edge). When it still has none, 3DDFA_V2's 68 points
+  (`HeadShape.partsOf`) give the jaw and the expressions' points, even with turning off; before, the jaw was a V and
+  every expression came out as the same face.
 - **The same frame for every face** (2026-12-07, hen: "the eyes of every face will be at the same position … same face
   size for all"): the crop is turned so the eyes are level, scaled so they are a quarter of the picture apart, and
   placed so their middle is at the centre across and 45% down (`FaceFrame`); without eyes, the old 1.9 face sizes.
@@ -790,7 +818,9 @@ calls). People without one keep the letter circle.
   hair goes with it (`FaceTurn`). After hen's first try (2026-12-08: "making the face very distorted"): each axis keeps
   the model's own scale (one scale for both stretched every face), the nod is kept (its guess is rough), the inner lips
   are left out of the spline, and at most 25° is made up. A switch on the screen turns it off for a photo (2026-12-08,
-  hen: "togglable"; `FaceMaker.prepare(turn)`). The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
+  hen: "togglable"; `FaceMaker.prepare(turn)`). Since 2026-12-15 off and the switch gone (hen: "remove the turn face
+  feature, it is not working good": a flat warp can't show the hidden side, so it bent the face, and the drawing kept
+  it); 3DDFA_V2's 68 points still stand in for ML Kit's outlines when there are none. The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
   drawn, with a muted line asking for a photo facing the camera. Its shape and expression bases derive from the Basel
   Face Model, which is non-commercial (hen chose it anyway, 2026-12-08: family use). Downloaded on first use from the
   release `face-models-2` (hen: "both models should be downloaded on first use"), checked by SHA-256; without it, a face

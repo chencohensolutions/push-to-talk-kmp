@@ -1,0 +1,420 @@
+{
+ "format": "LiteRT (.tflite), CPU / XNNPACK; tested with ai-edge-litert 2.3.0 on macOS arm64. All model IO float32 NCHW.",
+ "reference": "litert_pipeline.py",
+ "files": [
+  {
+   "file": "models/image_encoder_dyn_int8.tflite",
+   "bytes": 620945072,
+   "sha256": "618da92837ea2a9621fc0f0d8517a49ae594d6222e0137d6a95922a149bb9da5",
+   "note": "CLIP ViT-H/14 to the penultimate layer + IP-Adapter full-face projection. Dynamic-range int8.",
+   "inputs": [
+    {
+     "name": "pixel_values",
+     "tflite_name": "serving_default_args_0",
+     "shape": [
+      1,
+      3,
+      224,
+      224
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "ip_tokens",
+     "tflite_name": "serving_default_output_0_output",
+     "shape": [
+      1,
+      257,
+      768
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "models/modnet.tflite",
+   "bytes": 26019240,
+   "sha256": "b1ed66b6fdf8a8725c2ddefd23d1bf32f760ef5f3e29a4f95583edee16d1b9d9",
+   "note": "MODNet portrait matting, float32.",
+   "inputs": [
+    {
+     "name": "input",
+     "tflite_name": "serving_default_args_0",
+     "shape": [
+      1,
+      3,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "output",
+     "tflite_name": "serving_default_output_0_output",
+     "shape": [
+      1,
+      1,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "models/unet_dyn_int8.tflite",
+   "bytes": 885940304,
+   "sha256": "e76734b0572899c5268c6a67f5c7a879dc219883ec388147ac0641e64b1308b4",
+   "note": "UNet (RV5.1/DisneyPixar 50/50 merge, LCM-LoRA fused, IP-Adapter full-face 1.0 baked in). Dynamic-range int8: int8 weights per channel, activations quantised at run time (XNNPACK).",
+   "inputs": [
+    {
+     "name": "sample",
+     "tflite_name": "serving_default_args_0",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "timestep",
+     "tflite_name": "serving_default_args_1",
+     "shape": [
+      1
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "text_embeds",
+     "tflite_name": "serving_default_args_2",
+     "shape": [
+      1,
+      77,
+      768
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "ip_tokens",
+     "tflite_name": "serving_default_args_3",
+     "shape": [
+      1,
+      257,
+      768
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "noise_pred",
+     "tflite_name": "serving_default_output_0_output",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "models/vae_decoder.tflite",
+   "bytes": 99339456,
+   "sha256": "a84fd01182967ca0a5c5136807e8bc2554cec404f45706fcbb2b6adc69b366a5",
+   "note": "SD VAE decoder, fp16 weights, float32 compute. Input: scaled latents. Output: RGB in [0,1].",
+   "inputs": [
+    {
+     "name": "latents",
+     "tflite_name": "serving_default_args_0",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "tflite_name": "serving_default_output_0_output",
+     "shape": [
+      1,
+      3,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "models/vae_encoder.tflite",
+   "bytes": 68596448,
+   "sha256": "ab96423fea7a1b8fbe31a5d25851d98919f412c985bdcaf581dbc8d3bc85a96f",
+   "note": "SD VAE encoder, fp16 weights, float32 compute. Outputs the unscaled latent mean and std.",
+   "inputs": [
+    {
+     "name": "image",
+     "tflite_name": "serving_default_args_0",
+     "shape": [
+      1,
+      3,
+      512,
+      512
+     ],
+     "dtype": "float32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mean",
+     "tflite_name": "serving_default_output_0_output",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "std",
+     "tflite_name": "serving_default_output_1_output",
+     "shape": [
+      1,
+      4,
+      64,
+      64
+     ],
+     "dtype": "float32"
+    }
+   ]
+  },
+  {
+   "file": "assets/scheduler.json",
+   "bytes": 2182,
+   "sha256": "a694434d68da32b3ab2e6a71503f8ef2b3a0f8d3d1e51a2ea41d5ab1b1e81323"
+  },
+  {
+   "file": "assets/ip_uncond.f16",
+   "bytes": 394752,
+   "sha256": "bacf2b70b331701148e7cead999bb36ca82e1368dd2be70d29ee299a502064f0",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    257,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/prompts.json",
+   "bytes": 3527,
+   "sha256": "6fc1119ffff353d30afc12f29a60dc9994a73a981b567b836226d6bf567a4254"
+  },
+  {
+   "file": "assets/prompts/man_cond.f16",
+   "bytes": 118272,
+   "sha256": "3000e9bd1a8bc3d608dcb5964d34a7c374656d5f666e022804b86df3c56553bf",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/man_glasses_cond.f16",
+   "bytes": 118272,
+   "sha256": "381b3794a951f7b75518775a2ca9918c8d3bb95287cd54a763bab5268fc1e1ba",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/man_glasses_uncond.f16",
+   "bytes": 118272,
+   "sha256": "3679acbbc61b4d8353bf22f93ca95b7875668e652b3eb16a5b9a24ccb9ca5f2e",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/man_uncond.f16",
+   "bytes": 118272,
+   "sha256": "734d11e99aecd674bb64fb4fe2910e58b1e17bfe637204aba46557f40c07a903",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/person_cond.f16",
+   "bytes": 118272,
+   "sha256": "65445fb574fb9caa7619ccfc9fbf1899bf8017f7c840fd7df3241bf72941dd97",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/person_uncond.f16",
+   "bytes": 118272,
+   "sha256": "cf34d789c2094234f41f385dca0ad0429444fe590b1e68ed8b9a3af145548794",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_cond.f16",
+   "bytes": 118272,
+   "sha256": "2394d8e040bad4aaa7d59fcc0693b3d2854f1d45c2fa9ad84dfc8a8bf9f003af",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_glasses_cond.f16",
+   "bytes": 118272,
+   "sha256": "c08d2ca737e23f9d53d47027c4cb88d304200019dd08482c6fa76ed33376569f",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_glasses_uncond.f16",
+   "bytes": 118272,
+   "sha256": "3679acbbc61b4d8353bf22f93ca95b7875668e652b3eb16a5b9a24ccb9ca5f2e",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/prompts/woman_uncond.f16",
+   "bytes": 118272,
+   "sha256": "734d11e99aecd674bb64fb4fe2910e58b1e17bfe637204aba46557f40c07a903",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    77,
+    768
+   ]
+  },
+  {
+   "file": "assets/noise/init_noise.f16",
+   "bytes": 32768,
+   "sha256": "06bcd7e6acd2711abaa381d527bd0413e2ebcc00c68275e684784983e36e2bbc",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_1.f16",
+   "bytes": 32768,
+   "sha256": "e243a3af3fbf1cf280b3227b29a4b4ef25bcf0981d652a7a9541c1b4cde4f741",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_2.f16",
+   "bytes": 32768,
+   "sha256": "987382eac092f8ece855125263d02f9a3393a34b2f72e88986cb300aab2c5995",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_3.f16",
+   "bytes": 32768,
+   "sha256": "2b32b7451d376a79f9a7081fcfc5a088d9b9a60083dbb0e755608f69364823cb",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_4.f16",
+   "bytes": 32768,
+   "sha256": "c1c6b5d8b38d332c90805015ef46945d74ac4b93729a65f1a3bf5ddda4ac4d6a",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/step_noise_5.f16",
+   "bytes": 32768,
+   "sha256": "c2183d9f37d82c91d7fa264e91bace84349c173acdfcb7a8cb4939c76ea75c43",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  },
+  {
+   "file": "assets/noise/vae_eps.f16",
+   "bytes": 32768,
+   "sha256": "d5cbc5c75acc005298edb5ff9c1aba574415d120bee9517e5e3feab727130829",
+   "dtype": "float16 little-endian",
+   "shape": [
+    1,
+    4,
+    64,
+    64
+   ]
+  }
+ ],
+ "total_bytes": 1702653077
+}

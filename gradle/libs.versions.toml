@@ -82,6 +82,7 @@ androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidx-s
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar-jdk-libs" }
 livekit-android = { module = "io.livekit:livekit-android", version.ref = "livekit" }
 mlkit-face-detection = { module = "com.google.mlkit:face-detection", version = "16.1.7" }
+mlkit-translate = { module = "com.google.mlkit:translate", version = "17.0.3" }
 core-telecom = { module = "androidx.core:core-telecom", version.ref = "core-telecom" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 qnn-runtime = { module = "com.qualcomm.qti:qnn-runtime", version.ref = "qnn-runtime" }

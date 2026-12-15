@@ -285,14 +285,14 @@ internal object FloatingWindows {
         if (next.ended != prev.ended) refreshTop(app)
         if (pretending && pillWindow != null) return
         pretending = false
-        // Woken for it, nothing floats over the app; on the lock view the pieces are the view itself.
-        if (TalkPlaying.quiet && lockHost == null) {
-            // Not drawn: the next step draws it though nothing else changed.
-            blocked = true
-            return
-        }
+        // (A push that woke the screen, TalkPlaying.quiet, no longer keeps the window away by itself: over the lock
+        // screen nothing floats anyway ([allowed]), and it stayed on for as long as they were heard, so a hands-free
+        // call whose renewal woke the screen had no bar and no call pill over other apps until it ended. 2026-12-14,
+        // hen's S25: "why i don't see the call pill".)
         val bar = next.bar
         if (bar == null) {
+            // Nothing floats: a top row left with no bar (its last pill came as the call's window closed) goes too.
+            if (pillWindow == null && next.row.isEmpty() && outside == null && topWindow != null) hideTop()
             // A call ringing on the bar is the call's (incoming, callGone).
             if (pillWindow == null || ringing != null) return
             val c = chat

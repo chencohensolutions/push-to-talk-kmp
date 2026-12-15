@@ -10,6 +10,10 @@ home. A phone that just joined offers it in Get ready instead, as its first step
 - **After a photo:** the face drawn in the one style (Soft; 2026-12-06, hen: "use only the first style, remove the
   other styles"), one large tile split light and dark down the middle, so the cut-out shows on both themes. It shows
   a progress ring while its model downloads, a spinner while it draws, or "Needs the internet once". Nothing to pick.
+  Since 2026-12-14 it is the passport portrait (docs/design.md): a face and a little neck and shoulders, transparent
+  around. While it comes the tile shows a ring and a muted line under it (hen: "can i see progress when phone generate
+  the image?"): "Getting the face models, once: 40%" (1.7 GB, only the first time), "Reading the face…", "Drawing,
+  step 3 of 6" (the ring fills by step), "Cutting it out…". When it can't be drawn, the old drawing shows instead.
 - **Use this picture** saves it and sends it to contacts and groups, end to end. Take a selfie and Pick a photo stay
   below to try again.
 - No face in the photo: a red line asks for one with the face clear and facing the camera.
@@ -17,15 +21,21 @@ home. A phone that just joined offers it in Get ready instead, as its first step
   face" for a contact). A face too small to draw has a dashed ring; tapping it says so. After the drawing,
   **Another face** goes back to the same photo's faces.
 - Every face is framed the same: eyes level, at the same height and the same distance apart (docs/design.md).
-- A turned face is turned to look at the camera (docs/design.md, "Looking straight"). Under the drawing, once a face
-  was turned, the switch **Turn to face the camera** (on by default; 2026-12-08, hen: "add the face turns to front logic
-  togglable") draws the same photo again as it has the face; it stays while off. A head turned past 40° gets a
-  muted line under the drawing: "The head is turned a lot. A photo facing the camera looks best."
+- A turned face is drawn as the photo has it: turning it to the camera is gone (2026-12-15, hen: "remove the turn
+  face feature, it is not working good"; it bent the face, docs/design.md, "Looking straight"). A head turned past 40°
+  gets a muted line under the drawing: "The head is turned a lot. A photo facing the camera looks best."
+- The prompt box starts with "cartoon man cute" / "cartoon woman cute" (the user's own gender; "person" when not set),
+  the things to avoid empty, and the dial at Like the words (2026-12-15, hen).
+- Draw again keeps the face (and its expressions) on screen until the new one is drawn, then crossfades to it; the
+  progress (download, then the drawing's steps) shows under the picture (2026-12-15, hen).
+- Each face drawn for the photo is kept (up to 12): once there are two, a row of small circles under the face shows
+  them, the one shown ringed; a tap shows that one again, with its expressions (2026-12-15, hen: "i want to generate
+  again and be able to choose between previous results").
 - Take a selfie asks for the camera permission first when Talk doesn't have it (Android refuses the camera app's
   intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
   camera for a selfie, or to pick a photo instead.
 - From Settings, with a picture: **Remove my picture** (red text).
-- The picture shows free-standing, with no disc and no circle crop, wherever a letter circle was. The reader circle
+- The picture shows cut by a circle (2026-12-15, hen), 1.03 times as big from its bottom, so the shoulders fill the circle's bottom and the hair stays inside, wherever a letter circle was; the faces on this screen are shown the same way. The reader circle
   becomes the face at 26 dp.
 - **Your faces, to send in chats:** under the styles, the chosen style's face in each expression (smiling, laughing,
   sad, surprised, winking, angry), each over light and dark. Use this picture keeps the picture and the faces; it waits

@@ -167,6 +167,20 @@ private fun hub(context: Context): Messaging {
             context.applicationContext.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
                 ?.let { sticky -> receiver.onReceive(context.applicationContext, sticky) }
         }
+        // This phone's volumes as they change (PeerVolume.kt; 2026-12-13, hen): a contact in our chat now hears the
+        // volume their pushes play at here. Android's own news of a stream's volume change (not in its public API, but
+        // sent to registered receivers since Android 1).
+        runCatching {
+            val hub = it
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, intent: android.content.Intent) = hub.volumeChanged()
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                context.applicationContext, receiver, android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+                // Exported: sent by the system; another app sending it only makes the level be looked at again.
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+        }
         // Home (2026-12-05, hen; Status.kt): the Wi-Fi this phone is on, by name, as it changes. Android gives the name
         // only with location permission (FLAG_INCLUDE_LOCATION_INFO; Settings › Status asks for it); without it the
         // name comes hidden and Home stays as it was. The name is only compared on this phone, never sent.
