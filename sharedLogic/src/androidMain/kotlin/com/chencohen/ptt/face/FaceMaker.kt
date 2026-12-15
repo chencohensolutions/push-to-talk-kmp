@@ -263,6 +263,9 @@ object FaceMaker {
         /** How far the words pull against the photo, 0..1 (the dial). */
         @Volatile var dial: Float = PortraitSteps.FIRST_DIAL
             internal set
+        /** Which noise the next portrait starts from: a new one each Draw again, so the same words give another face. */
+        @Volatile var seed: Int = 0
+            internal set
     }
 
     /**
@@ -273,6 +276,7 @@ object FaceMaker {
         prepared.prompt = PortraitPrompt.tidy(prompt)
         prepared.negative = PortraitPrompt.tidy(negative)
         prepared.dial = dial
+        prepared.seed++
         prepared.portrait = null
         prepared.portraitTried = false
     }
@@ -734,7 +738,7 @@ object FaceMaker {
             val negative = mine(prepared.negative)
             Log.i("Portrait", "prompt: ${prompt ?: "(stored)"} | avoid: ${negative ?: "(stored)"}")
             took("words")
-            val rgb = Portrait.draw(context, canvas, identity, prompt, negative, prepared.dial) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
+            val rgb = Portrait.draw(context, canvas, identity, prompt, negative, prepared.dial, prepared.seed) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
             took("drawn")
             debug.save("4-drawn", rgb, side)
             val alpha = Portrait.alpha(context, rgb) ?: return null

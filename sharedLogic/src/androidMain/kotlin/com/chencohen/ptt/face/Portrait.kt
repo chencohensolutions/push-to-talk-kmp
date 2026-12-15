@@ -251,7 +251,7 @@ object Portrait {
      * face's tight crop, [PortraitSteps.CLIP]², the same), getting the models first if they aren't here. Null when they
      * can't be had or can't run (no network, too little memory): the caller draws the old way.
      */
-    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray, prompt: String? = null, negative: String? = null, dial: Float = 0.5f): IntArray? = lock.withLock {
+    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray, prompt: String? = null, negative: String? = null, dial: Float = 0.5f, seed: Int = 0): IntArray? = lock.withLock {
         withContext(Dispatchers.Default) {
             val npu = onNpu
             try {
@@ -266,7 +266,7 @@ object Portrait {
                 took("image encoder")
                 val (mean, std) = use(context, Model.VAE_ENCODER, npu) { it.run(listOf(PortraitSteps.vaePixels(canvas))) }
                 took("VAE encoder")
-                var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), asset(context, npu, "init_noise.f16"))
+                var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), if (seed == 0) asset(context, npu, "init_noise.f16") else PortraitSteps.initNoise(seed))
                 val cond = words?.let { encode(context, npu, it).also { took("text encoder") } } ?: asset(context, npu, "person_cond.f16")
                 val uncond = avoid?.let { encode(context, npu, it) } ?: asset(context, npu, "person_uncond.f16")
                 val ipUncond = asset(context, npu, "ip_uncond.f16")
@@ -278,7 +278,7 @@ object Portrait {
                         val t = floatArrayOf(s.timestep.toFloat())
                         val eU = unet.run(listOf(latent, t, uncond, ipUncond))[0]
                         val eC = unet.run(listOf(latent, t, cond, ip))[0]
-                        val noise = s.alphaPrev?.let { PortraitSteps.stepNoise(i + 1) }
+                        val noise = s.alphaPrev?.let { PortraitSteps.stepNoise(i + 1, seed) }
                         latent = if (words == null) PortraitSteps.step(latent, s, eU, eC, noise) else {
                             // The words and the face guided apart, by the dial: one more pass, the words without the face.
                             val eW = unet.run(listOf(latent, t, cond, ipUncond))[0]

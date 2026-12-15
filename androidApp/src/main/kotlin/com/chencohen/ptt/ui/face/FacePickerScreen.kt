@@ -403,8 +403,9 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                         Text(stringResource(R.string.face_prompt_dial_words), color = LibraryColors.Muted, style = LibraryType.Small)
                     }
                 }
-                val changed = P.tidy(promptText) != (portrait.prompt ?: firstPrompt) || P.tidy(negativeText) != portrait.negative || dial != portrait.dial
-                if (changed) SecondaryButton(stringResource(R.string.face_prompt_draw), {
+                // Always there (2026-12-15, hen: "i want to generate again"): each tap starts from new noise, so the same
+                // words give another face, the ones before kept to choose from.
+                SecondaryButton(stringResource(R.string.face_prompt_draw), {
                     redrawingAll = true
                     scope.launch {
                         try {

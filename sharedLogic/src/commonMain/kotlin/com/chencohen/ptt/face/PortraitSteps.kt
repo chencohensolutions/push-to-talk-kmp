@@ -67,9 +67,14 @@ object PortraitSteps {
         DoubleArray(1000) { t -> val beta = (a + (b - a) * t / 999.0).let { it * it }; cum *= 1 - beta; cum }
     }
 
-    /** Step [i]'s noise: Gaussian, the same for the same step every time (seeded), so a face draws the same again. */
-    fun stepNoise(i: Int): FloatArray {
-        val r = kotlin.random.Random(3_000 + i)
+    /** Step [i]'s noise: Gaussian, the same for the same step and [seed] every time, so a face draws the same again. */
+    fun stepNoise(i: Int, seed: Int = 0): FloatArray = gaussian(3_000 + i + 100_000 * seed)
+
+    /** The noise img2img adds to the canvas for a [seed] other than 0 (0: the stored init_noise). */
+    fun initNoise(seed: Int): FloatArray = gaussian(7_000 + 100_000 * seed)
+
+    private fun gaussian(key: Int): FloatArray {
+        val r = kotlin.random.Random(key)
         val out = FloatArray(LATENT)
         var k = 0
         while (k < LATENT) {
