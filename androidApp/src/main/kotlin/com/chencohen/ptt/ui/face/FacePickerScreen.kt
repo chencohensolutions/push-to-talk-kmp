@@ -118,6 +118,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     // The prompt box's words, and whether the portrait is being drawn again with them.
     var words by remember { mutableStateOf("") }
     var redrawingAll by remember { mutableStateOf(false) }
+    var dial by remember { mutableFloatStateOf(0.5f) }
     LaunchedEffect(prepared, chosen) {
         set = null
         levels.clear()
@@ -342,11 +343,25 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                     singleLine = true, enabled = !redrawingAll,
                     modifier = Modifier.fillMaxWidth().testTag("face-prompt"),
                 )
-                if (words.trim() != portrait.words) SecondaryButton(stringResource(R.string.face_prompt_draw), {
+                // The dial (2026-12-15, hen: "yes, add the dial"): how far the words pull against the photo.
+                if (words.isNotBlank()) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    val title = stringResource(R.string.face_prompt_dial)
+                    Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+                    Slider(
+                        value = dial, onValueChange = { v -> dial = v }, enabled = !redrawingAll,
+                        colors = SliderDefaults.colors(thumbColor = LibraryColors.OnBackground, activeTrackColor = LibraryColors.OnBackground),
+                        modifier = Modifier.testTag("face-prompt-dial").semantics { contentDescription = title },
+                    )
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.face_prompt_dial_photo), color = LibraryColors.Muted, style = LibraryType.Small, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.face_prompt_dial_words), color = LibraryColors.Muted, style = LibraryType.Small)
+                    }
+                }
+                if (words.trim() != portrait.words || (words.isNotBlank() && dial != portrait.dial)) SecondaryButton(stringResource(R.string.face_prompt_draw), {
                     redrawingAll = true
                     scope.launch {
                         try {
-                            FaceMaker.reword(portrait, words)
+                            FaceMaker.reword(portrait, words, dial)
                             drawn.clear()
                             chosen = null
                             set = null

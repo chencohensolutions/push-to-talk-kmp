@@ -104,6 +104,33 @@ object PortraitSteps {
         }
     }
 
+    /**
+     * How far the words pull against the photo (2026-12-15, hen: "yes, add the dial"): at 0 the words' guidance and the
+     * face's are both [GUIDANCE] (as without words); at 1 the words [MOST_WORDS], the face [LEAST_FACE], where "girl" or
+     * "boy" turns the drawing but the likeness mostly goes (tried on the Mac).
+     */
+    const val MOST_WORDS = 3f
+    const val LEAST_FACE = 1f
+
+    fun wordsGuidance(dial: Float) = GUIDANCE + (MOST_WORDS - GUIDANCE) * dial.coerceIn(0f, 1f)
+    fun faceGuidance(dial: Float) = GUIDANCE + (LEAST_FACE - GUIDANCE) * dial.coerceIn(0f, 1f)
+
+    /**
+     * One LCM step with the words and the face guided apart: [uncond] without either, [words] with the words only, [both]
+     * with the words and the face; eps = uncond + w·(words − uncond) + f·(both − words).
+     */
+    fun stepApart(x: FloatArray, step: Step, uncond: FloatArray, words: FloatArray, both: FloatArray, w: Float, f: Float, noise: FloatArray?): FloatArray {
+        val mixed = FloatArray(LATENT) { i -> uncond[i] + w * (words[i] - uncond[i]) + f * (both[i] - words[i]) }
+        val sa = sqrt(step.alpha)
+        val sb = sqrt(1f - step.alpha)
+        val prev = step.alphaPrev
+        return FloatArray(LATENT) { i ->
+            val x0 = (x[i] - sb * mixed[i]) / sa
+            val d = step.cOut * x0 + step.cSkip * x[i]
+            if (prev == null || noise == null) d else sqrt(prev) * d + sqrt(1f - prev) * noise[i]
+        }
+    }
+
     /** A little-endian float16 file's values. */
     fun halfs(bytes: ByteArray): FloatArray = FloatArray(bytes.size / 2) { i ->
         half(((bytes[2 * i + 1].toInt() and 0xff) shl 8) or (bytes[2 * i].toInt() and 0xff))

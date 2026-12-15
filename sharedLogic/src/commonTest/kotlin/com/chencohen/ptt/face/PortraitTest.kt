@@ -124,4 +124,18 @@ class PortraitTest {
         assertEquals(0, cut.pixels[0] ushr 24)
         assertEquals(255, cut.pixels[30 * side + 30] ushr 24)
     }
+
+    @Test fun wordsAndFaceAtTheSameGuidanceStepAsOne() {
+        // The dial at 0: the words and the face guided apart step exactly as the two-pass guidance.
+        val r = kotlin.random.Random(1)
+        val n = PortraitSteps.LATENT
+        val x = FloatArray(n) { r.nextFloat() }; val u = FloatArray(n) { r.nextFloat() }
+        val w = FloatArray(n) { r.nextFloat() }; val b = FloatArray(n) { r.nextFloat() }; val z = FloatArray(n) { r.nextFloat() }
+        val s = PortraitSteps.STEPS[1]
+        val one = PortraitSteps.step(x, s, u, b, z)
+        val apart = PortraitSteps.stepApart(x, s, u, w, b, PortraitSteps.wordsGuidance(0f), PortraitSteps.faceGuidance(0f), z)
+        for (i in 0 until n step 997) kotlin.test.assertEquals(one[i], apart[i], 1e-4f)
+        kotlin.test.assertEquals(PortraitSteps.MOST_WORDS, PortraitSteps.wordsGuidance(1f))
+        kotlin.test.assertEquals(PortraitSteps.LEAST_FACE, PortraitSteps.faceGuidance(1f))
+    }
 }

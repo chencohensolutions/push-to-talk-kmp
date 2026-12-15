@@ -256,7 +256,7 @@ object Portrait {
      * face's tight crop, [PortraitSteps.CLIP]², the same), getting the models first if they aren't here. Null when they
      * can't be had or can't run (no network, too little memory): the caller draws the old way.
      */
-    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray, prompt: String? = null): IntArray? = lock.withLock {
+    suspend fun draw(context: Context, canvas: IntArray, identity: IntArray, prompt: String? = null, dial: Float = 0.5f): IntArray? = lock.withLock {
         withContext(Dispatchers.Default) {
             val npu = onNpu
             try {
@@ -271,7 +271,8 @@ object Portrait {
                 took("VAE encoder")
                 var x = PortraitSteps.startLatent(mean, std, asset(context, npu, "vae_eps.f16"), asset(context, npu, "init_noise.f16"))
                 val cond = words?.let { encode(context, npu, it).also { took("text encoder") } } ?: asset(context, npu, "person_cond.f16")
-                val uncond = asset(context, npu, "person_uncond.f16")
+                // With words, the negative without "younger" and "wrinkles", which held every face young.
+                val uncond = if (words != null) encode(context, npu, WORDS_NEGATIVE) else asset(context, npu, "person_uncond.f16")
                 val ipUncond = asset(context, npu, "ip_uncond.f16")
                 val steps = PortraitSteps.STEPS
                 state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = 0, steps = steps.size)
@@ -281,7 +282,12 @@ object Portrait {
                         val t = floatArrayOf(s.timestep.toFloat())
                         val eU = unet.run(listOf(latent, t, uncond, ipUncond))[0]
                         val eC = unet.run(listOf(latent, t, cond, ip))[0]
-                        latent = PortraitSteps.step(latent, s, eU, eC, s.noise?.let { asset(context, npu, "$it.f16") })
+                        val noise = s.noise?.let { asset(context, npu, "$it.f16") }
+                        latent = if (words == null) PortraitSteps.step(latent, s, eU, eC, noise) else {
+                            // The words and the face guided apart, by the dial: one more pass, the words without the face.
+                            val eW = unet.run(listOf(latent, t, cond, ipUncond))[0]
+                            PortraitSteps.stepApart(latent, s, eU, eW, eC, PortraitSteps.wordsGuidance(dial), PortraitSteps.faceGuidance(dial), noise)
+                        }
                         state.value = PortraitProgress(PortraitProgress.Stage.DRAWING, step = i + 1, steps = steps.size)
                     }
                     latent
@@ -297,6 +303,11 @@ object Portrait {
             }
         }
     }
+
+    /** The stored negative prompt without the words that keep a face young. */
+    private const val WORDS_NEGATIVE = "room, interior, furniture, objects, window, plants, hand, fingers, collar flap, shirt collar, scarf, " +
+        "long neck, turned head, side view, looking away, tilted head, cropped head, dark background, shadow on background, " +
+        "smooth plastic skin, moustache, beard, mole, text, extra people, blurry, deformed"
 
     /** The CLIP tokenizer, from the downloaded merges. */
     fun tokens(context: Context): ClipTokens? = tokens ?: File(dir(context, onNpu), "merges.txt").takeIf { it.isFile }

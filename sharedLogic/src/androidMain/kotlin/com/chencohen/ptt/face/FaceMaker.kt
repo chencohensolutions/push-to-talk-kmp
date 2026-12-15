@@ -256,14 +256,18 @@ object FaceMaker {
         /** The person's own words for the portrait (the prompt box), as written; empty: the stored prompt. */
         @Volatile var words: String = ""
             internal set
+        /** How far the words pull against the photo, 0..1 (the dial). */
+        @Volatile var dial: Float = 0.5f
+            internal set
     }
 
     /**
      * [prepared]'s portrait drawn again with [words] (2026-12-14, hen: "yes, add the prompt box"): the next draw, drawSet
      * or drawOne draws it anew.
      */
-    suspend fun reword(prepared: Prepared, words: String) = portraits.withLock {
+    suspend fun reword(prepared: Prepared, words: String, dial: Float = prepared.dial) = portraits.withLock {
         prepared.words = words.trim()
+        prepared.dial = dial
         prepared.portrait = null
         prepared.portraitTried = false
     }
@@ -697,7 +701,7 @@ object FaceMaker {
                 Portrait.tokens(context)?.let { t -> PortraitPrompt.of(english, t::count) }
             }
             took("words")
-            val rgb = Portrait.draw(context, canvas, identity, prompt) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
+            val rgb = Portrait.draw(context, canvas, identity, prompt, prepared.dial) ?: return null.also { Log.w("FaceMaker", "portrait: not drawn") }
             took("drawn")
             debug.save("4-drawn", rgb, side)
             val alpha = Portrait.alpha(context, rgb) ?: return null
