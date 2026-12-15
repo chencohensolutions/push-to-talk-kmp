@@ -250,6 +250,8 @@ object FaceMaker {
         /** The passport portrait drawn from it ([PortraitDrawn]), once; [portraitTried] when it couldn't be. */
         @Volatile internal var portrait: PortraitDrawn? = null
         @Volatile internal var portraitTried = false
+        /** Every portrait drawn for it, oldest first, at most [PAST] (2026-12-15, hen: "be able to choose between previous results"). */
+        internal val past = java.util.Collections.synchronizedList(mutableListOf<PortraitDrawn>())
         /** The portrait's crop ([WIDE] px, more room around the head) and its head's outline; null: the portrait isn't drawn. */
         internal var wide: Bitmap? = null
         internal var wideMask: FloatArray? = null
@@ -646,7 +648,29 @@ object FaceMaker {
         if (prepared.portraitTried) return@withLock null
         prepared.portraitTried = true
         runCatching { drawPortrait(context, prepared) }.onFailure { Log.w("FaceMaker", "no portrait", it) }.getOrNull()
-            ?.also { prepared.portrait = it }
+            ?.also {
+                prepared.portrait = it
+                prepared.past.add(it)
+                while (prepared.past.size > PAST) prepared.past.removeAt(0)
+            }
+    }
+
+    /** How many portraits are kept to choose from. */
+    private const val PAST = 12
+
+    /** How many portraits were drawn for [prepared] (kept to choose from), and which is shown (-1: none). */
+    fun pastCount(prepared: Prepared): Int = prepared.past.size
+    fun pastShown(prepared: Prepared): Int = prepared.past.indexOf(prepared.portrait)
+
+    /** Portrait [i] of [prepared]'s past ones, as [draw] gives it. */
+    fun pastPicture(prepared: Prepared, i: Int): Bitmap? = prepared.past.getOrNull(i)?.let { portraitBitmap(it.pixels) }
+
+    /** Portrait [i] shown again: the next draw, drawSet or drawOne give it and its expressions. */
+    suspend fun choosePast(prepared: Prepared, i: Int) = portraits.withLock {
+        prepared.past.getOrNull(i)?.let {
+            prepared.portrait = it
+            prepared.portraitTried = true
+        }
     }
 
     private suspend fun drawPortrait(context: Context, prepared: Prepared): PortraitDrawn? {

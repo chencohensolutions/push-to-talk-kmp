@@ -28,6 +28,9 @@ home. A phone that just joined offers it in Get ready instead, as its first step
   the things to avoid empty, and the dial at Like the words (2026-12-15, hen).
 - Draw again keeps the face (and its expressions) on screen until the new one is drawn, then crossfades to it; the
   progress (download, then the drawing's steps) shows under the picture (2026-12-15, hen).
+- Each face drawn for the photo is kept (up to 12): once there are two, a row of small circles under the face shows
+  them, the one shown ringed; a tap shows that one again, with its expressions (2026-12-15, hen: "i want to generate
+  again and be able to choose between previous results").
 - Take a selfie asks for the camera permission first when Talk doesn't have it (Android refuses the camera app's
   intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
   camera for a selfie, or to pick a photo instead.

@@ -126,6 +126,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     // The expressions, drawn again after each new portrait ([redrawn]); a redraw keeps the old ones until the new are
     // ready (2026-12-15, hen: "keep the old image until the generation completed").
     var redrawn by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var pastPick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var setFor by remember { mutableStateOf<FaceMaker.Prepared?>(null) }
     LaunchedEffect(prepared, chosen, redrawn) {
         if (setFor !== prepared) set = null
@@ -332,6 +333,39 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
+                // The faces drawn before for this photo, to go back to one (2026-12-15, hen: "i want to generate again and
+                // be able to choose between previous results").
+                val pastCount = remember(it, redrawn) { FaceMaker.pastCount(it) }
+                if (pastCount > 1) {
+                    val shown = remember(it, redrawn, pastPick) { FaceMaker.pastShown(it) }
+                    val pictures = remember(it, pastCount) { (0 until pastCount).map { i -> FaceMaker.pastPicture(it, i)?.let { b -> circled(b).asImageBitmap() } } }
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("face-past"),
+                    ) {
+                        items(pastCount) { i ->
+                            val picture = pictures.getOrNull(i) ?: return@items
+                            Box(
+                                Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(Brush.horizontalGradient(0.5f to Color(0xFFF4F4F2), 0.5f to Color(0xFF1C1E20)))
+                                    .then(if (i == shown) Modifier.border(2.dp, LibraryColors.OnBackground, androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                    .clickable(enabled = !redrawingAll && i != shown, role = Role.Button) {
+                                        val portrait = it
+                                        scope.launch {
+                                            FaceMaker.choosePast(portrait, i)
+                                            for (style in FaceStyle.entries) {
+                                                runCatching { FaceMaker.draw(context, portrait, style) }.getOrNull()
+                                                    ?.let { b -> if (prepared === portrait) drawn[style] = b }
+                                            }
+                                            pastPick++
+                                            if (prepared === portrait) redrawn++
+                                        }
+                                    }
+                                    .testTag("face-past-$i"),
+                            ) { Image(picture, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+                        }
+                    }
+                }
                 // The whole prompt, the person's to edit (2026-12-15, hen: "i want to be able to edit the whole prompt"):
                 // the prompt and the things to avoid, filled with the stored ones; Draw again draws the portrait and its
                 // expressions anew with them.
