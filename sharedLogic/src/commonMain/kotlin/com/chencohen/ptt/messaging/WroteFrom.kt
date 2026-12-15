@@ -34,6 +34,10 @@ object WroteFrom {
         val writer = writerOf(message)
         // After the message they had; one this phone doesn't have (history not here): what is newer than its time.
         val from = chat.indexOfFirst { it.id == seen.id }
+        // The message they had may sort after this one (the phones' clocks differ, or this one's time is when it was
+        // sent from an offline queue): then they had everything above it. subList(from + 1, at) threw there and
+        // crashed the app at every start while that chat was in the list (Sharon, 2026-12-15).
+        if (from >= at) return emptyList()
         val between = if (from >= 0) chat.subList(from + 1, at) else chat.subList(0, at).filter { it.at > seen.at }
         val missed = between.filter { it.call == null && !it.deleted && writerOf(it) != writer }
         return if (missed.any { message.at - it.at >= CROSSED_MS }) missed else emptyList()
