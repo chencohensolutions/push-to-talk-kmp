@@ -35,8 +35,8 @@ import com.chencohen.ptt.ui.style.LibraryType
 // The pieces the contact screens share (docs/screens/contacts.md): the letter circle and a contact's row.
 
 /**
- * [user]'s face: their picture when they have one (2026-11-24, hen: an illustrated face on a clear background, drawn
- * free-standing, no disc and no crop), else [name]'s first letter in a Raised circle.
+ * [user]'s face: their picture when they have one (2026-11-24, hen: an illustrated face on a clear background; cut by a
+ * circle since 2026-12-15, Faces.circled), else [name]'s first letter in a Raised circle.
  */
 @Composable
 internal fun Avatar(user: String, size: Dp = 48.dp, name: String = user) {

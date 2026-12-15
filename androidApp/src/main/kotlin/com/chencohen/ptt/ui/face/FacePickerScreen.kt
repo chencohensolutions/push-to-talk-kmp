@@ -531,7 +531,7 @@ private fun MotionSlider(title: String, value: Float, redrawing: Boolean, slide:
 private fun FacesRow(faces: Map<com.chencohen.ptt.face.Expression, Bitmap>, picked: com.chencohen.ptt.face.Expression?, pick: (com.chencohen.ptt.face.Expression) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(faces.entries.filter { it.key != com.chencohen.ptt.face.Expression.NEUTRAL }.toList(), key = { it.key.code }) { (e, b) ->
-            val image = remember(b) { b.asImageBitmap() }
+            val image = remember(b) { circled(b).asImageBitmap() }
             Column(
                 Modifier.clip(RoundedCornerShape(12.dp))
                     .then(if (e == picked) Modifier.border(2.dp, LibraryColors.OnBackground, RoundedCornerShape(12.dp)) else Modifier)
@@ -572,7 +572,7 @@ private fun StyleTile(style: FaceStyle, picture: Bitmap?, modifier: Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             if (picture != null) {
-                val image = remember(picture) { picture.asImageBitmap() }
+                val image = remember(picture) { circled(picture).asImageBitmap() }
                 Image(image, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
             } else if (portrait.stage in PORTRAIT_BUSY) {
                 // The passport portrait on its way (2026-12-14, hen: "can i see progress when phone generate the image?"):

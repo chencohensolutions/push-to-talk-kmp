@@ -29,7 +29,7 @@ home. A phone that just joined offers it in Get ready instead, as its first step
   intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
   camera for a selfie, or to pick a photo instead.
 - From Settings, with a picture: **Remove my picture** (red text).
-- The picture shows free-standing, with no disc and no circle crop, wherever a letter circle was. The reader circle
+- The picture shows cut by a circle (2026-12-15, hen), 1.03 times as big from its bottom, so the shoulders fill the circle's bottom and the hair stays inside, wherever a letter circle was; the faces on this screen are shown the same way. The reader circle
   becomes the face at 26 dp.
 - **Your faces, to send in chats:** under the styles, the chosen style's face in each expression (smiling, laughing,
   sad, surprised, winking, angry), each over light and dark. Use this picture keeps the picture and the faces; it waits

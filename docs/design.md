@@ -760,8 +760,8 @@ back and widget bursts (not turned on there).
 ## Pictures (2026-11-24, hen)
 
 Each user can have a picture: an illustration of their face, made on their own phone, cut out on a clear background and
-drawn free-standing wherever the letter circle was (chats, the chat list, the reader circle, the floating window,
-calls). People without one keep the letter circle.
+drawn wherever the letter circle was (chats, the chat list, the reader circle, the floating window,
+calls). People without one keep the letter circle. Since 2026-12-15 every face is cut by a circle (hen: "in all the app, the circle should crop the face … a little bigger so the image will start at the bottom of the circle but avoid to crop the hair"): drawn 1.03 times as big from its bottom middle, so the shoulders fill the circle's bottom and the hair's top stays inside (`circled` in `ui/face/Faces.kt`, applied as each picture is decoded, so the floating window has it too).
 
 - **Made on the phone only.** A selfie or a photo from the gallery is the input and is never kept or sent (the camera
   writes it to `cache/selfie`, which is read once and deleted). ML Kit finds the face; the head and shoulders (about 2.4
