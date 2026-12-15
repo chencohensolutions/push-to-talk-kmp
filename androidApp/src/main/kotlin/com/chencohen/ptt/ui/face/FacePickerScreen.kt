@@ -116,10 +116,12 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     var sliding by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
     var redrawing by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
     // The prompt and the things to avoid as being edited, and whether the portrait is being drawn again with them.
-    var promptText by remember { mutableStateOf(com.chencohen.ptt.face.PortraitPrompt.PROMPT) }
+    // The first prompt in this user's gender (2026-12-15, hen: "cartoon [gender (man/woman) according to user gender] cute").
+    val firstPrompt = remember { com.chencohen.ptt.face.PortraitPrompt.firstFor(com.chencohen.ptt.face.FaceMaker.myGender(context)) }
+    var promptText by remember { mutableStateOf(firstPrompt) }
     var negativeText by remember { mutableStateOf(com.chencohen.ptt.face.PortraitPrompt.NEGATIVE) }
     var redrawingAll by remember { mutableStateOf(false) }
-    var dial by remember { mutableFloatStateOf(0.5f) }
+    var dial by remember { mutableFloatStateOf(com.chencohen.ptt.face.PortraitSteps.FIRST_DIAL) }
     LaunchedEffect(prepared, chosen) {
         set = null
         levels.clear()
@@ -151,9 +153,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     var tooSmall by remember { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { many?.first?.recycle() } }
 
-    // Turn the face to look at the camera (2026-12-08, hen: "add the face turns to front logic togglable"): on by
-    // default; the photo and its face are kept so a flip draws it again either way.
-    var turnFront by remember { mutableStateOf(true) }
+    // The photo and its face, kept for drawing it again. Turning the face to the camera is gone (2026-12-15, hen:
+    // "remove the turn face feature, it is not working good"): the face is drawn as the photo has it.
     var source by remember { mutableStateOf<Pair<Bitmap, FaceMaker.FoundFace?>?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { source?.first?.takeIf { it !== many?.first }?.recycle() } }
 
@@ -168,7 +169,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
         chosen = null
         prepared = null
         scope.launch {
-            val p = runCatching { FaceMaker.prepare(context, photo, face, turnFront) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
+            val p = runCatching { FaceMaker.prepare(context, photo, face, turn = false) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
             prepared = p
             working = false
             if (p == null) {
@@ -319,18 +320,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             if (working) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp), color = LibraryColors.OnBackground, strokeWidth = 3.dp)
             if (noCamera) Text(stringResource(R.string.face_no_camera), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             if (noFace) Text(stringResource(R.string.face_no_face), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
-            // A head turned too far to look straight well (FaceTurn): drawn anyway, with a word on a better photo.
-            // The switch shows once a face was turned, and stays while it is off.
-            if (prepared?.turned == true || (!turnFront && prepared != null)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("face-turn"), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.face_turn_front), color = LibraryColors.OnBackground, style = LibraryType.Body, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.Switch(turnFront, { on ->
-                        turnFront = on
-                        source?.let { (photo, face) -> draw(photo, face) }
-                    }, enabled = !working)
-                }
-            }
-            if (turnFront && prepared?.tooTurned == true) Text(stringResource(R.string.face_too_turned), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
+            // A head turned a lot: drawn as it is, with a word on a better photo.
+            if (prepared?.tooTurned == true) Text(stringResource(R.string.face_too_turned), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
@@ -352,8 +343,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                     modifier = Modifier.fillMaxWidth().testTag("face-negative"),
                 )
                 Text(stringResource(R.string.face_prompt_note), color = LibraryColors.Muted, style = LibraryType.Caption)
-                if (P.tidy(promptText) != P.PROMPT || P.tidy(negativeText) != P.NEGATIVE) TextAction(stringResource(R.string.face_prompt_reset), {
-                    promptText = P.PROMPT
+                if (P.tidy(promptText) != firstPrompt || P.tidy(negativeText) != P.NEGATIVE) TextAction(stringResource(R.string.face_prompt_reset), {
+                    promptText = firstPrompt
                     negativeText = P.NEGATIVE
                 }, enabled = !redrawingAll)
                 // The dial (2026-12-15, hen: "yes, add the dial"): how far the prompt pulls against the photo; always, since the
@@ -371,7 +362,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                         Text(stringResource(R.string.face_prompt_dial_words), color = LibraryColors.Muted, style = LibraryType.Small)
                     }
                 }
-                val changed = P.tidy(promptText) != portrait.prompt || P.tidy(negativeText) != portrait.negative || dial != portrait.dial
+                val changed = P.tidy(promptText) != (portrait.prompt ?: firstPrompt) || P.tidy(negativeText) != portrait.negative || dial != portrait.dial
                 if (changed) SecondaryButton(stringResource(R.string.face_prompt_draw), {
                     redrawingAll = true
                     scope.launch {

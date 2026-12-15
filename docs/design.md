@@ -778,7 +778,7 @@ calls). People without one keep the letter circle. Since 2026-12-15 every face i
   full-face (CLIP ViT-H in the same graph) from the head alone; the prompt ("a person") is stored; with the prompt box's words (hen: "yes, add the prompt box") the prompt is the passport framing, the words (Hebrew translated by ML Kit on the phone), then the background, cut to 77 tokens (`PortraitPrompt`, `ClipTokens`), and CLIP's text encoder runs on the phone (fp16 QAIRT on the S25, int8 LiteRT elsewhere, tools/face/sd/textenc.py), downloaded only the first time words are given. Then MODNet's matte held to the selfie segmenter's person and its biggest piece, the grey background
   un-mixed from the edge, and framing: the face 52% of the square, centred on the face, the hair's top 5% down
   (`PortraitMatte`, `PortraitSteps`: the arithmetic, tested on the JVM). A debug build keeps each step's picture in Android/data/<app>/files/portrait/ (`PortraitDebug`). The expressions bend the portrait itself
-  (`Expressions.onPhoto`). The "Turn to face the camera" switch still turns the head before it is drawn (FaceTurn).
+  (`Expressions.onPhoto`). The head is drawn as the photo has it (turning it is gone, 2026-12-15).
   Models, 1.7 GB, only this phone's set and only the first time a face is generated (hen: "download first only when
   trying to generate face"), pinned to a Hugging Face commit and checked by SHA-256, resumed when cut: on the S25
   (SM8750) QAIRT 2.40 context binaries from `hencohen83/talk-face-sd15-qnn-sm8750` (UNet and image encoder w8a16,
@@ -816,7 +816,9 @@ calls). People without one keep the letter circle. Since 2026-12-15 every face i
   hair goes with it (`FaceTurn`). After hen's first try (2026-12-08: "making the face very distorted"): each axis keeps
   the model's own scale (one scale for both stretched every face), the nod is kept (its guess is rough), the inner lips
   are left out of the spline, and at most 25° is made up. A switch on the screen turns it off for a photo (2026-12-08,
-  hen: "togglable"; `FaceMaker.prepare(turn)`). The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
+  hen: "togglable"; `FaceMaker.prepare(turn)`). Since 2026-12-15 off and the switch gone (hen: "remove the turn face
+  feature, it is not working good": a flat warp can't show the hidden side, so it bent the face, and the drawing kept
+  it); 3DDFA_V2's 68 points still stand in for ML Kit's outlines when there are none. The far side's jaw points are left out past 20° (hidden behind the cheek). Past 40° the face is still
   drawn, with a muted line asking for a photo facing the camera. Its shape and expression bases derive from the Basel
   Face Model, which is non-commercial (hen chose it anyway, 2026-12-08: family use). Downloaded on first use from the
   release `face-models-2` (hen: "both models should be downloaded on first use"), checked by SHA-256; without it, a face

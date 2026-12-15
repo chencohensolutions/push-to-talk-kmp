@@ -5,8 +5,11 @@ package com.chencohen.ptt.face
  * prompt"): encoded on the phone as written, cut word by word from the end so it fits CLIP's 77 tokens.
  */
 object PortraitPrompt {
-    /** The boxes' first text (2026-12-15, hen: "make the default prompt \"cartoon\" and negative as empty"). */
-    const val PROMPT = "cartoon"
+    /**
+     * The boxes' first text (2026-12-15, hen: "make the default prompt \"cartoon [gender (man/woman) according to user
+     * gender] cute\"", the negative empty): by the user's own gender (Gender, Settings › Profile); not set, "person".
+     */
+    fun firstFor(gender: Int): String = "cartoon ${com.chencohen.ptt.messaging.Gender.pick(gender, "man", "woman", "person")} cute"
     const val NEGATIVE = ""
 
     /**

@@ -253,13 +253,13 @@ object FaceMaker {
         /** The portrait's crop ([WIDE] px, more room around the head) and its head's outline; null: the portrait isn't drawn. */
         internal var wide: Bitmap? = null
         internal var wideMask: FloatArray? = null
-        /** The portrait's prompt and things to avoid, as the person wrote them (PortraitPrompt's first ones until edited). */
-        @Volatile var prompt: String = PortraitPrompt.PROMPT
+        /** The portrait's prompt and things to avoid, as the person wrote them (null: PortraitPrompt.firstFor this user's gender). */
+        @Volatile var prompt: String? = null
             internal set
         @Volatile var negative: String = PortraitPrompt.NEGATIVE
             internal set
         /** How far the words pull against the photo, 0..1 (the dial). */
-        @Volatile var dial: Float = 0.5f
+        @Volatile var dial: Float = PortraitSteps.FIRST_DIAL
             internal set
     }
 
@@ -282,7 +282,11 @@ object FaceMaker {
      * Finds the face in [photo] (upright) and cuts out the head only (2026-11-24, hen: "the face illustration should be
      * only face"): face and hair, centred, nothing below the jaw line; null when there's no face.
      */
-    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = true): Prepared? = withContext(Dispatchers.Default) {
+    /** This user's own gender (Settings › Profile, Gender), as the app keeps it. */
+    fun myGender(context: Context): Int =
+        context.getSharedPreferences("ptt_prefs", Context.MODE_PRIVATE).getString("my_gender", null)?.toIntOrNull() ?: 0
+
+    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null, turn: Boolean = false): Prepared? = withContext(Dispatchers.Default) {
         initialize(context)
         val found = (face ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() })?.let { closer(photo, it) } ?: return@withContext null
         val box = found.box
@@ -702,7 +706,7 @@ object FaceMaker {
             // encoder (not downloaded), the stored prompt's embeddings (PortraitPrompt.STORED_PROMPT).
             val tokens = if (Portrait.fetchWords(context)) Portrait.tokens(context) else null
             suspend fun mine(text: String) = tokens?.let { PortraitPrompt.fit(PortraitWords.englishPieces(text), it::count) }
-            val prompt = mine(prepared.prompt)
+            val prompt = mine(prepared.prompt ?: PortraitPrompt.firstFor(myGender(context)))
             val negative = mine(prepared.negative)
             Log.i("Portrait", "prompt: ${prompt ?: "(stored)"} | avoid: ${negative ?: "(stored)"}")
             took("words")

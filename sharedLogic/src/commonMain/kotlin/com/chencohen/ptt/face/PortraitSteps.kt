@@ -109,6 +109,8 @@ object PortraitSteps {
      * face's are both [GUIDANCE] (as without words); at 1 the words [MOST_WORDS], the face [LEAST_FACE], where "girl" or
      * "boy" turns the drawing but the likeness mostly goes (tried on the Mac).
      */
+    /** Where the dial starts (2026-12-15, hen: "make the strength 100% to words by default"). */
+    const val FIRST_DIAL = 1f
     const val MOST_WORDS = 3f
     const val LEAST_FACE = 1f
 
