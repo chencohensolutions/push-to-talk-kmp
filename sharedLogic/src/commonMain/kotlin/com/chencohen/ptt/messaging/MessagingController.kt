@@ -668,6 +668,8 @@ class MessagingController internal constructor(
 
     /** The duration of [chat]'s Quiet or Urgent ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
+    /** Whisper's level for a chat: 10, 20 or 30 (2026-12-16, hen; ChatOptions.setWhisperLevel). */
+    fun setWhisperLevel(chat: String, level: Int) = onWork { messaging.setWhisperLevel(chat, level) }
 
     /** [chat]'s silence from the options card: their voice and their messages, for [length] ([SilenceLength]). */
     fun setSilence(chat: String, voice: Boolean, messages: Boolean, length: Int) = onWork { messaging.setSilence(chat, voice, messages, length) }
