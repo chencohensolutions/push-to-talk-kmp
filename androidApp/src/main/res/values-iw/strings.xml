@@ -681,6 +681,14 @@
     <string name="voice_slide_cancel">%1$s · להחליק הצידה כדי לבטל</string>
     <string name="quick_talk_title">דיבור</string>
     <string name="talk_search_none">אין אף אחד בשם הזה</string>
+    <string name="talk_archived">ההתכתבות עם %1$s הועברה לגנזך</string>
+    <string name="talk_archive_undo">ביטול</string>
+    <string name="talk_archive_pill">גנזך · %1$d</string>
+    <string name="talk_archive_move">העברה לגנזך</string>
+    <string name="talk_archive_back">החזרה לרשימה</string>
+    <string name="talk_archive_page">הדף של %1$s</string>
+    <string name="talk_archive_title">גנזך</string>
+    <string name="talk_archive_note">הודעה, דיבור או שיחה מחזירים התכתבות מכאן לרשימה מעצמם.</string>
     <string name="quick_talk_empty">עוד אין התכתבויות לדיבור מהיר. אפשר להפעיל דיבור מהיר בדף של איש קשר או של קבוצה.</string>
     <string name="quick_talk_open_chats">להתכתבויות</string>
     <string name="quick_talk_page">דף %1$d מתוך %2$d</string>

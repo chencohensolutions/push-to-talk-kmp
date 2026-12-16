@@ -165,6 +165,12 @@ class HomeActions(
     val update: (com.chencohen.ptt.update.AppRelease) -> Unit = {},
     /** The Play build's card: Update (Play's dialog or the Store page) or Restart (installs the downloaded build). */
     val playUpdate: () -> Unit = {},
+    /** A chat to the Talk screen's archive (with Undo) or back to the list (2026-12-16, hen; ChatArchive). */
+    val archive: (chat: String, on: Boolean) -> Unit = { _, _ -> },
+    /** The "Archive · n" pill: the archive's page. */
+    val openArchive: () -> Unit = {},
+    /** A chat's page: a contact's, or a group's. */
+    val openPage: (String) -> Unit = {},
 )
 
 /**
@@ -382,6 +388,16 @@ fun HomeApp(
     val nameOf: (String) -> String = { u -> com.chencohen.ptt.messaging.ChatNames.user(messagingState, u) }
     val unnamedGroup = stringResource(R.string.group_unnamed)
     val chatName: (String) -> String = { chat -> com.chencohen.ptt.messaging.ChatNames.chat(messagingState, chat, unnamedGroup) }
+    // A chat to the Talk screen's archive, with Undo in the message bar, or back to the list (2026-12-16, hen).
+    fun archive(chat: String, on: Boolean) {
+        messaging.setArchived(chat, on)
+        if (on) messages.post(resources.getString(R.string.talk_archived, chatName(chat)), resources.getString(R.string.talk_archive_undo)) {
+            messaging.setArchived(chat, false)
+        }
+    }
+    fun openPage(chat: String) {
+        Group.idOf(chat)?.let { push("group/$it") } ?: push("contact/$chat")
+    }
     // Calls (phase 6): the microphone, and the camera for video, are asked for first.
     val callPermissions = com.chencohen.ptt.ui.calls.rememberCallPermissions { messages.post(resources.getString(R.string.call_mic_denied)) }
     fun call(chat: String, video: Boolean) = callPermissions(video) { v -> messaging.startCall(chat, v) }
@@ -565,8 +581,24 @@ fun HomeApp(
                         },
                         update = ::updateTo,
                         playUpdate = { com.chencohen.ptt.PlayUpdates.update(activityContext) },
+                        archive = ::archive,
+                        openArchive = { push("archive") },
+                        openPage = ::openPage,
                     ),
                 )
+                name == "archive" -> com.chencohen.ptt.ui.contacts.Isolated {
+                    val me = state.device?.user.orEmpty()
+                    com.chencohen.ptt.ui.talk.ArchivePage(
+                        items = talkItems(messagingState, me, stringResource(R.string.group_unnamed)).let { all ->
+                            val archived = archivedChats(messagingState, all.map { it.chat }).toSet()
+                            all.filter { it.chat in archived }
+                        },
+                        back = ::pop,
+                        open = { c -> push("chat/$c") },
+                        unarchive = { c -> archive(c, false) },
+                        openPage = ::openPage,
+                    )
+                }
                 name == "settings" -> com.chencohen.ptt.ui.contacts.Isolated {
                     val settingsState by settings.state.collectAsStateWithLifecycle()
                     SettingsScreen(
@@ -1393,6 +1425,27 @@ fun HomeApp(
     }
 }
 
+/** Every chat as the Talk screen shows it, the latest first (ChatList, shared). */
+internal fun talkItems(chats: com.chencohen.ptt.messaging.MessagingState, me: String, unnamed: String): List<com.chencohen.ptt.ui.talk.TalkListItem> =
+    com.chencohen.ptt.messaging.ChatList.rows(chats, me).map { row ->
+        val chat = row.chat
+        val g = row.group
+        com.chencohen.ptt.ui.talk.TalkListItem(
+            chat = chat,
+            name = g?.let { com.chencohen.ptt.messaging.ChatNames.group(it) ?: unnamed } ?: row.contact?.name ?: chat,
+            group = g != null,
+            groupPicture = g?.picture,
+            last = row.last,
+            unread = row.unread,
+            members = g?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
+            row = row,
+        )
+    }
+
+/** The chats of [latestFirst] in the Talk screen's archive, in that order (ChatArchive, 2026-12-16, hen). */
+internal fun archivedChats(chats: com.chencohen.ptt.messaging.MessagingState, latestFirst: List<String>): List<String> =
+    com.chencohen.ptt.messaging.ChatArchive.archived(chats.talkSettings.archived, latestFirst) { chats.lastMessages[it]?.at }
+
 /**
  * Home: the Talk screen with every contact and group (docs/screens/quick-talk.md; 2026-12-02, hen: "remove call screen
  * and chat screen. every contact will be in talk screen"), my profile circle in its corner (it opens Settings), Offline
@@ -1408,23 +1461,10 @@ internal fun HomeScreen(state: HomeState, actions: HomeActions) {
         val me = state.user.orEmpty()
         val unnamed = stringResource(R.string.group_unnamed)
         // Every chat, the latest first (ChatList, shared; no pinned chats any more, 2026-12-04, hen).
-        val rows = com.chencohen.ptt.messaging.ChatList.rows(chats, me)
-        val byChat = rows.associateBy { it.chat }
+        val items = talkItems(chats, me, unnamed)
         val contactNames = chats.contacts.associate { c -> c.user to c.name }
-        val items = rows.map { row ->
-            val chat = row.chat
-            val g = row.group
-            com.chencohen.ptt.ui.talk.TalkListItem(
-                chat = chat,
-                name = g?.let { com.chencohen.ptt.messaging.ChatNames.group(it) ?: unnamed } ?: row.contact?.name ?: chat,
-                group = g != null,
-                groupPicture = g?.picture,
-                last = row.last,
-                unread = row.unread,
-                members = g?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
-                row = row,
-            )
-        }
+        // The chats in the archive (ChatArchive): off the list, behind its "Archive · n" pill.
+        val archived = archivedChats(chats, items.map { it.chat })
         // "Empty" only once the chats have had time to come (it flashed at start).
         var waited by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
@@ -1453,6 +1493,10 @@ internal fun HomeScreen(state: HomeState, actions: HomeActions) {
                 setHere = actions.setHere,
                 viewing = { c -> viewingIn(chats.viewing, c, nowMs, Group.idOf(c) != null).isNotEmpty() },
                 chat = actions.talkChat,
+                archived = archived,
+                archive = actions.archive,
+                openArchive = actions.openArchive,
+                openPage = actions.openPage,
             )
         }
         Row(Modifier.align(Alignment.TopStart).statusBarRoom().padding(start = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

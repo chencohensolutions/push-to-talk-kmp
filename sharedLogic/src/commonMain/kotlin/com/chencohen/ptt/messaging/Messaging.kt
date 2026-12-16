@@ -173,6 +173,8 @@ data class TalkSettings(
     val autoDownloadChargingOnly: Boolean = false,
     /** The chat on the Talk screen's stage last time; null: the latest. */
     val quickTalkPage: String? = null,
+    /** The chats in the Talk screen's archive, with when each was archived ([ChatArchive]; this phone only). */
+    val archived: Map<String, Long> = emptyMap(),
     /** Settings › Talk › Open Talk when someone talks to me: the screen turns on with that Talk screen (off by default). */
     val openOnTalk: Boolean = false,
     /**
@@ -2504,6 +2506,7 @@ internal class Messaging(
         autoDownloadWifiOnly = settings.autoDownloadWifiOnly,
         autoDownloadChargingOnly = settings.autoDownloadChargingOnly,
         quickTalkPage = settings.quickTalkPage,
+        archived = settings.archivedChats,
         openOnTalk = settings.openOnTalk,
         replyBubble = settings.replyBubble,
         callVideo = com.chencohen.ptt.calls.CallVideo.entries.firstOrNull { it.name == settings.callVideo } ?: com.chencohen.ptt.calls.CallVideo.H265,
@@ -2597,6 +2600,7 @@ internal class Messaging(
         settings.autoDownloadWifiOnly = talk.autoDownloadWifiOnly
         settings.autoDownloadChargingOnly = talk.autoDownloadChargingOnly
         settings.quickTalkPage = talk.quickTalkPage
+        if (talk.archived != _state.value.talkSettings.archived) settings.archivedChats = talk.archived
         settings.openOnTalk = talk.openOnTalk
         // Written only when changed, so one never chosen keeps following the default.
         val before = _state.value.talkSettings
@@ -4003,6 +4007,15 @@ internal class Messaging(
     /** The length of what is on for [chat] ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now(), localOffset))
 
+    /**
+     * [chat] moved to the Talk screen's archive ([on]) or back to the list (2026-12-16, hen; [ChatArchive]). A new
+     * message, push or call in it brings it back by itself.
+     */
+    fun setArchived(chat: String, on: Boolean) {
+        val latest = _state.value.lastMessages
+        setTalkSettings(talkSettings().copy(archived = ChatArchive.with(talkSettings().archived, chat, on, now()) { latest[it]?.at }))
+    }
+
     /** [chat]'s Whisper level (10, 20 or 30 percent; 2026-12-16, hen), kept for the chat whether Whisper is on or not. */
     fun setWhisperLevel(chat: String, level: Int) = setTalkSettings(ChatOptions.setWhisperLevel(talkSettings(), chat, level))
 
@@ -5331,15 +5344,32 @@ internal class Messaging(
             n
         }.filterValues { it > 0 }
 
+    /** [publish] has run once: from then on a chat's new last message is known as new. */
+    private var published = false
+
     /** Publishes what the store holds now. */
     fun publish() {
         // Each chat's list as the store keeps it (only a changed chat's is made again): no sort of the whole history.
         val conversations = store.conversations()
+        val before = _state.value.lastMessages
+        val lastNow = conversations.mapValues { (_, list) -> list.last() }
+        // A new message, push or call in an archived chat brings it back to the list (ChatArchive.cameBack).
+        // Not on the first publish: what was there before isn't known yet.
+        var archived = settings.archivedChats
+        if (published && archived.isNotEmpty()) {
+            val back = archived.keys.filter { ChatArchive.cameBack(before[it], lastNow[it]) }
+            if (back.isNotEmpty()) {
+                archived = archived - back.toSet()
+                settings.archivedChats = archived
+            }
+        }
+        published = true
         _state.update { state ->
             state.copy(
+                talkSettings = if (state.talkSettings.archived == archived) state.talkSettings else state.talkSettings.copy(archived = archived),
                 contacts = store.contacts().sortedBy { it.user.lowercase() },
                 requests = store.requests().sortedBy { it.receivedAt },
-                lastMessages = conversations.mapValues { (_, list) -> list.last() },
+                lastMessages = lastNow,
                 conversations = conversations,
                 unread = unreadIn(conversations),
                 groups = store.groups().sortedBy { it.createdAt },
