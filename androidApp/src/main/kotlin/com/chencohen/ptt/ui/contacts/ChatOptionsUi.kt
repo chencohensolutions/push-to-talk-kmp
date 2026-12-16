@@ -84,6 +84,10 @@ internal class ChatOptionsUi(
     /** Who's with me? (Together.kt, 2026-12-10, hen): who is next to me among this chat's people, and the sheet. */
     val together: List<String> = emptyList(),
     val openTogether: (() -> Unit)? = null,
+    /** Their Talk volume as the header shows it (PeerVolume, while fresh), percent; null: not known, or a group. */
+    val theirVolume: Int? = null,
+    /** Whisper's level for this chat (10, 20 or 30; Messaging.setWhisperLevel). */
+    val setWhisperLevel: (Int) -> Unit = {},
 )
 
 internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalOf<ChatOptionsUi?> { null }
@@ -104,8 +108,8 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
     val fill = when (first?.kind) {
         OptionChipKind.URGENT -> LibraryColors.Error
         // Solid, not see-through (2026-12-02, hen: "the shadow behind the transparent button is weird"): a see-through fill
-        // shows the button's own shadow inside it, so the tint is laid over the raised colour.
-        OptionChipKind.QUIET -> LibraryColors.Accent.copy(alpha = 0.16f).compositeOver(LibraryColors.Raised)
+        // shows the button's own shadow inside it, so the tint is laid over the raised colour. Whisper as Quiet (the mock).
+        OptionChipKind.QUIET, OptionChipKind.WHISPER -> LibraryColors.Accent.copy(alpha = 0.16f).compositeOver(LibraryColors.Raised)
         OptionChipKind.SILENCE -> LibraryColors.Warning.copy(alpha = 0.18f).compositeOver(LibraryColors.Raised)
         null -> LibraryColors.Raised
     }
@@ -120,7 +124,7 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
             .background(fill, shape)
             .then(
                 when (first?.kind) {
-                    OptionChipKind.QUIET -> Modifier.border(1.5.dp, LibraryColors.Accent, shape)
+                    OptionChipKind.QUIET, OptionChipKind.WHISPER -> Modifier.border(1.5.dp, LibraryColors.Accent, shape)
                     OptionChipKind.SILENCE -> Modifier.border(1.5.dp, LibraryColors.Warning, shape)
                     else -> Modifier
                 },
@@ -167,11 +171,12 @@ private fun chipIcon(kind: OptionChipKind): ImageVector = when (kind) {
     OptionChipKind.QUIET -> LibraryIcons.Moon
     OptionChipKind.URGENT -> LibraryIcons.Bell
     OptionChipKind.SILENCE -> LibraryIcons.SpeakerOff
+    OptionChipKind.WHISPER -> LibraryIcons.SpeakerLow
 }
 
 @Composable
 private fun chipInk(kind: OptionChipKind, filled: Boolean): Color = when (kind) {
-    OptionChipKind.QUIET -> LibraryColors.Accent
+    OptionChipKind.QUIET, OptionChipKind.WHISPER -> LibraryColors.Accent
     OptionChipKind.URGENT -> if (filled) Color.White else LibraryColors.Error
     OptionChipKind.SILENCE -> LibraryColors.Warning
 }
@@ -189,6 +194,15 @@ private fun chipLine(chip: OptionChip, name: String): String = when (chip.kind) 
     }
     OptionChipKind.URGENT -> if (chip.length == ToneLength.NEXT) stringResource(R.string.chat_urgent_next) else stringResource(R.string.chat_urgent_until, clock(chip.endsAt))
     OptionChipKind.SILENCE -> chip.endsAt?.let { stringResource(R.string.chat_silenced_until, clock(it)) } ?: stringResource(R.string.chat_silenced_on)
+    OptionChipKind.WHISPER -> whisperLine(chip.length, chip.endsAt)
+}
+
+/** "Whisper until 7:00" / "Whisper · next message" / "Whisper · until you turn it off", as Quiet's line. */
+@Composable
+private fun whisperLine(length: Int, endsAt: Long?): String = when (length) {
+    ToneLength.NEXT -> stringResource(R.string.chat_whisper_next)
+    ToneLength.UNTIL_OFF -> stringResource(R.string.chat_whisper_on)
+    else -> stringResource(R.string.chat_whisper_until, clock(endsAt))
 }
 
 /**
@@ -307,8 +321,9 @@ private fun Caption(text: String, mark: @Composable () -> Unit) {
 }
 
 /**
- * "When I send to <name>": Normal / Quiet (the moon) and, apart, Urgent (red outline, the bell): one choice; the
- * chosen one's durations under it and what it means, all in one move.
+ * "When I send to <name>": Normal / Whisper (the speaker with one wave) / Quiet (the moon) and, apart, Urgent (red
+ * outline, the bell): one choice; the chosen one's durations under it and what it means, all in one move. Whisper
+ * (2026-12-16, hen; mock send-volume/, "A") first shows how loud on their phone: 10, 20 or 30%, and what they will hear.
  */
 @Composable
 private fun MyHalf(ui: ChatOptionsUi) {
@@ -321,8 +336,12 @@ private fun MyHalf(ui: ChatOptionsUi) {
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.weight(1f).background(LibraryColors.Background, RoundedCornerShape(50)).padding(3.dp)) {
-            Segment(stringResource(R.string.chat_tone_normal), null, view.tone != Tone.QUIET && view.tone != Tone.URGENT, LibraryColors.Muted.copy(alpha = 0.3f), LibraryColors.OnBackground, "chat-options-tone-normal", Modifier.weight(1f)) {
+            Segment(stringResource(R.string.chat_tone_normal), null, view.tone == Tone.NORMAL, LibraryColors.Muted.copy(alpha = 0.3f), LibraryColors.OnBackground, "chat-options-tone-normal", Modifier.weight(1f)) {
                 ui.set(ChatOption.QUIET, false)
+            }
+            Segment(stringResource(R.string.chat_tone_whisper), LibraryIcons.SpeakerLow, view.whisper, LibraryColors.Accent, Color.White, "chat-options-tone-whisper", Modifier.weight(1f)) {
+                // The chosen one tapped again: back to Normal.
+                ui.set(ChatOption.WHISPER, !view.whisper)
             }
             Segment(stringResource(R.string.chat_tone_quiet), LibraryIcons.Moon, view.quiet, LibraryColors.Accent, Color.White, "chat-options-tone-quiet", Modifier.weight(1f)) {
                 // The chosen one tapped again: back to Normal.
@@ -335,13 +354,15 @@ private fun MyHalf(ui: ChatOptionsUi) {
         if (!view.urgentAllowed && !view.urgent) {
             Line(com.chencohen.ptt.genderedString(R.string.chat_urgent_not_allowed, ui.user, ui.name), LibraryColors.Muted)
         }
-        if (view.tone == Tone.QUIET || view.tone == Tone.URGENT) {
+        if (view.whisper) WhisperLevels(ui)
+        if (view.tone == Tone.QUIET || view.tone == Tone.URGENT || view.whisper) {
             Lengths {
                 for (length in ChatTones.lengths(view.tone)) {
                     val (title, tag) = when (length) {
                         ToneLength.NEXT -> R.string.chat_tone_next to "chat-options-len-next"
                         ToneLength.HOUR -> R.string.chat_tone_hour to "chat-options-len-hour"
                         ToneLength.EIGHT_HOURS -> R.string.chat_length_8h to "chat-options-len-8h"
+                        ToneLength.UNTIL_SEVEN -> R.string.chat_tone_until_seven to "chat-options-len-7"
                         else -> R.string.chat_tone_until_off to "chat-options-len-off"
                     }
                     Pill(stringResource(title), length == view.length, if (view.urgent) LibraryColors.Error else LibraryColors.Accent, tag) { ui.setLength(length) }
@@ -351,6 +372,9 @@ private fun MyHalf(ui: ChatOptionsUi) {
                 // Until when, here rather than on the button (2026-12-02, hen).
                 if (view.length != ToneLength.NEXT && view.endsAt != null) Line(stringResource(R.string.chat_urgent_until, clock(view.endsAt)), LibraryColors.Error)
                 Line(stringResource(R.string.chat_urgent_rings, ui.name), LibraryColors.Error)
+            } else if (view.whisper) {
+                // "Whisper until 7:00. Texts ring as usual; only your voice is softer." (the mock).
+                Line(whisperLine(view.length, view.endsAt) + ". " + stringResource(R.string.chat_whisper_voice_only), LibraryColors.Muted)
             } else {
                 val line = when (view.length) {
                     ToneLength.NEXT -> stringResource(R.string.chat_quiet_next)
@@ -360,6 +384,56 @@ private fun MyHalf(ui: ChatOptionsUi) {
                 Line(line, LibraryColors.Accent)
             }
         }
+    }
+}
+
+/**
+ * Whisper's levels (2026-12-16, hen; mock send-volume/, "A"): "How loud on <name>'s phone", three chips (10, 20 and
+ * 30%, remembered per chat), and in teal what they will hear: with their volume known, "<name>'s phone is at 40% now.
+ * She will hear you at 20%." (the lower of the two, Whisper.heardAt), else "<name> will hear you at up to 20%".
+ */
+@Composable
+private fun WhisperLevels(ui: ChatOptionsUi) {
+    val level = ui.view.whisperLevel
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
+            .background(LibraryColors.Background, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(stringResource(R.string.chat_whisper_how_loud, ui.name), color = LibraryColors.Muted, style = LibraryType.Caption)
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (l in com.chencohen.ptt.messaging.Whisper.LEVELS) {
+                LevelChip(l, l == level, stringResource(R.string.chat_whisper_level_description, l, ui.name), "chat-options-whisper-$l") { ui.setWhisperLevel(l) }
+            }
+        }
+        val theirs = ui.theirVolume
+        val heard = com.chencohen.ptt.messaging.Whisper.heardAt(level, theirs)
+        val line = when {
+            ui.user == null -> stringResource(R.string.chat_whisper_up_to_group, level)
+            com.chencohen.ptt.messaging.Whisper.line(theirs) == com.chencohen.ptt.messaging.Whisper.Line.KNOWN ->
+                com.chencohen.ptt.genderedString(R.string.chat_whisper_known, ui.user, ui.name, theirs ?: 0, heard)
+            else -> com.chencohen.ptt.genderedString(R.string.chat_whisper_up_to, ui.user, ui.name, level)
+        }
+        Text(line, color = LibraryColors.Accent, style = LibraryType.Caption, modifier = Modifier.padding(top = 6.dp).testTag("chat-options-whisper-line"))
+    }
+}
+
+/** One of Whisper's levels: "20%", filled teal when chosen; TalkBack says "20% of Sharon's phone". */
+@Composable
+private fun LevelChip(level: Int, on: Boolean, description: String, tag: String, pick: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+        Text(
+            stringResource(R.string.battery_percent, level),
+            color = if (on) Color.White else LibraryColors.OnBackground, style = LibraryType.Caption, maxLines = 1,
+            modifier = Modifier.background(if (on) LibraryColors.Accent else LibraryColors.Raised, RoundedCornerShape(50))
+                .clip(RoundedCornerShape(50))
+                .testTag(tag)
+                .clickable(role = Role.RadioButton, onClick = pick)
+                .semantics {
+                    contentDescription = description
+                    selected = on
+                }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -579,18 +653,23 @@ private fun FloatingChatRow(view: ChatOptionsView, pickOwn: (Boolean) -> Unit) {
     }
 }
 
-/** The small badge on Send's arrow and on Push: the moon on teal while quiet, the bell (red on white) while urgent. */
+/**
+ * The small badge on Send's arrow and on Push: the moon on teal while quiet, the bell (red on white) while urgent, the
+ * speaker with one wave on teal while whispering (Push only: texts go out as Normal, ChatTones.forText).
+ */
 @Composable
 internal fun ToneBadge(tone: Int, modifier: Modifier = Modifier, size: Dp = 16.dp) {
     if (tone == Tone.NORMAL) return
     val urgent = tone == Tone.URGENT
+    val whisper = tone == Tone.WHISPER
+    val description = if (whisper) stringResource(R.string.chat_badge_whisper) else ""
     Box(
         modifier.size(size).background(if (urgent) Color.White else LibraryColors.Accent, CircleShape)
             .then(if (urgent) Modifier.border(1.dp, LibraryColors.Error, CircleShape) else Modifier)
-            .testTag(if (urgent) "chat-badge-urgent" else "chat-badge-quiet")
-            .semantics { contentDescription = "" },
+            .testTag(if (urgent) "chat-badge-urgent" else if (whisper) "chat-badge-whisper" else "chat-badge-quiet")
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(if (urgent) LibraryIcons.Bell else LibraryIcons.Moon, null, tint = if (urgent) LibraryColors.Error else Color.White, modifier = Modifier.size(size * 0.65f))
+        Icon(if (urgent) LibraryIcons.Bell else if (whisper) LibraryIcons.SpeakerLow else LibraryIcons.Moon, null, tint = if (urgent) LibraryColors.Error else Color.White, modifier = Modifier.size(size * 0.65f))
     }
 }

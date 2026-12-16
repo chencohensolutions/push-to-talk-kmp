@@ -57,6 +57,12 @@ interface Playback {
 
     /** Stop now. */
     fun stop()
+
+    /**
+     * Plays it at [gain] (0 to 1) of its own loudness from now (2026-12-16, hen: a push sent as a whisper, Whisper.gain),
+     * without touching the phone's volume; null: as it is (Boost voice too). A player that can't stays as it is.
+     */
+    fun soften(gain: Double?) {}
 }
 
 /**

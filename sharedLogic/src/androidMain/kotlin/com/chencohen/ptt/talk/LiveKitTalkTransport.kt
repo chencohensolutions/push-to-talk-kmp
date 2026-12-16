@@ -905,6 +905,26 @@ class LiveKitTalkTransport(
     /** Talkers whose live audio is silenced now (their clip plays instead), until their next burst. */
     private val silenced = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
+    /** Talkers whose push here is a whisper (2026-12-16, hen; Whisper.gain): their voice's gain, until told otherwise. */
+    private val softened = java.util.concurrent.ConcurrentHashMap<String, Double>()
+
+    /** [who]'s gain here when heard (not silenced or held): a whisper's, else the room's (the boost or 1). */
+    private fun heardGain(who: String): Double = softened[who] ?: roomGain()
+
+    override fun soften(identity: String, gain: Double?) {
+        val before = softened[identity]
+        if (gain == null) softened.remove(identity) else softened[identity] = gain.coerceIn(0.0, 1.0)
+        if (before == softened[identity]) return
+        if (identity in silenced || userOf(identity) in heldUsers) return
+        val room = room ?: return
+        val volume = heardGain(identity)
+        room.remoteParticipants.values.filter { it.identity?.value == identity }.forEach { p ->
+            p.audioTrackPublications.forEach { (_, track) -> (track as? RemoteAudioTrack)?.setVolume(volume) }
+        }
+        volumes[identity] = volume
+        Log.i(TAG, "$identity: ${if (gain == null) "no longer a whisper" else "a whisper, at $volume"}")
+    }
+
     override fun silence(identity: String) {
         val room = room ?: return
         silenced += identity
@@ -931,7 +951,7 @@ class LiveKitTalkTransport(
             val who = p.identity?.value ?: return@forEach
             val user = userOf(who)
             if (user !in users && user !in before) return@forEach
-            val gain = if (user in users || who in silenced) 0.0 else roomGain()
+            val gain = if (user in users || who in silenced) 0.0 else heardGain(who)
             p.audioTrackPublications.forEach { (_, track) -> (track as? RemoteAudioTrack)?.setVolume(gain) }
             volumes[who] = gain
             Log.i(TAG, "$who: ${if (user in users) "together: not played here" else "no longer together: heard again"}")
@@ -942,7 +962,7 @@ class LiveKitTalkTransport(
         if (!silenced.remove(identity)) return
         if (userOf(identity) in heldUsers) return
         val room = room ?: return
-        val volume = roomGain()
+        val volume = heardGain(identity)
         room.remoteParticipants.values.filter { it.identity?.value == identity }.forEach { p ->
             p.audioTrackPublications.forEach { (_, track) -> (track as? RemoteAudioTrack)?.setVolume(volume) }
         }
@@ -985,7 +1005,7 @@ class LiveKitTalkTransport(
                     // Live already as they are first heard here, during this phone's own press: as media too.
                     if (!event.publication.muted) SpeakerphoneMic.yieldToTalk(appContext)
                     // Silenced for this burst (its clip plays) before their track was here: still not played over it.
-                    val gain = if (who in silenced || userOf(who) in heldUsers) 0.0 else roomGain()
+                    val gain = if (who in silenced || userOf(who) in heldUsers) 0.0 else heardGain(who)
                     if (gain != 1.0) it.setVolume(gain)
                     volumes[who] = gain
                 }

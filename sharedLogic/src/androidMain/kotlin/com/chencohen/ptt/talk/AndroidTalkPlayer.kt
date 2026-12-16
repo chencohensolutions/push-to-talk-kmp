@@ -71,6 +71,15 @@ private class TrackPlayback(
         stopped = true
     }
 
+    /** A whisper's gain (Whisper.gain; 2026-12-16, hen), or null; the clip's thread puts it on the track. */
+    @Volatile private var gain: Double? = null
+    /** The gain on the track now (the clip's thread only). */
+    private var trackGain: Double? = null
+
+    override fun soften(gain: Double?) {
+        this.gain = gain?.coerceIn(0.0, 1.0)
+    }
+
     private fun run() {
         var decoder: OpusDecoder? = null
         try {
@@ -185,8 +194,15 @@ private class TrackPlayback(
     }
 
     private fun writeToTrack(samples: ShortArray, count: Int) {
+        // A whisper (2026-12-16, hen): the track's own volume at the gain, the phone's volume untouched, and no boost, so it
+        // is never louder than its level of the phone's full loudness.
+        val soft = gain
+        if (soft != trackGain) {
+            runCatching { track.setVolume((soft ?: 1.0).toFloat()) }
+            trackGain = soft
+        }
         // Boost voice, and always a call's voice (TalkSound.boost): louder in the app, the limiter keeping it from clipping.
-        if (TalkSound.boost(TalkAudio.boost(), if (asCall) TalkSound.Kind.Call else TalkSound.Kind.Media)) VoiceBoost.apply(samples, count)
+        if (soft == null && TalkSound.boost(TalkAudio.boost(), if (asCall) TalkSound.Kind.Call else TalkSound.Kind.Media)) VoiceBoost.apply(samples, count)
         TalkAudio.playLevel = VoiceLevel.fromRms(VoiceLevel.rms(samples, count))
         var at = 0
         while (at < count && !stopped) {

@@ -1,10 +1,10 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING, PUSH_WORDS }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, WHISPER, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING, PUSH_WORDS }
 
 /** What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). */
-enum class OptionChipKind { QUIET, URGENT, SILENCE }
+enum class OptionChipKind { QUIET, URGENT, SILENCE, WHISPER }
 
 /**
  * One part of the options button's pill: what is on, its length ([ToneLength] for Quiet and Urgent, [SilenceLength]
@@ -18,7 +18,7 @@ data class OptionChip(val kind: OptionChipKind, val length: Int, val endsAt: Lon
  */
 data class ChatOptionsView(
     val liveTyping: Boolean,
-    /** [Tone.QUIET], [Tone.URGENT] or [Tone.NORMAL]: never both. */
+    /** [Tone.QUIET], [Tone.WHISPER], [Tone.URGENT] or [Tone.NORMAL]: one at a time. */
     val tone: Int,
     /** [ToneLength] of the tone that is on. */
     val length: Int,
@@ -50,9 +50,12 @@ data class ChatOptionsView(
     val pushWords: Boolean = true,
     /** The button's pill: empty at Normal (the round button), my tone first, then the silence. */
     val chips: List<OptionChip>,
+    /** Whisper's level for this chat, percent of their phone's full loudness (remembered while Whisper is off too; [Whisper]). */
+    val whisperLevel: Int = Whisper.DEFAULT_LEVEL,
 ) {
     val quiet get() = tone == Tone.QUIET
     val urgent get() = tone == Tone.URGENT
+    val whisper get() = tone == Tone.WHISPER
 }
 
 /**
@@ -81,6 +84,7 @@ object ChatOptions {
             shareHome = chat in talk.homeShare, shareDriving = chat in talk.drivingShare,
             pushWords = talk.pushWordsTo(chat),
             chips = chips(mode, length, endsAt, silence, now),
+            whisperLevel = Whisper.levelOf(talk.whisperLevels, chat),
         )
     }
 
@@ -94,6 +98,7 @@ object ChatOptions {
         when (mode) {
             Tone.QUIET -> out += OptionChip(OptionChipKind.QUIET, length, endsAt)
             Tone.URGENT -> out += OptionChip(OptionChipKind.URGENT, length, endsAt)
+            Tone.WHISPER -> out += OptionChip(OptionChipKind.WHISPER, length, endsAt)
         }
         val until = maxOf(silence.voiceUntil, silence.messagesUntil)
         if (until > now) {
@@ -109,13 +114,15 @@ object ChatOptions {
     }
 
     /**
-     * [talk] with [option] of [chat] turned [on] or off; Quiet and Urgent turn each other off. Tell them: back to what
-     * Settings says, the chat's own choice is removed (it follows Settings again).
+     * [talk] with [option] of [chat] turned [on] or off; Quiet, Whisper and Urgent turn each other off. Tell them: back
+     * to what Settings says, the chat's own choice is removed (it follows Settings again). [offsetAt]: this phone's time
+     * zone (ChatTones.set), for until 7:00.
      */
-    fun set(talk: TalkSettings, chat: String, option: ChatOption, on: Boolean, now: Long): TalkSettings = when (option) {
+    fun set(talk: TalkSettings, chat: String, option: ChatOption, on: Boolean, now: Long, offsetAt: (Long) -> Long = { 0L }): TalkSettings = when (option) {
         ChatOption.LIVE_TYPING -> ChatSwitches.withLiveTyping(talk, chat, on)
-        ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now))
-        ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now))
+        ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now, offsetAt))
+        ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now, offsetAt))
+        ChatOption.WHISPER -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.WHISPER else Tone.NORMAL, now, offsetAt))
         ChatOption.SHOW_READ -> ChatSwitches.withShowRead(talk, chat, on)
         // The same as Settings: the chat follows Settings again (its page then says "As in Settings").
         ChatOption.PUSH_WORDS -> ChatSwitches.withPushWords(talk, chat, on.takeIf { it != talk.pushWords })
@@ -129,8 +136,12 @@ object ChatOptions {
     }
 
     /** [talk] with the duration of what is on for [chat] changed ([ToneLength]; one its mode doesn't offer: unchanged). */
-    fun setLength(talk: TalkSettings, chat: String, length: Int, now: Long): TalkSettings =
-        talk.copy(tones = ChatTones.setLength(talk.tones, chat, length, now))
+    fun setLength(talk: TalkSettings, chat: String, length: Int, now: Long, offsetAt: (Long) -> Long = { 0L }): TalkSettings =
+        talk.copy(tones = ChatTones.setLength(talk.tones, chat, length, now, offsetAt))
+
+    /** [talk] with [chat]'s Whisper level set (10, 20 or 30 percent; [Whisper.withLevel]), whether Whisper is on or not. */
+    fun setWhisperLevel(talk: TalkSettings, chat: String, level: Int): TalkSettings =
+        talk.copy(whisperLevels = Whisper.withLevel(talk.whisperLevels, chat, level))
 
     /**
      * [talk] with [chat]'s messages silence and duration as [silence] says (ChatSilences.change; the voice half is

@@ -379,7 +379,7 @@ internal fun ChatRoute(
     var togetherOpen by remember(chat) { mutableStateOf(false) }
     var togetherNear by remember(chat) { mutableStateOf(emptySet<String>()) }
     val togetherHere = same(candidates.filter { it in togetherAll }.map(nameOfPerson))
-    val chatOptions = remember(batterySettings, toneNow, voiceUntil, chat, optionsName, messaging, host, togetherHere, candidates) {
+    val chatOptions = remember(batterySettings, toneNow, voiceUntil, chat, optionsName, messaging, host, togetherHere, candidates, headerVolume) {
         if (writeHint != null) null else com.chencohen.ptt.ui.contacts.ChatOptionsUi(
             view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow, voiceUntil),
             name = optionsName,
@@ -394,6 +394,9 @@ internal fun ChatRoute(
             more = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
             together = togetherHere,
             openTogether = if (candidates.isEmpty()) null else ({ togetherNear = emptySet(); togetherOpen = true }),
+            // Whisper (2026-12-16, hen): what they will hear needs their volume, as the header shows it.
+            theirVolume = if (isGroup) null else headerVolume(chat)?.percent,
+            setWhisperLevel = { level -> messaging.setWhisperLevel(chat, level) },
         )
     }
     CompositionLocalProvider(

@@ -95,6 +95,8 @@ internal class FakePlayer : TalkPlayer {
     val live = mutableListOf<Boolean>()
     /** How each clip ended: "finish" (played out) or "stop" (cut). */
     val ends = mutableListOf<String>()
+    /** Each gain a clip was softened to (Playback.soften; a whisper), in order. */
+    val gains = mutableListOf<Double?>()
     override fun open(live: Boolean, catchUp: CatchUpMode, onProgress: (Long, Long) -> Unit, onDone: () -> Unit): Playback {
         val clip = mutableListOf<ByteArray>()
         played += clip
@@ -112,6 +114,10 @@ internal class FakePlayer : TalkPlayer {
             override fun stop() {
                 ends += "stop"
                 onDone()
+            }
+
+            override fun soften(gain: Double?) {
+                gains += gain
             }
         }
     }
@@ -293,6 +299,8 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
         messaging.soundRights = rights
         messaging.talk.capture = mic
         messaging.talk.player = speaker
+        // Its player turns whispers down (FakePlayer.gains), as Android's does.
+        messaging.talk.playsWhispers = true
         messaging.talk.host = host
         messaging.talk.videoCapture = camera
         messaging.talk.videoOut = screen

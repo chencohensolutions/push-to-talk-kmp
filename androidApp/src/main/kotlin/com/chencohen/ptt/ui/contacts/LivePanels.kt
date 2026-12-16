@@ -794,6 +794,8 @@ private fun BigFace(side: VoiceSide) {
 /** Someone pushing voice in the chat, for the [VoiceBar]: their face ("" is mine), name, and when they started. */
 internal data class VoiceSide(
     val user: String, val name: String, val mine: Boolean, val since: Long,
+    /** Their push is a whisper (2026-12-16, hen; LiveTalker.whisper): the pill says "Hen · whisper" by the speaker with one wave. */
+    val whisper: Boolean = false,
 )
 
 /**
@@ -938,6 +940,25 @@ private fun VoicePillRow(side: VoiceSide, ring: Color) {
     ) {
         TalkingFace(side, ring)
         if (side.mine) UnheardRow()
+        if (!side.mine && side.whisper) WhisperTag(side.name)
+    }
+}
+
+/**
+ * Under their face while their push is a whisper (2026-12-16, hen; mock send-volume/, "A"): "Hen · whisper" by the
+ * speaker with one wave, in teal. Their voice plays softer here; the phone's volume isn't touched.
+ */
+@Composable
+private fun WhisperTag(name: String) {
+    val description = stringResource(R.string.talk_whisper_description, name)
+    Row(
+        Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).testTag("live-pill-whisper")
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("$name · ", color = LibraryColors.OnBackground, style = LibraryType.Tiny, maxLines = 1)
+        Icon(LibraryIcons.SpeakerLow, null, tint = LibraryColors.Accent, modifier = Modifier.size(12.dp))
+        Text(stringResource(R.string.talk_whisper), color = LibraryColors.Accent, style = LibraryType.Tiny, maxLines = 1, modifier = Modifier.padding(start = 2.dp))
     }
 }
 

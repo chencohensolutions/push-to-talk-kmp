@@ -194,12 +194,16 @@ internal fun heardLabel(status: Int, urgent: Boolean): String? = when (status) {
 @Composable
 internal fun HeardLabels(clip: Clip, group: Boolean, nameOf: (String) -> String, onInverse: Boolean) {
     val lines = clip.heardBy.entries.sortedBy { it.key }.mapNotNull { (user, status) ->
-        // The volume it played at there, when they told it (2026-12-13, hen: "know which volume will i be played").
+        // The volume it played at there, when they told it (2026-12-13, hen: "know which volume will i be played"), and
+        // whether they played it as a whisper (2026-12-16, hen: "✓ Heard as a whisper at 20%"; an older app never says).
         val at = clip.heardAt[user]
-        val label = when {
-            at == null -> heardLabel(status, clip.urgent)
-            status == HeardStatus.HEARING -> stringResource(if (clip.urgent) R.string.heard_urgent_at else R.string.heard_at, at)
-            else -> heardLabel(status, clip.urgent)?.let { stringResource(R.string.heard_with_volume, it, at) }
+        val label = when (com.chencohen.ptt.messaging.heardLine(status, clip.urgent, at, user in clip.heardWhisper)) {
+            com.chencohen.ptt.messaging.HeardLine.WHISPER_AT -> stringResource(R.string.heard_whisper_at, at ?: 0)
+            com.chencohen.ptt.messaging.HeardLine.WHISPER -> stringResource(R.string.heard_whisper)
+            com.chencohen.ptt.messaging.HeardLine.AT -> stringResource(R.string.heard_at, at ?: 0)
+            com.chencohen.ptt.messaging.HeardLine.URGENT_AT -> stringResource(R.string.heard_urgent_at, at ?: 0)
+            com.chencohen.ptt.messaging.HeardLine.STATUS_AT -> heardLabel(status, clip.urgent)?.let { stringResource(R.string.heard_with_volume, it, at ?: 0) }
+            com.chencohen.ptt.messaging.HeardLine.STATUS -> heardLabel(status, clip.urgent)
         }
         label?.let { (if (group) "${nameOf(user)} · $it" else it) to (clip.urgent || status == HeardStatus.SAVED_URGENT_NOT_ALLOWED) }
     }
