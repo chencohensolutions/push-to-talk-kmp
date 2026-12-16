@@ -319,6 +319,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_QUICK_TALK_PAGE)?.takeIf { it.isNotEmpty() }
         set(value) = store.putString(KEY_QUICK_TALK_PAGE, value)
 
+    /** The chats in the Talk screen's archive and when each was archived (TalkSettings.archived; 2026-12-16, hen). */
+    var archivedChats: Map<String, Long>
+        get() = store.getString(KEY_ARCHIVED)?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_ARCHIVED, json.encodeToString(value))
+
     /** Settings › Talk › Open Talk when someone talks to me (off unless turned on). */
     var openOnTalk: Boolean
         get() = store.getString(KEY_OPEN_ON_TALK) == "true"
@@ -693,6 +698,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_QUICK_REPLY = "quick_reply"
         private const val KEY_LOW_BATTERY_NO_WAKE = "low_battery_no_wake"
         private const val KEY_QUICK_TALK_PAGE = "talk_quick_page"
+        private const val KEY_ARCHIVED = "talk_archived_chats"
         private const val KEY_CATCH_UP = "talk_catch_up_v2"
         private const val KEY_CATCH_UP_OLD = "talk_catch_up"
         private const val KEY_STAY_CONNECTED = "talk_stay_connected"

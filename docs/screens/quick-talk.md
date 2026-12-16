@@ -32,6 +32,27 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
   bubble is teal ("… is talking") and Silence and Hang up take the time's place. A missed call is red, a changed
   safety number orange, unread bold, and the unread count sits on the face's corner toward the bubble
   (`talk-unread-<chat>`). The stage keeps its name and line.
+- **Two across, the stage centred** (2026-12-16, hen: "redesign talk list with bigger faces and more symmetry", then "A
+  but the main face should be bigger than the others" and "when scrolling down the stage should become more compact";
+  option A of project files `chat-list-archive/`, in the repo at `docs/screens/mocks/chat-list-archive/`). This
+  replaces the rows above. The stage is centred: its face 140 dp with its ring, its name and line under it; scrolled, it
+  slims to a card with the face (44 dp) at the start and the name beside it, the face gliding between the two places
+  (`StageLayout`, 250 ms). My face is beside theirs on the stage (or joined to it while we are both hands-free). The
+  list is a grid of two equal cells (`TalkCell`; `TalkList.pairs`): the face 112 dp in the middle, its unread count on
+  the corner, the last message as a centred bubble under it (theirs plain, mine teal-tinted in the same place), and a
+  small line with the time, a group's or a face-less contact's name before it. Someone talking: the cell turns teal,
+  the face glows, and Silence and Hang up sit on the face's lower corners; their video grows under the bubble.
+- **Archive** (2026-12-16, hen: "i want to be able to archive users in talk list"; `messaging/ChatArchive`, this
+  phone only, `TalkSettings.archived`). A long press on a cell's face opens a short menu: **Move to archive**
+  (`talk-archive-move`) and the chat's page. The cell leaves, the others glide into place, and the message bar says
+  "Dana moved to the archive" with **Undo**. At the list's end, only while the archive holds a chat, a pill
+  "Archive · 3" with the small faces of the latest three (`talk-archive`) opens the **archive's page**: the same cells,
+  two across, no stage and no Push, a line saying the rule, a touch opens the chat, a long press offers **Back to the
+  list** (`talk-unarchive`) and the page. Search finds archived chats too. **The archive hides and never silences:** a
+  new message, push or call in the chat, theirs or mine, brings it back to the list by itself (`ChatArchive.cameBack`
+  when the store publishes, whatever the sender's clock), and someone starting to talk to me in an archived chat puts
+  it on the stage and back on the list at once. The chat on the stage archived from elsewhere: the stage takes the
+  latest chat left (`TalkTabChoice.chosen` with the archive).
 - **No pinned chats** (2026-12-04, hen: "remove the 'show in talk screen' from contact settings"): the **Show on the
   Talk screen** switch is gone from a contact's and a group's page, on both apps, and with it the Pinned and Everyone
   parts of the list. Pins made before are no longer read (`talk_quick_chats` stays in the phone's settings, unused), so

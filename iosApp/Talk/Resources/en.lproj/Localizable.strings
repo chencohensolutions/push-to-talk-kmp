@@ -618,6 +618,14 @@
 "voice_slide_cancel" = "%1$@ · slide away to cancel";
 "quick_talk_title" = "Talk";
 "talk_search_none" = "No one by that name";
+"talk_archived" = "%1$@ moved to the archive";
+"talk_archive_undo" = "Undo";
+"talk_archive_pill" = "Archive · %1$ld";
+"talk_archive_move" = "Move to archive";
+"talk_archive_back" = "Back to the list";
+"talk_archive_page" = "%1$@'s page";
+"talk_archive_title" = "Archive";
+"talk_archive_note" = "A message, a push or a call from a chat here brings it back to the list by itself.";
 "quick_talk_empty" = "No quick talk chats yet. Turn on Quick talk on a contact’s or group’s page.";
 "quick_talk_open_chats" = "Open Chats";
 "quick_talk_page" = "Page %1$ld of %2$ld";

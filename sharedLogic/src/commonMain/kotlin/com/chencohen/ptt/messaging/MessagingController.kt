@@ -668,6 +668,8 @@ class MessagingController internal constructor(
 
     /** The duration of [chat]'s Quiet or Urgent ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
+    /** [chat] to the Talk screen's archive or back to the list (2026-12-16, hen; ChatArchive). */
+    fun setArchived(chat: String, on: Boolean) = onWork { messaging.setArchived(chat, on) }
     /** Whisper's level for a chat: 10, 20 or 30 (2026-12-16, hen; ChatOptions.setWhisperLevel). */
     fun setWhisperLevel(chat: String, level: Int) = onWork { messaging.setWhisperLevel(chat, level) }
 
