@@ -1535,7 +1535,7 @@ between them:
   chosen (Quiet, Whisper and Urgent show their own signs), the options button carries a small **crossed bell** on its
   corner (`chat-options-busy`), and the drawer, under the segment, a muted note: **Messages arrive without sound until
   14:36: this chat was active in the last 5 minutes.** (`chat-options-busy-note`; the time is the newest message's,
-  anyone's, plus five minutes, `ChatBeeps.quietUntil`, as this phone sees the chat) and a pill **Sound for the next
+  anyone's but pushes and their words, plus five minutes, `ChatBeeps.quietUntil`, as this phone sees the chat) and a pill **Sound for the next
   message** (צליל להודעה הבאה; `chat-options-sound-next`). On, it fills teal, the note says **The next message will
   arrive with sound.**, the button's corner shows a bell on teal (`chat-options-busy-sound`), and the next text, face or
   pictures I send carry `sound` inside the encryption (`TextContent.sound`), which makes them beep on their phone
