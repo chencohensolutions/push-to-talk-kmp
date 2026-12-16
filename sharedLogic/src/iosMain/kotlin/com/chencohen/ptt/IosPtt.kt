@@ -14,6 +14,10 @@ import com.chencohen.ptt.ios.IosServerCheck
 import com.chencohen.ptt.ios.IosTalkRoom
 import com.chencohen.ptt.talk.IosTalkTransport
 import com.chencohen.ptt.tls.decodePemCertificates
+import platform.Foundation.NSDate
+import platform.Foundation.NSTimeZone
+import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.localTimeZone
 import com.chencohen.ptt.ios.SecureRandom
 import com.chencohen.ptt.ios.toNSData
 import com.chencohen.ptt.media.IosMediaFiles
@@ -136,6 +140,10 @@ class IosPtt(
             it.screenWidthPx = minOf(screenWidthPx, screenHeightPx)
             it.screenHeightPx = maxOf(screenWidthPx, screenHeightPx)
             it.appVersion = appVersion
+            // This phone's time zone, for Whisper's until 7:00 (2026-12-16, hen).
+            it.localOffset = { at ->
+                NSTimeZone.localTimeZone.secondsFromGMTForDate(NSDate.dateWithTimeIntervalSince1970(at / 1000.0)) * 1000L
+            }
         }
         messaging = MessagingController(hub, messagingWork)
         pairing = PairingController(hub, messagingWork, now = { IosFolders.nowMillis() })

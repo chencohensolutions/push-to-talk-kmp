@@ -265,6 +265,14 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   volume or an urgent push raised it (`TalkHeardContent.volume`, read by `TalkVolume.playingShare`; saved and in-person
   pushes tell none, older apps none). It is kept per listener (`Clip.heardAt`) and shown under my push: "✓ Heard at
   40%", "URGENT ✓ Heard at 100%", or the label above with " · 100%". Nothing without a percent, as before.
+- **Whisper** (2026-12-16, hen; mock `send-volume/`, "A"; [conversation.md](conversation.md), "Whisper"): a push sent as a
+  whisper plays on the listener's phone at most at its level (10, 20 or 30%) of the phone's full loudness, turned down
+  inside the app (`Whisper.gain`: `min(1, level / share)`, share being `TalkVolume.playingShare`), live in the room
+  (`TalkTransport.soften`) and as its clip (`Playback.soften`), never louder than the phone already is; the phone's own
+  volume is never touched, so the Talk volume and Urgent pushes at full volume raise nothing for it. The volume told back is
+  the one after the gain, with `TalkHeardContent.whisper`: "✓ Heard as a whisper at 20%" (`Clip.heardWhisper`). An older
+  app, or an iPhone until its Swift side turns voices down (`Talk.playsWhispers`), plays it as always and its label stays
+  "✓ Heard at 40%". The listener's pill says "Hen · whisper". Do Not Disturb, silent and a muted chat save it as today.
 - **Urgent pushes play at full volume** on the listener's phone unless they turned it down or off (Settings › Talk ›
   Urgent pushes at full volume; [settings.md](settings.md)).
 - **Face badges** (chat header, Chats, a group header's faces): Do Not Disturb is Android's own sign, a red filled circle

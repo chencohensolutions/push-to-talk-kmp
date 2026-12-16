@@ -207,7 +207,10 @@ battery is low and Turn the screen off right after talk). The two floating windo
   still need the contact's "Let urgent pushes through" first, as before. Shows whatever Play voice on says.
 - **Talk › Contacts see my Talk volume** (on by default; 2026-12-13, hen; key `share_talk_volume`): a contact who
   enters our one-to-one chat sees in its header the volume their pushes play at on this phone
-  ([conversation.md](conversation.md), "Their Talk volume in the header"). Off: it isn't told.
+  ([conversation.md](conversation.md), "Their Talk volume in the header"). Off: it isn't told. It is also what their
+  Whisper's line reads ("Sharon's phone is at 40% now"; 2026-12-16, hen; [conversation.md](conversation.md), "Whisper").
+  A whisper from a contact plays at its level of this phone's full loudness, turned down inside the app: neither the Talk
+  volume nor Urgent pushes at full volume raises anything for it.
 - **Talk › Boost voice** (off by default; 2026-11-25, hen): incoming talk made up to twice as loud in the
   app (`VoiceBoost`), without touching the system volume. Played clips go through a soft limiter (plain gain below 70%
   of full scale, the peaks bent smoothly under it, never clipped); the live room's voice through WebRTC's own gain.

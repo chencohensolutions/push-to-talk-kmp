@@ -239,8 +239,9 @@ internal fun ComposeBubble(
                     },
             )
             Spacer(Modifier.width(8.dp))
-            // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell.
-            val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
+            // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell. Whisper is the
+            // voice's only (2026-12-16, hen): Send stays as at Normal.
+            val tone = com.chencohen.ptt.messaging.ChatTones.forText(LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL)
             val urgentSend = tone == com.chencohen.ptt.messaging.Tone.URGENT
             Box(
                 Modifier.size(36.dp).graphicsLayer {
@@ -691,7 +692,8 @@ internal fun ChatButtons(
                         com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(big * 0.42f)) }
                     }
                 }
-                // Sending quietly or urgent (2026-12-01, hen): the same badge as Send's, on Push's corner.
+                // Sending quietly or urgent (2026-12-01, hen): the same badge as Send's, on Push's corner; a whisper's
+                // speaker with one wave (2026-12-16, hen) on Push only.
                 if (!handsFree && !pushSilenced) LocalChatOptions.current?.view?.tone?.let { ToneBadge(it, Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp), size = 20.dp) }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.

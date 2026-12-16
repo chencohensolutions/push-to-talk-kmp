@@ -80,6 +80,13 @@ interface TalkTransport {
     fun unsilence(identity: String) {}
 
     /**
+     * [identity]'s live voice plays at [gain] (0 to 1) of its loudness here from now, until told otherwise (2026-12-16,
+     * hen: a push sent as a whisper, Whisper.gain); null: as before (Boost voice too). Silenced and held voices stay
+     * silent. The phone's volume is never touched.
+     */
+    fun soften(identity: String, gain: Double?) {}
+
+    /**
      * The users next to this phone now (talk/Together.kt, 2026-12-10, hen): none of their devices' voice is played in
      * this room, from the first word of every push, until they are no longer in [users]. A recording of it still goes on.
      */
@@ -1143,6 +1150,11 @@ internal class LiveTalk(
         // Someone next to this phone stays silent in a group's room (Together.kt): heard in person.
         if (TogetherRules.appliesIn(chat) && com.chencohen.ptt.messaging.Identity.user(identity) in heldUsers) return
         if (audio) transportIn(chat)?.unsilence(identity)
+    }
+
+    /** [identity]'s live voice in [chat]'s room at [gain] of its loudness (TalkTransport.soften; a whisper), or as before (null). */
+    fun soften(chat: String, identity: String, gain: Double?) {
+        if (audio) transportIn(chat)?.soften(identity, gain)
     }
 
     /** A call in [chat]'s room (both live became one): its media stay open; false when not in that room. */

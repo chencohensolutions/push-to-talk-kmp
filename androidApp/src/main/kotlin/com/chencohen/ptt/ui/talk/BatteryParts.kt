@@ -142,14 +142,17 @@ internal val LocalHeaderVolume = compositionLocalOf<(String) -> com.chencohen.pt
  * phone on the chat, before sending"): a small speaker and the percent a push of mine plays at there now.
  */
 @Composable
-internal fun VolumeLine(volume: com.chencohen.ptt.messaging.PeerVolume) {
-    val label = stringResource(R.string.chat_their_volume, volume.percent)
+internal fun VolumeLine(percent: Int, whisper: Boolean = false) {
+    // While Whisper is on (2026-12-16, hen; mock send-volume/): what I will be heard at there, in teal, by the speaker
+    // with one wave (Whisper.heardAt).
+    val label = stringResource(if (whisper) R.string.chat_their_volume_whisper else R.string.chat_their_volume, percent)
+    val ink = if (whisper) com.chencohen.ptt.ui.style.LibraryColors.Accent else com.chencohen.ptt.ui.style.LibraryColors.Muted
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.testTag("header-volume").semantics(mergeDescendants = true) { contentDescription = label },
+        modifier = Modifier.testTag(if (whisper) "header-volume-whisper" else "header-volume").semantics(mergeDescendants = true) { contentDescription = label },
     ) {
-        androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.Speaker, null, tint = com.chencohen.ptt.ui.style.LibraryColors.Muted, modifier = Modifier.size(16.dp))
+        androidx.compose.material3.Icon(if (whisper) com.chencohen.ptt.ui.style.LibraryIcons.SpeakerLow else com.chencohen.ptt.ui.style.LibraryIcons.Speaker, null, tint = ink, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.battery_percent, volume.percent), color = com.chencohen.ptt.ui.style.LibraryColors.Muted, style = com.chencohen.ptt.ui.style.LibraryType.Caption, maxLines = 1)
+        Text(stringResource(R.string.battery_percent, percent), color = ink, style = com.chencohen.ptt.ui.style.LibraryType.Caption, maxLines = 1)
     }
 }

@@ -94,6 +94,11 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
 - **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
   floating bar's iOS form, the Talk tab, hands-free and the urgent bell, talking from the background (the audio
   background mode and the PushToTalk framework, with notifications below).
+- **Whisper** (Android since 2026-12-16, hen; conversation.md "Whisper", mock `send-volume/`): the drawer and the header
+  are Android's only for now, and so is turning a whisper down. The shared code carries the gain to the room
+  (`TalkTransport.soften(identity, gain)`, a default that does nothing in `IosTalkTransport` today) and to a clip's
+  playback (`Playback.soften`); once the Swift room sets a talker's volume from it, set `Talk.playsWhispers` on the iPhone
+  too. Until then an iPhone plays a whisper as an ordinary push and tells the talker so.
 - **The hands-free call at the top** (Android since 2026-12-09, calls.md "The call at the top"): its rules are shared
   (`CallCard`, `CallOfLive`, `CallHold`), the SwiftUI pill, card, full screen with its bar, and the teal live
   microphone in Push's place are still to draw.

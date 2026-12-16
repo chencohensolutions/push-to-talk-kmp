@@ -683,7 +683,8 @@ makes it answer with `VolumeContent`, and a change of its volume while I am ther
 on or Talk volume change) is told once it rests 0.8 s. Nothing goes while I am not in our chat, nor when I hide being
 online (no viewing news then). A level older than 30 minutes isn't shown (`PeerVolume.fresh`). Their Settings › Talk ›
 Contacts see my Talk volume (on by default) turns it off ([settings.md](settings.md)). Code: `messaging/PeerVolume.kt`,
-`Messaging.tellVolume`, `takeVolume`.
+`Messaging.tellVolume`, `takeVolume`. While Whisper is on (2026-12-16, hen) it reads what I will be heard at instead, in
+teal (see "Whisper").
 
 ## A group's header: its members' faces (2026-11-25, hen chose "B")
 
@@ -1507,17 +1508,22 @@ contact's name, or the group's. Fable's menu (2026-12-02, hen approved it) has t
 between them:
 
 **When I send to Dana** (כשאני שולח ל…, the feminine form for a woman user; a small teal **Me** chip, אני, before it):
-- A two-way segment **Normal / Quiet** (רגיל / בשקט; `chat-options-tone-normal/-quiet`; Quiet with the **moon**, filled teal
-  when chosen, Normal neutral) and beside it, apart, a red-outlined **Urgent** button with the bell (דחוף;
-  `chat-options-tone-urgent`, filled red while on). It is one choice (`ChatTones.set`: Quiet and Urgent can't both be on);
-  tapping the chosen one again goes back to Normal.
-- Under it, while Quiet or Urgent is chosen, its durations (`chat-options-len-off/-next/-hour/-8h`), opening and closing in
-  one move: **Quiet**: **Until I turn it off** (עד שאכבה; first, and its start, 2026-12-02, hen), Next message, 1 hour,
+- A three-way segment **Normal / Whisper / Quiet** (רגיל / בלחש / בשקט; `chat-options-tone-normal/-whisper/-quiet`; Whisper
+  with the small **speaker with one wave** and Quiet with the **moon**, each filled teal when chosen, Normal neutral;
+  Whisper since 2026-12-16, see "Whisper" below) and beside it, apart, a red-outlined **Urgent** button with the bell (דחוף;
+  `chat-options-tone-urgent`, filled red while on). It is one choice (`ChatTones.set`: Whisper, Quiet and Urgent exclude
+  each other); tapping the chosen one again goes back to Normal.
+- Under it, while Quiet, Whisper or Urgent is chosen, its durations (`chat-options-len-off/-next/-hour/-8h/-7`), opening and
+  closing in one move: **Quiet**: **Until I turn it off** (עד שאכבה; first, and its start, 2026-12-02, hen), Next message, 1 hour,
   8 hours (8 שעות), and the line "Quiet until 00:47" / "Quiet · next message" / "Quiet · until you turn it off". 8 hours
   is timed like the hour: it ends by itself and shows its end time. The pills wrap onto a second line where the drawer
   is too narrow (`FlowRow`), never cut. **Urgent**: only **Next message** (its start) and 1 hour, never
   until turned off (`ChatTones.lengths`; `setLength` refuses it), and the line **Will ring at Dana even in Do Not Disturb**
-  (יצלצל אצל Dana גם ב״נא לא להפריע״).
+  (יצלצל אצל Dana גם ב״נא לא להפריע״). **Whisper**: first how loud (below), then **Until I turn it off** (its start), Next
+  message, 1 hour and **Until 7:00** (עד 7:00; `chat-options-len-7`: ends at the next 7:00 on this phone's clock,
+  `ChatTones.nextSeven`, tomorrow's after 7:00, the same night's after midnight), and the muted line "Whisper until 07:00. /
+  Whisper · next message. / Whisper · until you turn it off." followed by **Texts ring as usual; only your voice is
+  softer.**
 - **Whether Dana allows urgent**: Dana's phone tells mine, inside the encrypted About (`urgentOk`, docs/design.md), whether
   it lets my urgent pushes through its Do Not Disturb (Dana's page, "urgent through Do Not Disturb"); it is told again
   whenever Dana changes that. Where Dana's phone said no, Urgent is greyed and does nothing, with the line **Dana hasn't
@@ -1568,13 +1574,59 @@ this phone** (Show talk button, Floating chat), then a divider:
 Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so
 `tools/emu.sh tap text:...` finds it in the sheet.
 
+### Whisper (2026-12-16, hen: "choose how softly my push plays on the other phone before sending", late at night; the approved mock `send-volume/`, "A")
+
+Whisper (בלחש) sits between Normal and Quiet: it plays, but softly. It needs no permission from Dana, since it can only
+make me quieter than her phone already is. While it is chosen, under the segment:
+
+- **How loud on Dana's phone** (כמה חזק בטלפון של Dana) and three chips **10% / 20% / 30%** (`chat-options-whisper-10/-20/-30`;
+  20% by default, remembered per chat whether Whisper is on or not, `TalkSettings.whisperLevels`; TalkBack: "20% of Dana's
+  phone"), and a teal line (`chat-options-whisper-line`): with her volume known (the header's "🔈 40%", `VolumeContent`)
+  **Dana's phone is at 40% now. She will hear you at 20%.** (the lower of the two, `Whisper.heardAt`; "He will", and the
+  neutral "They will" / "ישמעו אותך שם" by Dana's gender, as the drawer's other gendered lines), otherwise **Dana will hear
+  you at up to 20%**; in a group **Everyone will hear you at up to 20% of their phone**.
+- Its durations (above).
+
+**Only my voice**: pushes (live and their clips) and voice messages go with it; texts, faces, pictures and files go out as
+Normal, with no stamp, and don't use up "Next message" (`ChatTones.forText`); the next push or voice message does. The
+level travels end to end in the voice's clip start (`ClipContent.whisper`, docs/design.md); nothing is kept on the server.
+
+**My signs**: the options button shows the teal speaker with one wave (as the moon for Quiet; `OptionChipKind.WHISPER`),
+Push carries the same small badge (`chat-badge-whisper`; Send has none: texts go as Normal), my voice bubble shows **🔉**
+before its time, on both phones (`ChatTones.stampOf`, `Clip.whisper`), and the header's volume reads what I will be heard
+at, in teal with the speaker with one wave (`header-volume-whisper`): the lower of her volume and my level, my level alone
+when hers isn't known.
+
+**On Dana's phone** my voice plays softer inside her app; her phone's volume is never touched. The gain is
+`min(1, level / share)` (`Whisper.gain`), where share is the share of its most the volume talk plays on is at now
+(`TalkVolume.playingShare`; not known: taken as full), so I am heard at my level of her phone's full loudness and never
+louder than her phone already is. It is put on the live room's voice (LiveKit's per-talker volume,
+`TalkTransport.soften`) and on the clip and voice message players (`Playback.soften`, the AudioTrack's own volume, without
+Boost voice); the Talk volume and Urgent pushes at full volume raise nothing for a whisper, and a Talk volume raised before
+its clip start said whisper is put back (`TalkLoudness.soften`). Her pill for me says **Hen · whisper** with the speaker
+with one wave (`live-pill-whisper`). Do Not Disturb, silent and a muted chat save it as today. In the room, a push's first
+moments may come before its clip start says it is a whisper; the room keeps a talker turned down until a clip start of
+theirs says otherwise, so a night of whispers isn't loud at each push's start. In a group every member hears me at up to my
+level of their own phone.
+
+**Heard**: Dana's phone tells the volume it played at after the gain, and that it was a whisper (`TalkHeardContent.whisper`):
+the label under my push reads **✓ Heard as a whisper at 20%** ("✓ Heard as a whisper" without a percent;
+`heardLine`). An older app ignores the field and plays it normally, and the label stays "✓ Heard at 40%".
+
+Not built (the mock's other parts): the night nudge, the header's tap card (B), the slide target beside Push (C); Dana's
+pill over other apps (the floating row) and a group's member pills don't say "whisper" yet. The iPhone has no options
+drawer yet; its shared rules (`Whisper`, `ChatTones`) and the wire are ready. Its Swift side doesn't turn a voice down yet,
+so an iPhone listener plays a whisper as an ordinary push and tells it so, as an older app does (`Talk.playsWhispers`,
+on for Android only); its bubble still shows 🔉.
+
 Quiet and Urgent apply to **everything sent from the chat while on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🌙/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (its hour or 8 hours pass, or the next message goes out). Nothing of
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
 **The button shows the state by its icon** (2026-12-02, hen picked option B, a state pill; then "remove the time from the
 menu button, only icon, show in menu the time it will went off"): round with the sliders at Normal, **never a dot** (Live
 typing and Show I've read show only inside the drawer). While something is on, the sliders give way to its icon on a tinted
-round button (`ChatOptions.chips`), with **no time on it**: the teal **moon** for Quiet, the red **bell** for Urgent, the
+round button (`ChatOptions.chips`), with **no time on it**: the teal **moon** for Quiet, the teal **speaker with one wave**
+for Whisper, the red **bell** for Urgent, the
 amber **crossed speaker** for their silence. Two at once: my tone's icon and the silence as a small second icon, the button
 widening into a short pill in one smooth move. It goes back to the sliders the moment the last thing ends. **Until when is
 said in the drawer**: "Quiet until 00:47" under Quiet's durations, "Urgent until 00:47" above Urgent's ring line (1 hour),

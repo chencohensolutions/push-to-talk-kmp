@@ -706,10 +706,12 @@ private fun ConversationScreenIn(
             // side is on video.
             val playingHere = talk.playing?.takeIf { it.chat == user && it.live }
             val theirTalker = here.onScreen
+            // Their push sent as a whisper (2026-12-16, hen): "Hen · whisper" on their pill.
+            val theirWhisper = (theirTalker?.whisper ?: 0) > 0
             val theirVoice = when {
-                playingHere != null && !playingHere.video -> VoiceSide(playingHere.from, if (group != null) playingHere.from else contact?.name ?: user, false, theirTalker?.since ?: theirSince.takeIf { it > 0 } ?: System.currentTimeMillis())
+                playingHere != null && !playingHere.video -> VoiceSide(playingHere.from, if (group != null) playingHere.from else contact?.name ?: user, false, theirTalker?.since ?: theirSince.takeIf { it > 0 } ?: System.currentTimeMillis(), whisper = theirWhisper)
                 playingHere == null && theirTalker != null && !theirTalker.video ->
-                    VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since)
+                    VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, whisper = theirWhisper)
                 else -> null
             }
             val myVoice = here.mine?.takeIf { !it.video || it.connecting || !myPanel }
@@ -3438,12 +3440,20 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                             if (headerBattery != null) shown[0] = headerBattery
                             shown[0]?.let { com.chencohen.ptt.ui.talk.BatteryLine(it) }
                         }
-                        // Their Talk volume, told as I entered (PeerVolume.kt; 2026-12-13, hen).
-                        val headerVolume = com.chencohen.ptt.ui.talk.LocalHeaderVolume.current(user)
+                        // Their Talk volume, told as I entered (PeerVolume.kt; 2026-12-13, hen). While Whisper is on (2026-12-16,
+                        // hen): what I will be heard at, the lower of theirs and my level (my level alone when theirs isn't
+                        // known), in teal.
+                        val theirVolume = com.chencohen.ptt.ui.talk.LocalHeaderVolume.current(user)?.percent
+                        val whisperLevel = LocalChatOptions.current?.view?.takeIf { it.whisper }?.whisperLevel
+                        val headerVolume = when {
+                            whisperLevel != null -> com.chencohen.ptt.messaging.Whisper.heardAt(whisperLevel, theirVolume) to true
+                            theirVolume != null -> theirVolume to false
+                            else -> null
+                        }
                         androidx.compose.animation.AnimatedVisibility(headerVolume != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
-                            val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerVolume?>(null) }
+                            val shown = remember { arrayOf<Pair<Int, Boolean>?>(null) }
                             if (headerVolume != null) shown[0] = headerVolume
-                            shown[0]?.let { com.chencohen.ptt.ui.talk.VolumeLine(it) }
+                            shown[0]?.let { (percent, whisper) -> com.chencohen.ptt.ui.talk.VolumeLine(percent, whisper) }
                         }
                     }
                 }
@@ -3719,10 +3729,10 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             if (mine && !message.deleted) message.clip?.let { c ->
                 com.chencohen.ptt.ui.talk.HeardLabels(c, com.chencohen.ptt.messaging.Group.idOf(message.user) != null, { it }, onInverse = true)
             }
-            // 🌙 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), on both sides.
+            // 🌙 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), 🔉 by a whisper (2026-12-16), on both sides.
             // Sent late (2026-12-07, hen: the mock's A, then "use same color and size"): "10:06 · arrived 10:40", as the time is.
             val late = message.lateAt
-            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
+            val time = com.chencohen.ptt.messaging.ChatTones.stampOf(message, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
                 (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
             Row(Modifier.align(Alignment.End).padding(top = if (dense) 0.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
