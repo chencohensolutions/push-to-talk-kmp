@@ -260,16 +260,6 @@ fun HomeApp(
     val messages = remember { Messages() }
     val context = LocalContext.current
     val resources = LocalResources.current
-    // A chat to the Talk screen's archive, with Undo in the message bar, or back to the list (2026-12-16, hen).
-    fun archive(chat: String, on: Boolean) {
-        messaging.setArchived(chat, on)
-        if (on) messages.post(resources.getString(R.string.talk_archived, chatName(chat)), resources.getString(R.string.talk_archive_undo)) {
-            messaging.setArchived(chat, false)
-        }
-    }
-    fun openPage(chat: String) {
-        Group.idOf(chat)?.let { push("group/$it") } ?: push("contact/$chat")
-    }
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     // A notification tapped: its conversation, over home.
     LaunchedEffect(openedChat) {
@@ -398,6 +388,16 @@ fun HomeApp(
     val nameOf: (String) -> String = { u -> com.chencohen.ptt.messaging.ChatNames.user(messagingState, u) }
     val unnamedGroup = stringResource(R.string.group_unnamed)
     val chatName: (String) -> String = { chat -> com.chencohen.ptt.messaging.ChatNames.chat(messagingState, chat, unnamedGroup) }
+    // A chat to the Talk screen's archive, with Undo in the message bar, or back to the list (2026-12-16, hen).
+    fun archive(chat: String, on: Boolean) {
+        messaging.setArchived(chat, on)
+        if (on) messages.post(resources.getString(R.string.talk_archived, chatName(chat)), resources.getString(R.string.talk_archive_undo)) {
+            messaging.setArchived(chat, false)
+        }
+    }
+    fun openPage(chat: String) {
+        Group.idOf(chat)?.let { push("group/$it") } ?: push("contact/$chat")
+    }
     // Calls (phase 6): the microphone, and the camera for video, are asked for first.
     val callPermissions = com.chencohen.ptt.ui.calls.rememberCallPermissions { messages.post(resources.getString(R.string.call_mic_denied)) }
     fun call(chat: String, video: Boolean) = callPermissions(video) { v -> messaging.startCall(chat, v) }
