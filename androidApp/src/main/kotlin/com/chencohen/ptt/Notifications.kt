@@ -33,7 +33,7 @@ class Notifications(private val context: Context) : MessageNotifier {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
         unread.takeLast(MAX_LINES).forEach { style.addMessage(lineOf(it), it.at, sender) }
-        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null)
+        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, contact.user))
     }
 
     /**
@@ -76,7 +76,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             }
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_HAS_IT -> android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
             com.chencohen.ptt.messaging.MessagePlace.SHADE -> {
-                android.util.Log.i(TAG, "message for $chat: ${if (beep) "notification" else "silent notification, the group was busy"}")
+                android.util.Log.i(TAG, "message for $chat: ${if (beep) "notification" else "silent notification, the chat was busy"}")
                 show(chat, style, count, silent = !beep, tone = tone)
             }
         }
@@ -112,7 +112,7 @@ class Notifications(private val context: Context) : MessageNotifier {
     fun fullScreen(chat: String) {
         val (style, count) = hold.unanswered(chat) ?: return
         android.util.Log.i(TAG, "message for $chat: a full-screen app has the screen, notification")
-        show(chat, style, count, silent = !groupBeeps(context, chat))
+        show(chat, style, count, silent = !chatBeeps(context, chat))
     }
 
     /** [chat] was answered or opened from the window: nothing to post. */
@@ -140,8 +140,8 @@ class Notifications(private val context: Context) : MessageNotifier {
             style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
         val author = unread.lastOrNull()?.author.orEmpty()
-        // One beep for a busy group (2026-12-15, hen): silent while its last message came within five minutes (GroupBeeps).
-        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null, beep = groupBeeps(context, group.chat))
+        // One beep for a busy chat (2026-12-15, hen; one-to-one too, 2026-12-16): silent while its last message came within five minutes (ChatBeeps).
+        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, group.chat))
     }
 
     /** [user]: the conversation's key (a contact, or a group's chat). */

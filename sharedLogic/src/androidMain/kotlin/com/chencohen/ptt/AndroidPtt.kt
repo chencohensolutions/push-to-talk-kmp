@@ -675,8 +675,8 @@ fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSett
 /** How a text's notification sounds now ([com.chencohen.ptt.messaging.Messaging.noticeTone]). */
 fun noticeTone(context: Context, chat: String, from: String, tone: Int): Int = hub(context).noticeTone(chat, from, tone)
 
-/** Whether a group's newest message beeps, or comes silently after another within five minutes ([com.chencohen.ptt.messaging.GroupBeeps]). */
-fun groupBeeps(context: Context, chat: String): Boolean = hub(context).groupBeeps(chat)
+/** Whether a chat's newest message beeps, or comes silently after another within five minutes ([com.chencohen.ptt.messaging.ChatBeeps]). */
+fun chatBeeps(context: Context, chat: String): Boolean = hub(context).chatBeeps(chat)
 
 fun messagingState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.messaging.MessagingState> = hub(context).state
 
