@@ -9,11 +9,15 @@ package com.chencohen.ptt.messaging
  * Urgent and quiet messages keep their own rules. A message its writer sent with "Sound for the next message"
  * ([TextMessage.sound]; 2026-12-16, hen chose C in project files silent-repeat/) beeps even in a busy chat. The
  * writer's phone shows when its messages arrive without sound ([quietUntil]): its options button carries a crossed
- * bell, and its drawer says until when.
+ * bell, and its drawer says until when. Pushes don't count (2026-12-16, hen: "push voice shouldn't trigger the silent
+ * mode"): a push, and the words written out from it, neither start nor extend the five minutes ([counts]).
  */
 object ChatBeeps {
     /** How long a chat must be quiet before its next message beeps again. */
     const val IDLE_MS = 5 * 60_000L
+
+    /** Whether [message] counts toward a busy chat: not a push ([ClipKind.BURST]) nor a push's words ([TextMessage.voice]). */
+    fun counts(message: TextMessage): Boolean = message.clip?.kind != ClipKind.BURST && message.voice == null
 
     /** When [message] reached this phone: its arrival on the server's clock (theirs), else when it was written (mine). */
     fun stamp(message: TextMessage): Long = message.arrivedAt ?: message.at
@@ -26,7 +30,7 @@ object ChatBeeps {
         val newest = messages.filter { !it.outgoing && !it.read }.maxByOrNull(::stamp) ?: return false
         if (newest.sound) return true
         val at = stamp(newest)
-        val before = messages.asSequence().filter { it.id != newest.id }.map(::stamp).filter { it <= at }.maxOrNull()
+        val before = messages.asSequence().filter { it.id != newest.id && counts(it) }.map(::stamp).filter { it <= at }.maxOrNull()
             ?: return true
         return at - before >= IDLE_MS
     }
@@ -37,7 +41,7 @@ object ChatBeeps {
      * phone decides by what reached it, so messages that cross may differ.
      */
     fun quietUntil(messages: List<TextMessage>, now: Long): Long? {
-        val last = messages.maxOfOrNull(::stamp) ?: return null
+        val last = messages.filter(::counts).maxOfOrNull(::stamp) ?: return null
         return (last + IDLE_MS).takeIf { it > now }
     }
 }

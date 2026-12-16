@@ -85,4 +85,14 @@ class ChatBeepsTest {
         kotlin.test.assertNull(ChatOptions.view(quiet, "sharon", 13 * min, 0L, 17 * min, true).quietUntil, "Quiet has its own sign")
         assertFalse(ChatOptions.view(talk, "sharon", 18 * min, 0L, 17 * min, true).soundNext, "over")
     }
+
+    @Test
+    fun pushesDontMakeTheChatBusy() {
+        val push = theirs("p", 9 * min).copy(body = "", clip = Clip("p", "k", ClipKind.BURST))
+        val words = theirs("w", 10 * min).copy(voice = VoiceRef("p", 3_000L))
+        assertTrue(ChatBeeps.beeps(listOf(push.copy(read = true), words.copy(read = true), theirs("a", 11 * min))))
+        kotlin.test.assertNull(ChatBeeps.quietUntil(listOf(push, words), 11 * min))
+        val voiceMessage = theirs("v", 10 * min, read = true).copy(clip = Clip("v", "k", ClipKind.VOICE))
+        assertFalse(ChatBeeps.beeps(listOf(voiceMessage, theirs("a", 11 * min))), "a recorded voice message still counts")
+    }
 }

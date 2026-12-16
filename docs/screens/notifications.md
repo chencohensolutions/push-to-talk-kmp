@@ -54,7 +54,8 @@ in the five minutes before it. Each message starts the five minutes again, so a 
 silently: the notification is updated, listed and counted, without sound or vibration, and the quick-reply window,
 when it takes the message, plays no sound either. Urgent and quiet messages keep their own rules. A message its writer
 sent with **Sound for the next message** (the chat's options drawer, conversation.md; `TextMessage.sound`) beeps even in
-a busy chat.
+a busy chat. Pushes don't count (2026-12-16, hen: "push voice shouldn't trigger the silent mode"): a push and the
+words written out from it neither start nor extend the five minutes (`ChatBeeps.counts`); a recorded voice message does.
 
 The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
 numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other
