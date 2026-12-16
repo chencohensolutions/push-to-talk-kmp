@@ -251,6 +251,11 @@ data class TalkSettings(
      * itself. Read through [ChatTones.mode], never directly: an expired one is still here until the next write.
      */
     val tones: Map<String, ChatTone> = emptyMap(),
+    /**
+     * Each chat's Whisper level, percent of their phone's full loudness (2026-12-16, hen; [Whisper]): 10, 20 or 30,
+     * remembered while Whisper is off too; a chat not here has [Whisper.DEFAULT_LEVEL]. This phone only.
+     */
+    val whisperLevels: Map<String, Int> = emptyMap(),
     /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
     val hideRead: Set<String> = emptySet(),
     /**
@@ -1731,7 +1736,9 @@ internal class Messaging(
         talk.foreground = { foreground }
         talk.saveBattery = { chat -> savesBattery(chat) }
         talk.pushTone = { chat -> toneOf(chat) }
-        media.toneOf = { chat -> toneOf(chat) }
+        // Whisper is my voice's only (2026-12-16, hen): pictures and files go as Normal, and don't use it up.
+        talk.whisperLevel = { chat -> Whisper.levelNow(talkSettings(), chat, now()) }
+        media.toneOf = { chat -> ChatTones.forText(toneOf(chat)) }
         media.toneUsed = { chat -> toneUsed(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
@@ -2542,6 +2549,7 @@ internal class Messaging(
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
+        whisperLevels = settings.whisperLevels,
         hideRead = settings.hideReadChats,
         showReadNew = settings.showReadNew,
         readKnown = settings.readKnown,
@@ -2656,6 +2664,7 @@ internal class Messaging(
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
+        if (talk.whisperLevels != before.whisperLevels) settings.whisperLevels = talk.whisperLevels
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
         if (talk.showReadNew != before.showReadNew) settings.showReadNew = talk.showReadNew
         // Show I've read's default turned off: the chats there are now keep showing, only new ones follow it.
@@ -3979,14 +3988,23 @@ internal class Messaging(
     /** [chat]'s Send quietly or Send urgent now ([Tone]). */
     fun toneOf(chat: String): Int = ChatTones.mode(talkSettings().tones, chat, now())
 
-    /** Turns [chat]'s [mode] on with its default length, or off ([Tone.NORMAL]); the other one goes off with it. */
-    fun setTone(chat: String, mode: Int) = writeTones { ChatTones.set(it, chat, mode, now()) }
+    /**
+     * This phone's time zone: the local clock's lead over UTC at an instant (ms), for Whisper's until 7:00
+     * (ChatTones.nextSeven). Set by the platform (Android's TimeZone, iOS's NSTimeZone); UTC until then.
+     */
+    var localOffset: (at: Long) -> Long = { 0L }
+
+    /** Turns [chat]'s [mode] on with its default length, or off ([Tone.NORMAL]); the other ones go off with it. */
+    fun setTone(chat: String, mode: Int) = writeTones { ChatTones.set(it, chat, mode, now(), localOffset) }
 
     /** [option] of [chat]'s options card turned on or off (2026-12-01, hen). */
-    fun setChatOption(chat: String, option: ChatOption, on: Boolean) = setTalkSettings(ChatOptions.set(talkSettings(), chat, option, on, now()))
+    fun setChatOption(chat: String, option: ChatOption, on: Boolean) = setTalkSettings(ChatOptions.set(talkSettings(), chat, option, on, now(), localOffset))
 
     /** The length of what is on for [chat] ([ToneLength]). */
-    fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now()))
+    fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now(), localOffset))
+
+    /** [chat]'s Whisper level (10, 20 or 30 percent; 2026-12-16, hen), kept for the chat whether Whisper is on or not. */
+    fun setWhisperLevel(chat: String, level: Int) = setTalkSettings(ChatOptions.setWhisperLevel(talkSettings(), chat, level))
 
     /**
      * [chat]'s silence as the options card asks (2026-12-02, hen: Fable's menu; [ChatSilences.change]): their voice
@@ -4016,8 +4034,11 @@ internal class Messaging(
     /** A message or push in [chat] used its tone: "just the next one" is over. */
     internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
 
-    /** [chat]'s tone for the message being sent now, and used. */
-    private fun takeTone(chat: String): Int = toneOf(chat).also { if (it != Tone.NORMAL) toneUsed(chat) }
+    /**
+     * [chat]'s tone for the text (face, push's words) being sent now, and used. Whisper is the voice's only (2026-12-16,
+     * hen): a text goes as Normal, with no stamp, and doesn't use up Whisper's "next message".
+     */
+    private fun takeTone(chat: String): Int = ChatTones.forText(toneOf(chat)).also { if (it != Tone.NORMAL) toneUsed(chat) }
 
     private fun writeTones(change: (Map<String, ChatTone>) -> Map<String, ChatTone>) {
         val talk = talkSettings()

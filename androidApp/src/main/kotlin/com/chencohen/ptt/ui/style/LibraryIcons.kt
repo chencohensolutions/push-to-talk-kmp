@@ -47,6 +47,8 @@ internal object LibraryIcons {
     val Talk: ImageVector @Composable @ReadOnlyComposable get() = icon("Talk")
     val Speaker: ImageVector @Composable @ReadOnlyComposable get() = icon("Speaker")
     val SpeakerOff: ImageVector @Composable @ReadOnlyComposable get() = icon("SpeakerOff")
+    /** Whisper (2026-12-16, hen; mock send-volume/): the speaker with one wave, my voice softly on their phone. */
+    val SpeakerLow: ImageVector @Composable @ReadOnlyComposable get() = icon("SpeakerLow")
     val Play: ImageVector @Composable @ReadOnlyComposable get() = icon("Play")
     val Pause: ImageVector @Composable @ReadOnlyComposable get() = icon("Pause")
     val Chat: ImageVector @Composable @ReadOnlyComposable get() = icon("Chat")
@@ -158,6 +160,7 @@ internal object LibraryIcons {
         spec("Call", S("M5 4h3.5l1.5 4.5-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"), L("M5 4h3.5l1.5 4.5-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"), KL("M14.6 3.6a5.8 5.8 0 0 1 5.8 5.8"), KL("M14.6 7.1a2.3 2.3 0 0 1 2.3 2.3")),
         spec("Talk", S("M8.5 7.5h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z"), L("M8.5 7.5h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z"), L("M9.25 2.5v5"), K("M9.7 10.1h4.6a1.2 1.2 0 0 1 1.2 1.2v1.2a1.2 1.2 0 0 1-1.2 1.2h-4.6a1.2 1.2 0 0 1-1.2-1.2v-1.2a1.2 1.2 0 0 1 1.2-1.2z"), l("M9.2 16.5h5.6"), l("M9.2 18.8h3.2")),
         spec("Speaker", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M15.6 8.9a4.6 4.6 0 0 1 0 6.2"), L("M18.6 6a8.6 8.6 0 0 1 0 12")),
+        spec("SpeakerLow", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M15.6 8.9a4.6 4.6 0 0 1 0 6.2")),
         spec("SpeakerOff", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M16.2 9.4l5.2 5.2"), L("M21.4 9.4l-5.2 5.2")),
         spec("Play", F("M8 5.2v13.6a1 1 0 0 0 1.53.85l10.6-6.8a1 1 0 0 0 0-1.7L9.53 4.35A1 1 0 0 0 8 5.2z", hi = Hi(10f, 8.3f, 12.9f))),
         spec("Pause", F("M7.9 4.75h0.95a1.4 1.4 0 0 1 1.4 1.4v11.7a1.4 1.4 0 0 1-1.4 1.4h-0.95a1.4 1.4 0 0 1-1.4-1.4v-11.7a1.4 1.4 0 0 1 1.4-1.4z", hi = Hi(8f, 7.3f, 11.9f)), F("M15.15 4.75h0.95a1.4 1.4 0 0 1 1.4 1.4v11.7a1.4 1.4 0 0 1-1.4 1.4h-0.95a1.4 1.4 0 0 1-1.4-1.4v-11.7a1.4 1.4 0 0 1 1.4-1.4z", hi = Hi(15.25f, 7.3f, 11.9f))),

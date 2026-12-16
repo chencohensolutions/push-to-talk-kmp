@@ -70,6 +70,11 @@ class TalkLoudness(
     private val save: (Double) -> Unit,
     /** Settings › Talk › Urgent pushes at full volume's level (UrgentVolume); null: off. */
     private val urgentShare: () -> Double? = { null },
+    /**
+     * Everything heard now is a whisper (2026-12-16, hen; Whisper): the Talk volume doesn't raise anything for it, so
+     * the volume their phone is at stays the most my voice can be.
+     */
+    private val soft: () -> Boolean = { false },
 ) {
     private var held = false
     private var before: Int? = null
@@ -100,7 +105,7 @@ class TalkLoudness(
     fun begin() {
         if (held) return
         held = true
-        if (!enabled()) return
+        if (!enabled() || runCatching { soft() }.getOrDefault(false)) return
         val v = volume() ?: return
         runCatching {
             if (!v.changeable() || v.othersPlaying()) return
@@ -110,6 +115,20 @@ class TalkLoudness(
             setTo = to
             if (v.level() != to) v.set(to)
         }
+    }
+
+    /**
+     * What is heard turned out to be a whisper after the Talk volume was raised for it (its clip start came after its
+     * voice, in the room): the volume from before comes back now, and nothing is saved as the Talk volume. Still held,
+     * so it isn't raised again before nothing is heard.
+     */
+    fun soften() {
+        if (!held) return
+        val from = before ?: return
+        before = null
+        setTo = null
+        val v = volume() ?: return
+        runCatching { if (v.level() != from) v.set(from) }
     }
 
     /** Nothing is heard any more: the volume from before comes back; a level changed meanwhile is the Talk volume. */

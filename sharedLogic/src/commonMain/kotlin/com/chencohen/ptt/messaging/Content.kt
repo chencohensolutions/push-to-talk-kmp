@@ -564,6 +564,11 @@ internal data class TalkHeardContent(
      * hen: "i also want to be able to know which volume will i be played".
      */
     @ProtoNumber(3) val volume: Int = 0,
+    /**
+     * Played as a whisper (2026-12-16, hen; Whisper): turned down in the app to the talker's level, [volume] being what
+     * it played at after that. The talker's label reads "✓ Heard as a whisper at 20%"; an older app never says it.
+     */
+    @ProtoNumber(4) val whisper: Boolean = false,
 ) {
     companion object {
         /** [share] as the 1 to 100 told; 0 when not known. A volume at 0 that still sounded is told as 1. */
@@ -833,11 +838,17 @@ internal data class ClipContent(
      * voice for the text's Play and don't write it out themselves.
      */
     @ProtoNumber(12) val words: Boolean = false,
+    /**
+     * Sent as a whisper (2026-12-16, hen; Whisper): it plays on the listener's phone at most at this percent of its full
+     * loudness (10, 20 or 30), turned down inside their app, never above the volume their phone is at; 0 not a whisper.
+     * A push or a voice message only, never with [urgent] or [quiet]. Older apps skip the field and play it as always.
+     */
+    @ProtoNumber(13) val whisper: Int = 0,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
         urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet && seen == other.seen &&
-        handsFree == other.handsFree && words == other.words
+        handsFree == other.handsFree && words == other.words && whisper == other.whisper
 
     override fun hashCode(): Int = id.hashCode()
 

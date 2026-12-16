@@ -69,6 +69,8 @@ data class LiveTalker(
     val handsFreeSince: Long,
     val urgent: Boolean,
     val video: Boolean,
+    /** Their push is a whisper (2026-12-16, hen; its clip start's level, 0 not): their pill says "Hen · whisper". */
+    val whisper: Int = 0,
 ) {
     val identity: String get() = "$user.$device"
 
@@ -267,7 +269,7 @@ data class ChatLive(
                 .filter { it.clip != own?.clip && !(it.user == me.user && it.device == me.device) }
                 .sortedBy { it.since }
             val (shown, held) = all.partition { talk.showsTalking(chat, it, now) }
-            fun live(t: Talker) = LiveTalker(t.user, t.device, t.clip, t.since, t.handsFree, t.handsFreeSince, t.urgent, inputs.video(chat, t))
+            fun live(t: Talker) = LiveTalker(t.user, t.device, t.clip, t.since, t.handsFree, t.handsFreeSince, t.urgent, inputs.video(chat, t), t.whisper)
             val talkers = shown.map(::live)
             val run = talk.runs[chat]
             val pressed = own?.takeIf { it.chat == chat && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }

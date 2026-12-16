@@ -275,6 +275,8 @@ data class Clip(
     val heardBy: Map<String, Int> = emptyMap(),
     /** Of [heardBy], the volume it played at for each who heard it, 1 to 100 (TalkHeardContent.volume), as they told it. */
     val heardAt: Map<String, Int> = emptyMap(),
+    /** Of [heardAt], those who played it as a whisper (TalkHeardContent.whisper; 2026-12-16, hen), as they told it. */
+    val heardWhisper: Set<String> = emptySet(),
     /** A push's words, written out on its talker's phone (PushTexts); null: none (yet). */
     val text: String? = null,
     /** When each word of [text] starts, in milliseconds from the clip's start; empty: not known. */
@@ -286,6 +288,11 @@ data class Clip(
      * one each): it shows here as a bubble and deleting it for everyone takes the blobs off the server (2026-12-01, hen).
      */
     val keptBlobs: List<String> = emptyList(),
+    /**
+     * Sent as a whisper (2026-12-16, hen; Whisper): the level, percent of the listener's full loudness; 0 not. Shown as
+     * 🔉 by its time on both sides ([ChatTones.stampOf]), and a listener's phone plays it at most that loud.
+     */
+    val whisper: Int = 0,
 )
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */

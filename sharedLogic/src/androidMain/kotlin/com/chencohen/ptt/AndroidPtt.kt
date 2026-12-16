@@ -207,6 +207,10 @@ private fun hub(context: Context): Messaging {
         // One side sets the audio mode at a time (refactor step 6, P9): talk's audio follows the shared owner.
         it.onAudioOwner = { owner -> com.chencohen.ptt.talk.TalkAudio.follow(owner) }
         it.talk.player = com.chencohen.ptt.talk.AndroidTalkPlayer()
+        // Whispers are turned down here (AndroidTalkPlayer, LiveKitTalkTransport; 2026-12-16, hen).
+        it.talk.playsWhispers = true
+        // This phone's time zone, for Whisper's until 7:00 (2026-12-16, hen).
+        it.localOffset = { at -> java.util.TimeZone.getDefault().getOffset(at).toLong() }
         it.talk.volume = com.chencohen.ptt.talk.AndroidTalkVolume(context)
         // Other apps dimmed while a push is heard in the live room (TalkDuck; the focus shared with TalkReady).
         it.talk.duck = com.chencohen.ptt.talk.AndroidTalkFocus.roomDuck(context)

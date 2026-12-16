@@ -134,6 +134,8 @@ data class Talker(
      * otherwise, so their picture's place stays while its first frames are on the way.
      */
     val videoCarried: Boolean = false,
+    /** Their push is a whisper (its clip start's level, 2026-12-16, hen; 0 not): their pill says "Hen · whisper". */
+    val whisper: Int = 0,
 )
 
 /** A clip playing now. */
@@ -522,6 +524,19 @@ internal class Talk(
     var toneUsed: (chat: String) -> Unit = {}
 
     /**
+     * [chat]'s Whisper level now (2026-12-16, hen; Whisper.levelNow): 0 unless Whisper is on there. My pushes and voice
+     * messages there carry it ([ClipContent.whisper]); it is used up as the tone is ("next message").
+     */
+    var whisperLevel: (chat: String) -> Int = { 0 }
+
+    /**
+     * This phone turns a whisper down (its player and its room's transport do Playback.soften and TalkTransport.soften;
+     * Android). Not (the iPhone until its Swift side does): a whisper plays and is told as an ordinary push, as an older
+     * app's, so the talker is never told "as a whisper" where it wasn't.
+     */
+    var playsWhispers: Boolean = false
+
+    /**
      * [user] is next to this phone now (Together.kt, 2026-12-10, hen: "when i near Sharon and i push voice there is echo
      * from her phone"): their pushes in [chat] aren't played here, live or as a clip; kept, written out, to play later.
      * Only in a group: a one-to-one chat plays as always (TogetherRules.appliesIn, 2026-12-12).
@@ -602,7 +617,28 @@ internal class Talk(
 
     /** The media volume, for the Talk volume (TalkLoudness); null: left alone. */
     var volume: TalkVolume? = null
-    private val loudness = TalkLoudness({ volume }, { prefs.unmute }, { prefs.talkVolume }, { prefs.saveTalkVolume(it) }, { prefs.urgentVolume })
+    private val loudness = TalkLoudness({ volume }, { prefs.unmute }, { prefs.talkVolume }, { prefs.saveTalkVolume(it) }, { prefs.urgentVolume }, { onlyWhispersHeard() })
+
+    /** Everything heard now (played, or live in the room) is a whisper: the Talk volume raises nothing for it (Whisper). */
+    private fun onlyWhispersHeard(): Boolean {
+        val heard = bursts.values.filter { it.playing || (it.heardLive && !it.ended) }
+        return heard.isNotEmpty() && heard.all { it.whisper > 0 }
+    }
+
+    /**
+     * [burst]'s whisper (2026-12-16, hen; Whisper), as its clip start says, applied here: its playback and its talker's
+     * live voice in the room turned down to its level of this phone's full loudness, or back to as before (0). A Talk
+     * volume raised for it before the clip start came is put back first, so the gain reads the volume as it was. The
+     * room's turn-down stays on the talker until a clip start of theirs says otherwise, so their next whisper isn't
+     * loud for its first moments.
+     */
+    private fun applyWhisper(burst: Incoming) {
+        if (burst.whisper > 0 && onlyWhispersHeard()) loudness.soften()
+        val gain = if (burst.whisper > 0) com.chencohen.ptt.messaging.Whisper.gain(burst.whisper, runCatching { volume?.playingShare() }.getOrNull()) else null
+        burst.playback?.soften(gain)
+        if (burst.device != 0 && live?.inRoom(burst.chat) == true) live?.soften(burst.chat, "${burst.from}.${burst.device}", gain)
+    }
+
 
     /** [burst] is heard here now: an urgent one raises the volume talk plays on (TalkLoudness.urgent). */
     private fun loudIfUrgent(burst: Incoming) {
@@ -811,8 +847,10 @@ internal class Talk(
         var pendingAudio = 0
         /** A quiet push (Send quietly): its listeners keep it unless the chat is open there. */
         var quiet = false
-        /** The chat's Tone when it began, for a voice message. */
+        /** The chat's Tone when it began, for a voice message (never Whisper: that is [whisper]). */
         var tone = 0
+        /** Sent as a whisper (2026-12-16, hen): the level, percent of their full loudness; 0 not. Never with [urgent]. */
+        var whisper = 0
         /** An urgent push (the red bell). */
         var urgent = false
         /** Hands-free at some point (locked, or a hands-free run's renewal): not written out ([PushTexts]). */
@@ -847,7 +885,7 @@ internal class Talk(
         if (!out.granted || out.voiceOnly) return
         scope.launch {
             runCatching {
-                sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = true, words = false)), PushKind.NONE)
+                sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = true, words = false, whisper = out.whisper)), PushKind.NONE)
             }
         }
     }
@@ -869,8 +907,10 @@ internal class Talk(
         val out = outgoing?.takeIf { !it.voiceOnly } ?: return false
         if (out.urgent) return true
         out.urgent = true
+        // Urgent and Whisper never together: urgent wins, and its clip start again says no whisper.
+        out.whisper = 0
         _state.update { s -> s.copy(own = s.own?.takeIf { it.clip == out.id }?.copy(urgent = true) ?: s.own) }
-        store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(urgent = true))) } }
+        store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(urgent = true, whisper = 0))) } }
         // The listeners decided at its start: its clip start again, urgent, lets a saved one through after all.
         if (out.granted) scope.launch {
             runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = true, handsFree = out.handsFree)), PushKind.NONE) }
@@ -893,7 +933,7 @@ internal class Talk(
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
         scope.launch {
             live?.talking(out.chat, true, true) { out.liveNow() }
-            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = out.handsFree)), PushKind.NONE) }
+            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = out.handsFree, whisper = out.whisper)), PushKind.NONE) }
         }
         return true
     }
@@ -929,8 +969,10 @@ internal class Talk(
         val tone = pushTone(chat)
         out.urgent = (urgent || tone == com.chencohen.ptt.messaging.Tone.URGENT) && !voiceOnly
         out.quiet = tone == com.chencohen.ptt.messaging.Tone.QUIET && !out.urgent && !voiceOnly
-        // A voice message carries it too (kept on the message, sent in its clip).
-        out.tone = tone
+        // Whisper (2026-12-16, hen): my voice softly on their phone, a push or a voice message; never urgent.
+        out.whisper = if (tone == com.chencohen.ptt.messaging.Tone.WHISPER && !out.urgent) com.chencohen.ptt.messaging.Whisper.known(whisperLevel(chat)) else 0
+        // A voice message carries it too (kept on the message, sent in its clip); Whisper is the clip's own, not a tone.
+        out.tone = if (tone == com.chencohen.ptt.messaging.Tone.WHISPER) 0 else tone
         out.mic = mic
         // One to one, both talk at once: what they say now goes on playing while I talk (2026-11-25, hen). Anything
         // else playing (an older clip, a group's burst) stops.
@@ -1372,14 +1414,14 @@ internal class Talk(
                     TextMessage(
                         out.id, out.chat, outgoing = true, body = "", at = out.startedAt, status = MessageStatus.PENDING,
                         author = if (Group.idOf(out.chat) != null) me()?.user else null,
-                        clip = Clip(out.id, Base64.encode(out.key), ClipKind.VOICE, duration, kept = true, video = out.video),
+                        clip = Clip(out.id, Base64.encode(out.key), ClipKind.VOICE, duration, kept = true, video = out.video, whisper = out.whisper),
                         tone = out.tone,
                         // What this phone had of the chat as it was recorded (WroteFrom), and when, on the server's clock.
                         seen = com.chencohen.ptt.messaging.WroteFrom.seenIn(store.messagesWith(out.chat), out.id),
                         sentAt = out.startedAt + (serverNow() - now()),
                     )
                 )
-                if (out.tone != 0) toneUsed(out.chat)
+                if (out.tone != 0 || out.whisper > 0) toneUsed(out.chat)
                 publish()
                 scope.launch { deliverVoice(out.id) }
                 texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
@@ -1408,7 +1450,7 @@ internal class Talk(
                 store.putMessage(message.copy(clip = clip.copy(uploaded = true)))
             }
             val key = Base64.decode(clip.key)
-            kotlinx.coroutines.withContext(accepted) { sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.sentAt ?: message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET, seen = message.seen?.let { com.chencohen.ptt.messaging.SeenContent(it.id, it.at) })), PushKind.MESSAGE) }
+            kotlinx.coroutines.withContext(accepted) { sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.sentAt ?: message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET, seen = message.seen?.let { com.chencohen.ptt.messaging.SeenContent(it.id, it.at) }, whisper = clip.whisper)), PushKind.MESSAGE) }
             MessageStatus.SENT
         } catch (e: CancellationException) {
             throw e
@@ -1445,7 +1487,7 @@ internal class Talk(
             TextMessage(
                 out.id, out.chat, outgoing = true, body = "", at = out.startedAt, status = MessageStatus.SENT,
                 author = if (Group.idOf(out.chat) != null) me()?.user else null,
-                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent, keptBlobs = keptPending.remove(out.id).orEmpty()),
+                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent, keptBlobs = keptPending.remove(out.id).orEmpty(), whisper = out.whisper),
             )
         )
         publish()
@@ -1460,10 +1502,10 @@ internal class Talk(
             try {
                 val save = saveBattery(out.chat) && !out.urgent
                 val quiet = out.quiet && !out.urgent
-                if (out.urgent || quiet) toneUsed(out.chat)
+                if (out.urgent || quiet || out.whisper > 0) toneUsed(out.chat)
                 sendContent(
                     out.chat,
-                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save, quiet = quiet, handsFree = out.handsFree, words = out.words)),
+                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save, quiet = quiet, handsFree = out.handsFree, words = out.words, whisper = out.whisper)),
                     if (save || quiet) PushKind.MESSAGE else PushKind.TALK,
                 )
             } catch (e: CancellationException) {
@@ -1924,6 +1966,8 @@ internal class Talk(
                     urgent = s.urgent,
                     // Not when its own clip, come first, already says voice.
                     videoCarried = before?.videoCarried == true && store.message(s.burstId)?.clip?.video != false,
+                    // Its clip start came first and said whisper.
+                    whisper = bursts[s.burstId]?.whisper ?: 0,
                 )
                 why(
                     "theirs ${s.burstId.takeLast(6)} $identity: hands-free ${talker.handsFree}, video carried ${talker.videoCarried}, " +
@@ -1959,6 +2003,8 @@ internal class Talk(
                 if (!burst.awaitsClip && !(outOfRoom && burst.saveBattery)) live?.burst(chat, s.talkerUser)
                 burst.announced = true
                 burst.device = s.talkerDevice
+                // Its clip start came first and said whisper: its live voice in the room is turned down from its first word.
+                if (burst.whisper > 0) applyWhisper(burst)
                 // Next to me (Together.kt): their voice in the room is silenced from its first word, before anything
                 // else is decided (the room's audio plays by itself as it comes).
                 if (togetherWith(chat, s.talkerUser) && live?.inRoom(chat) == true) live?.silence(chat, "${s.talkerUser}.${s.talkerDevice}")
@@ -2041,6 +2087,10 @@ internal class Talk(
         var saveBattery = false
         /** Its talker sent it quietly ([ClipContent.quiet]): kept for later unless its chat is open here. */
         var sentQuietly = false
+        /** Its talker sent it as a whisper ([ClipContent.whisper], 2026-12-16, hen): the level; 0 not. */
+        var whisper = 0
+        /** What this phone last told its talker of the whisper with [told] (TalkHeardContent.whisper). */
+        var toldWhisper = false
         /** Announced while [ownBatteryLow]: nothing is decided, nor its room joined, before its clip start says. */
         var awaitsClip = false
         /** Played through Do Not Disturb or silence (an urgent push let through): its HeardStatus; 0 not. */
@@ -2359,6 +2409,9 @@ internal class Talk(
         drain(burst)
     }
 
+    /** The whisper level [clip] carries, as a known one: none with urgent or quiet (Whisper.known). */
+    private fun whisperOf(clip: ClipContent): Int = if (clip.urgent || clip.quiet) 0 else com.chencohen.ptt.messaging.Whisper.known(clip.whisper)
+
     /**
      * The "clip start" message of a burst, or a voice message, from [from] in [chat] ([outgoingCopy]: a copy of what
      * another phone of this user sent). Kept in the chat; a recent burst plays.
@@ -2376,7 +2429,7 @@ internal class Talk(
                     arrivedAt = if (outgoingCopy) null else serverNow(),
                     status = MessageStatus.SENT, read = outgoingCopy,
                     author = if (Group.idOf(chat) != null) from else null,
-                    clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
+                    clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent, whisper = whisperOf(clip)),
                     // A voice message sent quietly or urgent (2026-12-01, hen), shown and notified as a text is.
                     tone = if (kind != ClipKind.VOICE) 0 else if (clip.quiet) com.chencohen.ptt.messaging.Tone.QUIET else if (clip.urgent) com.chencohen.ptt.messaging.Tone.URGENT else 0,
                     seen = clip.seen?.toSeen(),
@@ -2386,8 +2439,8 @@ internal class Talk(
             // The same burst said again (2026-12-01: my voice turned video inside it, or went urgent): the saved clip
             // follows, or it stays a voice clip here.
             store.message(clip.id)?.let { m ->
-                m.clip?.takeIf { (clip.video && !it.video) || (clip.urgent && !it.urgent) }?.let { c ->
-                    store.putMessage(m.copy(clip = c.copy(video = c.video || clip.video, urgent = c.urgent || clip.urgent)))
+                m.clip?.takeIf { (clip.video && !it.video) || (clip.urgent && !it.urgent) || whisperOf(clip) != it.whisper }?.let { c ->
+                    store.putMessage(m.copy(clip = c.copy(video = c.video || clip.video, urgent = c.urgent || clip.urgent, whisper = whisperOf(clip))))
                 }
             }
         }
@@ -2407,6 +2460,18 @@ internal class Talk(
         }
         burst.saveBattery = clip.saveBattery
         burst.sentQuietly = clip.quiet && !clip.urgent
+        // Sent as a whisper (2026-12-16, hen): softer here from now, live in the room and as its clip; each clip start
+        // says it again (a press turned urgent says none), so their next push isn't kept soft by this one.
+        val whisper = if (playsWhispers) whisperOf(clip) else 0
+        val whisperChanged = whisper != burst.whisper
+        burst.whisper = whisper
+        if (whisperChanged) _state.update { st ->
+            val t = st.talking[chat]?.firstOrNull { it.clip == clip.id } ?: return@update st
+            st.withTalker(chat, t.copy(whisper = whisper))
+        }
+        applyWhisper(burst)
+        // Heard already (its voice in the room came first): told again, now as a whisper and at the volume after it.
+        if (whisperChanged && HeardStatus.heard(burst.told) && burst.told != HeardStatus.IN_PERSON) tell(burst, burst.told)
         if (clip.handsFree) burst.handsFree = true
         burst.words = clip.words
         // Its words come as their live draft, then as a text: no bubble of the push meanwhile (2026-12-12, hen: "also
@@ -2528,9 +2593,12 @@ internal class Talk(
             HeardStatus.HEARD_URGENT_DISMISSED -> HeardStatus.HEARING
             else -> status
         }
-        if (burst.told == said) return
+        // A whisper (2026-12-16, hen): told as one, with the volume it plays at after its gain.
+        val whisper = burst.whisper > 0 && HeardStatus.heard(said) && said != HeardStatus.IN_PERSON
+        if (burst.told == said && burst.toldWhisper == whisper) return
         val before = burst.told
         burst.told = said
+        burst.toldWhisper = whisper
         // Through the room too, at once (RoomHeard), only the news: a push saved here, and a played one after a saved
         // one (the first HEARING is no news, the talker sees me in the room). The chat message below stays as the
         // record and the fallback.
@@ -2538,10 +2606,15 @@ internal class Talk(
             scope.launch { runCatching { live?.tellHeard(burst.chat, "${burst.from}.${burst.device}", burst.id, said) } }
         }
         // The volume it plays at here, once heard (2026-12-13, hen: "know which volume will i be played").
-        val at = if (HeardStatus.heard(said) && said != HeardStatus.IN_PERSON) TalkHeardContent.percent(runCatching { volume?.playingShare() }.getOrNull()) else 0
+        val share = runCatching { volume?.playingShare() }.getOrNull()
+        val at = when {
+            whisper -> com.chencohen.ptt.messaging.Whisper.heardPercent(burst.whisper, share)
+            HeardStatus.heard(said) && said != HeardStatus.IN_PERSON -> TalkHeardContent.percent(share)
+            else -> 0
+        }
         scope.launch {
             try {
-                sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, said, at)), PushKind.NONE)
+                sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, said, at, whisper)), PushKind.NONE)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2742,6 +2815,8 @@ internal class Talk(
                 clip = clip.copy(
                     heardBy = clip.heardBy + (from to heard.status),
                     heardAt = if (at != null) clip.heardAt + (from to at) else clip.heardAt - from,
+                    // Played as a whisper there (2026-12-16, hen): "✓ Heard as a whisper at 20%".
+                    heardWhisper = if (heard.whisper && HeardStatus.heard(heard.status)) clip.heardWhisper + from else clip.heardWhisper - from,
                 ),
             ),
         )
@@ -2836,6 +2911,8 @@ internal class Talk(
                 // one it plays at (TalkHeardContent.volume).
                 dimmer.heard("live:${burst.id}")
                 loudIfUrgent(burst)
+                // A whisper (2026-12-16, hen): turned down here, before telling the volume it plays at.
+                if (burst.whisper > 0) applyWhisper(burst)
                 tell(burst, heardStatus(burst))
                 if (burst.video) videoOut?.begin(burst.id)
                 ack(burst)
@@ -2925,9 +3002,10 @@ internal class Talk(
 
     private fun start(burst: Incoming, beside: Boolean = false) {
         val player = player ?: return
-        // Heard while it plays (a played burst's end is its playback's, not its floor's).
-        dimmer.heard("play:${burst.id}")
+        // Heard while it plays (a played burst's end is its playback's, not its floor's). Playing first, so a whisper
+        // raises no Talk volume (onlyWhispersHeard).
         burst.playing = true
+        dimmer.heard("play:${burst.id}")
         loudIfUrgent(burst)
         // On screen it sounds; off screen HEARING waits for the first of it played, unmuted ([progress]; 2026-11-30).
         if (awake()) tell(burst, heardStatus(burst)) else burst.checkAudible = true
@@ -2941,6 +3019,8 @@ internal class Talk(
             onProgress = { played, behind -> scope.launch { progress(burst.id, played, behind) } },
             onDone = { scope.launch { done(burst.id) } },
         )
+        // A whisper plays at its level of this phone's full loudness (Whisper.gain).
+        if (burst.whisper > 0) applyWhisper(burst)
         drain(burst)
         watchPlayback(burst)
         // Begun after its floor ended, or woken for it with no floor seen here, with nothing of it here yet: only the
@@ -3078,6 +3158,8 @@ internal class Talk(
             onDone = { scope.launch { done(id) } },
         )
         historyPlayback = playback
+        // Theirs sent as a whisper (2026-12-16, hen): softly here too, at its level of this phone's full loudness.
+        if (playsWhispers && !message.outgoing && clip.whisper > 0) playback.soften(com.chencohen.ptt.messaging.Whisper.gain(clip.whisper, runCatching { volume?.playingShare() }.getOrNull()))
         val key = Base64.decode(clip.key)
         scope.launch {
             val bytes = clips.read(id) ?: try {
