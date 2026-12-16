@@ -186,6 +186,8 @@ data class TextMessage(
     val arrivedAt: Long? = null,
     /** A push's words sent as a text (2026-12-10, hen): the push they were said in, which its voice chip plays. */
     val voice: VoiceRef? = null,
+    /** Sent with "Sound for the next message" ([TextContent.sound], [ChatBeeps]): it beeps even in a busy chat. */
+    val sound: Boolean = false,
 )
 
 /** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */

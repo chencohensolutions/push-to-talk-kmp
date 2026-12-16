@@ -927,7 +927,7 @@ internal class Groups(
                 at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, author = author,
                 read = author == self.user, face = text.face, media = acceptMedia(content.media, envelope.senderDevice),
                 replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(),
-                voice = text.voice?.toRef(),
+                voice = text.voice?.toRef(), sound = text.sound,
             )
             onText(group, message)
         }

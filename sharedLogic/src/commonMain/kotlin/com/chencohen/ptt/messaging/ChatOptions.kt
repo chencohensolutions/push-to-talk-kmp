@@ -52,6 +52,13 @@ data class ChatOptionsView(
     val chips: List<OptionChip>,
     /** Whisper's level for this chat, percent of their phone's full loudness (remembered while Whisper is off too; [Whisper]). */
     val whisperLevel: Int = Whisper.DEFAULT_LEVEL,
+    /**
+     * Until when what I send now arrives without sound on their phones (2026-12-16, hen chose C in project files
+     * silent-repeat/; [ChatBeeps.quietUntil]); null when it beeps, or Quiet, Whisper or Urgent is on (their own signs).
+     */
+    val quietUntil: Long? = null,
+    /** "Sound for the next message" is on ([MessagingState.soundNext]), while the chat is busy. */
+    val soundNext: Boolean = false,
 ) {
     val quiet get() = tone == Tone.QUIET
     val urgent get() = tone == Tone.URGENT
@@ -66,7 +73,13 @@ data class ChatOptionsView(
  */
 object ChatOptions {
     /** [chat]'s card and button at [now], its voice muted here until [voiceUntil] (Talk's dismissed; 0: not). */
-    fun view(talk: TalkSettings, chat: String, now: Long, voiceUntil: Long): ChatOptionsView {
+    fun view(talk: TalkSettings, chat: String, now: Long, voiceUntil: Long): ChatOptionsView = view(talk, chat, now, voiceUntil, null, false)
+
+    /**
+     * [view], with the chat busy until [busyUntil] ([ChatBeeps.quietUntil]; null: the next message beeps) and "Sound
+     * for the next message" [soundNext]: both shown only at Normal, while the chat is busy.
+     */
+    fun view(talk: TalkSettings, chat: String, now: Long, voiceUntil: Long, busyUntil: Long?, soundNext: Boolean): ChatOptionsView {
         val mode = ChatTones.mode(talk.tones, chat, now)
         val tone = ChatTones.active(talk.tones, chat, now)
         val silence = ChatSilences.of(talk, chat, voiceUntil, now)
@@ -85,6 +98,8 @@ object ChatOptions {
             pushWords = talk.pushWordsTo(chat),
             chips = chips(mode, length, endsAt, silence, now),
             whisperLevel = Whisper.levelOf(talk.whisperLevels, chat),
+            quietUntil = busyUntil?.takeIf { mode == Tone.NORMAL && it > now },
+            soundNext = soundNext && mode == Tone.NORMAL && busyUntil != null && busyUntil > now,
         )
     }
 

@@ -761,6 +761,11 @@ internal data class TextContent(
      * heard them say in push [VoiceContent.clip], which plays from the text's voice chip. Older apps see the words only.
      */
     @ProtoNumber(7) val voice: VoiceContent? = null,
+    /**
+     * Sent with "Sound for the next message" (2026-12-16, hen; [ChatBeeps]): it beeps on their phone even though the
+     * chat is busy. Older apps skip it (and beep by their own rule).
+     */
+    @ProtoNumber(8) val sound: Boolean = false,
 )
 
 /** The push a text's words were said in: its clip (the burst's id) and its length. */

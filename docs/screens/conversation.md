@@ -1529,6 +1529,18 @@ between them:
   whenever Dana changes that. Where Dana's phone said no, Urgent is greyed and does nothing, with the line **Dana hasn't
   allowed urgent** (Dana לא אישר / לא אישרה דחוף, by Dana's gender; neutral "אין אישור מ… לדחוף"). Not said yet (an
   older app) and groups: allowed (`ChatSilences.urgentAllowed`, `TalkSettings.urgentFrom`).
+- **Arrives without sound** (2026-12-16, hen: "i want some indication that my additional message will sent silent";
+  Fable's mocks in project files silent-repeat/, hen chose C): a chat beeps once and then comes silently until it has
+  been quiet five minutes (`ChatBeeps`, notifications.md). While what I send now would arrive silently and Normal is
+  chosen (Quiet, Whisper and Urgent show their own signs), the options button carries a small **crossed bell** on its
+  corner (`chat-options-busy`), and the drawer, under the segment, a muted note: **Messages arrive without sound until
+  14:36: this chat was active in the last 5 minutes.** (`chat-options-busy-note`; the time is the newest message's,
+  anyone's, plus five minutes, `ChatBeeps.quietUntil`, as this phone sees the chat) and a pill **Sound for the next
+  message** (צליל להודעה הבאה; `chat-options-sound-next`). On, it fills teal, the note says **The next message will
+  arrive with sound.**, the button's corner shows a bell on teal (`chat-options-busy-sound`), and the next text, face or
+  pictures I send carry `sound` inside the encryption (`TextContent.sound`), which makes them beep on their phone
+  (`MessagingState.soundNext`, `Messaging.setSoundNext`; used up by that send, this phone only). The note and the badge
+  go by themselves when the five minutes pass. Android only for now.
 
 **When Dana sends to me** (כש… שולח / שולחת לי, by Dana's gender; neutral "כשמגיע לי מ…"; Dana's face before it):
 - Two amber tiles, either or both on: **Voice** (the crossed speaker; their pushes are saved to listen later: the chat's

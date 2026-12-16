@@ -52,7 +52,9 @@ a beep, and silent until 5 minutes of group idle"; one-to-one chats too since 20
 one chat also"; `ChatBeeps`): a chat's message beeps only when nothing came in that chat (anyone's message, mine too)
 in the five minutes before it. Each message starts the five minutes again, so a lively chat beeps once and then comes
 silently: the notification is updated, listed and counted, without sound or vibration, and the quick-reply window,
-when it takes the message, plays no sound either. Urgent and quiet messages keep their own rules.
+when it takes the message, plays no sound either. Urgent and quiet messages keep their own rules. A message its writer
+sent with **Sound for the next message** (the chat's options drawer, conversation.md; `TextMessage.sound`) beeps even in
+a busy chat.
 
 The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
 numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other

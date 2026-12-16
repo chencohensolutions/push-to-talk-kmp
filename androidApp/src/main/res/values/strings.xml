@@ -1520,6 +1520,11 @@
     <string name="chat_whisper_on">Whisper · until you turn it off</string>
     <string name="chat_whisper_voice_only">Texts ring as usual; only your voice is softer.</string>
     <string name="chat_badge_whisper">Sending as a whisper</string>
+    <string name="chat_busy_until">Messages arrive without sound until %1$s: this chat was active in the last 5 minutes.</string>
+    <string name="chat_busy_sound_next">The next message will arrive with sound.</string>
+    <string name="chat_busy_sound_pill">Sound for the next message</string>
+    <string name="chat_busy_badge">Messages arrive without sound</string>
+    <string name="chat_busy_badge_sound">Next message with sound</string>
     <string name="chat_their_volume_whisper">They will hear you at %1$d%%</string>
     <string name="talk_whisper">whisper</string>
     <string name="talk_whisper_description">%1$s, speaking softly</string>

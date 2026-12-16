@@ -399,6 +399,8 @@ internal class MediaSharing(
     /** A chat's Send quietly or urgent now ([Tone]; the options card), and a send that used it ("just the next one"). */
     var toneOf: (chat: String) -> Int = { Tone.NORMAL }
     var toneUsed: (chat: String) -> Unit = {}
+    /** Whether this send goes with sound in a busy chat ("Sound for the next message", ChatBeeps), and used. */
+    var takeSound: (chat: String) -> Boolean = { false }
 
     private val _originals = MutableStateFlow<Map<String, OriginalState>>(emptyMap())
 
@@ -469,13 +471,14 @@ internal class MediaSharing(
         val out = mutableListOf<TextMessage>()
         // Sent quietly or urgent, as texts are (2026-12-01, hen): every message of this send carries the chat's tone.
         val tone = toneOf(chat)
+        val sound = takeSound(chat)
         items.chunked(MAX_ITEMS).forEachIndexed { i, chunk ->
             val id = newId()
             val at = now()
             val text = if (i == 0) caption.trim().take(MAX_CAPTION) else ""
             val attachments = chunk.map { item -> if (item is Again) again(id, item) else seal(id, item as PreparedItem) }
             val media = MediaContent(id, at, text, attachments, keepDays = MediaContent.FOREVER)
-            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media, tone = tone)
+            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media, tone = tone, sound = sound)
             if (keep) store.putMessage(message) else drafts[id] = message
             out += message
         }

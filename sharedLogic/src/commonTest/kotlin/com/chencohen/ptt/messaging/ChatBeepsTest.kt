@@ -60,4 +60,29 @@ class ChatBeepsTest {
         assertFalse(ChatBeeps.beeps(listOf(from("a", 10 * min), from("b", 12 * min))))
         assertTrue(ChatBeeps.beeps(listOf(from("a", 10 * min, read = true), from("b", 16 * min))))
     }
+
+    @Test
+    fun soundForTheNextMessageBeepsInABusyChat() {
+        val loud = theirs("b", 12 * min).copy(sound = true)
+        assertTrue(ChatBeeps.beeps(listOf(theirs("a", 10 * min), loud)))
+    }
+
+    @Test
+    fun theWriterSeesUntilWhenItArrivesWithoutSound() {
+        val chat = listOf(theirs("a", 10 * min, read = true), mine("m", 12 * min))
+        kotlin.test.assertEquals(17 * min, ChatBeeps.quietUntil(chat, 13 * min))
+        kotlin.test.assertNull(ChatBeeps.quietUntil(chat, 17 * min), "quiet five minutes: the next one beeps")
+        kotlin.test.assertNull(ChatBeeps.quietUntil(emptyList(), 0L))
+    }
+
+    @Test
+    fun theDrawerShowsItAtNormalOnly() {
+        val talk = TalkSettings()
+        val view = ChatOptions.view(talk, "sharon", 13 * min, 0L, 17 * min, true)
+        kotlin.test.assertEquals(17 * min, view.quietUntil)
+        assertTrue(view.soundNext)
+        val quiet = ChatOptions.set(talk, "sharon", ChatOption.QUIET, true, 13 * min)
+        kotlin.test.assertNull(ChatOptions.view(quiet, "sharon", 13 * min, 0L, 17 * min, true).quietUntil, "Quiet has its own sign")
+        assertFalse(ChatOptions.view(talk, "sharon", 18 * min, 0L, 17 * min, true).soundNext, "over")
+    }
 }
