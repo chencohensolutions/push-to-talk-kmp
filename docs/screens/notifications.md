@@ -708,7 +708,7 @@ lifecycle on the window's root view), so it never showed; fixed.
 
 - **2026-12-12 (hen): a push's words never open it** ("when i push to sharon voice, it opens the chat floating window,
   it shouldn't"). The text a push's talker sends with its words (`TextMessage.voice`) comes read where the push was
-  heard, so nothing is notified; where it wasn't (silenced, missed) it goes to the shade, not the window, unless the
+  heard, so nothing is notified (but only a delivered receipt goes: it is told read when the chat is read, 2026-12-16); where it wasn't (silenced, missed) it goes to the shade, not the window, unless the
   window is already open on that chat.
 
 - **2026-11-25 (hen): live pills and videos are not in this window** ("the video and pills should appear from the

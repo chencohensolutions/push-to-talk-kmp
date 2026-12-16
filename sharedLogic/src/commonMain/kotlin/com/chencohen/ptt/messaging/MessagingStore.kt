@@ -188,6 +188,12 @@ data class TextMessage(
     val voice: VoiceRef? = null,
     /** Sent with "Sound for the next message" ([TextContent.sound], [ChatBeeps]): it beeps even in a busy chat. */
     val sound: Boolean = false,
+    /**
+     * Theirs, [read] here without their phone being told: a push's words heard here as they came (2026-12-16, hen:
+     * "push message shouldn't mark as read"). No badge or notification, but only a delivered receipt, so the writer's
+     * ringed face stays on what was opened; the read receipt goes when the chat is read. This phone only.
+     */
+    val readUntold: Boolean = false,
 )
 
 /** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */
