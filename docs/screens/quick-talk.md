@@ -35,9 +35,12 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
 - **Two across, the stage centred** (2026-12-16, hen: "redesign talk list with bigger faces and more symmetry", then "A
   but the main face should be bigger than the others" and "when scrolling down the stage should become more compact";
   option A of project files `chat-list-archive/`, in the repo at `docs/screens/mocks/chat-list-archive/`). This
-  replaces the rows above. The stage is centred: its face 140 dp with its ring, its name and line under it; scrolled, it
-  slims to a card with the face (44 dp) at the start and the name beside it, the face gliding between the two places
-  (`StageLayout`, 250 ms). My face is beside theirs on the stage (or joined to it while we are both hands-free). The
+  replaces the rows above. The stage is centred: its face 140 dp with its ring, its name and line under it; scrolling
+  down slims it to a card with the face (44 dp) at the start and the name beside it, the face gliding between the two
+  places (`StageLayout`). It shrinks as a collapsing bar does, with the finger: a drag up goes to the stage first (170 dp
+  of it), then to the list; a drag down goes to the list until its top, then grows the stage; let go half way, it goes to
+  the nearer end. (The first build shrank it by the list's scroll position, which the list's own new height reset: the
+  list snapped back to the top, hen: "i can't scroll down".) My face is beside theirs on the stage (or joined to it while we are both hands-free). The
   list is a grid of two equal cells (`TalkCell`; `TalkList.pairs`): the face 112 dp in the middle, its unread count on
   the corner, the last message as a centred bubble under it (theirs plain, mine teal-tinted in the same place), and a
   small line with the time, a group's or a face-less contact's name before it. Someone talking: the cell turns teal,

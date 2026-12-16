@@ -61,6 +61,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -308,10 +310,43 @@ private fun StageAndList(
     menu: CellMenu,
 ) {
     val u = ui.value
-    // The list scrolled: the stage shrinks to a slim card (its face small and beside its name, no line), never away
-    // (2026-12-16, hen: "when scrolling down the stage should become more compact").
-    val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
-    Box(Modifier.fillMaxSize()) {
+    // Scrolling down shrinks the stage to a slim card (its face small and beside its name, no line), never away
+    // (2026-12-16, hen: "when scrolling down the stage should become more compact"), as a collapsing bar does: the
+    // finger's move goes to the stage first, then to the list; back down, to the list until its top, then to the stage.
+    // Driven by the finger, not by where the list is, so the list's own size changing as the stage shrinks can't push
+    // it back (the first build did: hen, "i can't scroll down").
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val range = with(density) { STAGE_COLLAPSE.toPx() }
+    val collapse = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val connection = remember(range) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y >= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                val taken = minOf(range - collapse.value, -available.y)
+                if (taken <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                scope.launch { collapse.snapTo(collapse.value + taken) }
+                return androidx.compose.ui.geometry.Offset(0f, -taken)
+            }
+
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                val taken = minOf(collapse.value, available.y)
+                if (taken <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                scope.launch { collapse.snapTo(collapse.value - taken) }
+                return androidx.compose.ui.geometry.Offset(0f, taken)
+            }
+
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                // Never left half way: to whichever end is nearer.
+                val v = collapse.value
+                if (v > 0f && v < range) collapse.animateTo(if (v > range / 2) range else 0f, tween(200))
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+    val centred = if (range > 0f) 1f - (collapse.value / range).coerceIn(0f, 1f) else 1f
+    Box(Modifier.fillMaxSize().nestedScroll(connection)) {
         Column(Modifier.fillMaxSize()) {
             // The call at the top of the app hangs under the header (CallTop). The stage, which doesn't scroll, starts
             // under it; with no stage the list scrolls under it, its room only the list's top padding (2026-12-09, hen:
@@ -332,7 +367,7 @@ private fun StageAndList(
                     val v = ui.value
                     TalkRow(
                         item, busy = v.busy, talk = v.talk, live = v.view.chat(item.chat), me = me, nameOf = nameOf,
-                        ring = v.rings[item.chat] ?: 0, compact = scrolled, testTag = "talk-stage",
+                        ring = v.rings[item.chat] ?: 0, centred = centred, testTag = "talk-stage",
                         open = { open(item.chat) },
                     )
                 }
@@ -585,6 +620,8 @@ private fun HeaderButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
  */
 private val STAGE_FACE = 140.dp
 private val STAGE_FACE_SLIM = 44.dp
+/** How far the finger moves to shrink the stage from big to slim (about the difference in its height). */
+private val STAGE_COLLAPSE = 170.dp
 private val CELL_FACE = 112.dp
 
 /**
@@ -604,12 +641,12 @@ private fun TalkRow(
     me: String,
     nameOf: (String) -> String,
     ring: Int,
-    compact: Boolean,
+    /** How centred it is: 1 the big stage, 0 the slim card (StageAndList, with the finger); the face's size and every place follow it. */
+    centred: Float,
     testTag: String,
     open: () -> Unit,
 ) {
-    // How centred it is: 1 the big stage, 0 the slim card; the face's size and every place follow it.
-    val centred by animateFloatAsState(if (compact) 0f else 1f, tween(250), label = "stage centred")
+    val compact = centred < 0.5f
     val faceSize = STAGE_FACE_SLIM + (STAGE_FACE - STAGE_FACE_SLIM) * centred
     val ROW_FACE_BOX = faceSize + 8.dp
     val JOIN_EXTRA = faceSize
