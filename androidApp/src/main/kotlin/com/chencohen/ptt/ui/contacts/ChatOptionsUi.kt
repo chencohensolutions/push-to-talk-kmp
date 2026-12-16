@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -88,6 +89,8 @@ internal class ChatOptionsUi(
     val theirVolume: Int? = null,
     /** Whisper's level for this chat (10, 20 or 30; Messaging.setWhisperLevel). */
     val setWhisperLevel: (Int) -> Unit = {},
+    /** "Sound for the next message" on or off (Messaging.setSoundNext; ChatBeeps). */
+    val setSoundNext: (Boolean) -> Unit = {},
 )
 
 internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalOf<ChatOptionsUi?> { null }
@@ -96,7 +99,9 @@ internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalO
  * The options button: round with the sliders at Normal, never a dot; while something is on it shows what is on by its
  * icon only (2026-12-02, hen: "remove the time from the menu button, only icon"; the drawer says until when): the
  * moon (teal) for Quiet, the bell (red) for Urgent, the crossed speaker (amber) for their silence. A second one rides
- * beside it as a small icon.
+ * beside it as a small icon. While the chat is busy and what I send arrives without sound (2026-12-16, hen chose C in
+ * project files silent-repeat/; ChatBeeps), a small crossed bell sits on its corner (a bell while Sound for the next
+ * message is on).
  */
 @Composable
 internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection) {
@@ -104,62 +109,77 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
     val label = stringResource(R.string.chat_options)
     val chips = ui.view.chips
     val first = chips.firstOrNull()
-    val state = chips.map { chipLine(it, ui.name) }.joinToString(", ")
-    val fill = when (first?.kind) {
-        OptionChipKind.URGENT -> LibraryColors.Error
-        // Solid, not see-through (2026-12-02, hen: "the shadow behind the transparent button is weird"): a see-through fill
-        // shows the button's own shadow inside it, so the tint is laid over the raised colour. Whisper as Quiet (the mock).
-        OptionChipKind.QUIET, OptionChipKind.WHISPER -> LibraryColors.Accent.copy(alpha = 0.16f).compositeOver(LibraryColors.Raised)
-        OptionChipKind.SILENCE -> LibraryColors.Warning.copy(alpha = 0.18f).compositeOver(LibraryColors.Raised)
-        null -> LibraryColors.Raised
-    }
-    val shape = RoundedCornerShape(50)
-    Box(
-        Modifier.heightIn(min = size)
-            // The shadow outside the size animation (2026-12-02, hen: "shadow cropping in menu button"): animateContentSize
-            // clips what is inside it, so a shadow drawn there was cut to the button's box.
-            .shadow(6.dp, shape)
-            // One smooth move sideways as it opens into a pill or folds back to the round button.
-            .animateContentSize(tween(220))
-            .background(fill, shape)
-            .then(
-                when (first?.kind) {
-                    OptionChipKind.QUIET, OptionChipKind.WHISPER -> Modifier.border(1.5.dp, LibraryColors.Accent, shape)
-                    OptionChipKind.SILENCE -> Modifier.border(1.5.dp, LibraryColors.Warning, shape)
-                    else -> Modifier
+    val busy = ui.view.quietUntil != null
+    val busyLine = if (!busy) null else if (ui.view.soundNext) stringResource(R.string.chat_busy_badge_sound) else stringResource(R.string.chat_busy_badge)
+    val state = (chips.map { chipLine(it, ui.name) } + listOfNotNull(busyLine)).joinToString(", ")
+    Box {
+        val fill = when (first?.kind) {
+            OptionChipKind.URGENT -> LibraryColors.Error
+            // Solid, not see-through (2026-12-02, hen: "the shadow behind the transparent button is weird"): a see-through fill
+            // shows the button's own shadow inside it, so the tint is laid over the raised colour. Whisper as Quiet (the mock).
+            OptionChipKind.QUIET, OptionChipKind.WHISPER -> LibraryColors.Accent.copy(alpha = 0.16f).compositeOver(LibraryColors.Raised)
+            OptionChipKind.SILENCE -> LibraryColors.Warning.copy(alpha = 0.18f).compositeOver(LibraryColors.Raised)
+            null -> LibraryColors.Raised
+        }
+        val shape = RoundedCornerShape(50)
+        Box(
+            Modifier.heightIn(min = size)
+                // The shadow outside the size animation (2026-12-02, hen: "shadow cropping in menu button"): animateContentSize
+                // clips what is inside it, so a shadow drawn there was cut to the button's box.
+                .shadow(6.dp, shape)
+                // One smooth move sideways as it opens into a pill or folds back to the round button.
+                .animateContentSize(tween(220))
+                .background(fill, shape)
+                .then(
+                    when (first?.kind) {
+                        OptionChipKind.QUIET, OptionChipKind.WHISPER -> Modifier.border(1.5.dp, LibraryColors.Accent, shape)
+                        OptionChipKind.SILENCE -> Modifier.border(1.5.dp, LibraryColors.Warning, shape)
+                        else -> Modifier
+                    },
+                )
+                .clip(shape)
+                .testTag("chat-options")
+                .clickable(role = Role.Button, onClickLabel = label) { open = true }
+                .semantics {
+                    contentDescription = label
+                    if (state.isNotEmpty()) stateDescription = state
                 },
-            )
-            .clip(shape)
-            .testTag("chat-options")
-            .clickable(role = Role.Button, onClickLabel = label) { open = true }
-            .semantics {
-                contentDescription = label
-                if (state.isNotEmpty()) stateDescription = state
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (first == null) {
-            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-                Icon(LibraryIcons.Settings, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(size * 0.45f))
-            }
-        } else {
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides reading) {
-                val second = chips.getOrNull(1)
-                // Round like the sliders button with one icon; a pill only as wide as two icons when a second is on.
-                Row(
-                    Modifier.heightIn(min = size).widthIn(min = size).padding(horizontal = if (second != null) 10.dp else 0.dp).testTag("chat-options-pill"),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                ) {
-                    Icon(chipIcon(first.kind), null, tint = chipInk(first.kind, filled = true), modifier = Modifier.size(size * 0.45f))
-                    if (second != null) {
-                        Box(
-                            Modifier.size(22.dp).background(if (second.kind == OptionChipKind.URGENT) LibraryColors.Error else LibraryColors.Raised, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(chipIcon(second.kind), null, tint = chipInk(second.kind, filled = true), modifier = Modifier.size(13.dp))
+            contentAlignment = Alignment.Center,
+        ) {
+            if (first == null) {
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                    Icon(LibraryIcons.Settings, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(size * 0.45f))
+                }
+            } else {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides reading) {
+                    val second = chips.getOrNull(1)
+                    // Round like the sliders button with one icon; a pill only as wide as two icons when a second is on.
+                    Row(
+                        Modifier.heightIn(min = size).widthIn(min = size).padding(horizontal = if (second != null) 10.dp else 0.dp).testTag("chat-options-pill"),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(chipIcon(first.kind), null, tint = chipInk(first.kind, filled = true), modifier = Modifier.size(size * 0.45f))
+                        if (second != null) {
+                            Box(
+                                Modifier.size(22.dp).background(if (second.kind == OptionChipKind.URGENT) LibraryColors.Error else LibraryColors.Raised, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(chipIcon(second.kind), null, tint = chipInk(second.kind, filled = true), modifier = Modifier.size(13.dp))
+                            }
                         }
                     }
                 }
+            }
+        }
+        if (busy) {
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(18.dp)
+                    .background(if (ui.view.soundNext) LibraryColors.Accent else LibraryColors.Raised, CircleShape)
+                    .border(1.dp, LibraryColors.Muted.copy(alpha = 0.5f), CircleShape)
+                    .testTag(if (ui.view.soundNext) "chat-options-busy-sound" else "chat-options-busy"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (ui.view.soundNext) LibraryIcons.Bell else LibraryIcons.BellOff, null, tint = if (ui.view.soundNext) Color.White else LibraryColors.Muted, modifier = Modifier.size(12.dp))
             }
         }
     }
@@ -382,6 +402,45 @@ private fun MyHalf(ui: ChatOptionsUi) {
                     else -> stringResource(R.string.chat_quiet_until, clock(view.endsAt))
                 }
                 Line(line, LibraryColors.Accent)
+            }
+        }
+        if (view.quietUntil != null) BusyNote(ui)
+    }
+}
+
+/**
+ * At Normal, while the chat is busy (2026-12-16, hen chose C in project files silent-repeat/; ChatBeeps): until when
+ * what I send arrives without sound on their phones, and "Sound for the next message", which makes the next one beep.
+ */
+@Composable
+private fun BusyNote(ui: ChatOptionsUi) {
+    val view = ui.view
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
+            .background(LibraryColors.Background, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("chat-options-busy-note"),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(LibraryIcons.BellOff, null, tint = LibraryColors.Muted, modifier = Modifier.size(16.dp))
+            Text(
+                if (view.soundNext) stringResource(R.string.chat_busy_sound_next) else stringResource(R.string.chat_busy_until, clock(view.quietUntil)),
+                color = LibraryColors.Muted, style = LibraryType.Caption,
+            )
+        }
+        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+            val title = stringResource(R.string.chat_busy_sound_pill)
+            Row(
+                Modifier.background(if (view.soundNext) LibraryColors.Accent else LibraryColors.Raised, RoundedCornerShape(50))
+                    .border(1.dp, if (view.soundNext) LibraryColors.Accent else LibraryColors.Muted.copy(alpha = 0.4f), RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50))
+                    .testTag("chat-options-sound-next")
+                    .clickable(role = Role.Switch) { ui.setSoundNext(!view.soundNext) }
+                    .semantics { contentDescription = title; selected = view.soundNext }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(LibraryIcons.Bell, null, tint = if (view.soundNext) Color.White else LibraryColors.OnBackground, modifier = Modifier.size(14.dp))
+                Text(title, color = if (view.soundNext) Color.White else LibraryColors.OnBackground, style = LibraryType.Caption, maxLines = 1)
             }
         }
     }

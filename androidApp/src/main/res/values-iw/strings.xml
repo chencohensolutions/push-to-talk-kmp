@@ -1533,6 +1533,11 @@
     <string name="chat_whisper_on">בלחש · עד שאכבה</string>
     <string name="chat_whisper_voice_only">הודעות מצלצלות כרגיל; רק הקול שלך רך יותר.</string>
     <string name="chat_badge_whisper">שליחה בלחש</string>
+    <string name="chat_busy_until">הודעות יגיעו בלי צליל עד %1$s: בהתכתבות הזאת היו הודעות ב־5 הדקות האחרונות.</string>
+    <string name="chat_busy_sound_next">ההודעה הבאה תגיע עם צליל.</string>
+    <string name="chat_busy_sound_pill">צליל להודעה הבאה</string>
+    <string name="chat_busy_badge">הודעות מגיעות בלי צליל</string>
+    <string name="chat_busy_badge_sound">ההודעה הבאה עם צליל</string>
     <string name="chat_their_volume_whisper">ישמעו אותך שם ב־%1$d%%</string>
     <string name="talk_whisper">בלחש</string>
     <string name="talk_whisper_description">%1$s, בקול רך</string>

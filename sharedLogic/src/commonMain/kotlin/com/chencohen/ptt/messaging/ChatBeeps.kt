@@ -6,7 +6,10 @@ package com.chencohen.ptt.messaging
  * 2026-12-16, hen: "i want that to one on one chat also"). The first message after the chat was quiet for [IDLE_MS]
  * beeps; every message within [IDLE_MS] of the one before it in the chat (anyone's, mine too) comes silently: still
  * in the shade, unread and counted, only without sound or vibration. Each message starts the five minutes again.
- * Urgent and quiet messages keep their own rules.
+ * Urgent and quiet messages keep their own rules. A message its writer sent with "Sound for the next message"
+ * ([TextMessage.sound]; 2026-12-16, hen chose C in project files silent-repeat/) beeps even in a busy chat. The
+ * writer's phone shows when its messages arrive without sound ([quietUntil]): its options button carries a crossed
+ * bell, and its drawer says until when.
  */
 object ChatBeeps {
     /** How long a chat must be quiet before its next message beeps again. */
@@ -21,9 +24,20 @@ object ChatBeeps {
      */
     fun beeps(messages: List<TextMessage>): Boolean {
         val newest = messages.filter { !it.outgoing && !it.read }.maxByOrNull(::stamp) ?: return false
+        if (newest.sound) return true
         val at = stamp(newest)
         val before = messages.asSequence().filter { it.id != newest.id }.map(::stamp).filter { it <= at }.maxOrNull()
             ?: return true
         return at - before >= IDLE_MS
+    }
+
+    /**
+     * Until when a message I send now in the chat [messages] arrives without sound on their phones, as this phone sees
+     * the chat at [now]: the newest message (anyone's) plus [IDLE_MS]; null when the next one beeps. A guess: their
+     * phone decides by what reached it, so messages that cross may differ.
+     */
+    fun quietUntil(messages: List<TextMessage>, now: Long): Long? {
+        val last = messages.maxOfOrNull(::stamp) ?: return null
+        return (last + IDLE_MS).takeIf { it > now }
     }
 }

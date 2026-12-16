@@ -117,6 +117,11 @@ data class MessagingState(
      */
     val replying: Map<String, ReplyRef> = emptyMap(),
     /**
+     * The chats whose next text, face or pictures I send go with sound even though the chat is busy (2026-12-16, hen;
+     * the drawer's "Sound for the next message", [ChatBeeps]). This phone only, until sent or turned off.
+     */
+    val soundNext: Set<String> = emptySet(),
+    /**
      * What is on screen (refactor step 3, D8): the app in front, and the chat each surface shows (Messaging.showing,
      * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
      */
@@ -1742,6 +1747,7 @@ internal class Messaging(
         talk.whisperLevel = { chat -> Whisper.levelNow(talkSettings(), chat, now()) }
         media.toneOf = { chat -> ChatTones.forText(toneOf(chat)) }
         media.toneUsed = { chat -> toneUsed(chat) }
+        media.takeSound = { chat -> takeSound(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
         talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
@@ -3837,7 +3843,7 @@ internal class Messaging(
 
     /** Sends this user's face [code] (an Expression code) to [user] as a message; older apps see [fallback]. */
     suspend fun sendFace(user: String, code: Int, fallback: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user), tone = takeTone(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -3959,7 +3965,7 @@ internal class Messaging(
         // Writing in a chat, from its screen or the floating window, reads what came before (2026-12-06, hen): the read
         // receipt goes first, so the others' phones see it before the message.
         markRead(user)
-        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -3975,7 +3981,7 @@ internal class Messaging(
         markRead(chat)
         val ref = replyRef(chat, id, item)
         if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
-        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat))
+        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat), sound = takeSound(chat))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -4053,6 +4059,20 @@ internal class Messaging(
      */
     private fun takeTone(chat: String): Int = ChatTones.forText(toneOf(chat)).also { if (it != Tone.NORMAL) toneUsed(chat) }
 
+    /**
+     * "Sound for the next message" in [chat] (2026-12-16, hen; [ChatBeeps]): the next text, face or pictures I send
+     * there beep on their phone even though the chat is busy; [on] false takes it back.
+     */
+    fun setSoundNext(chat: String, on: Boolean) =
+        _state.update { it.copy(soundNext = if (on) it.soundNext + chat else it.soundNext - chat) }
+
+    /** Whether the message being sent now in [chat] goes with sound ([setSoundNext]), and used. */
+    private fun takeSound(chat: String): Boolean {
+        if (chat !in _state.value.soundNext) return false
+        _state.update { it.copy(soundNext = it.soundNext - chat) }
+        return true
+    }
+
     private fun writeTones(change: (Map<String, ChatTone>) -> Map<String, ChatTone>) {
         val talk = talkSettings()
         val next = change(talk.tones)
@@ -4110,7 +4130,7 @@ internal class Messaging(
             val going = store.message(message.id) ?: message
             sentMedia = going.media
             val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
-            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent()), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
+            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -5066,7 +5086,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef()))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef(), sound = text.sound))
                 // A face made on another phone of this user: this one's page waits for their answer too.
                 if (content.faceGift != null) store.contact(to)?.let { store.putContact(it.copy(faceGiftAt = now())) }
             }
@@ -5096,7 +5116,7 @@ internal class Messaging(
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user) || heardAsVoice(text.voice?.toRef())
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef()))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
