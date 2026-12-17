@@ -670,6 +670,8 @@ class MessagingController internal constructor(
     fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
     /** "Sound for the next message" in [chat] (2026-12-16, hen; ChatBeeps). */
     fun setSoundNext(chat: String, on: Boolean) = onWork { messaging.setSoundNext(chat, on) }
+    /** "Tell me when" in [chat]: [kind]'s one-time ask on or off (2026-12-17, hen; TellWhen). */
+    fun setTell(chat: String, kind: TellKind, on: Boolean) = onWork { messaging.setTell(chat, kind, on) }
     /** [chat] to the Talk screen's archive or back to the list (2026-12-16, hen; ChatArchive). */
     fun setArchived(chat: String, on: Boolean) = onWork { messaging.setArchived(chat, on) }
     /** Whisper's level for a chat: 10, 20 or 30 (2026-12-16, hen; ChatOptions.setWhisperLevel). */

@@ -3,8 +3,11 @@ package com.chencohen.ptt.messaging
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
 enum class ChatOption { LIVE_TYPING, QUIET, URGENT, WHISPER, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING, PUSH_WORDS }
 
-/** What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). */
-enum class OptionChipKind { QUIET, URGENT, SILENCE, WHISPER }
+/**
+ * What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). The two
+ * "Tell me when" asks (2026-12-17, hen; [TellWhen]) come last: the bell with "when it arrives" or "when read".
+ */
+enum class OptionChipKind { QUIET, URGENT, SILENCE, WHISPER, TELL_ARRIVES, TELL_READS }
 
 /**
  * One part of the options button's pill: what is on, its length ([ToneLength] for Quiet and Urgent, [SilenceLength]
@@ -48,7 +51,7 @@ data class ChatOptionsView(
     val shareDriving: Boolean,
     /** My pushes go to them as words too (2026-12-10, hen: on the sender, on by default; [TalkSettings.pushWordsTo]). */
     val pushWords: Boolean = true,
-    /** The button's pill: empty at Normal (the round button), my tone first, then the silence. */
+    /** The button's pill: empty at Normal (the round button), my tone first, then the silence, then the Tell me when asks. */
     val chips: List<OptionChip>,
     /** Whisper's level for this chat, percent of their phone's full loudness (remembered while Whisper is off too; [Whisper]). */
     val whisperLevel: Int = Whisper.DEFAULT_LEVEL,
@@ -59,6 +62,10 @@ data class ChatOptionsView(
     val quietUntil: Long? = null,
     /** "Sound for the next message" is on ([MessagingState.soundNext]), while the chat is busy. */
     val soundNext: Boolean = false,
+    /** "Tell me when" › It arrives is on (2026-12-17, hen; [TalkSettings.tellArrives], [TellWhen]). */
+    val tellArrives: Boolean = false,
+    /** "Tell me when" › Dana reads is on ([TalkSettings.tellReads]). */
+    val tellReads: Boolean = false,
 ) {
     val quiet get() = tone == Tone.QUIET
     val urgent get() = tone == Tone.URGENT
@@ -96,12 +103,24 @@ object ChatOptions {
             silenceLength = silence.length, tellMuted = talk.tellsMuted(chat),
             shareHome = chat in talk.homeShare, shareDriving = chat in talk.drivingShare,
             pushWords = talk.pushWordsTo(chat),
-            chips = chips(mode, length, endsAt, silence, now),
+            chips = chips(mode, length, endsAt, silence, now) + tellChips(chat in talk.tellArrives, chat in talk.tellReads),
             whisperLevel = Whisper.levelOf(talk.whisperLevels, chat),
             quietUntil = busyUntil?.takeIf { mode == Tone.NORMAL && it > now },
             soundNext = soundNext && mode == Tone.NORMAL && busyUntil != null && busyUntil > now,
+            tellArrives = chat in talk.tellArrives,
+            tellReads = chat in talk.tellReads,
         )
     }
+
+    /**
+     * The "Tell me when" asks on the button (2026-12-17, hen: "the options button's pill shows that one is on, the way
+     * it already does for Quiet"), after my tone and the silence: It arrives, then Dana reads. They have no end time.
+     */
+    fun tellChips(arrives: Boolean, reads: Boolean): List<OptionChip> =
+        listOfNotNull(
+            OptionChip(OptionChipKind.TELL_ARRIVES, 0, null).takeIf { arrives },
+            OptionChip(OptionChipKind.TELL_READS, 0, null).takeIf { reads },
+        )
 
     /**
      * The button's pill: my tone (if any) first, then the silence (if any). The silence's time is the later of its

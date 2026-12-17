@@ -395,6 +395,7 @@ internal fun ChatRoute(
             set = { option, on -> messaging.setChatOption(chat, option, on) },
             setLength = { length -> messaging.setToneLength(chat, length) },
             setSoundNext = { on -> messaging.setSoundNext(chat, on) },
+            setTell = { kind, on -> messaging.setTell(chat, kind, on) },
             setSilence = { voice, messages, length -> messaging.setSilence(chat, voice, messages, length) },
             more = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
             together = togetherHere,

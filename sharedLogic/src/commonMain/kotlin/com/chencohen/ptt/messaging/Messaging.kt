@@ -263,6 +263,12 @@ data class TalkSettings(
      * remembered while Whisper is off too; a chat not here has [Whisper.DEFAULT_LEVEL]. This phone only.
      */
     val whisperLevels: Map<String, Int> = emptyMap(),
+    /**
+     * "Tell me when" (2026-12-17, hen; [TellWhen]): each chat's one-time asks, It arrives and Dana reads, until they
+     * fire or are turned off. This phone only; nothing is sent, the other side is never told.
+     */
+    val tellArrives: Map<String, TellAsk> = emptyMap(),
+    val tellReads: Map<String, TellAsk> = emptyMap(),
     /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
     val hideRead: Set<String> = emptySet(),
     /**
@@ -671,6 +677,13 @@ interface MessageNotifier {
      * they go on Wi-Fi while charging, with Send now and Don't send.
      */
     fun originalsAsked(chat: String, chatName: String, waiting: List<com.chencohen.ptt.media.WaitingUpload>, askMe: Boolean) {}
+
+    /**
+     * A "Tell me when" ask fired (2026-12-17, hen; [TellWhen]): "Dana's phone is back · Your 2 messages arrived", or
+     * "Dana read your messages" with the last one's line, in that chat's notification style; with the chat open and in
+     * view ([TellNotice.inView]) only a soft buzz. Android only for now.
+     */
+    fun told(notice: TellNotice) {}
 }
 
 /**
@@ -2561,6 +2574,8 @@ internal class Messaging(
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
         whisperLevels = settings.whisperLevels,
+        tellArrives = settings.tellArrives,
+        tellReads = settings.tellReads,
         hideRead = settings.hideReadChats,
         showReadNew = settings.showReadNew,
         readKnown = settings.readKnown,
@@ -2677,6 +2692,8 @@ internal class Messaging(
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
         if (talk.whisperLevels != before.whisperLevels) settings.whisperLevels = talk.whisperLevels
+        if (talk.tellArrives != before.tellArrives) settings.tellArrives = talk.tellArrives
+        if (talk.tellReads != before.tellReads) settings.tellReads = talk.tellReads
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
         if (talk.showReadNew != before.showReadNew) settings.showReadNew = talk.showReadNew
         // Show I've read's default turned off: the chats there are now keep showing, only new ones follow it.
@@ -4068,6 +4085,49 @@ internal class Messaging(
     fun setSoundNext(chat: String, on: Boolean) =
         _state.update { it.copy(soundNext = if (on) it.soundNext + chat else it.soundNext - chat) }
 
+    /**
+     * "Tell me when" in [chat] (2026-12-17, hen; [TellWhen]): [kind]'s one-time ask turned [on], covering what of mine
+     * waits now (or the next one I send), or off. Kept on this phone; it turns itself off once it has told
+     * ([checkTells]).
+     */
+    fun setTell(chat: String, kind: TellKind, on: Boolean) {
+        val talk = talkSettings()
+        val messages = store.conversations()[chat].orEmpty()
+        val members = tellMembers(chat)
+        val next = when (kind) {
+            TellKind.ARRIVES -> talk.copy(tellArrives = TellWhen.with(talk.tellArrives, chat, on) { TellWhen.ask(kind, messages, members) })
+            TellKind.READS -> talk.copy(tellReads = TellWhen.with(talk.tellReads, chat, on) { TellWhen.ask(kind, messages, members) })
+        }
+        setTalkSettings(next)
+    }
+
+    /** A group's other members, for "Tell me when" (null: a one-to-one chat). */
+    private fun tellMembers(chat: String): Collection<String>? = Group.idOf(chat)?.let { id ->
+        val me = device()?.user
+        store.group(id)?.readers?.map { it.user }.orEmpty().filter { it != me }
+    }
+
+    /**
+     * The "Tell me when" asks that are due now ([TellWhen.dueAll]): each turns itself off, and is told (a soft buzz
+     * where its chat is open and in view). Run after each publish: a receipt that came is in the store by then.
+     */
+    private fun checkTells(conversations: Map<String, List<TextMessage>>) {
+        val talk = _state.value.talkSettings
+        if (talk.tellArrives.isEmpty() && talk.tellReads.isEmpty()) return
+        val fired = TellWhen.dueAll(talk.tellArrives, talk.tellReads, conversations, ::tellMembers)
+        if (fired.isEmpty()) return
+        val arrived = fired.filter { it.kind == TellKind.ARRIVES }.mapTo(HashSet()) { it.chat }
+        val read = fired.filter { it.kind == TellKind.READS }.mapTo(HashSet()) { it.chat }
+        val fresh = talkSettings()
+        setTalkSettings(fresh.copy(tellArrives = fresh.tellArrives - arrived, tellReads = fresh.tellReads - read))
+        val front = _state.value.front
+        for (notice in TellWhen.toTell(fired)) {
+            val inView = front.chatInFront == notice.chat || front.floatingChat == notice.chat
+            println("TalkTell: ${notice.kind} in ${notice.chat}, ${notice.count} message(s)${if (inView) ", in view" else ""}")
+            notifier?.told(notice.copy(inView = inView))
+        }
+    }
+
     /** Whether the message being sent now in [chat] goes with sound ([setSoundNext]), and used. */
     private fun takeSound(chat: String): Boolean {
         if (chat !in _state.value.soundNext) return false
@@ -5404,6 +5464,7 @@ internal class Messaging(
                 myFace = store.meta.let { MyFace(it.faceMadeBy.ifEmpty { null }, it.faceGiftsOff) },
             )
         }
+        checkTells(conversations)
     }
 
     companion object {

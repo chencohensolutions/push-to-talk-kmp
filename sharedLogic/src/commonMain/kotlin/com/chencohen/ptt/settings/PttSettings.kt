@@ -486,6 +486,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_WHISPER_LEVELS)?.let { runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_WHISPER_LEVELS, json.encodeToString(value))
 
+    /** Each chat's "Tell me when" › It arrives ask (TalkSettings.tellArrives; this phone only; 2026-12-17, hen). */
+    var tellArrives: Map<String, com.chencohen.ptt.messaging.TellAsk>
+        get() = store.getString(KEY_TELL_ARRIVES)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.TellAsk>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_ARRIVES, json.encodeToString(value))
+
+    /** Each chat's "Tell me when" › Dana reads ask (TalkSettings.tellReads). */
+    var tellReads: Map<String, com.chencohen.ptt.messaging.TellAsk>
+        get() = store.getString(KEY_TELL_READS)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.TellAsk>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_READS, json.encodeToString(value))
+
     /** The chats whose read receipts aren't sent (Show I've read off; TalkSettings.hideRead). */
     var hideReadChats: Set<String>
         get() = store.getString(KEY_HIDE_READ)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -657,6 +667,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_PUSH_WORDS_FOR = "push_words_for"
         private const val KEY_CHAT_TONES = "chat_tones"
         private const val KEY_WHISPER_LEVELS = "whisper_levels"
+        private const val KEY_TELL_ARRIVES = "tell_arrives"
+        private const val KEY_TELL_READS = "tell_reads"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
         private const val KEY_READ_NEW = "read_new_chats"

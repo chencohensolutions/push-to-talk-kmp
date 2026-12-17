@@ -1537,6 +1537,54 @@
     <string name="chat_pill_hour">1h</string>
     <string name="chat_silenced_until">Silenced until %1$s</string>
     <string name="chat_silenced_on">Silenced until you turn it off</string>
+    <!-- Tell me when (2026-12-17, hen; TellWhen): one-time asks in the chat's options drawer, the chip under my message, the notifications. -->
+    <string name="chat_tell_label">Tell me when</string>
+    <string name="chat_tell_arrives">It arrives</string>
+    <string name="chat_tell_reads">%1$s reads</string>
+    <string name="chat_tell_reads_m">%1$s reads</string>
+    <string name="chat_tell_reads_f">%1$s reads</string>
+    <string name="chat_tell_reads_group">Someone reads</string>
+    <string name="chat_tell_pill_arrives">when it arrives</string>
+    <string name="chat_tell_pill_reads">when read</string>
+    <string name="chat_tell_on_arrives">I’ll tell you when it arrives</string>
+    <string name="chat_tell_on_reads">I’ll tell you when it’s read</string>
+    <string name="chat_tell_me">Tell me</string>
+    <string name="notify_tell_back_title">%1$s’s phone is back</string>
+    <plurals name="notify_tell_arrived">
+        <item quantity="one">Your message arrived</item>
+        <item quantity="other">Your %d messages arrived</item>
+    </plurals>
+    <plurals name="notify_tell_arrived_group">
+        <item quantity="one">Your message reached everyone</item>
+        <item quantity="other">Your %d messages reached everyone</item>
+    </plurals>
+    <string name="notify_tell_read_one">%1$s read your message</string>
+    <string name="notify_tell_read_one_m">%1$s read your message</string>
+    <string name="notify_tell_read_one_f">%1$s read your message</string>
+    <string name="notify_tell_read_many">%1$s read your messages</string>
+    <string name="notify_tell_read_many_m">%1$s read your messages</string>
+    <string name="notify_tell_read_many_f">%1$s read your messages</string>
+    <!-- The compact drawer (2026-12-17, hen chose A in quick-menu-compact/). -->
+    <string name="chat_until_time">Until %1$s</string>
+    <string name="chat_length_change">%1$s, change how long</string>
+    <string name="chat_whisper_level_change">%1$d%%, change how loud</string>
+    <string name="chat_whisper_hears">%1$s hears you at %2$d%%</string>
+    <string name="chat_whisper_hears_m">%1$s hears you at %2$d%%</string>
+    <string name="chat_whisper_hears_f">%1$s hears you at %2$d%%</string>
+    <string name="chat_whisper_hears_up_to">%1$s hears you at up to %2$d%%</string>
+    <string name="chat_whisper_hears_up_to_m">%1$s hears you at up to %2$d%%</string>
+    <string name="chat_whisper_hears_up_to_f">%1$s hears you at up to %2$d%%</string>
+    <string name="chat_whisper_hears_group">Everyone hears you at up to %1$d%%</string>
+    <string name="chat_busy_short">No sound until %1$s</string>
+    <string name="chat_busy_sound_short">Sound next</string>
+    <string name="chat_silence_label">Silence</string>
+    <string name="chat_silence_sees">%1$s sees it</string>
+    <string name="chat_sees_label">%1$s sees</string>
+    <string name="chat_this_phone_label">This phone</string>
+    <string name="chat_option_talk_button">Talk button</string>
+    <string name="chat_option_floating_short">Floating</string>
+    <string name="chat_switch_on">%1$s · on</string>
+    <string name="chat_switch_off">%1$s · off</string>
     <!-- My pictures and videos on their way after Send: their notification. -->
     <string name="send_channel">Sending</string>
     <string name="send_to">Sending to %1$s</string>

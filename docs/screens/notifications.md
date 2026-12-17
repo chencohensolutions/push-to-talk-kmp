@@ -31,6 +31,19 @@ woken by the server's push and reads the texts from its queue; nothing of a text
   the key is accepted, here or on another phone.
 - **"<name> is back on Talk"** (`cameBack`): a contact signed back in with this phone's invite, so their new phone
   is OK'd without a tap. "Your link got them back on, on a new phone. Your chat is open again.", **Say hi**.
+- **"Dana's phone is back"** and **"Dana read your messages"** (2026-12-17, hen: "i want to be notified somehow when
+  the recipient read the messages or when the recipient becomes available if it phone was offline"; mock
+  `notify-read/` in the project's files, "A"; `told`, `TellNotice`): the chat's one-time **Tell me when** asks
+  (conversation.md, the options drawer). One notification per chat (tag `tell`, apart from its messages'), on the
+  chat's own message sound (Talk's chime or the phone's, as Settings › Message sound says), a tap opens the chat; it
+  is told once and the ask turns itself off. **It arrives**: title **Dana's phone is back** (הטלפון של Dana חזר), text
+  **Your message arrived** / **Your 2 messages arrived** (ההודעה שלך הגיעה / שתי ההודעות שלך הגיעו), the count being
+  my messages that were waiting; a group: the group's name, **Your 2 messages reached everyone**. **Dana reads**:
+  title **Dana read your message(s)** (Dana קרא / קראה את ההודעות שלך by Dana's gender; neutral ההודעות שלך נקראו אצל
+  Dana), text the last message's line as the chat list says it (`MessagePreview`); a group: the first member who read
+  it named, the group's name in the top line. Both at once (it was read, so it arrived): only the reading is told.
+  With the chat open and in view (its screen, or the floating chat) there is no notification, only a soft buzz
+  (`EFFECT_TICK`). Android only for now; iOS has no notifier yet.
 
 ## Sound
 
