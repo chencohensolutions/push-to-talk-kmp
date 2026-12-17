@@ -1109,8 +1109,10 @@ private fun ConversationScreenIn(
         // its options (not the floating chat).
         val tellOptions = LocalChatOptions.current
         val lastMineMessage = lastMine?.let { id -> allMessages.lastOrNull { it.id == id } }
-        val tellChip: (@Composable () -> Unit)? =
-            if (tellOptions == null || lastMineMessage == null) null else @Composable { TellMeChip(lastMineMessage, reaches[lastMineMessage.id], tellOptions) }
+        val tellChipBody: @Composable () -> Unit = {
+            if (tellOptions != null && lastMineMessage != null) TellMeChip(lastMineMessage, reaches[lastMineMessage.id], tellOptions)
+        }
+        val tellChip: (@Composable () -> Unit)? = tellChipBody.takeIf { tellOptions != null && lastMineMessage != null }
         // Faces in a tray (ReadMarks.inThreads): after each reply that is in its place here (kept under the message: the
         // later ones are faced in their own part), and over the first one, who stopped at the message itself.
         val trayFaces: @Composable (TextMessage) -> Unit = { m ->
