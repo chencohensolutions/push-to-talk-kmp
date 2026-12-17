@@ -84,6 +84,18 @@ internal class FakeServer {
     val pushUsers = mutableListOf<String>()
     /** Whether each Send was ephemeral (live only). */
     val ephemeral = mutableListOf<Boolean>()
+    /** Each accepted Send (one to one and group), beside [pushKinds]. */
+    val accepted = mutableListOf<Send>()
+
+    /**
+     * What [send] carried, opened as FakeCryptoEngine sealed it: one to one, the sender's identity key (33 bytes) and the
+     * content; a group's, "SKM|<distribution id>|", a 32-byte key hash and the content.
+     */
+    fun contentOf(send: Send): Content? {
+        val bytes = send.envelopes.firstOrNull()?.ciphertext ?: return null
+        val plain = runCatching { if (send.group.isNotEmpty()) bytes.copyOfRange(4 + 36 + 1 + 32, bytes.size) else bytes.copyOfRange(33, bytes.size) }.getOrNull()
+        return plain?.let { runCatching { ContentCodec.decode(it) }.getOrNull() }
+    }
 
     /** Link codes (createLinkCode) and whose they are. */
     val linkCodes = mutableMapOf<String, String>()
@@ -478,6 +490,7 @@ internal class FakeServer {
         pushKinds += send.pushKind
         pushUsers += send.pushUser
         ephemeral += send.ephemeral
+        accepted += send
         return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids, serverTimestamp = at)
     }
 
@@ -509,6 +522,7 @@ internal class FakeServer {
         pushKinds += send.pushKind
         pushUsers += send.pushUser
         ephemeral += send.ephemeral
+        accepted += send
         return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids, serverTimestamp = at)
     }
 

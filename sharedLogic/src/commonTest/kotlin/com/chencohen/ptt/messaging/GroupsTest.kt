@@ -104,6 +104,55 @@ class GroupsTest {
     }
 
     @Test
+    fun tellMeWhenInAGroupEveryMembersPhoneWakesTheAsker() = runTest {
+        // 2026-12-17 (hen): each member's phone answers the ask with a wake-up for hen alone; reading, the first reader's.
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        val chat = Group.chatOf(id)
+        fun wakes() = server.accepted.filter { it.pushKind == PushKind.MESSAGE && it.pushUser == "hen" }
+        fun asks() = server.accepted.mapNotNull { server.contentOf(it)?.tellAsk }
+
+        // Noa's phone is off.
+        noa.controller.stop()
+        advanceUntilIdle()
+        val text = hen.messaging.sendText(chat, "dinner at 8?")
+        advanceUntilIdle()
+        hen.messaging.setTell(chat, TellKind.ARRIVES, true)
+        hen.messaging.setTell(chat, TellKind.READS, true)
+        advanceUntilIdle()
+        assertEquals(TellAskContent(arrives = true, reads = true, ids = listOf(text.id)), asks().last(), "both asks in one")
+        assertEquals(1, wakes().size, "dana's phone answered")
+        assertTrue("dana" !in hen.state.talkSettings.tellArrives.keys && chat in hen.state.talkSettings.tellArrives, "not at every member yet")
+
+        // Noa's phone is back: it answers too, once; now it reached everyone.
+        noa.controller.start()
+        advanceUntilIdle()
+        val arrived = wakes()
+        assertEquals(2, arrived.size)
+        assertFalse(chat in hen.state.talkSettings.tellArrives)
+        assertTrue(arrived.all { it.group == id && server.contentOf(it)?.receipt == ReceiptContent(false, listOf(text.id)) })
+        assertEquals(setOf("hen"), dana.settings.tellWakes[chat]?.keys)
+        assertEquals(setOf("hen"), noa.settings.tellWakes[chat]?.keys)
+
+        // Dana reads first: her receipt wakes hen, whose ask is done, and the other members are told to forget it.
+        dana.messaging.markRead(chat)
+        advanceUntilIdle()
+        assertEquals(3, wakes().size)
+        assertTrue(server.contentOf(wakes().last())!!.receipt!!.read)
+        assertTrue(hen.state.talkSettings.tellReads.isEmpty())
+        assertEquals(TellAskContent(arrives = false, reads = false, ids = emptyList()), asks().last())
+        assertTrue(noa.settings.tellWakes.isEmpty())
+        assertTrue(dana.settings.tellWakes.isEmpty())
+
+        // Noa reads later: nobody is woken for it.
+        noa.messaging.markRead(chat)
+        advanceUntilIdle()
+        assertEquals(3, wakes().size)
+        listOf(hen, dana, noa).forEach { it.stop() }
+    }
+
+    @Test
     fun threeUsersChatInAGroup() = runTest {
         val server = FakeServer()
         val (hen, dana, noa) = trip(server)
