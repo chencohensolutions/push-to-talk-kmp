@@ -363,7 +363,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   this chat shows at its end: their face (or letter) where their reading reached, full size with a slow teal ring
   breathing around it while they have this chat open (the viewing signal), smaller and grey after. In a group each
   member's face has its own ring; those here come first in the at-most-3-then-+N row. Someone who hides their presence
-  sends no viewing signal, so they never ring.
+  sends no viewing signal, so they never ring. A chat left open under a locked phone (a push's lock view, a call over
+  the lock screen) is not "open": no viewing signal and nothing read there until the phone is unlocked (2026-12-17,
+  hen: Sharon, asleep, showed in his chat and his pushes read; `Messaging.setLocked`, the keyguard in `MainActivity`).
 - **The live panel** (2026-11-24, hen: "when two sides push to video show videos at top side by side; when I push
   show the video on the top, never on bottom"; then "the video should be the same size" as the floating window).
   Who is live here and on what comes from the chat's live view (`ChatLive`, refactor step 1): their push is video

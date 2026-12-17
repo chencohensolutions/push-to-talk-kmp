@@ -1249,6 +1249,50 @@ class MessagingTest {
     }
 
     @Test
+    fun aChatUnderALockIsNeitherViewedNorRead() = runTest {
+        // 2026-12-17 (hen): Sharon, asleep, showed as in his chat and his pushes as read. A push had woken her phone to
+        // the lock view over the chat she had left open.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.openChat = "hen"
+        advanceTimeBy(500)
+        assertTrue("dana" in hen.state.viewing, "open in front")
+        // Locked under the app: not viewing, and what comes isn't read.
+        dana.messaging.setLocked(true)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.viewing, "the phone is locked")
+        val sent = hen.messaging.sendText("dana", "you up?")
+        advanceTimeBy(1_000)
+        assertFalse(dana.store.message(sent.id)!!.read)
+        assertTrue(hen.store.message(sent.id)!!.status != MessageStatus.READ, "not read on a locked phone")
+        // The lock view over it, then gone with the phone still locked: still not seen.
+        dana.messaging.lockView(true)
+        dana.messaging.lockView(false)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.viewing)
+        assertFalse(dana.store.message(sent.id)!!.read)
+        // Unlocked: the chat is seen and read.
+        dana.messaging.setLocked(false)
+        advanceTimeBy(1_000)
+        assertTrue("dana" in hen.state.viewing)
+        assertEquals(MessageStatus.READ, hen.store.message(sent.id)!!.status)
+        // The lock view alone (not locked) hides it too, and its going reads.
+        dana.messaging.lockView(true)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.viewing)
+        val second = hen.messaging.sendText("dana", "still there?")
+        advanceTimeBy(1_000)
+        assertFalse(dana.store.message(second.id)!!.read)
+        dana.messaging.lockView(false)
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.READ, hen.store.message(second.id)!!.status)
+        dana.messaging.openChat = null
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun theFloatingChatReadsOnlyWhatItRevealed() = runTest {
         // 2026-12-10 (hen): sending, or a push from the bar's face, reads only the messages the floating chat showed.
         val server = FakeServer()
