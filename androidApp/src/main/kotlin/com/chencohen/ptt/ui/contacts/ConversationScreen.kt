@@ -1104,6 +1104,15 @@ private fun ConversationScreenIn(
         val nameOfMark: (String) -> String = { who -> if (group == null) contact?.name ?: who else who }
         // My last message is a reply kept under message [root]: the room is kept in the gap after its replies (ReadMarks.foot).
         val lastKeptUnder = lastMine?.takeIf { it in time.kept }?.let { id -> allMessages.firstOrNull { it.id == id }?.replyTo?.id }
+        // "Tell me" under my last message while it hasn't arrived a minute after sending (2026-12-17, hen; mock
+        // notify-read/, only B's chip; TellWhen.chip): a tap turns on It arrives for the chat. Only where the chat has
+        // its options (not the floating chat).
+        val tellOptions = LocalChatOptions.current
+        val lastMineMessage = lastMine?.let { id -> allMessages.lastOrNull { it.id == id } }
+        val tellChipBody: @Composable () -> Unit = {
+            if (tellOptions != null && lastMineMessage != null) TellMeChip(lastMineMessage, reaches[lastMineMessage.id], tellOptions)
+        }
+        val tellChip: (@Composable () -> Unit)? = tellChipBody.takeIf { tellOptions != null && lastMineMessage != null }
         // Faces in a tray (ReadMarks.inThreads): after each reply that is in its place here (kept under the message: the
         // later ones are faced in their own part), and over the first one, who stopped at the message itself.
         val trayFaces: @Composable (TextMessage) -> Unit = { m ->
@@ -1950,7 +1959,7 @@ private fun ConversationScreenIn(
                                         },
                                 ) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
                                 }
-                                if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi)
+                                if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { landed.id == lastMine })
                             }
                         }
                         // Over the first of a run that was unread as the chat opened (2026-12-07, hen), until the chat is left.
@@ -2226,7 +2235,7 @@ private fun ConversationScreenIn(
                                     }
                                 }
                                 if (bottom != null) {
-                                    if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
+                                    if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { message.id == lastMine })
                                     // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
                                     if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
                                 }
@@ -2242,7 +2251,7 @@ private fun ConversationScreenIn(
                                         MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, bubbleCalls, live = b.live, showAuthor = b.showAuthor, group = group != null, reach = b.reach, compact = true) }
                                     }
                                 }
-                                row.mine?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine, box = boxUi) }
+                                row.mine?.let { mine -> MarkGap(mine, faces, homes, marksAcross, nameOfMark, keep = mine == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { mine == lastMine }) }
                             }
                         }
                         // A burst the chat doesn't keep: nothing while it is live (the panels show it), then a muted
@@ -2360,7 +2369,7 @@ private fun ConversationScreenIn(
                             }
                           }
                           }
-                          if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
+                          if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { message.id == lastMine })
                           // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
                           if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
                         }

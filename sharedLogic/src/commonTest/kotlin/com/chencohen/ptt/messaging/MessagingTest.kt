@@ -706,6 +706,61 @@ class MessagingTest {
     }
 
     @Test
+    fun tellMeWhenTellsOnceWhenMyMessagesArriveAndWhenTheyAreRead() = runTest {
+        // 2026-12-17 (hen: "notified somehow when the recipient read the messages or when the recipient becomes
+        // available if it phone was offline"): one-time asks, this phone only.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val told = mutableListOf<TellNotice>()
+        hen.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {}
+            override fun read(user: String) {}
+            override fun told(notice: TellNotice) {
+                told += notice
+            }
+        }
+
+        // Dana's phone is off: two texts wait on the server, and hen asks to be told when they arrive.
+        dana.controller.stop()
+        advanceUntilIdle()
+        hen.messaging.sendText("dana", "landed! waiting for the bags")
+        val second = hen.messaging.sendText("dana", "where should I meet you?")
+        advanceUntilIdle()
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        hen.messaging.setTell("dana", TellKind.READS, true)
+        advanceUntilIdle()
+        assertTrue("dana" in hen.state.talkSettings.tellArrives)
+        assertTrue(ChatOptions.view(hen.state.talkSettings, "dana", 1_000_000L, 0).tellArrives)
+        assertTrue(told.isEmpty())
+        assertEquals(mapOf("dana" to TellAsk(null, 0)), hen.settings.tellArrives, "kept on the phone")
+
+        // Her phone is back: told once, for both, and the ask is off.
+        dana.controller.start()
+        advanceUntilIdle()
+        val arrived = told.single()
+        assertEquals(TellKind.ARRIVES, arrived.kind)
+        assertEquals(2, arrived.count)
+        assertEquals(second.id, arrived.last.id)
+        assertFalse("dana" in hen.state.talkSettings.tellArrives)
+        assertTrue(hen.settings.tellArrives.isEmpty())
+        assertTrue("dana" in hen.state.talkSettings.tellReads, "reading still waits")
+
+        // She reads them: told, with the last one; no other notice comes later.
+        dana.messaging.markRead("hen")
+        advanceUntilIdle()
+        assertEquals(listOf(TellKind.ARRIVES, TellKind.READS), told.map { it.kind })
+        assertEquals(2, told[1].count)
+        assertEquals(second.id, told[1].last.id)
+        assertTrue(hen.state.talkSettings.tellReads.isEmpty())
+        hen.messaging.sendText("dana", "here")
+        advanceUntilIdle()
+        assertEquals(2, told.size, "one time only")
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun theReaderDecidesWhetherTheyShowTheyRead() = runTest {
         // 2026-12-05 (hen saw no read circle of Sharon's): the reader's phone decides. Hiding one's presence doesn't
         // hide reading; Show I've read off for the chat does, even for a chat on screen that reads at once.

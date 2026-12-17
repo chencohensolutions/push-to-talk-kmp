@@ -382,6 +382,8 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
     shownBy: () -> Float = { 1f },
     /** The chat's writing box, told where the kept line is and how tall (what stands over it moves as it folds: ReplyBoxUi.ahead). */
     box: ReplyBoxUi? = null,
+    /** Under my last message: the "Tell me" chip (TellMeChip, 2026-12-17, hen), beside the faces there. */
+    tell: (@Composable () -> Unit)? = null,
 ) {
     val shown = marks.count { !it.under }
     val roomy = keep || shown > 0
@@ -418,6 +420,11 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
                 // Past the last place: one of the "+N".
                 val counted = more > 0 && !mark.under && marks.filter { !it.under }.indexOf(mark) >= most - 1
                 key(mark.who, mark.read) { MarkFace(mark, host, slot, homes, drawn = !counted, comesIn = settled[0]) }
+            }
+            if (tell != null) {
+                // Beside the faces, toward the middle of the screen.
+                val across = if (shown > 0) minOf(shown, most) else 0
+                Box(Modifier.offset(x = -(MARK_FACE + MARK_SPACE) * across)) { tell() }
             }
             if (more > 0) {
                 Box(Modifier.offset(x = -(MARK_FACE + MARK_SPACE) * (most - 1)).size(MARK_FACE), contentAlignment = Alignment.Center) {
