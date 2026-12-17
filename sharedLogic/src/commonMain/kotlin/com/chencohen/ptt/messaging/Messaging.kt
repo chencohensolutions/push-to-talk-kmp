@@ -1219,6 +1219,7 @@ internal class Messaging(
                 sendPendingReads()
                 flushOutbox()
                 sendUnsentTellAsks()
+                sendUnsentWatches()
                 finishCaptions()
             }
             scope.launch { refreshPresence() }
@@ -4103,12 +4104,83 @@ internal class Messaging(
             TellKind.READS -> talk.copy(tellReads = TellWhen.with(talk.tellReads, chat, on) { TellWhen.ask(kind, messages, members) })
         }
         setTalkSettings(next)
-        // Their phones are told, so the receipt that answers it wakes this one (a cancel: they forget it).
-        tellAskSoon(chat)
+        when (kind) {
+            // The server watches for It arrives (2026-12-17, hen: "can't tge server handle this?"; [sendArrivalWatch]).
+            TellKind.ARRIVES -> watchSoon(chat)
+            // Their phones are told Dana reads, so the receipt that answers it wakes this one (a cancel: they forget it).
+            TellKind.READS -> tellAskSoon(chat)
+        }
     }
 
     /** Chats whose asks are about to be told ([tellAskSoon]): changes made together go as one. */
     private val tellAskDue = mutableSetOf<String>()
+
+    /** Chats whose It arrives watch is about to be set or cancelled on the server ([watchSoon]). */
+    private val watchDue = mutableSetOf<String>()
+
+    /** [sendArrivalWatch] for [chat] in a moment, once for every change made until then. */
+    private fun watchSoon(chat: String) {
+        if (!watchDue.add(chat)) return
+        scope.launch {
+            watchDue.remove(chat)
+            sendArrivalWatch(chat)
+        }
+    }
+
+    /**
+     * Sets or cancels [chat]'s It arrives watch on the server (watchArrival, 2026-12-17: the server tells this phone
+     * with an ARRIVED envelope, [takeArrived], once the contact's phone, or every member's, took what this user sent
+     * there, so their phone is bothered with nothing). Set while the ask is on and covers messages that all reached the
+     * server (one still sending: after its send, [tellAfterSend]); an ask waiting for my next message sets it after that
+     * send. Cancelled once the ask is off. Not reachable now: done once connected. Refused, or a server from before it
+     * (a GraphQL validation error): left; the ask then fires on the delivered receipt, as before.
+     */
+    private suspend fun sendArrivalWatch(chat: String) {
+        val ask = talkSettings().tellArrives[chat]
+        val covered = ask?.let { TellWhen.covered(it, store.messagesWith(chat)) }.orEmpty()
+        if (ask != null && (covered.isEmpty() || covered.any { it.status == MessageStatus.PENDING })) return
+        val on = ask != null
+        val group = Group.idOf(chat)
+        try {
+            api.watchArrival(if (group == null) chat else null, group, on)
+            println("TalkTell: the server ${if (on) "watches" else "no longer watches"} $chat")
+            if (chat in settings.tellWatchesUnsent) settings.tellWatchesUnsent -= chat
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            println("TalkTell: the server didn't take the watch on $chat: ${e.code} ${e.message}")
+            if (chat in settings.tellWatchesUnsent) settings.tellWatchesUnsent -= chat
+        } catch (_: Exception) {
+            settings.tellWatchesUnsent += chat
+        }
+    }
+
+    /** The watches that couldn't be set or cancelled while away ([sendArrivalWatch]); once connected. */
+    private suspend fun sendUnsentWatches() {
+        for (chat in settings.tellWatchesUnsent) sendArrivalWatch(chat)
+    }
+
+    /**
+     * The server says what this user sent in [envelope]'s chat (its sender one to one, its group) was taken there
+     * (ARRIVED, [sendArrivalWatch]): It arrives fires now, as a delivered receipt would fire it ([checkTells]), unless
+     * it is no longer on, or a message of mine it covers went after the server looked or is still on this phone (it was
+     * then about less than the ask covers now: the watch is set again, behind that one).
+     */
+    private fun takeArrived(envelope: Envelope) {
+        val chat = if (envelope.group.isNotEmpty()) Group.chatOf(envelope.group) else envelope.senderUser.takeIf { it.isNotEmpty() } ?: return
+        val ask = talkSettings().tellArrives[chat] ?: return
+        val messages = store.messagesWith(chat)
+        val covered = TellWhen.covered(ask, messages)
+        val last = covered.lastOrNull() ?: return
+        if (covered.any { it.status == MessageStatus.PENDING || it.at >= envelope.serverTimestamp }) {
+            println("TalkTell: ARRIVED in $chat is older than my last message there")
+            watchSoon(chat)
+            return
+        }
+        val fresh = talkSettings()
+        setTalkSettings(fresh.copy(tellArrives = fresh.tellArrives - chat))
+        tell(listOf(TellNotice(chat, TellKind.ARRIVES, covered.size, last, null, false)))
+    }
 
     /** [sendTellAsk] for [chat] in a moment, once for every change made until then (both asks turned on at once). */
     private fun tellAskSoon(chat: String) {
@@ -4120,20 +4192,19 @@ internal class Messaging(
     }
 
     /**
-     * Tells [chat] (a contact, or a group's members) this phone's "Tell me when" asks there as they are now
-     * ([TellAskContent]): which are on, and my messages they cover. Queued for their phones with no push, behind what I
+     * Tells [chat] (a contact, or a group's members) this phone's "Tell me when" › reads ask there as it is now
+     * ([TellAskContent]): whether it is on, and my messages it covers. Queued for their phones with no push, behind what I
      * sent before it, so a phone that takes it has those already. Not connected: sent once it is.
      */
     private suspend fun sendTellAsk(chat: String) {
         val talk = talkSettings()
-        val arrives = talk.tellArrives[chat]
         val reads = talk.tellReads[chat]
         val messages = store.messagesWith(chat)
-        val covered = listOfNotNull(arrives, reads).flatMap { TellWhen.covered(it, messages) }.mapTo(HashSet()) { it.id }
+        val covered = listOfNotNull(reads).flatMap { TellWhen.covered(it, messages) }.mapTo(HashSet()) { it.id }
         val ids = messages.filter { it.id in covered }.map { it.id }.takeLast(TellAskContent.MAX_IDS)
-        // It arrives that waits for my next message (all of mine are there) has nothing to answer yet: the send told next names it.
-        val arrivesNow = arrives != null && TellWhen.covered(arrives, messages).isNotEmpty()
-        val content = Content(tellAsk = TellAskContent(arrives = arrivesNow, reads = reads != null, ids = ids))
+        // It arrives isn't told to their phones any more (2026-12-17): the server watches for it ([sendArrivalWatch]).
+        // The field stays false, so a phone on the build that answered it (PR 400) doesn't.
+        val content = Content(tellAsk = TellAskContent(arrives = false, reads = reads != null, ids = ids))
         try {
             val group = Group.idOf(chat)
             if (group != null) groups.send(group, content, PushKind.NONE) else sender.send(chat, content, pushKind = PushKind.NONE)
@@ -4152,10 +4223,14 @@ internal class Messaging(
         for (chat in settings.tellAsksUnsent) sendTellAsk(chat)
     }
 
-    /** A message of mine went in [chat]: an ask on there is told again, now naming it too ([sendTellAsk]). */
+    /**
+     * A message of mine went in [chat]: Dana reads is told again, now naming it too ([sendTellAsk]), and It arrives'
+     * watch is set ([sendArrivalWatch]: the server then waits for this one too).
+     */
     private fun tellAfterSend(chat: String) {
         val talk = talkSettings()
-        if (chat in talk.tellArrives || chat in talk.tellReads) tellAskSoon(chat)
+        if (chat in talk.tellReads) tellAskSoon(chat)
+        if (chat in talk.tellArrives) watchSoon(chat)
     }
 
     /**
@@ -4274,8 +4349,15 @@ internal class Messaging(
         // A group's first reader told: the other members' phones, which keep the ask too, forget it, so their reading
         // later wakes no one for nothing. (One to one the reader's phone forgot it as it woke this one.)
         for (chat in read) if (Group.idOf(chat) != null) tellAskSoon(chat)
+        // Told by a receipt before the server's ARRIVED came: the server's watch is cancelled.
+        for (chat in arrived) watchSoon(chat)
+        tell(TellWhen.toTell(fired))
+    }
+
+    /** Tells each of [notices] (a soft buzz where its chat is open and in view). */
+    private fun tell(notices: List<TellNotice>) {
         val front = _state.value.front
-        for (notice in TellWhen.toTell(fired)) {
+        for (notice in notices) {
             val inView = front.chatInFront == notice.chat || front.floatingChat == notice.chat
             println("TalkTell: ${notice.kind} in ${notice.chat}, ${notice.count} message(s)${if (inView) ", in view" else ""}")
             notifier?.told(notice.copy(inView = inView))
@@ -5281,6 +5363,7 @@ internal class Messaging(
             EnvelopeType.SENDER_KEY_MESSAGE -> groups.receiveMessage(envelope)
             // Not awaited: refreshing may send the owner's changes, whose SendResults come through this read loop.
             EnvelopeType.GROUP_CHANGED -> scope.launch { groups.refresh() }
+            EnvelopeType.ARRIVED -> takeArrived(envelope)
             else -> Unit
         }
         publish()

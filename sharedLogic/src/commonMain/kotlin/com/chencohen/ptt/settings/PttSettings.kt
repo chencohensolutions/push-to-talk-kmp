@@ -509,6 +509,14 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_TELL_UNSENT)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_TELL_UNSENT, json.encodeToString(value.sorted()))
 
+    /**
+     * The chats whose It arrives watch on the server (watchArrival; 2026-12-17) couldn't be set or cancelled while away:
+     * done once connected (Messaging.sendArrivalWatch).
+     */
+    var tellWatchesUnsent: Set<String>
+        get() = store.getString(KEY_TELL_WATCH_UNSENT)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_TELL_WATCH_UNSENT, json.encodeToString(value.sorted()))
+
     /** The chats whose read receipts aren't sent (Show I've read off; TalkSettings.hideRead). */
     var hideReadChats: Set<String>
         get() = store.getString(KEY_HIDE_READ)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -684,6 +692,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TELL_READS = "tell_reads"
         private const val KEY_TELL_WAKES = "tell_wakes"
         private const val KEY_TELL_UNSENT = "tell_asks_unsent"
+        private const val KEY_TELL_WATCH_UNSENT = "tell_watches_unsent"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
         private const val KEY_READ_NEW = "read_new_chats"

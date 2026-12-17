@@ -143,7 +143,8 @@ Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"
 push, a read one wakes only the reader's own other phones (`push_user`), which take its notification down, in a group
 as one to one. The others pick them up when they next connect and show the server's time, not the time picked up;
 one that couldn't go waits for the connection, in a group too (`Messaging.sendReceipt`). The one exception: a receipt that answers my
-"Tell me when" ask goes again with a `message` wake-up for me alone (2026-12-17; "Tell me when" below).
+"Tell me when" › reads ask goes again with a `message` wake-up for me alone (2026-12-17; "Tell me when" below; It
+arrives is told by the server).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go
@@ -1676,23 +1677,38 @@ on for Android only); its bubble still shows 🔉.
 
 Two **one-time asks** per chat (`TellWhen`; kept in `TalkSettings.tellArrives` and `tellReads`, `PttSettings`
 `tell_arrives` / `tell_reads`, so they outlive a restart). They fire on the delivered and read receipts this phone
-gets. No server or protocol change.
+gets, and It arrives also on the server's word that my messages were taken (below).
 
 **How it wakes my phone** (2026-12-17, hen: "how come the client know when message arrives or read? the server need
 to notify no?"). Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"; `sendReceipt`), so
-at first an ask fired only when my phone next connected. Now my phone tells the chat, inside the encrypted message, a
-`TellAskContent` (`arrives`, `reads`, the ids of my messages it covers; docs/design.md, "Inside an envelope"), queued
-with `PushKind.NONE` (no push; their phone takes it when it next connects, behind what I sent before it). It goes when
-I turn an ask on, after each message I send in a chat whose ask is on (naming that one too), when I turn one off (both
-off: their phone forgets it), and in a group when "Someone reads" has told (the other members forget it); not when
-an ask turns itself off after telling. Both turned on at once go as one; one that couldn't go while offline goes once
-connected (`tell_asks_unsent`). `arrives` is set only while It arrives waits for messages that are there (not for my
-next one).
-- **Their phone, It arrives**: on taking the ask it has everything queued before it, so it answers at once with a
-  delivered receipt for the named messages it holds (once their previews are here, as any delivered receipt), sent
-  with **PUSH_MESSAGE and push_user = me** (`sendTellWake`): only my phones are woken, and at high priority (`sync` is
-  normal priority and can wait long in Doze); everyone else's copy is queued with no push. Asks that waited together
-  for their phone get one answer, sent once it has taken its whole queue (`answerTellAsk`), so I'm woken once.
+at first an ask fired only when my phone next connected.
+
+**It arrives: the server tells** (2026-12-17, hen: "why bother danas phone? can't tge server handle this?", choosing
+"Server handles It arrives"). The server knows when their phone took what was queued for it, so it watches for me and
+their phone is told nothing (`Messaging.sendArrivalWatch`, the server's `watchArrival`; its docs/messaging.md, "Arrival
+watches"). My phone sets the watch on the contact or the group when It arrives turns on and covers messages that all
+reached the server, and after each message I send while it is on (an ask waiting for my next message sets it then);
+turning the ask off, or a delivered receipt firing it first, cancels it. One the server couldn't be reached for is set
+or cancelled once connected (`tell_watches_unsent`). The server's rule: some phone of the contact took the newest
+message of mine queued for them (any of their phones, as a delivered receipt says); a group: every other member's.
+Envelopes that expired or whose phone was revoked never count. Then it queues an `ARRIVED` envelope for this phone
+alone with a `message` push, which wakes it at once (`sync` can wait long in Doze), and forgets the watch; told at
+once when they took them already. My phone fires the ask on it (`takeArrived`), as a delivered receipt would, unless
+a message of mine it covers went after the server looked, or is still on the phone: then the watch is set again
+behind it. Whichever comes first, the `ARRIVED` or a delivered receipt, fires it, once. A group is told once, when
+the last member's phone took them, not once per member. It works whatever app their phone has.
+- **A server from before it** answers `watchArrival` with a GraphQL validation error: nothing is kept to try again,
+  and the ask fires on the delivered receipt when my phone next connects (receipts wake no one).
+- **Their phone, It arrives (the build before, PR 400)**: my phone used to tell the chat `TellAskContent.arrives`, and
+  their phone answered with a delivered receipt sent with PUSH_MESSAGE and push_user = me (`sendTellWake`,
+  `answerTellAsk`). This app always sends `arrives` false now; it still answers a `true` from a phone on that build.
+
+**Dana reads: their phone tells.** My phone tells the chat, inside the encrypted message, a `TellAskContent`
+(`reads`, the ids of my messages it covers; `arrives` always false; docs/design.md, "Inside an envelope"), queued with
+`PushKind.NONE` (no push; their phone takes it when it next connects, behind what I sent before it). It goes when I
+turn Dana reads on or off (off: their phone forgets it), after each message I send in a chat where it is on (naming
+that one too), and in a group when "Someone reads" has told (the other members forget it); not when an ask turns
+itself off after telling. One that couldn't go while offline goes once connected (`tell_asks_unsent`).
 - **Their phone, Dana reads**: it keeps, per chat and per asker (a group: each member who asked), the newest of my
   messages the ask names (`PttSettings` `tell_wakes`, `TellWake`, so it outlives a restart). The next read receipt it
   sends that names it, or a later message of mine, goes as usual (waking only the reader's own other phones, `sync`,
@@ -1703,15 +1719,14 @@ next one).
   the ask reveals nothing. A reader's other phone that sees the read copy forgets the ask too.
 - Their user is shown nothing. An ask from a blocked contact, a non-member, or naming ids their phone doesn't hold is
   ignored quietly.
-- **An older app on their side** skips the field: the ask still fires, but only when my phone next connects, as
+- **An older app on their side** skips the field: Dana reads still fires, but only when my phone next connects, as
   before.
-- My phone, woken by that `message` push, connects, takes the receipt and tells (`Messaging.wakeForPush` holds the
-  connection until the queue is in and a moment more; nothing else is notified for a push that brought only a
-  receipt). In a group each member's phone answers It arrives, so a phone may be woken once per member before the
-  last one tells.
+- My phone, woken by that `message` push (the read receipt's, or the server's `ARRIVED`), connects, takes it and tells
+  (`Messaging.wakeForPush` holds the connection until the queue is in and a moment more; nothing else is notified for
+  a push that brought only a receipt or an `ARRIVED`).
 
-- **It arrives**: fires when my latest message in the chat has reached their phone (its delivered receipt; arrival goes
-  in order, so all mine before it have too). It covers what of mine was waiting when I turned it on; if nothing was
+- **It arrives**: fires when my latest message in the chat has reached their phone (the server's `ARRIVED`, or its
+  delivered receipt; arrival goes in order, so all mine before it have too). It covers what of mine was waiting when I turned it on; if nothing was
   waiting, the next message I send (`TellWhen.ask`). In a group: once it has reached every other member's phone
   (`ReadMarks.reaches`, the same rule as the filled bubble).
 - **Dana reads**: fires when her read receipt covers my latest message. It covers my messages after the last one she

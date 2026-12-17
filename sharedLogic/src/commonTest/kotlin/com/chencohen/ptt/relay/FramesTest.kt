@@ -42,6 +42,24 @@ class FramesTest {
     }
 
     @Test
+    fun decodesTheArrivedEnvelopesTheServerMakes() {
+        // Go: Envelope{Id: "ab", SenderUser: "dana", RecipientUser: "hen", RecipientDevice: 1, Type: ARRIVED,
+        // ServerTimestamp: 1765900000000}, and a group's: {Id: "cd", RecipientUser: "hen", RecipientDevice: 2, Type:
+        // ARRIVED, Group: "g1"}.
+        val one = assertIs<EnvelopeFrame>(Frames.decode(hex("0a1a0a026162120464616e61220368656e280130084080b6debeb233"))?.kind).envelope
+        assertEquals(EnvelopeType.ARRIVED, one.type)
+        assertEquals("dana", one.senderUser)
+        assertEquals("", one.group)
+        assertEquals(1765900000000L, one.serverTimestamp)
+        assertEquals(0, one.ciphertext.size)
+        val group = assertIs<EnvelopeFrame>(Frames.decode(hex("0a110a026364220368656e280230085a026731"))?.kind).envelope
+        assertEquals(EnvelopeType.ARRIVED, group.type)
+        assertEquals("", group.senderUser)
+        assertEquals("g1", group.group)
+        assertEquals(2, group.recipientDevice)
+    }
+
+    @Test
     fun decodesSendResults() {
         val stale = assertIs<SendResultFrame>(Frames.decode(hex("22330a026331100322120a0368656e1205080110e12112040803106322060a0464616e612a0f64657669636573206368616e676564"))?.kind).sendResult
         assertEquals("c1", stale.clientId)

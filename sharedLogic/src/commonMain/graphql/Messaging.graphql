@@ -87,6 +87,10 @@ mutation Unblock($user: String!) {
   unblock(user: $user)
 }
 
+mutation WatchArrival($peer: String, $group: String, $on: Boolean!) {
+  watchArrival(peer: $peer, group: $group, on: $on)
+}
+
 query Contacts {
   contacts {
     user
