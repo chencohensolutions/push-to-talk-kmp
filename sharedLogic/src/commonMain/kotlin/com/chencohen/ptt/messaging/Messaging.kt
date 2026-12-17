@@ -1218,6 +1218,7 @@ internal class Messaging(
                 // floating window with no read receipt for what came before): writing reads first, as sendText says.
                 sendPendingReads()
                 flushOutbox()
+                sendUnsentTellAsks()
                 finishCaptions()
             }
             scope.launch { refreshPresence() }
@@ -1290,6 +1291,8 @@ internal class Messaging(
             if (author == device()?.user) {
                 ids.mapNotNull(store::message).filter { it.user == group.chat && !it.outgoing && !it.read }.forEach { store.putMessage(it.copy(read = true)) }
                 notifier?.read(group.chat)
+                // That phone woke whoever asked to be told (it had their ask too): this one forgets it.
+                forgetTellWakes(group.chat, ids)
                 publish()
                 return@onRead
             }
@@ -1321,6 +1324,7 @@ internal class Messaging(
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
         onWarm = { group, author, open -> if (author != device()?.user) takeWarm(group.chat, open) },
         onColors = { group, author, colors -> if (author != device()?.user) takeGroupColors(group.chat, author, colors) },
+        onTellAsk = { group, author, ask -> if (store.contact(author)?.blocked != true) takeTellAsk(group.chat, author, ask) },
         onReaction = { group, author, reaction -> takeReaction(group.chat, if (author == device()?.user) null else author, reaction) },
         onProfile = { _, author, profile -> if (author != device()?.user) takePicture(author, profile, contact = store.contact(author)?.paired == true) },
         onFullFace = { _, author, face -> if (author != device()?.user) takeFullFace(author, face) },
@@ -4099,6 +4103,153 @@ internal class Messaging(
             TellKind.READS -> talk.copy(tellReads = TellWhen.with(talk.tellReads, chat, on) { TellWhen.ask(kind, messages, members) })
         }
         setTalkSettings(next)
+        // Their phones are told, so the receipt that answers it wakes this one (a cancel: they forget it).
+        tellAskSoon(chat)
+    }
+
+    /** Chats whose asks are about to be told ([tellAskSoon]): changes made together go as one. */
+    private val tellAskDue = mutableSetOf<String>()
+
+    /** [sendTellAsk] for [chat] in a moment, once for every change made until then (both asks turned on at once). */
+    private fun tellAskSoon(chat: String) {
+        if (!tellAskDue.add(chat)) return
+        scope.launch {
+            tellAskDue.remove(chat)
+            sendTellAsk(chat)
+        }
+    }
+
+    /**
+     * Tells [chat] (a contact, or a group's members) this phone's "Tell me when" asks there as they are now
+     * ([TellAskContent]): which are on, and my messages they cover. Queued for their phones with no push, behind what I
+     * sent before it, so a phone that takes it has those already. Not connected: sent once it is.
+     */
+    private suspend fun sendTellAsk(chat: String) {
+        val talk = talkSettings()
+        val arrives = talk.tellArrives[chat]
+        val reads = talk.tellReads[chat]
+        val messages = store.messagesWith(chat)
+        val covered = listOfNotNull(arrives, reads).flatMap { TellWhen.covered(it, messages) }.mapTo(HashSet()) { it.id }
+        val ids = messages.filter { it.id in covered }.map { it.id }.takeLast(TellAskContent.MAX_IDS)
+        // It arrives that waits for my next message (all of mine are there) has nothing to answer yet: the send told next names it.
+        val arrivesNow = arrives != null && TellWhen.covered(arrives, messages).isNotEmpty()
+        val content = Content(tellAsk = TellAskContent(arrives = arrivesNow, reads = reads != null, ids = ids))
+        try {
+            val group = Group.idOf(chat)
+            if (group != null) groups.send(group, content, PushKind.NONE) else sender.send(chat, content, pushKind = PushKind.NONE)
+            if (chat in settings.tellAsksUnsent) settings.tellAsksUnsent -= chat
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: com.chencohen.ptt.relay.SocketUnavailableException) {
+            settings.tellAsksUnsent += chat
+        } catch (_: Exception) {
+            // Refused (blocked, not paired, out of the group): the ask fires when a receipt comes, as before.
+        }
+    }
+
+    /** The asks that couldn't be told while away ([sendTellAsk]); once connected. */
+    private suspend fun sendUnsentTellAsks() {
+        for (chat in settings.tellAsksUnsent) sendTellAsk(chat)
+    }
+
+    /** A message of mine went in [chat]: an ask on there is told again, now naming it too ([sendTellAsk]). */
+    private fun tellAfterSend(chat: String) {
+        val talk = talkSettings()
+        if (chat in talk.tellArrives || chat in talk.tellReads) tellAskSoon(chat)
+    }
+
+    /**
+     * [asker]'s "Tell me when" asks in [chat] ([TellAskContent]; one to one [chat] is [asker]): this phone answers with
+     * the receipt and a wake-up for [asker] alone ([sendTellWake]), and shows nothing. It arrives: at once, for the
+     * named messages this phone holds (everything queued before the ask came first), once their previews are here as
+     * for any delivered receipt. Dana reads: the next read receipt that covers the newest of them ([answerTellWakes]),
+     * kept until then; at once when they were read already. With Show I've read off for the chat nothing is kept and no
+     * read receipt goes, as ever. Both off: forgotten.
+     */
+    private fun takeTellAsk(chat: String, asker: String, ask: TellAskContent) {
+        val group = Group.idOf(chat) != null
+        val held = TellWakes.held(ask.ids.takeLast(TellAskContent.MAX_IDS), store.messagesWith(chat), asker, group)
+        val newest = held.lastOrNull()
+        var keep: TellWake? = null
+        var readNow: List<String> = emptyList()
+        if (ask.reads && newest != null && sendsRead(chat)) {
+            if (newest.read && !newest.readUntold) readNow = held.filter { it.read && !it.readUntold }.map { it.id } else keep = TellWake(newest.id, newest.at)
+        }
+        val wakes = settings.tellWakes
+        val before = wakes[chat].orEmpty()
+        val after = if (keep != null) before + (asker to keep) else before - asker
+        if (after != before) settings.tellWakes = if (after.isEmpty()) wakes - chat else wakes + (chat to after)
+        println("TalkTell: $asker asks in $chat (arrives ${ask.arrives}, reads ${ask.reads}), ${held.size} held here")
+        // Read says arrived too: one receipt answers both.
+        if (readNow.isNotEmpty()) answerTellAsk(chat, asker, read = true, readNow)
+        else if (ask.arrives && held.isNotEmpty()) answerTellAsk(chat, asker, read = false, held.map { it.id })
+    }
+
+    /** Answers on their way ([answerTellAsk]), by chat, asker and whether read: the ids each will name. */
+    private val tellAnswers = mutableMapOf<Triple<String, String, Boolean>, LinkedHashSet<String>>()
+
+    /**
+     * Answers [asker]'s ask in [chat] with a receipt ([read] or delivered) for [ids] and a wake-up ([sendTellWake]),
+     * once this phone has taken everything queued for it: asks that waited for it together (each turn and each message
+     * sent while one is on told it again) get one answer, so the asker is woken once. A delivered one waits for the
+     * messages' previews, as any delivered receipt does.
+     */
+    private fun answerTellAsk(chat: String, asker: String, read: Boolean, ids: List<String>) {
+        val key = Triple(chat, asker, read)
+        tellAnswers[key]?.let { it += ids; return }
+        tellAnswers[key] = LinkedHashSet(ids)
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(TELL_ANSWER_WAIT_MS) { socket.state.first { it is SocketState.Live } }
+            val all = tellAnswers.remove(key)?.toList() ?: return@launch
+            if (!read) all.forEach { previewsHere(chat, it) }
+            sendTellWake(chat, ReceiptContent(read = read, ids = all), asker)
+        }
+    }
+
+    /**
+     * Sends [receipt] to [chat] with a wake-up for [asker] alone: PUSH_MESSAGE with push_user, the kind that wakes a
+     * dozing phone at once (high priority; `sync` may wait long in Doze), and honest, as their phone then notifies
+     * ("Tell me when"). Everyone else's copy is queued with no push. True when the server took it.
+     */
+    private suspend fun sendTellWake(chat: String, receipt: ReceiptContent, asker: String): Boolean {
+        val content = Content(receipt = receipt)
+        return try {
+            val group = Group.idOf(chat)
+            if (group != null) groups.send(group, content, PushKind.MESSAGE, pushUser = asker) else sender.send(chat, content, pushKind = PushKind.MESSAGE, pushUser = asker)
+            println("TalkTell: woke $asker in $chat (${if (receipt.read) "read" else "arrived"})")
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * A read receipt naming [ids] went to [chat]: each kept ask it answers ([TellWakes.answers]) gets the same receipt
+     * again with its wake-up ([sendTellWake]), and is forgotten. A second Send, so the first still wakes only this
+     * user's own other phones (to take the notification down) and this one only the asker.
+     */
+    private suspend fun answerTellWakes(chat: String, ids: List<String>) {
+        val kept = settings.tellWakes[chat] ?: return
+        val group = Group.idOf(chat) != null
+        for ((asker, wake) in kept) {
+            if (!TellWakes.answers(wake, ids, asker, group, store::message)) continue
+            if (sendTellWake(chat, ReceiptContent(read = true, ids = ids), asker)) forgetTellWake(chat, asker)
+        }
+    }
+
+    private fun forgetTellWake(chat: String, asker: String) {
+        val wakes = settings.tellWakes
+        val left = wakes[chat].orEmpty() - asker
+        settings.tellWakes = if (left.isEmpty()) wakes - chat else wakes + (chat to left)
+    }
+
+    /** Another phone of this user read [ids] in [chat] and woke whoever asked (it had the ask too): forgotten here. */
+    private fun forgetTellWakes(chat: String, ids: List<String>) {
+        val kept = settings.tellWakes[chat] ?: return
+        val group = Group.idOf(chat) != null
+        for ((asker, wake) in kept) if (TellWakes.answers(wake, ids, asker, group, store::message)) forgetTellWake(chat, asker)
     }
 
     /** A group's other members, for "Tell me when" (null: a one-to-one chat). */
@@ -4120,6 +4271,9 @@ internal class Messaging(
         val read = fired.filter { it.kind == TellKind.READS }.mapTo(HashSet()) { it.chat }
         val fresh = talkSettings()
         setTalkSettings(fresh.copy(tellArrives = fresh.tellArrives - arrived, tellReads = fresh.tellReads - read))
+        // A group's first reader told: the other members' phones, which keep the ask too, forget it, so their reading
+        // later wakes no one for nothing. (One to one the reader's phone forgot it as it woke this one.)
+        for (chat in read) if (Group.idOf(chat) != null) tellAskSoon(chat)
         val front = _state.value.front
         for (notice in TellWhen.toTell(fired)) {
             val inView = front.chatInFront == notice.chat || front.floatingChat == notice.chat
@@ -4174,7 +4328,9 @@ internal class Messaging(
         var sentMedia: MediaContent? = null
         if (message.clip != null) {
             talk.deliverVoice(message.id)
-            return store.message(message.id) ?: message
+            val sent = store.message(message.id) ?: message
+            if (sent.status != MessageStatus.PENDING && sent.status != MessageStatus.FAILED) tellAfterSend(sent.user)
+            return sent
         }
         // What this phone has of the chat as the message is written ([WroteFrom]): taken at its first try, which is its
         // Send (a picture's caption written meanwhile was in view), and kept for the outbox's later tries.
@@ -4224,6 +4380,8 @@ internal class Messaging(
         val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status, at = accepted.at.takeIf { it > 0 } ?: now.at)
         store.putMessage(updated)
         publish()
+        // "Tell me when" is on in the chat: told again behind this message, naming it.
+        if (status == MessageStatus.SENT) tellAfterSend(updated.user)
         // A face made for them went: its bytes needn't be kept for another try.
         if (status == MessageStatus.SENT && updated.faceGift == FaceGift.SENT) {
             store.putFaceGift(updated.user, null)
@@ -4408,6 +4566,8 @@ internal class Messaging(
         try {
             val group = Group.idOf(user)
             if (group != null) groups.send(group, content, push, pushUser = wake) else sender.send(user, content, pushKind = push, pushUser = wake)
+            // Someone asked to be told when this is read ("Tell me when"): it goes again, waking them.
+            if (read) answerTellWakes(user, ids)
         } catch (e: CancellationException) {
             throw e
         } catch (e: com.chencohen.ptt.relay.SocketUnavailableException) {
@@ -5165,6 +5325,7 @@ internal class Messaging(
             content.receipt?.takeIf { it.read }?.let { receipt ->
                 receipt.ids.mapNotNull(store::message).filter { !it.outgoing && !it.read }.forEach { store.putMessage(it.copy(read = true)) }
                 notifier?.read(to)
+                forgetTellWakes(to, receipt.ids)
             }
             return
         }
@@ -5249,6 +5410,7 @@ internal class Messaging(
             }
         }
         content.typing?.let { typing -> takeTyping(contact.user, typing) }
+        content.tellAsk?.let { takeTellAsk(contact.user, contact.user, it) }
         content.reaction?.let { takeReaction(contact.user, contact.user, it) }
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
@@ -5470,6 +5632,9 @@ internal class Messaging(
     companion object {
         /** BatteryTold's mark for a chat told the sharing stopped. */
         private const val OFF = "off"
+
+        /** How long an answer to a "Tell me when" ask waits for the rest of the queue ([answerTellAsk]) at most. */
+        const val TELL_ANSWER_WAIT_MS = 30_000L
 
         /** A history's pictures from these last days have their previews fetched as it comes; older ones on scroll. */
         const val HISTORY_PREVIEW_DAYS = 30

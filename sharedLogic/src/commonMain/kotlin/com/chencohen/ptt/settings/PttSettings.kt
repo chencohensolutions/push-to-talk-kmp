@@ -496,6 +496,19 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_TELL_READS)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.TellAsk>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_TELL_READS, json.encodeToString(value))
 
+    /**
+     * The other side's "Tell me when" › reads asks this phone answers (Messaging.takeTellAsk; 2026-12-17, hen): by chat,
+     * then by the user who asked, the newest of their messages it covers. The next read receipt that covers it wakes them.
+     */
+    var tellWakes: Map<String, Map<String, com.chencohen.ptt.messaging.TellWake>>
+        get() = store.getString(KEY_TELL_WAKES)?.let { runCatching { json.decodeFromString<Map<String, Map<String, com.chencohen.ptt.messaging.TellWake>>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_WAKES, json.encodeToString(value))
+
+    /** The chats whose "Tell me when" asks changed while this phone wasn't connected: told to the chat once it is. */
+    var tellAsksUnsent: Set<String>
+        get() = store.getString(KEY_TELL_UNSENT)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_TELL_UNSENT, json.encodeToString(value.sorted()))
+
     /** The chats whose read receipts aren't sent (Show I've read off; TalkSettings.hideRead). */
     var hideReadChats: Set<String>
         get() = store.getString(KEY_HIDE_READ)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -669,6 +682,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_WHISPER_LEVELS = "whisper_levels"
         private const val KEY_TELL_ARRIVES = "tell_arrives"
         private const val KEY_TELL_READS = "tell_reads"
+        private const val KEY_TELL_WAKES = "tell_wakes"
+        private const val KEY_TELL_UNSENT = "tell_asks_unsent"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
         private const val KEY_READ_NEW = "read_new_chats"

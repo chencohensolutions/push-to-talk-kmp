@@ -5,8 +5,10 @@ import kotlinx.serialization.Serializable
 /**
  * "Tell me when" (2026-12-17, hen: "i want to be notified somehow when the recipient read the messages or when the
  * recipient becomes available if it phone was offline ... maybe add the features in the quick menu"; the approved mock
- * `notify-read/`, "A" with B's "Tell me" chip): two one-time asks per chat, kept on this phone only. Nothing is sent
- * and the other side is never told: they fire on the delivered and read receipts this phone already gets.
+ * `notify-read/`, "A" with B's "Tell me" chip): two one-time asks per chat. They fire on the delivered and read
+ * receipts this phone gets. Receipts wake no one (2026-12-06), so the asks are told to the other phones too
+ * (TellAskContent; 2026-12-17, hen: "how come the client know when message arrives or read? the server need to notify
+ * no?"): the receipt that answers one comes with a wake-up for this phone ([TellWakes]). Their user is shown nothing.
  */
 enum class TellKind {
     /** "It arrives": my messages reached their phone (a group: every member's). */
@@ -150,4 +152,33 @@ object TellWhen {
         if (reach == ReadMarks.Reach.RECEIVED || reach == ReadMarks.Reach.FAILED || reach == null) return null
         return (last.at + CHIP_AFTER_MS).takeIf { it > now }
     }
+}
+
+/**
+ * A "Tell me when" › reads ask of the other side that this phone answers: the newest of the asker's messages it covers
+ * ([id], sent at [at]). The next read receipt that names it, or a later message of the asker's, wakes them.
+ */
+@Serializable
+data class TellWake(val id: String, val at: Long = 0)
+
+/** The rules of the other side's asks on this phone (Messaging.takeTellAsk, Messaging.sendReceipt). */
+object TellWakes {
+    /**
+     * The asker's messages named in an ask that this phone holds, oldest first: of [messages] (the chat's), those in
+     * [ids] that came from [asker] ([group]: a group's chat, where the author says who wrote it).
+     */
+    fun held(ids: List<String>, messages: List<TextMessage>, asker: String, group: Boolean): List<TextMessage> {
+        val named = ids.toHashSet()
+        return messages.filter { it.id in named && from(it, asker, group) }
+    }
+
+    /** Whether [m] is a message of [asker]'s in its chat (one to one: any of theirs; a group: its author). */
+    fun from(m: TextMessage, asker: String, group: Boolean): Boolean = !m.outgoing && (!group || m.author == asker)
+
+    /**
+     * Whether a read receipt naming [ids] answers [wake] of [asker]: it names the newest message the ask covers, or a
+     * later one of theirs ([messageOf]: what this phone holds by id).
+     */
+    fun answers(wake: TellWake, ids: Collection<String>, asker: String, group: Boolean, messageOf: (String) -> TextMessage?): Boolean =
+        ids.any { id -> id == wake.id || messageOf(id)?.let { from(it, asker, group) && it.at > wake.at } == true }
 }

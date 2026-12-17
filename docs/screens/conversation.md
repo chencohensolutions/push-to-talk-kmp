@@ -142,7 +142,8 @@ mine, it moves nothing (`ReadMarks.progress`).
 Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"): a received one goes with no
 push, a read one wakes only the reader's own other phones (`push_user`), which take its notification down, in a group
 as one to one. The others pick them up when they next connect and show the server's time, not the time picked up;
-one that couldn't go waits for the connection, in a group too (`Messaging.sendReceipt`).
+one that couldn't go waits for the connection, in a group too (`Messaging.sendReceipt`). The one exception: a receipt that answers my
+"Tell me when" ask goes again with a `message` wake-up for me alone (2026-12-17; "Tell me when" below).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go
@@ -1673,9 +1674,41 @@ on for Android only); its bubble still shows 🔉.
 
 ### Tell me when (2026-12-17, hen: "i want to be notified somehow when the recipient read the messages or when the recipient becomes available if it phone was offline ... maybe add the features in the quick menu"; the approved mock `notify-read/` in the project's files, "A + B": A, plus only B's "Tell me" chip)
 
-Two **one-time asks** per chat, on this phone only (`TellWhen`; kept in `TalkSettings.tellArrives` and `tellReads`,
-`PttSettings` `tell_arrives` / `tell_reads`, so they outlive a restart). Nothing is sent: they fire on the delivered
-and read receipts this phone already gets, and the other side is never told. No server or protocol change.
+Two **one-time asks** per chat (`TellWhen`; kept in `TalkSettings.tellArrives` and `tellReads`, `PttSettings`
+`tell_arrives` / `tell_reads`, so they outlive a restart). They fire on the delivered and read receipts this phone
+gets. No server or protocol change.
+
+**How it wakes my phone** (2026-12-17, hen: "how come the client know when message arrives or read? the server need
+to notify no?"). Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"; `sendReceipt`), so
+at first an ask fired only when my phone next connected. Now my phone tells the chat, inside the encrypted message, a
+`TellAskContent` (`arrives`, `reads`, the ids of my messages it covers; docs/design.md, "Inside an envelope"), queued
+with `PushKind.NONE` (no push; their phone takes it when it next connects, behind what I sent before it). It goes when
+I turn an ask on, after each message I send in a chat whose ask is on (naming that one too), when I turn one off (both
+off: their phone forgets it), and in a group when "Someone reads" has told (the other members forget it); not when
+an ask turns itself off after telling. Both turned on at once go as one; one that couldn't go while offline goes once
+connected (`tell_asks_unsent`). `arrives` is set only while It arrives waits for messages that are there (not for my
+next one).
+- **Their phone, It arrives**: on taking the ask it has everything queued before it, so it answers at once with a
+  delivered receipt for the named messages it holds (once their previews are here, as any delivered receipt), sent
+  with **PUSH_MESSAGE and push_user = me** (`sendTellWake`): only my phones are woken, and at high priority (`sync` is
+  normal priority and can wait long in Doze); everyone else's copy is queued with no push. Asks that waited together
+  for their phone get one answer, sent once it has taken its whole queue (`answerTellAsk`), so I'm woken once.
+- **Their phone, Dana reads**: it keeps, per chat and per asker (a group: each member who asked), the newest of my
+  messages the ask names (`PttSettings` `tell_wakes`, `TellWake`, so it outlives a restart). The next read receipt it
+  sends that names it, or a later message of mine, goes as usual (waking only the reader's own other phones, `sync`,
+  so they take its notification down) and then **a second Send of the same receipt** with PUSH_MESSAGE for me alone;
+  then it forgets. A Send has one push kind and one push user, and this keeps both wake-ups as they should be (the
+  copy to the reader's other phones and to me is a duplicate, which receipts don't mind). Already read when the ask
+  comes: answered at once. With **That I've read** off for the chat nothing is kept and no receipt goes, as ever, so
+  the ask reveals nothing. A reader's other phone that sees the read copy forgets the ask too.
+- Their user is shown nothing. An ask from a blocked contact, a non-member, or naming ids their phone doesn't hold is
+  ignored quietly.
+- **An older app on their side** skips the field: the ask still fires, but only when my phone next connects, as
+  before.
+- My phone, woken by that `message` push, connects, takes the receipt and tells (`Messaging.wakeForPush` holds the
+  connection until the queue is in and a moment more; nothing else is notified for a push that brought only a
+  receipt). In a group each member's phone answers It arrives, so a phone may be woken once per member before the
+  last one tells.
 
 - **It arrives**: fires when my latest message in the chat has reached their phone (its delivered receipt; arrival goes
   in order, so all mine before it have too). It covers what of mine was waiting when I turned it on; if nothing was

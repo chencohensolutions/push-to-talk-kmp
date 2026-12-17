@@ -42,6 +42,9 @@ woken by the server's push and reads the texts from its queue; nothing of a text
   title **Dana read your message(s)** (Dana קרא / קראה את ההודעות שלך by Dana's gender; neutral ההודעות שלך נקראו אצל
   Dana), text the last message's line as the chat list says it (`MessagePreview`); a group: the first member who read
   it named, the group's name in the top line. Both at once (it was read, so it arrived): only the reading is told.
+  It comes promptly even with my phone asleep: the receipt that tells it is sent by their phone with a `message`
+  wake-up for me alone (conversation.md, "How it wakes my phone"); an older app there wakes no one, and it comes
+  when my phone next connects. Such a wake-up brings only the receipt, and nothing but this notification shows.
   With the chat open and in view (its screen, or the floating chat) there is no notification, only a soft buzz
   (`EFFECT_TICK`). Android only for now; iOS has no notifier yet.
 
