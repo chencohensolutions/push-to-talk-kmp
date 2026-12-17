@@ -312,6 +312,25 @@ internal class FakeServer {
 
         override suspend fun unblock(user: String): Boolean = blocks.remove(device.user to user)
 
+        override suspend fun watchArrival(peer: String?, group: String?, on: Boolean): Boolean {
+            watchCalls += Triple(device, peer ?: group.orEmpty(), on)
+            if (!watchesKnown) throw ApiException("GRAPHQL_VALIDATION_FAILED", "Cannot query field \"watchArrival\" on type \"Mutation\".")
+            if (watchFails > 0) {
+                watchFails--
+                throw IllegalStateException("unreachable")
+            }
+            if (peer.isNullOrEmpty() == group.isNullOrEmpty()) throw ApiException(null, "name a peer or a group")
+            val w = Watch(device, peer.orEmpty(), group.orEmpty())
+            if (!on) {
+                watches -= w
+                return true
+            }
+            mayWatch(w)?.let { throw ApiException(it, it) }
+            watches += w
+            lookAt(w)
+            return true
+        }
+
         override suspend fun contacts(): ServerContacts = ServerContacts(
             contacts = pairs.filter { device.user in it }.map { pair ->
                 val other = (pair - device.user).first()
@@ -434,6 +453,74 @@ internal class FakeServer {
         connections[to]?.deliver(envelope)
     }
 
+    // --- Arrival watches (the server's docs/messaging.md, "Arrival watches"; 2026-12-17) ------------------------------
+
+    /** A device's watch on [peer] one to one, or on [group]. */
+    data class Watch(val asker: DeviceAddress, val peer: String, val group: String)
+
+    /** The newest envelope a sender queued for a device in a conversation, and whether the device took it. */
+    private class Arrival(val id: String, val at: Long, var taken: Boolean)
+
+    /** By (recipient device, sender user, conversation: "" one to one, else the group). */
+    private val arrivals = mutableMapOf<Triple<DeviceAddress, String, String>, Arrival>()
+    val watches = mutableSetOf<Watch>()
+    /** Every ARRIVED the server made, in order. */
+    val arrivedTold = mutableListOf<Envelope>()
+    /** Each watchArrival call: the device, its peer or group, and on. */
+    val watchCalls = mutableListOf<Triple<DeviceAddress, String, Boolean>>()
+    /** False: a server from before watchArrival (a GraphQL validation error). */
+    var watchesKnown = true
+    /** The next watchArrival calls fail as an unreachable server does. */
+    var watchFails = 0
+
+    private fun recordArrival(to: DeviceAddress, sender: String, conv: String, id: String, at: Long) {
+        if (to.user != sender) arrivals[Triple(to, sender, conv)] = Arrival(id, at, false)
+    }
+
+    private fun mayWatch(w: Watch): String? {
+        if (w.group.isNotEmpty()) return if (groups[w.group]?.members?.contains(w.asker.user) == true) null else ApiCodes.NOT_MEMBER
+        if (identityKeys[w.peer] == null && active(w.peer).isEmpty()) return ApiCodes.UNKNOWN_USER
+        if (blocked(w.asker.user, w.peer)) return ApiCodes.BLOCKED
+        if (setOf(w.asker.user, w.peer) !in pairs && !shareGroup(w.asker.user, w.peer)) return ApiCodes.NOT_PAIRED
+        return null
+    }
+
+    /** Some device of [user] took the newest of [sender]'s envelopes for any of its devices in [conv]. */
+    private fun arrived(sender: String, user: String, conv: String): Boolean {
+        val rows = arrivals.filterKeys { it.first.user == user && it.second == sender && it.third == conv }.values
+        val newest = rows.maxOfOrNull { it.at } ?: return false
+        return rows.any { it.taken && it.at == newest }
+    }
+
+    private fun lookAt(w: Watch) {
+        if (mayWatch(w) != null) {
+            watches -= w
+            return
+        }
+        val targets = if (w.group.isEmpty()) listOf(w.peer) else groups.getValue(w.group).members.filter { it != w.asker.user }
+        val conv = w.group
+        if (!targets.all { arrived(w.asker.user, it, conv) }) return
+        if (!watches.remove(w)) return
+        val told = Envelope(id = "e${nextId++}", senderUser = w.peer, recipientUser = w.asker.user, recipientDevice = w.asker.device,
+            type = EnvelopeType.ARRIVED, group = w.group, serverTimestamp = 1_000_001L + nextId)
+        arrivedTold += told
+        enqueue(told)
+    }
+
+    /** [device] took [ids]: the watches on what it took are looked at. */
+    private fun ack(device: DeviceAddress, ids: List<String>) {
+        val queue = queues[device] ?: return
+        val took = queue.filter { it.id in ids }
+        queue.removeAll(took)
+        for (e in took) {
+            val conv = e.group
+            val row = arrivals[Triple(device, e.senderUser, conv)]?.takeIf { it.id == e.id } ?: continue
+            row.taken = true
+            watches.filter { it.asker.user == e.senderUser && (if (conv.isEmpty()) it.group.isEmpty() && it.peer == device.user else it.group == conv) }
+                .forEach(::lookAt)
+        }
+    }
+
     /** Users every 1:1 Send to is refused (a phone out of reach), until taken out. */
     val refuseSendsTo = mutableSetOf<String>()
 
@@ -484,6 +571,7 @@ internal class FakeServer {
         val at = 1_000_001L + nextId
         val ids = send.envelopes.map { e ->
             val id = "e${nextId++}"
+            if (!send.ephemeral) recordArrival(DeviceAddress(e.recipientUser, e.recipientDevice), from.user, "", id, at)
             enqueue(e.copy(id = id, senderUser = from.user, senderDevice = from.device, routingToken = "", recipientRegistrationId = 0, serverTimestamp = at))
             id
         }
@@ -516,6 +604,7 @@ internal class FakeServer {
         val at = 1_000_001L + nextId
         val ids = want.sortedBy { it.toString() }.map { to ->
             val id = "e${nextId++}"
+            if (!send.ephemeral) recordArrival(to, from.user, g.id, id, at)
             enqueue(e.copy(id = id, senderUser = from.user, senderDevice = from.device, recipientUser = to.user, recipientDevice = to.device, group = g.id, serverTimestamp = at))
             id
         }
@@ -780,7 +869,7 @@ internal class FakeServer {
 
         override suspend fun send(bytes: ByteArray) {
             when (val kind = Frames.decode(bytes)?.kind) {
-                is AckFrame -> queues[device]?.removeAll { it.id in kind.ack.ids }
+                is AckFrame -> ack(device, kind.ack.ids)
                 is SendFrame -> incoming.trySend(Frames.encode(Frame(SendResultFrame(send(device, kind.send)))))
                 is TalkStartFrame -> {
                     stallStarts?.await()

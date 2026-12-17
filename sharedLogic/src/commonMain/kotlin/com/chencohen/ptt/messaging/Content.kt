@@ -183,6 +183,9 @@ internal data class Content(
  * receiver's phone answers [arrives] at once with a delivered receipt for the ids it holds, and sends its next read
  * receipt that covers the newest of them with the same wake-up (a push of kind message for the sender alone). Nothing
  * of it is shown on the receiver's phone.
+ *
+ * Since 2026-12-17 the server watches for It arrives (watchArrival, ARRIVED) and this app always sends [arrives] false;
+ * the field and the answer to it stay, for asks from phones on the build before (PR 400).
  */
 @Serializable
 internal data class TellAskContent(

@@ -39,6 +39,7 @@ import com.chencohen.ptt.graphql.PrekeyBundlesQuery
 import com.chencohen.ptt.graphql.PrekeyCountQuery
 import com.chencohen.ptt.graphql.ReplaceIdentityKeyMutation
 import com.chencohen.ptt.graphql.UnblockMutation
+import com.chencohen.ptt.graphql.WatchArrivalMutation
 import com.chencohen.ptt.graphql.UnpairMutation
 import com.chencohen.ptt.graphql.UploadPrekeysMutation
 import com.chencohen.ptt.graphql.type.PairState
@@ -197,6 +198,14 @@ internal interface MessagingApi {
     suspend fun removeFromGroup(group: String, user: String): ServerGroup
 
     suspend fun deleteGroup(group: String): Boolean
+
+    /**
+     * "Tell me when" › It arrives, on the server (watchArrival, 2026-12-17): sets ([on]) or cancels this device's
+     * one-time watch on [peer] or [group]; the server answers with an ARRIVED envelope once what this user sent there
+     * was taken. A server from before it answers with a GraphQL validation error ([ApiException]).
+     */
+    suspend fun watchArrival(peer: String?, group: String?, on: Boolean): Boolean =
+        throw ApiException("GRAPHQL_VALIDATION_FAILED", "Cannot query field \"watchArrival\" on type \"Mutation\".")
 
     /** The server has LiveKit beside it (`serverInfo.liveTalk`). */
     suspend fun liveTalk(): Boolean = false
@@ -444,6 +453,9 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
     override suspend fun block(user: String): Boolean = run { it.mutation(BlockMutation(user)).execute() }.block
 
     override suspend fun unblock(user: String): Boolean = run { it.mutation(UnblockMutation(user)).execute() }.unblock
+
+    override suspend fun watchArrival(peer: String?, group: String?, on: Boolean): Boolean =
+        run { it.mutation(WatchArrivalMutation(Optional.presentIfNotNull(peer), Optional.presentIfNotNull(group), on)).execute() }.watchArrival
 
     override suspend fun contacts(): ServerContacts {
         val data = run { it.query(ContactsQuery()).execute() }
