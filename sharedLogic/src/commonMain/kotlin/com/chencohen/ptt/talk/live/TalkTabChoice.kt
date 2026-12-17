@@ -17,11 +17,18 @@ object TalkTabChoice {
     fun started(talkingTo: Set<String>, before: Set<String>): String? = talkingTo.firstOrNull { it !in before }
 
     /** The chosen row among [chats] (the tab's, in order); null for an empty tab. */
-    fun chosen(chats: List<String>, busy: Boolean, started: String?, asked: String?): String? = when {
+    fun chosen(chats: List<String>, busy: Boolean, started: String?, asked: String?): String? = chosen(chats, busy, started, asked, emptySet())
+
+    /**
+     * The same with the Talk screen's archive ([archived], ChatArchive; 2026-12-16, hen): who just started talking is
+     * put on the stage even from the archive, and so is the one asked for (opened from the archive's page); only the
+     * latest, when nothing else says, is the latest not in the archive.
+     */
+    fun chosen(chats: List<String>, busy: Boolean, started: String?, asked: String?, archived: Set<String>): String? = when {
         chats.isEmpty() -> null
         !busy && started != null && started in chats -> started
         asked != null && asked in chats -> asked
-        else -> chats.first()
+        else -> chats.firstOrNull { it !in archived } ?: chats.first()
     }
 
     /** A row's tap: it is asked for, unless my push runs (the chosen row stays); null: no change. */

@@ -31,6 +31,25 @@ woken by the server's push and reads the texts from its queue; nothing of a text
   the key is accepted, here or on another phone.
 - **"<name> is back on Talk"** (`cameBack`): a contact signed back in with this phone's invite, so their new phone
   is OK'd without a tap. "Your link got them back on, on a new phone. Your chat is open again.", **Say hi**.
+- **"Dana's phone is back"** and **"Dana read your messages"** (2026-12-17, hen: "i want to be notified somehow when
+  the recipient read the messages or when the recipient becomes available if it phone was offline"; mock
+  `notify-read/` in the project's files, "A"; `told`, `TellNotice`): the chat's one-time **Tell me when** asks
+  (conversation.md, the options drawer). One notification per chat (tag `tell`, apart from its messages'), on the
+  chat's own message sound (Talk's chime or the phone's, as Settings › Message sound says), a tap opens the chat; it
+  is told once and the ask turns itself off. **It arrives**: title **Dana's phone is back** (הטלפון של Dana חזר), text
+  **Your message arrived** / **Your 2 messages arrived** (ההודעה שלך הגיעה / שתי ההודעות שלך הגיעו), the count being
+  my messages that were waiting; a group: the group's name, **Your 2 messages reached everyone**. **Dana reads**:
+  title **Dana read your message(s)** (Dana קרא / קראה את ההודעות שלך by Dana's gender; neutral ההודעות שלך נקראו אצל
+  Dana), text the last message's line as the chat list says it (`MessagePreview`); a group: the first member who read
+  it named, the group's name in the top line. Both at once (it was read, so it arrived): only the reading is told.
+  It comes promptly even with my phone asleep: It arrives is told by the server (2026-12-17: an `ARRIVED` with a
+  `message` push for this phone alone, whatever app their phone has; a group once, when the last member's phone took
+  them), and Dana reads by the receipt their phone sends with a `message` wake-up for me alone (conversation.md, "How
+  it wakes my phone"); an older app there, or a server from before arrival watches, wakes no one, and it comes when
+  my phone next connects. Such a wake-up brings only the `ARRIVED` or the receipt, and nothing but this notification
+  shows.
+  With the chat open and in view (its screen, or the floating chat) there is no notification, only a soft buzz
+  (`EFFECT_TICK`). Android only for now; iOS has no notifier yet.
 
 ## Sound
 
@@ -47,12 +66,15 @@ the new one. A channel's sound can't change once made, so each kind has a channe
 | Missed call | `calls_missed_chime` | yes: Phone's sound posts on `calls_missed` |
 | App updates | `app_updates_chime` | no, always Talk's |
 
-**A busy group beeps once** (2026-12-15, hen: "message in groups shouldn't beep on every message, first message make
-a beep, and silent until 5 minutes of group idle"; `GroupBeeps`): a group's message beeps only when nothing came in
-that group (anyone's message, mine too) in the five minutes before it. Each message starts the five minutes again,
-so a lively group beeps once and then comes silently: the notification is updated, listed and counted, without sound
-or vibration, and the quick-reply window, when it takes the message, plays no sound either. One-to-one chats beep on
-every message; urgent and quiet messages keep their own rules.
+**A busy chat beeps once** (2026-12-15, hen: "message in groups shouldn't beep on every message, first message make
+a beep, and silent until 5 minutes of group idle"; one-to-one chats too since 2026-12-16, hen: "i want that to one on
+one chat also"; `ChatBeeps`): a chat's message beeps only when nothing came in that chat (anyone's message, mine too)
+in the five minutes before it. Each message starts the five minutes again, so a lively chat beeps once and then comes
+silently: the notification is updated, listed and counted, without sound or vibration, and the quick-reply window,
+when it takes the message, plays no sound either. Urgent and quiet messages keep their own rules. A message its writer
+sent with **Sound for the next message** (the chat's options drawer, conversation.md; `TextMessage.sound`) beeps even in
+a busy chat. Pushes don't count (2026-12-16, hen: "push voice shouldn't trigger the silent mode"): a push and the
+words written out from it neither start nor extend the five minutes (`ChatBeeps.counts`); a recorded voice message does.
 
 The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
 numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other
@@ -705,7 +727,7 @@ lifecycle on the window's root view), so it never showed; fixed.
 
 - **2026-12-12 (hen): a push's words never open it** ("when i push to sharon voice, it opens the chat floating window,
   it shouldn't"). The text a push's talker sends with its words (`TextMessage.voice`) comes read where the push was
-  heard, so nothing is notified; where it wasn't (silenced, missed) it goes to the shade, not the window, unless the
+  heard, so nothing is notified (but only a delivered receipt goes: it is told read when the chat is read, 2026-12-16); where it wasn't (silenced, missed) it goes to the shade, not the window, unless the
   window is already open on that chat.
 
 - **2026-11-25 (hen): live pills and videos are not in this window** ("the video and pills should appear from the

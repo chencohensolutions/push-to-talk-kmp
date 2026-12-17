@@ -104,6 +104,59 @@ class GroupsTest {
     }
 
     @Test
+    fun tellMeWhenInAGroupTheServerTellsArrivalOnceAndTheFirstReaderWakesTheAsker() = runTest {
+        // 2026-12-17 (hen): It arrives is the server's (once every member's phone took it, one wake-up, not one per
+        // member); reading, the first reader's phone wakes hen.
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        val chat = Group.chatOf(id)
+        fun wakes() = server.accepted.filter { it.pushKind == PushKind.MESSAGE && it.pushUser == "hen" }
+        fun asks() = server.accepted.mapNotNull { server.contentOf(it)?.tellAsk }
+
+        // Noa's phone is off.
+        noa.controller.stop()
+        advanceUntilIdle()
+        val text = hen.messaging.sendText(chat, "dinner at 8?")
+        advanceUntilIdle()
+        hen.messaging.setTell(chat, TellKind.ARRIVES, true)
+        hen.messaging.setTell(chat, TellKind.READS, true)
+        advanceUntilIdle()
+        assertEquals(TellAskContent(arrives = false, reads = true, ids = listOf(text.id)), asks().last(), "reading told to their phones")
+        assertEquals(setOf(FakeServer.Watch(hen.address, "", id)), server.watches, "arriving watched by the server")
+        assertTrue(wakes().isEmpty(), "dana's phone answers nothing")
+        assertTrue(chat in hen.state.talkSettings.tellArrives, "not at every member yet")
+        assertTrue(server.arrivedTold.isEmpty())
+
+        // Noa's phone is back: now it reached everyone, and hen is told once.
+        noa.controller.start()
+        advanceUntilIdle()
+        assertEquals(1, server.arrivedTold.size)
+        assertEquals(id, server.arrivedTold.single().group)
+        assertFalse(chat in hen.state.talkSettings.tellArrives)
+        assertTrue(wakes().isEmpty())
+        assertEquals(setOf("hen"), dana.settings.tellWakes[chat]?.keys)
+        assertEquals(setOf("hen"), noa.settings.tellWakes[chat]?.keys)
+
+        // Dana reads first: her receipt wakes hen, whose ask is done, and the other members are told to forget it.
+        dana.messaging.markRead(chat)
+        advanceUntilIdle()
+        assertEquals(1, wakes().size)
+        assertTrue(server.contentOf(wakes().last())!!.receipt!!.read)
+        assertTrue(hen.state.talkSettings.tellReads.isEmpty())
+        assertEquals(TellAskContent(arrives = false, reads = false, ids = emptyList()), asks().last())
+        assertTrue(noa.settings.tellWakes.isEmpty())
+        assertTrue(dana.settings.tellWakes.isEmpty())
+
+        // Noa reads later: nobody is woken for it.
+        noa.messaging.markRead(chat)
+        advanceUntilIdle()
+        assertEquals(1, wakes().size)
+        assertEquals(1, server.arrivedTold.size)
+        listOf(hen, dana, noa).forEach { it.stop() }
+    }
+
+    @Test
     fun threeUsersChatInAGroup() = runTest {
         val server = FakeServer()
         val (hen, dana, noa) = trip(server)

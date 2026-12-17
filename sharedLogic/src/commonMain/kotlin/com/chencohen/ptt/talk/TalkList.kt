@@ -15,7 +15,21 @@ object TalkList {
      * searching only the chats whose name ([nameOf]) has [query] in it.
      */
     fun rows(latestFirst: List<String>, chosen: String?, query: String, nameOf: (String) -> String): List<String> =
-        latestFirst.filter { it != chosen && matches(nameOf(it), query) }
+        rows(latestFirst, chosen, query, emptySet(), nameOf)
+
+    /**
+     * The same, without the chats in the archive ([archived], ChatArchive; 2026-12-16, hen): they are behind the
+     * "Archive · n" pill at the list's end. A search finds them too.
+     */
+    fun rows(latestFirst: List<String>, chosen: String?, query: String, archived: Set<String>, nameOf: (String) -> String): List<String> =
+        latestFirst.filter { it != chosen && (query.isNotBlank() || it !in archived) && matches(nameOf(it), query) }
+
+    /**
+     * The list in pairs, two faces across (2026-12-16, hen picked option A of project files chat-list-archive/, "A but
+     * the main face should be bigger than the others"): [rows] two by two, the latest first, reading from the start
+     * side; an odd one out alone in the last pair.
+     */
+    fun pairs(rows: List<String>): List<List<String>> = rows.chunked(2)
 
     /** A name found by a search: [query] (trimmed, any case) in it; an empty query finds every name. */
     fun matches(name: String, query: String): Boolean = query.isBlank() || name.contains(query.trim(), ignoreCase = true)

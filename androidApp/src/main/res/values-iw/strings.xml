@@ -681,6 +681,14 @@
     <string name="voice_slide_cancel">%1$s · להחליק הצידה כדי לבטל</string>
     <string name="quick_talk_title">דיבור</string>
     <string name="talk_search_none">אין אף אחד בשם הזה</string>
+    <string name="talk_archived">ההתכתבות עם %1$s הועברה לגנזך</string>
+    <string name="talk_archive_undo">ביטול</string>
+    <string name="talk_archive_pill">גנזך · %1$d</string>
+    <string name="talk_archive_move">העברה לגנזך</string>
+    <string name="talk_archive_back">החזרה לרשימה</string>
+    <string name="talk_archive_page">הדף של %1$s</string>
+    <string name="talk_archive_title">גנזך</string>
+    <string name="talk_archive_note">הודעה, דיבור או שיחה מחזירים התכתבות מכאן לרשימה מעצמם.</string>
     <string name="quick_talk_empty">עוד אין התכתבויות לדיבור מהיר. אפשר להפעיל דיבור מהיר בדף של איש קשר או של קבוצה.</string>
     <string name="quick_talk_open_chats">להתכתבויות</string>
     <string name="quick_talk_page">דף %1$d מתוך %2$d</string>
@@ -1525,6 +1533,11 @@
     <string name="chat_whisper_on">בלחש · עד שאכבה</string>
     <string name="chat_whisper_voice_only">הודעות מצלצלות כרגיל; רק הקול שלך רך יותר.</string>
     <string name="chat_badge_whisper">שליחה בלחש</string>
+    <string name="chat_busy_until">הודעות יגיעו בלי צליל עד %1$s: בהתכתבות הזאת היו הודעות ב־5 הדקות האחרונות.</string>
+    <string name="chat_busy_sound_next">ההודעה הבאה תגיע עם צליל.</string>
+    <string name="chat_busy_sound_pill">צליל להודעה הבאה</string>
+    <string name="chat_busy_badge">הודעות מגיעות בלי צליל</string>
+    <string name="chat_busy_badge_sound">ההודעה הבאה עם צליל</string>
     <string name="chat_their_volume_whisper">ישמעו אותך שם ב־%1$d%%</string>
     <string name="talk_whisper">בלחש</string>
     <string name="talk_whisper_description">%1$s, בקול רך</string>
@@ -1537,6 +1550,58 @@
     <string name="chat_pill_hour">שעה</string>
     <string name="chat_silenced_until">השתקה עד %1$s</string>
     <string name="chat_silenced_on">השתקה עד שאכבה</string>
+    <!-- Tell me when (2026-12-17, hen; TellWhen): one-time asks in the chat's options drawer, the chip under my message, the notifications. -->
+    <string name="chat_tell_label">תודיעו לי כש־</string>
+    <string name="chat_tell_arrives">ההודעה מגיעה</string>
+    <string name="chat_tell_reads">ההודעה נקראת אצל %1$s</string>
+    <string name="chat_tell_reads_m">%1$s קורא</string>
+    <string name="chat_tell_reads_f">%1$s קוראת</string>
+    <string name="chat_tell_reads_group">ההודעה נקראת</string>
+    <string name="chat_tell_pill_arrives">כשתגיע</string>
+    <string name="chat_tell_pill_reads">כשתיקרא</string>
+    <string name="chat_tell_on_arrives">אודיע כשתגיע</string>
+    <string name="chat_tell_on_reads">אודיע כשתיקרא</string>
+    <string name="chat_tell_me">תודיעו לי</string>
+    <string name="notify_tell_back_title">הטלפון של %1$s חזר</string>
+    <plurals name="notify_tell_arrived">
+        <item quantity="one">ההודעה שלך הגיעה</item>
+        <item quantity="two">שתי ההודעות שלך הגיעו</item>
+        <item quantity="many">%d ההודעות שלך הגיעו</item>
+        <item quantity="other">%d ההודעות שלך הגיעו</item>
+    </plurals>
+    <plurals name="notify_tell_arrived_group">
+        <item quantity="one">ההודעה שלך הגיעה לכולם</item>
+        <item quantity="two">שתי ההודעות שלך הגיעו לכולם</item>
+        <item quantity="many">%d ההודעות שלך הגיעו לכולם</item>
+        <item quantity="other">%d ההודעות שלך הגיעו לכולם</item>
+    </plurals>
+    <string name="notify_tell_read_one">ההודעה שלך נקראה אצל %1$s</string>
+    <string name="notify_tell_read_one_m">%1$s קרא את ההודעה שלך</string>
+    <string name="notify_tell_read_one_f">%1$s קראה את ההודעה שלך</string>
+    <string name="notify_tell_read_many">ההודעות שלך נקראו אצל %1$s</string>
+    <string name="notify_tell_read_many_m">%1$s קרא את ההודעות שלך</string>
+    <string name="notify_tell_read_many_f">%1$s קראה את ההודעות שלך</string>
+    <!-- The compact drawer (2026-12-17, hen chose A in quick-menu-compact/). -->
+    <string name="chat_until_time">עד %1$s</string>
+    <string name="chat_length_change">%1$s, לשנות משך</string>
+    <string name="chat_whisper_level_change">%1$d%%, לשנות עוצמה</string>
+    <string name="chat_whisper_hears">אצל %1$s שומעים אותך ב־%2$d%%</string>
+    <string name="chat_whisper_hears_m">%1$s שומע אותך ב־%2$d%%</string>
+    <string name="chat_whisper_hears_f">%1$s שומעת אותך ב־%2$d%%</string>
+    <string name="chat_whisper_hears_up_to">אצל %1$s שומעים אותך עד %2$d%%</string>
+    <string name="chat_whisper_hears_up_to_m">%1$s שומע אותך עד %2$d%%</string>
+    <string name="chat_whisper_hears_up_to_f">%1$s שומעת אותך עד %2$d%%</string>
+    <string name="chat_whisper_hears_group">כל אחד שומע אותך עד %1$d%%</string>
+    <string name="chat_busy_short">בלי צליל עד %1$s</string>
+    <string name="chat_busy_sound_short">הבאה עם צליל</string>
+    <string name="chat_silence_label">השתקה</string>
+    <string name="chat_silence_sees">%1$s רואה</string>
+    <string name="chat_sees_label">%1$s רואה</string>
+    <string name="chat_this_phone_label">בטלפון הזה</string>
+    <string name="chat_option_talk_button">כפתור דיבור</string>
+    <string name="chat_option_floating_short">צפה</string>
+    <string name="chat_switch_on">%1$s · פועל</string>
+    <string name="chat_switch_off">%1$s · כבוי</string>
     <!-- My pictures and videos on their way after Send: their notification. -->
     <string name="send_channel">שליחה</string>
     <string name="send_to">בשליחה אל %1$s</string>

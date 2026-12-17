@@ -117,6 +117,11 @@ data class MessagingState(
      */
     val replying: Map<String, ReplyRef> = emptyMap(),
     /**
+     * The chats whose next text, face or pictures I send go with sound even though the chat is busy (2026-12-16, hen;
+     * the drawer's "Sound for the next message", [ChatBeeps]). This phone only, until sent or turned off.
+     */
+    val soundNext: Set<String> = emptySet(),
+    /**
      * What is on screen (refactor step 3, D8): the app in front, and the chat each surface shows (Messaging.showing,
      * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
      */
@@ -173,6 +178,8 @@ data class TalkSettings(
     val autoDownloadChargingOnly: Boolean = false,
     /** The chat on the Talk screen's stage last time; null: the latest. */
     val quickTalkPage: String? = null,
+    /** The chats in the Talk screen's archive, with when each was archived ([ChatArchive]; this phone only). */
+    val archived: Map<String, Long> = emptyMap(),
     /** Settings › Talk › Open Talk when someone talks to me: the screen turns on with that Talk screen (off by default). */
     val openOnTalk: Boolean = false,
     /**
@@ -256,6 +263,12 @@ data class TalkSettings(
      * remembered while Whisper is off too; a chat not here has [Whisper.DEFAULT_LEVEL]. This phone only.
      */
     val whisperLevels: Map<String, Int> = emptyMap(),
+    /**
+     * "Tell me when" (2026-12-17, hen; [TellWhen]): each chat's one-time asks, It arrives and Dana reads, until they
+     * fire or are turned off. This phone only; nothing is sent, the other side is never told.
+     */
+    val tellArrives: Map<String, TellAsk> = emptyMap(),
+    val tellReads: Map<String, TellAsk> = emptyMap(),
     /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
     val hideRead: Set<String> = emptySet(),
     /**
@@ -664,6 +677,13 @@ interface MessageNotifier {
      * they go on Wi-Fi while charging, with Send now and Don't send.
      */
     fun originalsAsked(chat: String, chatName: String, waiting: List<com.chencohen.ptt.media.WaitingUpload>, askMe: Boolean) {}
+
+    /**
+     * A "Tell me when" ask fired (2026-12-17, hen; [TellWhen]): "Dana's phone is back · Your 2 messages arrived", or
+     * "Dana read your messages" with the last one's line, in that chat's notification style; with the chat open and in
+     * view ([TellNotice.inView]) only a soft buzz. Android only for now.
+     */
+    fun told(notice: TellNotice) {}
 }
 
 /**
@@ -855,7 +875,28 @@ internal class Messaging(
         }
 
     /** What comes in to [chat] is read at once: on screen in front, or answered in the quick-reply window. */
-    private fun readsAtOnce(chat: String): Boolean = (openChat == chat && foreground) || windowChat == chat
+    private fun readsAtOnce(chat: String): Boolean = (openChat == chat && seenInFront()) || windowChat == chat
+
+    /**
+     * The app's screen is in front and really seen: not under the lock view, and the phone not locked (2026-12-17, hen:
+     * Sharon, asleep, showed as in his chat and his pushes as read: a push woke her phone to the lock view over the
+     * chat she had left open, and that chat counted as open: read at once, and "viewing" sent).
+     */
+    private fun seenInFront(): Boolean = foreground && !lockView && !locked
+
+    /** The phone is locked under the app (Android: the keyguard while the app shows over it; [setLocked]). */
+    private var locked = false
+
+    /**
+     * The phone locked under the app ([on]: the app shows over the lock screen, for a push or a call), or unlocked:
+     * the chat open under it isn't seen while locked, and is read once it is unlocked.
+     */
+    suspend fun setLocked(on: Boolean) {
+        if (locked == on) return
+        locked = on
+        updateViewing()
+        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
+    }
 
     /**
      * A push's words that came as a text ([voice]: the push they were said in) and the push was heard here: read as it
@@ -930,7 +971,7 @@ internal class Messaging(
 
     /** Tells the chat in view that it is (and the one left that it isn't); not when this user hides being online. */
     private fun updateViewing() {
-        val target = ((openChat?.takeIf { foreground }) ?: windowChat)?.takeIf { settings.presenceVisible }
+        val target = ((openChat?.takeIf { seenInFront() }) ?: windowChat)?.takeIf { settings.presenceVisible }
         if (target == viewingChat) return
         val old = viewingChat
         viewingChat = target
@@ -1134,9 +1175,12 @@ internal class Messaging(
     private var lockView = false
 
     /** The lock view covers the app, or went (FrontEvent.LockView). */
-    fun lockView(on: Boolean) {
+    suspend fun lockView(on: Boolean) {
         lockView = on
+        updateViewing()
         publishFront()
+        // Gone with the phone unlocked: the chat under it is seen now (still locked: not yet, [setLocked]).
+        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
     }
 
     private fun publishFront() {
@@ -1198,6 +1242,8 @@ internal class Messaging(
                 // floating window with no read receipt for what came before): writing reads first, as sendText says.
                 sendPendingReads()
                 flushOutbox()
+                sendUnsentTellAsks()
+                sendUnsentWatches()
                 finishCaptions()
             }
             scope.launch { refreshPresence() }
@@ -1235,13 +1281,15 @@ internal class Messaging(
         engine = engine, store = store, api = api, sender = sender, send = ::timedSend, scope = scope, now = now, random = random,
         me = ::device, publish = ::publish,
         onText = { group, message ->
-            val read = message.outgoing || readsAtOnce(group.chat) || heardAsVoice(message.voice)
-            store.putMessage(message.copy(read = read, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
+            val readNow = message.outgoing || readsAtOnce(group.chat)
+            val heard = !readNow && heardAsVoice(message.voice)
+            val read = readNow || heard
+            store.putMessage(message.copy(read = read, readUntold = heard, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
-                sendArrived(group.chat, message.id, read)
+                sendArrived(group.chat, message.id, readNow)
             }
         },
         onClip = { group, author, clip, at ->
@@ -1268,6 +1316,8 @@ internal class Messaging(
             if (author == device()?.user) {
                 ids.mapNotNull(store::message).filter { it.user == group.chat && !it.outgoing && !it.read }.forEach { store.putMessage(it.copy(read = true)) }
                 notifier?.read(group.chat)
+                // That phone woke whoever asked to be told (it had their ask too): this one forgets it.
+                forgetTellWakes(group.chat, ids)
                 publish()
                 return@onRead
             }
@@ -1299,6 +1349,7 @@ internal class Messaging(
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
         onWarm = { group, author, open -> if (author != device()?.user) takeWarm(group.chat, open) },
         onColors = { group, author, colors -> if (author != device()?.user) takeGroupColors(group.chat, author, colors) },
+        onTellAsk = { group, author, ask -> if (store.contact(author)?.blocked != true) takeTellAsk(group.chat, author, ask) },
         onReaction = { group, author, reaction -> takeReaction(group.chat, if (author == device()?.user) null else author, reaction) },
         onProfile = { _, author, profile -> if (author != device()?.user) takePicture(author, profile, contact = store.contact(author)?.paired == true) },
         onFullFace = { _, author, face -> if (author != device()?.user) takeFullFace(author, face) },
@@ -1740,6 +1791,7 @@ internal class Messaging(
         talk.whisperLevel = { chat -> Whisper.levelNow(talkSettings(), chat, now()) }
         media.toneOf = { chat -> ChatTones.forText(toneOf(chat)) }
         media.toneUsed = { chat -> toneUsed(chat) }
+        media.takeSound = { chat -> takeSound(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
         talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
@@ -2504,6 +2556,7 @@ internal class Messaging(
         autoDownloadWifiOnly = settings.autoDownloadWifiOnly,
         autoDownloadChargingOnly = settings.autoDownloadChargingOnly,
         quickTalkPage = settings.quickTalkPage,
+        archived = settings.archivedChats,
         openOnTalk = settings.openOnTalk,
         replyBubble = settings.replyBubble,
         callVideo = com.chencohen.ptt.calls.CallVideo.entries.firstOrNull { it.name == settings.callVideo } ?: com.chencohen.ptt.calls.CallVideo.H265,
@@ -2550,6 +2603,8 @@ internal class Messaging(
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
         whisperLevels = settings.whisperLevels,
+        tellArrives = settings.tellArrives,
+        tellReads = settings.tellReads,
         hideRead = settings.hideReadChats,
         showReadNew = settings.showReadNew,
         readKnown = settings.readKnown,
@@ -2597,6 +2652,7 @@ internal class Messaging(
         settings.autoDownloadWifiOnly = talk.autoDownloadWifiOnly
         settings.autoDownloadChargingOnly = talk.autoDownloadChargingOnly
         settings.quickTalkPage = talk.quickTalkPage
+        if (talk.archived != _state.value.talkSettings.archived) settings.archivedChats = talk.archived
         settings.openOnTalk = talk.openOnTalk
         // Written only when changed, so one never chosen keeps following the default.
         val before = _state.value.talkSettings
@@ -2665,6 +2721,8 @@ internal class Messaging(
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
         if (talk.whisperLevels != before.whisperLevels) settings.whisperLevels = talk.whisperLevels
+        if (talk.tellArrives != before.tellArrives) settings.tellArrives = talk.tellArrives
+        if (talk.tellReads != before.tellReads) settings.tellReads = talk.tellReads
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
         if (talk.showReadNew != before.showReadNew) settings.showReadNew = talk.showReadNew
         // Show I've read's default turned off: the chats there are now keep showing, only new ones follow it.
@@ -3833,7 +3891,7 @@ internal class Messaging(
 
     /** Sends this user's face [code] (an Expression code) to [user] as a message; older apps see [fallback]. */
     suspend fun sendFace(user: String, code: Int, fallback: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user), tone = takeTone(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -3955,7 +4013,7 @@ internal class Messaging(
         // Writing in a chat, from its screen or the floating window, reads what came before (2026-12-06, hen): the read
         // receipt goes first, so the others' phones see it before the message.
         markRead(user)
-        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -3971,7 +4029,7 @@ internal class Messaging(
         markRead(chat)
         val ref = replyRef(chat, id, item)
         if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
-        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat))
+        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat), sound = takeSound(chat))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -4003,6 +4061,15 @@ internal class Messaging(
     /** The length of what is on for [chat] ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now(), localOffset))
 
+    /**
+     * [chat] moved to the Talk screen's archive ([on]) or back to the list (2026-12-16, hen; [ChatArchive]). A new
+     * message, push or call in it brings it back by itself.
+     */
+    fun setArchived(chat: String, on: Boolean) {
+        val latest = _state.value.lastMessages
+        setTalkSettings(talkSettings().copy(archived = ChatArchive.with(talkSettings().archived, chat, on, now()) { latest[it]?.at }))
+    }
+
     /** [chat]'s Whisper level (10, 20 or 30 percent; 2026-12-16, hen), kept for the chat whether Whisper is on or not. */
     fun setWhisperLevel(chat: String, level: Int) = setTalkSettings(ChatOptions.setWhisperLevel(talkSettings(), chat, level))
 
@@ -4028,8 +4095,8 @@ internal class Messaging(
     fun noticeTone(chat: String, from: String, tone: Int): Int =
         ChatSilences.noticeTone(talkSettings(), chat, from, tone, talk.dismissedUntil(chat), now())
 
-    /** Whether a group chat's newest unread makes a sound ([GroupBeeps]); one-to-one chats always do. */
-    fun groupBeeps(chat: String): Boolean = Group.idOf(chat) == null || GroupBeeps.beeps(store.messagesWith(chat))
+    /** Whether a chat's newest unread makes a sound, or comes silently after another within five minutes ([ChatBeeps]). */
+    fun chatBeeps(chat: String): Boolean = ChatBeeps.beeps(store.messagesWith(chat))
 
     /** A message or push in [chat] used its tone: "just the next one" is over. */
     internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
@@ -4039,6 +4106,294 @@ internal class Messaging(
      * hen): a text goes as Normal, with no stamp, and doesn't use up Whisper's "next message".
      */
     private fun takeTone(chat: String): Int = ChatTones.forText(toneOf(chat)).also { if (it != Tone.NORMAL) toneUsed(chat) }
+
+    /**
+     * "Sound for the next message" in [chat] (2026-12-16, hen; [ChatBeeps]): the next text, face or pictures I send
+     * there beep on their phone even though the chat is busy; [on] false takes it back.
+     */
+    fun setSoundNext(chat: String, on: Boolean) =
+        _state.update { it.copy(soundNext = if (on) it.soundNext + chat else it.soundNext - chat) }
+
+    /**
+     * "Tell me when" in [chat] (2026-12-17, hen; [TellWhen]): [kind]'s one-time ask turned [on], covering what of mine
+     * waits now (or the next one I send), or off. Kept on this phone; it turns itself off once it has told
+     * ([checkTells]).
+     */
+    fun setTell(chat: String, kind: TellKind, on: Boolean) {
+        val talk = talkSettings()
+        val messages = store.conversations()[chat].orEmpty()
+        val members = tellMembers(chat)
+        val next = when (kind) {
+            TellKind.ARRIVES -> talk.copy(tellArrives = TellWhen.with(talk.tellArrives, chat, on) { TellWhen.ask(kind, messages, members) })
+            TellKind.READS -> talk.copy(tellReads = TellWhen.with(talk.tellReads, chat, on) { TellWhen.ask(kind, messages, members) })
+        }
+        setTalkSettings(next)
+        when (kind) {
+            // The server watches for It arrives (2026-12-17, hen: "can't tge server handle this?"; [sendArrivalWatch]).
+            TellKind.ARRIVES -> watchSoon(chat)
+            // Their phones are told Dana reads, so the receipt that answers it wakes this one (a cancel: they forget it).
+            TellKind.READS -> tellAskSoon(chat)
+        }
+    }
+
+    /** Chats whose asks are about to be told ([tellAskSoon]): changes made together go as one. */
+    private val tellAskDue = mutableSetOf<String>()
+
+    /** Chats whose It arrives watch is about to be set or cancelled on the server ([watchSoon]). */
+    private val watchDue = mutableSetOf<String>()
+
+    /** [sendArrivalWatch] for [chat] in a moment, once for every change made until then. */
+    private fun watchSoon(chat: String) {
+        if (!watchDue.add(chat)) return
+        scope.launch {
+            watchDue.remove(chat)
+            sendArrivalWatch(chat)
+        }
+    }
+
+    /**
+     * Sets or cancels [chat]'s It arrives watch on the server (watchArrival, 2026-12-17: the server tells this phone
+     * with an ARRIVED envelope, [takeArrived], once the contact's phone, or every member's, took what this user sent
+     * there, so their phone is bothered with nothing). Set while the ask is on and covers messages that all reached the
+     * server (one still sending: after its send, [tellAfterSend]); an ask waiting for my next message sets it after that
+     * send. Cancelled once the ask is off. Not reachable now: done once connected. Refused, or a server from before it
+     * (a GraphQL validation error): left; the ask then fires on the delivered receipt, as before.
+     */
+    private suspend fun sendArrivalWatch(chat: String) {
+        val ask = talkSettings().tellArrives[chat]
+        val covered = ask?.let { TellWhen.covered(it, store.messagesWith(chat)) }.orEmpty()
+        if (ask != null && (covered.isEmpty() || covered.any { it.status == MessageStatus.PENDING })) return
+        val on = ask != null
+        val group = Group.idOf(chat)
+        try {
+            api.watchArrival(if (group == null) chat else null, group, on)
+            println("TalkTell: the server ${if (on) "watches" else "no longer watches"} $chat")
+            if (chat in settings.tellWatchesUnsent) settings.tellWatchesUnsent -= chat
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            println("TalkTell: the server didn't take the watch on $chat: ${e.code} ${e.message}")
+            if (chat in settings.tellWatchesUnsent) settings.tellWatchesUnsent -= chat
+        } catch (_: Exception) {
+            settings.tellWatchesUnsent += chat
+        }
+    }
+
+    /** The watches that couldn't be set or cancelled while away ([sendArrivalWatch]); once connected. */
+    private suspend fun sendUnsentWatches() {
+        for (chat in settings.tellWatchesUnsent) sendArrivalWatch(chat)
+    }
+
+    /**
+     * The server says what this user sent in [envelope]'s chat (its sender one to one, its group) was taken there
+     * (ARRIVED, [sendArrivalWatch]): It arrives fires now, as a delivered receipt would fire it ([checkTells]), unless
+     * it is no longer on, or a message of mine it covers went after the server looked or is still on this phone (it was
+     * then about less than the ask covers now: the watch is set again, behind that one).
+     */
+    private fun takeArrived(envelope: Envelope) {
+        val chat = if (envelope.group.isNotEmpty()) Group.chatOf(envelope.group) else envelope.senderUser.takeIf { it.isNotEmpty() } ?: return
+        val ask = talkSettings().tellArrives[chat] ?: return
+        val messages = store.messagesWith(chat)
+        val covered = TellWhen.covered(ask, messages)
+        val last = covered.lastOrNull() ?: return
+        if (covered.any { it.status == MessageStatus.PENDING || it.at >= envelope.serverTimestamp }) {
+            println("TalkTell: ARRIVED in $chat is older than my last message there")
+            watchSoon(chat)
+            return
+        }
+        val fresh = talkSettings()
+        setTalkSettings(fresh.copy(tellArrives = fresh.tellArrives - chat))
+        tell(listOf(TellNotice(chat, TellKind.ARRIVES, covered.size, last, null, false)))
+    }
+
+    /** [sendTellAsk] for [chat] in a moment, once for every change made until then (both asks turned on at once). */
+    private fun tellAskSoon(chat: String) {
+        if (!tellAskDue.add(chat)) return
+        scope.launch {
+            tellAskDue.remove(chat)
+            sendTellAsk(chat)
+        }
+    }
+
+    /**
+     * Tells [chat] (a contact, or a group's members) this phone's "Tell me when" › reads ask there as it is now
+     * ([TellAskContent]): whether it is on, and my messages it covers. Queued for their phones with no push, behind what I
+     * sent before it, so a phone that takes it has those already. Not connected: sent once it is.
+     */
+    private suspend fun sendTellAsk(chat: String) {
+        val talk = talkSettings()
+        val reads = talk.tellReads[chat]
+        val messages = store.messagesWith(chat)
+        val covered = listOfNotNull(reads).flatMap { TellWhen.covered(it, messages) }.mapTo(HashSet()) { it.id }
+        val ids = messages.filter { it.id in covered }.map { it.id }.takeLast(TellAskContent.MAX_IDS)
+        // It arrives isn't told to their phones any more (2026-12-17): the server watches for it ([sendArrivalWatch]).
+        // The field stays false, so a phone on the build that answered it (PR 400) doesn't.
+        val content = Content(tellAsk = TellAskContent(arrives = false, reads = reads != null, ids = ids))
+        try {
+            val group = Group.idOf(chat)
+            if (group != null) groups.send(group, content, PushKind.NONE) else sender.send(chat, content, pushKind = PushKind.NONE)
+            if (chat in settings.tellAsksUnsent) settings.tellAsksUnsent -= chat
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: com.chencohen.ptt.relay.SocketUnavailableException) {
+            settings.tellAsksUnsent += chat
+        } catch (_: Exception) {
+            // Refused (blocked, not paired, out of the group): the ask fires when a receipt comes, as before.
+        }
+    }
+
+    /** The asks that couldn't be told while away ([sendTellAsk]); once connected. */
+    private suspend fun sendUnsentTellAsks() {
+        for (chat in settings.tellAsksUnsent) sendTellAsk(chat)
+    }
+
+    /**
+     * A message of mine went in [chat]: Dana reads is told again, now naming it too ([sendTellAsk]), and It arrives'
+     * watch is set ([sendArrivalWatch]: the server then waits for this one too).
+     */
+    private fun tellAfterSend(chat: String) {
+        val talk = talkSettings()
+        if (chat in talk.tellReads) tellAskSoon(chat)
+        if (chat in talk.tellArrives) watchSoon(chat)
+    }
+
+    /**
+     * [asker]'s "Tell me when" asks in [chat] ([TellAskContent]; one to one [chat] is [asker]): this phone answers with
+     * the receipt and a wake-up for [asker] alone ([sendTellWake]), and shows nothing. It arrives: at once, for the
+     * named messages this phone holds (everything queued before the ask came first), once their previews are here as
+     * for any delivered receipt. Dana reads: the next read receipt that covers the newest of them ([answerTellWakes]),
+     * kept until then; at once when they were read already. With Show I've read off for the chat nothing is kept and no
+     * read receipt goes, as ever. Both off: forgotten.
+     */
+    private fun takeTellAsk(chat: String, asker: String, ask: TellAskContent) {
+        val group = Group.idOf(chat) != null
+        val held = TellWakes.held(ask.ids.takeLast(TellAskContent.MAX_IDS), store.messagesWith(chat), asker, group)
+        val newest = held.lastOrNull()
+        var keep: TellWake? = null
+        var readNow: List<String> = emptyList()
+        if (ask.reads && newest != null && sendsRead(chat)) {
+            if (newest.read && !newest.readUntold) readNow = held.filter { it.read && !it.readUntold }.map { it.id } else keep = TellWake(newest.id, newest.at)
+        }
+        val wakes = settings.tellWakes
+        val before = wakes[chat].orEmpty()
+        val after = if (keep != null) before + (asker to keep) else before - asker
+        if (after != before) settings.tellWakes = if (after.isEmpty()) wakes - chat else wakes + (chat to after)
+        println("TalkTell: $asker asks in $chat (arrives ${ask.arrives}, reads ${ask.reads}), ${held.size} held here")
+        // Read says arrived too: one receipt answers both.
+        if (readNow.isNotEmpty()) answerTellAsk(chat, asker, read = true, readNow)
+        else if (ask.arrives && held.isNotEmpty()) answerTellAsk(chat, asker, read = false, held.map { it.id })
+    }
+
+    /** Answers on their way ([answerTellAsk]), by chat, asker and whether read: the ids each will name. */
+    private val tellAnswers = mutableMapOf<Triple<String, String, Boolean>, LinkedHashSet<String>>()
+
+    /**
+     * Answers [asker]'s ask in [chat] with a receipt ([read] or delivered) for [ids] and a wake-up ([sendTellWake]),
+     * once this phone has taken everything queued for it: asks that waited for it together (each turn and each message
+     * sent while one is on told it again) get one answer, so the asker is woken once. A delivered one waits for the
+     * messages' previews, as any delivered receipt does.
+     */
+    private fun answerTellAsk(chat: String, asker: String, read: Boolean, ids: List<String>) {
+        val key = Triple(chat, asker, read)
+        tellAnswers[key]?.let { it += ids; return }
+        tellAnswers[key] = LinkedHashSet(ids)
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(TELL_ANSWER_WAIT_MS) { socket.state.first { it is SocketState.Live } }
+            val all = tellAnswers.remove(key)?.toList() ?: return@launch
+            if (!read) all.forEach { previewsHere(chat, it) }
+            sendTellWake(chat, ReceiptContent(read = read, ids = all), asker)
+        }
+    }
+
+    /**
+     * Sends [receipt] to [chat] with a wake-up for [asker] alone: PUSH_MESSAGE with push_user, the kind that wakes a
+     * dozing phone at once (high priority; `sync` may wait long in Doze), and honest, as their phone then notifies
+     * ("Tell me when"). Everyone else's copy is queued with no push. True when the server took it.
+     */
+    private suspend fun sendTellWake(chat: String, receipt: ReceiptContent, asker: String): Boolean {
+        val content = Content(receipt = receipt)
+        return try {
+            val group = Group.idOf(chat)
+            if (group != null) groups.send(group, content, PushKind.MESSAGE, pushUser = asker) else sender.send(chat, content, pushKind = PushKind.MESSAGE, pushUser = asker)
+            println("TalkTell: woke $asker in $chat (${if (receipt.read) "read" else "arrived"})")
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * A read receipt naming [ids] went to [chat]: each kept ask it answers ([TellWakes.answers]) gets the same receipt
+     * again with its wake-up ([sendTellWake]), and is forgotten. A second Send, so the first still wakes only this
+     * user's own other phones (to take the notification down) and this one only the asker.
+     */
+    private suspend fun answerTellWakes(chat: String, ids: List<String>) {
+        val kept = settings.tellWakes[chat] ?: return
+        val group = Group.idOf(chat) != null
+        for ((asker, wake) in kept) {
+            if (!TellWakes.answers(wake, ids, asker, group, store::message)) continue
+            if (sendTellWake(chat, ReceiptContent(read = true, ids = ids), asker)) forgetTellWake(chat, asker)
+        }
+    }
+
+    private fun forgetTellWake(chat: String, asker: String) {
+        val wakes = settings.tellWakes
+        val left = wakes[chat].orEmpty() - asker
+        settings.tellWakes = if (left.isEmpty()) wakes - chat else wakes + (chat to left)
+    }
+
+    /** Another phone of this user read [ids] in [chat] and woke whoever asked (it had the ask too): forgotten here. */
+    private fun forgetTellWakes(chat: String, ids: List<String>) {
+        val kept = settings.tellWakes[chat] ?: return
+        val group = Group.idOf(chat) != null
+        for ((asker, wake) in kept) if (TellWakes.answers(wake, ids, asker, group, store::message)) forgetTellWake(chat, asker)
+    }
+
+    /** A group's other members, for "Tell me when" (null: a one-to-one chat). */
+    private fun tellMembers(chat: String): Collection<String>? = Group.idOf(chat)?.let { id ->
+        val me = device()?.user
+        store.group(id)?.readers?.map { it.user }.orEmpty().filter { it != me }
+    }
+
+    /**
+     * The "Tell me when" asks that are due now ([TellWhen.dueAll]): each turns itself off, and is told (a soft buzz
+     * where its chat is open and in view). Run after each publish: a receipt that came is in the store by then.
+     */
+    private fun checkTells(conversations: Map<String, List<TextMessage>>) {
+        val talk = _state.value.talkSettings
+        if (talk.tellArrives.isEmpty() && talk.tellReads.isEmpty()) return
+        val fired = TellWhen.dueAll(talk.tellArrives, talk.tellReads, conversations, ::tellMembers)
+        if (fired.isEmpty()) return
+        val arrived = fired.filter { it.kind == TellKind.ARRIVES }.mapTo(HashSet()) { it.chat }
+        val read = fired.filter { it.kind == TellKind.READS }.mapTo(HashSet()) { it.chat }
+        val fresh = talkSettings()
+        setTalkSettings(fresh.copy(tellArrives = fresh.tellArrives - arrived, tellReads = fresh.tellReads - read))
+        // A group's first reader told: the other members' phones, which keep the ask too, forget it, so their reading
+        // later wakes no one for nothing. (One to one the reader's phone forgot it as it woke this one.)
+        for (chat in read) if (Group.idOf(chat) != null) tellAskSoon(chat)
+        // Told by a receipt before the server's ARRIVED came: the server's watch is cancelled.
+        for (chat in arrived) watchSoon(chat)
+        tell(TellWhen.toTell(fired))
+    }
+
+    /** Tells each of [notices] (a soft buzz where its chat is open and in view). */
+    private fun tell(notices: List<TellNotice>) {
+        val front = _state.value.front
+        for (notice in notices) {
+            val inView = front.chatInFront == notice.chat || front.floatingChat == notice.chat
+            println("TalkTell: ${notice.kind} in ${notice.chat}, ${notice.count} message(s)${if (inView) ", in view" else ""}")
+            notifier?.told(notice.copy(inView = inView))
+        }
+    }
+
+    /** Whether the message being sent now in [chat] goes with sound ([setSoundNext]), and used. */
+    private fun takeSound(chat: String): Boolean {
+        if (chat !in _state.value.soundNext) return false
+        _state.update { it.copy(soundNext = it.soundNext - chat) }
+        return true
+    }
 
     private fun writeTones(change: (Map<String, ChatTone>) -> Map<String, ChatTone>) {
         val talk = talkSettings()
@@ -4079,7 +4434,9 @@ internal class Messaging(
         var sentMedia: MediaContent? = null
         if (message.clip != null) {
             talk.deliverVoice(message.id)
-            return store.message(message.id) ?: message
+            val sent = store.message(message.id) ?: message
+            if (sent.status != MessageStatus.PENDING && sent.status != MessageStatus.FAILED) tellAfterSend(sent.user)
+            return sent
         }
         // What this phone has of the chat as the message is written ([WroteFrom]): taken at its first try, which is its
         // Send (a picture's caption written meanwhile was in view), and kept for the outbox's later tries.
@@ -4097,7 +4454,7 @@ internal class Messaging(
             val going = store.message(message.id) ?: message
             sentMedia = going.media
             val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
-            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent()), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
+            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -4129,6 +4486,8 @@ internal class Messaging(
         val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status, at = accepted.at.takeIf { it > 0 } ?: now.at)
         store.putMessage(updated)
         publish()
+        // "Tell me when" is on in the chat: told again behind this message, naming it.
+        if (status == MessageStatus.SENT) tellAfterSend(updated.user)
         // A face made for them went: its bytes needn't be kept for another try.
         if (status == MessageStatus.SENT && updated.faceGift == FaceGift.SENT) {
             store.putFaceGift(updated.user, null)
@@ -4238,9 +4597,10 @@ internal class Messaging(
 
     /** All of [user]'s chat is read (on screen, a notification's Mark as read), whatever the floating chat revealed. */
     suspend fun markAllRead(user: String) {
-        val unread = store.messagesWith(user).filter { !it.outgoing && !it.read }
+        // A push's words heard here ([TextMessage.readUntold]) are told read now too.
+        val unread = store.messagesWith(user).filter { !it.outgoing && (!it.read || it.readUntold) }
         if (unread.isEmpty()) return
-        unread.forEach { store.putMessage(it.copy(read = true)) }
+        unread.forEach { store.putMessage(it.copy(read = true, readUntold = false)) }
         publish()
         notifier?.read(user)
         sendReceipt(user, read = true, unread.map { it.id })
@@ -4251,12 +4611,13 @@ internal class Messaging(
      * there and what was skipped shows as not read yet (ReadMarks). Its notification stays while some are left unread.
      */
     suspend fun markReadOnly(user: String, ids: Set<String>) {
-        val all = store.messagesWith(user).filter { !it.outgoing && !it.read }
-        val unread = all.filter { it.id in ids }
+        val untold = store.messagesWith(user).filter { !it.outgoing && (!it.read || it.readUntold) }
+        val all = untold.filter { !it.read }
+        val unread = untold.filter { it.id in ids }
         if (unread.isEmpty()) return
-        unread.forEach { store.putMessage(it.copy(read = true)) }
+        unread.forEach { store.putMessage(it.copy(read = true, readUntold = false)) }
         publish()
-        if (unread.size == all.size) notifier?.read(user)
+        if (unread.count { !it.read } == all.size) notifier?.read(user)
         sendReceipt(user, read = true, unread.map { it.id })
     }
 
@@ -4311,6 +4672,8 @@ internal class Messaging(
         try {
             val group = Group.idOf(user)
             if (group != null) groups.send(group, content, push, pushUser = wake) else sender.send(user, content, pushKind = push, pushUser = wake)
+            // Someone asked to be told when this is read ("Tell me when"): it goes again, waking them.
+            if (read) answerTellWakes(user, ids)
         } catch (e: CancellationException) {
             throw e
         } catch (e: com.chencohen.ptt.relay.SocketUnavailableException) {
@@ -5024,6 +5387,7 @@ internal class Messaging(
             EnvelopeType.SENDER_KEY_MESSAGE -> groups.receiveMessage(envelope)
             // Not awaited: refreshing may send the owner's changes, whose SendResults come through this read loop.
             EnvelopeType.GROUP_CHANGED -> scope.launch { groups.refresh() }
+            EnvelopeType.ARRIVED -> takeArrived(envelope)
             else -> Unit
         }
         publish()
@@ -5053,7 +5417,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef()))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef(), sound = text.sound))
                 // A face made on another phone of this user: this one's page waits for their answer too.
                 if (content.faceGift != null) store.contact(to)?.let { store.putContact(it.copy(faceGiftAt = now())) }
             }
@@ -5068,6 +5432,7 @@ internal class Messaging(
             content.receipt?.takeIf { it.read }?.let { receipt ->
                 receipt.ids.mapNotNull(store::message).filter { !it.outgoing && !it.read }.forEach { store.putMessage(it.copy(read = true)) }
                 notifier?.read(to)
+                forgetTellWakes(to, receipt.ids)
             }
             return
         }
@@ -5081,14 +5446,17 @@ internal class Messaging(
         content.text?.let { text ->
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
-            val read = readsAtOnce(contact.user) || heardAsVoice(text.voice?.toRef())
+            val readNow = readsAtOnce(contact.user)
+            // A push's words heard here: no badge, but not told read (readUntold; 2026-12-16, hen).
+            val heard = !readNow && heardAsVoice(text.voice?.toRef())
+            val read = readNow || heard
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef()))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound, readUntold = heard))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
                 previewsHere(contact.user, id)
-                sendArrived(contact.user, id, read)
+                sendArrived(contact.user, id, readNow)
             }
             if (!read && content.media?.quiet != true) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
         }
@@ -5149,6 +5517,7 @@ internal class Messaging(
             }
         }
         content.typing?.let { typing -> takeTyping(contact.user, typing) }
+        content.tellAsk?.let { takeTellAsk(contact.user, contact.user, it) }
         content.reaction?.let { takeReaction(contact.user, contact.user, it) }
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
@@ -5331,15 +5700,32 @@ internal class Messaging(
             n
         }.filterValues { it > 0 }
 
+    /** [publish] has run once: from then on a chat's new last message is known as new. */
+    private var published = false
+
     /** Publishes what the store holds now. */
     fun publish() {
         // Each chat's list as the store keeps it (only a changed chat's is made again): no sort of the whole history.
         val conversations = store.conversations()
+        val before = _state.value.lastMessages
+        val lastNow = conversations.mapValues { (_, list) -> list.last() }
+        // A new message, push or call in an archived chat brings it back to the list (ChatArchive.cameBack).
+        // Not on the first publish: what was there before isn't known yet.
+        var archived = settings.archivedChats
+        if (published && archived.isNotEmpty()) {
+            val back = archived.keys.filter { ChatArchive.cameBack(before[it], lastNow[it]) }
+            if (back.isNotEmpty()) {
+                archived = archived - back.toSet()
+                settings.archivedChats = archived
+            }
+        }
+        published = true
         _state.update { state ->
             state.copy(
+                talkSettings = if (state.talkSettings.archived == archived) state.talkSettings else state.talkSettings.copy(archived = archived),
                 contacts = store.contacts().sortedBy { it.user.lowercase() },
                 requests = store.requests().sortedBy { it.receivedAt },
-                lastMessages = conversations.mapValues { (_, list) -> list.last() },
+                lastMessages = lastNow,
                 conversations = conversations,
                 unread = unreadIn(conversations),
                 groups = store.groups().sortedBy { it.createdAt },
@@ -5347,11 +5733,15 @@ internal class Messaging(
                 myFace = store.meta.let { MyFace(it.faceMadeBy.ifEmpty { null }, it.faceGiftsOff) },
             )
         }
+        checkTells(conversations)
     }
 
     companion object {
         /** BatteryTold's mark for a chat told the sharing stopped. */
         private const val OFF = "off"
+
+        /** How long an answer to a "Tell me when" ask waits for the rest of the queue ([answerTellAsk]) at most. */
+        const val TELL_ANSWER_WAIT_MS = 30_000L
 
         /** A history's pictures from these last days have their previews fetched as it comes; older ones on scroll. */
         const val HISTORY_PREVIEW_DAYS = 30

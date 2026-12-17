@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.relay.TalkKept
 import com.chencohen.ptt.relay.TalkKeptFrame
 import com.chencohen.ptt.talk.live.LockKind
@@ -358,6 +359,14 @@ class PushTextTest {
         // 2026-12-12, hen: she heard it, so its words aren't waiting for her: read, no unread count.
         assertTrue(theirs.read, "heard here: its words come read")
         assertNull(dana.state.unread["hen"], "no unread count for a push she heard")
+        // 2026-12-16, hen: "push message shouldn't mark as read": hearing it tells my phone it came, not that she read
+        // it, so her ringed face stays on what she opened; opening the chat tells it read.
+        assertTrue(theirs.readUntold)
+        assertEquals(MessageStatus.DELIVERED, hen.chat("dana").single { it.clip == null }.status, "heard: delivered, not read")
+        dana.work.launch { dana.messaging.markAllRead("hen") }
+        advanceUntilIdle()
+        assertEquals(MessageStatus.READ, hen.chat("dana").single { it.clip == null }.status, "read once she opens the chat")
+        assertTrue(!dana.chat("hen").single { it.clip == null }.readUntold)
         hen.stop()
         dana.stop()
     }

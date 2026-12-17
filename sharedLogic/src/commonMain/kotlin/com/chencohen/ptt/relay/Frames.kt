@@ -201,7 +201,7 @@ internal data class Envelope(
     @ProtoNumber(8) val serverTimestamp: Long = 0,
     @ProtoNumber(9) val routingToken: String = "",
     @ProtoNumber(10) val recipientRegistrationId: Int = 0,
-    /** Set by the server: the group a SENDER_KEY_MESSAGE was sent to, or that a GROUP_CHANGED is about. */
+    /** Set by the server: the group a SENDER_KEY_MESSAGE was sent to, or that a GROUP_CHANGED or an ARRIVED is about. */
     @ProtoNumber(11) val group: String = "",
 ) {
     override fun equals(other: Any?): Boolean = other is Envelope && id == other.id && senderUser == other.senderUser &&
@@ -222,6 +222,11 @@ internal object EnvelopeType {
     const val PAIRED = 6
     /** Made by the server: the group in `group` changed on the server, so the phone fetches `groups` again. */
     const val GROUP_CHANGED = 7
+    /**
+     * Made by the server, for this device alone: its arrival watch (`watchArrival`, "Tell me when" › It arrives) was
+     * answered: what this user sent [Envelope.senderUser] (one to one) or the group in [Envelope.group] was taken there.
+     */
+    const val ARRIVED = 8
 }
 
 @Serializable

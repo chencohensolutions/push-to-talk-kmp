@@ -33,7 +33,7 @@ class Notifications(private val context: Context) : MessageNotifier {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
         unread.takeLast(MAX_LINES).forEach { style.addMessage(lineOf(it), it.at, sender) }
-        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null)
+        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, contact.user))
     }
 
     /**
@@ -76,7 +76,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             }
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_HAS_IT -> android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
             com.chencohen.ptt.messaging.MessagePlace.SHADE -> {
-                android.util.Log.i(TAG, "message for $chat: ${if (beep) "notification" else "silent notification, the group was busy"}")
+                android.util.Log.i(TAG, "message for $chat: ${if (beep) "notification" else "silent notification, the chat was busy"}")
                 show(chat, style, count, silent = !beep, tone = tone)
             }
         }
@@ -112,7 +112,7 @@ class Notifications(private val context: Context) : MessageNotifier {
     fun fullScreen(chat: String) {
         val (style, count) = hold.unanswered(chat) ?: return
         android.util.Log.i(TAG, "message for $chat: a full-screen app has the screen, notification")
-        show(chat, style, count, silent = !groupBeeps(context, chat))
+        show(chat, style, count, silent = !chatBeeps(context, chat))
     }
 
     /** [chat] was answered or opened from the window: nothing to post. */
@@ -140,8 +140,8 @@ class Notifications(private val context: Context) : MessageNotifier {
             style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
         val author = unread.lastOrNull()?.author.orEmpty()
-        // One beep for a busy group (2026-12-15, hen): silent while its last message came within five minutes (GroupBeeps).
-        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null, beep = groupBeeps(context, group.chat))
+        // One beep for a busy chat (2026-12-15, hen; one-to-one too, 2026-12-16): silent while its last message came within five minutes (ChatBeeps).
+        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, group.chat))
     }
 
     /** [user]: the conversation's key (a contact, or a group's chat). */
@@ -198,6 +198,20 @@ class Notifications(private val context: Context) : MessageNotifier {
         null -> message.body
         com.chencohen.ptt.messaging.ClipKind.VOICE -> context.getString(R.string.chats_voice)
         com.chencohen.ptt.messaging.ClipKind.BURST -> context.getString(R.string.chats_burst)
+    }
+
+    /** A message in one line as the chat list says it (the shared MessagePreview): its words, or what kind it is. */
+    private fun previewLine(message: TextMessage): String {
+        val preview = com.chencohen.ptt.messaging.MessagePreview.of(message)
+        return when (preview.kind) {
+            com.chencohen.ptt.messaging.PreviewKind.BURST -> context.getString(R.string.chats_burst)
+            com.chencohen.ptt.messaging.PreviewKind.VOICE -> context.getString(R.string.chats_voice)
+            com.chencohen.ptt.messaging.PreviewKind.DELETED -> context.getString(R.string.chat_deleted)
+            com.chencohen.ptt.messaging.PreviewKind.PICTURE -> context.getString(R.string.media_picture)
+            com.chencohen.ptt.messaging.PreviewKind.VIDEO -> context.getString(R.string.media_video)
+            com.chencohen.ptt.messaging.PreviewKind.FILE -> context.getString(R.string.media_file)
+            com.chencohen.ptt.messaging.PreviewKind.CALL, com.chencohen.ptt.messaging.PreviewKind.TEXT, com.chencohen.ptt.messaging.PreviewKind.CAPTION -> preview.text
+        }
     }
 
     /**
@@ -445,6 +459,59 @@ class Notifications(private val context: Context) : MessageNotifier {
         NotificationManagerCompat.from(context).notify(ORIGINALS_TAG, id, builder.build())
     }
 
+    /**
+     * A "Tell me when" ask fired (2026-12-17, hen; mock notify-read/, "A"): with the chat open and in view, only a soft
+     * buzz; else one notification in the chat's style, with the chat's message sound, that opens the chat: "Dana's
+     * phone is back · Your 2 messages arrived" (a group: its name, "Your 2 messages reached everyone"), or "Dana read
+     * your messages" with the last one's line (a group: who read it first, the group's name above).
+     */
+    override fun told(notice: com.chencohen.ptt.messaging.TellNotice) {
+        if (notice.inView) {
+            runCatching {
+                context.getSystemService(android.os.Vibrator::class.java)
+                    ?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK))
+            }
+            return
+        }
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val chat = notice.chat
+        val state = messagingState(context).value
+        val group = Group.idOf(chat)?.let { id -> state.groups.firstOrNull { it.id == id } }
+        val chatName = group?.name?.ifBlank { context.getString(R.string.group_unnamed) } ?: com.chencohen.ptt.messaging.ChatNames.user(state, chat)
+        val (title, body) = when (notice.kind) {
+            com.chencohen.ptt.messaging.TellKind.ARRIVES -> {
+                val count = notice.count.coerceAtLeast(1)
+                if (group != null) chatName to context.resources.getQuantityString(R.plurals.notify_tell_arrived_group, count, count)
+                else context.getString(R.string.notify_tell_back_title, chatName) to context.resources.getQuantityString(R.plurals.notify_tell_arrived, count, count)
+            }
+            com.chencohen.ptt.messaging.TellKind.READS -> {
+                val reader = notice.reader ?: chat
+                val name = if (group != null) com.chencohen.ptt.messaging.ChatNames.user(state, reader) else chatName
+                Gendered.string(context, if (notice.count > 1) R.string.notify_tell_read_many else R.string.notify_tell_read_one, reader, name) to previewLine(notice.last)
+            }
+        }
+        val id = idOf(chat)
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, chat)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        // The chat's message sound (Talk's chime or the phone's), as its messages come.
+        val channel = if (state.talkSettings.softMessage) SOFT_CHANNEL else CHANNEL
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .apply { if (group != null && notice.kind == com.chencohen.ptt.messaging.TellKind.READS) setSubText(chatName) }
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        NotificationManagerCompat.from(context).notify(TELL_TAG, id, notification)
+    }
+
     override fun keyAccepted(user: String) {
         NotificationManagerCompat.from(context).cancel(KEY_TAG, idOf(user))
     }
@@ -516,6 +583,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val ACTION_ACCEPT_KEY = "com.chencohen.ptt.ACCEPT_KEY"
         private const val ACCEPT_OFFSET = 8_000_000
         const val JOINED_TAG = "joined"
+        /** "Tell me when" (2026-12-17, hen): one per chat, apart from its messages' notification. */
+        const val TELL_TAG = "tell"
         const val ASKED_TAG = "asked"
         const val ACTION_OPEN_REQUEST = "com.chencohen.ptt.OPEN_PAIR_REQUEST"
         const val ACTION_ADD_ASKED = "com.chencohen.ptt.ADD_ASKED"

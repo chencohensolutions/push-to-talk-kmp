@@ -167,7 +167,36 @@ internal data class Content(
      * small copy: one per message, as a full set doesn't fit in one. Older apps skip it and keep the small ones.
      */
     @ProtoNumber(48) val fullFace: FullFaceContent? = null,
+    /**
+     * The sender's "Tell me when" asks in this chat (TellAskContent; 2026-12-17, hen: "how come the client know when
+     * message arrives or read? the server need to notify no?"): the receiver's phone sends the receipt that answers one
+     * with a wake-up for the sender. Queued, never a push. Older apps skip it, and the ask fires when the sender's phone
+     * next connects.
+     */
+    @ProtoNumber(49) val tellAsk: TellAskContent? = null,
 )
+
+/**
+ * The sender's "Tell me when" asks in this chat as they are now (TellWhen): [arrives] (It arrives, waiting for some of
+ * [ids]) and [reads] (Dana reads), for the sender's messages [ids] (oldest first; at most [MAX_IDS], the newest). Both
+ * false: forget them. The
+ * receiver's phone answers [arrives] at once with a delivered receipt for the ids it holds, and sends its next read
+ * receipt that covers the newest of them with the same wake-up (a push of kind message for the sender alone). Nothing
+ * of it is shown on the receiver's phone.
+ *
+ * Since 2026-12-17 the server watches for It arrives (watchArrival, ARRIVED) and this app always sends [arrives] false;
+ * the field and the answer to it stay, for asks from phones on the build before (PR 400).
+ */
+@Serializable
+internal data class TellAskContent(
+    @ProtoNumber(1) val arrives: Boolean = false,
+    @ProtoNumber(2) val reads: Boolean = false,
+    @ProtoNumber(3) val ids: List<String> = emptyList(),
+) {
+    companion object {
+        const val MAX_IDS = 100
+    }
+}
 
 /**
  * A full-size, lossless face ([image], WebP) of picture [pictureId]: the picture itself ([code] [MAIN]) or one of its
@@ -761,6 +790,11 @@ internal data class TextContent(
      * heard them say in push [VoiceContent.clip], which plays from the text's voice chip. Older apps see the words only.
      */
     @ProtoNumber(7) val voice: VoiceContent? = null,
+    /**
+     * Sent with "Sound for the next message" (2026-12-16, hen; [ChatBeeps]): it beeps on their phone even though the
+     * chat is busy. Older apps skip it (and beep by their own rule).
+     */
+    @ProtoNumber(8) val sound: Boolean = false,
 )
 
 /** The push a text's words were said in: its clip (the burst's id) and its length. */

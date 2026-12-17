@@ -3,7 +3,9 @@ package com.chencohen.ptt.messaging
 import kotlin.io.encoding.Base64
 import com.chencohen.ptt.crypto.DeviceAddress
 import com.chencohen.ptt.discovery.KeptDiscovery
+import com.chencohen.ptt.relay.EnvelopeType
 import com.chencohen.ptt.relay.PushKind
+import com.chencohen.ptt.relay.Send
 import com.chencohen.ptt.relay.SocketState
 import com.chencohen.ptt.settings.EnrolledDevice
 import com.chencohen.ptt.settings.KeyValueStore
@@ -706,6 +708,340 @@ class MessagingTest {
     }
 
     @Test
+    fun tellMeWhenTellsOnceWhenMyMessagesArriveAndWhenTheyAreRead() = runTest {
+        // 2026-12-17 (hen: "notified somehow when the recipient read the messages or when the recipient becomes
+        // available if it phone was offline"): one-time asks, this phone only.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val told = mutableListOf<TellNotice>()
+        hen.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {}
+            override fun read(user: String) {}
+            override fun told(notice: TellNotice) {
+                told += notice
+            }
+        }
+
+        // Dana's phone is off: two texts wait on the server, and hen asks to be told when they arrive.
+        dana.controller.stop()
+        advanceUntilIdle()
+        hen.messaging.sendText("dana", "landed! waiting for the bags")
+        val second = hen.messaging.sendText("dana", "where should I meet you?")
+        advanceUntilIdle()
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        hen.messaging.setTell("dana", TellKind.READS, true)
+        advanceUntilIdle()
+        assertTrue("dana" in hen.state.talkSettings.tellArrives)
+        assertTrue(ChatOptions.view(hen.state.talkSettings, "dana", 1_000_000L, 0).tellArrives)
+        assertTrue(told.isEmpty())
+        assertEquals(mapOf("dana" to TellAsk(null, 0)), hen.settings.tellArrives, "kept on the phone")
+
+        // Her phone is back: told once, for both, and the ask is off.
+        dana.controller.start()
+        advanceUntilIdle()
+        val arrived = told.single()
+        assertEquals(TellKind.ARRIVES, arrived.kind)
+        assertEquals(2, arrived.count)
+        assertEquals(second.id, arrived.last.id)
+        assertFalse("dana" in hen.state.talkSettings.tellArrives)
+        assertTrue(hen.settings.tellArrives.isEmpty())
+        assertTrue("dana" in hen.state.talkSettings.tellReads, "reading still waits")
+
+        // She reads them: told, with the last one; no other notice comes later.
+        dana.messaging.markRead("hen")
+        advanceUntilIdle()
+        assertEquals(listOf(TellKind.ARRIVES, TellKind.READS), told.map { it.kind })
+        assertEquals(2, told[1].count)
+        assertEquals(second.id, told[1].last.id)
+        assertTrue(hen.state.talkSettings.tellReads.isEmpty())
+        hen.messaging.sendText("dana", "here")
+        advanceUntilIdle()
+        assertEquals(2, told.size, "one time only")
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    /** The "Tell me when" asks [server] took, with each Send's push kind. */
+    private fun FakeServer.tellAsks(): List<Pair<Send, TellAskContent>> =
+        accepted.mapNotNull { send -> contentOf(send)?.tellAsk?.let { send to it } }
+
+    /** The receipts that woke [user] alone (PUSH_MESSAGE with push_user: "Tell me when"'s answers). */
+    private fun FakeServer.wakesFor(user: String): List<ReceiptContent> =
+        accepted.filter { it.pushKind == PushKind.MESSAGE && it.pushUser == user }.mapNotNull { contentOf(it)?.receipt }
+
+    /** A notifier that keeps what "Tell me when" told. */
+    private fun Phone.toldList(): MutableList<TellNotice> {
+        val told = mutableListOf<TellNotice>()
+        messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {}
+            override fun read(user: String) {}
+            override fun told(notice: TellNotice) {
+                told += notice
+            }
+        }
+        return told
+    }
+
+    @Test
+    fun readsIsToldToTheOtherPhoneAndItArrivesToTheServer() = runTest {
+        // 2026-12-17 (hen: "how come the client know when message arrives or read? the server need to notify no?"):
+        // receipts wake no one, so Dana reads goes to dana's phone, which sends the answering receipt with a wake-up for
+        // hen. It arrives asks the server (hen: "why bother danas phone? can't tge server handle this?"): it tells hen's
+        // phone itself (ARRIVED, with a message push), and dana's phone answers nothing for it.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val told = hen.toldList()
+
+        dana.controller.stop()
+        advanceUntilIdle()
+        val first = hen.messaging.sendText("dana", "landed")
+        advanceUntilIdle()
+        assertTrue(server.tellAsks().isEmpty(), "no ask, nothing told")
+
+        // Turned on: reading is told to dana's phone, queued with no push, naming what waits; arriving to the server.
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        hen.messaging.setTell("dana", TellKind.READS, true)
+        advanceUntilIdle()
+        val (askSend, ask) = server.tellAsks().last()
+        assertEquals(TellAskContent(arrives = false, reads = true, ids = listOf(first.id)), ask)
+        assertEquals(PushKind.NONE, askSend.pushKind)
+        assertFalse(askSend.ephemeral, "queued for a phone that is away")
+        assertEquals(setOf(FakeServer.Watch(hen.address, "dana", "")), server.watches)
+
+        // A message sent while it is on: reading told again behind it, naming it; the watch set again (it waits for it too).
+        val second = hen.messaging.sendText("dana", "where are you?")
+        advanceUntilIdle()
+        val (afterSend, again) = server.tellAsks().last()
+        assertEquals(listOf(first.id, second.id), again.ids)
+        assertTrue(server.accepted.indexOf(afterSend) > server.accepted.indexOfFirst { server.contentOf(it)?.text?.id == second.id })
+        assertEquals(2, server.watchCalls.count { it == Triple(hen.address, "dana", true) })
+        assertTrue(server.wakesFor("hen").isEmpty())
+
+        // Hen's phone dozes, dana's is back: it takes them and answers nothing for It arrives; the server keeps hen's
+        // ARRIVED, and hen's phone tells once it wakes.
+        hen.controller.stop()
+        advanceUntilIdle()
+        dana.controller.start()
+        advanceUntilIdle()
+        assertTrue(server.wakesFor("hen").isEmpty(), "dana's phone woke no one")
+        assertTrue(server.watches.isEmpty(), "told, once")
+        assertEquals(EnvelopeType.ARRIVED, server.queues[hen.address].orEmpty().single { it.type == EnvelopeType.ARRIVED }.type)
+        assertEquals(TellWake(second.id, dana.store.message(second.id)!!.at), dana.settings.tellWakes["hen"]?.get("hen"), "reading waits, kept")
+        hen.controller.start()
+        advanceUntilIdle()
+        assertEquals(TellKind.ARRIVES, told.single().kind)
+        assertEquals(2, told.single().count)
+        assertEquals(second.id, told.single().last.id)
+        assertFalse("dana" in hen.state.talkSettings.tellArrives, "told")
+
+        // She reads: the usual receipt (her own other phones), then the same receipt waking hen, and it is forgotten.
+        dana.messaging.markRead("hen")
+        advanceUntilIdle()
+        val wakes = server.wakesFor("hen")
+        assertEquals(1, wakes.size)
+        assertTrue(wakes[0].read)
+        assertTrue(second.id in wakes[0].ids)
+        assertTrue(server.accepted.any { it.pushKind == PushKind.SYNC && it.pushUser == "dana" && server.contentOf(it)?.receipt?.read == true }, "her own other phones as before")
+        assertTrue(dana.settings.tellWakes.isEmpty())
+        assertTrue(hen.state.talkSettings.tellReads.isEmpty())
+        assertEquals(listOf(TellKind.ARRIVES, TellKind.READS), told.map { it.kind })
+
+        // Fired asks tell nothing more: a later message read wakes no one, and no watch is set.
+        val asksBefore = server.tellAsks().size
+        val watchesBefore = server.watchCalls.size
+        hen.messaging.sendText("dana", "here")
+        advanceUntilIdle()
+        dana.messaging.markRead("hen")
+        advanceUntilIdle()
+        assertEquals(asksBefore, server.tellAsks().size, "an ask that told isn't sent again")
+        assertEquals(watchesBefore, server.watchCalls.size)
+        assertEquals(1, server.wakesFor("hen").size, "only once")
+        assertEquals(2, told.size)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
+    fun itArrivesWaitsForTheNextMessageAndIsCancelledOnTheServer() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val told = hen.toldList()
+        hen.messaging.sendText("dana", "one")
+        advanceUntilIdle()
+
+        // Everything of mine is there: the ask waits for my next message, and the server isn't asked until it goes.
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        advanceUntilIdle()
+        assertTrue(server.watchCalls.isEmpty())
+        assertTrue(server.tellAsks().isEmpty(), "dana's phone isn't told of It arrives")
+        dana.controller.stop()
+        advanceUntilIdle()
+        val two = hen.messaging.sendText("dana", "two")
+        advanceUntilIdle()
+        assertEquals(listOf(Triple(hen.address, "dana", true)), server.watchCalls)
+        assertTrue(told.isEmpty())
+
+        // Cancelled: the server forgets it, and her phone coming back tells nothing.
+        hen.messaging.setTell("dana", TellKind.ARRIVES, false)
+        advanceUntilIdle()
+        assertEquals(Triple(hen.address, "dana", false), server.watchCalls.last())
+        assertTrue(server.watches.isEmpty())
+        dana.controller.start()
+        advanceUntilIdle()
+        assertTrue(told.isEmpty())
+
+        // On again, with what waits already taken: the server tells at once (her delivered receipt may come first:
+        // either fires it, once).
+        dana.controller.stop()
+        advanceUntilIdle()
+        val three = hen.messaging.sendText("dana", "three")
+        advanceUntilIdle()
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        advanceUntilIdle()
+        dana.controller.start()
+        advanceUntilIdle()
+        assertEquals(1, told.size)
+        assertEquals(three.id, told.single().last.id)
+        assertNotEquals(two.id, told.single().last.id)
+        assertTrue(server.watches.isEmpty())
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
+    fun theServersArrivedFiresItWithoutAReceiptAndNotForAMessageItDidntSee() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val told = hen.toldList()
+        // Dana's receipts never reach hen: only the server's ARRIVED can tell.
+        server.refuseSendsTo += "hen"
+
+        dana.controller.stop()
+        advanceUntilIdle()
+        val one = hen.messaging.sendText("dana", "one")
+        advanceUntilIdle()
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        advanceUntilIdle()
+        // Hen's phone is away while dana's takes it, and writes another meanwhile (still on the phone): the ARRIVED that
+        // waits was about "one" only, so it tells nothing and the watch is set again behind "two".
+        hen.controller.stop()
+        advanceUntilIdle()
+        dana.controller.start()
+        advanceUntilIdle()
+        assertEquals(1, server.arrivedTold.size)
+        dana.controller.stop()
+        advanceUntilIdle()
+        val two = hen.messaging.sendText("dana", "two")
+        advanceUntilIdle()
+        assertEquals(MessageStatus.PENDING, hen.store.message(two.id)!!.status)
+        hen.controller.start()
+        advanceUntilIdle()
+        assertTrue(told.isEmpty(), "not for a message the server hadn't seen")
+        assertTrue("dana" in hen.state.talkSettings.tellArrives)
+        assertEquals(setOf(FakeServer.Watch(hen.address, "dana", "")), server.watches)
+        assertNotEquals(MessageStatus.DELIVERED, hen.store.message(one.id)!!.status, "no receipt came")
+
+        dana.controller.start()
+        advanceUntilIdle()
+        assertEquals(2, server.arrivedTold.size)
+        assertEquals(2, told.single().count)
+        assertEquals(two.id, told.single().last.id)
+        assertFalse("dana" in hen.state.talkSettings.tellArrives)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
+    fun itArrivesWithAServerThatCantWatchOrCantBeReached() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val told = hen.toldList()
+
+        // Unreachable when it is set: kept, and set once connected again.
+        dana.controller.stop()
+        advanceUntilIdle()
+        hen.messaging.sendText("dana", "one")
+        advanceUntilIdle()
+        server.watchFails = 1
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        advanceUntilIdle()
+        assertEquals(setOf("dana"), hen.settings.tellWatchesUnsent)
+        assertTrue(server.watches.isEmpty())
+        hen.controller.stop()
+        advanceUntilIdle()
+        hen.controller.start()
+        advanceUntilIdle()
+        assertTrue(hen.settings.tellWatchesUnsent.isEmpty())
+        assertEquals(setOf(FakeServer.Watch(hen.address, "dana", "")), server.watches)
+        dana.controller.start()
+        advanceUntilIdle()
+        assertEquals(1, told.size)
+
+        // A server from before watchArrival: nothing breaks, nothing is kept to try again, and the ask fires on dana's
+        // delivered receipt as before.
+        server.watchesKnown = false
+        dana.controller.stop()
+        advanceUntilIdle()
+        val two = hen.messaging.sendText("dana", "two")
+        advanceUntilIdle()
+        hen.messaging.setTell("dana", TellKind.ARRIVES, true)
+        advanceUntilIdle()
+        assertTrue(hen.settings.tellWatchesUnsent.isEmpty())
+        assertTrue("dana" in hen.state.talkSettings.tellArrives)
+        dana.controller.start()
+        advanceUntilIdle()
+        assertEquals(2, told.size)
+        assertEquals(two.id, told.last().last.id)
+        assertFalse("dana" in hen.state.talkSettings.tellArrives)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
+    fun aCancelledAskIsForgottenAndReadReceiptsOffWakeNoOne() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+
+        val first = hen.messaging.sendText("dana", "one")
+        advanceUntilIdle()
+        hen.messaging.setTell("dana", TellKind.READS, true)
+        advanceUntilIdle()
+        assertEquals(first.id, dana.settings.tellWakes["hen"]?.get("hen")?.id)
+
+        // Cancelled: both off, and her phone forgets it.
+        hen.messaging.setTell("dana", TellKind.READS, false)
+        advanceUntilIdle()
+        assertEquals(TellAskContent(arrives = false, reads = false, ids = emptyList()), server.tellAsks().last().second)
+        assertTrue(dana.settings.tellWakes.isEmpty())
+        dana.messaging.markRead("hen")
+        advanceUntilIdle()
+        assertTrue(server.wakesFor("hen").isEmpty())
+
+        // Show I've read off for hen: nothing is kept, and reading sends nothing, as ever.
+        dana.settings.hideReadChats = setOf("hen")
+        val second = hen.messaging.sendText("dana", "two")
+        advanceUntilIdle()
+        hen.messaging.setTell("dana", TellKind.READS, true)
+        advanceUntilIdle()
+        assertTrue(dana.settings.tellWakes.isEmpty())
+        val sendsBefore = server.accepted.size
+        dana.messaging.markRead("hen")
+        advanceUntilIdle()
+        assertTrue(server.accepted.drop(sendsBefore).none { server.contentOf(it)?.receipt?.read == true })
+        assertTrue(server.wakesFor("hen").isEmpty())
+        assertTrue("dana" in hen.state.talkSettings.tellReads, "still waiting on hen's phone")
+        assertNotEquals(MessageStatus.READ, hen.store.message(second.id)!!.status)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun theReaderDecidesWhetherTheyShowTheyRead() = runTest {
         // 2026-12-05 (hen saw no read circle of Sharon's): the reader's phone decides. Hiding one's presence doesn't
         // hide reading; Show I've read off for the chat does, even for a chat on screen that reads at once.
@@ -908,6 +1244,50 @@ class MessagingTest {
         dana.messaging.openChat = "hen"
         advanceTimeBy(500)
         assertFalse("dana" in hen.state.viewing)
+        dana.messaging.openChat = null
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
+    fun aChatUnderALockIsNeitherViewedNorRead() = runTest {
+        // 2026-12-17 (hen): Sharon, asleep, showed as in his chat and his pushes as read. A push had woken her phone to
+        // the lock view over the chat she had left open.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.openChat = "hen"
+        advanceTimeBy(500)
+        assertTrue("dana" in hen.state.viewing, "open in front")
+        // Locked under the app: not viewing, and what comes isn't read.
+        dana.messaging.setLocked(true)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.viewing, "the phone is locked")
+        val sent = hen.messaging.sendText("dana", "you up?")
+        advanceTimeBy(1_000)
+        assertFalse(dana.store.message(sent.id)!!.read)
+        assertTrue(hen.store.message(sent.id)!!.status != MessageStatus.READ, "not read on a locked phone")
+        // The lock view over it, then gone with the phone still locked: still not seen.
+        dana.messaging.lockView(true)
+        dana.messaging.lockView(false)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.viewing)
+        assertFalse(dana.store.message(sent.id)!!.read)
+        // Unlocked: the chat is seen and read.
+        dana.messaging.setLocked(false)
+        advanceTimeBy(1_000)
+        assertTrue("dana" in hen.state.viewing)
+        assertEquals(MessageStatus.READ, hen.store.message(sent.id)!!.status)
+        // The lock view alone (not locked) hides it too, and its going reads.
+        dana.messaging.lockView(true)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.viewing)
+        val second = hen.messaging.sendText("dana", "still there?")
+        advanceTimeBy(1_000)
+        assertFalse(dana.store.message(second.id)!!.read)
+        dana.messaging.lockView(false)
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.READ, hen.store.message(second.id)!!.status)
         dana.messaging.openChat = null
         listOf(hen, dana).forEach { it.stop() }
     }

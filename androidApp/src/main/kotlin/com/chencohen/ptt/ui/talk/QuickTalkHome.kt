@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -144,6 +147,14 @@ internal fun QuickTalkHome(
     setHere: (String?) -> Unit = {},
     viewing: (String) -> Boolean = { false },
     chat: @Composable (chat: String, header: @Composable () -> Unit, stage: @Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit) -> Unit = { _, _, _ -> },
+    /** The chats in the archive, the latest first (ChatArchive; 2026-12-16, hen): off the list, behind its pill. */
+    archived: List<String> = emptyList(),
+    /** A face's long press: Move to archive (with Undo), or back to the list. */
+    archive: (String, Boolean) -> Unit = { _, _ -> },
+    /** The "Archive · n" pill: the archive's page. */
+    openArchive: () -> Unit = {},
+    /** A face's long press: its page (a contact's, a group's). */
+    openPage: (String) -> Unit = {},
 ) {
     var asked by rememberSaveable { mutableStateOf(startChat) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -163,7 +174,7 @@ internal fun QuickTalkHome(
             ),
         )
     }
-    val list = rememberLazyListState()
+    val list = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     if (items.isEmpty()) {
         if (loaded) Empty(modifier, cards, add) else Box(modifier.fillMaxSize())
         return
@@ -179,7 +190,17 @@ internal fun QuickTalkHome(
         started = com.chencohen.ptt.talk.live.TalkTabChoice.started(talkingTo, heardTalkers)
         heardTalkers = talkingTo
     }
-    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(items.map { it.chat }, busy, started, asked) ?: return
+    val archivedSet = archived.toSet()
+    // Someone talking to me from the archive brings the chat back to the list (the archive never silences).
+    val archiveNow = androidx.compose.runtime.rememberUpdatedState(archive)
+    LaunchedEffect(talkingTo, archivedSet) { talkingTo.filter { it in archivedSet }.forEach { archiveNow.value(it, false) } }
+    // The chat on the stage moved to the archive (from its page): the stage takes the latest left.
+    var archivedBefore by remember { mutableStateOf(archivedSet) }
+    LaunchedEffect(archivedSet) {
+        if (asked != null && asked in archivedSet && asked !in archivedBefore) asked = null
+        archivedBefore = archivedSet
+    }
+    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(items.map { it.chat }, busy, started, asked, archivedSet) ?: return
     LaunchedEffect(chosen) {
         asked = chosen
         started = null
@@ -190,11 +211,14 @@ internal fun QuickTalkHome(
     fun ringOf(c: String): Int =
         com.chencohen.ptt.talk.live.TalkTabChoice.ring(c, items.firstOrNull { it.chat == c }?.group == true, viewing(c), live.room, live.present)
     val byChat = items.associateBy { it.chat }
-    val rows = com.chencohen.ptt.talk.TalkList.rows(items.map { it.chat }, chosen, if (searching) query else "") { c -> byChat[c]?.name.orEmpty() }
+    val rows = com.chencohen.ptt.talk.TalkList.rows(items.map { it.chat }, chosen, if (searching) query else "", archivedSet) { c -> byChat[c]?.name.orEmpty() }
     // What the stage and the list show, read where they are drawn: they are drawn inside the chat's screen, which may
     // hold on to an older copy of the lambda that draws them.
     val ui = androidx.compose.runtime.rememberUpdatedState(
-        RowsUi(byChat, rows, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }, searching && query.isNotBlank()),
+        RowsUi(
+            byChat, rows, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }, searching && query.isNotBlank(),
+            if (searching && query.isNotBlank()) emptyList() else archived.filter { it != chosen },
+        ),
     )
     // The stage and the list are one piece moved from chat to chat as the chosen one changes (the chat's screen under
     // them is made again for the new chat), so the stage's card and the list's rows glide to their new places in one
@@ -205,6 +229,8 @@ internal fun QuickTalkHome(
     val writeNow = androidx.compose.runtime.rememberUpdatedState(write)
     val pageShownNow = androidx.compose.runtime.rememberUpdatedState(pageShown)
     val cardsNow = androidx.compose.runtime.rememberUpdatedState(cards)
+    val openPageNow = androidx.compose.runtime.rememberUpdatedState(openPage)
+    val openArchiveNow = androidx.compose.runtime.rememberUpdatedState(openArchive)
     val stageAndList = remember {
         androidx.compose.runtime.movableContentOf { overlay: @Composable () -> Unit ->
             StageAndList(
@@ -215,6 +241,11 @@ internal fun QuickTalkHome(
                     writeNow.value(c)
                 },
                 cards = { cardsNow.value() }, overlay = overlay,
+                menu = CellMenu(
+                    archive = { c, on -> archiveNow.value(c, on) },
+                    openPage = { c -> openPageNow.value(c) },
+                    openArchive = { openArchiveNow.value() },
+                ),
             )
         }
     }
@@ -249,25 +280,73 @@ private class RowsUi(
     val rings: Map<String, Int>,
     /** A search with words in it: "No one by that name" when nothing is found. */
     val searched: Boolean,
+    /** The chats behind the "Archive · n" pill at the list's end, the latest first (none while searching). */
+    val archived: List<String>,
 )
 
-/** The stage (the chosen chat, raised), then the list: the cards, everyone else. */
+/** What a face's long press offers, and the archive's pill. */
+internal class CellMenu(
+    val archive: (chat: String, on: Boolean) -> Unit,
+    val openPage: (String) -> Unit,
+    val openArchive: () -> Unit,
+)
+
+/**
+ * The stage (the chosen chat, raised), then the list: the cards, everyone else two across (2026-12-16, hen picked
+ * option A of project files chat-list-archive/, "A but the main face should be bigger than the others"), then the
+ * archive's pill.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun StageAndList(
     ui: androidx.compose.runtime.State<RowsUi>,
-    list: androidx.compose.foundation.lazy.LazyListState,
+    list: androidx.compose.foundation.lazy.grid.LazyGridState,
     me: String,
     nameOf: (String) -> String,
     choose: (String) -> Unit,
     open: (String) -> Unit,
     cards: @Composable () -> Unit,
     overlay: @Composable () -> Unit,
+    menu: CellMenu,
 ) {
     val u = ui.value
-    // The list scrolled: the stage shrinks to a slim card (its face smaller, no line), never away.
-    val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
-    Box(Modifier.fillMaxSize()) {
+    // Scrolling down shrinks the stage to a slim card (its face small and beside its name, no line), never away
+    // (2026-12-16, hen: "when scrolling down the stage should become more compact"), as a collapsing bar does: the
+    // finger's move goes to the stage first, then to the list; back down, to the list until its top, then to the stage.
+    // Driven by the finger, not by where the list is, so the list's own size changing as the stage shrinks can't push
+    // it back (the first build did: hen, "i can't scroll down").
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val range = with(density) { STAGE_COLLAPSE.toPx() }
+    val collapse = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val connection = remember(range) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y >= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                val taken = minOf(range - collapse.value, -available.y)
+                if (taken <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                scope.launch { collapse.snapTo(collapse.value + taken) }
+                return androidx.compose.ui.geometry.Offset(0f, -taken)
+            }
+
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                val taken = minOf(collapse.value, available.y)
+                if (taken <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                scope.launch { collapse.snapTo(collapse.value - taken) }
+                return androidx.compose.ui.geometry.Offset(0f, taken)
+            }
+
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                // Never left half way: to whichever end is nearer.
+                val v = collapse.value
+                if (v > 0f && v < range) collapse.animateTo(if (v > range / 2) range else 0f, tween(200))
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+    val centred = if (range > 0f) 1f - (collapse.value / range).coerceIn(0f, 1f) else 1f
+    Box(Modifier.fillMaxSize().nestedScroll(connection)) {
         Column(Modifier.fillMaxSize()) {
             // The call at the top of the app hangs under the header (CallTop). The stage, which doesn't scroll, starts
             // under it; with no stage the list scrolls under it, its room only the list's top padding (2026-12-09, hen:
@@ -287,23 +366,32 @@ private fun StageAndList(
                 ) { item ->
                     val v = ui.value
                     TalkRow(
-                        item, chosen = true, busy = v.busy, talk = v.talk, live = v.view.chat(item.chat), me = me, nameOf = nameOf,
-                        ring = v.rings[item.chat] ?: 0, face = if (scrolled) STAGE_FACE_SLIM else STAGE_FACE, line = !scrolled, testTag = "talk-stage",
-                        choose = {}, open = { open(item.chat) },
+                        item, busy = v.busy, talk = v.talk, live = v.view.chat(item.chat), me = me, nameOf = nameOf,
+                        ring = v.rings[item.chat] ?: 0, centred = centred, testTag = "talk-stage",
+                        open = { open(item.chat) },
                     )
                 }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(top = 4.dp + (if (stage == null) callRoom else 0f).dp, bottom = 12.dp)) {
-                item(key = "cards") { cards() }
+            val full = androidx.compose.foundation.lazy.grid.GridItemSpan(2)
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
+                Modifier.weight(1f).fillMaxWidth(), state = list,
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp + (if (stage == null) callRoom else 0f).dp, bottom = 12.dp),
+            ) {
+                item(key = "cards", span = { full }) { cards() }
                 val rows = ui.value.rows
-                items(rows, key = { it }) { c -> ListRow(ui, c, ROW_FACE, me, nameOf, choose, open, Modifier.animateItem()) }
+                items(rows.size, key = { rows[it] }) { i -> TalkCell(ui, rows[i], me, nameOf, choose, open, menu, Modifier.animateItem()) }
                 if (rows.isEmpty() && ui.value.searched) {
-                    item(key = "none") {
+                    item(key = "none", span = { full }) {
                         Text(
                             stringResource(R.string.talk_search_none), color = LibraryColors.Muted, style = LibraryType.Body,
                             modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                     }
+                }
+                val archived = ui.value.archived
+                if (archived.isNotEmpty()) item(key = "archive", span = { full }) {
+                    ArchivePill(archived, ui.value.byChat, menu.openArchive, Modifier.animateItem())
                 }
             }
         }
@@ -312,24 +400,179 @@ private fun StageAndList(
     }
 }
 
+/** The archive's pill at the list's end: "Archive · 3" and the small faces of who is in it (the latest first). */
 @Composable
-private fun ListRow(
+private fun ArchivePill(archived: List<String>, byChat: Map<String, TalkListItem>, open: () -> Unit, modifier: Modifier) {
+    val label = stringResource(R.string.talk_archive_pill, archived.size)
+    Box(modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(CircleShape).background(LibraryColors.Raised, CircleShape)
+                .testTag("talk-archive")
+                .clickable(role = Role.Button, onClick = open)
+                .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LibraryIcons.Stack, null, tint = LibraryColors.Muted, modifier = Modifier.size(18.dp))
+            Text(label, color = LibraryColors.OnBackground, style = LibraryType.Body, modifier = Modifier.padding(horizontal = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                com.chencohen.ptt.messaging.ChatArchive.pillFaces(archived, 3).forEach { c ->
+                    byChat[c]?.let { item ->
+                        Box(Modifier.size(28.dp).background(LibraryColors.Raised, CircleShape).padding(2.dp)) { RowFace(item, 24.dp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One chat in the list, half the width (2026-12-16, hen, option A): its face (112 dp) with its ring and badges in the
+ * middle, its last message as a bubble under it (theirs plain, mine teal-tinted, in the same place: nothing flips
+ * sides), and a small line with the time (a group's or a face-less contact's name before it). One touch opens the chat;
+ * a long press offers Move to archive and its page. Someone talking: the cell turns teal, the face glows, and Silence
+ * and Hang up sit on the face's lower corners; their video grows under the bubble.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun TalkCell(
     ui: androidx.compose.runtime.State<RowsUi>,
     chat: String,
-    face: Dp,
     me: String,
     nameOf: (String) -> String,
     choose: (String) -> Unit,
     open: (String) -> Unit,
+    menu: CellMenu,
     modifier: Modifier,
 ) {
     val u = ui.value
     val item = u.byChat[chat] ?: return
-    Box(modifier) {
-        TalkRow(
-            item, chosen = false, busy = u.busy, talk = u.talk, live = u.view.chat(chat), me = me, nameOf = nameOf, ring = u.rings[chat] ?: 0,
-            face = face, line = true, testTag = "talk-row-$chat", choose = { choose(chat) }, open = { open(chat) },
+    val live = u.view.chat(chat)
+    val talk = u.talk
+    val talker = live.talkers.lastOrNull { it.user != me }
+    val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
+    val roomVideo = talker?.let { arriving[it.identity] }
+    val clipVideo = talk.playing?.takeIf { it.chat == chat && it.video && it.from != me } != null
+    val theirVideoNow = roomVideo != null || clipVideo
+    val glow = rememberInfiniteTransition(label = "talking")
+    val pulse by glow.animateFloat(0.35f, 0.9f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "talking pulse")
+    val lit by animateFloatAsState(if (talker != null) 1f else 0f, tween(300), label = "cell lit")
+    var menuShown by remember { mutableStateOf(false) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(theirVideoNow) {
+        if (theirVideoNow) {
+            delay(320)
+            inView.bringIntoView()
+        }
+    }
+    Box(modifier.padding(4.dp)) {
+        Column(
+            Modifier.bringIntoViewRequester(inView)
+                .onGloballyPositioned { com.chencohen.ptt.ui.contacts.TalkTabMove.rowTops[chat] = it.positionInWindow().y }
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(LibraryColors.Accent.copy(alpha = 0.12f * lit), RoundedCornerShape(24.dp))
+                .testTag("talk-row-$chat")
+                .combinedClickable(
+                    role = Role.Button,
+                    onLongClickLabel = stringResource(R.string.talk_archive_move),
+                    onLongClick = {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        menuShown = true
+                    },
+                ) { choose(chat); open(chat) }
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(CELL_FACE + 8.dp)) {
+                Box(
+                    Modifier.matchParentSize()
+                        .then(if (talker != null) Modifier.background(LibraryColors.Accent.copy(alpha = 0.18f * pulse), CircleShape) else Modifier)
+                        .morphRing(if (talker != null) 2 else (u.rings[chat] ?: 0), LibraryColors.Accent, width = if (talker != null) 3.dp else 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) { RowFace(item, CELL_FACE) }
+                if (item.unread > 0) Text(
+                    com.chencohen.ptt.messaging.ChatList.badge(item.unread), color = Color.White, style = LibraryType.Tiny,
+                    modifier = Modifier.align(Alignment.TopEnd).testTag("talk-unread-$chat")
+                        .background(LibraryColors.Background, CircleShape).padding(2.dp)
+                        .background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+                )
+                if (talker != null || live.muted) {
+                    CellLiveButtons(chat, live.muted, Modifier.align(Alignment.BottomCenter))
+                } else if (!item.group) {
+                    // Home or driving, as they share it (2026-12-05, hen): a small teal badge on the face's corner.
+                    val statusContext = LocalContext.current
+                    val statuses by remember { com.chencohen.ptt.messagingState(statusContext).map { it.status }.distinctUntilChanged() }.collectAsState(emptyMap())
+                    com.chencohen.ptt.messaging.StatusRules.shown(statuses[chat], System.currentTimeMillis())?.let {
+                        StatusBadge(it, 22.dp, Modifier.align(Alignment.BottomEnd).testTag("row-status-$chat"))
+                    }
+                }
+            }
+            RowBubble(
+                item, talker != null, if (talker != null) talkLine(chat, talk, nameOf, me) else null, null,
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            // The small line under it: a group's or a face-less contact's name, then the time.
+            val hasFace = item.group || com.chencohen.ptt.ui.face.faceOf(chat) != null
+            val nameShown = com.chencohen.ptt.talk.TalkList.nameShown(item.group, hasFace)
+            val stamp = if (talker == null) item.last?.let { rowStamp(it.at) } else null
+            val caption = listOfNotNull(item.name.takeIf { nameShown }, stamp).joinToString(" · ")
+            if (caption.isNotEmpty()) Text(
+                caption, color = if (talker != null) LibraryColors.Accent else LibraryColors.Muted, style = LibraryType.Tiny,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
+            )
+            AnimatedVisibility(
+                theirVideoNow,
+                enter = fadeIn(tween(300)) + expandVertically(tween(300), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(250)) + shrinkVertically(tween(300), shrinkTowards = Alignment.Top),
+            ) {
+                Box(Modifier.padding(top = 8.dp)) {
+                    VideoTile(nameOf(talker?.user ?: chat), talker?.since ?: System.currentTimeMillis(), mine = false) {
+                        if (roomVideo != null) RoomVideoView(roomVideo, Modifier.fillMaxSize()) else TalkVideoView(Modifier.fillMaxSize(), cover = true)
+                    }
+                }
+            }
+        }
+        CellMenuPopup(menuShown, { menuShown = false }, item.name, archived = false, archive = { menu.archive(chat, true) }, openPage = { menu.openPage(chat) })
+    }
+}
+
+/** A face's long press: Move to archive (or Back to the list, on the archive's page), and its page. */
+@Composable
+internal fun CellMenuPopup(shown: Boolean, dismiss: () -> Unit, name: String, archived: Boolean, archive: () -> Unit, openPage: () -> Unit) {
+    androidx.compose.material3.DropdownMenu(expanded = shown, onDismissRequest = dismiss) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(stringResource(if (archived) R.string.talk_archive_back else R.string.talk_archive_move)) },
+            leadingIcon = { Icon(LibraryIcons.Stack, null) },
+            modifier = Modifier.testTag(if (archived) "talk-unarchive" else "talk-archive-move"),
+            onClick = { dismiss(); archive() },
         )
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(stringResource(R.string.talk_archive_page, name)) },
+            leadingIcon = { Icon(LibraryIcons.Person, null) },
+            onClick = { dismiss(); openPage() },
+        )
+    }
+}
+
+/**
+ * A cell's Silence and Hang up while someone is live to me there (or I silenced them), on the face's lower corners: the
+ * same buttons as beside every Push, smaller.
+ */
+@Composable
+private fun CellLiveButtons(chat: String, silenced: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    val looks by remember { com.chencohen.ptt.hangUpLookFlow(context) }.collectAsState(emptyList())
+    val look = looks.firstOrNull { it.chat == chat }
+    val last = remember { arrayOf(look) }
+    if (look != null) last[0] = look
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        com.chencohen.ptt.ui.contacts.SilenceButton(38.dp, silenced, "talk-guest-mute-$chat") { com.chencohen.ptt.silence(context, chat, !silenced) }
+        Spacer(Modifier.weight(1f))
+        AnimatedVisibility(look != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
+            val shown = last[0] ?: return@AnimatedVisibility
+            com.chencohen.ptt.ui.contacts.HangUpDisc(38.dp, "talk-guest-hang-up-$chat", com.chencohen.ptt.ui.contacts.hangUpLabel(listOf(shown)), null) { if (!com.chencohen.ptt.endPretended(chat)) com.chencohen.ptt.endCall(context, chat) }
+        }
     }
 }
 
@@ -371,37 +614,40 @@ private fun HeaderButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
     }
 }
 
-/** The faces' sizes: the stage's (and slim, once the list is scrolled), a row's. */
-private val STAGE_FACE = 72.dp
+/**
+ * The faces' sizes (2026-12-16, hen: "A but the main face should be bigger than the others"): the stage's, bigger than
+ * the list's, and slim once the list is scrolled; a cell's in the list, two across.
+ */
+private val STAGE_FACE = 140.dp
 private val STAGE_FACE_SLIM = 44.dp
-// The faces are what the list is read by (2026-12-15, hen: "bigger faces in mind and names can be removed").
-private val ROW_FACE = 80.dp
+/** How far the finger moves to shrink the stage from big to slim (about the difference in its height). */
+private val STAGE_COLLAPSE = 170.dp
+private val CELL_FACE = 112.dp
 
 /**
- * One chat: its face ([face]) with its ring and can't-hear badge, its name, one line (unless not [line]), its unread
- * count; the chosen one (the stage) raised. Someone talking there: the ring glows with it and the line says so, in teal; their video grows
- * out of their face inside the row (one move, 300 ms). Mine, in the chosen row: my camera's box at its end while I send
- * video, and who can't hear me under the name; my voice pill is in the live row at the bottom only (2026-11-30, hen).
+ * The stage: the chosen chat, raised (2026-12-16, hen, option A): its face (140 dp) in the middle with its ring, its name
+ * and its line under it, centred. Scrolling the list makes it [compact]: the face small at the start with its name
+ * beside it, no line, one move (250 ms). Someone talking there: the ring glows with it and the line says so, in teal;
+ * their video grows under it (300 ms). Mine: my face beside theirs (in one joined pill while we are both hands-free,
+ * the call clock in place of the line), my camera's box at the end while I send video, and who can't hear me under
+ * the name; my voice pill is in the live row at the bottom only (2026-11-30, hen).
  */
 @Composable
 private fun TalkRow(
     item: TalkListItem,
-    chosen: Boolean,
     busy: Boolean,
     talk: TalkUiState,
     live: com.chencohen.ptt.talk.live.ChatLive,
     me: String,
     nameOf: (String) -> String,
     ring: Int,
-    face: Dp,
-    line: Boolean,
+    /** How centred it is: 1 the big stage, 0 the slim card (StageAndList, with the finger); the face's size and every place follow it. */
+    centred: Float,
     testTag: String,
-    choose: () -> Unit,
     open: () -> Unit,
 ) {
-    // The face's box (the face in its ring) and how much wider the joined pill is (C): my face beside theirs; animated, so
-    // the stage's face shrinks and grows with the list's scroll.
-    val faceSize by androidx.compose.animation.core.animateDpAsState(face, tween(250), label = "row face")
+    val compact = centred < 0.5f
+    val faceSize = STAGE_FACE_SLIM + (STAGE_FACE - STAGE_FACE_SLIM) * centred
     val ROW_FACE_BOX = faceSize + 8.dp
     val JOIN_EXTRA = faceSize
     val talker = live.talkers.lastOrNull { it.user != me }
@@ -416,8 +662,7 @@ private fun TalkRow(
     val myVideoShown = own != null && own.video && !own.connecting
     // One time for the whole run, its renewals included.
     val mySince = own?.since ?: 0L
-    val bg = if (chosen) 1f else 0f
-    // A row grown with video is scrolled whole into view once it has grown.
+    // A stage grown with video is scrolled whole into view once it has grown.
     val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(theirVideoNow || myVideoShown) {
         if (theirVideoNow || myVideoShown) {
@@ -428,17 +673,17 @@ private fun TalkRow(
     Column(
         Modifier.bringIntoViewRequester(inView)
             .onGloballyPositioned { com.chencohen.ptt.ui.contacts.TalkTabMove.rowTops[item.chat] = it.positionInWindow().y }
-            .fillMaxWidth().padding(horizontal = 12.dp, vertical = if (chosen) 6.dp else 1.dp)
-            .shadow((3 * bg).dp, RoundedCornerShape(20.dp))
-            .background(LibraryColors.Raised.copy(alpha = bg), RoundedCornerShape(20.dp))
-            .semantics { selected = chosen }
+            .fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .shadow(3.dp, RoundedCornerShape(24.dp))
+            .background(LibraryColors.Raised, RoundedCornerShape(24.dp))
+            .semantics { selected = true }
             .testTag(testTag)
-            .clickable(role = Role.Button) { if (!chosen) choose(); open() }
-            .padding(horizontal = 10.dp, vertical = if (chosen) 8.dp else 4.dp),
+            .clickable(role = Role.Button) { open() }
+            .padding(horizontal = 12.dp, vertical = 8.dp + 6.dp * centred),
     ) {
-        // The pill inside the row (2026-11-30, hen's "row-pill" mock; the shared TalkRowLive decides): option A, my face at
-        // the row's other end; option C, my face joined to theirs where the row's face is, one pill, the call clock under
-        // the name. Between them one move: my face glides, the pill grows, the line crossfades (300 ms).
+        // The pill (2026-11-30, hen's "row-pill" mock; the shared TalkRowLive decides): option A, my face beside theirs;
+        // option C, my face joined to theirs, one pill, the call clock in place of the line. Between them one move: my
+        // face glides, the pill grows, the line crossfades (300 ms).
         val rowLive = remember(live, item.group) { com.chencohen.ptt.talk.live.TalkRowLive.of(live, item.group) }
         val layout = rowLive.layout
         val move = tween<Float>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
@@ -456,14 +701,12 @@ private fun TalkRow(
         val shownLive = lastLive[0]
         val glow = rememberInfiniteTransition(label = "talking")
         val pulse by glow.animateFloat(0.35f, 0.9f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "talking pulse")
-        var rowWidth by remember { mutableStateOf(0) }
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        Box(Modifier.fillMaxWidth().onSizeChanged { rowWidth = it.width }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(ROW_FACE_BOX + JOIN_EXTRA * joinedP).height(ROW_FACE_BOX)) {
-                // The joined pill behind both faces (C).
+        val gap = 12.dp
+        StageLayout(centred, gap) {
+            // The faces: theirs, and mine beside it (A) or joined to it in one pill (C).
+            Box(Modifier.width(ROW_FACE_BOX + JOIN_EXTRA * joinedP + (ROW_FACE_BOX + gap) * endP).height(ROW_FACE_BOX)) {
                 if (joinedP > 0f) Box(
-                    Modifier.matchParentSize().graphicsLayer { alpha = joinedP }
+                    Modifier.width(ROW_FACE_BOX + JOIN_EXTRA * joinedP).height(ROW_FACE_BOX).graphicsLayer { alpha = joinedP }
                         .background(com.chencohen.ptt.ui.contacts.pillGrey(), RoundedCornerShape(ROW_FACE_BOX / 2)),
                 )
                 Box(
@@ -477,41 +720,45 @@ private fun TalkRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     RowFace(item, faceSize)
-                    // A list row's unread count on its face's corner, toward the bubble.
-                    if (!chosen && item.unread > 0) Text(
-                        com.chencohen.ptt.messaging.ChatList.badge(item.unread), color = Color.White, style = LibraryType.Tiny,
-                        modifier = Modifier.align(Alignment.TopEnd).testTag("talk-unread-${item.chat}")
-                            .background(LibraryColors.Background, CircleShape).padding(2.dp)
-                            .background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
-                    )
                     // Home or driving, as they share it (2026-12-05, hen): a small teal badge on the face's corner.
                     if (!item.group) {
                         val statusContext = androidx.compose.ui.platform.LocalContext.current
                         val statuses by remember { com.chencohen.ptt.messagingState(statusContext).map { it.status }.distinctUntilChanged() }.collectAsState(emptyMap())
                         com.chencohen.ptt.messaging.StatusRules.shown(statuses[item.chat], System.currentTimeMillis())?.let {
-                            StatusBadge(it, 18.dp, Modifier.align(Alignment.BottomEnd).testTag("row-status-${item.chat}"))
+                            StatusBadge(it, 18.dp + 6.dp * centred, Modifier.align(Alignment.BottomEnd).testTag("row-status-${item.chat}"))
                         }
                     }
                 }
+                if (mineP > 0f) Box(
+                    Modifier.align(Alignment.CenterStart).offset(x = JOIN_EXTRA * joinedP + (ROW_FACE_BOX + gap) * endP).size(ROW_FACE_BOX)
+                        .graphicsLayer { alpha = mineP }
+                        .oneRing(myColour, shownLive.myConnecting, talking = false, fill = if (shownLive.meFilled) 1f else 0f, pulse = 0f),
+                    contentAlignment = Alignment.Center,
+                ) { MyRowFace(me, faceSize) }
             }
-            // A list row (2026-12-15, hen picked "B with bigger faces"): no name, its line as a bubble out of the face.
-            if (!chosen) RowBubble(
-                item, talker != null, if (talker != null) talkLine(item.chat, talk, nameOf, me) else null,
-                if (layout == com.chencohen.ptt.talk.live.RowLive.JOINED) ticking(shownLive.clockSince.takeIf { it > 0 } ?: System.currentTimeMillis()) else null,
-                Modifier.weight(1f).padding(start = 10.dp),
-            ) else Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground, style = LibraryType.RowTitle.copy(fontSize = if (chosen && line) 17.sp else 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Its name, its line (or the call clock), who can't hear me: centred under the face, or beside it.
+            Column(horizontalAlignment = if (centred > 0.5f) Alignment.CenterHorizontally else Alignment.Start) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground,
+                        style = LibraryType.RowTitle.copy(fontSize = (16 + 3 * centred).sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.unread > 0) Text(
+                        item.unread.toString(), color = Color.White, style = LibraryType.Tiny,
+                        modifier = Modifier.padding(start = 8.dp).background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
                 // What is wrong first (blocked, a changed safety number, not confirmed), else the last message (the
                 // chats list's line, shared); a call of theirs I didn't answer in red, now that there is no Calls tab.
                 val rowLine = item.row?.let { com.chencohen.ptt.messaging.ChatList.lineOf(it) }
                 val missed = com.chencohen.ptt.talk.TalkList.missedCall(item.last)
                 val text = when {
-                    !line && talker == null -> ""
+                    compact && talker == null -> ""
                     talker != null -> talkLine(item.chat, talk, nameOf, me)
                     rowLine != null -> rowLineText(rowLine)
                     else -> item.last?.let { previewOf(it) }.orEmpty()
                 }
-                // The call clock in place of the line while we are both hands-free (C), crossfading.
                 androidx.compose.animation.Crossfade(layout == com.chencohen.ptt.talk.live.RowLive.JOINED, animationSpec = tween(300), label = "line or clock") { joined ->
                     if (joined) {
                         Text(
@@ -535,41 +782,15 @@ private fun TalkRow(
                     }
                 }
                 // Who can't hear my push now, under the name (the chat's own chip).
-                if (chosen && own != null) {
+                if (own != null) {
                     val hearIn = LocalHearIn.current
                     val told = talk.heard[own.clip].orEmpty()
                     val listeners = (if (item.group) item.members else listOf(item.chat)).map { u -> PushListener(u, nameOf(u), hearIn(item.chat, u), told[u] ?: 0) }
                     PushHearChip(own.clip, listeners, item.group)
                 }
             }
-            // A list row's time at its end, while nothing live takes its place.
-            if (!chosen && talker == null && !live.muted && layout == com.chencohen.ptt.talk.live.RowLive.NONE) item.last?.let {
-                Text(rowStamp(it.at), color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
-            }
-            when {
-                chosen && item.unread > 0 -> Text(
-                    item.unread.toString(), color = Color.White, style = LibraryType.Tiny,
-                    modifier = Modifier.background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-            // Someone live to me in a chat that isn't on the stage (my push runs elsewhere), or one I silenced: its
-            // Silence and Hang up on its row (as the guest rows had, 2026-12-01).
-            if (!chosen && (talker != null || live.muted)) GuestButtons(item.chat, live.muted)
-            // My face's room at the row's end (A).
-            Spacer(Modifier.width(ROW_FACE_BOX * endP))
         }
-        // My face: at the row's end (A), or beside theirs in the joined pill (C), gliding between; no timer.
-        if (mineP > 0f && rowWidth > 0) {
-            val endX = with(density) { rowWidth.toDp() } - ROW_FACE_BOX
-            val x = endX + (JOIN_EXTRA - endX) * joinedP
-            Box(
-                Modifier.align(Alignment.CenterStart).offset(x = x).size(ROW_FACE_BOX).graphicsLayer { alpha = mineP }
-                    .oneRing(myColour, shownLive.myConnecting, talking = false, fill = if (shownLive.meFilled) 1f else 0f, pulse = 0f),
-                contentAlignment = Alignment.Center,
-            ) { MyRowFace(me, faceSize) }
-        }
-        }
-        // Video in the row: theirs at the start side, grown out of their face; mine at the end.
+        // Video on the stage: theirs at the start side, grown out of their face; mine at the end.
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         AnimatedVisibility(
             theirVideoNow || myVideoShown,
@@ -602,24 +823,30 @@ private fun TalkRow(
 }
 
 /**
- * A guest row's Silence, as beside every Push, and its Hang up while it is live to me (HangUps' list), the same grey
- * button, ending the call with that chat alone.
+ * The stage's two parts, the faces and the words, between two places as [centred] goes from 0 to 1: beside each other
+ * at the start (the slim card), or the faces centred with the words centred under them. One layout, so the face
+ * glides from one place to the other rather than jumping (both directions mirror in right-to-left).
  */
 @Composable
-private fun GuestButtons(chat: String, silenced: Boolean) {
-    val context = LocalContext.current
-    val looks by remember { com.chencohen.ptt.hangUpLookFlow(context) }.collectAsState(emptyList())
-    val look = looks.firstOrNull { it.chat == chat }
-    // Kept while it goes.
-    val last = remember { arrayOf(look) }
-    if (look != null) last[0] = look
-    Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        com.chencohen.ptt.ui.contacts.SilenceButton(44.dp, silenced, "talk-guest-mute-$chat") { com.chencohen.ptt.silence(context, chat, !silenced) }
-        AnimatedVisibility(look != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
-            val shown = last[0] ?: return@AnimatedVisibility
-            Box(Modifier.padding(start = 8.dp)) {
-                com.chencohen.ptt.ui.contacts.HangUpDisc(44.dp, "talk-guest-hang-up-$chat", com.chencohen.ptt.ui.contacts.hangUpLabel(listOf(shown)), null) { if (!com.chencohen.ptt.endPretended(chat)) com.chencohen.ptt.endCall(context, chat) }
-            }
+private fun StageLayout(centred: Float, gap: Dp, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val faces = measurables[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = width))
+        val gapPx = gap.roundToPx()
+        // Beside the faces the words have what is left; under them, the whole width.
+        val besideMax = (width - faces.width - gapPx).coerceAtLeast(0)
+        val wordsMax = (besideMax + (width - besideMax) * centred).toInt()
+        val words = measurables[1].measure(androidx.compose.ui.unit.Constraints(maxWidth = wordsMax))
+        val rowHeight = maxOf(faces.height, words.height)
+        val columnHeight = faces.height + gapPx / 2 + words.height
+        val height = (rowHeight + (columnHeight - rowHeight) * centred).toInt()
+        fun lerp(a: Int, b: Int) = (a + (b - a) * centred).toInt()
+        layout(width, height) {
+            faces.placeRelative(lerp(0, (width - faces.width) / 2), lerp((rowHeight - faces.height) / 2, 0))
+            words.placeRelative(
+                lerp(faces.width + gapPx, (width - words.width) / 2),
+                lerp((rowHeight - words.height) / 2, faces.height + gapPx / 2),
+            )
         }
     }
 }
@@ -724,14 +951,14 @@ private fun Empty(modifier: Modifier, cards: @Composable () -> Unit, add: () -> 
 }
 
 /**
- * A list row's middle (2026-12-15, hen picked option B of project files chat-list-faces/, "b with bigger faces"): no
- * name, the face says who it is (a group or a contact without a face keeps a small one, TalkList.nameShown); the line
- * is a bubble out of the face, as in the chat: theirs plain beside the face, mine tinted at the far side; someone
- * talking in teal; a missed call in red, a changed safety number in orange, unread in bold.
+ * A cell's bubble under its face (2026-12-16, hen picked option A of project files chat-list-archive/; the bubble came
+ * with 2026-12-15's "b with bigger faces"): the face says who it is; the line is a bubble, centred, as in the chat:
+ * theirs plain, mine teal-tinted with its ticks' place the same (nothing flips sides); someone talking in teal; a missed
+ * call in red, a changed safety number in orange, unread in bold. A group's or a face-less contact's name is on the
+ * small line under it (TalkCell).
  */
 @Composable
 private fun RowBubble(item: TalkListItem, talking: Boolean, talkText: String?, clock: String?, modifier: Modifier) {
-    val hasFace = item.group || com.chencohen.ptt.ui.face.faceOf(item.chat) != null
     val rowLine = item.row?.let { com.chencohen.ptt.messaging.ChatList.lineOf(it) }
     val missed = com.chencohen.ptt.talk.TalkList.missedCall(item.last)
     val mine = rowLine != null && rowLine.kind == com.chencohen.ptt.messaging.RowLineKind.LAST && rowLine.mine && !talking && clock == null
@@ -739,18 +966,12 @@ private fun RowBubble(item: TalkListItem, talking: Boolean, talkText: String?, c
         clock != null -> clock
         talkText != null -> talkText
         rowLine == null -> item.last?.let { previewOf(it) }.orEmpty()
-        // Mine is said by where the bubble is, not "You: ".
+        // Mine is said by its tint, not "You: ".
         mine -> previewOf(rowLine.last!!)
         else -> rowLineText(rowLine)
     }
-    Column(modifier, horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        if (com.chencohen.ptt.talk.TalkList.nameShown(item.group, hasFace)) Text(
-            item.name, color = if (talking) LibraryColors.Accent else LibraryColors.Muted,
-            style = LibraryType.Small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
         if (text.isNotEmpty()) {
-            val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
             Text(
                 text,
                 color = when {
@@ -761,14 +982,14 @@ private fun RowBubble(item: TalkListItem, talking: Boolean, talkText: String?, c
                     else -> LibraryColors.OnBackground.copy(alpha = 0.8f)
                 },
                 style = LibraryType.Small.copy(fontSize = 14.sp, fontWeight = if (item.unread > 0 || talking) FontWeight.SemiBold else FontWeight.Normal),
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.testTag("talk-bubble-${item.chat}")
                     .background(
                         when {
                             talking || mine -> LibraryColors.Accent.copy(alpha = 0.14f)
                             else -> LibraryColors.Raised
                         },
-                        shape,
+                        RoundedCornerShape(18.dp),
                     )
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
@@ -789,4 +1010,58 @@ private fun rowStamp(at: Long): String {
         com.chencohen.ptt.talk.RowStamp.DATE -> android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_NO_YEAR or android.text.format.DateUtils.FORMAT_ABBREV_MONTH
     }
     return android.text.format.DateUtils.formatDateTime(context, at, flags)
+}
+
+/**
+ * The archive's page (2026-12-16, hen; option A of project files chat-list-archive/), over home from the list's
+ * "Archive · n" pill: the archived chats in the list's cells, two across, the latest first, with no stage and no Push
+ * (it is for looking; home is for talking). A line at the top says the rule once: a message or a push brings a chat
+ * back by itself. A touch opens the chat; a long press offers Back to the list and its page.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun ArchivePage(items: List<TalkListItem>, back: () -> Unit, open: (String) -> Unit, unarchive: (String) -> Unit, openPage: (String) -> Unit) {
+    // Emptied (the last one back on the list): back to home.
+    LaunchedEffect(items.isEmpty()) { if (items.isEmpty()) back() }
+    com.chencohen.ptt.ui.style.SettingsScaffold(stringResource(R.string.talk_archive_title), back) {
+        com.chencohen.ptt.ui.style.PageNote(stringResource(R.string.talk_archive_note), top = 4, bottom = 8)
+        items.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                pair.forEach { item ->
+                    var menuShown by remember { mutableStateOf(false) }
+                    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    Box(Modifier.weight(1f).padding(4.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                                .testTag("archive-row-${item.chat}")
+                                .combinedClickable(
+                                    role = Role.Button,
+                                    onLongClickLabel = stringResource(R.string.talk_archive_back),
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                        menuShown = true
+                                    },
+                                ) { open(item.chat) }
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(Modifier.size(CELL_FACE + 8.dp), contentAlignment = Alignment.Center) { RowFace(item, CELL_FACE) }
+                            RowBubble(item, false, null, null, Modifier.fillMaxWidth().padding(top = 8.dp))
+                            val hasFace = item.group || com.chencohen.ptt.ui.face.faceOf(item.chat) != null
+                            val caption = listOfNotNull(
+                                item.name.takeIf { com.chencohen.ptt.talk.TalkList.nameShown(item.group, hasFace) },
+                                item.last?.let { rowStamp(it.at) },
+                            ).joinToString(" · ")
+                            if (caption.isNotEmpty()) Text(
+                                caption, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
+                            )
+                        }
+                        CellMenuPopup(menuShown, { menuShown = false }, item.name, archived = true, archive = { unarchive(item.chat) }, openPage = { openPage(item.chat) })
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
 }

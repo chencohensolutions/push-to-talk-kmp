@@ -132,7 +132,12 @@ A `PREKEY_MESSAGE` or `MESSAGE` envelope's ciphertext opens to one protobuf `Con
 the phones read it), padded to a multiple of 160 bytes (a 0x80 byte, then zeros): `pair_request` (1: `secret`,
 `user`, `identity_key`), `text` (2: `body`, `sent_at`, `id`), `contact` (3, to one's own phones only), `receipt` (4:
 `read`, `ids`), `typing` (5: `typing`), and on the copies for the sender's own devices `destination` (15). Later
-fields are added the same way and older apps skip them; among them `about` (27: the app version) and `colors` (28:
+fields are added the same way and older apps skip them; among them `tell_ask` (49, 2026-12-17: `TellAskContent`
+`arrives`, `reads`, `ids`; the sender's "Tell me when" › reads ask in the chat and the messages it covers, queued with
+`PushKind.NONE`; the receiver's phone answers with the receipt and a `PushKind.MESSAGE` wake-up whose `push_user` is
+the asker; `arrives` is always false since the server watches for It arrives (2026-12-17, `watchArrival` and the
+`ARRIVED` envelope), and a `true` from a phone on the build before is still answered; see docs/screens/conversation.md,
+Tell me when), `about` (27: the app version) and `colors` (28:
 `ColorsContent` `mine`, `theirs`, `at`; the chat colours the sender chose for a one-to-one chat, in the sender's
 words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies). (41 was `battery_ask`, 2026-12-01 to 12-05: removed, the battery goes through the talk room; see docs/screens/contacts.md, Battery.) `battery` (40: `BatteryContent` `percent`, `charging`; the sender's battery to a chat they share it with, -1 when they stopped; `PushKind.NONE`; queued when sharing is turned on and when the phone is plugged in or unplugged, plus -1 when sharing stops (2026-12-02: not on level steps); see docs/screens/contacts.md, Battery), `battery_want` (43: `BatteryWantContent` `on`; the sender shows the receiver's battery in their chat header, or stopped; queued with `PushKind.NONE`; the receiver then sends its battery through the talk room, `RoomBattery`), and on `clip` `save_battery` (8: the talker's phone saw the listener's shared battery low, so the push isn't to bring them into the room), `quiet` (9: a quiet push, kept for the listener as a saved push unless the chat is open there; never with `urgent`), `whisper` (13, 2026-12-16, hen: a push or voice message sent as a whisper, the level 10, 20 or 30, percent of the listener's full loudness; the listener's app turns that voice down to it, `Whisper.gain`, never above the volume its phone is at, its system volume untouched; never with `urgent` or `quiet`; an older app skips it and plays it as always; the chat's Whisper is a way of sending, never a `text` `tone`, so texts go as 0; see docs/screens/conversation.md, Whisper, mock `send-volume/`), on `talk_heard` `whisper` (4, 2026-12-16: it played as a whisper, its `volume` being the one after the gain; "✓ Heard as a whisper at 20%"), and on `text` `tone` (5: 1 sent quietly, 2 urgent, 0 as always; the receiver's notification and bubble follow it, an unknown value is an ordinary message; see docs/screens/conversation.md, Options button, and notifications.md, Quiet and urgent texts), and `seen` on `text` (6) and on a voice message's `clip` (10) (2026-12-07: `SeenContent` `id`, `at`, the newest message the writer's phone had in the chat as they sent it; the receiver draws "wrote from here" over what came between from others; an older app sends none; see docs/screens/conversation.md, Wrote from here). On `about` `urgent_ok` (4, 2026-12-02: whether the sender's phone lets the receiver's urgent pushes through its Do Not Disturb, 1 yes, 2 no, 0 not said; sent with the About whenever it changes, per contact; the receiver keeps it in `urgent_from` and greys Urgent in the chat's options drawer on a no; an older app's silence counts as yes; see docs/screens/conversation.md, Options button). It is all inside the encrypted Content: the server learns nothing, and `ptt.proto` and the GraphQL schema are unchanged.
 
@@ -278,9 +283,12 @@ on every phone, as `PENDING`; `deliver` sends it with `PushKind.MESSAGE` and mar
 conversation offers to try again (`retry`). A text that comes in is kept unless one with its id is (a second copy),
 and answered at once with a delivered receipt.
 
-**Delivered and read.** `ReceiptContent` (`read`, `ids`) goes back to the texts' sender with `PushKind.SYNC`:
-delivered when a phone stored them, read when the conversation is on screen (`MessagingController.openChat` →
-`markRead`). Statuses only go up (`PENDING` < `SENT` < `DELIVERED` < `READ`). A read receipt's copy reaches the
+**Delivered and read.** `ReceiptContent` (`read`, `ids`) goes back to the texts' sender: delivered when a phone
+stored them, read when the conversation is on screen (`MessagingController.openChat` → `markRead`). It wakes no one
+but the reader's own other phones (2026-12-06): a delivered one with `PushKind.NONE`, a read one with `PushKind.SYNC`
+and `push_user` the reader's own user. The one exception is "Tell me when" (2026-12-17): a receipt that answers the
+sender's ask (`TellAskContent`) goes again with `PushKind.MESSAGE` and `push_user` the sender, so their phone wakes
+and tells (docs/screens/conversation.md, Tell me when; It arrives is the server's `ARRIVED`). Statuses only go up (`PENDING` < `SENT` < `DELIVERED` < `READ`). A read receipt's copy reaches the
 reader's own other phones (`destination`), which mark those texts read and take their notification down. A read
 receipt that can't go yet (a notification's Mark as read while offline) waits for the connection.
 
@@ -350,6 +358,9 @@ what was shown (the server sends HIGH only to phones that registered notificatio
   (0 for devices given no key: the server insists on naming every member device, but those get nothing they can open).
   The first Send, and any after a change, is refused STALE_DEVICES with the members' devices; the new ones get the key
   and it goes again (three tries).
+- **ARRIVED** (2026-12-17, made by the server for this device alone, no ciphertext; `sender_user` the contact or
+  `group` the group): the arrival watch this phone set (`watchArrival`, `Messaging.sendArrivalWatch`) was answered, so
+  "Tell me when" › It arrives fires (`takeArrived`; docs/screens/conversation.md, "How it wakes my phone").
 - **GROUP_CHANGED** fetches `groups` again (launched, not awaited in the read loop): invitations appear, groups this user
   is out of turn read only (`Group.gone`), and on the owner's phones the signed members follow the server (accepted,
   left, declined).
@@ -1310,7 +1321,11 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   heard leaves it a push. The text follows the chat's quiet and urgent as any text. On the listener's phone (2026-12-12,
   hen: "the number badge shouldn't count when sharon uses her phone while i push voices because she hears it, if she
   silenced me then it should count as unread"), the text comes read when the push was heard there (`Talk.heardHere`:
-  live, played, waiting its turn, or in person; `Messaging.heardAsVoice`): no unread count and no notification. Silenced
+  live, played, waiting its turn, or in person; `Messaging.heardAsVoice`): no unread count and no notification. It is
+  not told read though (2026-12-16, hen: "push message shouldn't mark as read"; `TextMessage.readUntold`): only a
+  delivered receipt goes, so the talker's ringed face of the listener stays on what they opened (a heard push used to
+  put it under the push, with the dashed one up on a text skipped before it), and the read receipt goes when the chat
+  is read. Silenced
   (Silence, Dismiss, the chat's voice muted), muted by Android, sent quietly or missed, it waits unread, and the push
   itself is marked read so one push counts once. Such a text never opens the quick reply window (2026-12-12, hen: "it
   opens the chat floating window, it shouldn't"; Android `Notifications.showOrHold`): the shade instead, unless the

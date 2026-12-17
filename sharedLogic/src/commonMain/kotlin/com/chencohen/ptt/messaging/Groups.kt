@@ -88,6 +88,8 @@ internal class Groups(
     private val onWarm: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
     /** A member chose the group's chat colours (2026-11-27, hen: "it also should be working in groups"). */
     private val onColors: (group: Group, author: String, colors: ColorsContent) -> Unit = { _, _, _ -> },
+    /** A member's "Tell me when" asks in the group (TellAskContent), answered with a wake-up for them. */
+    private val onTellAsk: (group: Group, author: String, ask: TellAskContent) -> Unit = { _, _, _ -> },
     /**
      * A contact added this user to their group and this phone joined it by itself (2026-12-06, hen: a contact you add
      * is just in, with Leave in the notice).
@@ -927,7 +929,7 @@ internal class Groups(
                 at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, author = author,
                 read = author == self.user, face = text.face, media = acceptMedia(content.media, envelope.senderDevice),
                 replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(),
-                voice = text.voice?.toRef(),
+                voice = text.voice?.toRef(), sound = text.sound,
             )
             onText(group, message)
         }
@@ -942,6 +944,7 @@ internal class Groups(
         content.liveWaiting?.let { onLiveWaiting(group, author, it.open) }
         content.warm?.let { onWarm(group, author, it.open) }
         content.colors?.let { onColors(group, author, it) }
+        content.tellAsk?.let { if (author != self.user) onTellAsk(group, author, it) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) onMedia(group, author, envelope.senderDevice, content)
         // (An older app takes only the read ones: a delivered receipt is nothing to it.)
         // At the server's time, not when this phone picked it up (receipts wake no one: 2026-12-06, hen). This user's own

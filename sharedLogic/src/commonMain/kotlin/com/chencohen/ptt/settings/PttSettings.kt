@@ -319,6 +319,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_QUICK_TALK_PAGE)?.takeIf { it.isNotEmpty() }
         set(value) = store.putString(KEY_QUICK_TALK_PAGE, value)
 
+    /** The chats in the Talk screen's archive and when each was archived (TalkSettings.archived; 2026-12-16, hen). */
+    var archivedChats: Map<String, Long>
+        get() = store.getString(KEY_ARCHIVED)?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_ARCHIVED, json.encodeToString(value))
+
     /** Settings › Talk › Open Talk when someone talks to me (off unless turned on). */
     var openOnTalk: Boolean
         get() = store.getString(KEY_OPEN_ON_TALK) == "true"
@@ -480,6 +485,37 @@ internal class PttSettings(private val store: KeyValueStore) {
     var whisperLevels: Map<String, Int>
         get() = store.getString(KEY_WHISPER_LEVELS)?.let { runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_WHISPER_LEVELS, json.encodeToString(value))
+
+    /** Each chat's "Tell me when" › It arrives ask (TalkSettings.tellArrives; this phone only; 2026-12-17, hen). */
+    var tellArrives: Map<String, com.chencohen.ptt.messaging.TellAsk>
+        get() = store.getString(KEY_TELL_ARRIVES)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.TellAsk>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_ARRIVES, json.encodeToString(value))
+
+    /** Each chat's "Tell me when" › Dana reads ask (TalkSettings.tellReads). */
+    var tellReads: Map<String, com.chencohen.ptt.messaging.TellAsk>
+        get() = store.getString(KEY_TELL_READS)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.TellAsk>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_READS, json.encodeToString(value))
+
+    /**
+     * The other side's "Tell me when" › reads asks this phone answers (Messaging.takeTellAsk; 2026-12-17, hen): by chat,
+     * then by the user who asked, the newest of their messages it covers. The next read receipt that covers it wakes them.
+     */
+    var tellWakes: Map<String, Map<String, com.chencohen.ptt.messaging.TellWake>>
+        get() = store.getString(KEY_TELL_WAKES)?.let { runCatching { json.decodeFromString<Map<String, Map<String, com.chencohen.ptt.messaging.TellWake>>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_WAKES, json.encodeToString(value))
+
+    /** The chats whose "Tell me when" asks changed while this phone wasn't connected: told to the chat once it is. */
+    var tellAsksUnsent: Set<String>
+        get() = store.getString(KEY_TELL_UNSENT)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_TELL_UNSENT, json.encodeToString(value.sorted()))
+
+    /**
+     * The chats whose It arrives watch on the server (watchArrival; 2026-12-17) couldn't be set or cancelled while away:
+     * done once connected (Messaging.sendArrivalWatch).
+     */
+    var tellWatchesUnsent: Set<String>
+        get() = store.getString(KEY_TELL_WATCH_UNSENT)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_TELL_WATCH_UNSENT, json.encodeToString(value.sorted()))
 
     /** The chats whose read receipts aren't sent (Show I've read off; TalkSettings.hideRead). */
     var hideReadChats: Set<String>
@@ -652,6 +688,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_PUSH_WORDS_FOR = "push_words_for"
         private const val KEY_CHAT_TONES = "chat_tones"
         private const val KEY_WHISPER_LEVELS = "whisper_levels"
+        private const val KEY_TELL_ARRIVES = "tell_arrives"
+        private const val KEY_TELL_READS = "tell_reads"
+        private const val KEY_TELL_WAKES = "tell_wakes"
+        private const val KEY_TELL_UNSENT = "tell_asks_unsent"
+        private const val KEY_TELL_WATCH_UNSENT = "tell_watches_unsent"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
         private const val KEY_READ_NEW = "read_new_chats"
@@ -693,6 +734,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_QUICK_REPLY = "quick_reply"
         private const val KEY_LOW_BATTERY_NO_WAKE = "low_battery_no_wake"
         private const val KEY_QUICK_TALK_PAGE = "talk_quick_page"
+        private const val KEY_ARCHIVED = "talk_archived_chats"
         private const val KEY_CATCH_UP = "talk_catch_up_v2"
         private const val KEY_CATCH_UP_OLD = "talk_catch_up"
         private const val KEY_STAY_CONNECTED = "talk_stay_connected"

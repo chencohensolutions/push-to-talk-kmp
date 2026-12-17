@@ -142,7 +142,9 @@ mine, it moves nothing (`ReadMarks.progress`).
 Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"): a received one goes with no
 push, a read one wakes only the reader's own other phones (`push_user`), which take its notification down, in a group
 as one to one. The others pick them up when they next connect and show the server's time, not the time picked up;
-one that couldn't go waits for the connection, in a group too (`Messaging.sendReceipt`).
+one that couldn't go waits for the connection, in a group too (`Messaging.sendReceipt`). The one exception: a receipt that answers my
+"Tell me when" › reads ask goes again with a `message` wake-up for me alone (2026-12-17; "Tell me when" below; It
+arrives is told by the server).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go
@@ -361,7 +363,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   this chat shows at its end: their face (or letter) where their reading reached, full size with a slow teal ring
   breathing around it while they have this chat open (the viewing signal), smaller and grey after. In a group each
   member's face has its own ring; those here come first in the at-most-3-then-+N row. Someone who hides their presence
-  sends no viewing signal, so they never ring.
+  sends no viewing signal, so they never ring. A chat left open under a locked phone (a push's lock view, a call over
+  the lock screen) is not "open": no viewing signal and nothing read there until the phone is unlocked (2026-12-17,
+  hen: Sharon, asleep, showed in his chat and his pushes read; `Messaging.setLocked`, the keyguard in `MainActivity`).
 - **The live panel** (2026-11-24, hen: "when two sides push to video show videos at top side by side; when I push
   show the video on the top, never on bottom"; then "the video should be the same size" as the floating window).
   Who is live here and on what comes from the chat's live view (`ChatLive`, refactor step 1): their push is video
@@ -1505,7 +1509,17 @@ edge, full width, with a drag handle (`chat-options-card` on its content); a swi
 closes it (**no long press anywhere**). It is one slide up, scrolls when its content is taller than the screen, and stays
 above the navigation bar. Its words are the chat's language and direction (Hebrew right to left); "Dana" below is the
 contact's name, or the group's. Fable's menu (2026-12-02, hen approved it) has two halves named by who sends, a divider
-between them:
+between them.
+
+**Compact** (2026-12-17, hen: "we need to rethink about the menu and make some of the features more compact"; Fable's
+mock `quick-menu-compact/` in the project's files, hen chose "A, the same menu, tightened"): nothing is removed and
+nothing changes place or meaning (`ChatOptions`' rules are as they were); only the layout tightens, so the drawer
+normally fits without scrolling (about six rows with nothing chosen, instead of thirteen). A length is **one folded
+pill** with what is chosen and a ▾ (`chat-options-len`, `chat-options-silence-len`); a tap opens the choices in place of
+that line (the pills and tags below), and choosing one folds it again. Sentences shrink to a few words, the pill's own
+words carrying the old "Quiet until 00:47" lines (TalkBack still says the whole line). The switches are **one line of
+small buttons each**. Pills may look smaller than 48 dp but every one has a 48 dp tall touch target, and rows are at
+least 48 dp. Teal is on or live, amber is the silence, red is urgent, as before.
 
 **When I send to Dana** (כשאני שולח ל…, the feminine form for a woman user; a small teal **Me** chip, אני, before it):
 - A three-way segment **Normal / Whisper / Quiet** (רגיל / בלחש / בשקט; `chat-options-tone-normal/-whisper/-quiet`; Whisper
@@ -1513,43 +1527,81 @@ between them:
   Whisper since 2026-12-16, see "Whisper" below) and beside it, apart, a red-outlined **Urgent** button with the bell (דחוף;
   `chat-options-tone-urgent`, filled red while on). It is one choice (`ChatTones.set`: Whisper, Quiet and Urgent exclude
   each other); tapping the chosen one again goes back to Normal.
-- Under it, while Quiet, Whisper or Urgent is chosen, its durations (`chat-options-len-off/-next/-hour/-8h/-7`), opening and
-  closing in one move: **Quiet**: **Until I turn it off** (עד שאכבה; first, and its start, 2026-12-02, hen), Next message, 1 hour,
-  8 hours (8 שעות), and the line "Quiet until 00:47" / "Quiet · next message" / "Quiet · until you turn it off". 8 hours
-  is timed like the hour: it ends by itself and shows its end time. The pills wrap onto a second line where the drawer
-  is too narrow (`FlowRow`), never cut. **Urgent**: only **Next message** (its start) and 1 hour, never
-  until turned off (`ChatTones.lengths`; `setLength` refuses it), and the line **Will ring at Dana even in Do Not Disturb**
-  (יצלצל אצל Dana גם ב״נא לא להפריע״). **Whisper**: first how loud (below), then **Until I turn it off** (its start), Next
-  message, 1 hour and **Until 7:00** (עד 7:00; `chat-options-len-7`: ends at the next 7:00 on this phone's clock,
-  `ChatTones.nextSeven`, tomorrow's after 7:00, the same night's after midnight), and the muted line "Whisper until 07:00. /
-  Whisper · next message. / Whisper · until you turn it off." followed by **Texts ring as usual; only your voice is
-  softer.**
+- Under it, while Quiet, Whisper or Urgent is chosen, one line: its length as one folded pill (`chat-options-len`; the
+  moon for Quiet, the bell for Urgent) saying **Until I turn it off**, **Next message** or until when (**Until 00:47**,
+  עד 00:47; **Until 7:00**), opening and closing in one move. Tapped, it opens the durations in its place
+  (`chat-options-len-off/-next/-hour/-8h/-7`; the pills wrap onto a second line where the drawer is too narrow,
+  `FlowRow`, never cut): **Quiet**: **Until I turn it off** (עד שאכבה; first, and its start, 2026-12-02, hen), Next
+  message, 1 hour, 8 hours (8 שעות). 8 hours is timed like the hour: it ends by itself and shows its end time.
+  **Urgent**: only **Next message** (its start) and 1 hour, never until turned off (`ChatTones.lengths`; `setLength`
+  refuses it), and its one line stays, **Will ring at Dana even in Do Not Disturb** (יצלצל אצל Dana גם ב״נא לא להפריע״).
+  **Whisper**: its level pill first (below), then **Until I turn it off** (its start), Next message, 1 hour and **Until
+  7:00** (עד 7:00; `chat-options-len-7`: ends at the next 7:00 on this phone's clock, `ChatTones.nextSeven`, tomorrow's
+  after 7:00, the same night's after midnight). Until 2026-12-17 the durations were always open with a sentence under
+  them ("Quiet until 00:47", "Whisper until 07:00. Texts ring as usual; only your voice is softer."); TalkBack still
+  says those sentences on the pill and on Whisper's line.
 - **Whether Dana allows urgent**: Dana's phone tells mine, inside the encrypted About (`urgentOk`, docs/design.md), whether
   it lets my urgent pushes through its Do Not Disturb (Dana's page, "urgent through Do Not Disturb"); it is told again
   whenever Dana changes that. Where Dana's phone said no, Urgent is greyed and does nothing, with the line **Dana hasn't
   allowed urgent** (Dana לא אישר / לא אישרה דחוף, by Dana's gender; neutral "אין אישור מ… לדחוף"). Not said yet (an
   older app) and groups: allowed (`ChatSilences.urgentAllowed`, `TalkSettings.urgentFrom`).
+- **Arrives without sound** (2026-12-16, hen: "i want some indication that my additional message will sent silent";
+  Fable's mocks in project files silent-repeat/, hen chose C): a chat beeps once and then comes silently until it has
+  been quiet five minutes (`ChatBeeps`, notifications.md). While what I send now would arrive silently and Normal is
+  chosen (Quiet, Whisper and Urgent show their own signs), the options button carries a small **crossed bell** on its
+  corner (`chat-options-busy`), and the drawer, under the segment, one muted line: **No sound until 14:36** (בלי צליל
+  עד 14:36; `chat-options-busy-note`; TalkBack says the whole "Messages arrive without sound until 14:36: this chat was
+  active in the last 5 minutes.", the note's words until 2026-12-17; the time is the newest message's,
+  anyone's but pushes and their words, plus five minutes, `ChatBeeps.quietUntil`, as this phone sees the chat) with the
+  pill **Sound next** on the same line (הבאה עם צליל; TalkBack: "Sound for the next message"; `chat-options-sound-next`).
+  On, it fills teal, the line says **Next message with sound**, the button's corner shows a bell on teal (`chat-options-busy-sound`), and the next text, face or
+  pictures I send carry `sound` inside the encryption (`TextContent.sound`), which makes them beep on their phone
+  (`MessagingState.soundNext`, `Messaging.setSoundNext`; used up by that send, this phone only). The note and the badge
+  go by themselves when the five minutes pass. Android only for now.
+- **Tell me when** (תודיעו לי כש־; 2026-12-17, see "Tell me when" below): one line, the label and two pills, **It
+  arrives** (ההודעה מגיעה; `chat-options-tell-arrives`) and **Dana reads** (Dana קוראת / קורא by Dana's gender, neutral
+  ההודעה נקראת אצל Dana; a group: **Someone reads**; `chat-options-tell-reads`), each filled teal while its ask is on; a tap on a
+  lit one cancels it.
 
-**When Dana sends to me** (כש… שולח / שולחת לי, by Dana's gender; neutral "כשמגיע לי מ…"; Dana's face before it):
-- Two amber tiles, either or both on: **Voice** (the crossed speaker; their pushes are saved to listen later: the chat's
+**When Dana sends to me** (since 2026-12-17 one line: Dana's small face and the label **Silence**, השתקה, which TalkBack
+reads as "When Dana sends to me", כש… שולח / שולחת לי by Dana's gender, neutral "כשמגיע לי מ…"; then the two pills):
+- Two amber pills (tiles until 2026-12-17; TalkBack still says what each does), either or both on, tinted amber and outlined while on: **Voice** (the crossed speaker; their pushes are saved to listen later: the chat's
   voice mute, `Talk.dismiss`, which tells them as any mute does, and their texts come silently while it lasts
   (2026-12-10, hen; notifications.md); `chat-options-silence-voice`) and **Messages** (the chat
   bubble; their notifications come without sound: the quiet notification path, notifications.md;
   `chat-options-silence-messages`).
-- One duration for both, while either is on: **Until I turn it off** (first, and its start, 2026-12-02, hen), 5 min,
+- One duration for both, while either is on, on one more line as one folded amber pill (`chat-options-silence-len`:
+  **Until I turn it off**, or until when, **Until 00:52**; TalkBack "Silenced until 00:52"), which opens in its place
+  **Until I turn it off** (first, and its start, 2026-12-02, hen), 5 min,
   1 hour, 8 hours (`chat-options-silence-len-off/-5min/-hour/-8h`; a length an older app kept keeps its meaning). Turning on the second tile starts the time again for both; a new duration
   starts it again for the tiles that are on; one turned off leaves the other's time; both off ends it (`ChatSilences.change`,
   `Messaging.setSilence`). Until I turn it off is a year here; the talker's phone keeps what it is told to an hour
   (`MuteLength.heard`).
-- The line **Urgent from Dana will still be heard** (דחוף מ… עדיין יישמע): an urgent push still plays, an urgent text still
-  sounds.
-- A switch **Dana will see I silenced** (… רואה שהשתקתי; `chat-options-tell`): the chat's own Tell them when I mute them
-  (`tellMutedFor`); set back to what Settings says, the chat's own choice is removed and it follows Settings again.
+- Beside it the pill **Dana sees it** (Dana רואה; `chat-options-tell`; the switch **Dana will see I silenced** until
+  2026-12-17, which TalkBack still says): the chat's own Tell them when I mute them (`tellMutedFor`), filled teal while
+  on; set back to what Settings says, the chat's own choice is removed and it follows Settings again.
+- Under them the short muted line **Urgent from Dana will still be heard** (דחוף מ… עדיין יישמע): an urgent push still
+  plays, an urgent text still sounds.
 
-A divider, then the plain switches under two headings (2026-12-06, hen: the settings reorganization, instead of
-four dividers), named as the contact's page names its first two groups, so a switch is found in the same place in both:
-**What Dana sees** (Live typing, That I've read, and in one-to-one chats When I'm home and When I'm driving) and **On
-this phone** (Show talk button, Floating chat), then a divider:
+A divider, then the switches in two groups (2026-12-06, hen: the settings reorganization, instead of
+four dividers), named as the contact's page names its first two groups, so a switch is found in the same place in both.
+Since 2026-12-17 each group is **one line** (the mock's "A"):
+
+- **Dana sees** (Dana רואה; it was the heading What Dana sees): small icon-only buttons, filled teal when on: the
+  pencil for **Live typing**, the eye for **That I've read**, the speech bubble for **My pushes as text**, and in
+  one-to-one chats the house for **When I'm home** and the car for **When I'm driving** (the mock had four; My pushes
+  as text was in the drawer too, so it is the fifth). Each keeps its tag and has its full name as its description
+  (TalkBack, `tap text:`); on a tap a muted line under the row says it for 2.5 seconds, "Live typing · on" /
+  "הקלדה חיה · פועל" (`chat-options-sees-said`), so a wordless icon is never a mystery.
+- **This phone** (בטלפון הזה; it was the heading On this phone): two pills, **Talk button** (כפתור דיבור; Show talk
+  button, `chat-options-show-push`) and **Floating** (צפה; Floating chat, `chat-options-floating`), each filled teal
+  while on here. Floating shows what this chat does now (its messages open the floating chat or not); a tap flips that
+  by the same rule as before (`ChatOption.FLOATING_OWN`): to the opposite of Settings, the chat's own choice is kept;
+  back to what Settings says, it goes and the chat follows Settings again. TalkBack says which it is ("As in Settings ·
+  On", "Off here") and what it does. (Until 2026-12-17 it was two choices in one pill, `chat-options-floating-settings`
+  and `chat-options-floating-own`.)
+
+What each switch does:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
 - **That I've read** (was Show I've read; on, or Settings › Privacy's Show I've read in new chats for a chat without its own; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
@@ -1562,29 +1614,33 @@ this phone** (Show talk button, Floating chat), then a divider:
   global setting, the second option is the inverse option"; mock `floating-chat-per-chat/` in project files): one line under On this phone since 2026-12-06 (the mock; a row between
   two dividers with what it does under its title before; TalkBack still says it: "Messages open a floating window over other
   apps" or "Messages come as notifications only"), its name and at the end two choices in one pill like Normal / Quiet, the chosen one filled grey: **As in Settings · On/Off** (the
-  default, Settings › Notifications and sounds › Floating chat) and the opposite for this chat only, **Off here** or **On here** (`chat-options-floating-settings`, `chat-options-floating-own`; `ChatOption.FLOATING_OWN`). Off: its
+  default, Settings › Notifications and sounds › Floating chat) and the opposite for this chat only, **Off here** or **On here** (`ChatOption.FLOATING_OWN`); since 2026-12-17 the one **Floating** pill under This phone (above). Off: its
   messages come as normal notifications, never the floating chat (`QuickReplyWindow.arrive` reads
   `quickReplyIn(chat)`); pushes and the floating bar are not affected. A chat's own choice stays when Settings is
   flipped; once it is the same as Settings it reads as "As in Settings".
 - **When I'm home** and **When I'm driving** (one-to-one chats; 2026-12-05, hen: "it could be disabled from quick menu in
   chat"), under What Dana sees with the house and the car (`chat-options-share-home`, `chat-options-share-driving`): the
   same switches as the contact's page (contacts.md, "Home and driving"; `ChatOption.SHARE_HOME`, `SHARE_DRIVING`).
-- **More about Dana ›** (עוד על …; `chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
+- **My pushes as text** (`chat-options-push-words`): the chat's own switch of Settings › Talk › Send my pushes as text.
+- **More about Dana ›** (עוד על …; `chat-options-more`): the contact's or group's page, with mute, colour, direction and
+  search; it stays last.
 
 Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so
-`tools/emu.sh tap text:...` finds it in the sheet.
+`tools/emu.sh tap text:...` finds it in the sheet. The iPhone has no options drawer yet.
 
 ### Whisper (2026-12-16, hen: "choose how softly my push plays on the other phone before sending", late at night; the approved mock `send-volume/`, "A")
 
 Whisper (בלחש) sits between Normal and Quiet: it plays, but softly. It needs no permission from Dana, since it can only
 make me quieter than her phone already is. While it is chosen, under the segment:
 
-- **How loud on Dana's phone** (כמה חזק בטלפון של Dana) and three chips **10% / 20% / 30%** (`chat-options-whisper-10/-20/-30`;
-  20% by default, remembered per chat whether Whisper is on or not, `TalkSettings.whisperLevels`; TalkBack: "20% of Dana's
-  phone"), and a teal line (`chat-options-whisper-line`): with her volume known (the header's "🔈 40%", `VolumeContent`)
-  **Dana's phone is at 40% now. She will hear you at 20%.** (the lower of the two, `Whisper.heardAt`; "He will", and the
-  neutral "They will" / "ישמעו אותך שם" by Dana's gender, as the drawer's other gendered lines), otherwise **Dana will hear
-  you at up to 20%**; in a group **Everyone will hear you at up to 20% of their phone**.
+- Its level as one folded pill, **🔉 20% ▾** (`chat-options-whisper-level`; since 2026-12-17, the compact drawer), which
+  opens three chips **10% / 20% / 30%** in its place (`chat-options-whisper-10/-20/-30`; 20% by default, remembered per
+  chat whether Whisper is on or not, `TalkSettings.whisperLevels`; TalkBack: "20% of Dana's phone"), and beside the
+  length pill a short teal line (`chat-options-whisper-line`): with her volume known (the header's "🔈 40%",
+  `VolumeContent`) **Dana hears you at 20%** (the lower of the two, `Whisper.heardAt`; Dana שומעת / שומע אותך ב־20% by
+  Dana's gender, neutral "אצל Dana שומעים אותך ב־20%"), otherwise **Dana hears you at up to 20%**; in a group **Everyone
+  hears you at up to 20%**. TalkBack adds "Texts ring as usual; only your voice is softer." (Until 2026-12-17: "How
+  loud on Dana's phone" over the chips, and "Dana's phone is at 40% now. She will hear you at 20%.")
 - Its durations (above).
 
 **Only my voice**: pushes (live and their clips) and voice messages go with it; texts, faces, pictures and files go out as
@@ -1619,6 +1675,80 @@ drawer yet; its shared rules (`Whisper`, `ChatTones`) and the wire are ready. It
 so an iPhone listener plays a whisper as an ordinary push and tells it so, as an older app does (`Talk.playsWhispers`,
 on for Android only); its bubble still shows 🔉.
 
+### Tell me when (2026-12-17, hen: "i want to be notified somehow when the recipient read the messages or when the recipient becomes available if it phone was offline ... maybe add the features in the quick menu"; the approved mock `notify-read/` in the project's files, "A + B": A, plus only B's "Tell me" chip)
+
+Two **one-time asks** per chat (`TellWhen`; kept in `TalkSettings.tellArrives` and `tellReads`, `PttSettings`
+`tell_arrives` / `tell_reads`, so they outlive a restart). They fire on the delivered and read receipts this phone
+gets, and It arrives also on the server's word that my messages were taken (below).
+
+**How it wakes my phone** (2026-12-17, hen: "how come the client know when message arrives or read? the server need
+to notify no?"). Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"; `sendReceipt`), so
+at first an ask fired only when my phone next connected.
+
+**It arrives: the server tells** (2026-12-17, hen: "why bother danas phone? can't tge server handle this?", choosing
+"Server handles It arrives"). The server knows when their phone took what was queued for it, so it watches for me and
+their phone is told nothing (`Messaging.sendArrivalWatch`, the server's `watchArrival`; its docs/messaging.md, "Arrival
+watches"). My phone sets the watch on the contact or the group when It arrives turns on and covers messages that all
+reached the server, and after each message I send while it is on (an ask waiting for my next message sets it then);
+turning the ask off, or a delivered receipt firing it first, cancels it. One the server couldn't be reached for is set
+or cancelled once connected (`tell_watches_unsent`). The server's rule: some phone of the contact took the newest
+message of mine queued for them (any of their phones, as a delivered receipt says); a group: every other member's.
+Envelopes that expired or whose phone was revoked never count. Then it queues an `ARRIVED` envelope for this phone
+alone with a `message` push, which wakes it at once (`sync` can wait long in Doze), and forgets the watch; told at
+once when they took them already. My phone fires the ask on it (`takeArrived`), as a delivered receipt would, unless
+a message of mine it covers went after the server looked, or is still on the phone: then the watch is set again
+behind it. Whichever comes first, the `ARRIVED` or a delivered receipt, fires it, once. A group is told once, when
+the last member's phone took them, not once per member. It works whatever app their phone has.
+- **A server from before it** answers `watchArrival` with a GraphQL validation error: nothing is kept to try again,
+  and the ask fires on the delivered receipt when my phone next connects (receipts wake no one).
+- **Their phone, It arrives (the build before, PR 400)**: my phone used to tell the chat `TellAskContent.arrives`, and
+  their phone answered with a delivered receipt sent with PUSH_MESSAGE and push_user = me (`sendTellWake`,
+  `answerTellAsk`). This app always sends `arrives` false now; it still answers a `true` from a phone on that build.
+
+**Dana reads: their phone tells.** My phone tells the chat, inside the encrypted message, a `TellAskContent`
+(`reads`, the ids of my messages it covers; `arrives` always false; docs/design.md, "Inside an envelope"), queued with
+`PushKind.NONE` (no push; their phone takes it when it next connects, behind what I sent before it). It goes when I
+turn Dana reads on or off (off: their phone forgets it), after each message I send in a chat where it is on (naming
+that one too), and in a group when "Someone reads" has told (the other members forget it); not when an ask turns
+itself off after telling. One that couldn't go while offline goes once connected (`tell_asks_unsent`).
+- **Their phone, Dana reads**: it keeps, per chat and per asker (a group: each member who asked), the newest of my
+  messages the ask names (`PttSettings` `tell_wakes`, `TellWake`, so it outlives a restart). The next read receipt it
+  sends that names it, or a later message of mine, goes as usual (waking only the reader's own other phones, `sync`,
+  so they take its notification down) and then **a second Send of the same receipt** with PUSH_MESSAGE for me alone;
+  then it forgets. A Send has one push kind and one push user, and this keeps both wake-ups as they should be (the
+  copy to the reader's other phones and to me is a duplicate, which receipts don't mind). Already read when the ask
+  comes: answered at once. With **That I've read** off for the chat nothing is kept and no receipt goes, as ever, so
+  the ask reveals nothing. A reader's other phone that sees the read copy forgets the ask too.
+- Their user is shown nothing. An ask from a blocked contact, a non-member, or naming ids their phone doesn't hold is
+  ignored quietly.
+- **An older app on their side** skips the field: Dana reads still fires, but only when my phone next connects, as
+  before.
+- My phone, woken by that `message` push (the read receipt's, or the server's `ARRIVED`), connects, takes it and tells
+  (`Messaging.wakeForPush` holds the connection until the queue is in and a moment more; nothing else is notified for
+  a push that brought only a receipt or an `ARRIVED`).
+
+- **It arrives**: fires when my latest message in the chat has reached their phone (the server's `ARRIVED`, or its
+  delivered receipt; arrival goes in order, so all mine before it have too). It covers what of mine was waiting when I turned it on; if nothing was
+  waiting, the next message I send (`TellWhen.ask`). In a group: once it has reached every other member's phone
+  (`ReadMarks.reaches`, the same rule as the filled bubble).
+- **Dana reads**: fires when her read receipt covers my latest message. It covers my messages after the last one she
+  read or her last message (a reply closes what came before it, so an old unread one isn't counted again). In a group
+  ("Someone reads"): on the first member who reads my latest one, and the notification names them.
+- It tells once for everything sent up to that moment, then turns itself off (both fired at once: only the reading is
+  told). Turned on again, it starts over. A message that failed, a call's line and a deleted message don't count.
+- **Whether Dana shows she reads can't be known on my phone**: That I've read off on her phone simply sends no read
+  receipt (`Messaging.sendReceipt`), nothing says so. So **Dana reads** is never greyed (the mock's "Dana doesn't
+  show when she reads" isn't built); with her That I've read off it waits until I turn it off.
+- Where it tells: with the chat open and in view (its screen, or the floating chat), a soft buzz only; otherwise a
+  notification in the chat's style with its message sound, which opens the chat (notifications.md, "Dana's phone is
+  back"). Android only for now (`MessageNotifier.told`; iOS has no notifier yet).
+- While an ask is on, the options button shows it (above, "The button shows the state by its icon").
+- **Tell me** (B's chip, `TellWhen.chip`): under my latest message, beside the faces there, when it hasn't reached
+  their phone a minute after I sent it (on the server, or still on this phone; not once it failed), a small chip
+  **🔔 Tell me** (תודיעו לי; `chat-tell-me`). A tap turns on It arrives for the chat and the chip turns teal, **I'll tell
+  you when it arrives** (אודיע כשתגיע; `chat-tell-me-on`), until it arrives; a tap again cancels. Not in the floating
+  chat (no options there). Mock B's "tap her circle" card isn't built.
+
 Quiet and Urgent apply to **everything sent from the chat while on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🌙/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (its hour or 8 hours pass, or the next message goes out). Nothing of
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
@@ -1629,8 +1759,11 @@ round button (`ChatOptions.chips`), with **no time on it**: the teal **moon** fo
 for Whisper, the red **bell** for Urgent, the
 amber **crossed speaker** for their silence. Two at once: my tone's icon and the silence as a small second icon, the button
 widening into a short pill in one smooth move. It goes back to the sliders the moment the last thing ends. **Until when is
-said in the drawer**: "Quiet until 00:47" under Quiet's durations, "Urgent until 00:47" above Urgent's ring line (1 hour),
-and "Silenced until 00:52" / "Silenced until you turn it off" (amber) under their silence's durations. There is **no line in the
+said in the drawer**, on the folded length pills since 2026-12-17 ("Until 00:47"; under the durations as "Quiet until
+00:47", "Urgent until 00:47" and "Silenced until 00:52" before). A **Tell me when** ask shows last: alone, the teal bell
+with **when it arrives** or **when read** (כשתגיע / כשתיקרא; `chat-options-pill-tell`, and the eye beside it when both
+are on); with something else on, only as the small second icon (the bell, or the eye for reading), so the pill never
+grows long (`OptionChipKind.TELL_ARRIVES`, `TELL_READS`, after the tone and the silence). There is **no line in the
 header** for any of it any more (the old `chat-tone-line` is gone, in a group's header too). **Send**'s arrow gets a teal
 outline and a small moon badge while quiet, and turns red with a bell badge while urgent; Push carries the same badge on its
 corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`ChatTones.stamp`).

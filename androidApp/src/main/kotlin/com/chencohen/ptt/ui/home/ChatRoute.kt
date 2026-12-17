@@ -358,7 +358,11 @@ internal fun ChatRoute(
     // and not in the floating chat. What is on ends by itself (Quiet's hour, the silence): looked at again the moment it does.
     var toneNow by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
     val voiceUntil = slice.talk.dismissed[chat] ?: 0L
+    // Until when what I send arrives without sound (2026-12-16, hen chose C; ChatBeeps.quietUntil), and Sound for the next message.
+    val busyUntil = remember(slice.messages, toneNow) { com.chencohen.ptt.messaging.ChatBeeps.quietUntil(slice.messages, toneNow) }
+    val soundNext by remember(messaging, chat) { messaging.state.map { chat in it.soundNext }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
     val nextEnd = listOfNotNull(
+        busyUntil,
         com.chencohen.ptt.messaging.ChatTones.endsAt(batterySettings.tones, chat, toneNow),
         voiceUntil.takeIf { it > toneNow },
         batterySettings.silencedMessages[chat]?.takeIf { it > toneNow },
@@ -379,9 +383,9 @@ internal fun ChatRoute(
     var togetherOpen by remember(chat) { mutableStateOf(false) }
     var togetherNear by remember(chat) { mutableStateOf(emptySet<String>()) }
     val togetherHere = same(candidates.filter { it in togetherAll }.map(nameOfPerson))
-    val chatOptions = remember(batterySettings, toneNow, voiceUntil, chat, optionsName, messaging, host, togetherHere, candidates, headerVolume) {
+    val chatOptions = remember(batterySettings, toneNow, voiceUntil, busyUntil, soundNext, chat, optionsName, messaging, host, togetherHere, candidates, headerVolume) {
         if (writeHint != null) null else com.chencohen.ptt.ui.contacts.ChatOptionsUi(
-            view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow, voiceUntil),
+            view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow, voiceUntil, busyUntil, soundNext),
             name = optionsName,
             user = chat.takeIf { !isGroup },
             face = { size ->
@@ -390,6 +394,8 @@ internal fun ChatRoute(
             },
             set = { option, on -> messaging.setChatOption(chat, option, on) },
             setLength = { length -> messaging.setToneLength(chat, length) },
+            setSoundNext = { on -> messaging.setSoundNext(chat, on) },
+            setTell = { kind, on -> messaging.setTell(chat, kind, on) },
             setSilence = { voice, messages, length -> messaging.setSilence(chat, voice, messages, length) },
             more = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
             together = togetherHere,
