@@ -337,6 +337,15 @@ class MainActivity : ComponentActivity() {
         AppUpdates.checkIfDue(application as TalkApp)
         // The Play build: Play's own update screen, for a build Play has (the notification's tap starts it in openLink).
         if (intent?.action != AppUpdates.ACTION_UPDATE) PlayUpdates.onStart(this, asked = false)
+        // Shown over the lock screen (a woken push's lock view, a call): the chat left open under it isn't seen, so it
+        // isn't read and doesn't say "in the chat" until the phone is unlocked (2026-12-17, hen: Sharon asleep).
+        viewModel.messaging.setLocked(getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)
+        if (!unlockWatch.registered) {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this, unlockWatch, android.content.IntentFilter(Intent.ACTION_USER_PRESENT), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            unlockWatch.registered = true
+        }
         if (viewModel.connection.currentState.enrolled) {
             viewModel.connection.connect()
             viewModel.messaging.start()
@@ -399,6 +408,14 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         touched = true
+    }
+
+    /** The phone unlocked while the app is in front: the chat on screen is seen now (Messaging.setLocked). */
+    private val unlockWatch = object : android.content.BroadcastReceiver() {
+        var registered = false
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_USER_PRESENT) viewModel.messaging.setLocked(false)
+        }
     }
 
     /** The lock view comes up: the floating window's pieces inside this window ([FloatingWindows.enterLock]). */
@@ -566,6 +583,10 @@ class MainActivity : ComponentActivity() {
         }
         viewModel.messaging.stop()
         viewModel.connection.stop()
+        if (unlockWatch.registered) {
+            runCatching { unregisterReceiver(unlockWatch) }
+            unlockWatch.registered = false
+        }
         super.onStop()
         started = false
         onScreen = false

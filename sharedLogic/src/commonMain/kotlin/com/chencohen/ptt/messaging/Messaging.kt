@@ -875,7 +875,28 @@ internal class Messaging(
         }
 
     /** What comes in to [chat] is read at once: on screen in front, or answered in the quick-reply window. */
-    private fun readsAtOnce(chat: String): Boolean = (openChat == chat && foreground) || windowChat == chat
+    private fun readsAtOnce(chat: String): Boolean = (openChat == chat && seenInFront()) || windowChat == chat
+
+    /**
+     * The app's screen is in front and really seen: not under the lock view, and the phone not locked (2026-12-17, hen:
+     * Sharon, asleep, showed as in his chat and his pushes as read: a push woke her phone to the lock view over the
+     * chat she had left open, and that chat counted as open: read at once, and "viewing" sent).
+     */
+    private fun seenInFront(): Boolean = foreground && !lockView && !locked
+
+    /** The phone is locked under the app (Android: the keyguard while the app shows over it; [setLocked]). */
+    private var locked = false
+
+    /**
+     * The phone locked under the app ([on]: the app shows over the lock screen, for a push or a call), or unlocked:
+     * the chat open under it isn't seen while locked, and is read once it is unlocked.
+     */
+    suspend fun setLocked(on: Boolean) {
+        if (locked == on) return
+        locked = on
+        updateViewing()
+        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
+    }
 
     /**
      * A push's words that came as a text ([voice]: the push they were said in) and the push was heard here: read as it
@@ -950,7 +971,7 @@ internal class Messaging(
 
     /** Tells the chat in view that it is (and the one left that it isn't); not when this user hides being online. */
     private fun updateViewing() {
-        val target = ((openChat?.takeIf { foreground }) ?: windowChat)?.takeIf { settings.presenceVisible }
+        val target = ((openChat?.takeIf { seenInFront() }) ?: windowChat)?.takeIf { settings.presenceVisible }
         if (target == viewingChat) return
         val old = viewingChat
         viewingChat = target
@@ -1154,9 +1175,12 @@ internal class Messaging(
     private var lockView = false
 
     /** The lock view covers the app, or went (FrontEvent.LockView). */
-    fun lockView(on: Boolean) {
+    suspend fun lockView(on: Boolean) {
         lockView = on
+        updateViewing()
         publishFront()
+        // Gone with the phone unlocked: the chat under it is seen now (still locked: not yet, [setLocked]).
+        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
     }
 
     private fun publishFront() {

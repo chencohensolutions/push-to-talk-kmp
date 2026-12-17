@@ -339,6 +339,11 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { messaging.lockView(on) } }
     }
 
+    /** The phone is locked under the app ([on]) or unlocked (Messaging.setLocked): a chat under a lock isn't read. */
+    fun setLocked(on: Boolean) {
+        scope.launch { withContext(work) { messaging.setLocked(on) } }
+    }
+
     /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. Showing(CHAT). */
     fun openChat(user: String?) = showing(com.chencohen.ptt.talk.live.Surface.CHAT, user)
 
