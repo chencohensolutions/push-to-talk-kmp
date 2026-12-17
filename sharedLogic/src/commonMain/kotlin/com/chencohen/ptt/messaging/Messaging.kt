@@ -1242,13 +1242,15 @@ internal class Messaging(
         engine = engine, store = store, api = api, sender = sender, send = ::timedSend, scope = scope, now = now, random = random,
         me = ::device, publish = ::publish,
         onText = { group, message ->
-            val read = message.outgoing || readsAtOnce(group.chat) || heardAsVoice(message.voice)
-            store.putMessage(message.copy(read = read, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
+            val readNow = message.outgoing || readsAtOnce(group.chat)
+            val heard = !readNow && heardAsVoice(message.voice)
+            val read = readNow || heard
+            store.putMessage(message.copy(read = read, readUntold = heard, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
-                sendArrived(group.chat, message.id, read)
+                sendArrived(group.chat, message.id, readNow)
             }
         },
         onClip = { group, author, clip, at ->
@@ -4271,9 +4273,10 @@ internal class Messaging(
 
     /** All of [user]'s chat is read (on screen, a notification's Mark as read), whatever the floating chat revealed. */
     suspend fun markAllRead(user: String) {
-        val unread = store.messagesWith(user).filter { !it.outgoing && !it.read }
+        // A push's words heard here ([TextMessage.readUntold]) are told read now too.
+        val unread = store.messagesWith(user).filter { !it.outgoing && (!it.read || it.readUntold) }
         if (unread.isEmpty()) return
-        unread.forEach { store.putMessage(it.copy(read = true)) }
+        unread.forEach { store.putMessage(it.copy(read = true, readUntold = false)) }
         publish()
         notifier?.read(user)
         sendReceipt(user, read = true, unread.map { it.id })
@@ -4284,12 +4287,13 @@ internal class Messaging(
      * there and what was skipped shows as not read yet (ReadMarks). Its notification stays while some are left unread.
      */
     suspend fun markReadOnly(user: String, ids: Set<String>) {
-        val all = store.messagesWith(user).filter { !it.outgoing && !it.read }
-        val unread = all.filter { it.id in ids }
+        val untold = store.messagesWith(user).filter { !it.outgoing && (!it.read || it.readUntold) }
+        val all = untold.filter { !it.read }
+        val unread = untold.filter { it.id in ids }
         if (unread.isEmpty()) return
-        unread.forEach { store.putMessage(it.copy(read = true)) }
+        unread.forEach { store.putMessage(it.copy(read = true, readUntold = false)) }
         publish()
-        if (unread.size == all.size) notifier?.read(user)
+        if (unread.count { !it.read } == all.size) notifier?.read(user)
         sendReceipt(user, read = true, unread.map { it.id })
     }
 
@@ -5114,14 +5118,17 @@ internal class Messaging(
         content.text?.let { text ->
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
-            val read = readsAtOnce(contact.user) || heardAsVoice(text.voice?.toRef())
+            val readNow = readsAtOnce(contact.user)
+            // A push's words heard here: no badge, but not told read (readUntold; 2026-12-16, hen).
+            val heard = !readNow && heardAsVoice(text.voice?.toRef())
+            val read = readNow || heard
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound, readUntold = heard))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
                 previewsHere(contact.user, id)
-                sendArrived(contact.user, id, read)
+                sendArrived(contact.user, id, readNow)
             }
             if (!read && content.media?.quiet != true) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
         }

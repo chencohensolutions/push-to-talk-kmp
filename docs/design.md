@@ -1310,7 +1310,11 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   heard leaves it a push. The text follows the chat's quiet and urgent as any text. On the listener's phone (2026-12-12,
   hen: "the number badge shouldn't count when sharon uses her phone while i push voices because she hears it, if she
   silenced me then it should count as unread"), the text comes read when the push was heard there (`Talk.heardHere`:
-  live, played, waiting its turn, or in person; `Messaging.heardAsVoice`): no unread count and no notification. Silenced
+  live, played, waiting its turn, or in person; `Messaging.heardAsVoice`): no unread count and no notification. It is
+  not told read though (2026-12-16, hen: "push message shouldn't mark as read"; `TextMessage.readUntold`): only a
+  delivered receipt goes, so the talker's ringed face of the listener stays on what they opened (a heard push used to
+  put it under the push, with the dashed one up on a text skipped before it), and the read receipt goes when the chat
+  is read. Silenced
   (Silence, Dismiss, the chat's voice muted), muted by Android, sent quietly or missed, it waits unread, and the push
   itself is marked read so one push counts once. Such a text never opens the quick reply window (2026-12-12, hen: "it
   opens the chat floating window, it shouldn't"; Android `Notifications.showOrHold`): the shade instead, unless the
