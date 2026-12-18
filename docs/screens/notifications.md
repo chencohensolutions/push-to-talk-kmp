@@ -68,13 +68,14 @@ the new one. A channel's sound can't change once made, so each kind has a channe
 
 **A busy chat beeps once** (2026-12-15, hen: "message in groups shouldn't beep on every message, first message make
 a beep, and silent until 5 minutes of group idle"; one-to-one chats too since 2026-12-16, hen: "i want that to one on
-one chat also"; `ChatBeeps`): a chat's message beeps only when nothing came in that chat (anyone's message, mine too)
-in the five minutes before it. Each message starts the five minutes again, so a lively chat beeps once and then comes
-silently: the notification is updated, listed and counted, without sound or vibration, and the quick-reply window,
+one chat also"; since 2026-12-18, hen: "the idea is to prevent many beeps until i take role in the chat", "until i
+reply or 1 minute of no messages"; `ChatBeeps`): a chat's message beeps when the message before it in that chat is
+mine (I replied), or came a minute or more before it, or there is none. Otherwise, while others write within a minute
+of each other and I don't answer, it comes silently: the notification is updated, listed and counted, without sound or vibration, and the quick-reply window,
 when it takes the message, plays no sound either. Urgent and quiet messages keep their own rules. A message its writer
 sent with **Sound for the next message** (the chat's options drawer, conversation.md; `TextMessage.sound`) beeps even in
 a busy chat. Pushes don't count (2026-12-16, hen: "push voice shouldn't trigger the silent mode"): a push and the
-words written out from it neither start nor extend the five minutes (`ChatBeeps.counts`); a recorded voice message does.
+words written out from it neither start nor extend the minute (`ChatBeeps.counts`); a recorded voice message does.
 
 The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
 numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other

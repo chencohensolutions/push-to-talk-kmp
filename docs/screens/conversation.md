@@ -1546,18 +1546,20 @@ least 48 dp. Teal is on or live, amber is the silence, red is urgent, as before.
   allowed urgent** (Dana לא אישר / לא אישרה דחוף, by Dana's gender; neutral "אין אישור מ… לדחוף"). Not said yet (an
   older app) and groups: allowed (`ChatSilences.urgentAllowed`, `TalkSettings.urgentFrom`).
 - **Arrives without sound** (2026-12-16, hen: "i want some indication that my additional message will sent silent";
-  Fable's mocks in project files silent-repeat/, hen chose C): a chat beeps once and then comes silently until it has
-  been quiet five minutes (`ChatBeeps`, notifications.md). While what I send now would arrive silently and Normal is
+  Fable's mocks in project files silent-repeat/, hen chose C): a chat beeps once and then comes silently until its
+  reader replies or it has been quiet a minute (`ChatBeeps`, notifications.md; five minutes, and my reply didn't end it,
+  until 2026-12-18). While what I send now would arrive silently and Normal is
   chosen (Quiet, Whisper and Urgent show their own signs), the options button carries a small **crossed bell** on its
   corner (`chat-options-busy`), and the drawer, under the segment, one muted line: **No sound until 14:36** (בלי צליל
   עד 14:36; `chat-options-busy-note`; TalkBack says the whole "Messages arrive without sound until 14:36: this chat was
-  active in the last 5 minutes.", the note's words until 2026-12-17; the time is the newest message's,
-  anyone's but pushes and their words, plus five minutes, `ChatBeeps.quietUntil`, as this phone sees the chat) with the
+  active in the last minute.", the note's words until 2026-12-17; the time is the newest message's, anyone's but
+  pushes and their words, plus a minute, `ChatBeeps.quietUntil`, as this phone sees the chat; none in a one-to-one
+  chat whose newest is theirs, since my answer beeps there) with the
   pill **Sound next** on the same line (הבאה עם צליל; TalkBack: "Sound for the next message"; `chat-options-sound-next`).
   On, it fills teal, the line says **Next message with sound**, the button's corner shows a bell on teal (`chat-options-busy-sound`), and the next text, face or
   pictures I send carry `sound` inside the encryption (`TextContent.sound`), which makes them beep on their phone
   (`MessagingState.soundNext`, `Messaging.setSoundNext`; used up by that send, this phone only). The note and the badge
-  go by themselves when the five minutes pass. Android only for now.
+  go by themselves when the minute passes. Android only for now.
 - **Tell me when** (תודיעו לי כש־; 2026-12-17, see "Tell me when" below): one line, the label and two pills, **It
   arrives** (ההודעה מגיעה; `chat-options-tell-arrives`) and **Dana reads** (Dana קוראת / קורא by Dana's gender, neutral
   ההודעה נקראת אצל Dana; a group: **Someone reads**; `chat-options-tell-reads`), each filled teal while its ask is on; a tap on a
