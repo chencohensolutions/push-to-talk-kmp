@@ -5,7 +5,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ChatBeepsTest {
-    private val chat = "group:g1"
+    private val chat = "#g1"
     private val min = 60_000L
 
     private fun theirs(id: String, arrived: Long, read: Boolean = false) =
