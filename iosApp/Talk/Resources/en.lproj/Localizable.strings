@@ -1442,7 +1442,7 @@
 "chat_whisper_on" = "Whisper · until you turn it off";
 "chat_whisper_voice_only" = "Texts ring as usual; only your voice is softer.";
 "chat_badge_whisper" = "Sending as a whisper";
-"chat_busy_until" = "Messages arrive without sound until %1$@: this chat was active in the last 5 minutes.";
+"chat_busy_until" = "Messages arrive without sound until %1$@: this chat was active in the last minute.";
 "chat_busy_sound_next" = "The next message will arrive with sound.";
 "chat_busy_sound_pill" = "Sound for the next message";
 "chat_busy_badge" = "Messages arrive without sound";
