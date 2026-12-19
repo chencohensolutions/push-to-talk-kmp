@@ -1,6 +1,8 @@
 import SharedLogic
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// A conversation with a contact or in a group (docs/screens/contacts.md): the messages, oldest at the top, and the
 /// line to write in. My own messages show how far they got by their look alone: a dashed outline while sending, a
@@ -16,6 +18,13 @@ struct ConversationScreen: View {
     @State var text = ""
     @State var lastTypingAt: Int64 = 0
     @FocusState var writing: Bool
+    @State var viewing: ViewerTarget?
+    @State var drafts: [TextMessage] = []
+    @State var draftRemoved: Set<String> = []
+    @State var draftTexts: [String: String] = [:]
+    @State var picking = false
+    @State var pickedPhotos: [PhotosPickerItem] = []
+    @State var importingFiles = false
 
     private var controller: MessagingController { model.ptt.messaging }
     private var isGroup: Bool { IosViews.shared.isGroup(chat: chat) }
@@ -38,7 +47,8 @@ struct ConversationScreen: View {
                 state: state,
                 loadEarlier: { shown += 120 },
                 retry: { controller.retry(id: $0) },
-                delete: { id, everyone in controller.deleteMessages(ids: [id], forEveryone: everyone) }
+                delete: { id, everyone in controller.deleteMessages(ids: [id], forEveryone: everyone) },
+                openMedia: { viewing = ViewerTarget(messageId: $0.messageId, itemId: $0.id) }
             )
             // Live talk's pills float over the chat, under the header (docs/screens/conversation.md, "Voice pills").
             .overlay(alignment: .top) {
@@ -73,6 +83,7 @@ struct ConversationScreen: View {
                 .buttonStyle(.plain)
             }
         }
+        .fullScreenCover(item: $viewing) { target in MediaViewer(target: target, close: { viewing = nil }) }
         .onAppear { controller.openChat(user: chat) }
         // A message that came while it is on screen is read now, as on Android (HomeApp): opened again, so the shared
         // code marks it read and tells them.
@@ -80,6 +91,7 @@ struct ConversationScreen: View {
             if now > 0 { controller.openChat(user: chat) }
         }
         .onDisappear {
+            if !drafts.isEmpty { IosMediaViews.shared.dropDraft(controller: controller, drafts: drafts); drafts = [] }
             if !text.isEmpty { controller.typing(user: chat, typing: false) }
             controller.openChat(user: nil)
         }
@@ -158,7 +170,46 @@ struct ConversationScreen: View {
     // MARK: Composer
 
     private var composer: some View {
+        VStack(spacing: 0) {
+            if !drafts.isEmpty { MediaDraftBox(drafts: drafts, removed: $draftRemoved, texts: $draftTexts) }
+            composerLine
+        }
+        .photosPicker(isPresented: $picking, selection: $pickedPhotos, matching: .any(of: [.images, .videos]), photoLibrary: .shared())
+        .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            addSources(urls.compactMap { MediaPickers.copy(fileAt: $0) })
+        }
+        .onChange(of: pickedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            pickedPhotos = []
+            Task {
+                var sources: [String] = []
+                for item in items {
+                    // The library's identifier keeps the original there; without it (limited access) a copy is made.
+                    if let id = item.itemIdentifier { sources.append("ph://" + id) } else if let copy = await MediaPickers.copy(of: item) { sources.append(copy) }
+                }
+                addSources(sources)
+            }
+        }
+    }
+
+    private func addSources(_ sources: [String]) {
+        guard !sources.isEmpty else { return }
+        IosMediaViews.shared.draft(controller: controller, chat: chat, sources: sources) { made in
+            if made.isEmpty { messages.error(L("ios_media_unreadable")) } else { drafts += made }
+        }
+    }
+
+    private var composerLine: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            Menu {
+                Button { picking = true } label: { Label(L("ios_attach_photos"), systemImage: "photo.on.rectangle") }
+                Button { importingFiles = true } label: { Label(L("ios_attach_files"), systemImage: "doc") }
+            } label: {
+                Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(Palette.onBackground)
+                    .frame(width: 44, height: 44).background(Palette.raised, in: Circle())
+            }
+            .accessibilityLabel(L("ios_attach"))
             TextField(L("chat_write_hint"), text: $text, axis: .vertical)
                 .lineLimit(1...6)
                 .font(.system(size: 16))
@@ -183,7 +234,7 @@ struct ConversationScreen: View {
         .background(Palette.background)
     }
 
-    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !drafts.isEmpty }
 
     /// "typing…" goes out at most every three seconds while writing, and stops when the line is emptied. With Live
     /// typing on, the shared logic also sends the line itself (it decides; the screen only reports it).
@@ -200,6 +251,14 @@ struct ConversationScreen: View {
 
     private func send() {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Pictures picked go as one message with these words as their caption.
+        if !drafts.isEmpty {
+            IosMediaViews.shared.sendDraft(controller: controller, drafts: drafts, caption: body, removed: Array(draftRemoved), texts: draftTexts)
+            drafts = []; draftRemoved = []; draftTexts = [:]
+            text = ""; lastTypingAt = 0
+            controller.draftDone(user: chat)
+            return
+        }
         guard !body.isEmpty else { return }
         text = ""
         lastTypingAt = 0
@@ -223,6 +282,7 @@ private struct MessageList: View {
     let loadEarlier: () -> Void
     let retry: (String) -> Void
     let delete: (String, Bool) -> Void
+    var openMedia: (IosMediaItem) -> Void = { _ in }
 
     var body: some View {
         // The last of my messages that was read, and the last that was received: a small face marks each.
@@ -246,7 +306,8 @@ private struct MessageList: View {
                                 ? message.author.map { IosViews.shared.nameOf(state: state, user: $0) } : nil,
                             startsRun: previous == nil || previous!.outgoing != message.outgoing || previous!.author != message.author,
                             retry: retry,
-                            delete: delete
+                            delete: delete,
+                            open: openMedia
                         )
                         if message.id == lastRead {
                             ReceiptFace(chat: chat, read: true)
@@ -312,13 +373,41 @@ private struct MessageRow: View {
     let startsRun: Bool
     let retry: (String) -> Void
     let delete: (String, Bool) -> Void
+    var open: (IosMediaItem) -> Void = { _ in }
+    @EnvironmentObject var model: TalkModel
+    @State private var writingFor: IosMediaItem?
+    @State private var words = ""
 
     var body: some View {
+        let items = mediaItems
         HStack(spacing: 0) {
-            if message.outgoing { Spacer(minLength: 48) }
-            bubble
+            if !items.isEmpty {
+                // Pictures and videos run as wide as the screen, out through the chat's side padding.
+                VStack(spacing: 2) {
+                    MediaInChat(message: message, items: items, open: { open($0) })
+                    HStack(spacing: 0) {
+                        if message.outgoing { Spacer(minLength: 48) }
+                        bubble
+                        if !message.outgoing { Spacer(minLength: 48) }
+                    }
+                    .padding(.horizontal, 12)
+                }
+                .padding(.horizontal, -12)
                 .contextMenu { menu }
-            if !message.outgoing { Spacer(minLength: 48) }
+                .alert(L("media_text_above"), isPresented: Binding(get: { writingFor != nil }, set: { if !$0 { writingFor = nil } })) {
+                    TextField(L("media_text_above_hint"), text: $words)
+                    Button(L("contact_rename_save")) {
+                        if let item = writingFor { model.ptt.messaging.setMediaText(messageId: item.messageId, itemId: item.id, text: words.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        writingFor = nil
+                    }
+                    Button(L("contact_rename_cancel"), role: .cancel) { writingFor = nil }
+                }
+            } else {
+                if message.outgoing { Spacer(minLength: 48) }
+                bubble
+                    .contextMenu { menu }
+                if !message.outgoing { Spacer(minLength: 48) }
+            }
         }
         // Messages of one run sit close; a new writer gets a little air.
         .padding(.top, startsRun ? 8 : 2)
@@ -360,6 +449,8 @@ private struct MessageRow: View {
         .accessibilityValue(statusWords)
     }
 
+    private var mediaItems: [IosMediaItem] { message.deleted ? [] : IosMediaViews.shared.items(message: message) }
+
     @ViewBuilder
     private var content: some View {
         if message.deleted {
@@ -372,6 +463,12 @@ private struct MessageRow: View {
             Label(Lines.preview(message), systemImage: message.clip?.video == true ? "video.circle" : "waveform")
                 .font(.system(size: 15))
                 .foregroundStyle(textColor)
+        } else if message.media != nil {
+            // The pictures are above; only the caption sits in this bubble.
+            let words = IosMediaViews.shared.caption(message: message)
+            if !words.isEmpty {
+                Text(words).font(.system(size: 16)).foregroundStyle(textColor).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
         } else {
             let words = message.body.isEmpty ? Lines.preview(message) : message.body
             Text(words)
@@ -431,6 +528,17 @@ private struct MessageRow: View {
                 }
             }
             if message.outgoing {
+                // My pictures and videos: words above one, and one taken out of a message of several (for everyone).
+                ForEach(Array(mediaItems.enumerated()), id: \.element.id) { index, item in
+                    if item.kind != 3 {
+                        Button { words = item.text; writingFor = item } label: { Label(L("ios_media_text_for", index + 1), systemImage: "text.alignleft") }
+                    }
+                    if mediaItems.count > 1 {
+                        Button(role: .destructive) { model.ptt.messaging.removeMediaItem(messageId: item.messageId, itemId: item.id) } label: {
+                            Label(L("ios_media_remove", index + 1), systemImage: "minus.circle")
+                        }
+                    }
+                }
                 Button(role: .destructive) { delete(message.id, true) } label: { Label(L("chat_delete"), systemImage: "trash") }
             }
         }

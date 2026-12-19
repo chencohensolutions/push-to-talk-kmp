@@ -45,6 +45,9 @@ struct HomeScreen: View {
             path.append(route)
             model.opened = nil
         }
+        .sheet(isPresented: Binding(get: { model.sharedWaiting > 0 && model.enrolled }, set: { if !$0 { model.shareInbox?.discard(); model.checkShared() } })) {
+            ShareToScreen()
+        }
         .sheet(isPresented: $linking) {
             QrScanner { text in
                 model.ptt.messaging.linkWithScanned(text: text) { ok in

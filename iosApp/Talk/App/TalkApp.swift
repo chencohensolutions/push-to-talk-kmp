@@ -18,6 +18,8 @@ struct TalkApp: App {
                 .environmentObject(model.settings)
                 .environmentObject(model.messages)
                 .environmentObject(model.pictures)
+                .environmentObject(model.mediaProgress)
+                .environmentObject(model.clipSound)
                 .tint(Palette.inverse)
                 .onOpenURL { model.open(url: $0) }
                 .onChange(of: phase, initial: true) { _, now in
