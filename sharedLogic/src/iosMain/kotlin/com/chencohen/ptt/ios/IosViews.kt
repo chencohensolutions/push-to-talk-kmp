@@ -127,6 +127,20 @@ object IosViews {
     /** This phone is in [chat]'s live room (the header's ring), or joining it. */
     fun inRoom(state: MessagingState, chat: String): Boolean = state.live.room == chat && !state.live.joining
 
+    /** [settings] with Write out voice bubbles [on]. */
+    fun withWriteOut(settings: TalkSettings, on: Boolean): TalkSettings = settings.copy(writeOutPushes = on)
+
+    /** [settings] with Speech language [choice] ("phone", "he" or "en"). */
+    fun withSpeechLanguage(settings: TalkSettings, choice: String): TalkSettings = settings.copy(speechLanguage = choice)
+
+    /** [settings] with [chat]'s own Speech language [choice] ("he" or "en"; null: As in Settings). */
+    fun withChatSpeechLanguage(settings: TalkSettings, chat: String, choice: String?): TalkSettings =
+        com.chencohen.ptt.messaging.ChatSwitches.withSpeechLanguage(settings, chat, choice)
+
+    /** The language [chat]'s voice is written out in now, as a code ("he" or "en"). */
+    fun speechLanguageIn(settings: TalkSettings, chat: String, phoneLanguage: String): String =
+        settings.speechLanguageIn(chat, phoneLanguage).code
+
     /** [settings] with Live typing [on] (Swift has no copy with one changed field). */
     fun withLiveTyping(settings: TalkSettings, on: Boolean): TalkSettings = settings.copy(liveTyping = on)
 

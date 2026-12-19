@@ -1,2 +1,5 @@
 /* Words only the iOS app has (Android's are in Localizable.strings, written by tools/ios-strings.py). */
 "ios_copy" = "העתקה";
+"ios_write_out_body" = "הודעות קוליות ודיבורים שפספסתי נכתבים כטקסט בטלפון הזה, עם השמעה כדי לשמוע אותם. שום דבר לא נשלח: כל טלפון כותב את המילים שלו, בזיהוי הדיבור של אפל בתוך הטלפון עצמו. שפה שהטלפון לא מזהה בלי הרשת נשארת בלי מילים.";
+"ios_speech_language_note" = "השפה שבה בועות קול נכתבות. בדף של כל צ׳אט אפשר לבחור שפה משלו.";
+"ios_speech_language_now" = "כרגע: %@";
