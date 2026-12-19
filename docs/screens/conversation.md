@@ -44,7 +44,10 @@ without the face"): messages one writer sends one after another (mine with mine)
 and where two meet, their corners on the writer's side (the end for mine, the start for theirs) are 5 dp instead of 16
 (`ChatRuns`, `ChatRow.Bubble.joinsAbove`/`joinsBelow`; `bubbleShape`, `myBubble`). Read faces, reactions or a thread
 under a bubble, a day line or any row between, a picture message or a sent face end a run. In a group a run of theirs
-shows the writer's face beside its first bubble ([groups.md](groups.md)).
+shows the writer's face beside its first bubble ([groups.md](groups.md)). Their live draft, and the message it became
+(which keeps the draft's row while the chat stays open), go on runs the same way: no name inside, the face only when it
+starts a run (2026-12-19, hen: a live-typed message showed its writer's name and stood apart until the chat was opened
+again; `ChatRow.LiveDraft`/`Landed` `joinsAbove`/`joinsBelow`/`face`).
 
 - **New messages at the bottom** (2026-11-22, hen): at the bottom of the conversation (or one message from it), a new
   message or clip scrolls into view; scrolled up, a "New message ↓" chip shows at the bottom, which scrolls down. What

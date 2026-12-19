@@ -51,4 +51,35 @@ class ChatRunsTest {
         val chat = listOf(by("dana", "d1", 1 * min, "dana"), by("dana", "d2", 2 * min, "dana"), by("me", "h1", 3 * min, "dana"))
         assertEquals(listOf("d1:--v", "d2:-^-", "h1:---"), rows(chat, members = null).runs())
     }
+
+    @Test
+    fun aLiveDraftAndTheMessageItBecameGoOnTheirWritersRun() {
+        // 2026-12-19, hen: Hadar's message written with Live typing stood alone with her name, after her own message.
+        fun build(messages: List<TextMessage>, drafts: List<ChatDraftLine>, previous: ChatRows?) = ChatRows.build(
+            ChatRowsInput(
+                messages = messages, window = 200, members = listOf("dana", "sharon", "avi"), endReaders = emptySet(), predicted = emptyMap(),
+                keepVoice = false, keepVideo = false, ownClip = null, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false,
+                liveElsewhere = false, drafts = drafts, liveEdits = emptyMap(), suggestCall = false, now = 1_000_000, unread = emptySet(),
+            ),
+            words, previous,
+        )
+        val chat = listOf(by("dana", "d1", 1 * min))
+        val typing = listOf(ChatDraftLine("dana", "hop", 3 to 3, null))
+        val writing = build(chat, typing, null)
+        val draft = writing.rows.filterIsInstance<ChatRow.LiveDraft>().single()
+        // (While she writes, her own read face waits under her last message, so the draft stands apart: its own face.)
+        val d1 = writing.rows.filterIsInstance<ChatRow.Message>().single()
+        assertEquals(d1.bubble.joinsBelow, draft.joinsAbove)
+        assertEquals(!draft.joinsAbove, draft.face)
+        val landed = build(chat + by("dana", "d2", 2 * min).copy(body = "hope"), typing, writing)
+        val row = landed.rows.filterIsInstance<ChatRow.Landed>().single()
+        assertEquals("d2", row.message.id)
+        assertEquals(true to false, row.joinsAbove to row.face)
+        assertEquals(listOf("d1:F-v"), landed.runs())
+        // Another writer's draft under it starts a run of its own, with its face.
+        val other = build(chat + by("dana", "d2", 2 * min).copy(body = "hope"), listOf(ChatDraftLine("avi", "y", null, null)), landed)
+        val avi = other.rows.filterIsInstance<ChatRow.LiveDraft>().single()
+        assertEquals(false to true, avi.joinsAbove to avi.face)
+        assertEquals(false, other.rows.filterIsInstance<ChatRow.Landed>().single().joinsBelow)
+    }
 }
