@@ -971,11 +971,12 @@ internal fun VideoClipContent(
     val withSound = player != null && !live && player.playing?.clip == message.id && player.playing.video
     var pausedAt by remember(message.id) { androidx.compose.runtime.mutableStateOf<Long?>(null) }
     // The most visible video in the chat plays here, muted and looping, while the app is in front (2026-11-24, hen);
-    // not while it plays with sound or stands paused.
+    // not while it plays with sound or stands paused, and never with the player row (2026-12-20, hen: "its playing the
+    // video twice or more and i can't stop it": the muted loop went on after it played, with no way to stop it).
     val autoplay = LocalVideoAutoplay.current
     val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val playingMuted = autoplay != null && !live && resumed && autoplay.current == message.id && !withSound && pausedAt == null
+    val playingMuted = autoplay != null && player == null && !live && resumed && autoplay.current == message.id
     if (autoplay != null) androidx.compose.runtime.DisposableEffect(message.id) { onDispose { autoplay.gone(message.id) } }
     val width = if (compact) 132.dp else if (ratio < 1f) 168.dp else 240.dp
     val picture = @Composable {
