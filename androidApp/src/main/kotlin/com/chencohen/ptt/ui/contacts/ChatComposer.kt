@@ -255,6 +255,36 @@ internal fun ComposeBubble(
                         }
                     },
             )
+            // The floating chat's new line (2026-12-20, hen chose A: Enter sends there, so a ↵ button breaks the line):
+            // at the box's end once it holds text, fading with it; a tap puts a line break at the caret (over a
+            // selection), the focus and the keyboard kept. Shift+Enter on a hardware keyboard does the same.
+            if (dashedOnly && said == null) {
+                val shows by androidx.compose.animation.core.animateFloatAsState(if (text.isNotEmpty()) 1f else 0f, tween(150), label = "newline")
+                if (shows > 0.01f) {
+                    val newLine = stringResource(R.string.chat_new_line)
+                    Box(
+                        // 36 dp to touch, as Send beside it (the box's row is no taller for it).
+                        Modifier.padding(start = 4.dp).size(36.dp).graphicsLayer { alpha = shows }
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null, enabled = text.isNotEmpty(), role = Role.Button, onClickLabel = newLine,
+                            ) {
+                                val sel = field.selection
+                                val t = field.text.replaceRange(sel.min, sel.max, "\n")
+                                if (t.length <= 4_000) {
+                                    val next = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(sel.min + 1))
+                                    field = next
+                                    change(t)
+                                    caret(t, next.selection)
+                                }
+                                runCatching { focus.requestFocus() }
+                            }
+                            .semantics { contentDescription = newLine }
+                            .testTag("chat-new-line"),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LibraryIcons.NewLine, null, tint = LibraryColors.Muted, modifier = Modifier.size(20.dp)) }
+                }
+            }
             Spacer(Modifier.width(8.dp))
             // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell. Whisper is the
             // voice's only (2026-12-16, hen): Send stays as at Normal.
