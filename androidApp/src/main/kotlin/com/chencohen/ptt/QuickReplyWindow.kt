@@ -129,6 +129,10 @@ import kotlinx.coroutines.launch
  * Back) unless something is being written or Push is held. Which conversation it shows: QuickReply. The notification
  * shows as well when it closes unanswered.
  */
+/** The drawer's header pill (2026-12-20, A): its margin from the drawer's sides, and its inner room at each end. */
+private const val HEADER_MARGIN = 8f
+private const val HEADER_INSET = 6f
+
 object QuickReplyWindow {
     private const val TAG = "QuickReply"
     private val main = Handler(Looper.getMainLooper())
@@ -1429,9 +1433,10 @@ object QuickReplyWindow {
         // pill takes at the header line's far end, and the videos' row under the header (dp, moving in the call's 300 ms).
         var callRoom by remember(current) { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var callPill by remember(current) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        var contactRinged by remember(current) { mutableStateOf(false) }
         var headerCentre by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var headerWidth by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-        var unreadWidth by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        var pillTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         val typingUntil = if (Group.idOf(current) != null) state.typing.filterKeys { it.startsWith("$current/") }.values.maxOrNull() else state.typing[current]
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(typingUntil) {
@@ -1545,20 +1550,35 @@ object QuickReplyWindow {
                     ) {
                         Spacer(Modifier.height(if (merged) 8.dp else top))
                         // In the card there is no header: her face is above.
-                        // One line (B): her face, the name and "· typing…" beside it, the pill at its end.
-                        // With a call the line is as tall as its pill, which sits at its far end (CallInChat, header).
+                        // The header is one grey pill (2026-12-20: hen chose C, then A of
+                        // docs/screens/mocks/floating-header-call, "the header is the pill"): the face, the name and
+                        // "· typing…" at its start, the unread pill after them; while anything is hands-free, the time and
+                        // the ringed faces at its far end (CallInChat with a HeaderLine draws those), the one-to-one
+                        // contact's own face taking their ring where it sits; with a camera on it grows down into a card
+                        // holding the videos (callRoom). One 300 ms move between its heights.
+                        val inCall = callPill > 0.5f
                         val headerTall by androidx.compose.animation.core.animateDpAsState(
-                            if (callPill > 0.5f) com.chencohen.ptt.talk.live.CallCard.PILL_H.dp else 28.dp,
+                            if (inCall) com.chencohen.ptt.talk.live.CallCard.PILL_H.dp else 40.dp,
                             androidx.compose.animation.core.tween(300), label = "header",
                         )
-                        val pillRoom = if (callPill > 0.5f) callPill + com.chencohen.ptt.talk.live.CallCard.HEADER_GAP else 0f
-                        if (!merged) Row(
+                        val faceSize by androidx.compose.animation.core.animateDpAsState(
+                            if (contactRinged) com.chencohen.ptt.talk.live.CallCard.PILL_FACE.dp else 24.dp,
+                            androidx.compose.animation.core.tween(300), label = "face",
+                        )
+                        val pillRoom = if (inCall) callPill + com.chencohen.ptt.talk.live.CallCard.HEADER_GAP else 0f
+                        if (!merged) Column(
+                            Modifier.fillMaxWidth().then(pull).padding(horizontal = HEADER_MARGIN.dp)
+                                .onGloballyPositioned { pillTop = it.positionInParent().y / density.density }
+                                .background(com.chencohen.ptt.ui.contacts.pillGrey(), RoundedCornerShape(minOf(headerTall.value / 2f, 24f).dp))
+                                .testTag("quick-header-pill"),
+                        ) {
+                        Row(
                             Modifier.fillMaxWidth().onSizeChanged { headerWidth = it.width / density.density }
-                                .heightIn(min = headerTall).then(pull).padding(start = 14.dp, end = (14f + pillRoom).dp, bottom = 2.dp)
+                                .height(headerTall).padding(start = HEADER_INSET.dp, end = (HEADER_INSET + pillRoom).dp)
                                 .then(Modifier.onGloballyPositioned {
-                                    val y = it.positionInParent().y
-                                    headerBottom = (y + it.size.height) / density.density
-                                    headerCentre = (y + it.size.height / 2f) / density.density
+                                    val h = it.size.height / density.density
+                                    headerBottom = pillTop + h
+                                    headerCentre = pillTop + h / 2f
                                 }),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1567,7 +1587,10 @@ object QuickReplyWindow {
                                 Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = open) { openChat(context, current) }.testTag("quick-header"),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Avatar(current, size = 24.dp, name = title)
+                                // Ringed, the call draws their face here (CallInChat); the slot grows to its size.
+                                Box(Modifier.size(faceSize), contentAlignment = Alignment.Center) {
+                                    if (!contactRinged) Avatar(current, size = 24.dp, name = title)
+                                }
                                 Text(
                                     title, color = LibraryColors.OnBackground,
                                     style = LibraryType.RowTitle.copy(fontSize = 14.sp),
@@ -1575,29 +1598,21 @@ object QuickReplyWindow {
                                     modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
                                 )
                                 val typing = (typingUntil ?: 0L) > now
-                                val statusText = if (typing) Gendered.string(context, R.string.chat_typing, current) else stringResource(R.string.chat_online)
-                                // Beside the call's pill the status word goes first when the line is short, before the
-                                // name is shortened (CallCard.headerStatus).
-                                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                                val nameW = measurer.measure(title, LibraryType.RowTitle.copy(fontSize = 14.sp)).size.width / density.density
-                                val statusW = measurer.measure("· $statusText", LibraryType.Small).size.width / density.density + 6f
-                                val fits = com.chencohen.ptt.talk.live.CallCard.headerStatus(
-                                    nameW, statusW, callPill, (headerWidth - 28f - 32f - unreadWidth).coerceAtLeast(0f),
-                                )
-                                if ((typing || state.presence[current]?.online == true) && fits) {
+                                // The status word only while nobody is hands-free (CallCard.headerStatus).
+                                if ((typing || state.presence[current]?.online == true) && !inCall) {
                                     Text(
-                                        "· " + statusText,
+                                        "· " + if (typing) Gendered.string(context, R.string.chat_typing, current) else stringResource(R.string.chat_online),
                                         color = LibraryColors.Accent, style = LibraryType.Small, maxLines = 1,
                                         modifier = Modifier.padding(start = 6.dp),
                                     )
                                 }
                             }
-                            UnreadPill(context, current, state, messages, hidden, list, Modifier.padding(start = 8.dp).onSizeChanged { unreadWidth = it.width / density.density }, inHeader = true)
+                            UnreadPill(context, current, state, messages, hidden, list, Modifier.padding(start = 8.dp), inHeader = true)
                         }
-                        // The call's own row (2026-12-20, hen: "the pill should feel embedded in the ui"): under the
-                        // header, 8 dp above and below, growing and shrinking with it; the messages under it.
-                        // The videos' own row under the header (C): today's card, centred, 8 dp above and below.
-                        if (!merged && callRoom > 0.5f) Spacer(Modifier.fillMaxWidth().height(callRoom.dp).testTag("quick-call-row"))
+                        // The videos' part of the pill grown into a card (A): their tiles in one row, centred.
+                        if (callRoom > 0.5f) Spacer(Modifier.fillMaxWidth().height(callRoom.dp).testTag("quick-call-row"))
+                        }
+                        Spacer(Modifier.height(if (merged) 0.dp else 6.dp))
                         val openLabel = stringResource(R.string.quick_reply_open)
                         Box(Modifier.weight(1f, fill = false)) {
                         androidx.compose.foundation.lazy.LazyColumn(
@@ -1633,9 +1648,9 @@ object QuickReplyWindow {
                             )
                         }
                     }
-                    // The call of the chat it shows (2026-12-09, hen: every screen on the new call pill): the same pill
-                    // as at the top of the app at the header line's far end, its videos in a row of their own under the
-                    // header (2026-12-20, C); a tap opens full screen in the app. The window over other apps leaves it to the drawer (FloatingCall).
+                    // The call of the chat it shows (2026-12-09, hen: every screen on the new call pill): in the header
+                    // pill (2026-12-20, A): the time and ringed faces at its far end, the videos in it grown into a
+                    // card; a tap there opens full screen in the app. The window over other apps leaves it to the drawer (FloatingCall).
                     if (!merged && headerBottom > 0f && headerWidth > 0f) {
                         val live = liveView(context, state).chat(current)
                         com.chencohen.ptt.ui.live.CallInChat(
@@ -1644,8 +1659,11 @@ object QuickReplyWindow {
                             line = headerBottom,
                             onOpen = { FloatingCall.openFull(context, current) },
                             onRoom = { callRoom = it },
-                            header = com.chencohen.ptt.talk.live.CallCard.HeaderLine(headerCentre, headerWidth - 14f, headerBottom),
-                            onPill = { callPill = it },
+                            header = com.chencohen.ptt.talk.live.CallCard.HeaderLine(
+                                headerCentre, HEADER_MARGIN + HEADER_INSET, HEADER_MARGIN + headerWidth - HEADER_INSET, headerBottom,
+                                contact = current.takeIf { Group.idOf(it) == null },
+                            ),
+                            onPill = { w, ringed -> callPill = w; contactRinged = ringed },
                         )
                     }
                 }

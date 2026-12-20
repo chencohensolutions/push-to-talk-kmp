@@ -621,10 +621,11 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   A swipe up on the pill still puts it away. Another chat's pill opens its own chat, as before.
 - **The call in the drawer, and Hang up there always** (2026-12-20, hen: "the pill should feel embedded in the ui,
   also there should be a way to end the call"): the call is laid out in the drawer, the messages under it (calls.md,
-  "The floating chat"). **Since 2026-12-20 (hen chose C of docs/screens/mocks/floating-header-call) its pill sits at
-  the far end of the header's own line**, beside the name, the status word going first when room is short; videos
-  get today's card in a row of their own under the header, the pill keeping the time and the voice-only faces
-  (shared `CallCard.placeInHeader`, `headerFaces`, `headerVideos`, `headerStatus`). The bottom row has Hang up whenever anything hands-free is
+  "The floating chat"). **Since 2026-12-20 the header is the call's pill** (hen chose C of
+  docs/screens/mocks/floating-header-call, then "no, i changed my mind, i want A"): one grey pill with the face and
+  name at its start and, while anything is hands-free, the time and the ringed faces at its far end, the contact's
+  own face taking their ring; with a camera on it grows down into a card holding the tiles (shared
+  `CallCard.placeInHeader`, `headerContact`, `headerFaces`, `headerVideos`, `headerStatus`). The bottom row has Hang up whenever anything hands-free is
   live in the chat, my own run alone included, where it ends my run as Stop sending does (shared
   `HangUps.inDrawer`, `mineAlone`, tested in `LiveViewTest`; a hang up from before this run doesn't hide it). Only
   the drawer: the chat's own screen keeps the rule that my run alone has no Hang up (its Push is the Stop).

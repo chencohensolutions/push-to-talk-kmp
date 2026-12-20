@@ -139,11 +139,12 @@ internal fun CallTop(
     // The room it takes under [line] (dp, moving with it), for a layout that keeps a row for it (the floating chat's
     // drawer, 2026-12-20, hen: "the pill should feel embedded in the ui").
     onRoom: ((Float) -> Unit)? = null,
-    // In a header line (the floating chat's drawer, 2026-12-20, hen chose C of docs/screens/mocks/floating-header-call):
-    // the pill at the line's far end, the videos in a row of their own under it (CallCard.placeInHeader); [onPill]
-    // gets the width the line keeps for it (dp, moving with it; 0: none), [onRoom] the videos' row.
+    // In the floating chat's header pill (2026-12-20, hen chose C, then A of docs/screens/mocks/floating-header-call):
+    // the time and the ringed faces at the line's far end, the contact's ring on their face at its start, the videos
+    // under the line (CallCard.placeInHeader); [onPill] gets the width the far end keeps (dp, moving with it; 0: none)
+    // and whether the contact's face at the start is drawn here, ringed; [onRoom] how far the pill grows for videos.
     header: CallCard.HeaderLine? = null,
-    onPill: ((Float) -> Unit)? = null,
+    onPill: ((Float, Boolean) -> Unit)? = null,
     tag: String = "call",
 ) {
     // Their renewals' gaps held (CallHold), so the call doesn't shrink and grow back between two bursts.
@@ -212,10 +213,11 @@ internal fun CallTop(
         val roomNow by animateFloatAsState(headerRoom.coerceAtLeast(0f), tween(300, easing = FastOutSlowInEasing), label = "room")
         if (onRoom != null) SideEffect { onRoom(roomNow) }
         if (header != null && onPill != null) {
-            val onLine = if (ending != null) (if (endAway) emptyList() else listOf(ending.shell)) else listOfNotNull(placed.shell) + placed.pushers.values
-            val pillW = if (onLine.isEmpty()) 0f else onLine.maxOf { it.x + it.w } - onLine.minOf { it.x }
-            val pillNow by animateFloatAsState(pillW, tween(300, easing = FastOutSlowInEasing), label = "pill")
-            SideEffect { onPill(pillNow) }
+            val endW = if (ending != null) 0f else CallCard.headerEnd(placed, header)
+            val pillNow by animateFloatAsState(endW, tween(300, easing = FastOutSlowInEasing), label = "pill")
+            // Their face at the start is ringed (drawn here) only on voice: on camera they are a tile (mark 1) under the line.
+            val ringed = ending == null && header.contact?.let { placed.tiles[it]?.mark == 0f } == true
+            SideEffect { onPill(pillNow, ringed) }
         }
         if (inWindow == null) {
             SideEffect { CallTopRoom.room = roomNow }
@@ -433,7 +435,7 @@ private fun FullWindow(full: Boolean) {
 @Composable
 internal fun CallInChat(
     chat: String, live: ChatLive, title: String, nameOf: (String) -> String, line: Float, onOpen: () -> Unit, onRoom: (Float) -> Unit = {},
-    header: CallCard.HeaderLine? = null, onPill: (Float) -> Unit = {},
+    header: CallCard.HeaderLine? = null, onPill: (Float, Boolean) -> Unit = { _, _ -> },
 ) {
     val keep = remember(chat) { com.chencohen.ptt.talk.live.CallChatKeep() }
     var tick by remember(chat) { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -453,7 +455,7 @@ internal fun CallInChat(
         kotlinx.coroutines.delay(wait.coerceAtLeast(0L))
         tick++
     }
-    if (drawn == null) { SideEffect { onRoom(0f); onPill(0f) }; return }
+    if (drawn == null) { SideEffect { onRoom(0f); onPill(0f, false) }; return }
     // Placed as on a phone-tall screen of the chat's width: the floating chat is short, and CallCard would read it as
     // a landscape screen. The window shows what falls in it.
     BoxWithConstraints(Modifier.fillMaxSize()) {

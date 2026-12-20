@@ -106,47 +106,52 @@ private fun BoxScope.PretendDrawer(state: LabState, user: String) {
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(LibraryColors.Raised).padding(16.dp).testTag("lab-drawer"),
     ) {
-        // The call in the header (CallInChat with a CallCard.HeaderLine, 2026-12-20, hen chose C of
-        // docs/screens/mocks/floating-header-call): the pill at the line's far end with the voice-only faces and the
-        // time (CallCard.headerFaces), the videos in a row of their own under it (CallCard.headerVideos); a tap opens
-        // full screen. The status word goes first when the line is short (CallCard.headerStatus).
+        // The header is one grey pill (2026-12-20: hen chose C, then A of docs/screens/mocks/floating-header-call): the
+        // face, the name and "· online" (only with nobody hands-free, CallCard.headerStatus) at its start, the one-to-one
+        // contact's face ringed while they are hands-free on voice (CallCard.headerContact); the time and the other
+        // ringed faces at its far end (CallCard.headerFaces); with a camera on it grows into a card holding the tiles
+        // (CallCard.headerVideos). A tap on the far end or a tile opens full screen.
         val open = { if (plan.call) { state.drawer = null; state.full = true } }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val faces = CallCard.headerFaces(plan)
-            val pillW = CallCard.headerPillWidth(plan)
-            // Pretend widths: about 9 dp a letter, the status 60 dp, the line 300 dp.
-            val name = if (p.mine) state.callChatName else p.name
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    name, color = LibraryColors.OnBackground, style = LibraryType.PageTitle,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                )
-                if (CallCard.headerStatus(name.length * 9f, 60f, pillW, 300f)) Text(" · online", color = LibraryColors.Accent, style = LibraryType.Small)
-            }
-            if (plan.kind != CallCard.Kind.NONE) Row(
-                Modifier.padding(start = 8.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background).clickable { open() }
-                    .padding(5.dp).testTag("lab-drawer-call"),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                faces.forEach { t ->
-                    val who = state.person(t.user)
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(hueOf(who)), contentAlignment = Alignment.Center) {
-                        Text(who.name.take(1), color = Color.White, style = LibraryType.Small)
-                    }
-                }
-                Text(if (plan.call) "☎ 0:42" else "0:07", color = LibraryColors.OnBackground, style = LibraryType.Small, modifier = Modifier.padding(horizontal = 6.dp))
-            }
-        }
+        val contact = if (state.group) null else "dana"
+        val ringed = CallCard.headerContact(plan, contact) != null
         val videos = CallCard.headerVideos(plan)
-        if (videos.isNotEmpty()) Row(
-            Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp).clip(RoundedCornerShape(18.dp)).background(LibraryColors.Background)
-                .clickable { open() }.padding(6.dp).testTag("lab-drawer-call-card"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        val name = if (p.mine) state.callChatName else p.name
+        @Composable fun face(who: LabPerson, ring: Boolean) = Box(
+            Modifier.size(if (ring) 34.dp else 24.dp).clip(CircleShape).background(hueOf(who))
+                .then(if (ring) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { Text(who.name.take(1), color = Color.White, style = LibraryType.Small) }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(if (videos.isEmpty()) 22.dp else 24.dp)).background(LibraryColors.Background)
+                .testTag("lab-drawer-header-pill"),
         ) {
-            videos.forEach { t ->
-                val who = state.person(t.user)
-                Box(Modifier.size(84.dp, 112.dp).clip(RoundedCornerShape(12.dp)).background(hueOf(who)), contentAlignment = Alignment.BottomCenter) {
-                    Text(who.name, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(4.dp))
+            Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    face(if (contact != null) state.person(contact) else state.person("noa").copy(name = name), ringed)
+                    Text(
+                        name, color = LibraryColors.OnBackground, style = LibraryType.RowTitle,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                    )
+                    if (CallCard.headerStatus(plan)) Text(" · online", color = LibraryColors.Accent, style = LibraryType.Small)
+                }
+                if (plan.tiles.isNotEmpty()) Row(
+                    Modifier.padding(start = 8.dp).clickable { open() }.testTag("lab-drawer-call"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(if (plan.call) "☎ 0:42" else "0:07", color = LibraryColors.OnBackground, style = LibraryType.Small, modifier = Modifier.padding(horizontal = 4.dp))
+                    CallCard.headerFaces(plan, contact).forEach { t -> face(state.person(t.user), true) }
+                }
+            }
+            if (videos.isNotEmpty()) Row(
+                Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp).clickable { open() }.testTag("lab-drawer-call-card"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                videos.forEach { t ->
+                    val who = state.person(t.user)
+                    Box(Modifier.size(84.dp, 112.dp).clip(RoundedCornerShape(12.dp)).background(hueOf(who)), contentAlignment = Alignment.BottomCenter) {
+                        Text(who.name, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(4.dp))
+                    }
                 }
             }
         }

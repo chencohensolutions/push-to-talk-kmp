@@ -236,24 +236,25 @@ is in it (`CallOfLiveTest`).
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the
   right window.
 - **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer),
-  **in the header's own line** (2026-12-20, hen chose C of docs/screens/mocks/floating-header-call: "i want that the
-  pill row will be in the same pill of the header, with the contact name"; shared `CallCard.placeInHeader`, tested in
-  `CallCardTest`):
-  - **Voice:** today's pill, its exact look (ringed faces, the time, grey), sits at the line's far end (the right in
-    English, the left in Hebrew, its faces and time turned over there too, as the mock's Hebrew rows), centred on the
-    line, with no shadow of its own (`LocalCallFlat`). The line grows to the pill's height in the call's 300 ms move
-    and back when it ends. The name and face stay at the start; the status word ("· online", "· typing…") shows while
-    it fits and goes first when the line is short, before the name is shortened (`CallCard.headerStatus`); a long
-    name ends in "…" 8 dp before the pill (the unread pill, when shown, between them).
-  - **Video:** the pill keeps only the time and the faces of those on voice (`CallCard.headerFaces`); both on camera
-    one to one, the time alone. The videos are today's grey card, one row of tiles, in a row of its own under the
-    header (`CallCard.headerVideos`): centred, 8 dp above and below, the drawer growing for it in 300 ms and shrinking
-    when the cameras go off, the faces going back into the pill (`onRoom`; the drawer's `quick-call-row`). Someone
-    on camera is not also a face.
-  - **Taps:** the pill or a tile opens full screen in the app; the header's other taps stay as they were. With no
-    call the header is as before. Before C (2026-12-20, earlier the same day) the call was centred in a row of its own
-    under the header, and before that it floated over the messages. Kept through a renewal's gap and for the
-    call-ended pill as in the app. The call over other
+  **in the header, which is one grey pill** (2026-12-20: hen first chose C of docs/screens/mocks/floating-header-call,
+  the pill beside the name, then "no, i changed my mind, i want A", the header is the pill; shared
+  `CallCard.placeInHeader`, `headerContact`, `headerFaces`, `headerVideos`, `headerStatus`, tested in `CallCardTest`):
+  - **Always a pill:** the call pill's grey across the drawer (8 dp from its sides, round ends), the face, the name,
+    "· online" / "· typing…" and the unread pill at its start; 40 dp high with no call, the call pill's 44 dp in one,
+    one 300 ms move between them.
+  - **Voice:** at the far end the time, then the hands-free people's faces in their rings (others first, "+N" by the
+    call pill's rule, mine last). The one-to-one contact is never drawn twice: hands-free on voice, their own face at
+    the start takes their ring (growing from 24 to 34 dp). In a group the group's face stays plain and every member
+    is at the far end. The status word is not shown while anyone is hands-free; a long name ends in "…" before the
+    unread pill or the far end.
+  - **Video:** the pill grows down into a card (corners 24 dp) in the call's 300 ms move: the same first line, and
+    under it today's tiles in one row, centred (shrinking, then "+N"). Someone on camera shows by their tile only (no
+    ring at the start, not at the far end); both on camera one to one: face, name, time. Cameras off: back to the
+    one-line pill (`onRoom`; `quick-call-row`).
+  - **Taps:** the far end (time and faces) and every tile open full screen in the app; the start (face, name) opens
+    the chat as before. Kept through a renewal's gap and for the call-ended pill as in the app.
+  - Before (the same day): C put today's pill at the header line's far end with the videos' card in its own row;
+    earlier the call was centred in a row of its own under the header, and before that it floated over the messages. The call over other
   apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
   "A hands-free call at the top"). **Its tap opens the floating chat's drawer** (2026-12-20, hen: "i thought that no bar
