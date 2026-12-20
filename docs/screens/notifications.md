@@ -922,6 +922,14 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   teal while theirs unread aren't revealed, else a quiet "↑ 3 earlier" while the closed drawer leaves some out; a tap
   opens the drawer and glides to the first unseen one (or opens the chat when it is older than the drawer holds). In the
   merged card (no sender row) the same newest three, and the pill stays over the top of the list.
+- **No flicker when it is pulled open** (2026-12-21, hen: "on floating chat, when resizing from the grabber it
+  flicker"): a pull down on the handle that opens the drawer is that pull's whole job. As the list opened the handle
+  moved down under the finger, so the rest of the same pull read as a pull up: the drawer went up and away through the
+  top and came back. Now the rest of that finger is ignored. And the drawer's height no longer resizes its window: while
+  floating, the window reaches to the screen's bottom once and the drawer is drawn its own height at its top
+  (`cardHeight`, the 300 ms move inside the window), taking touches only there (`setTouchableRegion`). Below it a touch
+  still reaches the clear window that closes it. The window had shown its old picture at the new size for a frame on
+  every step of the move.
 - **Not over a full-screen app** (2026-12-12, hen: "if the user is playing a game or something full screen then the
   floating chat should fallback to normal notification"): while a game, a video or any app hiding the status bar has the
   screen, a message is a normal notification (heads-up, its sound, Reply) and the floating chat doesn't come. With the

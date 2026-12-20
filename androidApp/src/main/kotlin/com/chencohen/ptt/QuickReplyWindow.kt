@@ -212,6 +212,13 @@ object QuickReplyWindow {
     /** The drawer has been given its first height (it comes in once it has). */
     private var drawerSized = false
     private var drawerAnim: android.animation.ValueAnimator? = null
+    /**
+     * Floating, the window is as tall as the drawer can ever be (to the screen's bottom) and the drawer is drawn
+     * [cardHeight] tall at its top, touchable there only: its height moves inside the window, never the window's
+     * (2026-12-21, hen: "when resizing from the grabber it flicker": a window resized every frame showed its old
+     * picture at the new size for a frame).
+     */
+    private val sizedInside = mutableStateOf(false)
     private var firstFit: (() -> Unit)? = null
     /** It has had the keys: losing them closes it (a window that never took them can only be told of touches outside). */
     private var hadFocus = false
@@ -643,7 +650,7 @@ object QuickReplyWindow {
             } else {
                 morphFrom.value = null
                 morphT.floatValue = 1f
-                frame.translationY = -(params.height + params.y).toFloat()
+                frame.translationY = -(drawnHeight(frame) + params.y).toFloat()
                 frame.animate().translationY(0f).setDuration(OverlayArrival.ENTER_MS)
                     .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
             }
@@ -662,7 +669,7 @@ object QuickReplyWindow {
                 // No insets came (never seen so far): it shows, and the message sounds.
                 if (probeChat == which) probeFree(app)
                 firstFit = null
-                OverlayArrival.arrive(wm, frame, params, frame, -(params.height + params.y).toFloat()) { a -> seeThrough.floatValue = a }
+                OverlayArrival.arrive(wm, frame, params, frame, -(drawnHeight(frame) + params.y).toFloat()) { a -> seeThrough.floatValue = a }
             }
         }
         firstFit = { main.post(arrive) }
@@ -852,6 +859,8 @@ object QuickReplyWindow {
         drawerTop = TalkBubble.topRoom.intValue.takeIf { it > 0 }?.let { it + (CARD_GAP_DP * d).toInt() } ?: 0
         pulled = 0f
         drawerSized = false
+        sizedInside.value = false
+        touchHeight = -1
         hadFocus = false
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -1149,7 +1158,7 @@ object QuickReplyWindow {
         // any more), its row at the top staying as it is.
         // The drawer goes up and away through the top edge, in one move.
         drawerAnim?.cancel()
-        v.animate().translationY(-(v.height + (layout?.y ?: 0)).toFloat()).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator())
+        v.animate().translationY(-(drawnHeight(v) + (layout?.y ?: 0)).toFloat()).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator())
             .withEndAction { gone(app, v) }.start()
     }
 
@@ -1197,6 +1206,8 @@ object QuickReplyWindow {
         split.value = null
         pulled = 0f
         drawerSized = false
+        sizedInside.value = false
+        touchHeight = -1
         firstFit = null
         if (view == null) TalkBubble.sheetOpen(false)
         owner?.stop()
@@ -1271,33 +1282,57 @@ object QuickReplyWindow {
         }
         val wm = context.getSystemService(WindowManager::class.java)
         cardTop.intValue = drawerTop
-        if (!drawerSized || phase != Phase.Floating) {
+        val tall = (screenHeight - drawerTop).coerceAtLeast(wanted)
+        if (!drawerSized || phase != Phase.Floating || !sizedInside.value) {
+            // First (or back from the chat): the window takes its whole height once; the drawer comes in at its own.
+            val from = if (drawerSized && phase == Phase.Floating) p.height.coerceAtMost(tall) else wanted
+            val first = !drawerSized || phase != Phase.Floating
             drawerSized = true
-            p.height = wanted
-            cardHeight.intValue = wanted
+            sizedInside.value = true
+            p.height = tall
+            cardHeight.intValue = if (first) wanted else from
+            touchOnly(v, if (first) wanted else maxOf(from, wanted))
             runCatching { wm.updateViewLayout(v, p) }
-            firstFit?.invoke()
-            return
+            if (first) {
+                firstFit?.invoke()
+                return
+            }
         }
-        if (p.height == wanted && drawerAnim == null) return
-        val from = p.height
+        if (cardHeight.intValue == wanted && drawerAnim == null) return
+        val from = cardHeight.intValue
         drawerAnim?.cancel()
+        // Touchable over the larger of the two while it moves; its own height once it is there.
+        touchOnly(v, maxOf(from, wanted))
         drawerAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = MOVE_MS
             interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener {
-                p.height = (from + (wanted - from) * it.animatedFraction).toInt()
-                cardHeight.intValue = p.height
-                runCatching { wm.updateViewLayout(v, p) }
-            }
+            addUpdateListener { cardHeight.intValue = (from + (wanted - from) * it.animatedFraction).toInt() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (drawerAnim === animation) drawerAnim = null
+                    if (drawerAnim === animation) {
+                        drawerAnim = null
+                        touchOnly(v, cardHeight.intValue)
+                    }
                 }
             })
             start()
         }
     }
+
+    /** How tall the drawer is drawn: its own height when sized inside its window, else the window's. */
+    private fun drawnHeight(v: android.view.View) =
+        if (sizedInside.value && cardHeight.intValue > 0) cardHeight.intValue else v.height.takeIf { it > 0 } ?: (layout?.height ?: 0)
+
+    /** The drawer's window takes touches over its top [height] pixels only; below, they reach the window under it. */
+    private var touchHeight = -1
+    private fun touchOnly(v: android.view.View, height: Int) {
+        if (height == touchHeight) return
+        touchHeight = height
+        v.rootSurfaceControl?.setTouchableRegion(android.graphics.Region(0, 0, screenWidthPx(v), height))
+    }
+
+    private fun screenWidthPx(v: android.view.View) =
+        v.context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width()
 
     private const val SLIDE_MS = 250L
     private const val OUTSIDE_TOGETHER_MS = 150L
@@ -1393,6 +1428,9 @@ object QuickReplyWindow {
         val p = layout ?: return
         if (phase != Phase.Floating) return
         phase = Phase.Growing
+        sizedInside.value = false
+        touchHeight = -1
+        v.rootSurfaceControl?.setTouchableRegion(null)
         if (talking.value) endTalk(app, send = false)
         v.animate().cancel()
         v.translationY = 0f
@@ -1744,11 +1782,19 @@ object QuickReplyWindow {
                 var dragging = false
                 // A pull down opens the closed drawer to all it holds (B: the handle has two directions).
                 var opening = false
+                // Opened by this pull: the rest of it is the same finger, not a pull up. The handle moves down with the
+                // list as it opens, so the finger reads as going up in it (2026-12-21, hen: "when resizing from the
+                // grabber it flicker": the drawer was pulled up and away, then came back).
+                var opened = false
                 var last = 0f
                 drag(down.id) { change ->
+                    if (opened) {
+                        change.consume()
+                        return@drag
+                    }
                     last = raw(change.position.y) - start
                     if (!dragging && !opening && -last > viewConfiguration.touchSlop) dragging = true
-                    if (!dragging && !opening && last > viewConfiguration.touchSlop && !opened.value) opening = true
+                    if (!dragging && !opening && last > viewConfiguration.touchSlop && !this@QuickReplyWindow.opened.value) opening = true
                     if (dragging) {
                         change.consume()
                         dragDrawer(context, last, done = false)
@@ -1756,8 +1802,9 @@ object QuickReplyWindow {
                     if (opening) {
                         change.consume()
                         if (last > OPEN_PULL_DP.dp.toPx()) {
-                            opened.value = true
+                            this@QuickReplyWindow.opened.value = true
                             opening = false
+                            opened = true
                         }
                     }
                 }
@@ -1788,8 +1835,10 @@ object QuickReplyWindow {
                     com.chencohen.ptt.talk.live.DrawerMorph.bounds(rects)
                 }
                 val morphing = pillRect != null && m < 0.999f
+                val inside = sizedInside.value && !merged
+                val drawnPx = cardHeight.intValue
                 Box(
-                    Modifier.fillMaxSize()
+                    (if (inside && drawnPx > 0) Modifier.fillMaxWidth().height(with(density) { drawnPx.toDp() }) else Modifier.fillMaxSize())
                         .graphicsLayer { alpha = seeThrough.floatValue }
                         .then(
                             if (!morphing) Modifier else Modifier.graphicsLayer {
