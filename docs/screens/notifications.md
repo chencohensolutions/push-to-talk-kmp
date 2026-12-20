@@ -929,7 +929,10 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   floating, the window reaches to the screen's bottom once and the drawer is drawn its own height at its top
   (`cardHeight`, the 300 ms move inside the window), taking touches only there (`setTouchableRegion`). Below it a touch
   still reaches the clear window that closes it. The window had shown its old picture at the new size for a frame on
-  every step of the move.
+  every step of the move. **Dragging the handle follows the finger** (2026-12-21, hen's recording after that: "read last
+  video from my phone and see the Flicker"): a pull on the handle moves the drawer's window, and the finger's place was
+  worked out from the window's place read back while it moved, which lags; the drawer jumped between two places about 25
+  times a second under the finger. Now the pull goes by the finger's own place on the screen.
 - **Push with its half** (2026-12-21, hen chose A of docs/screens/mocks/floating-video-switch, "microphone with a camera
   half"; hen: "when window is small height while handsfree, swiping the mic up it is not clear where the camera icon is,
   its behind the ui"; then a hands-free half at rest, "slide only", so a stray tap can't open the microphone). Push

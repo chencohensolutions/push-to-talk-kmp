@@ -839,6 +839,7 @@ object QuickReplyWindow {
                     return true
                 }
                 if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) ownDownAt = android.os.SystemClock.uptimeMillis()
+                touchRawY = event.rawY
                 val handled = super.dispatchTouchEvent(event)
                 if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) post { takeKeys(context) }
                 return handled
@@ -1004,6 +1005,12 @@ object QuickReplyWindow {
 
     /** When a finger last went down on the drawer, or on a window of the screen's own over it (the Hang up's menu). */
     private var ownDownAt = 0L
+    /**
+     * The finger's height on the screen in the touch being handled: a pull on the handle moves the window, and the
+     * window's place read back while it moves lags the finger's place in it, so the two never add up (2026-12-21, hen's
+     * recording: the drawer jumped between two places ~25 times a second as the handle was dragged).
+     */
+    private var touchRawY = 0f
 
     /**
      * A touch outside the drawer (2026-11-29, hen: "tapping outside the floating window should dismiss"): sent away,
@@ -1776,9 +1783,7 @@ object QuickReplyWindow {
         val pull = Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val at = IntArray(2)
-                fun raw(y: Float): Float { view.getLocationOnScreen(at); return at[1] + y }
-                val start = raw(down.position.y)
+                val start = touchRawY
                 var dragging = false
                 // A pull down opens the closed drawer to all it holds (B: the handle has two directions).
                 var opening = false
@@ -1792,7 +1797,7 @@ object QuickReplyWindow {
                         change.consume()
                         return@drag
                     }
-                    last = raw(change.position.y) - start
+                    last = touchRawY - start
                     if (!dragging && !opening && -last > viewConfiguration.touchSlop) dragging = true
                     if (!dragging && !opening && last > viewConfiguration.touchSlop && !this@QuickReplyWindow.opened.value) opening = true
                     if (dragging) {
