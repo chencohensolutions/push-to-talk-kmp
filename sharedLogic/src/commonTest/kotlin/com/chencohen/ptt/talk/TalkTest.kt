@@ -1405,6 +1405,32 @@ class TalkTest {
     }
 
     @Test
+    fun aVoicePushTurnedVideoWhileTheCameraStillOpensGetsItsPicturesOnceItIsReady() = runTest {
+        // 2026-12-20, hen: "it's not playing the video": the camera wasn't ready at the switch, the copy had no pictures.
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, hen)
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        room.mic.say(0, 10)
+        hen.camera.notReady = 2
+        assertTrue(hen.talk.upgradeVideo())
+        assertNull(hen.camera.onFrame, "not ready at the switch")
+        advanceTimeBy(Talk.CAMERA_RETRY_MS * 3)
+        hen.camera.film(0, 4_000)
+        room.mic.say(10, 5)
+        hen.camera.film(1, 800)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        val contents = hen.talk.clipContents(id)!!
+        assertEquals(15, contents.audio.size)
+        assertEquals(2, contents.frames.size)
+        assertTrue(contents.frames[0].key)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aKeptVideoPushSendsTheTalkersWholeCopyAndTheListenerKeepsIt() = runTest {
         // 2026-12-20, hen: "is it possible to save the original video, before the streaming, is it possible that the
         // recipient will get this?", then "Yes, send my copy after".
@@ -1420,7 +1446,7 @@ class TalkTest {
         hen.work.launch { hen.talk.release() }
         advanceTimeBy(5_000)
         val mine = hen.files.read(id)!!
-        assertContentEquals(mine, server.files[id], "my copy went up as it is")
+        assertContentEquals(mine, server.files.values.single(), "my copy went up as it is, under its own id")
         assertTrue(hen.chat("testbot").single { it.id == id }.clip!!.whole)
         val theirs = bot.chat("hen").single { it.id == id }
         assertTrue(theirs.clip!!.whole)
@@ -1442,7 +1468,7 @@ class TalkTest {
         room.mic.say(0, 10)
         hen.work.launch { hen.talk.release() }
         advanceTimeBy(5_000)
-        assertNull(server.files[id], "nothing uploaded")
+        assertTrue(server.files.isEmpty(), "nothing uploaded")
         hen.stop()
         bot.stop()
     }

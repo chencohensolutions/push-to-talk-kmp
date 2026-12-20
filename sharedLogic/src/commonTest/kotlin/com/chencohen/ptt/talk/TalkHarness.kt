@@ -61,7 +61,13 @@ internal class FakeCapture : TalkCapture {
 /** A camera the test films with: [film] gives encoded frames as if recorded. */
 internal class FakeCamera : TalkVideoCapture {
     var onFrame: ((TalkVideo.Frame) -> Unit)? = null
+    /** This many starts more find the camera not ready (still opening). */
+    var notReady = 0
     override fun start(onFrame: (TalkVideo.Frame) -> Unit): Boolean {
+        if (notReady > 0) {
+            notReady--
+            return false
+        }
         this.onFrame = onFrame
         return true
     }
