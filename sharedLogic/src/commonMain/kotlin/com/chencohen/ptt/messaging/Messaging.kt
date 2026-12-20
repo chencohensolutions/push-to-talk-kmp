@@ -1782,7 +1782,7 @@ internal class Messaging(
         live.onLost = { chat -> talk.onRoomLost(chat) }
         live.msSinceShownLive = { talk.msSinceMicShownLive() }
         talk.sendVideo = { chat -> talkSettings().pushVideoFor(chat) }
-        talk.keepsVideo = { chat -> chat in keepVideo }
+        talk.keepsVideo = { chat -> chat in settings.keepVideoChats }
         // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
         talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
