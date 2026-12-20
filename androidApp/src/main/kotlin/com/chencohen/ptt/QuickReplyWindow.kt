@@ -1081,6 +1081,20 @@ object QuickReplyWindow {
         close(context)
     }
 
+    /**
+     * The call opens in full screen from the drawer (its expand button, the far end, a tile): the drawer goes at once,
+     * not as a dismissal. Left there under the app it kept the keys, so Back went to it, not to full screen
+     * (2026-12-20, emulator: three Backs to get back to the floating window).
+     */
+    fun forFullScreen(context: Context) = main.post {
+        val app = context.applicationContext
+        if (phase != Phase.Floating) return@post
+        val v = view ?: return@post
+        leaving(app)
+        view = null
+        gone(app, v)
+    }
+
     /** Closes the window, sliding it down off the screen; the next conversation waiting shows. */
     fun close(context: Context) = main.post {
         val app = context.applicationContext

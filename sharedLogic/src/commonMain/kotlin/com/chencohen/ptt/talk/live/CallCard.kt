@@ -169,6 +169,12 @@ object CallCard {
         val full: Boolean = false,
         /** Full screen: who is in the voice strip (their names under their circles). */
         val strip: Set<String> = emptySet(),
+        /**
+         * In a header (placeInHeader): the round expand button, the far end's last item while a call is on
+         * (2026-12-20, hen chose A of docs/screens/mocks/floating-full-screen; only on the pill, not on the videos:
+         * "don't show the full screen button twice").
+         */
+        val expand: LiveRect? = null,
         /** Full screen: its one solid bar (shown, or just past its edge while the UI is hidden). */
         val bar: LiveRect? = null,
         /** Full screen: the voice faces' names under them (only while the UI shows). */
@@ -227,8 +233,13 @@ object CallCard {
      * [card] their part of the pill. [shell] is the far end's tap target (the pill's own grey: unseen on it). [room]
      * is what the far end may take of the line. Not mirrored for Hebrew: the drawing turns it over.
      */
+    /** The header's expand button: its circle and its gap to the faces. */
+    const val EXPAND = 30f
+    const val EXPAND_GAP = 8f
+
     fun placeInHeader(plan: Plan, screen: Screen, header: HeaderLine, room: Float = (header.end - header.start) / 2): Placement {
         val tiles = LinkedHashMap<String, LiveRect>()
+        var expand: LiveRect? = null
         var more: LiveRect? = null
         var moreCount = 0
         var shell: LiveRect? = null
@@ -240,17 +251,20 @@ object CallCard {
         if (plan.tiles.isNotEmpty()) {
             val faces = headerFaces(plan, header.contact)
             val clockW = clockWidth(plan)
-            val n = if (faces.isEmpty()) 0 else endFaces(faces.size, clockW, room)
+            // The expand button is the far end's last item, always there while the call is: the faces give way first.
+            val far = header.end - EXPAND - EXPAND_GAP
+            expand = LiveRect(header.end - EXPAND, header.centreY - EXPAND / 2, EXPAND, EXPAND, 0f)
+            val n = if (faces.isEmpty()) 0 else endFaces(faces.size, clockW, room - EXPAND - EXPAND_GAP)
             val mine = faces.filter { it.mine }
             val listed = if (n >= faces.size) faces else faces.filter { !it.mine }.take((n - mine.size).coerceAtLeast(0)) + mine
             val extra = faces.size - listed.size
             val count = listed.size + if (extra > 0) 1 else 0
             val w = clockW + count * (PILL_FACE + PILL_GAP)
-            var x = header.end - w
+            var x = far - w
             val top = header.centreY - PILL_H / 2
             // The time's frame as in the call pill (its width less 4: the handset shows by how much wider it is).
             clock = LiveRect(x, top, clockW - 4f, PILL_H, 0f)
-            shell = LiveRect(x - PILL_PAD, top, w + 2 * PILL_PAD, PILL_H, 0f)
+            shell = LiveRect(x - PILL_PAD, top, header.end - x + 2 * PILL_PAD, PILL_H, 0f)
             x += clockW + PILL_GAP
             for ((i, t) in listed.withIndex()) {
                 if (extra > 0 && i == listed.size - mine.size) {
@@ -295,7 +309,7 @@ object CallCard {
         }
         return Placement(
             shell, PILL_H / 2, tiles, more, moreCount, clock, if (clock != null) Clock.PILL else Clock.NONE,
-            plan.pushers.associateWith { pushers.getValue(it) }, card = card,
+            plan.pushers.associateWith { pushers.getValue(it) }, card = card, expand = expand,
         )
     }
 

@@ -260,7 +260,9 @@ fun HomeApp(
     val messages = remember { Messages() }
     val context = LocalContext.current
     val resources = LocalResources.current
-    BackHandler(enabled = stack.isNotEmpty()) { pop() }
+    // The call in full screen takes Back first (its own handler minimizes it): opened from the floating window the chat
+    // opens under it, and Back closed that hidden chat first (2026-12-20, emulator: three Backs to get out).
+    BackHandler(enabled = stack.isNotEmpty() && messagingState.fullScreen == null) { pop() }
     // A notification tapped: its conversation, over home.
     LaunchedEffect(openedChat) {
         if (openedChat != null) {
@@ -1240,7 +1242,7 @@ fun HomeApp(
                     // Back, the button or the swipe: the swipe draws the move back part of the way as the finger goes;
                     // let go, it runs to its end, and taken back, the chat comes back up. Before the chat's own Back
                     // handlers (a selection, a sheet, the keyboard), which come first.
-                    androidx.activity.compose.PredictiveBackHandler(enabled = viewing == null && !chatMove.closing) { progress ->
+                    androidx.activity.compose.PredictiveBackHandler(enabled = viewing == null && !chatMove.closing && messagingState.fullScreen == null) { progress ->
                         try {
                             progress.collect { e ->
                                 chatMove.dragging = true

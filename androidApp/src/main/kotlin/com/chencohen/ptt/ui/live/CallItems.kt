@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.requiredSize
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -221,6 +223,32 @@ internal fun CallMore(look: CallLook, count: Int, tag: String = "call-more") {
     ) { Text("+${count.coerceAtLeast(1)}", color = LibraryColors.OnBackground, style = LibraryType.Small, fontWeight = FontWeight.Bold) }
 }
 
+/**
+ * The floating chat header's way to full screen (2026-12-20, hen chose A of docs/screens/mocks/floating-full-screen): a
+ * round expand button, a lighter grey than the pill, at its far end; only there, not on the videos (hen: "don't show
+ * the full screen button twice"). A tap opens the call in full screen, as the far end's and a tile's tap do. Its touch
+ * target is 48 dp, wider than it is drawn.
+ */
+@Composable
+internal fun CallExpand(look: CallLook, onTap: () -> Unit, tag: String) {
+    val said = androidx.compose.ui.res.stringResource(com.chencohen.ptt.R.string.call_full_screen)
+    val bg = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFD2D0D6) else Color(0xFF3A3F44)
+    val ink = LibraryColors.OnBackground
+    val pad = ((48f - look.w) / 2f).coerceAtLeast(0f)
+    Box(
+        Modifier.offset((look.x - pad).dp, (look.y - pad).dp).size((look.w + 2 * pad).dp.coerceAtLeast(0.dp), (look.h + 2 * pad).dp.coerceAtLeast(0.dp))
+            .graphicsLayer { alpha = look.alpha }
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onTap)
+            .semantics { contentDescription = said; this.role = androidx.compose.ui.semantics.Role.Button }
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(look.w.dp, look.h.dp).clip(RoundedCornerShape(look.corner.dp)).background(bg), contentAlignment = Alignment.Center) {
+            Icon(LibraryIcons.Expand, null, tint = ink, modifier = Modifier.size((look.w * 0.55f).dp))
+        }
+    }
+}
+
 /** The call time: a handset and m:ss beside the faces, a chip on the card's edge ([CallLook.mark]), white in full screen. */
 @Composable
 internal fun CallClock(look: CallLook, since: Long, fullT: Float, call: Boolean, tag: String = "call-time") {
@@ -377,7 +405,8 @@ internal fun CallItems(
 ) {
     val order = listOf(CallMotion.SHELL, CallMotion.CARD) +
         looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
-        looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED)
+        looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED) +
+        listOf(CallMotion.EXPAND)
     for (key in order.distinct()) {
         val look = looks[key] ?: continue
         if (look.alpha <= 0.001f) continue
@@ -391,6 +420,7 @@ internal fun CallItems(
             key == CallMotion.BAR -> bar(look)
             key == CallMotion.CLOCK -> CallClock(barClock(look, screen, fullT), since, fullT, call, if (tag == "call") "call-time" else "$tag-clock")
             key.startsWith("p:") -> person(key.removePrefix("p:"), look)
+            key == CallMotion.EXPAND -> CallExpand(look, onShellTap, "$tag-expand")
         } }
     }
 }

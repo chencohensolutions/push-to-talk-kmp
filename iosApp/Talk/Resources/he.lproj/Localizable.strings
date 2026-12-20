@@ -102,6 +102,7 @@
 "calls_autodl_wifi_body" = "להמתין לרשת אלחוטית לפני ההורדה.";
 "calls_autodl_charging" = "רק בזמן טעינה";
 "calls_autodl_charging_body" = "להמתין עד שהטלפון בטעינה.";
+"call_full_screen" = "מסך מלא";
 "call_save" = "שמירה";
 "call_save_stop" = "הפסקת השמירה";
 "call_save_ask" = "לשמור את השיחה?";

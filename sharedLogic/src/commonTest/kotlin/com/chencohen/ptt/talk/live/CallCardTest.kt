@@ -27,7 +27,11 @@ class CallCardTest {
         val plan = CallCard.plan(listOf(p("dana", Way.OFF), p(me, Way.VOICE, mine = true)))
         val placed = CallCard.placeInHeader(plan, screen, line)
         val mine = placed.tiles.getValue(me)
-        near(mine.x + mine.w, line.end)
+        // The expand button last (2026-12-20, hen chose A of floating-full-screen), my face just before it.
+        val expand = placed.expand!!
+        near(expand.x + expand.w, line.end)
+        near(expand.y + expand.h / 2, line.centreY)
+        near(mine.x + mine.w + CallCard.EXPAND_GAP, expand.x)
         near(mine.y + mine.h / 2, line.centreY)
         assertTrue(placed.clock!!.x + placed.clock!!.w <= mine.x, "the time before my face")
         assertTrue("dana" !in placed.tiles, "not hands-free: her face at the start stays plain")
@@ -68,7 +72,22 @@ class CallCardTest {
         val both = CallCard.placeInHeader(CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p(me, Way.VIDEO, 2, mine = true))), screen, line)
         assertTrue(both.tiles.values.all { it.video == 1f })
         assertNotNull(both.clock)
-        near(CallCard.headerEnd(both, line), CallCard.PILL_CLOCK_W + CallCard.PILL_PAD)
+        near(CallCard.headerEnd(both, line), CallCard.PILL_CLOCK_W + CallCard.EXPAND_GAP + CallCard.EXPAND + CallCard.PILL_PAD)
+        // Only the line's one expand button, none on the tiles (hen: "don't show the full screen button twice").
+        assertNotNull(both.expand)
+        assertTrue(both.tiles.values.none { it.x < both.expand!!.x + both.expand!!.w && both.expand!!.x < it.x + it.w && it.y < both.expand!!.bottom && both.expand!!.y < it.bottom })
+    }
+
+    @Test
+    fun inTheHeaderTheExpandButtonIsThereOnlyWithACall() {
+        assertNull(CallCard.placeInHeader(CallCard.plan(listOf(p("dana", Way.OFF), p(me, Way.OFF, mine = true))), screen, line).expand)
+        assertNull(CallCard.placeInHeader(CallCard.plan(listOf(p("dana", Way.PUSH, 1), p(me, Way.OFF, mine = true))), screen, line).expand, "a push alone: no call")
+        // Many faces: the button stays, the faces give way to "+N".
+        val many = CallCard.plan((1..8).map { p("u$it", Way.VOICE, it.toLong()) } + p(me, Way.VOICE, 99, mine = true))
+        val placed = CallCard.placeInHeader(many, screen, line.copy(contact = null), room = 200f)
+        val e = placed.expand!!
+        near(e.x + e.w, line.end)
+        assertTrue(placed.tiles.values.all { it.x + it.w <= e.x + 0.01f })
     }
 
     @Test

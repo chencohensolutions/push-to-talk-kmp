@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
@@ -191,6 +192,14 @@ private fun BoxScope.PretendDrawer(state: LabState, user: String, content: Float
                     Text(if (plan.call) "☎ 0:42" else "0:07", color = LibraryColors.OnBackground, style = LibraryType.Small, modifier = Modifier.padding(horizontal = 4.dp))
                     CallCard.headerFaces(plan, contact).forEach { t -> face(state.person(t.user), true) }
                 }
+                // The way to full screen (2026-12-20, hen chose A of docs/screens/mocks/floating-full-screen): a round
+                // expand button, the far end's last item while a call is on; only here, not on the videos.
+                if (plan.tiles.isNotEmpty()) Box(
+                    Modifier.padding(start = 8.dp).size(30.dp).clip(CircleShape)
+                        .background(if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFD2D0D6) else Color(0xFF3A3F44))
+                        .clickable { open() }.testTag("lab-drawer-expand"),
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.Expand, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(16.dp)) }
             }
             if (videos.isNotEmpty()) Row(
                 Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp).clickable { open() }.testTag("lab-drawer-call-card"),

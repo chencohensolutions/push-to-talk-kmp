@@ -253,6 +253,19 @@ is in it (`CallOfLiveTest`).
     one-line pill (`onRoom`; `quick-call-row`).
   - **Taps:** the far end (time and faces) and every tile open full screen in the app; the start (face, name) opens
     the chat as before. Kept through a renewal's gap and for the call-ended pill as in the app.
+  - **The expand button** (2026-12-20, hen: "i want to make it clear how to open the call in full screen"; chose A
+    of docs/screens/mocks/floating-full-screen, then "don't show the full screen button twice, only on the pill, not
+    on the video"): while a call is on (anything hands-free, my run alone too) a round 30 dp button with the app's
+    expand icon, a lighter grey than the pill, is the far end's last item, 8 dp after the time and the faces (shared
+    `CallCard.placeInHeader`'s `expand`; `CallCardTest`); a tap opens full screen as the far end's tap does (48 dp to
+    touch, `quick-header-expand`, "Full screen" / "מסך מלא"). It is not there with no call; the name ends in "…"
+    before it, and many faces give way to "+N" first, the button stays. It comes and goes in the header's 300 ms
+    move and fades in over the pill-to-drawer move's second half (out over the first half of closing); the pill over
+    other apps has none. The mock's small icons on the video tiles were dropped on hen's word: a tap on a tile still
+    opens full screen. It is not the "⤢ Full screen" row removed on 2026-12-01 (below): an icon inside the pill.
+  - **Back from full screen** opened from the drawer is one Back to the floating window, the call on: the drawer
+    goes at once as full screen opens (`QuickReplyWindow.forFullScreen`, not a dismissal), and the chat opened under
+    full screen doesn't take Back before it (2026-12-20, emulator: three Backs were needed).
   - Before (the same day): C put today's pill at the header line's far end with the videos' card in its own row;
     earlier the call was centred in a row of its own under the header, and before that it floated over the messages. The call over other
   apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.

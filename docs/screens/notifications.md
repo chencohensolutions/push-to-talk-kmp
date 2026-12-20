@@ -947,6 +947,9 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   touches pass as before. Back and the system's gestures are unchanged; with the drawer closed nothing catches
   touches. The pills over other apps that were up before the drawer lie under it too, so a tap there only closes the
   drawer. The UI lab's pretend drawer does the same (`lab-drawer-outside`).
+- **Full screen from the drawer** (2026-12-20, hen chose A of docs/screens/mocks/floating-full-screen): an expand
+  button at the header pill's far end while a call is on, only there, not on the videos (calls.md "The floating
+  chat"); full screen takes the drawer away at once, and one Back returns to the floating window.
 - **Solid when tapped, out of the pill and back** (2026-12-20, hen: "the entrance of the floating chat window is with
   transparent to indicate clicking below, it shouldn't, also i want transition between the pill and the floating chat
   window"; shared `DrawerMorph`, tested in `DrawerMorphTest`): opened by a tap (the call's pill, a voice pill, the

@@ -54,6 +54,8 @@ internal fun Modifier.at(l: CallLook): Modifier = this.offset(l.x.dp, l.y.dp).si
  */
 internal fun mixLooks(pill: Map<String, CallLook>, target: Map<String, CallLook>, t: Float): Map<String, CallLook> =
     (pill.keys + target.keys).associateWith { k ->
+        // The drawer's own (its expand button): in place, with its contents over the move's second half.
+        if (k !in pill && CallMotion.isExpand(k)) return@associateWith target.getValue(k).let { it.copy(alpha = it.alpha * com.chencohen.ptt.talk.live.DrawerMorph.content(t)) }
         val a = pill[k] ?: target.getValue(k).away()
         val b = target[k] ?: pill.getValue(k).away()
         CallLook.lerp(a, b, t)
@@ -124,6 +126,9 @@ class CallMotion(
         const val CLOCK = "clock"
         const val MORE = "more"
         const val ENDED = "ended"
+        /** In a header: the round expand button at the far end. */
+        const val EXPAND = "expand"
+        fun isExpand(key: String) = key == EXPAND
 
         /** A person's item key. */
         fun person(user: String) = "p:$user"
@@ -155,6 +160,7 @@ class CallMotion(
                 }
                 placed.more?.let { out[MORE] = CallLook.of(it, if (it.mark == 0f) it.w / 2 else CallCard.TILE_CORNER) }
                 placed.clock?.let { out[CLOCK] = CallLook.of(it, it.h / 2, mark = if (placed.clockAt == CallCard.Clock.CARD) 1f else 0f) }
+                placed.expand?.let { out[EXPAND] = CallLook.of(it, it.w / 2) }
             }
             placed.pushers.forEach { (u, r) -> out[person(u)] = CallLook.of(r, r.w / 2, ring = 1f) }
             return out

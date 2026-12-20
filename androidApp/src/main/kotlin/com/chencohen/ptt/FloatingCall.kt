@@ -344,6 +344,7 @@ internal object FloatingCall {
         // On the lock view nothing opens the app: a tap is a touch on its pieces, as the old row's was.
         FloatingWindows.lockHost?.let { it.touched(); return }
         Log.i(TAG, "full screen from the call over other apps: $chat")
+        QuickReplyWindow.forFullScreen(context)
         if (FloatingBar.chat == chat) FloatingBar.openFull(context)
         else {
             openFullScreen(context, chat, fromFloating = true)
