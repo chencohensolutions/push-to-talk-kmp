@@ -567,7 +567,8 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   (`keepReadyChanged`, from `TalkApp`), turned on it prewarms. A prewarm buffer may fire `QuietOnFirstBuffer` once after
   a timer fallback; that edge is harmless. Where Push shows is `RoomPlan` → `LiveTalk.prepareMic` → `prepareAudio(on)`;
   with the bar gone, or the screen off or locked, `Messaging.pushShowing(null)` releases the microphone, so the green
-  dot goes with the button. The floating bar's Push also keeps the microphone service type while it shows
+  dot goes with the button. The floating bar's Push (since 2026-12-19, with no bar outside the app, the floating chat's
+  drawer's Push: docs/screens/notifications.md, "No floating bar") also keeps the microphone service type while it shows
   (`PushRuns.holdMic`, from `Messaging.pushShowing`), so the recorder isn't silenced in the background. Off, the
   recorder opens only on a press.
   **Later: Talk owns the microphone.** Instead of LiveKit's recorder, Talk keeps its own AudioRecord (voice-communication

@@ -53,6 +53,18 @@ class QuickReply {
         }
     }
 
+    /**
+     * The user asked for [chat] (2026-12-19, "C, no bar": a tap on their voice pill or its chip at the top): it shows,
+     * whatever the Floating chat setting says and whoever else it showed (the tap is the user's own ask, so busy or not,
+     * it switches); already shown, it only updates.
+     */
+    fun asked(chat: String): Step {
+        if (shown == chat) return Step.Update
+        waiting.remove(chat)
+        shown = chat
+        return Step.Show(chat)
+    }
+
     /** The window closed (by the user, by itself, or the conversation opened in the app): the next waiting, if any. */
     fun closed(openInApp: String? = null): String? {
         shown = null
@@ -78,5 +90,12 @@ class QuickReply {
          * on blur"): never while the user holds Push or has something written in the line.
          */
         fun closesOnBlur(typed: String, talking: Boolean): Boolean = !talking && typed.isBlank()
+
+        /**
+         * A touch outside the open drawer is taken (closes it and goes no further, 2026-12-20, hen: "i want that
+         * tapping outside the chat will hide the chat without passing the tap") exactly when it would close it: while
+         * something is written or Push is held it passes to what is below, as before.
+         */
+        fun outsideEats(typed: String, talking: Boolean): Boolean = closesOnBlur(typed, talking)
     }
 }

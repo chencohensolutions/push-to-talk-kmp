@@ -16,7 +16,10 @@ import com.chencohen.ptt.FloatingBar.app
 import com.chencohen.ptt.FloatingBar.pill
 import com.chencohen.ptt.FloatingBar.title
 import com.chencohen.ptt.FloatingBar.urgent
+import com.chencohen.ptt.FloatingLook.CHIP_BOX_DP
+import com.chencohen.ptt.FloatingLook.CHIP_FACE_DP
 import com.chencohen.ptt.FloatingLook.DASH_INK
+import com.chencohen.ptt.FloatingLook.SILENCE_DP
 import com.chencohen.ptt.FloatingLook.FACE_BOX_DP
 import com.chencohen.ptt.FloatingLook.FACE_HELD
 import com.chencohen.ptt.FloatingLook.FACE_LETTER_DP
@@ -178,7 +181,7 @@ internal object FloatingPills {
             view.foreground = edge
             view.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, outline: android.graphics.Outline) =
-                    outline.setRoundRect(0, 0, v.width, v.height, radius.coerceAtLeast(0f))
+                    outline.setRoundRect(0, 0, v.width, v.height, radius.coerceAtLeast(0f).coerceAtMost(minOf(v.width, v.height) / 2f))
             }
             view.clipToOutline = true
             view.clipChildren = false
@@ -410,15 +413,122 @@ internal object FloatingPills {
                 face.ring.color = if (value) URGENT else ringColor
             }
 
+        /**
+         * Without the floating bar (2026-12-19, hen chose "C, no bar"): Silence at the end of their pill, the bar's
+         * crossed bell and rule (BarButtons.Silence: the chat's 5-minute mute, lit teal while on, a tap again undoes).
+         * Theirs only; its touch is the row's ([silenceHit]).
+         */
+        val silence: ImageView? = if (mine) null else ImageView(context).apply {
+            id = R.id.float_pill_silence
+            setImageResource(R.drawable.ic_bubble_bell_off)
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+            contentDescription = context.getString(R.string.talk_silence)
+            visibility = View.GONE
+        }
+
+        /** The chat's unread count on the chip's corner ([chip]). */
+        val unread: TextView? = if (mine) null else TextView(context).apply {
+            id = R.id.float_chip_unread
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            minWidth = dp(16)
+            setPadding(dp(4), 0, dp(4), 0)
+            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(FloatingLook.PINK) }
+            visibility = View.GONE
+        }
+
+        /** The page is the light one: Silence's grey off its fill and ink (the pill's raised colour is light there). */
+        var light = false
+            set(value) {
+                if (field == value) return
+                field = value
+                paintSilence()
+            }
+
+        /** Silence shows at the pill's end, lit ([silenceLit]) while the chat is silenced. */
+        var silenceShown = false
+            set(value) {
+                if (field == value) return
+                field = value
+                silence?.visibility = if (value && !chip) View.VISIBLE else View.GONE
+            }
+        var silenceLit = false
+            set(value) {
+                if (field == value) return
+                field = value
+                silence?.isSelected = value
+                silence?.contentDescription = view.context.getString(if (value) R.string.talk_unsilence else R.string.talk_silence)
+                paintSilence()
+            }
+
+        private fun paintSilence() {
+            val s = silence ?: return
+            (s.background as GradientDrawable).setColor(if (silenceLit) FloatingLook.MUTED_FILL else if (light) 0x14000000 else FloatingLook.MUTE_FILL)
+            s.setColorFilter(if (silenceLit || !light) Color.WHITE else 0xFF3A3940.toInt())
+        }
+
+        /**
+         * Their voice ended: the small chip ([com.chencohen.ptt.talk.live.FloatChip]), only their face at
+         * [CHIP_FACE_DP] in its ring, with the chat's [unreadCount] on its corner; the frame shrinks to it in the row's
+         * one move (LiveMotion), and the face with it over the same 300 ms.
+         */
+        var chip = false
+            set(value) {
+                if (field == value) return
+                field = value
+                silence?.visibility = if (silenceShown && !value) View.VISIBLE else View.GONE
+                val box = dp(if (value) CHIP_BOX_DP else FACE_BOX_DP)
+                face.view.layoutParams = (face.view.layoutParams as LinearLayout.LayoutParams).also { it.width = box; it.height = box }
+                chipMove?.cancel()
+                val to = if (value) CHIP_FACE_DP / FACE_PHOTO_DP.toFloat() else 1f
+                chipMove = android.animation.ValueAnimator.ofFloat(face.scale, to).apply {
+                    duration = 300
+                    interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+                    addUpdateListener { face.scale = it.animatedValue as Float }
+                    start()
+                }
+                unreadShown()
+            }
+        private var chipMove: android.animation.ValueAnimator? = null
+
+        var unreadCount = 0
+            set(value) {
+                if (field == value) return
+                field = value
+                unread?.text = if (value > 99) "99+" else value.toString()
+                unreadShown()
+            }
+
+        private fun unreadShown() {
+            unread?.visibility = if (chip && unreadCount > 0) View.VISIBLE else View.GONE
+        }
+
+        /** A finger at [rawX], [rawY] on the screen is on Silence. */
+        fun silenceHit(rawX: Float, rawY: Float): Boolean {
+            val s = silence?.takeIf { it.visibility == View.VISIBLE && it.isAttachedToWindow } ?: return false
+            val at = IntArray(2).also { s.getLocationOnScreen(it) }
+            val slop = dp(4)
+            return rawX >= at[0] - slop && rawX <= at[0] + s.width + slop && rawY >= at[1] - slop && rawY <= at[1] + s.height + slop
+        }
+
         init {
             face.ring.color = ringColor
-            view.orientation = LinearLayout.VERTICAL
-            view.gravity = Gravity.CENTER_HORIZONTAL
+            view.orientation = if (mine) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            view.gravity = if (mine) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
             view.clipChildren = false
             view.setPaddingRelative(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP))
             view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             view.addView(face.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
             view.addView(unheard.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            silence?.let {
+                view.addView(it, LinearLayout.LayoutParams(dp(SILENCE_DP), dp(SILENCE_DP)).apply { marginEnd = dp(8) })
+                paintSilence()
+            }
+            unread?.let { face.view.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.END)) }
         }
 
         /** Shows [user]'s face ("" mine; null hides), titled [title] (theirs). */
@@ -558,6 +668,15 @@ internal object FloatingPills {
             face.scaleX = FACE_HELD; face.scaleY = FACE_HELD
             letter.scaleX = FACE_HELD; letter.scaleY = FACE_HELD
         }
+
+        /** The face and its ring drawn at this share of their size, about their centre (the chip's smaller face). */
+        var scale = 1f
+            set(value) {
+                field = value
+                ring.scaleX = value; ring.scaleY = value
+                face.scaleX = FACE_HELD * value; face.scaleY = FACE_HELD * value
+                letter.scaleX = FACE_HELD * value; letter.scaleY = FACE_HELD * value
+            }
 
         /** The letter circle's fill and its letter's colour. */
         fun letterColors(fill: Int, ink: Int) {

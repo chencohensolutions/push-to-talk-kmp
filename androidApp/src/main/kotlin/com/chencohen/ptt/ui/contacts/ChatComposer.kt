@@ -1,5 +1,9 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.layout
@@ -212,7 +216,11 @@ internal fun ComposeBubble(
                 cursorBrush = SolidColor(coral.copy(alpha = open)),
                 maxLines = 6,
                 enabled = !opens,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+                // The floating chat's Enter sends (2026-12-20, hen: "i want on floating chat, that enter on the keyboard
+                // will send the message"): the keyboard's Send key, and a hardware Enter; a blank box sends nothing. The
+                // app's own chat keeps Enter as a new line.
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (dashedOnly) ImeAction.Send else ImeAction.Default),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         // The resting words fade and slide a little as the caret comes.
@@ -229,6 +237,15 @@ internal fun ComposeBubble(
                     }
                 },
                 modifier = Modifier.weight(1f).focusRequester(focus)
+                    .then(
+                        if (dashedOnly) Modifier.onPreviewKeyEvent { e ->
+                            val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
+                            if (enter && !e.isShiftPressed) {
+                                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && text.isNotBlank()) send()
+                                true
+                            } else false
+                        } else Modifier,
+                    )
                     .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
@@ -238,6 +255,36 @@ internal fun ComposeBubble(
                         }
                     },
             )
+            // The floating chat's new line (2026-12-20, hen chose A: Enter sends there, so a ↵ button breaks the line):
+            // at the box's end once it holds text, fading with it; a tap puts a line break at the caret (over a
+            // selection), the focus and the keyboard kept. Shift+Enter on a hardware keyboard does the same.
+            if (dashedOnly && said == null) {
+                val shows by androidx.compose.animation.core.animateFloatAsState(if (text.isNotEmpty()) 1f else 0f, tween(150), label = "newline")
+                if (shows > 0.01f) {
+                    val newLine = stringResource(R.string.chat_new_line)
+                    Box(
+                        // 36 dp to touch, as Send beside it (the box's row is no taller for it).
+                        Modifier.padding(start = 4.dp).size(36.dp).graphicsLayer { alpha = shows }
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null, enabled = text.isNotEmpty(), role = Role.Button, onClickLabel = newLine,
+                            ) {
+                                val sel = field.selection
+                                val t = field.text.replaceRange(sel.min, sel.max, "\n")
+                                if (t.length <= 4_000) {
+                                    val next = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(sel.min + 1))
+                                    field = next
+                                    change(t)
+                                    caret(t, next.selection)
+                                }
+                                runCatching { focus.requestFocus() }
+                            }
+                            .semantics { contentDescription = newLine }
+                            .testTag("chat-new-line"),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LibraryIcons.NewLine, null, tint = LibraryColors.Muted, modifier = Modifier.size(20.dp)) }
+                }
+            }
             Spacer(Modifier.width(8.dp))
             // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell. Whisper is the
             // voice's only (2026-12-16, hen): Send stays as at Normal.
@@ -436,7 +483,7 @@ internal fun ChatButtons(
     // hands-free; 2026-11-30, hen on the S25: "the push button should be the size as the mute button, across all
     // app"). The buttons beside it (+, End call) are 48 dp.
     val small by animateDpAsState(if (compact) 40.dp else 48.dp, label = "small buttons")
-    // The floating chat draws it a little smaller (LocalPushScale; 2026-12-12, hen picked the compact drawer B).
+    // A scale for a screen that wants Push smaller (LocalPushScale); the floating chat had 0.8 until 2026-12-19 ("C, no bar").
     val pushScale = LocalPushScale.current
     val big = PushRing.SIZE_DP.dp * pushScale
     // The language's own direction, for words in the row (the row itself is laid out left to right).

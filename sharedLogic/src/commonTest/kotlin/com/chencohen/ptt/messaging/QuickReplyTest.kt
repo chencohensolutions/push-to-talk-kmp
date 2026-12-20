@@ -16,6 +16,18 @@ class QuickReplyTest {
     }
 
     @Test
+    fun aTapOnThePillAsksForTheChatWhateverTheSettingOrTheBusyOne() {
+        // 2026-12-19, "C, no bar": the voice pill's tap opens the drawer; it is the user's own ask.
+        val q = QuickReply()
+        assertEquals(QuickReply.Step.Show("dana"), q.asked("dana"))
+        assertEquals(QuickReply.Step.Update, q.asked("dana"))
+        assertEquals(QuickReply.Step.Wait, q.arrived("ori", on = true, openInApp = null, busy = true))
+        assertEquals(QuickReply.Step.Show("ori"), q.asked("ori"), "busy or not, the tap switches")
+        assertEquals("ori", q.shown)
+        assertTrue(q.queue.isEmpty(), "and it no longer waits")
+    }
+
+    @Test
     fun nothingWhenOffOrWhenThatConversationIsOpenInTheApp() {
         val q = QuickReply()
         assertEquals(QuickReply.Step.None, q.arrived("dana", on = false, openInApp = null, busy = false))

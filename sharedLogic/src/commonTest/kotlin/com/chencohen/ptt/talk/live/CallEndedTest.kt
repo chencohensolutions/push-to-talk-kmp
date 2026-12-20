@@ -53,12 +53,12 @@ class CallEndedTest {
 
     @Test
     fun theFloatingWindowShowsItOffScreenOnly() {
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertEquals(EndedItem("testbot", "testbot", 10_000), store.update(view(ended(), 10_100), Front(), 10_100).ended)
         assertNull(store.update(view(ended(), 10_000 + CallEnded.SHOW_MS), Front(), 10_000 + CallEnded.SHOW_MS).ended, "only a moment")
         val open = Front(appOn = true, shown = mapOf(Surface.CHAT to "testbot"))
-        assertNull(FloatingStore().update(view(ended(), 10_100), open, 10_100).ended, "the chat shows its own")
-        val tapped = FloatingStore()
+        assertNull(FloatingStore(barShown = true).update(view(ended(), 10_100), open, 10_100).ended, "the chat shows its own")
+        val tapped = FloatingStore(barShown = true)
         tapped.update(view(ended(), 10_100), Front(), 10_100)
         tapped.tapEnded(10_000)
         assertNull(tapped.update(view(ended(), 10_200), Front(), 10_200).ended)

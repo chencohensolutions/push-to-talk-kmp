@@ -556,7 +556,11 @@ fun pushShowing(context: Context, chat: String?) {
  */
 fun showing(context: Context, surface: com.chencohen.ptt.talk.live.Surface, chat: String?) {
     val messaging = hub(context)
-    background.launch { messaging.showing(surface, chat) }
+    background.launch {
+        messaging.showing(surface, chat)
+        // Without the floating bar (FloatingView.BAR_SHOWN, 2026-12-19: "C, no bar") the floating chat's room and
+        // connection are held by the floating window with whatever else floats (FloatingWindows.holdWhileFloating).
+    }
 }
 
 /** The camera kept warm for push-to-video to [chat] from outside the screens (the reply bubble); null: let go. */

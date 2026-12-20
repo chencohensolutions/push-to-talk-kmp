@@ -19,6 +19,86 @@ class CallCardTest {
 
     private fun near(a: Float, b: Float) = assertTrue(abs(a - b) < 0.01f, "$a != $b")
 
+    // The floating chat's header is the pill (2026-12-20, hen chose C, then A of docs/screens/mocks/floating-header-call).
+    private val line = CallCard.HeaderLine(centreY = 40f, start = 14f, end = 346f, rowTop = 62f, contact = "dana")
+
+    @Test
+    fun inTheHeaderMyRunAloneIsTheTimeAndMyRingedFaceAtTheEnd() {
+        val plan = CallCard.plan(listOf(p("dana", Way.OFF), p(me, Way.VOICE, mine = true)))
+        val placed = CallCard.placeInHeader(plan, screen, line)
+        val mine = placed.tiles.getValue(me)
+        // The expand button last (2026-12-20, hen chose A of floating-full-screen), my face just before it.
+        val expand = placed.expand!!
+        near(expand.x + expand.w, line.end)
+        near(expand.y + expand.h / 2, line.centreY)
+        near(mine.x + mine.w + CallCard.EXPAND_GAP, expand.x)
+        near(mine.y + mine.h / 2, line.centreY)
+        assertTrue(placed.clock!!.x + placed.clock!!.w <= mine.x, "the time before my face")
+        assertTrue("dana" !in placed.tiles, "not hands-free: her face at the start stays plain")
+        assertNull(placed.card)
+        assertEquals(0f, CallCard.headerRow(placed))
+        assertTrue(!CallCard.headerStatus(plan), "no status word in a call")
+        assertTrue(CallCard.headerStatus(CallCard.plan(listOf(p("dana", Way.OFF)))), "no call: as before")
+        assertTrue(CallCard.headerEnd(placed, line) > 0f)
+        // Hebrew: the same frames, the drawing turns them over.
+        assertEquals(placed, CallCard.placeInHeader(plan, screen.copy(rtl = true), line))
+    }
+
+    @Test
+    fun inTheHeaderTheContactIsNeverDrawnTwice() {
+        val plan = CallCard.plan(listOf(p("dana", Way.VOICE, 1), p(me, Way.VOICE, 2, mine = true)))
+        val placed = CallCard.placeInHeader(plan, screen, line)
+        near(placed.tiles.getValue("dana").x, line.start)
+        assertEquals(listOf(me), CallCard.headerFaces(plan, "dana").map { it.user })
+        assertTrue(placed.tiles.getValue(me).x > line.end / 2, "mine at the far end")
+        // A group: every hands-free member at the far end, the group's face plain.
+        val group = CallCard.placeInHeader(plan, screen, line.copy(contact = null))
+        assertTrue(group.tiles.values.all { it.x > line.end / 2 })
+    }
+
+    @Test
+    fun inTheHeaderVideosGrowThePillIntoACard() {
+        // Their video, I'm on voice: their tile under the line (no ring at the start), my face and the time at the end.
+        val theirs = CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p(me, Way.VOICE, 2, mine = true)))
+        val placed = CallCard.placeInHeader(theirs, screen, line)
+        val card = placed.card!!
+        assertTrue(placed.tiles.getValue("dana").let { it.video == 1f && it.y >= card.y && it.bottom <= card.bottom })
+        assertTrue(placed.tiles.getValue(me).let { it.video == 0f && it.y < line.rowTop })
+        assertNull(CallCard.headerContact(theirs, "dana"), "on camera: no ring at the start")
+        near(card.y, line.rowTop)
+        near(card.x + card.w / 2, (line.start + line.end) / 2)
+        near(CallCard.headerRow(placed), card.h + CallCard.HEADER_ROW_PAD)
+        // Both on camera: the line is face, name, time.
+        val both = CallCard.placeInHeader(CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p(me, Way.VIDEO, 2, mine = true))), screen, line)
+        assertTrue(both.tiles.values.all { it.video == 1f })
+        assertNotNull(both.clock)
+        near(CallCard.headerEnd(both, line), CallCard.PILL_CLOCK_W + CallCard.EXPAND_GAP + CallCard.EXPAND + CallCard.PILL_PAD)
+        // Only the line's one expand button, none on the tiles (hen: "don't show the full screen button twice").
+        assertNotNull(both.expand)
+        assertTrue(both.tiles.values.none { it.x < both.expand!!.x + both.expand!!.w && both.expand!!.x < it.x + it.w && it.y < both.expand!!.bottom && both.expand!!.y < it.bottom })
+    }
+
+    @Test
+    fun inTheHeaderTheExpandButtonIsThereOnlyWithACall() {
+        assertNull(CallCard.placeInHeader(CallCard.plan(listOf(p("dana", Way.OFF), p(me, Way.OFF, mine = true))), screen, line).expand)
+        assertNull(CallCard.placeInHeader(CallCard.plan(listOf(p("dana", Way.PUSH, 1), p(me, Way.OFF, mine = true))), screen, line).expand, "a push alone: no call")
+        // Many faces: the button stays, the faces give way to "+N".
+        val many = CallCard.plan((1..8).map { p("u$it", Way.VOICE, it.toLong()) } + p(me, Way.VOICE, 99, mine = true))
+        val placed = CallCard.placeInHeader(many, screen, line.copy(contact = null), room = 200f)
+        val e = placed.expand!!
+        near(e.x + e.w, line.end)
+        assertTrue(placed.tiles.values.all { it.x + it.w <= e.x + 0.01f })
+    }
+
+    @Test
+    fun inTheHeaderManyFacesEndInPlusN() {
+        val plan = CallCard.plan((1..8).map { p("u$it", Way.VOICE, it.toLong()) } + p(me, Way.VOICE, 99, mine = true))
+        val placed = CallCard.placeInHeader(plan, screen, line.copy(contact = null), room = 200f)
+        assertTrue(placed.moreCount > 0)
+        assertTrue(me in placed.tiles, "mine kept, last")
+        assertTrue(CallCard.headerEnd(placed, line) <= 200f + CallCard.PILL_PAD + 0.01f)
+    }
+
     @Test
     fun oneHandsFreeAloneIsNotACall() {
         val plan = CallCard.plan(listOf(p("dana", Way.VOICE), p(me, Way.OFF, mine = true)))

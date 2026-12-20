@@ -98,6 +98,8 @@ internal object LibraryIcons {
     val ArrowUp: ImageVector @Composable @ReadOnlyComposable get() = icon("ArrowUp")
     /** Reply: a curved arrow back toward the start (a swipe to reply, the Reply action, the reply bar). */
     val Reply: ImageVector @Composable @ReadOnlyComposable get() = icon("Reply")
+    /** New line: the return key's arrow, down then back toward the start (the floating chat's text box). */
+    val NewLine: ImageVector @Composable @ReadOnlyComposable get() = icon("NewLine")
     val ChevronRight: ImageVector @Composable @ReadOnlyComposable get() = icon("ChevronRight")
     val ChevronDown: ImageVector @Composable @ReadOnlyComposable get() = icon("ChevronDown")
     val CloudUp: ImageVector @Composable @ReadOnlyComposable get() = icon("CloudUp")
@@ -196,6 +198,7 @@ internal object LibraryIcons {
         spec("ArrowBack", L("M19 12H5"), L("M11 6l-6 6 6 6"), mirrored = true),
         spec("ArrowUp", L("M12 19V5"), L("M6 11l6-6 6 6")),
         spec("Reply", L("M9 8L4 13l5 5"), L("M4 13h10a6 6 0 0 1 6 6"), mirrored = true),
+        spec("NewLine", L("M19 5v7a3 3 0 0 1-3 3H5"), L("M9 11l-4 4 4 4"), mirrored = true),
         spec("ChevronRight", L("M9 6l6 6-6 6"), mirrored = true),
         spec("ChevronDown", L("M6 9l6 6 6-6")),
 

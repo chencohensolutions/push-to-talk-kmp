@@ -150,7 +150,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   Notify only chat gets the plain missed push, as before. Its talker is told "Saved: phone asleep".
 - **Talk back** (2026-11-22, hen: the Talk screen, not a voice message): opens that conversation's Talk screen, the
   big hold-to-talk button with the microphone already open; over the lock screen Android asks to unlock first.
-- **Floating window** (2026-11-24, hen picked "A, a small pill at the bottom"; voice "c, but remove the wave, make
+- **Floating window** (the floating bar parts of this are **not shown since 2026-12-19**, "No floating bar" below; kept until deleted) (2026-11-24, hen picked "A, a small pill at the bottom"; voice "c, but remove the wave, make
   the green circle glow as the voice"). Settings › Notifications and sounds › Floating talk bar (was Settings › Talk › Reply bubble over other apps) (off by default; needs
   Android's "Display over other apps", asked for when it's turned on). While the phone is in use and unlocked and the
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
@@ -599,7 +599,76 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 - **Reply window:** for 30 s after a woken burst, a headset's or Bluetooth talk button (held) talks back to its sender
   instead of Buttons talk in; while Talk is ready runs, those buttons work with the screen off.
 
+## No floating bar (2026-12-19, hen chose C of docs/screens/mocks/floating-bar-rethink)
+
+hen asked to rethink the floating bar ("i want to rethink the floating bar, suggest ux") and chose **C, no bar**: the
+bar is removed; replies go through the top pill and the floating chat's drawer. The bar had grown into a second chat
+screen over every app, with its own dock, fold, menu and gestures, and still sat over the app beneath when nothing was
+said. Now only what is said floats, at the top, and a tap is a way into the reply.
+
+- **Off by one switch** (`FloatingView.BAR_SHOWN`, false). `FloatingStore` (the default) leaves `bar` null over other
+  apps; the bar's code (`FloatingBar`, `FloatingFace`, `FloatingMoon`, `FloatingMerged`, `FloatDock`'s bar places, `FaceBar`)
+  stays until it is deleted, and its sections below are **not shown, kept until deleted**. The **lock view** is as it
+  was: its bar with Dismiss, Push and Hang up over the lock screen (`FloatingWindows.enterLock`).
+- **Their voice is the pill at the top** (the call's push pill, `FloatingCall`/`CallTop`, or the row's `VoicePill`)
+  with **Silence** at its end (the chat's 5 minutes, lit while on, a second tap undoes: the same rule as
+  `BarButtons.Silence`; `call-pill-silence`, `float_pill_silence`). A muted chat's talker keeps the pill, Silence lit,
+  so it can be undone there. Silence sits beside the pill in the language's order (the right in English, the left in
+  Hebrew), moving with it (`FloatingPush.targets`).
+- **A tap on the pill opens the floating chat's drawer** for that chat (`QuickReplyWindow.ask`, shared
+  `QuickReply.asked`): even with Floating chat off in settings and over a full-screen app, since I asked for it; it
+  ends "Dismissed until quiet" for that chat. Arrivals keep the full-screen rule (no drawer over a full-screen app).
+  A swipe up on the pill still puts it away. Another chat's pill opens its own chat, as before.
+- **The call in the drawer, and Hang up there always** (2026-12-20, hen: "the pill should feel embedded in the ui,
+  also there should be a way to end the call"): the call is laid out in the drawer, the messages under it (calls.md,
+  "The floating chat"). **Since 2026-12-20 the header is the call's pill** (hen chose C of
+  docs/screens/mocks/floating-header-call, then "no, i changed my mind, i want A"): one grey pill with the face and
+  name at its start and, while anything is hands-free, the time and the ringed faces at its far end, the contact's
+  own face taking their ring; with a camera on it grows down into a card holding the tiles (shared
+  `CallCard.placeInHeader`, `headerContact`, `headerFaces`, `headerVideos`, `headerStatus`). The bottom row has Hang up whenever anything hands-free is
+  live in the chat, my own run alone included, where it ends my run as Stop sending does (shared
+  `HangUps.inDrawer`, `mineAlone`, tested in `LiveViewTest`; a hang up from before this run doesn't hide it). Only
+  the drawer: the chat's own screen keeps the rule that my run alone has no Hang up (its Push is the Stop).
+- **Enter sends** (2026-12-20, hen: "i want on floating chat, that enter on the keyboard will send the message"): the
+  floating chat's text box (the drawer's line and the merged card's) asks the keyboard for its Send key, and a
+  hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
+  Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
+  a new line.
+- **A new-line button** (2026-12-20, hen chose A of the three ways to break a line now that Enter sends: a button,
+  over a setting or no line breaks): once the floating chat's box holds any text, a small ↵ (the app's `NewLine`
+  icon, the hint's grey, turned over in Hebrew as the keyboard's is) fades in at the box's end, before Send; a tap
+  puts a line break at the caret (over a selection), the focus and the keyboard kept, and the box grows by lines up
+  to its 6, then scrolls. It fades out when the box is empty. The keyboard's Send key and a hardware Enter still
+  send; Shift+Enter on a hardware keyboard breaks the line. `chat-new-line`, "New line" / "שורה חדשה". The UI lab's
+  pretend drawer has no real text box, so it has none.
+- **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
+  0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
+  goes live at once.
+- **The chip** (shared `FloatChip`, `FloatChipTest`): when their voice ends, the pill shrinks into a chip in the same
+  place, in one 300 ms move: their face at 28 dp in their ring colour (a 36 dp frame) with the chat's unread count on
+  its corner (`call-chip`, `call-chip-unread`; `float_chip`, `float_chip_unread`). It stays **30 s**
+  (`FloatChip.SHOW_MS`), then leaves through the top. A tap opens the drawer, a swipe up dismisses it, a new voice
+  grows it back into the pill. One chip, the newest; none while the drawer is open, while anything else floats, or
+  while the chat is in a call the call's pill draws. It replaces the bar staying after a voice (`FloatingView.barStays`,
+  now the bar's only).
+- **The call's pill opens the drawer too** (2026-12-20, hen, on the S25 with only the hands-free pill at the top: "i
+  thought that no bar is with option to expand the pill into floating window with hangout and chat"; shared
+  `FloatingView.callTap`, calls.md "The call at the top"): a tap on the hands-free call's pill or card over other apps
+  (a call, one person alone hands-free, my own run) opens the floating chat's drawer for that chat, with chat, Push
+  (a tap stops my hands-free) and Hang up; the call is drawn under its header and a tap there is full screen. Closing
+  the drawer leaves the pill. (On 2026-12-19 this tap opened full screen; before that my run alone could not be tapped.)
+- **Voice at the top, wherever videos were left**: the row's voice pills and the chip rest at the top centre even when
+  videos were last left at the bottom (a place often set beside the bar's bottom dock); videos keep their place
+  (`FloatingRow.placeFor`).
+- **Held while it floats** (2026-12-20): while anything floats for a chat over other apps (the drawer first, then the
+  row's pill, the call, the chip) its room and /ws are held as the bar's Push held them (`FloatingWindows.holdWhileFloating`,
+  `Messaging.pushShowing`), and let go when nothing floats; the drawer no longer holds them on its own.
+- What leaned on the bar: `RoomInputs.pushShown` is now what floats (the drawer's Push to press); `FloatDock.videosAt` and
+  `FloatingCall.followBar` see no bar and keep the top places; full-screen detection is the drawer's.
+
 ## The floating bar as one round face (2026-12-09, hen chose mock B3: docs/screens/mocks/floating-layout)
+
+**Not shown since 2026-12-19 (No floating bar, above); kept until deleted.**
 
 hen: "implement just the bar and how the merged bar with calls at the top"; the call's pill, video card and voice-push
 pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic talk/live, tested); the drawing is
@@ -867,7 +936,7 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   way.
 - **Closing**: a pull up on the handle or the sender past 40 dp sends it away (it follows the finger); Back does too (with
   the keyboard up, the first Back hides it). **Close on blur** (hen: "make it close on blur"): it closes when the user
-  moves on from it: a tap on the app below (it goes through), the notification shade or another app taking the keys
+  moves on from it: a tap on the app below (it goes through; **since 2026-12-20 it is taken**, see the next bullet), the notification shade or another app taking the keys
   (`QuickReplyWindow.focused`), the screen going off. It doesn't take the keys as it comes (2026-11-26: the app in use
   keeps its keyboard); a touch on it gives it them. **Never while something is written in the line or Push is held**
   (`QuickReply.closesOnBlur`, tested), and not as the keyboard alone closes. While the keyboard is up (the writing line
@@ -876,6 +945,30 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   Closing unanswered posts the silent notification, and a dismissal (a tap outside, a loss of the keys, a pull, Back)
   holds the chat back for 5 minutes ("Dismissed until quiet", below); the screen going off and the 20 s of being left
   alone don't count as a dismissal.
+- **A tap outside is taken** (2026-12-20, hen: "i want that tapping outside the chat will hide the chat without
+  passing the tap"): under the open drawer a clear window covers the whole screen (`QuickReplyWindow.addCatcher`,
+  added before the drawer so it lies under it, never taking the keys). A touch on it (a tap, or the start of a drag)
+  closes the drawer with its usual move, as a dismissal, and goes no further: nothing below is tapped or scrolled; a
+  second tap reaches the app. It takes touches only while a touch outside would close the drawer (shared
+  `QuickReply.outsideEats`, as `closesOnBlur`: nothing written, Push not held, not growing into the chat); otherwise
+  touches pass as before. Back and the system's gestures are unchanged; with the drawer closed nothing catches
+  touches. The pills over other apps that were up before the drawer lie under it too, so a tap there only closes the
+  drawer. The UI lab's pretend drawer does the same (`lab-drawer-outside`).
+- **Full screen from the drawer** (2026-12-20, hen chose A of docs/screens/mocks/floating-full-screen): an expand
+  button at the header pill's far end while a call is on, only there, not on the videos (calls.md "The floating
+  chat"); full screen takes the drawer away at once, and one Back returns to the floating window.
+- **Solid when tapped, out of the pill and back** (2026-12-20, hen: "the entrance of the floating chat window is with
+  transparent to indicate clicking below, it shouldn't, also i want transition between the pill and the floating chat
+  window"; shared `DrawerMorph`, tested in `DrawerMorphTest`): opened by a tap (the call's pill, a voice pill, the
+  chip: `ask`), the drawer is solid and takes touches from its first frame, with the outside catcher under it: no
+  see-through, untouchable arrival (`DrawerMorph.solid`). With the tapped pill on screen it is added unseen, draws
+  itself once, then grows out of the pill's frame in 300 ms (`DrawerMorph.surface`, `corner`, the app's
+  FastOutSlowIn `ease`), the call's items travelling from the pill to the header and its own contents fading in over
+  the second half (`DrawerMorph.content`); with no pill it comes down from the top, solid. Closing goes back into the
+  pill the same way when the pill comes back (`DrawerMorph.morphsBack`), else up through the top edge as before. A
+  close in the middle of the move starts from where it is. A drawer that comes by itself with a message keeps the
+  short see-through arrival (`OverlayArrival`). No window animations: the move is drawn inside the drawer's window
+  (a clip of its surface), with "Remove animations" its time is 0, so it is there at once.
 - **Into the chat** (the sender, a bubble, or the floating bar's Chat button): the conversation screen shows and grows out
   of the drawer's place in one move, its top to the screen's top, its corners away, its bottom down to the screen's, as the
   drawer fades away; the chat has its own writing line and Push at the bottom then, and any keyboard goes down. Then the

@@ -17,7 +17,7 @@ class MergedTopTest {
 
     private fun merged(talk: TalkUiState, video: Boolean = false, arriving: Set<String> = emptySet()): MergedTop {
         val live = LiveView.of(talk, LiveInputs(me, 5_000, arriving, pushVideo = { video }))
-        return assertNotNull(FloatingStore().update(live, Front(), 5_000).merged)
+        return assertNotNull(FloatingStore(barShown = true).update(live, Front(), 5_000).merged)
     }
 
     private fun her(since: Long, handsFreeSince: Long) =
@@ -92,6 +92,6 @@ class MergedTopTest {
 
     @Test
     fun noBarNoCard() {
-        assertNull(FloatingStore().update(LiveView.of(TalkUiState(), LiveInputs(me, 5_000)), Front(), 5_000).merged)
+        assertNull(FloatingStore(barShown = true).update(LiveView.of(TalkUiState(), LiveInputs(me, 5_000)), Front(), 5_000).merged)
     }
 }

@@ -36,7 +36,7 @@ data class CallLook(
 }
 
 /** Coming or going where nothing was: smaller round its centre, unseen. */
-private fun CallLook.away(): CallLook = copy(x = x + w * 0.2f, y = y + h * 0.2f, w = w * 0.6f, h = h * 0.6f, corner = corner * 0.6f, alpha = 0f)
+internal fun CallLook.away(): CallLook = copy(x = x + w * 0.2f, y = y + h * 0.2f, w = w * 0.6f, h = h * 0.6f, corner = corner * 0.6f, alpha = 0f)
 
 /** Placed at [l]'s frame. */
 internal fun Modifier.at(l: CallLook): Modifier = this.offset(l.x.dp, l.y.dp).size(l.w.dp.coerceAtLeast(0.dp), l.h.dp.coerceAtLeast(0.dp))
@@ -47,6 +47,20 @@ internal fun Modifier.at(l: CallLook): Modifier = this.offset(l.x.dp, l.y.dp).si
  * FastOutSlowIn). An item that comes grows from its frame's centre, one that goes shrinks into it; the call's shell
  * grows out of the push pill it becomes and shrinks back into it ([becomes]).
  */
+/**
+ * The pill <-> drawer move (DrawerMorph): every item between its look in the pill ([pill]) and its own place
+ * ([target]) at the move's eased [t], on the same clock as the drawer's surface; one only in the pill fades into it,
+ * one only in the drawer grows out of its place.
+ */
+internal fun mixLooks(pill: Map<String, CallLook>, target: Map<String, CallLook>, t: Float): Map<String, CallLook> =
+    (pill.keys + target.keys).associateWith { k ->
+        // The drawer's own (its expand button): in place, with its contents over the move's second half.
+        if (k !in pill && CallMotion.isExpand(k)) return@associateWith target.getValue(k).let { it.copy(alpha = it.alpha * com.chencohen.ptt.talk.live.DrawerMorph.content(t)) }
+        val a = pill[k] ?: target.getValue(k).away()
+        val b = target[k] ?: pill.getValue(k).away()
+        CallLook.lerp(a, b, t)
+    }
+
 class CallMotion(
     /** Whose motion it is, in the trace ([trace]): the app's call ("app"), the floating window's, the lab's. */
     val name: String = "",
@@ -106,10 +120,15 @@ class CallMotion(
         }
 
         const val SHELL = "shell"
+        /** In a header (CallCard.placeInHeader): the videos' own grey card under it, the shell being the pill. */
+        const val CARD = "card"
         const val BAR = "bar"
         const val CLOCK = "clock"
         const val MORE = "more"
         const val ENDED = "ended"
+        /** In a header: the round expand button at the far end. */
+        const val EXPAND = "expand"
+        fun isExpand(key: String) = key == EXPAND
 
         /** A person's item key. */
         fun person(user: String) = "p:$user"
@@ -128,6 +147,7 @@ class CallMotion(
                 out[ENDED] = CallLook.of(ending.mark, ending.mark.w / 2)
             } else {
                 placed.shell?.let { out[SHELL] = CallLook.of(it, placed.corner, mark = if (placed.full) 1f else 0f) }
+                placed.card?.let { out[CARD] = CallLook.of(it, CallCard.CARD_CORNER) }
                 placed.bar?.let { out[BAR] = CallLook.of(it, 0f) }
                 placed.tiles.forEach { (u, r) ->
                     val corner = when {
@@ -140,6 +160,7 @@ class CallMotion(
                 }
                 placed.more?.let { out[MORE] = CallLook.of(it, if (it.mark == 0f) it.w / 2 else CallCard.TILE_CORNER) }
                 placed.clock?.let { out[CLOCK] = CallLook.of(it, it.h / 2, mark = if (placed.clockAt == CallCard.Clock.CARD) 1f else 0f) }
+                placed.expand?.let { out[EXPAND] = CallLook.of(it, it.w / 2) }
             }
             placed.pushers.forEach { (u, r) -> out[person(u)] = CallLook.of(r, r.w / 2, ring = 1f) }
             return out

@@ -187,7 +187,8 @@ internal object FloatingWindows {
         if (following?.isActive == true) return
         following = app.scope.launch {
             kotlinx.coroutines.flow.combine(
-                messagingState(app).map { Triple(it.talk, it.front, it.talkSettings) }.distinctUntilChanged(),
+                // The unread counts too: the chip after their voice carries its chat's (FloatChip).
+                messagingState(app).map { listOf(it.talk, it.front, it.talkSettings, it.unread) }.distinctUntilChanged(),
                 com.chencohen.ptt.talk.LiveTalkVideo.arriving.map { it.keys }.distinctUntilChanged(),
             ) { _, _ -> Unit }.conflate().collect { step(app) }
         }
@@ -242,7 +243,7 @@ internal object FloatingWindows {
             }
         }
         next.rowChat?.let { c ->
-            val who = next.rowOf(c).lastOrNull { !it.mine }?.user ?: c
+            val who = next.rowOf(c).lastOrNull { !it.mine }?.user ?: next.chip?.takeIf { it.chat == c }?.user ?: c
             titles[ROW + c] = if (Group.idOf(c) != null) who.let { runCatching { chatName(app, it) }.getOrDefault(it) }
             else runCatching { chatName(app, c) }.getOrDefault(c)
         }
@@ -256,11 +257,34 @@ internal object FloatingWindows {
 
     internal const val ROW = "row:"
 
+    private var chipApp: TalkApp? = null
+    private val chipOver = Runnable { chipApp?.let { refloat(it) } }
+
     /** The window as [next] says, from what it showed ([floating]). Main thread. */
     internal fun draw(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front, titles: Map<String, String>) {
         drawBar(app, next, front, titles)
         // The hands-free call over other apps, as the bar now stands (FloatingCall).
         FloatingCall.sync(app)
+        holdWhileFloating(app, next, front)
+    }
+
+    /** The chat held for what floats without the bar ([holdWhileFloating]), null: none. */
+    private var heldNoBar: String? = null
+
+    /**
+     * Without the bar (FloatingView.BAR_SHOWN off) nothing held the connection while a voice, a call or the chip floats
+     * over other apps, so a wake-up closed /ws under a hands-free talker and the pill went to the chip while they still
+     * talked (2026-12-20, emulators). While anything floats for a chat (the floating chat's drawer first, then the row's
+     * chat, the call, the chip) its room and /ws are held, as the bar's Push held them (Messaging.pushShowing); let go
+     * when nothing floats. The lock view keeps the bar, which holds its own.
+     */
+    private fun holdWhileFloating(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front) {
+        if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN || lockHost != null) return
+        val chat = front.floatingChat ?: next.rowChat ?: FloatingCall.chat ?: next.chip?.chat
+        if (chat == heldNoBar) return
+        heldNoBar = chat
+        Log.i(TAG, "no bar: holding ${chat ?: "nothing"} (room and connection) while it floats")
+        pushShowing(app, chat)
     }
 
     private fun drawBar(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front, titles: Map<String, String>) {
@@ -278,9 +302,18 @@ internal object FloatingWindows {
         // chat (2026-11-30: the floating chat took the chat but not the press, which was let go 5 s later).
         pendingBack?.takeIf { front.onScreen(it.chat) || front.floatingChat == it.chat }?.let { pendingBack = null }
         // The floating chat's row ([outside]): its chat's items, as the floating chat itself used to say them.
-        val rowChat = next.rowChat
-        if (rowChat != null) liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))
+        // Without the bar the row is the floating window itself: only where it may show ([allowed]; drawn once it
+        // may, [watchUnlock]). The floating chat's own row shows with the floating chat.
+        val rowChat = next.rowChat?.takeIf { it == front.floatingChat || allowed(app) || lockHost != null }
+        if (next.rowChat != null && rowChat == null) blocked = true
+        if (rowChat != null) {
+            if (next.bar == null) blocked = false
+            liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))
+        }
         else outsideChat?.let { liveRow(app, it, null) }
+        // The chip after their voice goes by itself (FloatChip.SHOW_MS): looked at again then.
+        main.removeCallbacks(chipOver)
+        next.chip?.let { chipApp = app; main.postDelayed(chipOver, (it.until - now + 50).coerceAtLeast(0L)) }
         // They ended the call while I was live: the row's call-ended pill comes, or goes (CallEnded).
         if (next.ended != prev.ended) refreshTop(app)
         if (pretending && pillWindow != null) return
@@ -340,6 +373,8 @@ internal object FloatingWindows {
         val items = view.rowOf(chat)
         val theirs = items.lastOrNull { !it.mine }
         val mine = items.firstOrNull { it.mine }
+        // Their voice ended: the chip in its place (FloatChip), their face only.
+        val chip = view.chip?.takeIf { it.chat == chat && theirs == null }
         fun kind(i: com.chencohen.ptt.talk.live.RowItem?) = when {
             i == null -> LiveKind.None
             i.video -> LiveKind.Video
@@ -347,10 +382,12 @@ internal object FloatingWindows {
         }
         return LiveNow(
             theirs = kind(theirs), mine = kind(mine),
-            theirUser = theirs?.user.orEmpty(), theirName = theirName.ifEmpty { theirs?.user.orEmpty() },
+            theirUser = theirs?.user ?: chip?.user.orEmpty(), theirName = theirName.ifEmpty { theirs?.user ?: chip?.user.orEmpty() },
             theirSince = theirs?.since ?: 0L, mySince = mine?.since ?: 0L,
             bothLive = theirs != null && mine != null,
             myUrgent = mine?.urgent == true,
+            chip = chip != null,
+            silenced = theirs?.silenced == true,
         )
     }
 
