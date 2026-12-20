@@ -24,13 +24,122 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On a push to main, the merged pull request's own run may already have built this exact code (hen, 2026-12-20): a
+  # pull request's run builds GitHub's merge of it into main, and when main hasn't moved since, that merge has the same
+  # tree as the commit the merge made. The version code counts commits (androidApp/build.gradle.kts), so the commit
+  # count must match too: a "merge commit" merge of an up-to-date pull request matches, a squash merge doesn't (its
+  # count is lower) and is built here. The pull request's run names a marker artifact after what it builds,
+  # build-of-<tree>-<count>. If one of the merged pull request's runs carries this commit's marker, this job waits for
+  # it to finish (a merge before the pull request's build is done), takes its APK when it passed, checks its version
+  # code and key, and hands it on as this run's talk-debug-apk, and the android job is skipped. Its other runs still
+  # going build code main no longer has, and are cancelled. Without a match, or if anything here fails, android builds
+  # as before. A main run that reuses doesn't save Gradle's cache; the next one that builds does.
+  reuse:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    outputs:
+      reused: ${{ steps.find.outputs.reused }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Find the pull request's build of this code
+        id: find
+        # A failure here (GitHub's API) only means android builds; it doesn't fail the run.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+          DEBUG_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          set -u
+          marker="build-of-$(git rev-parse 'HEAD^{tree}')-$(git rev-list --count HEAD)"
+          echo "Looking for $marker"
+          marker_of() { gh api "repos/$R/actions/runs/$1/artifacts" --jq ".artifacts[] | select(.name == \"$marker\") | .id" 2>/dev/null; }
+          found=""
+          for pr in $(gh api "repos/$R/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .number'); do
+            head=$(gh api "repos/$R/pulls/$pr" --jq .head.sha)
+            for run in $(gh api "repos/$R/actions/workflows/build.yml/runs?event=pull_request&head_sha=$head&per_page=20" --jq '.workflow_runs[].id'); do
+              status=$(gh api "repos/$R/actions/runs/$run" --jq .status)
+              # A run that just started puts its marker up within a minute or two of starting.
+              for _ in $(seq 1 12); do
+                [ -n "$(marker_of "$run")" ] || [ "$status" = completed ] && break
+                sleep 10; status=$(gh api "repos/$R/actions/runs/$run" --jq .status)
+              done
+              if [ -z "$found" ] && [ -n "$(marker_of "$run")" ]; then
+                echo "Pull request #$pr's run $run built this code ($status)."
+                found=$run
+              elif [ "$status" != completed ]; then
+                echo "Cancelling pull request #$pr's run $run: it builds code main doesn't have."
+                gh api -X POST "repos/$R/actions/runs/$run/cancel" || true
+              fi
+            done
+          done
+          if [ -z "$found" ]; then echo "No pull request's run built this code: building it."; exit 0; fi
+
+          while [ "$(gh api "repos/$R/actions/runs/$found" --jq .status)" != completed ]; do sleep 15; done
+          conclusion=$(gh api "repos/$R/actions/runs/$found" --jq .conclusion)
+          if [ "$conclusion" != success ]; then echo "Run $found ended $conclusion: building it."; exit 0; fi
+          gh run download "$found" -R "$R" -n talk-debug-apk -D apk || { echo "No APK in run $found: building it."; exit 0; }
+          apk=$(ls apk/*.apk | head -1)
+
+          # The version code a build here would give it (1000000000 + commits), so test builds keep updating in order.
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          code=$("$aapt2" dump badging "$apk" 2>/dev/null | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
+          want=$((1000000000 + $(git rev-list --count HEAD)))
+          if [ "$code" != "$want" ]; then echo "Run $found's APK has version code $code, not $want: building it."; exit 0; fi
+
+          # The owner's key, as the android job checks it.
+          if [ -n "$DEBUG_KEYSTORE" ]; then
+            echo "$DEBUG_KEYSTORE" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+            key=$(keytool -list -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android | sed -n 's/.*SHA256: *//p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+            apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+            got=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1)
+            echo "keystore $key, APK $got"
+            if [ -z "$key" ] || [ "$key" != "$got" ]; then echo "Run $found's APK isn't signed with the owner's key: building it."; exit 0; fi
+          fi
+          echo "Reusing run $found's APK (version code $code)."
+          echo "reused=true" >> "$GITHUB_OUTPUT"
+
+      - name: Debug APK
+        if: steps.find.outputs.reused == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: talk-debug-apk
+          path: apk/*.apk
+          retention-days: 2
+
   android:
+    needs: reuse
+    # Also when reuse is skipped (pull requests, by hand) or failed; not when it found the APK.
+    if: ${{ !cancelled() && needs.reuse.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     steps:
       # All of history, for the tags: a debug build takes its version from the newest v* tag.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+
+      # What a pull request's run builds (its merge into main), named so main's run can find this APK (the reuse job).
+      - name: Mark what this run builds
+        if: github.event_name == 'pull_request'
+        run: |
+          echo "build-of-$(git rev-parse 'HEAD^{tree}')-$(git rev-list --count HEAD)" | tee "$RUNNER_TEMP/build-of"
+          echo "BUILD_OF=$(cat "$RUNNER_TEMP/build-of")" >> "$GITHUB_ENV"
+
+      - name: Marker
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ env.BUILD_OF }}
+          path: ${{ runner.temp }}/build-of
+          retention-days: 2
 
       # The owner's debug key (the Mac's ~/.android/debug.keystore, base64, in the DEBUG_KEYSTORE secret), so this APK
       # installs over a debug build from the Mac with its data kept. build.gradle.kts signs debug builds with the file
@@ -134,8 +243,11 @@ jobs:
 
   # The rolling "debug-latest" prerelease: the tag moves to this commit and its one asset, talk-debug.apk, is replaced.
   debug-latest:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: android
+    # From the android job, or the reuse job's APK when android was skipped for it.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (needs.android.result == 'success' || (needs.android.result == 'skipped' && needs.reuse.outputs.reused == 'true'))
+    needs: [reuse, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
