@@ -174,8 +174,9 @@ bubble's ink, and the length, or where it is while it plays, stands paused or is
 paused (`Talk.play(id, fromMs)`: the voice from there, the pictures from the key frame at or before it); Pause stops it
 and keeps the place (the first picture shows meanwhile); letting go of the bar plays from there while it plays, else
 moves the paused place. Played to its end it is back at the start. A tap on the picture opens full screen, going on
-from where it is when it plays with sound. Muted autoplay goes on as before while it neither plays nor stands paused,
-and its speaker plays it with sound from the start. The floating chat's small bubbles (`compact`) have no row. A voice push turned video
+from where it is when it plays with sound. A bubble with the row never plays muted by itself (2026-12-20, hen: "its
+playing the video twice or more and i can't stop it": the muted loop went on after it played): its first picture
+shows until Play. The floating chat's small bubbles (`compact`) have no row. A voice push turned video
 on the way (Mute's slide, or the slide up to the camera while hands-free) is kept on the talker's phone with the
 camera's pictures from the switch and its voice from the start (`Talk.upgradeVideo`, `Captured.VideoOn`; 2026-12-20,
 hen: before, its copy here was the voice only, marked video, and the bubble stayed black).

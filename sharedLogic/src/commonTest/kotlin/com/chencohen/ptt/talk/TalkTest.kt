@@ -757,6 +757,36 @@ class TalkTest {
     }
 
     @Test
+    fun aClipPlayedAgainStaysTheOneThatPlaysAndStopsWhenStopped() = runTest {
+        // 2026-12-20, hen: "its playing the video twice or more and i can't stop it". The first play's end, told after
+        // the second began, cleared the second's state: it played on, out of reach of Stop.
+        val (_, hen, dana) = paired()
+        hen.talk.sendVideo = { _ -> true }
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        hen.camera.film(0, 4_000)
+        hen.mic.say(0, 10)
+        advanceUntilIdle()
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        val id = dana.chat("hen").single().id
+        dana.speaker.holds = true
+        dana.work.launch { dana.talk.play(id, 0) }
+        advanceUntilIdle()
+        dana.work.launch { dana.talk.play(id, 100) }
+        advanceUntilIdle()
+        assertEquals(id, dana.state.talk.playing?.clip, "the second play is what plays")
+        assertEquals(100L, dana.state.talk.playing?.playedMs)
+        val ends = dana.speaker.ends.size
+        dana.work.launch { dana.talk.stopPlaying() }
+        advanceUntilIdle()
+        assertNull(dana.state.talk.playing)
+        assertEquals("stop", dana.speaker.ends.drop(ends).single(), "Stop stops the one playing")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun severalVideoBurstsInARowEachShowTheirPictures() = runTest {
         val (_, hen, dana) = paired()
         hen.talk.sendVideo = { _ -> true }
@@ -1370,6 +1400,75 @@ class TalkTest {
         contents.audio.forEachIndexed { i, p -> assertContentEquals(packets(0, 20)[i], p) }
         assertEquals(5, contents.frames.size, "the pictures from the switch")
         assertTrue(contents.frames[0].key)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aVoicePushTurnedVideoWhileTheCameraStillOpensGetsItsPicturesOnceItIsReady() = runTest {
+        // 2026-12-20, hen: "it's not playing the video": the camera wasn't ready at the switch, the copy had no pictures.
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, hen)
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        room.mic.say(0, 10)
+        hen.camera.notReady = 2
+        assertTrue(hen.talk.upgradeVideo())
+        assertNull(hen.camera.onFrame, "not ready at the switch")
+        advanceTimeBy(Talk.CAMERA_RETRY_MS * 3)
+        hen.camera.film(0, 4_000)
+        room.mic.say(10, 5)
+        hen.camera.film(1, 800)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        val contents = hen.talk.clipContents(id)!!
+        assertEquals(15, contents.audio.size)
+        assertEquals(2, contents.frames.size)
+        assertTrue(contents.frames[0].key)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aKeptVideoPushSendsTheTalkersWholeCopyAndTheListenerKeepsIt() = runTest {
+        // 2026-12-20, hen: "is it possible to save the original video, before the streaming, is it possible that the
+        // recipient will get this?", then "Yes, send my copy after".
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, hen)
+        hen.talk.keepsVideo = { true }
+        hen.work.launch { hen.talk.press("testbot", video = true) }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        hen.camera.film(0, 4_000)
+        room.mic.say(0, 10)
+        for (i in 1..4) hen.camera.film(i, 800)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        val mine = hen.files.read(id)!!
+        assertContentEquals(mine, server.files.values.single(), "my copy went up as it is, under its own id")
+        assertTrue(hen.chat("testbot").single { it.id == id }.clip!!.whole)
+        val theirs = bot.chat("hen").single { it.id == id }
+        assertTrue(theirs.clip!!.whole)
+        assertTrue(theirs.clip!!.video)
+        assertContentEquals(mine, bot.files.read(id), "kept there in place of theirs")
+        assertEquals(5, bot.talk.clipContents(id)!!.frames.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aVideoPushNobodyKeepsSendsNoCopy() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, hen)
+        hen.work.launch { hen.talk.press("testbot", video = true) }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        hen.camera.film(0, 4_000)
+        room.mic.say(0, 10)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        assertTrue(server.files.isEmpty(), "nothing uploaded")
         hen.stop()
         bot.stop()
     }

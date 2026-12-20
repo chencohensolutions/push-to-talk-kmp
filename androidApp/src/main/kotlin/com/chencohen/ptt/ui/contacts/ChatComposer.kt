@@ -954,14 +954,17 @@ internal fun VideoClipContent(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val clip = message.clip ?: return
-    var thumb by remember(message.id) { androidx.compose.runtime.mutableStateOf(com.chencohen.ptt.ui.talk.ClipThumbs.cached(message.id)) }
+    // Its talker's whole copy (Clip.whole) is another clip: its own picture.
+    val thumbKey = if (clip.whole) message.id + "#whole" else message.id
+    var thumb by remember(thumbKey) { androidx.compose.runtime.mutableStateOf(com.chencohen.ptt.ui.talk.ClipThumbs.cached(thumbKey) ?: com.chencohen.ptt.ui.talk.ClipThumbs.cached(message.id)) }
     // Its first picture; the clip may not be here yet (still coming, or not uploaded yet): tried again until it is
     // (2026-11-24, hen: "when sending video the recipient see blank").
-    LaunchedEffect(message.id, clip.kept, live) {
+    LaunchedEffect(thumbKey, clip.kept, live) {
         var tries = 0
-        while (thumb == null && !live && tries++ < 60) {
-            thumb = com.chencohen.ptt.ui.talk.ClipThumbs.load(context, message.id)
-            if (thumb == null) kotlinx.coroutines.delay(1_500)
+        var got = com.chencohen.ptt.ui.talk.ClipThumbs.cached(thumbKey)
+        while (got == null && !live && tries++ < 60) {
+            got = com.chencohen.ptt.ui.talk.ClipThumbs.load(context, message.id, thumbKey)
+            if (got != null) thumb = got else kotlinx.coroutines.delay(1_500)
         }
     }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -971,11 +974,12 @@ internal fun VideoClipContent(
     val withSound = player != null && !live && player.playing?.clip == message.id && player.playing.video
     var pausedAt by remember(message.id) { androidx.compose.runtime.mutableStateOf<Long?>(null) }
     // The most visible video in the chat plays here, muted and looping, while the app is in front (2026-11-24, hen);
-    // not while it plays with sound or stands paused.
+    // not while it plays with sound or stands paused, and never with the player row (2026-12-20, hen: "its playing the
+    // video twice or more and i can't stop it": the muted loop went on after it played, with no way to stop it).
     val autoplay = LocalVideoAutoplay.current
     val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val playingMuted = autoplay != null && !live && resumed && autoplay.current == message.id && !withSound && pausedAt == null
+    val playingMuted = autoplay != null && player == null && !live && resumed && autoplay.current == message.id
     if (autoplay != null) androidx.compose.runtime.DisposableEffect(message.id) { onDispose { autoplay.gone(message.id) } }
     val width = if (compact) 132.dp else if (ratio < 1f) 168.dp else 240.dp
     val picture = @Composable {

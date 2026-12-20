@@ -800,19 +800,26 @@ object AndroidTalkVideoOut : TalkVideoOut {
                 }
 
                 override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-                    // Drawn when the voice gets there; late by more than a moment, dropped.
-                    val waitMs = synchronized(lock) {
-                        if (decoder !== codec) return
-                        info.presentationTimeUs / 1000 - (playedMs + SystemClock.elapsedRealtime() - playedAt)
-                    }
+                    // Drawn when the voice gets there; late by more than a moment, dropped. A frame further ahead than
+                    // [MAX_WAIT_MS] is looked at again then, not drawn early (2026-12-20, hen: "the video is not smooth":
+                    // a kept clip gives all its frames at once, and those seconds ahead were drawn a second after they
+                    // came, racing ahead of the voice, then standing still).
                     val h = handler ?: return
-                    val render = Runnable {
-                        synchronized(lock) {
-                            if (decoder !== codec) return@Runnable
-                            runCatching { codec.releaseOutputBuffer(index, waitMs > -LATE_MS) }
+                    val pts = info.presentationTimeUs / 1000
+                    val render = object : Runnable {
+                        override fun run() {
+                            synchronized(lock) {
+                                if (decoder !== codec) return
+                                val waitMs = pts - (playedMs + SystemClock.elapsedRealtime() - playedAt)
+                                if (waitMs > 0) {
+                                    h.postDelayed(this, minOf(waitMs, MAX_WAIT_MS))
+                                    return
+                                }
+                                runCatching { codec.releaseOutputBuffer(index, waitMs > -LATE_MS) }
+                            }
                         }
                     }
-                    if (waitMs > 0) h.postDelayed(render, minOf(waitMs, MAX_WAIT_MS)) else render.run()
+                    render.run()
                 }
 
                 override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
