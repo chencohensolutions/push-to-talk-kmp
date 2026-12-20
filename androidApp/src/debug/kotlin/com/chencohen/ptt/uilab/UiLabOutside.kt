@@ -217,10 +217,38 @@ private fun BoxScope.PretendDrawer(state: LabState, user: String, content: Float
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.chencohen.ptt.ui.contacts.SilenceButton(40.dp, state.silenced, "lab-drawer-silence") { state.silenced = !state.silenced }
             Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background))
+            // Push with its half (FloatingHalf; 2026-12-21, hen chose A): the lock at rest, the camera while I'm
+            // hands-free (a tap switches my way between voice and video), the capsule teal while my camera is on.
+            val half = com.chencohen.ptt.talk.live.FloatingHalf.of(
+                handsFree = mine.way == CallCard.Way.VOICE || mine.way == CallCard.Way.VIDEO,
+                mine = when (mine.way) {
+                    CallCard.Way.VOICE -> com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_ON
+                    CallCard.Way.VIDEO -> com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF
+                    else -> null
+                },
+                silenced = state.silenced,
+            )
             Box(
-                Modifier.size(60.dp).clip(CircleShape).background(LibraryColors.Accent).clickable { if (mine.way == CallCard.Way.VOICE || mine.way == CallCard.Way.VIDEO) state.set(LabState.ME, CallCard.Way.OFF) else state.drawer = null }.testTag("lab-drawer-push"),
-                contentAlignment = Alignment.Center,
-            ) { Text("Push", color = Color.White, style = LibraryType.Tiny) }
+                Modifier.size((60 + com.chencohen.ptt.talk.live.FloatingHalf.WIDTH_DP).dp, 60.dp).clip(CircleShape)
+                    .background(if (com.chencohen.ptt.talk.live.FloatingHalf.teal(half)) LibraryColors.Accent else LibraryColors.Background)
+                    .clickable {
+                        when (com.chencohen.ptt.talk.live.FloatingHalf.tap(half)) {
+                            com.chencohen.ptt.talk.live.FloatingHalf.Tap.CAMERA_ON -> state.set(LabState.ME, CallCard.Way.VIDEO)
+                            com.chencohen.ptt.talk.live.FloatingHalf.Tap.CAMERA_OFF -> state.set(LabState.ME, CallCard.Way.VOICE)
+                            else -> Unit
+                        }
+                    }.testTag("lab-drawer-half"),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(
+                    if (half == com.chencohen.ptt.talk.live.FloatingHalf.Half.LOCK || half == com.chencohen.ptt.talk.live.FloatingHalf.Half.DIM) "🔒" else "🎥",
+                    modifier = Modifier.padding(end = 16.dp).testTag("lab-drawer-half-${half.name.lowercase()}"),
+                )
+                Box(
+                    Modifier.align(Alignment.CenterStart).size(60.dp).clip(CircleShape).background(LibraryColors.Accent).clickable { if (mine.way == CallCard.Way.VOICE || mine.way == CallCard.Way.VIDEO) state.set(LabState.ME, CallCard.Way.OFF) else state.drawer = null }.testTag("lab-drawer-push"),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Push", color = Color.White, style = LibraryType.Tiny) }
+            }
             // Hang up whenever anything hands-free is live here, my run alone too (HangUps.inDrawer); else only a close.
             if (plan.kind != CallCard.Kind.NONE) Box(
                 Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9504F)).clickable { state.hangUp(); state.drawer = null }.testTag("lab-drawer-hangup"),

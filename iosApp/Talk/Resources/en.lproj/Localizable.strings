@@ -1044,6 +1044,9 @@
 "talk_hang_up_menu" = "Hang up, %1$ld calls";
 "talk_hang_up_all" = "Hang up all";
 "talk_lock_hint" = "Slide up for hands-free video";
+"talk_turn_camera_on" = "Turn camera on";
+"talk_turn_camera_off" = "Turn camera off";
+"talk_half_hint" = "Hold the microphone and slide here";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";
 "talk_trace_video" = "%1$@ sent live video";

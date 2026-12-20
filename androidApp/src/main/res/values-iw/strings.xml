@@ -1131,6 +1131,9 @@
     <string name="talk_hang_up_menu">ניתוק, %1$d שיחות</string>
     <string name="talk_hang_up_all">ניתוק מכל השיחות</string>
     <string name="talk_lock_hint">להחליק למעלה לשידור וידאו רציף</string>
+    <string name="talk_turn_camera_on">הדלקת המצלמה</string>
+    <string name="talk_turn_camera_off">כיבוי המצלמה</string>
+    <string name="talk_half_hint">להחזיק את המיקרופון ולהחליק לכאן</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>
     <string name="talk_trace_video">%1$s: וידאו חי</string>

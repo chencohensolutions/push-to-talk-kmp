@@ -627,7 +627,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   into my face. Sliding off puts the target out; letting go anywhere else changes nothing; a tap stops sending. The
   camera warms as the slide up starts; without it allowed, it is asked once per press. There is no Voice | Video switch any more, and no
   hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it (once per
-  press since 2026-11-30; it asked again at every move past it).
+  press since 2026-11-30; it asked again at every move past it). **The floating chat differs** (2026-12-21, hen chose A of
+  docs/screens/mocks/floating-video-switch): there the camera is the half beside the microphone, a tap or a sideways
+  slide onto it, and at rest the half is the hands-free lock (notifications.md, "Push with its half"). The chat
+  screen, the Talk tab and the lock view keep this slide.
 - **My live microphone** (2026-12-09, hen chose "Teal microphone that stops": the grey Stop with its crossed
   microphone, and before it the coral "■ Stop", were "alarming with no reason"): while I send hands-free, Push's place
   is a teal circle with a white microphone and a soft ring breathing with my voice (`chat-stop-sending`); a tap stops

@@ -22,7 +22,9 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   **no floating bar** (2026-12-19, notifications.md "No floating bar"): their push pill with Silence at its end
   (`lab-pill-silence`), a tap on it (`lab-pill-tap-<user>`) opens a pretend drawer (`lab-drawer`: Silence, a text box,
   Push at 60 dp, Hang up `lab-drawer-hangup` while anything hands-free is live, my run alone too, else a close
-  `lab-drawer-close`; `lab-drawer-silence`, `lab-drawer-push`; a tap on the call's pill opens it too, with its header as one
+  `lab-drawer-close`; `lab-drawer-silence`, `lab-drawer-push`, Push's half `lab-drawer-half` (FloatingHalf, 2026-12-21,
+  hen's A: the lock at rest, the camera while I'm on voice or video, a tap there switching them, the glyph tagged
+  `lab-drawer-half-<lock|camera_on|camera_off|dim>`); a tap on the call's pill opens it too, with its header as one
   grey pill, `lab-drawer-header-pill`, as the drawer's A of 2026-12-20 (hen chose C, then A): the face and name at
   its start, the contact's face ringed while they are on voice, the time and the other ringed faces at its far end,
   `lab-drawer-call`, and the tiles in it grown into a card, `lab-drawer-call-card`; a tap on either: full screen), and when the push ends the
