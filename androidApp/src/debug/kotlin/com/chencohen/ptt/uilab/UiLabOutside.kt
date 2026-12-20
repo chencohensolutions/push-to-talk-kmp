@@ -89,7 +89,14 @@ fun PretendOutside(state: LabState, plan: CallCard.Plan, hangUp: (() -> Unit)?) 
         }
         // The bar is not shown (FloatingView.BAR_SHOWN, 2026-12-19): its code stays until it is deleted.
         if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN) FloatingBar(state, plan, hangUp, maxWidth.value, maxHeight.value, top.value)
-        else state.drawer?.let { user -> PretendDrawer(state, user) }
+        else state.drawer?.let { user ->
+            // A touch outside the drawer closes it and goes no further (QuickReply.outsideEats, 2026-12-20, hen:
+            // "tapping outside the chat will hide the chat without passing the tap").
+            if (com.chencohen.ptt.messaging.QuickReply.outsideEats("", talking = false)) Box(
+                Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.drawer = null } }.testTag("lab-drawer-outside"),
+            )
+            PretendDrawer(state, user)
+        }
     }
 }
 

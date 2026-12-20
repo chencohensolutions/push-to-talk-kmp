@@ -90,5 +90,12 @@ class QuickReply {
          * on blur"): never while the user holds Push or has something written in the line.
          */
         fun closesOnBlur(typed: String, talking: Boolean): Boolean = !talking && typed.isBlank()
+
+        /**
+         * A touch outside the open drawer is taken (closes it and goes no further, 2026-12-20, hen: "i want that
+         * tapping outside the chat will hide the chat without passing the tap") exactly when it would close it: while
+         * something is written or Push is held it passes to what is below, as before.
+         */
+        fun outsideEats(typed: String, talking: Boolean): Boolean = closesOnBlur(typed, talking)
     }
 }

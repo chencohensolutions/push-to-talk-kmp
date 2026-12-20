@@ -611,6 +611,67 @@ object QuickReplyWindow {
     }
 
     /**
+     * Under the open drawer, a clear window over the whole screen that takes a touch outside the drawer: it closes the
+     * drawer and the touch goes no further, so nothing below is tapped or scrolled (2026-12-20, hen: "i want that
+     * tapping outside the chat will hide the chat without passing the tap"). Touchable only while the drawer would
+     * close on blur (shared QuickReply.outsideEats: nothing written, Push not held) and is floating; otherwise a touch
+     * outside passes as before. It never takes the keys, so Back and the system's gestures are as they were.
+     */
+    private var catcher: android.view.View? = null
+    private var catcherLayout: WindowManager.LayoutParams? = null
+
+    private fun addCatcher(context: Context) {
+        if (catcher != null) return
+        val wm = context.getSystemService(WindowManager::class.java)
+        val v = object : android.view.View(context) {
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                    Log.i(TAG, "a touch outside, taken: sent away")
+                    dismiss(context)
+                }
+                return true
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSPARENT,
+        ).apply {
+            gravity = Gravity.TOP
+            fitInsetsTypes = 0
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            setCanPlayMoveAnimation(false)
+            windowAnimations = R.style.NoWindowAnimation
+            title = "Talk quick reply outside"
+        }
+        runCatching { wm.addView(v, params) }.onSuccess { catcher = v; catcherLayout = params }
+            .onFailure { Log.w(TAG, "can't add the outside catcher", it) }
+    }
+
+    /** The catcher takes touches only while a touch outside would close the drawer (see [addCatcher]). */
+    private fun syncCatcher(context: Context) {
+        val c = catcher ?: return
+        val p = catcherLayout ?: return
+        if (view == null) return dropCatcher(context)
+        val eats = phase == Phase.Floating && !morphing.value && closingView == null &&
+            QuickReply.outsideEats(typed.value, talking.value || (inMerged.value && FloatingBar.heldHere()))
+        val flags = if (eats) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        if (flags == p.flags) return
+        p.flags = flags
+        runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(c, p) }
+    }
+
+    private fun dropCatcher(context: Context) {
+        val c = catcher ?: return
+        catcher = null
+        catcherLayout = null
+        runCatching { context.getSystemService(WindowManager::class.java).removeView(c) }
+    }
+
+    /**
      * The drawer, at the top of the screen (2026-12-01, hen): one window, as tall as what it holds ([fitDrawer]),
      * under the live row when there is one ([TalkBubble.topRoom]), else against the screen's edge. It doesn't take the
      * keys as it comes (2026-11-26, hen's recording: it took the focus while he typed in another app, and that app's
@@ -702,6 +763,8 @@ object QuickReplyWindow {
             frame.alpha = 0f
         }
         layout = params
+        // Under the drawer (added first, so the drawer is above it).
+        addCatcher(context)
         return try {
             wm.addView(frame, params)
             view = frame
@@ -798,6 +861,7 @@ object QuickReplyWindow {
         val wm = app.getSystemService(WindowManager::class.java)
         view?.let { runCatching { wm.removeView(it) } }
         card?.let { runCatching { wm.removeView(it) } }
+        dropCatcher(app)
         drawerAnim?.cancel()
         unwatchScreenOff(app)
         view = null
@@ -925,6 +989,7 @@ object QuickReplyWindow {
 
     /** What closing the chat says and keeps, before its window goes. */
     private fun leaving(app: Context) {
+        dropCatcher(app)
         val which = chat.value
         setWindowChat(app, null)
         forgetRevealed(app)
@@ -943,6 +1008,7 @@ object QuickReplyWindow {
         askedFor = null
         runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
         if (view === v) view = null
+        dropCatcher(app)
         closingView = null
         inMerged.value = false
         cardReady = false
@@ -1416,6 +1482,8 @@ object QuickReplyWindow {
      */
     @Composable
     private fun Drawer(context: Context) {
+        // The outside catcher follows whether a touch outside would close it (typing, Push held, growing).
+        LaunchedEffect(Unit) { while (true) { syncCatcher(context); delay(150) } }
         val parts = split.value ?: return
         val current = chat.value ?: return
         val state by messagingState(context).collectAsStateWithLifecycle()

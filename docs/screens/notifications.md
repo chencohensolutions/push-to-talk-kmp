@@ -929,7 +929,7 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   way.
 - **Closing**: a pull up on the handle or the sender past 40 dp sends it away (it follows the finger); Back does too (with
   the keyboard up, the first Back hides it). **Close on blur** (hen: "make it close on blur"): it closes when the user
-  moves on from it: a tap on the app below (it goes through), the notification shade or another app taking the keys
+  moves on from it: a tap on the app below (it goes through; **since 2026-12-20 it is taken**, see the next bullet), the notification shade or another app taking the keys
   (`QuickReplyWindow.focused`), the screen going off. It doesn't take the keys as it comes (2026-11-26: the app in use
   keeps its keyboard); a touch on it gives it them. **Never while something is written in the line or Push is held**
   (`QuickReply.closesOnBlur`, tested), and not as the keyboard alone closes. While the keyboard is up (the writing line
@@ -938,6 +938,15 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   Closing unanswered posts the silent notification, and a dismissal (a tap outside, a loss of the keys, a pull, Back)
   holds the chat back for 5 minutes ("Dismissed until quiet", below); the screen going off and the 20 s of being left
   alone don't count as a dismissal.
+- **A tap outside is taken** (2026-12-20, hen: "i want that tapping outside the chat will hide the chat without
+  passing the tap"): under the open drawer a clear window covers the whole screen (`QuickReplyWindow.addCatcher`,
+  added before the drawer so it lies under it, never taking the keys). A touch on it (a tap, or the start of a drag)
+  closes the drawer with its usual move, as a dismissal, and goes no further: nothing below is tapped or scrolled; a
+  second tap reaches the app. It takes touches only while a touch outside would close the drawer (shared
+  `QuickReply.outsideEats`, as `closesOnBlur`: nothing written, Push not held, not growing into the chat); otherwise
+  touches pass as before. Back and the system's gestures are unchanged; with the drawer closed nothing catches
+  touches. The pills over other apps that were up before the drawer lie under it too, so a tap there only closes the
+  drawer. The UI lab's pretend drawer does the same (`lab-drawer-outside`).
 - **Into the chat** (the sender, a bubble, or the floating bar's Chat button): the conversation screen shows and grows out
   of the drawer's place in one move, its top to the screen's top, its corners away, its bottom down to the screen's, as the
   drawer fades away; the chat has its own writing line and Push at the bottom then, and any keyboard goes down. Then the
