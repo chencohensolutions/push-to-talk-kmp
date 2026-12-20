@@ -33,6 +33,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
@@ -228,6 +229,8 @@ internal fun ComposeBubble(
                         if (text.isEmpty() && open < 1f) {
                             Text(
                                 hint, color = LibraryColors.Muted, style = LibraryType.Body, maxLines = 1,
+                                // One line, cut with "…" where the row leaves it little room (the floating chat's half).
+                                softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 modifier = Modifier.graphicsLayer {
                                     alpha = 1f - open
                                     translationX = 12.dp.toPx() * open * (if (rtl) -1f else 1f)
@@ -478,6 +481,13 @@ internal fun ChatButtons(
      * the red growing over it once I am; grey with a bell while someone can't hear.
      */
     ring: com.chencohen.ptt.talk.live.PushRing = com.chencohen.ptt.talk.live.PushRing.IN_ROOM,
+    /**
+     * The floating chat's two-part Push (the shared FloatingHalf; 2026-12-21, hen chose A of
+     * docs/screens/mocks/floating-video-switch): a capsule beside Push holding the next step up, the lock at rest (slide
+     * onto it to go hands-free) and the camera while I send hands-free (a tap or a slide switches it). No targets
+     * above or to the left of Push then.
+     */
+    half: Boolean = false,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
     // Push's one size everywhere (PushRing.SIZE_DP, 60 dp: the Mute button's, which stands in its place while I send
@@ -515,7 +525,7 @@ internal fun ChatButtons(
             // Silence, right beside Push on its left. It steps aside only while a target takes its place under the
             // finger: Push's side target while it is held, Mute's camera off.
             val silenceAside by androidx.compose.animation.core.animateFloatAsState(
-                if ((lifting >= 0f && !handsFree) || muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF) 1f else 0f,
+                if (!half && ((lifting >= 0f && !handsFree) || muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF)) 1f else 0f,
                 tween(180), label = "silence aside",
             )
             val silenceSlot: @Composable () -> Unit = {
@@ -565,7 +575,7 @@ internal fun ChatButtons(
             // Push gesture"): the thresholds, the side target (hands-free voice, or the urgent bell while someone
             // can't hear), the slide up to the lock (hands-free video; the camera warms as it starts) and the tap
             // rule are decided there; this draws what it says and turns its steps into the chat's events.
-            val gesture = remember { com.chencohen.ptt.talk.live.PushGesture(com.chencohen.ptt.talk.live.PushOffer.CHAT) }
+            val gesture = remember(half) { com.chencohen.ptt.talk.live.PushGesture(if (half) com.chencohen.ptt.talk.live.FloatingHalf.PUSH else com.chencohen.ptt.talk.live.PushOffer.CHAT) }
             // What the gesture says, for drawing: how near each target the finger is, on the target, urgent now.
             var toSide by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             var toLock by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -644,7 +654,7 @@ internal fun ChatButtons(
                 onDispose { runCatching { context.unregisterReceiver(receiver) } }
             }
             // Mute's slide (the shared MuteGesture): the camera on or off while I send hands-free.
-            val mute = remember { com.chencohen.ptt.talk.live.MuteGesture(com.chencohen.ptt.talk.live.PushAxes.SCREEN) }
+            val mute = remember(half) { if (half) com.chencohen.ptt.talk.live.FloatingHalf.mute() else com.chencohen.ptt.talk.live.MuteGesture(com.chencohen.ptt.talk.live.PushAxes.SCREEN) }
             var muteNear by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             val muteTargetNow by androidx.compose.runtime.rememberUpdatedState(muteTarget)
             val switchNow by androidx.compose.runtime.rememberUpdatedState(switchCamera)
@@ -687,7 +697,7 @@ internal fun ChatButtons(
             val red = PushRing.red(cover).dp * pushScale
             // Not under a finger that holds Push: a mute that comes then (a volume key) shows once it lifts.
             val pushSilenced = silenced && silence != null && !handsFree && !talking && lifting < 0f
-            Box(Modifier.size(big).drawBehind {
+            val pushBox: @Composable () -> Unit = { Box(Modifier.size(big).drawBehind {
                 if (handsFree || pushSilenced || cover >= 1f) return@drawBehind
                 val stroke = PushRing.RING_DP.dp.toPx()
                 val r = size.minDimension / 2 - stroke / 2
@@ -745,7 +755,7 @@ internal fun ChatButtons(
                 if (!handsFree && !pushSilenced) LocalChatOptions.current?.view?.tone?.let { ToneBadge(it, Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp), size = 20.dp) }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.
-                if (lifting >= 0f && !handsFree) {
+                if (!half && lifting >= 0f && !handsFree) {
                     val near = toSide
                     val bell by androidx.compose.animation.core.animateFloatAsState(if (cantHear || urgentNow) 1f else 0f, tween(250), label = "side target")
                     val targetLabel = stringResource(if (cantHear || urgentNow) R.string.talk_urgent else R.string.talk_hands_free)
@@ -771,7 +781,7 @@ internal fun ChatButtons(
                 }
                 // Mute's targets, while it is held: the camera on over it (voice), or the camera off on its left
                 // (video), as far as the thumb nears it, full while on it.
-                if (handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_ON) {
+                if (!half && handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_ON) {
                     val near = muteNear
                     val ink = if (near >= 1f) Color.White else LibraryColors.OnBackground
                     val label = stringResource(R.string.call_camera_on)
@@ -784,7 +794,7 @@ internal fun ChatButtons(
                         contentAlignment = Alignment.Center,
                     ) { Icon(LibraryIcons.Video, null, tint = ink, modifier = Modifier.size(22.dp)) }
                 }
-                if (handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF) {
+                if (!half && handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF) {
                     val near = muteNear
                     val ink = if (near >= 1f) Color.White else LibraryColors.OnBackground
                     val label = stringResource(R.string.call_camera_off)
@@ -798,7 +808,7 @@ internal fun ChatButtons(
                     ) { Icon(LibraryIcons.VideoOff, null, tint = ink, modifier = Modifier.size(22.dp)) }
                 }
                 // The target, over the button while it is held: a camera over a lock; it fills as the thumb nears it.
-                if (lifting >= 0f && !handsFree) {
+                if (!half && lifting >= 0f && !handsFree) {
                     val near = toLock
                     androidx.compose.foundation.layout.Column(
                         Modifier.align(Alignment.TopCenter).offset(y = -(72.dp + 16.dp * near)).size(44.dp, 72.dp)
@@ -812,7 +822,19 @@ internal fun ChatButtons(
                         Icon(LibraryIcons.Lock, stringResource(R.string.talk_lock_hint), tint = ink, modifier = Modifier.padding(top = 6.dp).size(18.dp))
                     }
                 }
-            }
+            } }
+            if (half) {
+                val which = com.chencohen.ptt.talk.live.FloatingHalf.of(handsFree, muteTarget, silenced && silence != null && !handsFree)
+                // Lit under the thumb: Push held over the lock half, or the microphone slid onto the camera half.
+                val lit = (lifting >= 0f && onTarget && !handsFree) || (handsFree && muteHeld != null && muteNear >= 1f)
+                HalfCapsule(
+                    big, which, lit, cantHear, push = pushBox,
+                    camera = { on ->
+                        if (on && !cameraAllowed()) askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
+                        else switchNow(on)
+                    },
+                )
+            } else pushBox()
             // The Hang up right of Push, there while any chat is live to me. In the right half, so Push stays in the
             // middle of the screen (2026-11-28, hen: "make the push to talk centered when possible"); on one line the
             // line grows for it.
@@ -840,6 +862,124 @@ internal fun ChatButtons(
                         else Spacer(Modifier.size(small))
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Push with its half (the floating chat; the shared FloatingHalf): a capsule as high as Push grows out from behind it
+ * toward the row's inside (right, toward Hang up), [push] on top at its start with a thin ring in the drawer's colour.
+ * The half holds [which]: the lock at rest (a tap only shows a hint for 2 s and nudges it), the camera while I send
+ * hands-free (a tap switches it through [camera]); the whole capsule is teal while my camera is on. [lit]: the thumb is
+ * on it now.
+ */
+@Composable
+private fun HalfCapsule(
+    big: Dp,
+    which: com.chencohen.ptt.talk.live.FloatingHalf.Half,
+    lit: Boolean,
+    cantHear: Boolean,
+    push: @Composable () -> Unit,
+    camera: (on: Boolean) -> Unit,
+) {
+    val H = com.chencohen.ptt.talk.live.FloatingHalf
+    val width = H.WIDTH_DP.dp
+    val teal by androidx.compose.animation.core.animateFloatAsState(if (H.teal(which)) 1f else 0f, tween(HANG_UP_MS), label = "half teal")
+    val glow by androidx.compose.animation.core.animateFloatAsState(if (lit) 1f else 0f, tween(120), label = "half lit")
+    val dim by androidx.compose.animation.core.animateFloatAsState(if (which == com.chencohen.ptt.talk.live.FloatingHalf.Half.DIM) 0.4f else 1f, tween(HANG_UP_MS), label = "half dim")
+    val lockLit = which == com.chencohen.ptt.talk.live.FloatingHalf.Half.LOCK
+    val capsule = androidx.compose.ui.graphics.lerp(LibraryColors.Raised, LibraryColors.Accent, teal)
+    // Under the thumb: the half fills with what letting go there does (coral for the lock, teal for the camera).
+    val fill = androidx.compose.ui.graphics.lerp(capsule, if (lockLit) com.chencohen.ptt.ui.style.Pink else LibraryColors.Accent, glow)
+    val ink = androidx.compose.ui.graphics.lerp(LibraryColors.Muted, Color.White, maxOf(teal, glow))
+    var hint by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val nudge = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(hint) {
+        if (hint) {
+            kotlinx.coroutines.delay(H.HINT_MS)
+            hint = false
+        }
+    }
+    val label = when (which) {
+        com.chencohen.ptt.talk.live.FloatingHalf.Half.LOCK, com.chencohen.ptt.talk.live.FloatingHalf.Half.DIM -> stringResource(R.string.talk_half_hint)
+        com.chencohen.ptt.talk.live.FloatingHalf.Half.CAMERA_ON -> stringResource(R.string.talk_turn_camera_on)
+        com.chencohen.ptt.talk.live.FloatingHalf.Half.CAMERA_OFF -> stringResource(R.string.talk_turn_camera_off)
+    }
+    val state = when (which) {
+        com.chencohen.ptt.talk.live.FloatingHalf.Half.LOCK -> "lock"
+        com.chencohen.ptt.talk.live.FloatingHalf.Half.CAMERA_ON -> "camera-off"
+        com.chencohen.ptt.talk.live.FloatingHalf.Half.CAMERA_OFF -> "camera-on"
+        com.chencohen.ptt.talk.live.FloatingHalf.Half.DIM -> "dim"
+    }
+    Box(Modifier.width(big + width).height(big)) {
+        // The capsule, behind Push, Push's own corner at both ends.
+        Box(
+            Modifier.matchParentSize().graphicsLayer { alpha = dim }
+                .shadow(6.dp, CircleShape)
+                .background(capsule, CircleShape),
+        )
+        // The half: Push's end of the capsule is Push's; the rest takes taps.
+        Box(
+            Modifier.align(Alignment.CenterEnd).width(width + big / 2).height(big)
+                .graphicsLayer { translationX = nudge.value * density }
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(topEnd = big / 2, bottomEnd = big / 2))
+                .background(fill.copy(alpha = if (glow > 0f) 1f else 0f))
+                .testTag("chat-half")
+                .clickable(role = Role.Button, onClickLabel = label, enabled = which != com.chencohen.ptt.talk.live.FloatingHalf.Half.DIM) {
+                    when (H.tap(which)) {
+                        com.chencohen.ptt.talk.live.FloatingHalf.Tap.HINT -> {
+                            hint = true
+                            scope.launch {
+                                nudge.animateTo(6f, tween(90))
+                                nudge.animateTo(-3f, tween(90))
+                                nudge.animateTo(0f, tween(90))
+                            }
+                        }
+                        com.chencohen.ptt.talk.live.FloatingHalf.Tap.CAMERA_ON -> camera(true)
+                        com.chencohen.ptt.talk.live.FloatingHalf.Tap.CAMERA_OFF -> camera(false)
+                        com.chencohen.ptt.talk.live.FloatingHalf.Tap.NOTHING -> Unit
+                    }
+                }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            androidx.compose.animation.Crossfade(
+                if (which == com.chencohen.ptt.talk.live.FloatingHalf.Half.LOCK || which == com.chencohen.ptt.talk.live.FloatingHalf.Half.DIM) (if (cantHear && which == com.chencohen.ptt.talk.live.FloatingHalf.Half.LOCK) "bell" else "lock") else "camera",
+                animationSpec = tween(HANG_UP_MS), label = "half glyph",
+                modifier = Modifier.padding(end = ((width - 24.dp) / 2 + 2.dp)).graphicsLayer { alpha = dim },
+            ) { glyph ->
+                Icon(
+                    when (glyph) {
+                        "bell" -> LibraryIcons.Bell
+                        "lock" -> LibraryIcons.Lock
+                        else -> LibraryIcons.Video
+                    },
+                    null, tint = ink, modifier = Modifier.size(24.dp).testTag("chat-half-$state"),
+                )
+            }
+        }
+        // Push on top, a thin ring of the drawer's colour around it so it still reads as Push / Stop.
+        val ringColor = LibraryColors.Background
+        Box(
+            Modifier.align(Alignment.CenterStart).size(big).drawBehind {
+                drawCircle(ringColor, radius = size.minDimension / 2 + H.RING_DP.dp.toPx())
+            },
+        ) { push() }
+        if (hint) {
+            androidx.compose.ui.window.Popup(
+                alignment = Alignment.TopEnd,
+                offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { -(40.dp).roundToPx() }),
+                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+            ) {
+                Text(
+                    stringResource(R.string.talk_half_hint), color = LibraryColors.Background, style = LibraryType.Caption,
+                    maxLines = 1,
+                    modifier = Modifier.shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .background(LibraryColors.OnBackground, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp).testTag("chat-half-hint"),
+                )
             }
         }
     }

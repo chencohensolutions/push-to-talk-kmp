@@ -64,6 +64,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `call-pill-silence`, `call-pill-tap-<user>`, `call-chip`, `call-chip-unread` | outside the app with no floating bar (2026-12-19): Silence at the end of their push pill, the pill's tap (opens the floating chat's drawer), the chip their ended voice shrinks into for 30 s, its unread count |
 | `float_pill_theirs`, `float_pill_silence`, `float_chip`, `float_chip_unread` (view ids) | the same on the floating row's own pills, when the row draws them |
 | `call-full-bar`, `call-full-close`, `call-full-mute`, `call-full-camera`, `call-full-hangup`, `call-full-mine` | its full screen: the bar, its chevron and buttons, my small window (drag it) |
+| `chat-half`, `chat-half-lock` / `chat-half-camera-off` / `chat-half-camera-on` / `chat-half-dim` | the floating chat's half beside Push (FloatingHalf): a tap switches the camera while I'm hands-free, else only shows a hint; the glyph's tag says the state. Lock: `emu.sh slide chat-push 150 0 1500`; camera: `emu.sh slide chat-stop-sending 170 0 900` |
 | `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
 | `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Silence, Hang up |
 | `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |

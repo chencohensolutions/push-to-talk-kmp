@@ -922,6 +922,31 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   teal while theirs unread aren't revealed, else a quiet "↑ 3 earlier" while the closed drawer leaves some out; a tap
   opens the drawer and glides to the first unseen one (or opens the chat when it is older than the drawer holds). In the
   merged card (no sender row) the same newest three, and the pill stays over the top of the list.
+- **No flicker when it is pulled open** (2026-12-21, hen: "on floating chat, when resizing from the grabber it
+  flicker"): a pull down on the handle that opens the drawer is that pull's whole job. As the list opened the handle
+  moved down under the finger, so the rest of the same pull read as a pull up: the drawer went up and away through the
+  top and came back. Now the rest of that finger is ignored. And the drawer's height no longer resizes its window: while
+  floating, the window reaches to the screen's bottom once and the drawer is drawn its own height at its top
+  (`cardHeight`, the 300 ms move inside the window), taking touches only there (`setTouchableRegion`). Below it a touch
+  still reaches the clear window that closes it. The window had shown its old picture at the new size for a frame on
+  every step of the move.
+- **Push with its half** (2026-12-21, hen chose A of docs/screens/mocks/floating-video-switch, "microphone with a camera
+  half"; hen: "when window is small height while handsfree, swiping the mic up it is not clear where the camera icon is,
+  its behind the ui"; then a hands-free half at rest, "slide only", so a stray tap can't open the microphone). Push
+  (60 dp, in its place) sits on the start of a capsule as high as it, the row's button colour, 52 dp longer toward the
+  row's inside (right, toward Hang up, in either language), with a 2 dp ring of the drawer's colour around Push. The
+  half (`chat-half`, its glyph tagged `chat-half-lock`, `chat-half-camera-off` or `chat-half-camera-on` by my camera's
+  state, `chat-half-dim`) holds the next step up (shared `FloatingHalf`, tested in `FloatingHalfTest`):
+  - **At rest: a lock** (a bell while someone can't hear). Hold Push, slide sideways onto it (one buzz, it fills coral
+    under the thumb) and let go there: hands-free, as today's side target did. A tap on it alone sends nothing: it nudges
+    and "Hold the microphone and slide here" shows above it for 2 s. A plain hold and release still sends a push.
+  - **Hands-free voice: a camera.** A tap on it, or a slide from the teal microphone onto it and letting go there (it
+    fills teal), turns my video on: "Turn camera on". **Hands-free video:** the whole capsule is teal with a white
+    camera, and a tap or the same slide turns the camera off and voice goes on: "Turn camera off". The camera is asked
+    for once when not allowed. A tap on the microphone still stops.
+  - **Silenced, paused or refused:** the half is dimmed and does nothing.
+  - No targets above or to the left of Push in the floating chat any more: nothing lands behind the header. The glyph
+    and the colours change in the row's 300 ms move; the text box is narrower, its hint on one line cut with "…".
 - **Not over a full-screen app** (2026-12-12, hen: "if the user is playing a game or something full screen then the
   floating chat should fallback to normal notification"): while a game, a video or any app hiding the status bar has the
   screen, a message is a normal notification (heads-up, its sound, Reply) and the floating chat doesn't come. With the
