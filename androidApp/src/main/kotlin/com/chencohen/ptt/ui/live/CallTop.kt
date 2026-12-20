@@ -145,6 +145,13 @@ internal fun CallTop(
     // and whether the contact's face at the start is drawn here, ringed; [onRoom] how far the pill grows for videos.
     header: CallCard.HeaderLine? = null,
     onPill: ((Float, Boolean) -> Unit)? = null,
+    // The pill <-> drawer move (DrawerMorph, 2026-12-20): [startFrom] the items' first looks (the window over other
+    // apps, back from the drawer: from where the drawer left them); [morph] the pill's looks and the move's eased t,
+    // the items between the two on the drawer's own clock (mixLooks); [onLooks] each frame's looks (the window over
+    // other apps tells the drawer where its pill rests).
+    startFrom: Map<String, CallLook>? = null,
+    morph: Pair<Map<String, CallLook>, Float>? = null,
+    onLooks: ((Map<String, CallLook>) -> Unit)? = null,
     tag: String = "call",
 ) {
     // Their renewals' gaps held (CallHold), so the call doesn't shrink and grow back between two bursts.
@@ -203,7 +210,15 @@ internal fun CallTop(
         if (end == null && CallOfLive.ME in placed.tiles) lastWithMe[0] = placed
         val ending = end?.takeIf { !endGone }?.let { lastWithMe[0] }?.let { CallCard.ended(it, CallOfLive.ME, screen) }?.let { if (endAway) it.away() else it }
         val target = FloatingPush.targets(CallMotion.targets(placed, ending, CallOfLive.ME), plan, floating, chip?.user, rtl)
-        LaunchedEffect(target) { motion.go(target, 300) }
+        if (startFrom != null && motion.from.isEmpty() && motion.to.isEmpty()) {
+            motion.from = startFrom
+            motion.to = startFrom
+        }
+        val morphing = morph != null
+        LaunchedEffect(target, morphing) {
+            // During the drawer's move the items are on its clock; its own moves resume from their places after.
+            if (morphing) { motion.from = target; motion.to = target } else motion.go(target, com.chencohen.ptt.talk.live.DrawerMorph.MS)
+        }
         dragAt?.let { (x, y) -> motion.pin(CallMotion.person(CallOfLive.ME), CallLook(x, y, CallCard.SMALL_W, CallCard.SMALL_H, CallCard.TILE_CORNER, 1f, 1f, 1f)) }
         val fullT by animateFloatAsState(if (placed.full) 1f else 0f, tween(300, easing = FastOutSlowInEasing), label = "full")
         // The room the call takes under the header, for the screen under it (none in full screen).
@@ -232,7 +247,8 @@ internal fun CallTop(
             }
         }
 
-        val looks = motion.now()
+        val looks = morph?.let { (pill, t) -> mixLooks(pill, target, t) } ?: motion.now()
+        if (onLooks != null) SideEffect { onLooks(looks) }
         // Each one's ring in their bubbles' colour in this chat, on every screen and over other apps alike (2026-12-10,
         // hen: "my ring color should be my bubble color in chat, also for all other members"): PillRings, the chat's
         // own colours and the group's member hues, not the screen's palette (only the chat itself provides those).
@@ -436,6 +452,7 @@ private fun FullWindow(full: Boolean) {
 internal fun CallInChat(
     chat: String, live: ChatLive, title: String, nameOf: (String) -> String, line: Float, onOpen: () -> Unit, onRoom: (Float) -> Unit = {},
     header: CallCard.HeaderLine? = null, onPill: (Float, Boolean) -> Unit = { _, _ -> },
+    morph: Pair<Map<String, CallLook>, Float>? = null, onDrawn: (Boolean) -> Unit = {},
 ) {
     val keep = remember(chat) { com.chencohen.ptt.talk.live.CallChatKeep() }
     var tick by remember(chat) { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -455,7 +472,8 @@ internal fun CallInChat(
         kotlinx.coroutines.delay(wait.coerceAtLeast(0L))
         tick++
     }
-    if (drawn == null) { SideEffect { onRoom(0f); onPill(0f, false) }; return }
+    if (drawn == null) { SideEffect { onRoom(0f); onPill(0f, false); onDrawn(false) }; return }
+    SideEffect { onDrawn(true) }
     // Placed as on a phone-tall screen of the chat's width: the floating chat is short, and CallCard would read it as
     // a landscape screen. The window shows what falls in it.
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -469,6 +487,7 @@ internal fun CallInChat(
                     chat = chat, live = live, title = title, nameOf = nameOf, line = line, full = false,
                     onOpen = onOpen, onClose = {}, onHangUp = {}, setOpen = { _, _ -> }, opensAlone = true, onRoom = onRoom,
                     header = header, onPill = onPill, tag = if (header != null) "quick-header" else "call",
+                    morph = morph,
                     // The system bars left as they are; the drawer keeps the room it takes (onRoom).
                     inWindow = { _, _, _, _ -> },
                 )

@@ -1795,8 +1795,25 @@ internal object FloatingRow {
             return
         }
         Log.i(TAG, "the drawer from the row: $c")
-        QuickReplyWindow.ask(context, c)
+        QuickReplyWindow.ask(context, c, from = frameOf(context, c, v))
     }
+
+    /**
+     * Where the tapped pill or chip ([v]) is on the screen (dp, left to right), for the drawer to grow out of it and
+     * shrink back into it (DrawerMorph); the row stays over the drawer meanwhile.
+     */
+    private fun frameOf(context: Context, chat: String, v: View): FloatingCall.Rest? {
+        if (!v.isShown || v.width == 0) return null
+        val at = IntArray(2)
+        v.getLocationOnScreen(at)
+        val d = context.resources.displayMetrics.density
+        val frame = com.chencohen.ptt.talk.live.LiveRect(at[0] / d, at[1] / d, v.width / d, v.height / d, 0f)
+        return FloatingCall.Rest(chat, emptyMap(), rtl = false, originY = 0, frame = frame)
+    }
+
+    /** The row still shows [chat]'s pill or chip (the drawer shrinks back into it). */
+    internal fun pillShows(chat: String): Boolean =
+        theirShownChat == chat && theirCell?.let { it.on && it.view.isShown } == true
 
     /** A group member's cell: their pill or box, their face until a picture comes through the room, their name. */
     internal class GroupCell(val cell: LiveCell, val face: ImageView, val tag: TextView, var member: GroupMember) {

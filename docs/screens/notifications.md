@@ -947,6 +947,18 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   touches pass as before. Back and the system's gestures are unchanged; with the drawer closed nothing catches
   touches. The pills over other apps that were up before the drawer lie under it too, so a tap there only closes the
   drawer. The UI lab's pretend drawer does the same (`lab-drawer-outside`).
+- **Solid when tapped, out of the pill and back** (2026-12-20, hen: "the entrance of the floating chat window is with
+  transparent to indicate clicking below, it shouldn't, also i want transition between the pill and the floating chat
+  window"; shared `DrawerMorph`, tested in `DrawerMorphTest`): opened by a tap (the call's pill, a voice pill, the
+  chip: `ask`), the drawer is solid and takes touches from its first frame, with the outside catcher under it: no
+  see-through, untouchable arrival (`DrawerMorph.solid`). With the tapped pill on screen it is added unseen, draws
+  itself once, then grows out of the pill's frame in 300 ms (`DrawerMorph.surface`, `corner`, the app's
+  FastOutSlowIn `ease`), the call's items travelling from the pill to the header and its own contents fading in over
+  the second half (`DrawerMorph.content`); with no pill it comes down from the top, solid. Closing goes back into the
+  pill the same way when the pill comes back (`DrawerMorph.morphsBack`), else up through the top edge as before. A
+  close in the middle of the move starts from where it is. A drawer that comes by itself with a message keeps the
+  short see-through arrival (`OverlayArrival`). No window animations: the move is drawn inside the drawer's window
+  (a clip of its surface), with "Remove animations" its time is 0, so it is there at once.
 - **Into the chat** (the sender, a bubble, or the floating bar's Chat button): the conversation screen shows and grows out
   of the drawer's place in one move, its top to the screen's top, its corners away, its bottom down to the screen's, as the
   drawer fades away; the chat has its own writing line and Push at the bottom then, and any keyboard goes down. Then the

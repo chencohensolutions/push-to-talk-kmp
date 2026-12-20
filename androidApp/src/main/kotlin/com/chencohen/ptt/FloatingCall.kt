@@ -82,6 +82,33 @@ internal object FloatingCall {
     private var chatState by mutableStateOf<String?>(null)
     /** The floating view as last synced: the chip and the silenced pills come from it (FloatingPush). */
     private var floatingNow by mutableStateOf(com.chencohen.ptt.talk.live.FloatingView.NONE)
+    /**
+     * Where the call's items rest now ([looks], dp, as this window draws them over the whole screen; [rtl]: drawn
+     * mirrored), for the floating chat's move out of the pill and back (DrawerMorph).
+     */
+    data class Rest(
+        val chat: String, val looks: Map<String, com.chencohen.ptt.ui.live.CallLook>, val rtl: Boolean, val originY: Int,
+        /** The pill's frame itself (screen dp, left to right), when it is no call's (the row's pill or chip). */
+        val frame: com.chencohen.ptt.talk.live.LiveRect? = null,
+    )
+    @Volatile var rest: Rest? = null
+        private set
+    /** The drawer moved back into the pill of this chat: the window comes back with these looks first. */
+    internal var handBack: Pair<String, Map<String, com.chencohen.ptt.ui.live.CallLook>>? = null
+
+    /** The call's window shows [chat]'s pill now (main thread). */
+    fun showing(chat: String): Boolean = window != null && chatState == chat
+
+    /** Whether the call's window will show [chat] again once the floating chat goes (its pill to go back to). */
+    fun returnsTo(context: Context, chat: String): Boolean {
+        val app = context.applicationContext
+        val view = FloatingWindows.floating
+        if (FloatingWindows.frontNow.appOn && FloatingWindows.lockHost == null) return false
+        if (!FloatingWindows.allowed(app)) return false
+        val listed = chat in view.row.map { it.chat } || chat in view.calls || view.chip?.chat == chat
+        return listed || CallOfLive.plan(liveView(app).chat(chat)).kind != CallCard.Kind.NONE
+    }
+
     /** Where the window really is on the screen (px): the call is drawn that much to the left and up. */
     private var origin by mutableStateOf(IntOffset(0, 0))
     /** The chat the call is drawn for, kept a moment through a renewal's gap. */
@@ -134,7 +161,10 @@ internal object FloatingCall {
             main.postDelayed(again, (end.at + CallEnded.SHOW_MS + CallEnded.LATE_MS + CallEnded.LEAVE_MS + 50 - now).coerceAtLeast(0L))
         }
         // The floating chat showing it draws it under its own header (CallInChat): no window of it here then.
-        val inChat = keep != null && keep == floatingChat
+        // Only once the drawer really draws it (its first frame): until then the pill stays here, so there is never a
+        // frame with none; and while the drawer moves back into the pill on closing it is still the drawer's
+        // (QuickReplyWindow.callDrawn, DrawerMorph).
+        val inChat = keep != null && QuickReplyWindow.callDrawn == keep
         floatingNow = view
         if (keep == chat && inChat == drawnInChat) return
         val was = chat
@@ -175,6 +205,7 @@ internal object FloatingCall {
         val compose = ComposeView(context).apply {
             setContent {
                 com.chencohen.ptt.ui.TalkTheme {
+                    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
                     val state by messagingState(context).collectAsState()
                     val c = chatState
                     val at = origin
@@ -199,6 +230,10 @@ internal object FloatingCall {
                                     wanted(android.graphics.Rect((l * density).toInt(), (t * density).toInt(), (r * density).toInt(), (b * density).toInt()))
                                 },
                                 floating = floatingPush(context, state, c),
+                                // Back from the drawer's move (DrawerMorph): from where the drawer left the items, the
+                                // pill's own resting looks, so the hand-over shows no move.
+                                startFrom = handBack?.takeIf { it.first == c }?.second,
+                                onLooks = { looks -> rest = Rest(c, looks, rtl, origin.y) },
                             )
                         }
                     }

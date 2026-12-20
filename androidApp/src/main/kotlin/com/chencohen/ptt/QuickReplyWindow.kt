@@ -226,6 +226,66 @@ object QuickReplyWindow {
     private val seeThrough = androidx.compose.runtime.mutableFloatStateOf(1f)
 
     /**
+     * The move between the pill at the top and the drawer (DrawerMorph, 2026-12-20, hen: "i want transition between the
+     * pill and the floating chat window"): its linear time ([morphT], 0 the pill, 1 the drawer), the pill's resting
+     * looks it grew out of ([morphFrom]) or goes back into ([morphBack]).
+     */
+    private val morphT = androidx.compose.runtime.mutableFloatStateOf(1f)
+    private val morphFrom = mutableStateOf<FloatingCall.Rest?>(null)
+    private val morphBack = mutableStateOf<FloatingCall.Rest?>(null)
+    private var morphAnim: android.animation.ValueAnimator? = null
+
+    /** The chat whose call the drawer draws now (CallInChat): the call's own window leaves it to the drawer. Main thread. */
+    @Volatile var callDrawn: String? = null
+        private set
+
+    private fun runMorph(to: Float, end: () -> Unit) {
+        morphAnim?.cancel()
+        val from = morphT.floatValue
+        morphAnim = android.animation.ValueAnimator.ofFloat(from, to).apply {
+            duration = (com.chencohen.ptt.talk.live.DrawerMorph.MS * kotlin.math.abs(to - from)).toLong()
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { morphT.floatValue = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    morphT.floatValue = to
+                    if (!cancelled) end()
+                }
+            })
+            start()
+        }
+    }
+
+    /** The drawer draws [chat]'s call ([yes]) or stopped: told a frame later, once it is on the screen. */
+    private fun callShown(context: Context, chat: String, yes: Boolean) {
+        main.postDelayed({
+            val next = when {
+                yes && morphBack.value == null && view != null && this.chat.value == chat -> chat
+                !yes && callDrawn == chat -> null
+                else -> callDrawn
+            }
+            if (next != callDrawn) {
+                callDrawn = next
+                // Waiting to grow out of the pill: it shows now, on the frame the pill's window lets it go.
+                growing?.let { main.removeCallbacks(it); it.run() }
+                FloatingCall.sync(context.applicationContext)
+            }
+        }, 20)
+    }
+
+    /** The drawer waiting to show and grow out of the pill ([show]), once it drew the call, or after [GROW_WAIT_MS]. */
+    private var growing: Runnable? = null
+    private const val GROW_WAIT_MS = 700L
+
+    private fun releaseCall(app: Context) {
+        if (callDrawn == null) return
+        callDrawn = null
+        FloatingCall.sync(app)
+    }
+
+    /**
      * Growing into the app's chat and back (2026-11-26, hen: "the navigation from floating to chat screen should feel
      * seamless, an expanding transformation"). [Phase.Floating]: the window as it floats. [Phase.Growing]: it grows,
      * from where and what it is, over the whole screen. [Phase.Full]: it covers the screen, showing the chat as the app
@@ -410,7 +470,11 @@ object QuickReplyWindow {
      * It is my own ask: whatever the Floating chat setting says, though it was dismissed until quiet (that ends here),
      * and over a full-screen app too ([askedFor]: the drawer's probe doesn't send it back to a notification).
      */
-    fun ask(context: Context, which: String) = main.post {
+    /** The pill a tap opened the drawer from, when the row's (FloatingRow): it grows out of it. */
+    private var askedFrom: FloatingCall.Rest? = null
+
+    internal fun ask(context: Context, which: String, from: FloatingCall.Rest? = null) = main.post {
+        askedFrom = from
         val app = context.applicationContext
         if (!android.provider.Settings.canDrawOverlays(app)) return@post
         chatOpened(which)
@@ -536,6 +600,60 @@ object QuickReplyWindow {
         }
         // It comes down from the top edge, gently, untouchable and a little see-through for a moment (OverlayArrival),
         // once it knows how tall it is (a frame or two), or after a moment without; the keyboard waits for a tap.
+        // Opened by a tap: solid and touchable from its first frame (DrawerMorph.solid; 2026-12-20, hen: "the entrance
+        // ... is with transparent to indicate clicking below, it shouldn't"); with the pill on screen it grows out of
+        // it (DrawerMorph.morphs), else it comes down from the top, solid.
+        val asked = askedFor == which
+        if (com.chencohen.ptt.talk.live.DrawerMorph.solid(asked)) {
+            seeThrough.floatValue = 1f
+            firstFit = null
+            val from = askedFrom?.takeIf { it.chat == which }
+                ?: FloatingCall.rest?.takeIf { it.chat == which && FloatingCall.showing(which) }
+            askedFrom = null
+            morphBack.value = null
+            if (com.chencohen.ptt.talk.live.DrawerMorph.morphs(asked, from != null)) {
+                // Unseen until it has laid itself out and drawn itself, the call at the pill's very place (the first
+                // frame of a drawer can take a while): then it shows and grows.
+                frame.translationY = 0f
+                frame.alpha = 0f
+                morphFrom.value = from
+                morphT.floatValue = 0f
+                val grow = Runnable {
+                    if (view !== frame || growing == null) return@Runnable
+                    growing = null
+                    frame.alpha = 1f
+                    runMorph(1f) {}
+                }
+                growing = grow
+                main.postDelayed(grow, GROW_WAIT_MS)
+                // It grows once it has drawn itself unseen, a frame later: the call's window lets its pill go on
+                // that frame ([callShown]); the row's pill stays over the drawer.
+                frame.viewTreeObserver.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
+                    private var done = false
+                    override fun onDraw() {
+                        if (done) return
+                        done = true
+                        main.post {
+                            runCatching { frame.viewTreeObserver.removeOnDrawListener(this) }
+                            if (growing === grow) { main.removeCallbacks(grow); grow.run() }
+                        }
+                    }
+                })
+                Log.i(TAG, "grows out of the pill for $which")
+            } else {
+                morphFrom.value = null
+                morphT.floatValue = 1f
+                frame.translationY = -(params.height + params.y).toFloat()
+                frame.animate().translationY(0f).setDuration(OverlayArrival.ENTER_MS)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+            }
+            watchScreenOff(app)
+            Log.i(TAG, "shown for $which (asked)")
+            return
+        }
+        morphFrom.value = null
+        morphBack.value = null
+        morphT.floatValue = 1f
         frame.translationY = -screenHeight.toFloat()
         var arrived = false
         val arrive = {
@@ -862,6 +980,7 @@ object QuickReplyWindow {
         view?.let { runCatching { wm.removeView(it) } }
         card?.let { runCatching { wm.removeView(it) } }
         dropCatcher(app)
+        releaseCall(app)
         drawerAnim?.cancel()
         unwatchScreenOff(app)
         view = null
@@ -969,6 +1088,39 @@ object QuickReplyWindow {
         if (phase != Phase.Floating) return@post
         if (talking.value) endTalk(app, send = false)
         val v = view ?: return@post
+        val which = chat.value
+        // Grown out of the row's pill or chip, which stayed over it: back into it, if it is still there.
+        val rowBack = morphFrom.value?.takeIf { it.frame != null && it.chat == which && FloatingRow.pillShows(it.chat) }
+        if (!inMerged.value && rowBack != null) {
+            leaving(app)
+            view = null
+            closingView = v
+            TalkBubble.sheetOpen(false)
+            morphBack.value = rowBack
+            Log.i(TAG, "back into the row's pill for $which")
+            runMorph(0f) { if (closingView === v) gone(app, v) }
+            return@post
+        }
+        val back = FloatingCall.rest?.takeIf { it.chat == which }
+        if (!inMerged.value && which != null && com.chencohen.ptt.talk.live.DrawerMorph.morphsBack(callDrawn == which, FloatingCall.returnsTo(app, which), back != null)) {
+            // Back into the pill (DrawerMorph): the contents fade, the surface shrinks into the header, the call's items
+            // go back to the pill's resting frames; there the pill's own window takes over (with those very looks)
+            // and the drawer goes a moment later, so no frame has two pills or none.
+            leaving(app)
+            view = null
+            closingView = v
+            TalkBubble.sheetOpen(false)
+            morphBack.value = back
+            Log.i(TAG, "back into the pill for $which")
+            runMorph(0f) {
+                FloatingCall.handBack = which to back!!.looks
+                callDrawn = null
+                FloatingCall.sync(app)
+                main.postDelayed({ if (closingView === v) gone(app, v) }, 80)
+                main.postDelayed({ if (FloatingCall.handBack?.first == which) FloatingCall.handBack = null }, 800)
+            }
+            return@post
+        }
         leaving(app)
         view = null
         if (inMerged.value) {
@@ -1009,6 +1161,14 @@ object QuickReplyWindow {
         runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
         if (view === v) view = null
         dropCatcher(app)
+        growing?.let { main.removeCallbacks(it) }
+        growing = null
+        v.alpha = 1f
+        morphAnim?.cancel()
+        morphFrom.value = null
+        morphBack.value = null
+        morphT.floatValue = 1f
+        releaseCall(app)
         closingView = null
         inMerged.value = false
         cardReady = false
@@ -1592,9 +1752,53 @@ object QuickReplyWindow {
         }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
             com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, state.talkSettings.brightOf(current)) {
+                // The move between the pill and the drawer (DrawerMorph): the surface from the pill's frame to its own.
+                val rest = morphBack.value ?: morphFrom.value
+                val m = com.chencohen.ptt.talk.live.DrawerMorph.ease(morphT.floatValue)
+                val screenW = remember { context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width() / density.density }
+                val topDp = (layout?.y ?: 0) / density.density
+                val drawerRtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+                // The rest's looks as drawn on the screen (left to right), then as the drawer's call places them.
+                fun drawnX(l: com.chencohen.ptt.ui.live.CallLook, rtl: Boolean) = if (rtl) screenW - l.x - l.w else l.x
+                fun inDrawer(r: FloatingCall.Rest): Map<String, com.chencohen.ptt.ui.live.CallLook> = r.looks.mapValues { (_, l) ->
+                    val sx = drawnX(l, r.rtl)
+                    l.copy(x = if (drawerRtl) screenW - sx - l.w else sx, y = l.y - topDp)
+                }
+                val pillRect = rest?.let { r ->
+                    r.frame?.let { f -> return@let f.copy(y = f.y - topDp) }
+                    val seen = r.looks.filterValues { it.alpha > 0.01f }
+                    val shell = seen[com.chencohen.ptt.ui.live.CallMotion.SHELL]
+                    val rects = (if (shell != null) listOf(shell) else seen.values.toList()).map { l ->
+                        com.chencohen.ptt.talk.live.LiveRect(drawnX(l, r.rtl), l.y - topDp, l.w, l.h, 0f)
+                    }
+                    com.chencohen.ptt.talk.live.DrawerMorph.bounds(rects)
+                }
+                val morphing = pillRect != null && m < 0.999f
                 Box(
                     Modifier.fillMaxSize()
                         .graphicsLayer { alpha = seeThrough.floatValue }
+                        .then(
+                            if (!morphing) Modifier else Modifier.graphicsLayer {
+                                val full = com.chencohen.ptt.talk.live.LiveRect(0f, 0f, this.size.width / this.density, this.size.height / this.density, 0f)
+                                val r = com.chencohen.ptt.talk.live.DrawerMorph.surface(m, pillRect!!, full)
+                                val c = com.chencohen.ptt.talk.live.DrawerMorph.corner(m, pillRect.h / 2)
+                                this.clip = true
+                                this.shape = object : androidx.compose.ui.graphics.Shape {
+                                    override fun createOutline(
+                                        size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                                        density: androidx.compose.ui.unit.Density,
+                                    ): androidx.compose.ui.graphics.Outline {
+                                        val d = density.density
+                                        return androidx.compose.ui.graphics.Outline.Rounded(
+                                            androidx.compose.ui.geometry.RoundRect(
+                                                r.x * d, r.y * d, (r.x + r.w) * d, (r.y + r.h) * d,
+                                                androidx.compose.ui.geometry.CornerRadius(c * d),
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                        )
                         // In the card the bar draws the card, this part of it too.
                         .then(
                             if (merged) Modifier else Modifier.background(LibraryColors.Background, shape)
@@ -1614,7 +1818,9 @@ object QuickReplyWindow {
                         Modifier.fillMaxWidth()
                             .wrapContentHeight(Alignment.Top, unbounded = true)
                             .heightIn(max = most)
-                            .onSizeChanged { fitDrawer(context, it.height) },
+                            .onSizeChanged { fitDrawer(context, it.height) }
+                            // Its own contents over the move's second half (DrawerMorph.content).
+                            .graphicsLayer { alpha = if (morphing) com.chencohen.ptt.talk.live.DrawerMorph.content(m) else 1f },
                     ) {
                         Spacer(Modifier.height(if (merged) 8.dp else top))
                         // In the card there is no header: her face is above.
@@ -1732,6 +1938,8 @@ object QuickReplyWindow {
                                 contact = current.takeIf { Group.idOf(it) == null },
                             ),
                             onPill = { w, ringed -> callPill = w; contactRinged = ringed },
+                            morph = if (rest != null && morphing) inDrawer(rest) to m else null,
+                            onDrawn = { yes -> callShown(context, current, yes) },
                         )
                     }
                 }

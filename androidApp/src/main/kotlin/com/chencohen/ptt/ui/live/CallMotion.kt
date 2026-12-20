@@ -36,7 +36,7 @@ data class CallLook(
 }
 
 /** Coming or going where nothing was: smaller round its centre, unseen. */
-private fun CallLook.away(): CallLook = copy(x = x + w * 0.2f, y = y + h * 0.2f, w = w * 0.6f, h = h * 0.6f, corner = corner * 0.6f, alpha = 0f)
+internal fun CallLook.away(): CallLook = copy(x = x + w * 0.2f, y = y + h * 0.2f, w = w * 0.6f, h = h * 0.6f, corner = corner * 0.6f, alpha = 0f)
 
 /** Placed at [l]'s frame. */
 internal fun Modifier.at(l: CallLook): Modifier = this.offset(l.x.dp, l.y.dp).size(l.w.dp.coerceAtLeast(0.dp), l.h.dp.coerceAtLeast(0.dp))
@@ -47,6 +47,18 @@ internal fun Modifier.at(l: CallLook): Modifier = this.offset(l.x.dp, l.y.dp).si
  * FastOutSlowIn). An item that comes grows from its frame's centre, one that goes shrinks into it; the call's shell
  * grows out of the push pill it becomes and shrinks back into it ([becomes]).
  */
+/**
+ * The pill <-> drawer move (DrawerMorph): every item between its look in the pill ([pill]) and its own place
+ * ([target]) at the move's eased [t], on the same clock as the drawer's surface; one only in the pill fades into it,
+ * one only in the drawer grows out of its place.
+ */
+internal fun mixLooks(pill: Map<String, CallLook>, target: Map<String, CallLook>, t: Float): Map<String, CallLook> =
+    (pill.keys + target.keys).associateWith { k ->
+        val a = pill[k] ?: target.getValue(k).away()
+        val b = target[k] ?: pill.getValue(k).away()
+        CallLook.lerp(a, b, t)
+    }
+
 class CallMotion(
     /** Whose motion it is, in the trace ([trace]): the app's call ("app"), the floating window's, the lab's. */
     val name: String = "",

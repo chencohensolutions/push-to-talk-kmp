@@ -256,6 +256,19 @@ is in it (`CallOfLiveTest`).
   - Before (the same day): C put today's pill at the header line's far end with the videos' card in its own row;
     earlier the call was centred in a row of its own under the header, and before that it floated over the messages. The call over other
   apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
+  - **Out of the pill and back into it** (2026-12-20, hen: "the entrance of the floating chat window is with transparent
+    to indicate clicking below, it shouldn't, also i want transition between the pill and the floating chat window";
+    shared `DrawerMorph`, tested in `DrawerMorphTest`): a tap on the call's pill, a voice pill or the chip opens the
+    drawer solid and touchable from its first frame, and in one 300 ms move (the call's curve) the drawer grows out of
+    the tapped pill's frame to its own, its corners going from the pill's round ends to the drawer's; the pill's
+    faces, rings and time travel to their places in the header (`CallTop`'s `morph`, on the drawer's clock: the
+    pill's looks, which FloatingCall publishes as `FloatingCall.rest`, to the header's); the name, the messages and
+    the bottom row fade in over the move's second half. The call's window lets its pill go on the frame the drawer
+    draws the call (`QuickReplyWindow.callDrawn`), so there is one pill on the screen, never two, never none. Closing
+    (a tap outside, Back, a pull, blur) runs the same move backwards to the pill's resting frame, where the call's
+    window takes the call back with those very looks (`handBack`), and the drawer goes a frame later. With nothing
+    to go back to (the call ended, the chip gone) it goes up as before. Drawn by the row instead (its pill stays over
+    the drawer), the drawer grows out of that pill's frame and shrinks back into it.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
   "A hands-free call at the top"). **Its tap opens the floating chat's drawer** (2026-12-20, hen: "i thought that no bar
   is with option to expand the pill into floating window with hangout and chat"; shared `FloatingView.callTap`): a call
