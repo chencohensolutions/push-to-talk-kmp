@@ -79,6 +79,8 @@ internal object FloatingCall {
     private var params: WindowManager.LayoutParams? = null
     private var owner: QuickReplyWindow.Owner? = null
     private var chatState by mutableStateOf<String?>(null)
+    /** The floating view as last synced: the chip and the silenced pills come from it (FloatingPush). */
+    private var floatingNow by mutableStateOf(com.chencohen.ptt.talk.live.FloatingView.NONE)
     /** Where the window really is on the screen (px): the call is drawn that much to the left and up. */
     private var origin by mutableStateOf(IntOffset(0, 0))
     /** The chat the call is drawn for, kept a moment through a renewal's gap. */
@@ -95,11 +97,12 @@ internal object FloatingCall {
         val bar = view.bar
         // The floating chat stands in for the bar while it shows (its chat's call drawn in it, CallInChat).
         val floatingChat = FloatingWindows.frontNow.floatingChat
-        val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat } + listOfNotNull(floatingChat)).distinct()
+        // Without the bar, the calls it kept through their gaps are the store's (FloatingView.calls).
+        val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat } + view.calls + listOfNotNull(floatingChat, view.chip?.chat)).distinct()
         // On the lock view too (2026-12-09, hen: every screen on the new call pill), a window inside the lock view's (onHost).
         // Wherever the floating window shows anything: the bar, the floating chat, or the top row alone (the bar swiped
         // away; the row draws no call of its own, FloatingRow.refreshTop).
-        val shows = (FloatingWindows.pillWindow != null || floatingChat != null || view.row.isNotEmpty()) &&
+        val shows = (FloatingWindows.pillWindow != null || floatingChat != null || view.row.isNotEmpty() || view.calls.isNotEmpty() || view.chip != null) &&
             !FloatingWindows.frontNow.appOn.and(FloatingWindows.lockHost == null) &&
             // Where the floating window may show at all (not over the lock screen, where the bar doesn't come either:
             // the call's window flashed there alone as the phone was unlocked, 2026-12-14).
@@ -110,6 +113,9 @@ internal object FloatingCall {
             CallOfLive.shown(live)?.takeIf { it in chats }
                 ?: chats.firstOrNull { CallOfLive.plan(live.chat(it)).kind != CallCard.Kind.NONE }
                 ?: chats.firstOrNull { CallOfLive.onTop(live.chat(it)) }
+                // Without the bar: their push in a chat I silenced keeps its pill, and their voice that ended its chip.
+                ?: view.row.firstOrNull { it.silenced && it.chat in chats }?.chat
+                ?: view.chip?.chat
         // The bar docked at the top holds its own chat's call in its card: one capsule, no pill under it (2026-12-10,
         // hen: "isn't it supposed to be merged?"; FloatingMerged).
         val merged = FloatingBar.mergedTop() && FloatingWindows.pillWindow != null && floatingChat == null
@@ -128,6 +134,7 @@ internal object FloatingCall {
         }
         // The floating chat showing it draws it under its own header (CallInChat): no window of it here then.
         val inChat = keep != null && keep == floatingChat
+        floatingNow = view
         if (keep == chat && inChat == drawnInChat) return
         val was = chat
         chat = keep
@@ -190,6 +197,7 @@ internal object FloatingCall {
                                 inWindow = { l, t, r, b ->
                                     wanted(android.graphics.Rect((l * density).toInt(), (t * density).toInt(), (r * density).toInt(), (b * density).toInt()))
                                 },
+                                floating = floatingPush(context, state, c),
                             )
                         }
                     }
@@ -251,6 +259,34 @@ internal object FloatingCall {
         p.width = r.width().coerceAtLeast(1)
         p.height = r.height().coerceAtLeast(1)
         runCatching { w.context.getSystemService(WindowManager::class.java).updateViewLayout(w, p) }
+    }
+
+    /**
+     * Without the floating bar (FloatingView.BAR_SHOWN; 2026-12-19, hen chose "C, no bar"), off the lock view: the push
+     * pill's Silence, its tap into the floating chat's drawer, its swipe up, and the chip after their voice
+     * (com.chencohen.ptt.ui.live.FloatingPush). Null with the bar.
+     */
+    private fun floatingPush(context: Context, state: com.chencohen.ptt.messaging.MessagingState, c: String): com.chencohen.ptt.ui.live.FloatingPush? {
+        if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN || FloatingWindows.lockHost != null) return null
+        val view = floatingNow
+        return com.chencohen.ptt.ui.live.FloatingPush(
+            chip = view.chip?.takeIf { it.chat == c },
+            silenced = liveView(context, state).chat(c).bar.silence == com.chencohen.ptt.talk.live.BarButtons.Silence.ON,
+            unread = state.unread[c] ?: 0,
+            onPill = { chat ->
+                Log.i(TAG, "the drawer from the call's pill: $chat")
+                QuickReplyWindow.ask(context, chat)
+            },
+            onSilence = { chat, on ->
+                Log.i(TAG, if (on) "silence from the call's pill: $chat" else "unsilence from the call's pill: $chat")
+                com.chencohen.ptt.silence(context, chat, on)
+            },
+            onAway = { chat, chip ->
+                Log.i(TAG, "${if (chip) "chip" else "pill"} swiped away: $chat")
+                if (chip) FloatingWindows.store.chipAway() else FloatingWindows.store.swipedAway()
+                (context.applicationContext as? TalkApp)?.let { FloatingWindows.refloat(it) }
+            },
+        )
     }
 
     /** A tap on the call: full screen in the app, my run going on there, as the merged card's video did. */

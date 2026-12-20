@@ -53,6 +53,18 @@ class QuickReply {
         }
     }
 
+    /**
+     * The user asked for [chat] (2026-12-19, "C, no bar": a tap on their voice pill or its chip at the top): it shows,
+     * whatever the Floating chat setting says and whoever else it showed (the tap is the user's own ask, so busy or not,
+     * it switches); already shown, it only updates.
+     */
+    fun asked(chat: String): Step {
+        if (shown == chat) return Step.Update
+        waiting.remove(chat)
+        shown = chat
+        return Step.Show(chat)
+    }
+
     /** The window closed (by the user, by itself, or the conversation opened in the app): the next waiting, if any. */
     fun closed(openInApp: String? = null): String? {
         shown = null

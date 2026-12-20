@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -129,11 +131,19 @@ internal fun CallTop(
      * the window to take only that much of the screen.
      */
     inWindow: ((left: Float, top: Float, right: Float, bottom: Float) -> Unit)? = null,
+    /** Over other apps without the floating bar ([FloatingPush]); null: in the app, or with the bar. */
+    floating: FloatingPush? = null,
 ) {
     // Their renewals' gaps held (CallHold), so the call doesn't shrink and grow back between two bursts.
     val hold = remember(chat) { CallHold() }
     var holdTick by remember(chat) { androidx.compose.runtime.mutableIntStateOf(0) }
-    val people = CallOfLive.people(live)
+    // Without the bar, their push in a chat I silenced keeps its pill (Silence lit on it: RowItem.silenced), and their
+    // voice that ended is the chip in its place (FloatChip).
+    val shownLive = if (floating != null && live.muted && live.silenced.isNotEmpty()) live.copy(talkers = live.everyone) else live
+    val chip = floating?.chip?.takeIf { it.chat == chat }
+    val people = CallOfLive.people(shownLive).ifEmpty {
+        chip?.let { listOf(CallCard.Person(it.user, CallCard.Way.PUSH, it.since)) }.orEmpty()
+    }
     @Suppress("UNUSED_EXPRESSION") holdTick
     // Not someone who hung up (by them, or by me: "" is mine) or said they stopped: as in the UI lab, they leave at once.
     val held = hold.people(people, System.currentTimeMillis()) { u -> com.chencohen.ptt.talk.live.CallChatKeep.leftAt(live, u) }
@@ -178,7 +188,7 @@ internal fun CallTop(
         val placed = CallCard.place(plan, screen, full, ui, CallTopRoom.mineAt, allowAlone = true)
         if (end == null && CallOfLive.ME in placed.tiles) lastWithMe[0] = placed
         val ending = end?.takeIf { !endGone }?.let { lastWithMe[0] }?.let { CallCard.ended(it, CallOfLive.ME, screen) }?.let { if (endAway) it.away() else it }
-        val target = CallMotion.targets(placed, ending, CallOfLive.ME)
+        val target = FloatingPush.targets(CallMotion.targets(placed, ending, CallOfLive.ME), plan, floating, chip?.user, rtl)
         LaunchedEffect(target) { motion.go(target, 300) }
         dragAt?.let { (x, y) -> motion.pin(CallMotion.person(CallOfLive.ME), CallLook(x, y, CallCard.SMALL_W, CallCard.SMALL_H, CallCard.TILE_CORNER, 1f, 1f, 1f)) }
         val fullT by animateFloatAsState(if (placed.full) 1f else 0f, tween(300, easing = FastOutSlowInEasing), label = "full")
@@ -193,7 +203,7 @@ internal fun CallTop(
         } else {
             // What the window must hold: the call where it rests now and where it goes, a margin for the shadow.
             val all = if (ending != null) listOf(ending.shell, ending.copy().away().shell)
-                else listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray())
+                else listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray(), target[FloatingPush.SILENCE]?.rect())
             if (all.isNotEmpty()) SideEffect {
                 inWindow(all.minOf { it.x } - 12f, all.minOf { it.y } - 12f, all.maxOf { it.x + it.w } + 12f, all.maxOf { it.bottom } + 12f)
             }
@@ -237,15 +247,18 @@ internal fun CallTop(
         var grown by remember(chat) { mutableStateOf(false) }
         LaunchedEffect(grown) { if (grown) { kotlinx.coroutines.delay(6_000); grown = false } }
         LaunchedEffect(placed.full) { if (!placed.full) grown = false }
+        // Over other apps without the bar, my hands-free alone opens full screen too: its Hang up is the one way to stop
+        // it there now that the bar's Stop is gone (2026-12-19, "C, no bar").
+        val opens = plan.call || (floating != null && plan.kind != CallCard.Kind.NONE)
         val shellTap: () -> Unit = {
             when {
                 ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
                 full -> ui = !ui
-                plan.call -> onOpen()
+                opens -> onOpen()
             }
         }
         CallItems(
-            looks, fullT, since, plan.call, placed.moreCount, shellEnabled = plan.call || ending != null, screen = screen,
+            looks, fullT, since, plan.call, placed.moreCount, shellEnabled = opens || ending != null, screen = screen,
             onShellTap = shellTap,
             bar = { look ->
                 CallBar(
@@ -282,7 +295,7 @@ internal fun CallTop(
                     if (look.video > 0.01f && !(mine && placed.full)) {
                         Box(
                             Modifier.at(look).testTag("call-video-tap-${user.ifEmpty { "me" }}").combinedClickable(
-                                remember { MutableInteractionSource() }, null, enabled = plan.call || placed.full || ending != null,
+                                remember { MutableInteractionSource() }, null, enabled = opens || placed.full || ending != null,
                                 onDoubleClick = if (placed.full && !mine) ({ setMode(user, VideoView.doubleTap(modeOf(user), lastFill(user))) }) else null,
                             ) { shellTap() },
                         ) {
@@ -300,12 +313,40 @@ internal fun CallTop(
                         SeenLines(toldOfMe, CallCard.SMALL_W / CallCard.SMALL_H, everyone = false, nameOf = { nameOf(com.chencohen.ptt.messaging.Identity.user(it)) },
                             colourOf = { rings(false, com.chencohen.ptt.messaging.Identity.user(it)) }, modifier = Modifier.at(look).clip(RoundedCornerShape(look.corner.dp)))
                     }
+                    // Without the bar: a tap on a push pill (or the chip) opens the floating chat's drawer, a swipe up puts it away.
+                    if (floating != null && look.ring > 0.5f && look.video < 0.01f) {
+                        Box(
+                            Modifier.at(look).testTag(if (user == chip?.user) "call-chip" else "call-pill-tap-${user.ifEmpty { "me" }}")
+                                .pointerInput(chat) { detectTapGestures { floating.onPill(chat) } }
+                                .pointerInput(chat) {
+                                    var dy = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = { dy = 0f },
+                                        onDragEnd = { if (dy < -24.dp.toPx()) floating.onAway(chat, user == chip?.user) },
+                                    ) { _, d: Float -> dy += d }
+                                },
+                        )
+                        if (user == chip?.user && floating.unread > 0) {
+                            Text(
+                                if (floating.unread > 99) "99+" else floating.unread.toString(), color = Color.White, fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                fontWeight = FontWeight.Bold, maxLines = 1,
+                                modifier = Modifier.offset((look.x + look.w - 12f).dp, (look.y - 4f).dp).graphicsLayer { alpha = look.alpha }
+                                    .background(Color(0xFFE9504F), RoundedCornerShape(8.dp)).padding(horizontal = 4.dp).testTag("call-chip-unread"),
+                            )
+                        }
+                    }
                     if (mine && placed.full && look.video > 0.5f && placed.area != null) {
                         SmallWindowTouch(look, placed.area!!, onTap = { grown = !grown }, drag = { dragAt = it }, left = { x, y ->
                             CallTopRoom.mineAt = CallCard.smallFraction(placed.area!!, x, y)
                             dragAt = null
                         })
                     }
+        }
+        // Without the bar: Silence at the end of their push pill, moving with it (FloatingPush.targets).
+        if (floating != null) looks[FloatingPush.SILENCE]?.takeIf { it.alpha > 0.001f }?.let { l ->
+            Box(Modifier.at(l).graphicsLayer { alpha = l.alpha }, contentAlignment = Alignment.Center) {
+                com.chencohen.ptt.ui.contacts.SilenceButton(l.w.dp, floating.silenced, "call-pill-silence") { floating.onSilence(chat, !floating.silenced) }
+            }
         }
         // My window tapped: grown in place, each one's line in their colour with their name, who sees it all said under.
         // A tap, or 6 s, puts it back.
@@ -418,5 +459,55 @@ internal fun callRings(chat: String): (mine: Boolean, user: String?) -> androidx
     val settings = state.talkSettings
     return remember(settings, members, light, chat, me) {
         { mine, user -> androidx.compose.ui.graphics.Color(PillRings.ringOf(settings, chat, mine, user, members, me, light)) }
+    }
+}
+
+
+/**
+ * The call's pill over other apps without the floating bar (2026-12-19, hen chose "C, no bar" of
+ * docs/screens/mocks/floating-bar-rethink; FloatingCall): their push alone gets Silence at its end ([SILENCE]) ([silenced]: lit,
+ * the chat's 5-minute mute, BarButtons.Silence), a tap on a push pill opens the floating chat's drawer ([onPill]), a
+ * swipe up puts it away ([onAway]), and their voice that ended is the chip ([chip]: their face only, smaller, with
+ * the chat's [unread] count on its corner) in the same place, in the call's one move.
+ */
+internal class FloatingPush(
+    val chip: com.chencohen.ptt.talk.live.ChipItem?,
+    val silenced: Boolean,
+    val unread: Int,
+    val onPill: (chat: String) -> Unit,
+    val onSilence: (chat: String, on: Boolean) -> Unit,
+    val onAway: (chat: String, chip: Boolean) -> Unit,
+) {
+    companion object {
+        /** Silence's key among the call's items: it moves with them. */
+        const val SILENCE = "silence"
+        /** Silence's size beside the 44 dp push pill, and its gap. */
+        const val SILENCE_DP = 40f
+        const val GAP_DP = 6f
+        /** The chip's frame: their face 28 dp in its ring. */
+        const val CHIP_DP = 36f
+
+        /**
+         * [target] with the chip and Silence (no change in the app, [floating] null): the chip's person shrunk round its
+         * pill's centre; Silence just after their one push pill while nobody is hands-free (a call has its own buttons).
+         */
+        fun targets(target: Map<String, CallLook>, plan: CallCard.Plan, floating: FloatingPush?, chipUser: String?, rtl: Boolean): Map<String, CallLook> {
+            if (floating == null) return target
+            val out = LinkedHashMap(target)
+            if (chipUser != null) {
+                val key = CallMotion.person(chipUser)
+                out[key]?.let { l -> out[key] = l.copy(x = l.x + (l.w - CHIP_DP) / 2, y = l.y + (l.h - CHIP_DP) / 2, w = CHIP_DP, h = CHIP_DP, corner = CHIP_DP / 2) }
+                return out
+            }
+            val theirs = plan.pushers.lastOrNull { it != CallOfLive.ME }
+            if (plan.kind == CallCard.Kind.NONE && theirs != null) {
+                val pills = plan.pushers.mapNotNull { out[CallMotion.person(it)] }
+                // At the end in the language's order: the right in English, the left in Hebrew.
+                val end = (if (rtl) pills.minByOrNull { it.x } else pills.maxByOrNull { it.x + it.w }) ?: return out
+                val x = if (rtl) end.x - GAP_DP - SILENCE_DP else end.x + end.w + GAP_DP
+                out[SILENCE] = CallLook(x, end.y + (end.h - SILENCE_DP) / 2, SILENCE_DP, SILENCE_DP, SILENCE_DP / 2)
+            }
+            return out
+        }
     }
 }

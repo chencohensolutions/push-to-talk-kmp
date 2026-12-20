@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,7 +87,37 @@ fun PretendOutside(state: LabState, plan: CallCard.Plan, hangUp: (() -> Unit)?) 
                 }
             }
         }
-        FloatingBar(state, plan, hangUp, maxWidth.value, maxHeight.value, top.value)
+        // The bar is not shown (FloatingView.BAR_SHOWN, 2026-12-19): its code stays until it is deleted.
+        if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN) FloatingBar(state, plan, hangUp, maxWidth.value, maxHeight.value, top.value)
+        else state.drawer?.let { user -> PretendDrawer(state, user) }
+    }
+}
+
+/**
+ * The floating chat's drawer as a tap on the pill or the chip opens it (QuickReplyWindow): the chat's last words, its
+ * text box, and the bottom row Silence, Push (its full 60 dp), Hang up. Pretend: Push and Hang up just close it.
+ */
+@Composable
+private fun BoxScope.PretendDrawer(state: LabState, user: String) {
+    val p = state.person(user)
+    Column(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .background(LibraryColors.Raised).padding(16.dp).testTag("lab-drawer"),
+    ) {
+        Text(p.name, color = LibraryColors.OnBackground, style = LibraryType.PageTitle)
+        Text("…", color = LibraryColors.Muted, style = LibraryType.Body, modifier = Modifier.padding(vertical = 12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.chencohen.ptt.ui.contacts.SilenceButton(40.dp, state.silenced, "lab-drawer-silence") { state.silenced = !state.silenced }
+            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background))
+            Box(
+                Modifier.size(60.dp).clip(CircleShape).background(LibraryColors.Accent).clickable { state.drawer = null }.testTag("lab-drawer-push"),
+                contentAlignment = Alignment.Center,
+            ) { Text("Push", color = Color.White, style = LibraryType.Tiny) }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9504F)).clickable { state.drawer = null }.testTag("lab-drawer-close"),
+                contentAlignment = Alignment.Center,
+            ) { Text("✕", color = Color.White) }
+        }
     }
 }
 

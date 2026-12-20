@@ -150,7 +150,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   Notify only chat gets the plain missed push, as before. Its talker is told "Saved: phone asleep".
 - **Talk back** (2026-11-22, hen: the Talk screen, not a voice message): opens that conversation's Talk screen, the
   big hold-to-talk button with the microphone already open; over the lock screen Android asks to unlock first.
-- **Floating window** (2026-11-24, hen picked "A, a small pill at the bottom"; voice "c, but remove the wave, make
+- **Floating window** (the floating bar parts of this are **not shown since 2026-12-19**, "No floating bar" below; kept until deleted) (2026-11-24, hen picked "A, a small pill at the bottom"; voice "c, but remove the wave, make
   the green circle glow as the voice"). Settings › Notifications and sounds › Floating talk bar (was Settings › Talk › Reply bubble over other apps) (off by default; needs
   Android's "Display over other apps", asked for when it's turned on). While the phone is in use and unlocked and the
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
@@ -599,7 +599,47 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 - **Reply window:** for 30 s after a woken burst, a headset's or Bluetooth talk button (held) talks back to its sender
   instead of Buttons talk in; while Talk is ready runs, those buttons work with the screen off.
 
+## No floating bar (2026-12-19, hen chose C of docs/screens/mocks/floating-bar-rethink)
+
+hen asked to rethink the floating bar ("i want to rethink the floating bar, suggest ux") and chose **C, no bar**: the
+bar is removed; replies go through the top pill and the floating chat's drawer. The bar had grown into a second chat
+screen over every app, with its own dock, fold, menu and gestures, and still sat over the app beneath when nothing was
+said. Now only what is said floats, at the top, and a tap is a way into the reply.
+
+- **Off by one switch** (`FloatingView.BAR_SHOWN`, false). `FloatingStore` (the default) leaves `bar` null over other
+  apps; the bar's code (`FloatingBar`, `FloatingFace`, `FloatingMoon`, `FloatingMerged`, `FloatDock`'s bar places, `FaceBar`)
+  stays until it is deleted, and its sections below are **not shown, kept until deleted**. The **lock view** is as it
+  was: its bar with Dismiss, Push and Hang up over the lock screen (`FloatingWindows.enterLock`).
+- **Their voice is the pill at the top** (the call's push pill, `FloatingCall`/`CallTop`, or the row's `VoicePill`)
+  with **Silence** at its end (the chat's 5 minutes, lit while on, a second tap undoes: the same rule as
+  `BarButtons.Silence`; `call-pill-silence`, `float_pill_silence`). A muted chat's talker keeps the pill, Silence lit,
+  so it can be undone there. Silence sits beside the pill in the language's order (the right in English, the left in
+  Hebrew), moving with it (`FloatingPush.targets`).
+- **A tap on the pill opens the floating chat's drawer** for that chat (`QuickReplyWindow.ask`, shared
+  `QuickReply.asked`): even with Floating chat off in settings and over a full-screen app, since I asked for it; it
+  ends "Dismissed until quiet" for that chat. Arrivals keep the full-screen rule (no drawer over a full-screen app).
+  A swipe up on the pill still puts it away. Another chat's pill opens its own chat, as before.
+- **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
+  0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
+  goes live at once.
+- **The chip** (shared `FloatChip`, `FloatChipTest`): when their voice ends, the pill shrinks into a chip in the same
+  place, in one 300 ms move: their face at 28 dp in their ring colour (a 36 dp frame) with the chat's unread count on
+  its corner (`call-chip`, `call-chip-unread`; `float_chip`, `float_chip_unread`). It stays **30 s**
+  (`FloatChip.SHOW_MS`), then leaves through the top. A tap opens the drawer, a swipe up dismisses it, a new voice
+  grows it back into the pill. One chip, the newest; none while the drawer is open, while anything else floats, or
+  while the chat is in a call the call's pill draws. It replaces the bar staying after a voice (`FloatingView.barStays`,
+  now the bar's only).
+- **My hands-free run outside the app** is drawn by the call's pill at the top; a tap on it opens full screen (it
+  only did for a call before, so my run alone could not be stopped without the bar), with Hang up there.
+- **Voice at the top, wherever videos were left**: the row's voice pills and the chip rest at the top centre even when
+  videos were last left at the bottom (a place often set beside the bar's bottom dock); videos keep their place
+  (`FloatingRow.placeFor`).
+- What leaned on the bar: `RoomInputs.pushShown` is now the drawer's Push only; `FloatDock.videosAt` and
+  `FloatingCall.followBar` see no bar and keep the top places; full-screen detection is the drawer's.
+
 ## The floating bar as one round face (2026-12-09, hen chose mock B3: docs/screens/mocks/floating-layout)
+
+**Not shown since 2026-12-19 (No floating bar, above); kept until deleted.**
 
 hen: "implement just the bar and how the merged bar with calls at the top"; the call's pill, video card and voice-push
 pills over other apps stay as they were. The rules are `FaceBar` (sharedLogic talk/live, tested); the drawing is

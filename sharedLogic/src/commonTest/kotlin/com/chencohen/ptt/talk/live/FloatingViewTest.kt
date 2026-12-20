@@ -32,7 +32,7 @@ class FloatingViewTest {
     fun leavingTheAppWhileTheyTalkShowsThemInTheSameStep() {
         // 2026-11-29, hen: "when testbot transmitting and I opened the chat and exit, I suppose to see that he is still
         // transmitting": the chat still counted as in front a moment after the app left.
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertFalse(store.update(view(theyTalk, 2_000), open("testbot"), 2_000).showing, "their chat is open: nothing floats")
         val left = store.update(view(theyTalk, 2_100), open("testbot").with(FrontEvent.AppFront(false)), 2_100)
         assertEquals(listOf("testbot|testbot.1"), left.row.map { it.key })
@@ -46,23 +46,23 @@ class FloatingViewTest {
         // 2026-12-01, hen: "when leaving app, i don't see the floating layout, i still hear him": their push played from
         // behind after they stopped talking, so no one was "talking" and nothing floated.
         val behind = TalkUiState(playing = NowPlaying("testbot", "b1", "testbot", live = true))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         val left = store.update(view(behind, 2_000), Front(), 2_000)
         assertEquals("testbot", left.bar?.chat)
         assertEquals(listOf("testbot" to false), left.row.map { it.chat to it.mine })
         assertFalse(left.barStays)
         // Beside another chat's playing too.
         val beside = TalkUiState(talking = theyTalk.talking, alsoPlaying = listOf(NowPlaying("testbot2", "c1", "testbot2", live = true)))
-        assertEquals(setOf("testbot", "testbot2"), FloatingStore().update(view(beside, 2_000), Front(), 2_000).row.map { it.chat }.toSet())
+        assertEquals(setOf("testbot", "testbot2"), FloatingStore(barShown = true).update(view(beside, 2_000), Front(), 2_000).row.map { it.chat }.toSet())
         // A saved clip played again is not someone live.
-        assertFalse(FloatingStore().update(view(TalkUiState(playing = NowPlaying("testbot", "b1", "testbot", live = false)), 2_000), Front(), 2_000).showing)
+        assertFalse(FloatingStore(barShown = true).update(view(TalkUiState(playing = NowPlaying("testbot", "b1", "testbot", live = false)), 2_000), Front(), 2_000).showing)
     }
 
     @Test
     fun silencedTheBarStaysToTurnItOff() {
         // Their push playing out from behind (the bar not "live" by a talker), then I silence them from the bar.
         val behind = TalkUiState(playing = NowPlaying("testbot", "b1", "testbot", live = true))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertEquals("testbot", store.update(view(behind, 2_000), Front(), 2_000).bar?.chat)
         // What is left of it still playing doesn't count once silenced: no Hang up, no pill; the bar stays.
         val muted = behind.copy(dismissed = mapOf("testbot" to 300_000L))
@@ -77,7 +77,7 @@ class FloatingViewTest {
 
     @Test
     fun aChatOpenedTakesItsItemsOutOfTheRow() {
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertEquals("testbot", store.update(view(theyTalk, 2_000), Front(), 2_000).bar?.chat)
         val opened = store.update(view(theyTalk, 2_100), open("testbot"), 2_100)
         assertNull(opened.bar)
@@ -95,7 +95,7 @@ class FloatingViewTest {
             runs = mapOf(group to MyRun(group, PushState.LIVE, PushMode.HANDS_FREE_VOICE, false, 1_000, 1_000, false)),
             myHandsFreeSince = mapOf(group to 1_000L),
         )
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         // On the chat list my hands-free run is the call at the top of the app's screens (2026-12-09): nothing floats.
         assertFalse(store.update(view(talk, 2_000), inApp, 2_000).showing, "on the chat list: the call at the top draws it")
         val inB = store.update(view(talk, 2_100), open("testbot"), 2_100)
@@ -111,7 +111,7 @@ class FloatingViewTest {
     @Test
     fun theBarStaysAfterAHandsFreeCallUntilSwipedOrItsChatOpens() {
         val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertTrue(store.update(view(call, 2_000), Front(), 2_000).bar!!.live)
         val over = store.update(view(TalkUiState(), 9_000), Front(), 9_000)
         assertEquals("testbot", over.bar?.chat, "the bar stays for a reply")
@@ -123,7 +123,7 @@ class FloatingViewTest {
         store.swipedAway()
         assertNull(store.update(view(TalkUiState(), 11_000), Front(), 11_000).bar)
         // Again, and this time its chat opens: gone too.
-        val again = FloatingStore()
+        val again = FloatingStore(barShown = true)
         again.update(view(call, 2_000), Front(), 2_000)
         again.update(view(TalkUiState(), 9_000), Front(), 9_000)
         assertNull(again.update(view(TalkUiState(), 9_500), open("testbot"), 9_500).bar)
@@ -132,12 +132,12 @@ class FloatingViewTest {
 
     @Test
     fun comingToTheFrontPutsAwayWhatOnlyStayed() {
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         store.update(view(theyTalk, 2_000), Front(), 2_000)
         assertTrue(store.update(view(TalkUiState(), 3_000), Front(), 3_000).barStays)
         assertNull(store.update(view(TalkUiState(), 3_100), inApp, 3_100).bar, "the app came on screen")
         // Unless someone is live elsewhere: then the bar shows them, over the chat list.
-        val other = FloatingStore()
+        val other = FloatingStore(barShown = true)
         other.update(view(theyTalk, 2_000), Front(), 2_000)
         assertEquals("testbot", other.update(view(theyTalk, 2_100), inApp, 2_100).bar?.chat)
     }
@@ -145,7 +145,7 @@ class FloatingViewTest {
     @Test
     fun aHungUpCallKeepsTheBarForAReply() {
         val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         store.update(view(call, 2_000), Front(), 2_000)
         val ended = TalkUiState(hungUp = mapOf("testbot" to HungUp("testbot", 8_000)))
         assertNotNull(store.update(view(ended, 8_100), Front(), 8_100).bar)
@@ -156,7 +156,7 @@ class FloatingViewTest {
     @Test
     fun twoChatsLiveShowFacesInTheOrderTheyStartedAndATapChooses() {
         val two = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g1", 2_000, user = "testbot2"))))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         val v = store.update(view(two, 3_000), Front(), 3_000)
         assertEquals(listOf("testbot", group), v.bar!!.faces)
         assertEquals(group, v.bar!!.chat, "the latest to start")
@@ -170,7 +170,7 @@ class FloatingViewTest {
 
     @Test
     fun theFloatingChatsChatShowsInTheRowWithoutABar() {
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         val v = store.update(view(theyTalk, 2_000), Front(shown = mapOf(Surface.FLOATING_CHAT to "testbot")), 2_000)
         assertNull(v.bar, "the floating chat has its own buttons")
         assertEquals("testbot", v.rowChat)
@@ -181,7 +181,7 @@ class FloatingViewTest {
 
     @Test
     fun fullScreenLeftWithNothingLiveBringsTheBarBack() {
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         val full = Front(appOn = true, shown = mapOf(Surface.FULL_SCREEN to "testbot"))
         assertFalse(store.update(view(TalkUiState(), 1_000), full, 1_000).showing)
         val home = store.update(view(TalkUiState(), 1_100), Front(), 1_100)
@@ -191,7 +191,7 @@ class FloatingViewTest {
 
     @Test
     fun aSwipedAwayChatComesBackWithItsNextPush() {
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         store.update(view(theyTalk, 2_000), Front(), 2_000)
         store.swipedAway()
         assertFalse(store.update(view(theyTalk, 2_100), Front(), 2_100).showing, "away while that push goes on")
@@ -222,7 +222,7 @@ class FloatingViewTest {
             talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g1", 1_500, user = "testbot2"))),
         )
         val tab = Front(appOn = true, shown = mapOf(Surface.TALK_TAB to "testbot"))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertEquals(setOf("testbot", group), store.update(view(talk, 2_000), inApp, 2_000).row.map { it.chat }.toSet(), "on the chat list both float")
         val onTab = store.update(view(talk, 2_100), tab, 2_100)
         assertFalse(onTab.showing, "nothing over the Talk tab: not its chat, not the group")
@@ -239,7 +239,7 @@ class FloatingViewTest {
         assertEquals(setOf("testbot", group), home.row.map { it.chat }.toSet())
         // Back to the Talk tab while they are still live (Talk, Chats, Talk; 2026-11-30, the coordinator's testbot run):
         // nothing floats again, not even for a moment.
-        val talkAgain = FloatingStore()
+        val talkAgain = FloatingStore(barShown = true)
         assertFalse(talkAgain.update(view(talk, 3_000), tab, 3_000).showing)
         val onChats = talkAgain.update(view(talk, 3_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 3_100)
         assertNotNull(onChats.bar, "on Chats the bar is back")
@@ -250,7 +250,7 @@ class FloatingViewTest {
         assertFalse(talkAgain.update(view(talk, 4_000), tab, 4_000).showing)
         assertFalse(talkAgain.update(view(talk, 4_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, group)), 4_100).showing)
         // Nothing live when the tab is left: nothing comes back.
-        val quiet = FloatingStore()
+        val quiet = FloatingStore(barShown = true)
         quiet.update(view(talk, 2_000), tab, 2_000)
         assertFalse(quiet.update(view(TalkUiState(), 9_000), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 9_000).showing)
     }
@@ -258,13 +258,13 @@ class FloatingViewTest {
     // The old bar's card of voice pills (the lock view, a ringing call, the bottom dock).
     @Test
     fun voiceOnlyIsTheCardOfPillsAndAVideoIsNoCard() {
-        val voice = FloatingStore().update(view(theyTalk, 2_000), Front(), 2_000).card
+        val voice = FloatingStore(barShown = true).update(view(theyTalk, 2_000), Front(), 2_000).card
         assertNotNull(voice)
         assertEquals(listOf("testbot|testbot.1"), voice.pills.map { it.key })
         val video = LiveView.of(theyTalk, LiveInputs(me, 2_000, setOf("testbot.1")))
-        assertNull(FloatingStore().update(video, Front(), 2_000).card)
+        assertNull(FloatingStore(barShown = true).update(video, Front(), 2_000).card)
         // Nothing live, the bar only staying for a reply: no card.
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         store.update(view(theyTalk, 2_000), Front(), 2_000)
         assertNull(store.update(view(TalkUiState(), 9_000), Front(), 9_000).card)
     }
@@ -275,7 +275,7 @@ class FloatingViewTest {
         // floating window goes"); going home while they were still hands-free showed no bar. The app left between two
         // of their pushes: nobody live that moment, and nothing to stay for, the chat having been open.
         val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertEquals("testbot", store.update(view(call, 2_000), Front(), 2_000).bar?.chat, "home: their bar")
         assertFalse(store.update(view(call, 3_000), open("testbot"), 3_000).showing, "back in the chat: it goes")
         // A renewal's gap: their push ended, the next not yet come; the call goes on (callSince kept for the grace).
@@ -289,8 +289,8 @@ class FloatingViewTest {
         assertEquals("testbot", live.bar?.theirs?.user)
         assertFalse(live.barStays)
         // Still nothing over the open chat, or over another one, in a gap.
-        assertNull(FloatingStore().update(view(gap, 5_000), open("testbot"), 5_000).bar)
-        assertNull(FloatingStore().update(view(gap, 5_000), open("testbot2"), 5_000).bar)
+        assertNull(FloatingStore(barShown = true).update(view(gap, 5_000), open("testbot"), 5_000).bar)
+        assertNull(FloatingStore(barShown = true).update(view(gap, 5_000), open("testbot2"), 5_000).bar)
     }
 
     @Test
@@ -301,14 +301,14 @@ class FloatingViewTest {
         val running = calls.update(emptyMap(), mapOf("testbot" to 1_000L), emptyMap(), now = 1_000)
         assertEquals(mapOf("testbot" to 1_000L), running)
         val stopped = calls.update(emptyMap(), emptyMap(), emptyMap(), now = 3_000)
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertNull(store.update(view(TalkUiState(callSince = stopped), 4_000), open("testbot").with(FrontEvent.AppFront(false)), 4_000).bar)
     }
 
     @Test
     fun aCallSwipedAwayStaysAwayThroughItsRenewalsGaps() {
         val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         store.update(view(call, 2_000), Front(), 2_000)
         store.swipedAway()
         assertNull(store.update(view(call, 2_100), Front(), 2_100).bar)
@@ -330,7 +330,7 @@ class FloatingViewTest {
             myHandsFreeSince = mapOf("testbot" to since),
             callSince = mapOf("testbot" to 1_000L),
         )
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertEquals("testbot", store.update(view(mine(1_000), 2_000), Front(), 2_000).bar?.chat)
         val grace = TalkUiState(callSince = mapOf("testbot" to 1_000L))
         assertTrue(store.update(view(grace, 3_000), Front(), 3_000).barStays)
@@ -346,10 +346,91 @@ class FloatingViewTest {
     fun theAppInFrontWithAHandsFreeCallFloatsNothing() {
         // 2026-12-09: the call at the top of the app's screens draws it; the floating bar stayed over the Talk screen.
         val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))))
-        val store = FloatingStore()
+        val store = FloatingStore(barShown = true)
         assertFalse(store.update(view(call, 2_000), inApp, 2_000).showing)
         // A push only, off screen, still floats over the app's other pages.
-        assertTrue(FloatingStore().update(view(theyTalk, 2_000), inApp, 2_000).showing)
+        assertTrue(FloatingStore(barShown = true).update(view(theyTalk, 2_000), inApp, 2_000).showing)
         assertTrue(store.update(view(call, 2_100), Front(), 2_100).showing, "the app left: it floats")
+    }
+
+    // ---- Without the bar (2026-12-19, hen chose "C, no bar" of docs/screens/mocks/floating-bar-rethink) ----
+
+    @Test
+    fun theBarIsOffOverOtherAppsAndTheRowDrawsTheirPill() {
+        assertFalse(FloatingView.BAR_SHOWN, "hen chose C: no bar")
+        val store = FloatingStore()
+        val left = store.update(view(theyTalk, 2_000), Front(), 2_000)
+        assertNull(left.bar)
+        assertNull(left.merged)
+        assertNull(left.card)
+        assertFalse(left.barStays)
+        assertEquals(listOf("testbot|testbot.1"), left.row.map { it.key })
+        assertEquals("testbot", left.rowChat, "the row's own chat: the newest to start")
+        // The lock view keeps its bar (Dismiss, Push, Hang up).
+        assertEquals("testbot", FloatingStore().update(view(theyTalk, 2_000), Front(lockView = true), 2_000).bar?.chat)
+    }
+
+    @Test
+    fun afterTheirVoiceAChipForThirtySecondsThenNothing() {
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        val after = store.update(view(TalkUiState(), 4_000), Front(), 4_000)
+        assertNull(after.bar)
+        assertTrue(after.row.isEmpty())
+        assertEquals(ChipItem("testbot", "testbot", 4_000), after.chip)
+        assertEquals("testbot", after.rowChat, "the chip's chat")
+        assertTrue(after.showing)
+        assertNotNull(store.update(view(TalkUiState(), 33_999), Front(), 33_999).chip)
+        val gone = store.update(view(TalkUiState(), 34_000), Front(), 34_000)
+        assertNull(gone.chip)
+        assertFalse(gone.showing)
+    }
+
+    @Test
+    fun theChipGoesWithASwipeTheDrawerOrTheChatOpened() {
+        fun chipped(): FloatingStore = FloatingStore().also {
+            it.update(view(theyTalk, 2_000), Front(), 2_000)
+            assertNotNull(it.update(view(TalkUiState(), 3_000), Front(), 3_000).chip)
+        }
+        val swiped = chipped()
+        swiped.chipAway()
+        assertNull(swiped.update(view(TalkUiState(), 3_100), Front(), 3_100).chip)
+        val drawer = chipped()
+        assertNull(drawer.update(view(TalkUiState(), 3_100), Front(shown = mapOf(Surface.FLOATING_CHAT to "testbot")), 3_100).chip)
+        val opened = chipped()
+        assertNull(opened.update(view(TalkUiState(), 3_100), open("testbot"), 3_100).chip)
+        // Their row swiped up while they talk: no chip after their voice either.
+        val away = FloatingStore()
+        away.update(view(theyTalk, 2_000), Front(), 2_000)
+        away.swipedAway()
+        assertNull(away.update(view(TalkUiState(), 3_000), Front(), 3_000).chip)
+    }
+
+    @Test
+    fun silencedTheirPillStaysWithSilenceLit() {
+        val muted = theyTalk.copy(dismissed = mapOf("testbot" to 300_000L))
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        val still = store.update(view(muted, 2_100), Front(), 2_100)
+        assertEquals(listOf("testbot|testbot.1"), still.row.map { it.key }, "the pill stays")
+        assertTrue(still.row.single().silenced)
+        assertNull(still.chip)
+        // With the bar, a silenced talker is not in the row (the bar stayed for it instead).
+        assertTrue(FloatingStore(barShown = true).update(view(muted, 2_100), Front(), 2_100).row.isEmpty())
+    }
+
+    @Test
+    fun theDrawersChatIsTheRowsOwnAndACallIsKeptThroughItsGaps() {
+        val drawer = Front(shown = mapOf(Surface.FLOATING_CHAT to "testbot"))
+        val inDrawer = FloatingStore().update(view(theyTalk, 2_000), drawer, 2_000)
+        assertEquals("testbot", inDrawer.rowChat)
+        assertEquals(listOf("testbot|testbot.1"), inDrawer.row.map { it.key })
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val store = FloatingStore()
+        assertEquals(listOf("testbot"), store.update(view(call, 2_000), Front(), 2_000).calls)
+        val gap = store.update(view(TalkUiState(callSince = mapOf("testbot" to 1_000L)), 3_000), Front(), 3_000)
+        assertEquals(listOf("testbot"), gap.calls, "the call's pill keeps it through a renewal's gap")
+        assertNull(gap.chip, "a call is the call's pill, no chip")
+        assertTrue(store.update(view(call, 3_500), open("testbot"), 3_500).calls.isEmpty(), "its chat on screen draws it")
     }
 }

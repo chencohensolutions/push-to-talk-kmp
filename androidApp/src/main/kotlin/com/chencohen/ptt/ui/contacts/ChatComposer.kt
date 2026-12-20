@@ -436,7 +436,7 @@ internal fun ChatButtons(
     // hands-free; 2026-11-30, hen on the S25: "the push button should be the size as the mute button, across all
     // app"). The buttons beside it (+, End call) are 48 dp.
     val small by animateDpAsState(if (compact) 40.dp else 48.dp, label = "small buttons")
-    // The floating chat draws it a little smaller (LocalPushScale; 2026-12-12, hen picked the compact drawer B).
+    // A scale for a screen that wants Push smaller (LocalPushScale); the floating chat had 0.8 until 2026-12-19 ("C, no bar").
     val pushScale = LocalPushScale.current
     val big = PushRing.SIZE_DP.dp * pushScale
     // The language's own direction, for words in the row (the row itself is laid out left to right).

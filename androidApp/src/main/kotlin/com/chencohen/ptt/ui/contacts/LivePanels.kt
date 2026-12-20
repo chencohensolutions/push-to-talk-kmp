@@ -112,6 +112,10 @@ data class LiveNow(
     val bothLive: Boolean = false,
     /** My push is urgent (the red bell; 2026-11-25, hen): "You · Urgent" in red. */
     val myUrgent: Boolean = false,
+    /** The floating window without the bar: their voice ended, their face as the small chip (FloatChip). */
+    val chip: Boolean = false,
+    /** The floating window without the bar: theirs talks on in a chat I silenced (RowItem.silenced). */
+    val silenced: Boolean = false,
 )
 
 /** Test builds only (TestBubble): the other side shown live in the open chat without a real push. */

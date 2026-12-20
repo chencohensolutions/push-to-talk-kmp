@@ -401,6 +401,25 @@ object QuickReplyWindow {
         return step
     }
 
+    /**
+     * A tap on [which]'s voice pill or its chip at the top (2026-12-19, hen chose "C, no bar"): the drawer opens on it.
+     * It is my own ask: whatever the Floating chat setting says, though it was dismissed until quiet (that ends here),
+     * and over a full-screen app too ([askedFor]: the drawer's probe doesn't send it back to a notification).
+     */
+    fun ask(context: Context, which: String) = main.post {
+        val app = context.applicationContext
+        if (!android.provider.Settings.canDrawOverlays(app)) return@post
+        chatOpened(which)
+        if (phase != Phase.Floating) return@post
+        val step = synchronized(logic) { logic.asked(which) }
+        Log.i(TAG, "quick reply for $which: $step (asked from the row at the top)")
+        askedFor = which
+        if (step is QuickReply.Step.Show) show(app, which)
+    }
+
+    /** The chat the drawer was asked for by a tap ([ask]): no full-screen fallback for it. */
+    private var askedFor: String? = null
+
     /** The window is open on [chat] now (TalkBubble: no bottom pill over it; the window tells the live row itself). */
     fun showing(chat: String): Boolean = view != null && this.chat.value == chat
 
@@ -438,7 +457,8 @@ object QuickReplyWindow {
     /** The drawer's window got its first insets: the screen is free, or a full-screen app has it. */
     private fun fullScreenProbe(app: Context, frame: android.view.View, which: String, insets: android.view.WindowInsets) {
         if (probe != Probe.WAITING || probeChat != which || view !== frame) return
-        val full = !insets.isVisible(android.view.WindowInsets.Type.statusBars())
+        // Asked for by a tap: it shows, full screen or not.
+        val full = !insets.isVisible(android.view.WindowInsets.Type.statusBars()) && askedFor != which
         Log.i(TAG, "drawer for $which: ${if (full) "a full-screen app has the screen, a notification instead" else "the screen is free"}")
         if (!full) {
             probeFree(app)
@@ -916,6 +936,7 @@ object QuickReplyWindow {
 
     /** [v], the window, leaves the screen for good; the next conversation waiting shows. */
     private fun gone(app: Context, v: android.view.View) {
+        askedFor = null
         runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
         if (view === v) view = null
         closingView = null
@@ -1051,8 +1072,6 @@ object QuickReplyWindow {
     /** How far a pull down on the closed drawer's handle or header opens it (dp). */
     private const val OPEN_PULL_DP = 24
 
-    /** Push in the drawer: 48 dp of PushRing.SIZE_DP's 60. */
-    private const val DRAWER_PUSH_SCALE = 0.8f
 
     /** The first unseen one the pill opened the drawer for: it glides there once the whole list is in. */
     private val pendingJump = mutableStateOf<String?>(null)
@@ -1572,8 +1591,9 @@ object QuickReplyWindow {
                                 .onSizeChanged { if (it.height > 0 && composer != null) composerHeight = it.height }
                                 .then(if (composer == null && composerHeight > 0) Modifier.height(with(density) { composerHeight.toDp() }) else Modifier),
                         ) {
-                            // Push a little smaller here (48 dp, Mute in its place the same), as Fable's B.
-                            androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalPushScale provides DRAWER_PUSH_SCALE) { composer?.invoke() }
+                            // Push at its full size, 60 dp (PushRing.SIZE_DP), as everywhere: without the floating bar
+                            // it is the one Push over other apps (2026-12-19, hen chose "C, no bar"; 48 dp before).
+                            composer?.invoke()
                         }
                         Box(Modifier.fillMaxWidth().height(12.dp).then(pull).testTag("quick-handle"), contentAlignment = Alignment.Center) {
                             Box(

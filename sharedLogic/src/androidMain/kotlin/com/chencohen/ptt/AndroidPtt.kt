@@ -556,7 +556,12 @@ fun pushShowing(context: Context, chat: String?) {
  */
 fun showing(context: Context, surface: com.chencohen.ptt.talk.live.Surface, chat: String?) {
     val messaging = hub(context)
-    background.launch { messaging.showing(surface, chat) }
+    background.launch {
+        messaging.showing(surface, chat)
+        // Without the floating bar (FloatingView.BAR_SHOWN, 2026-12-19: "C, no bar") the floating chat's Push is the
+        // one Push over other apps: it holds its chat's room and the connection, as the bar's did (RoomInputs.pushShown).
+        if (surface == com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT && !com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN) messaging.pushShowing(chat)
+    }
 }
 
 /** The camera kept warm for push-to-video to [chat] from outside the screens (the reply bubble); null: let go. */
