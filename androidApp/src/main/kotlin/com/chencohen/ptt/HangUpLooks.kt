@@ -46,10 +46,14 @@ internal fun hangUpLooks(context: Context, state: MessagingState, list: List<Han
 }
 
 /** The chats on the Hang up beside Push on a chat's screen, as they change ([HangUps.watch]: also when a renewal's gap runs out). */
-internal fun hangUpLookFlow(context: Context): Flow<List<HangUpLook>> {
+internal fun hangUpLookFlow(context: Context, drawer: String? = null): Flow<List<HangUpLook>> {
     val app = context.applicationContext
     val states = messagingState(app)
     val list = HangUps.watch(states.map { liveView(app, it) }) { System.currentTimeMillis() }
-    return combine(list, states, pretendHangUps) { hangUps, state, _ -> hangUpLooks(app, state, withPretended(hangUps), com.chencohen.ptt.FloatingLook.lightPage(context)) }
+    return combine(list, states, pretendHangUps) { hangUps, state, _ ->
+        // The floating chat's drawer: my hands-free alone there has its Hang up too (HangUps.inDrawer).
+        val shown = if (drawer == null) hangUps else HangUps.inDrawer(hangUps, liveView(app, state).chat(drawer))
+        hangUpLooks(app, state, withPretended(shown), com.chencohen.ptt.FloatingLook.lightPage(context))
+    }
         .distinctUntilChanged()
 }

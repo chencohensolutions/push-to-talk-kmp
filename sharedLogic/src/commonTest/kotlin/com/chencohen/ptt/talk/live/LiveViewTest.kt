@@ -254,6 +254,30 @@ class LiveViewTest {
     }
 
     @Test
+    fun theDrawerHasAHangUpForMyHandsFreeAlone() {
+        // 2026-12-20, hen on the drawer with only their own hands-free: "there should be a way to end the call".
+        val alone = TalkUiState(own = OwnTalk("dana", "m", TalkPhase.TALKING, 1_000), myHandsFreeSince = mapOf("dana" to 1_000L), callSince = mapOf("dana" to 1_000L))
+        val chat = view(alone, now = 5_000).chat("dana")
+        assertTrue(HangUps.mineAlone(chat))
+        assertEquals(listOf(HangUp("dana", "dana")), HangUps.inDrawer(emptyList(), chat), "the drawer adds it")
+        assertEquals(emptyList(), HangUps().update(view(alone, now = 5_000), 5_000), "the chat's own rule is unchanged")
+        // Someone else live there: their Hang up as before, not a second one.
+        val withThem = alone.copy(talking = mapOf("dana" to listOf(free("dana", "a", 2_000))))
+        val them = view(withThem, now = 5_000).chat("dana")
+        assertFalse(HangUps.mineAlone(them))
+        val list = HangUps().update(view(withThem, now = 5_000), 5_000)
+        assertEquals(list, HangUps.inDrawer(list, them))
+        // Nothing of mine live, or only a held press: none added.
+        assertEquals(emptyList(), HangUps.inDrawer(emptyList(), view(TalkUiState(), now = 5_000).chat("dana")))
+        val held = TalkUiState(own = OwnTalk("dana", "m", TalkPhase.TALKING, 1_000))
+        assertFalse(HangUps.mineAlone(view(held, now = 5_000).chat("dana")))
+        // I hung up on it: gone; a new run after that hang up has it again.
+        assertFalse(HangUps.mineAlone(view(alone.copy(hungUp = mapOf("dana" to HungUp("", 2_000))), now = 5_000).chat("dana")))
+        val again = alone.copy(myHandsFreeSince = mapOf("dana" to 3_000L), hungUp = mapOf("dana" to HungUp("", 2_000)))
+        assertTrue(HangUps.mineAlone(view(again, now = 5_000).chat("dana")))
+    }
+
+    @Test
     fun theOtherChatsPillsInAChatsRow() {
         // 2026-11-30, hen ("C as drawn"): in the chat I'm in, a smaller pill per other chat I still hear: a group where
         // my hands-free waits (paused), a chat where someone talks to me; with who's live there and its call time.

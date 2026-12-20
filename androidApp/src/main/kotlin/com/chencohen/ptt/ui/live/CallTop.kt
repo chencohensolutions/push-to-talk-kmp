@@ -136,6 +136,9 @@ internal fun CallTop(
     // One person alone hands-free (my run too) opens full screen as a call does: the floating chat's drawer, where a
     // tap on the call there is the way to full screen (2026-12-20, FloatingView.callTap).
     opensAlone: Boolean = false,
+    // The room it takes under [line] (dp, moving with it), for a layout that keeps a row for it (the floating chat's
+    // drawer, 2026-12-20, hen: "the pill should feel embedded in the ui").
+    onRoom: ((Float) -> Unit)? = null,
 ) {
     // Their renewals' gaps held (CallHold), so the call doesn't shrink and grow back between two bursts.
     val hold = remember(chat) { CallHold() }
@@ -199,6 +202,7 @@ internal fun CallTop(
         val room = if (ending != null) (if (endAway) 0f else ending.shell.bottom - line + 8f)
             else if (placed.full) 0f else listOfNotNull(placed.shell, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
         val roomNow by animateFloatAsState(room.coerceAtLeast(0f), tween(300, easing = FastOutSlowInEasing), label = "room")
+        if (onRoom != null) SideEffect { onRoom(roomNow) }
         if (inWindow == null) {
             SideEffect { CallTopRoom.room = roomNow }
             DisposableEffect(Unit) { onDispose { CallTopRoom.room = 0f } }
@@ -413,7 +417,7 @@ private fun FullWindow(full: Boolean) {
  * pill as the app keeps it (CallChatKeep). A tap opens full screen in the app ([onOpen]).
  */
 @Composable
-internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (String) -> String, line: Float, onOpen: () -> Unit) {
+internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (String) -> String, line: Float, onOpen: () -> Unit, onRoom: (Float) -> Unit = {}) {
     val keep = remember(chat) { com.chencohen.ptt.talk.live.CallChatKeep() }
     var tick by remember(chat) { androidx.compose.runtime.mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") tick
@@ -432,7 +436,7 @@ internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (St
         kotlinx.coroutines.delay(wait.coerceAtLeast(0L))
         tick++
     }
-    if (drawn == null) return
+    if (drawn == null) { SideEffect { onRoom(0f) }; return }
     // Placed as on a phone-tall screen of the chat's width: the floating chat is short, and CallCard would read it as
     // a landscape screen. The window shows what falls in it.
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -440,12 +444,15 @@ internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (St
         Box(
             Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(maxWidth, tall.dp),
         ) {
-            CallTop(
-                chat = chat, live = live, title = title, nameOf = nameOf, line = line, full = false,
-                onOpen = onOpen, onClose = {}, onHangUp = {}, setOpen = { _, _ -> }, opensAlone = true,
-                // No room made under it, the system bars left as they are.
-                inWindow = { _, _, _, _ -> },
-            )
+            // Laid out in the drawer's own row, on its surface: no shadow of its own (2026-12-20).
+            androidx.compose.runtime.CompositionLocalProvider(LocalCallFlat provides true) {
+                CallTop(
+                    chat = chat, live = live, title = title, nameOf = nameOf, line = line, full = false,
+                    onOpen = onOpen, onClose = {}, onHangUp = {}, setOpen = { _, _ -> }, opensAlone = true, onRoom = onRoom,
+                    // The system bars left as they are; the drawer keeps the room it takes (onRoom).
+                    inWindow = { _, _, _, _ -> },
+                )
+            }
         }
     }
 }

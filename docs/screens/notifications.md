@@ -619,6 +619,12 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   `QuickReply.asked`): even with Floating chat off in settings and over a full-screen app, since I asked for it; it
   ends "Dismissed until quiet" for that chat. Arrivals keep the full-screen rule (no drawer over a full-screen app).
   A swipe up on the pill still puts it away. Another chat's pill opens its own chat, as before.
+- **The call in the drawer, and Hang up there always** (2026-12-20, hen: "the pill should feel embedded in the ui,
+  also there should be a way to end the call"): the call has its own row under the drawer's header, laid out, the
+  messages under it (calls.md, "The floating chat"); and the bottom row has Hang up whenever anything hands-free is
+  live in the chat, my own run alone included, where it ends my run as Stop sending does (shared
+  `HangUps.inDrawer`, `mineAlone`, tested in `LiveViewTest`; a hang up from before this run doesn't hide it). Only
+  the drawer: the chat's own screen keeps the rule that my run alone has no Hang up (its Push is the Stop).
 - **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
   0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
   goes live at once.

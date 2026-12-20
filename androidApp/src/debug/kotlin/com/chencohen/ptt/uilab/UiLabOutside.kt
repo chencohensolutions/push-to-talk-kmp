@@ -107,10 +107,11 @@ private fun BoxScope.PretendDrawer(state: LabState, user: String) {
             .background(LibraryColors.Raised).padding(16.dp).testTag("lab-drawer"),
     ) {
         Text(if (p.mine) state.callChatName else p.name, color = LibraryColors.OnBackground, style = LibraryType.PageTitle)
-        // The call under the drawer's header (CallInChat): a tap opens full screen.
+        // The call in its own row under the header (CallInChat, 2026-12-20): centred, 8 dp above and below, laid out (the
+        // messages under it); a tap opens full screen.
         if (plan.kind != CallCard.Kind.NONE) {
             Box(
-                Modifier.padding(top = 8.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background)
+                Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background)
                     .clickable { if (plan.call) { state.drawer = null; state.full = true } }.padding(horizontal = 16.dp, vertical = 10.dp)
                     .testTag("lab-drawer-call"),
             ) { Text(if (plan.call) "Call · tap for full screen" else "Hands-free", color = LibraryColors.OnBackground, style = LibraryType.Body) }
@@ -123,10 +124,15 @@ private fun BoxScope.PretendDrawer(state: LabState, user: String) {
                 Modifier.size(60.dp).clip(CircleShape).background(LibraryColors.Accent).clickable { if (mine.way == CallCard.Way.VOICE || mine.way == CallCard.Way.VIDEO) state.set(LabState.ME, CallCard.Way.OFF) else state.drawer = null }.testTag("lab-drawer-push"),
                 contentAlignment = Alignment.Center,
             ) { Text("Push", color = Color.White, style = LibraryType.Tiny) }
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9504F)).clickable { if (plan.kind != CallCard.Kind.NONE) state.hangUp(); state.drawer = null }.testTag("lab-drawer-close"),
+            // Hang up whenever anything hands-free is live here, my run alone too (HangUps.inDrawer); else only a close.
+            if (plan.kind != CallCard.Kind.NONE) Box(
+                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9504F)).clickable { state.hangUp(); state.drawer = null }.testTag("lab-drawer-hangup"),
                 contentAlignment = Alignment.Center,
-            ) { Text("✕", color = Color.White) }
+            ) { Text("☎", color = Color.White) }
+            else Box(
+                Modifier.size(44.dp).clip(CircleShape).background(LibraryColors.Background).clickable { state.drawer = null }.testTag("lab-drawer-close"),
+                contentAlignment = Alignment.Center,
+            ) { Text("✕", color = LibraryColors.OnBackground) }
         }
     }
 }

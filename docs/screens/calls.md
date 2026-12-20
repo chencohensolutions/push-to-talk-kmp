@@ -236,7 +236,11 @@ is in it (`CallOfLiveTest`).
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the
   right window.
 - **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer): the
-  same pill or card, centred just under the drawer's header, floating over its messages (no band); kept through a
+  same pill or card, centred under the drawer's header **in a row of its own** (2026-12-20, hen, on the S25 with the
+  pill over the text box: "the pill should feel embedded in the ui"): 8 dp above and below, the drawer growing for it
+  in the call's 300 ms move and shrinking when it ends, the messages under it, laid out with no shadow of its own on
+  the drawer's surface (`onRoom`, `LocalCallFlat`; the drawer's `quick-call-row`). Before, it floated over the
+  messages and, with none listed, over the text box; kept through a
   renewal's gap and for the call-ended pill as in the app; a tap opens full screen in the app. The call over other
   apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,

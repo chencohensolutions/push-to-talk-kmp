@@ -1425,6 +1425,8 @@ object QuickReplyWindow {
         LaunchedEffect(current) { title = runCatching { chatName(context, current) }.getOrDefault(current) }
         // Where its header ends (dp from the drawer's top): the call hangs under it.
         var headerBottom by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        // The room the call takes under it (dp, moving in the call's 300 ms): a row of its own in the drawer.
+        var callRoom by remember(current) { androidx.compose.runtime.mutableFloatStateOf(0f) }
         val typingUntil = if (Group.idOf(current) != null) state.typing.filterKeys { it.startsWith("$current/") }.values.maxOrNull() else state.typing[current]
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(typingUntil) {
@@ -1567,6 +1569,9 @@ object QuickReplyWindow {
                             }
                             UnreadPill(context, current, state, messages, hidden, list, Modifier.padding(start = 8.dp), inHeader = true)
                         }
+                        // The call's own row (2026-12-20, hen: "the pill should feel embedded in the ui"): under the
+                        // header, 8 dp above and below, growing and shrinking with it; the messages under it.
+                        if (!merged && callRoom > 0.5f) Spacer(Modifier.fillMaxWidth().height((callRoom + 8f * (callRoom / 16f).coerceAtMost(1f)).dp).testTag("quick-call-row"))
                         val openLabel = stringResource(R.string.quick_reply_open)
                         Box(Modifier.weight(1f, fill = false)) {
                         androidx.compose.foundation.lazy.LazyColumn(
@@ -1603,15 +1608,16 @@ object QuickReplyWindow {
                         }
                     }
                     // The call of the chat it shows (2026-12-09, hen: every screen on the new call pill): the same pill
-                    // or card as at the top of the app, centred under its header, floating over the messages; a tap
+                    // or card as at the top of the app, centred under its header in a row of its own (2026-12-20); a tap
                     // opens full screen in the app. The window over other apps leaves it to the drawer (FloatingCall).
                     if (!merged && headerBottom > 0f) {
                         val live = liveView(context, state).chat(current)
                         com.chencohen.ptt.ui.live.CallInChat(
                             chat = current, live = live, title = title,
                             nameOf = { u -> com.chencohen.ptt.messaging.ChatNames.user(state, u) },
-                            line = headerBottom,
+                            line = headerBottom + 8f,
                             onOpen = { FloatingCall.openFull(context, current) },
+                            onRoom = { callRoom = it },
                         )
                     }
                 }
@@ -1846,7 +1852,7 @@ object QuickReplyWindow {
                   }
                   .graphicsLayer { alpha = ((grow.floatValue - 0.15f) / 0.5f).coerceIn(0f, 1f) },
           ) {
-            val hangUps = androidx.compose.runtime.remember(context) { com.chencohen.ptt.hangUpLookFlow(context) }
+            val hangUps = androidx.compose.runtime.remember(context, current) { com.chencohen.ptt.hangUpLookFlow(context, drawer = current) }
             ConversationScreen(
                 user = current,
                 contact = state.contacts.firstOrNull { it.user == current },

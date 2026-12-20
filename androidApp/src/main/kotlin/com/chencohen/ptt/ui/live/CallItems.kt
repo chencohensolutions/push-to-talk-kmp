@@ -98,6 +98,9 @@ internal fun Modifier.callLayer(alpha: Float, elevation: Float, shape: androidx.
         this.clip = clip
     }
 
+/** The call laid out in a surface's own row (the floating chat's drawer): no shadow of its own over that surface. */
+internal val LocalCallFlat = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** The call screen's own ground: the card's grey deepening into it. */
 internal val FullGround = Color(0xFF0E1312)
 
@@ -106,10 +109,11 @@ internal val FullGround = Color(0xFF0E1312)
 internal fun CallShell(look: CallLook, fullT: Float, call: Boolean, onTap: () -> Unit, onLongPress: (() -> Unit)? = null, tag: String = "call-top") {
     val shape = RoundedCornerShape(look.corner.dp)
     val grey = pillGrey()
+    val lift = if (LocalCallFlat.current) 0f else 6f
     Box(
         // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
         // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
-        Modifier.at(look).callLayer(look.alpha, 6f * (1f - look.mark), shape, clip = true)
+        Modifier.at(look).callLayer(look.alpha, lift * (1f - look.mark), shape, clip = true)
             .background(lerp(grey, FullGround, look.mark))
             .testTag(tag)
             .combinedClickable(remember { MutableInteractionSource() }, indication = null, enabled = call || fullT > 0.5f || onLongPress != null, onLongClick = onLongPress, onClick = onTap),
@@ -139,12 +143,13 @@ internal fun CallPerson(
     val shape = RoundedCornerShape(look.corner.dp)
     val tileGround = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)
     val face = CallCard.faceSize(look.rect())
+    val flat = LocalCallFlat.current
     Box(
         // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
         // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
         // My small window in full screen floats over the others' video.
         Modifier.at(look).callLayer(
-            look.alpha, if (mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f && look.w < 200f) 6f + 10f * lift else 6f * look.ring,
+            look.alpha, if (mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f && look.w < 200f) 6f + 10f * lift else if (flat) 0f else 6f * look.ring,
             shape, scale = 1f + 0.04f * lift,
         )
             .testTag(tag)

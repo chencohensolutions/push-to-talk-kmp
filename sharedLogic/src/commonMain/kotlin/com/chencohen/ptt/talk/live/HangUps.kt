@@ -64,6 +64,22 @@ class HangUps {
         fun liveToMe(c: ChatLive): Boolean = c.othersLive && c.call == null && !c.hungUpHere && (!c.muted || c.talkers.isNotEmpty())
 
         /**
+         * My own hands-free run in [c] with nobody else live to me there: on the floating chat's drawer it has a Hang up
+         * too, which stops it (2026-12-20, hen: "there should be a way to end the call"; Talk.endCall). The chat's own
+         * screen keeps [liveToMe] alone: its Push is the Stop beside it, and the drawer is the one place over other apps.
+         */
+        fun mineAlone(c: ChatLive): Boolean {
+            val since = c.myHandsFreeSince ?: c.mine?.takeIf { it.live && it.handsFree }?.let { it.handsFreeSince.takeIf { s -> s > 0 } ?: it.since } ?: return false
+            // A hang up before this run started is an old one: this run is new (2026-12-20, emulators).
+            val hungUpOnIt = c.hungUpHere && (c.hungUp?.at ?: 0L) >= since
+            return c.call == null && !hungUpOnIt && !liveToMe(c)
+        }
+
+        /** [list] as the floating chat's drawer for [c] shows it: with [c] when only my hands-free is live there. */
+        fun inDrawer(list: List<HangUp>, c: ChatLive): List<HangUp> =
+            if (mineAlone(c) && list.none { it.chat == c.chat }) list + HangUp(c.chat, c.chat) else list
+
+        /**
          * The chats on Hang up as [views] change, for a screen with no clock of its own: a chat held over a gap goes when its
          * gap is over, though nothing else changed.
          */
