@@ -102,6 +102,8 @@
 "calls_autodl_wifi_body" = "להמתין לרשת אלחוטית לפני ההורדה.";
 "calls_autodl_charging" = "רק בזמן טעינה";
 "calls_autodl_charging_body" = "להמתין עד שהטלפון בטעינה.";
+"call_full_screen" = "מסך מלא";
+"chat_new_line" = "שורה חדשה";
 "call_save" = "שמירה";
 "call_save_stop" = "הפסקת השמירה";
 "call_save_ask" = "לשמור את השיחה?";
@@ -1441,7 +1443,7 @@
 "chat_whisper_on" = "בלחש · עד שאכבה";
 "chat_whisper_voice_only" = "הודעות מצלצלות כרגיל; רק הקול שלך רך יותר.";
 "chat_badge_whisper" = "שליחה בלחש";
-"chat_busy_until" = "הודעות יגיעו בלי צליל עד %1$@: בהתכתבות הזאת היו הודעות ב־5 הדקות האחרונות.";
+"chat_busy_until" = "הודעות יגיעו בלי צליל עד %1$@: בהתכתבות הזאת היו הודעות בדקה האחרונה.";
 "chat_busy_sound_next" = "ההודעה הבאה תגיע עם צליל.";
 "chat_busy_sound_pill" = "צליל להודעה הבאה";
 "chat_busy_badge" = "הודעות מגיעות בלי צליל";

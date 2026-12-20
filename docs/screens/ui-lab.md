@@ -19,6 +19,15 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   (hold it: my push, voice only) and Hang up beside it while I'm in the call; a second chat (Noa); the Talk home list.
   The call stays at the top, centred, on all of them. **Outside the app** (`lab-go-outside`): a pretend phone home
   screen with Talk's floating window over it: the same pill or card at the top centre, 4 dp under the status bar, and
+  **no floating bar** (2026-12-19, notifications.md "No floating bar"): their push pill with Silence at its end
+  (`lab-pill-silence`), a tap on it (`lab-pill-tap-<user>`) opens a pretend drawer (`lab-drawer`: Silence, a text box,
+  Push at 60 dp, Hang up `lab-drawer-hangup` while anything hands-free is live, my run alone too, else a close
+  `lab-drawer-close`; `lab-drawer-silence`, `lab-drawer-push`; a tap on the call's pill opens it too, with its header as one
+  grey pill, `lab-drawer-header-pill`, as the drawer's A of 2026-12-20 (hen chose C, then A): the face and name at
+  its start, the contact's face ringed while they are on voice, the time and the other ringed faces at its far end,
+  `lab-drawer-call`, and the tiles in it grown into a card, `lab-drawer-call-card`; a tap on either: full screen), and when the push ends the
+  pill shrinks into the chip (`lab-chip`, unread `lab-chip-unread`) for 30 s (x4 slow); a tap opens the drawer, a swipe
+  up puts it away. The bar below is kept for when `FloatingView.BAR_SHOWN` is on (its dock button hides while it is off):
   the floating bar as one round face (FaceBar, notifications.md "The floating bar as one round face": the chat's face
   is Push, the half moon in the capsule's far end (`drawMoon`) opens Silence, Chat, Hang up, which take its place, and a tap outside folds them; a menu opened by hand folds by itself
   after 5 s untouched; the menu opens by itself while Dana or Avi pushes and 3 s after, and stays out in a call) on
@@ -67,7 +76,8 @@ Under the pretend phone (never over its top), folded and unfolded by its handle 
 | One to one / group, "+2 more" (Eli and Maya: five or six people) | `lab-chat-one`, `lab-chat-group`, `lab-more` |
 | Slow motion (every move x4) | `lab-slow` |
 | Each person (Dana, Noa, Avi, Eli, Maya, You): Off, Push (held), Hands-free voice, Hands-free video | `lab-<user>-off/-push/-voice/-video` (`me` for You) |
-| Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (side, bottom, top: one tap each), its Silence | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock`, `lab-bar-silence` |
+| Call chat, Other chat, Talk home, Outside the app, Back; the floating bar's dock (side, bottom, top: one tap each; only while `BAR_SHOWN`), its Silence | `lab-go-call`, `lab-go-other`, `lab-go-home`, `lab-go-outside`, `lab-back`, `lab-bar-dock`, `lab-bar-silence` |
+| Outside the app with no bar (2026-12-19): the pill's Silence and tap, the chip and its unread count, the pretend drawer (growing out of the pill and back, `DrawerMorph`, 2026-12-20) | `lab-pill-silence`, `lab-pill-tap-<user>`, `lab-chip`, `lab-chip-unread`, `lab-drawer`, `lab-drawer-morph`, `lab-drawer-outside`, `lab-drawer-expand`, `lab-drawer-header-pill`, `lab-drawer-call`, `lab-drawer-call-card`, `lab-drawer-silence`, `lab-drawer-push`, `lab-drawer-hangup`, `lab-drawer-close` |
 | The new floating bar (FaceBar, 2026-12-09): its capsule, face (Push), "···", menu items, the capsule at the top | `face-bar`, `face-bar-face`, `face-bar-more`, `face-bar-silence`, `face-bar-chat`, `face-bar-hangup`, `face-bar-close`, `face-bar-badge-*`; at the top `face-bar-time`, `face-bar-call-face-N` |
 | Full screen, Hang up, Mute | `lab-full`, `lab-hangup`, `lab-mute` |
 | Keyboard up/down (focuses the writing field) | `lab-keyboard` |

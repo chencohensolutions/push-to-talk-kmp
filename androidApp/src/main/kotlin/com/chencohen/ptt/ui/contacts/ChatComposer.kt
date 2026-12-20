@@ -1,5 +1,9 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.layout
@@ -69,6 +73,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -212,7 +217,11 @@ internal fun ComposeBubble(
                 cursorBrush = SolidColor(coral.copy(alpha = open)),
                 maxLines = 6,
                 enabled = !opens,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+                // The floating chat's Enter sends (2026-12-20, hen: "i want on floating chat, that enter on the keyboard
+                // will send the message"): the keyboard's Send key, and a hardware Enter; a blank box sends nothing. The
+                // app's own chat keeps Enter as a new line.
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (dashedOnly) ImeAction.Send else ImeAction.Default),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         // The resting words fade and slide a little as the caret comes.
@@ -229,6 +238,15 @@ internal fun ComposeBubble(
                     }
                 },
                 modifier = Modifier.weight(1f).focusRequester(focus)
+                    .then(
+                        if (dashedOnly) Modifier.onPreviewKeyEvent { e ->
+                            val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
+                            if (enter && !e.isShiftPressed) {
+                                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && text.isNotBlank()) send()
+                                true
+                            } else false
+                        } else Modifier,
+                    )
                     .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
@@ -238,6 +256,36 @@ internal fun ComposeBubble(
                         }
                     },
             )
+            // The floating chat's new line (2026-12-20, hen chose A: Enter sends there, so a ↵ button breaks the line):
+            // at the box's end once it holds text, fading with it; a tap puts a line break at the caret (over a
+            // selection), the focus and the keyboard kept. Shift+Enter on a hardware keyboard does the same.
+            if (dashedOnly && said == null) {
+                val shows by androidx.compose.animation.core.animateFloatAsState(if (text.isNotEmpty()) 1f else 0f, tween(150), label = "newline")
+                if (shows > 0.01f) {
+                    val newLine = stringResource(R.string.chat_new_line)
+                    Box(
+                        // 36 dp to touch, as Send beside it (the box's row is no taller for it).
+                        Modifier.padding(start = 4.dp).size(36.dp).graphicsLayer { alpha = shows }
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null, enabled = text.isNotEmpty(), role = Role.Button, onClickLabel = newLine,
+                            ) {
+                                val sel = field.selection
+                                val t = field.text.replaceRange(sel.min, sel.max, "\n")
+                                if (t.length <= 4_000) {
+                                    val next = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(sel.min + 1))
+                                    field = next
+                                    change(t)
+                                    caret(t, next.selection)
+                                }
+                                runCatching { focus.requestFocus() }
+                            }
+                            .semantics { contentDescription = newLine }
+                            .testTag("chat-new-line"),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LibraryIcons.NewLine, null, tint = LibraryColors.Muted, modifier = Modifier.size(20.dp)) }
+                }
+            }
             Spacer(Modifier.width(8.dp))
             // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell. Whisper is the
             // voice's only (2026-12-16, hen): Send stays as at Normal.
@@ -436,7 +484,7 @@ internal fun ChatButtons(
     // hands-free; 2026-11-30, hen on the S25: "the push button should be the size as the mute button, across all
     // app"). The buttons beside it (+, End call) are 48 dp.
     val small by animateDpAsState(if (compact) 40.dp else 48.dp, label = "small buttons")
-    // The floating chat draws it a little smaller (LocalPushScale; 2026-12-12, hen picked the compact drawer B).
+    // A scale for a screen that wants Push smaller (LocalPushScale); the floating chat had 0.8 until 2026-12-19 ("C, no bar").
     val pushScale = LocalPushScale.current
     val big = PushRing.SIZE_DP.dp * pushScale
     // The language's own direction, for words in the row (the row itself is laid out left to right).
@@ -873,9 +921,23 @@ private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 }
 
 /**
+ * What a video bubble's player row plays with (2026-12-20, hen's B, mocks in project files video-bubble-controls/):
+ * what plays now, playing a clip from a point in it, stopping, and full screen for the one playing.
+ */
+internal class VideoPlayer(
+    val playing: com.chencohen.ptt.talk.NowPlaying?,
+    val playFrom: (String, Long) -> Unit,
+    val stop: () -> Unit,
+    val showFull: (String) -> Unit,
+)
+
+/**
  * A video burst in the chat (2026-11-23, hen: "every video a person sends will be in the chat"): its first picture,
  * its length, and a play mark; a tap plays it full screen, a long press saves it as a file. Live: a "live" mark until
- * it is whole.
+ * it is whole. With a [player] (a chat's bubble; 2026-12-20, hen: "i want to see controls, like play and stop and
+ * seek", direction B), a row under the picture as the voice bubble has: Play or Pause, a seek bar, and the length or
+ * where it is. Play plays it here with sound (from where it was paused), Pause stops it there, the bar seeks; a tap on
+ * the picture opens it full screen, going on from where it is.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -888,62 +950,153 @@ internal fun VideoClipContent(
     compact: Boolean = false,
     /** Plays it in its bubble with sound, from the start (a tap, or the speaker). */
     playHere: ((String) -> Unit)? = null,
+    player: VideoPlayer? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val clip = message.clip ?: return
-    var thumb by remember(message.id) { androidx.compose.runtime.mutableStateOf(com.chencohen.ptt.ui.talk.ClipThumbs.cached(message.id)) }
+    // Its talker's whole copy (Clip.whole) is another clip: its own picture.
+    val thumbKey = if (clip.whole) message.id + "#whole" else message.id
+    var thumb by remember(thumbKey) { androidx.compose.runtime.mutableStateOf(com.chencohen.ptt.ui.talk.ClipThumbs.cached(thumbKey) ?: com.chencohen.ptt.ui.talk.ClipThumbs.cached(message.id)) }
     // Its first picture; the clip may not be here yet (still coming, or not uploaded yet): tried again until it is
     // (2026-11-24, hen: "when sending video the recipient see blank").
-    LaunchedEffect(message.id, clip.kept, live) {
+    LaunchedEffect(thumbKey, clip.kept, live) {
         var tries = 0
-        while (thumb == null && !live && tries++ < 60) {
-            thumb = com.chencohen.ptt.ui.talk.ClipThumbs.load(context, message.id)
-            if (thumb == null) kotlinx.coroutines.delay(1_500)
+        var got = com.chencohen.ptt.ui.talk.ClipThumbs.cached(thumbKey)
+        while (got == null && !live && tries++ < 60) {
+            got = com.chencohen.ptt.ui.talk.ClipThumbs.load(context, message.id, thumbKey)
+            if (got != null) thumb = got else kotlinx.coroutines.delay(1_500)
         }
     }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     val label = stringResource(R.string.clip_play)
     val ratio = thumb?.let { it.width.toFloat() / it.height } ?: 0.75f
-    // The most visible video in the chat plays here, muted and looping, while the app is in front (2026-11-24, hen).
+    // Playing here with sound (the row's Play), and where it was paused (kept while the chat shows it).
+    val withSound = player != null && !live && player.playing?.clip == message.id && player.playing.video
+    var pausedAt by remember(message.id) { androidx.compose.runtime.mutableStateOf<Long?>(null) }
+    // The most visible video in the chat plays here, muted and looping, while the app is in front (2026-11-24, hen);
+    // not while it plays with sound or stands paused, and never with the player row (2026-12-20, hen: "its playing the
+    // video twice or more and i can't stop it": the muted loop went on after it played, with no way to stop it).
     val autoplay = LocalVideoAutoplay.current
     val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val playingMuted = autoplay != null && !live && resumed && autoplay.current == message.id
+    val playingMuted = autoplay != null && player == null && !live && resumed && autoplay.current == message.id
     if (autoplay != null) androidx.compose.runtime.DisposableEffect(message.id) { onDispose { autoplay.gone(message.id) } }
-    Box(
-        Modifier.width(if (compact) 132.dp else if (ratio < 1f) 168.dp else 240.dp).aspectRatio(ratio)
-            .background(Color.Black, shape)
-            .clip(shape)
-            .then(if (autoplay != null) Modifier.onGloballyPositioned { c -> autoplay.seen(message.id, c.boundsInWindow()) } else Modifier)
-            // A double tap on the bubble plays it here with sound, from the start (2026-11-24, hen: a single tap does
-            // nothing, so scrolling can't start it); a long press selects it; the full screen: a tap while it plays.
-            // Without a chat around it (playHere null), a tap plays it full screen as before.
-            .then(if (playHere == null) Modifier.combinedClickable(role = Role.Button, onClickLabel = label, onLongClick = save?.let { s -> { s(message.id) } }) { play(message.id) } else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.animation.AnimatedVisibility(thumb != null, enter = androidx.compose.animation.fadeIn(tween(200)), modifier = Modifier.fillMaxSize()) {
-            thumb?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        }
-        // Over its first picture, so it starts with no flash.
-        if (playingMuted) com.chencohen.ptt.ui.talk.InlineVideo(message.id, Modifier.fillMaxSize())
-        if (playingMuted && playHere != null) {
-            val unmute = stringResource(R.string.clip_unmute)
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp)
-                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = unmute) { playHere(message.id) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(LibraryIcons.SpeakerOff, unmute, tint = Color.White, modifier = Modifier.size(16.dp)) }
-        }
-        val length = if (live) stringResource(R.string.clip_live) else clip.durationMs.takeIf { it > 0 }?.let { clipLength(it) }
-        if (length != null) {
-            Text(
-                length, color = Color.White, style = LibraryType.Tiny,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+    val width = if (compact) 132.dp else if (ratio < 1f) 168.dp else 240.dp
+    val picture = @Composable {
+        Box(
+            Modifier.width(width).aspectRatio(ratio)
+                .background(Color.Black, shape)
+                .clip(shape)
+                .then(if (autoplay != null) Modifier.onGloballyPositioned { c -> autoplay.seen(message.id, c.boundsInWindow()) } else Modifier)
+                // With the row: a tap on the picture is full screen (from where it plays, or from the start), a long
+                // press selects. Without a chat around it (playHere null), a tap plays it full screen as before.
+                .then(
+                    when {
+                        player != null -> Modifier.clickable(role = Role.Button, onClickLabel = label) {
+                            if (withSound) player.showFull(message.id) else {
+                                pausedAt = null
+                                play(message.id)
+                            }
+                        }
+                        playHere == null -> Modifier.combinedClickable(role = Role.Button, onClickLabel = label, onLongClick = save?.let { s -> { s(message.id) } }) { play(message.id) }
+                        else -> Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedVisibility(thumb != null, enter = androidx.compose.animation.fadeIn(tween(200)), modifier = Modifier.fillMaxSize()) {
+                thumb?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            }
+            // Over its first picture, so it starts with no flash.
+            if (withSound) com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = true)
+            else if (playingMuted) com.chencohen.ptt.ui.talk.InlineVideo(message.id, Modifier.fillMaxSize())
+            if (playingMuted && playHere != null) {
+                val unmute = stringResource(R.string.clip_unmute)
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = unmute) { player?.playFrom?.invoke(message.id, 0) ?: playHere(message.id) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.SpeakerOff, unmute, tint = Color.White, modifier = Modifier.size(16.dp)) }
+            }
+            val length = if (live) stringResource(R.string.clip_live) else clip.durationMs.takeIf { it > 0 }?.let { clipLength(it) }
+            if (length != null && (player == null || live)) {
+                Text(
+                    length, color = Color.White, style = LibraryType.Tiny,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
     }
-    @Suppress("UNUSED_EXPRESSION") onInverse
+    if (player == null || live) {
+        picture()
+        return
+    }
+    Column(Modifier.width(width)) {
+        picture()
+        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt) { pausedAt = it }
+    }
+}
+
+/**
+ * A video bubble's row (hen's B): Play or Pause in the voice bubble's circle, the seek bar in the bubble's ink, and the
+ * length, or where it is while it plays, stands paused or is dragged. [pausedAt] is kept by the bubble ([pause]).
+ */
+@Composable
+private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, pause: (Long?) -> Unit) {
+    val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
+    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
+    val white = onInverse && ink.luminance() > 0.5f
+    val total = totalMs.takeIf { it > 0 }
+    var dragging by remember(id) { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+    val at = when {
+        withSound -> player.playing?.playedMs ?: 0L
+        else -> pausedAt ?: 0L
+    }
+    // Played to its end: back at the start, as before it played.
+    androidx.compose.runtime.LaunchedEffect(withSound) { if (!withSound && pausedAt == null) dragging = null }
+    val fraction = dragging ?: if (total != null && (withSound || pausedAt != null)) (at.toFloat() / total).coerceIn(0f, 1f) else 0f
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val playLabel = stringResource(if (withSound) R.string.clip_stop else R.string.clip_play)
+        Box(
+            Modifier.size(32.dp).clip(CircleShape)
+                .background(if (white) Color.Black.copy(alpha = 0.25f) else ink.copy(alpha = 0.15f), CircleShape)
+                .testTag("video-play-$id")
+                .clickable(role = Role.Button, onClickLabel = playLabel) {
+                    if (withSound) {
+                        pause(player.playing?.playedMs ?: 0L)
+                        player.stop()
+                    } else {
+                        val from = pausedAt?.takeIf { total == null || it < total - 300 } ?: 0L
+                        pause(null)
+                        player.playFrom(id, from)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (withSound) LibraryIcons.Pause else LibraryIcons.Play, playLabel, tint = if (white) Color.White else ink, modifier = Modifier.size(16.dp)) }
+        com.chencohen.ptt.ui.media.SlimSeekBar(
+            fraction,
+            onDrag = { if (total != null) dragging = it },
+            onDone = {
+                val f = dragging
+                dragging = null
+                if (f != null && total != null) {
+                    val ms = (f * total).toLong()
+                    if (withSound) player.playFrom(id, ms) else pause(ms)
+                }
+            },
+            modifier = Modifier.weight(1f).height(28.dp).padding(horizontal = 8.dp),
+            color = ink,
+            tag = "video-seek-$id",
+        )
+        val shown = when {
+            dragging != null && total != null -> clipLength((dragging!! * total).toLong())
+            withSound || pausedAt != null -> clipLength(at)
+            total != null -> clipLength(total)
+            else -> null
+        }
+        if (shown != null) Text(shown, color = muted, style = LibraryType.Tiny)
+    }
 }
 
 /**

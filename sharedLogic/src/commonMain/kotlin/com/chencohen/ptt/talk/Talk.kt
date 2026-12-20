@@ -673,6 +673,9 @@ internal class Talk(
     var videoCapture: TalkVideoCapture? = null
     var sendVideo: (chat: String) -> Boolean = { false }
 
+    /** Whether [chat] keeps its video pushes as messages here (Keep videos in chat). */
+    var keepsVideo: (chat: String) -> Boolean = { false }
+
     /** The chat whose Talk screen keeps the camera warm (push-to-video); null: none. */
     var videoChat: String? = null
     var videoOut: TalkVideoOut? = null
@@ -795,6 +798,8 @@ internal class Talk(
 
     private sealed interface Captured {
         class Packet(val bytes: ByteArray, val audio: Boolean = true) : Captured
+        /** A voice push turned video ([upgradeVideo]): from here every packet is tagged, and what came before is too. */
+        data object VideoOn : Captured
         data object End : Captured
     }
 
@@ -840,6 +845,8 @@ internal class Talk(
         var mic: TalkCapture? = null
         /** The camera goes too (push-to-video): every packet is tagged (TalkVideo). */
         var video = false
+        /** The clip's audio packets are tagged ([TalkVideo.audio]); [consume]'s own, so it changes in order with them. */
+        var tagged = false
         var videoNumber = 0
         /** The video's bytes so far: past [VIDEO_BUDGET] the burst goes on with the voice only. */
         var videoBytes = 0L
@@ -928,6 +935,26 @@ internal class Talk(
     fun upgradeVideo(): Boolean {
         val out = outgoing?.takeIf { !it.voiceOnly && it.roomMode && !it.released && it.granted && !it.video } ?: return false
         if (live == null) return false
+        // My own copy of the push gets the camera's pictures from here (2026-12-20, hen: the bubble of a hands-free
+        // voice push turned video was black, its copy here only the voice, though marked video).
+        out.packets.trySend(Captured.VideoOn)
+        videoCapture?.let { camera ->
+            val on = cameraInto(out, camera, out.frames.toLong() * TalkAudioFormat.FRAME_MS)
+            runCatching { host?.log("push ${out.id.takeLast(6)} turned video: my copy's camera ${if (on) "on" else "not ready yet"}") }
+            // The camera not ready yet (it opens for the room at this moment): tried again while the push lasts, so my
+            // copy still gets its pictures (2026-12-20, hen: "it's not playing the video", a copy with no pictures).
+            if (!on) scope.launch {
+                repeat(CAMERA_RETRIES) { n ->
+                    delay(CAMERA_RETRY_MS)
+                    if (outgoing !== out || out.released) return@launch
+                    if (cameraInto(out, camera, out.frames.toLong() * TalkAudioFormat.FRAME_MS)) {
+                        runCatching { host?.log("push ${out.id.takeLast(6)}: my copy's camera on after ${n + 1} tries") }
+                        return@launch
+                    }
+                }
+                runCatching { host?.log("push ${out.id.takeLast(6)}: my copy's camera never came; its copy is voice only") }
+            }
+        }
         out.video = true
         _state.update { s -> s.copy(own = s.own?.takeIf { it.clip == out.id }?.copy(video = true) ?: s.own) }
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
@@ -936,6 +963,42 @@ internal class Talk(
             runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = out.handsFree, whisper = out.whisper)), PushKind.NONE) }
         }
         return true
+    }
+
+    /**
+     * [camera]'s pictures go into [out]'s clip, with where the face is; false when the camera can't be had. [offsetMs]:
+     * how far into the voice the camera starts, added to each picture's time so it keeps with the voice when played.
+     */
+    private fun cameraInto(out: Outgoing, camera: TalkVideoCapture, offsetMs: Long = 0): Boolean {
+        val on = camera.start { taken ->
+            val frame = if (offsetMs == 0L) taken else TalkVideo.Frame(taken.ptsMs + offsetMs, taken.key, taken.rotation, taken.data, taken.codec)
+            out.videoBytes += frame.data.size
+            if (out.videoBytes > VIDEO_BUDGET) {
+                camera.stop()
+                return@start
+            }
+            TalkVideo.pieces(out.videoNumber++ and 0xffff, frame).forEach { out.packets.trySend(Captured.Packet(it, audio = false)) }
+        }
+        // Where the face is, with the pictures (Follow face on the other phones; 2026-11-23, hen).
+        if (on) camera.faces { face -> out.packets.trySend(Captured.Packet(TalkVideo.face(face), audio = false)) }
+        return on
+    }
+
+    /**
+     * [out] turned video after it began: its voice so far, kept here untagged, is tagged now (the records sealed so far
+     * opened and sealed again; in the room only, so none of them went anywhere), and so is all that follows.
+     */
+    private fun tagFromStart(out: Outgoing) {
+        if (out.tagged) return
+        out.tagged = true
+        out.pendingBytes += out.pending.size
+        out.pending = out.pending.mapTo(mutableListOf()) { TalkVideo.audio(it) }
+        val sealed = out.records.flatMap { ClipRecords.parse(it) }
+        out.records.clear()
+        for (segment in sealed) {
+            val packets = ClipCrypto.open(out.key, out.id, segment.index, segment.last, segment.ciphertext) ?: continue
+            out.records += ClipRecords.record(segment.index, segment.last, ClipCrypto.seal(out.key, out.id, segment.index, segment.last, packets.map { TalkVideo.audio(it) }))
+        }
     }
 
     /** A Talk screen is on screen ([on]) or left: the microphone is kept open for an instant press, or closed. */
@@ -979,19 +1042,9 @@ internal class Talk(
         if (Group.idOf(chat) != null || _state.value.playing?.live != true) stopPlaying()
         // The camera first, so the voice's packets are tagged from the first one.
         val camera = videoCapture?.takeIf { !voiceOnly && (video ?: sendVideo(chat)) }
-        if (camera != null) {
-            out.video = camera.start { frame ->
-                out.videoBytes += frame.data.size
-                if (out.videoBytes > VIDEO_BUDGET) {
-                    camera.stop()
-                    return@start
-                }
-                TalkVideo.pieces(out.videoNumber++ and 0xffff, frame).forEach { out.packets.trySend(Captured.Packet(it, audio = false)) }
-            }
-            // Where the face is, with the pictures (Follow face on the other phones; 2026-11-23, hen).
-            if (out.video) camera.faces { face -> out.packets.trySend(Captured.Packet(TalkVideo.face(face), audio = false)) }
-        }
-        if (!mic.start { out.packets.trySend(Captured.Packet(if (out.video) TalkVideo.audio(it) else it)) }) {
+        if (camera != null) out.video = cameraInto(out, camera)
+        out.tagged = out.video
+        if (!mic.start { out.packets.trySend(Captured.Packet(it)) }) {
             if (out.video) camera?.stop()
             return refuse(chat, OwnTalk.MIC)
         }
@@ -1163,9 +1216,11 @@ internal class Talk(
     private suspend fun consume(out: Outgoing) {
         for (item in out.packets) {
             when (item) {
+                Captured.VideoOn -> tagFromStart(out)
                 is Captured.Packet -> {
-                    out.pending += item.bytes
-                    out.pendingBytes += item.bytes.size
+                    val bytes = if (item.audio && out.tagged) TalkVideo.audio(item.bytes) else item.bytes
+                    out.pending += bytes
+                    out.pendingBytes += bytes.size
                     if (item.audio) {
                         if (out.words) {
                             out.saidLock.locked { out.said += item.bytes }
@@ -1385,7 +1440,7 @@ internal class Talk(
             out.granted -> {
                 // Into the room only: no clip went up; the floor ends here instead of at its last segment.
                 if (out.roomMode) endFloor(out.id)
-                runCatching { host?.log("push ${out.id.takeLast(6)} ended: " + if (out.roomMode) "into the room only, no clip uploaded" else "clip uploaded (${out.index} segments)") }
+                runCatching { host?.log("push ${out.id.takeLast(6)} ended: " + (if (out.roomMode) "into the room only, no clip uploaded" else "clip uploaded (${out.index} segments)") + (if (out.video) "; my copy has ${out.frames} voice frames, ${out.videoNumber} pictures (${out.videoBytes} bytes)" else "")) }
                 clips.write(out.id, concat(out.records))
                 val kept = store.message(out.id)
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
@@ -1406,6 +1461,8 @@ internal class Talk(
                     scope.launch { commitWords(out, duration) }
                 }
                 else if (!kept?.clip?.keptBlobs.isNullOrEmpty() || !out.handsFree && !out.video) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
+                // A video push kept as a message: my own copy goes to them too.
+                if (out.roomMode && out.video) sendWhole(out.id)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -1915,6 +1972,8 @@ internal class Talk(
         if (clip.keptBlobs.isEmpty() && clip.kept && clip.kind == ClipKind.BURST) {
             texts.bubble(message.id, message.user, me()?.user.orEmpty(), clip.durationMs)
         }
+        // Kept for someone away after it ended: my own copy of a video goes to them too.
+        if (clip.kept && clip.video) sendWhole(message.id)
     }
 
     private fun onState(s: TalkState) {
@@ -2443,6 +2502,12 @@ internal class Talk(
                     store.putMessage(m.copy(clip = c.copy(video = c.video || clip.video, urgent = c.urgent || clip.urgent, whisper = whisperOf(clip))))
                 }
             }
+        }
+        // Its talker's own copy is up: fetched, and kept in place of what came through the room. Nothing else of a
+        // burst starts for it.
+        if (clip.wholeBlob.isNotEmpty() && kind == ClipKind.BURST) {
+            fetchWhole(clip.id, clip.wholeBlob)
+            return
         }
         if (outgoingCopy) return
         if (kind == ClipKind.VOICE) {
@@ -3121,7 +3186,8 @@ internal class Talk(
         val segments = (0..last).map { burst.segments[it] ?: return }
         burst.kept = true
         burst.fetch?.cancel()
-        clips.write(burst.id, concat(segments.map { ClipRecords.record(it.index, it.last, it.ciphertext) }))
+        // Its talker's whole copy came first: kept, not this one.
+        if (store.message(burst.id)?.clip?.whole != true) clips.write(burst.id, concat(segments.map { ClipRecords.record(it.index, it.last, it.ciphertext) }))
         store.message(burst.id)?.let { m ->
             // Neither played nor heard live here: a missed push, shown in the chat as its bubble (docs/design.md, "Fresh
             // pushes only play by themselves").
@@ -3143,20 +3209,37 @@ internal class Talk(
     private var historyPlayback: Playback? = null
 
     /** Plays a clip of the chat (a burst or a voice message), from this phone's copy or the server's. */
-    fun play(id: String) {
+    fun play(id: String) = play(id, 0)
+
+    /**
+     * Plays [id] from [fromMs] into it (a video bubble's seek bar, or Play after Pause; 2026-12-20, hen: "play and
+     * stop and seek"): the voice from there, and the pictures from the key frame at or before it, so the picture is
+     * whole at once. [NowPlaying.playedMs] counts from the clip's start.
+     */
+    fun play(id: String, fromMs: Long) {
         val message = store.message(id) ?: return
         val clip = message.clip ?: return
         stopPlaying()
         val player = player ?: return
         val from = if (message.outgoing) me()?.user.orEmpty() else message.author ?: message.user
-        _state.update { it.copy(playing = NowPlaying(message.user, id, from, live = false, video = clip.video)) }
-        if (clip.video) videoOut?.begin(id)
+        val start = fromMs.coerceAtLeast(0)
+        _state.update { it.copy(playing = NowPlaying(message.user, id, from, live = false, playedMs = start, video = clip.video)) }
+        if (clip.video) {
+            videoOut?.begin(id)
+            // The pictures' clock starts where the voice does.
+            if (start > 0) videoOut?.position(id, start)
+        }
         val splitter = TalkVideo.Splitter()
+        // Only the playback still current speaks for [id] (2026-12-20, hen: "its playing the video twice or more and i
+        // can't stop it"): a play stopped for a new play of the same clip told its end after the new one began, and that
+        // end cleared the new one's state and let go of it, so it played on with nothing left to stop it.
+        val self = arrayOfNulls<Playback>(1)
         val playback = player.open(
             live = false, catchUp = CatchUpMode.OFF,
-            onProgress = { played, behind -> scope.launch { progress(id, played, behind) } },
-            onDone = { scope.launch { done(id) } },
+            onProgress = { played, behind -> scope.launch { if (historyPlayback === self[0]) progress(id, start + played, behind) } },
+            onDone = { scope.launch { if (historyPlayback === self[0]) done(id) } },
         )
+        self[0] = playback
         historyPlayback = playback
         // Theirs sent as a whisper (2026-12-16, hen): softly here too, at its level of this phone's full loudness.
         if (playsWhispers && !message.outgoing && clip.whisper > 0) playback.soften(com.chencohen.ptt.messaging.Whisper.gain(clip.whisper, runCatching { volume?.playingShare() }.getOrNull()))
@@ -3173,17 +3256,115 @@ internal class Talk(
             }
             val segments = bytes?.let { runCatching { ClipRecords.parse(it) }.getOrNull() }.orEmpty()
             var frames = 0
+            // From the middle: the voice's packets before [start] are skipped, and the pictures before the key frame
+            // nearest under it (each frame's time is from the clip's start, as the voice's).
+            var skip = (start / TalkAudioFormat.FRAME_MS).toInt()
+            val held = ArrayList<TalkVideo.Frame>()
+            var showing = start == 0L
             for (segment in segments.sortedBy { it.index }) {
                 val packets = ClipCrypto.open(key, id, segment.index, segment.last, segment.ciphertext) ?: break
-                val audio = if (clip.video) splitter.split(packets, { frame -> videoOut?.frame(id, frame) }) { face -> videoOut?.face(id, face) } else packets
+                val audio = if (clip.video) {
+                    splitter.split(packets, { frame ->
+                        when {
+                            showing -> videoOut?.frame(id, frame)
+                            frame.ptsMs >= start && frame.key -> {
+                                showing = true
+                                videoOut?.frame(id, frame)
+                            }
+                            frame.ptsMs >= start -> {
+                                showing = true
+                                held.forEach { videoOut?.frame(id, it) }
+                                held.clear()
+                                videoOut?.frame(id, frame)
+                            }
+                            frame.key -> {
+                                held.clear()
+                                held += frame
+                            }
+                            held.isNotEmpty() -> held += frame
+                        }
+                    }) { face -> videoOut?.face(id, face) }
+                } else {
+                    packets
+                }
                 frames += audio.size
-                playback.write(audio)
+                if (skip >= audio.size) {
+                    skip -= audio.size
+                    continue
+                }
+                playback.write(if (skip > 0) audio.drop(skip) else audio)
+                skip = 0
             }
+            if (!showing) held.forEach { videoOut?.frame(id, it) }
             playback.finish()
             store.message(id)?.let { m ->
                 val c = m.clip ?: return@let
                 store.putMessage(m.copy(read = true, clip = c.copy(heard = true, kept = bytes != null, durationMs = c.durationMs.takeIf { it > 0 } ?: frames.toLong() * TalkAudioFormat.FRAME_MS)))
                 publish()
+            }
+        }
+    }
+
+    /** Video pushes of mine whose whole copy is going up now. */
+    private val wholeGoing = HashSet<String>()
+
+    /**
+     * My video push [id], kept as a message (in a chat that keeps videos, or kept by the server for someone away):
+     * this phone's own copy, recorded from the camera before the room, goes up to a blob of its own for the chat (the
+     * push's id is the server's clip of it, which takes no upload), and its listeners are told ([ClipContent.wholeBlob])
+     * to take it in place of theirs (2026-12-20, hen picked "Yes, send my
+     * copy after"). Once; in the background, never holding anything up. Not connected or refused: left, as a push.
+     */
+    private fun sendWhole(id: String) {
+        val message = store.message(id) ?: return
+        val clip = message.clip ?: return
+        if (!message.outgoing || clip.kind != ClipKind.BURST || !clip.video || !clip.kept || clip.whole) return
+        if (clip.keptBlobs.isEmpty() && !keepsVideo(message.user)) return
+        if (!wholeGoing.add(id)) return
+        scope.launch {
+            try {
+                val bytes = clips.read(id) ?: return@launch
+                val group = Group.idOf(message.user)
+                val blob = newClipId()
+                blobs.put(blob, if (group == null) message.user else null, group, bytes)
+                val now = store.message(id) ?: return@launch
+                val c = now.clip ?: return@launch
+                sendContent(now.user, Content(clip = ClipContent(id, Base64.decode(c.key), ClipContent.BURST, now.at, c.durationMs, video = true, handsFree = true, whisper = c.whisper, wholeBlob = blob)), PushKind.NONE)
+                store.putMessage(now.copy(clip = c.copy(whole = true)))
+                publish()
+                runCatching { host?.log("push ${id.takeLast(6)}: my whole copy sent (${bytes.size} bytes)") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                runCatching { host?.log("push ${id.takeLast(6)}: my whole copy not sent: ${e.message}") }
+            } finally {
+                wholeGoing.remove(id)
+            }
+        }
+    }
+
+    /** [id]'s talker sent their whole copy: fetched and kept here in place of this phone's ([sendWhole]). */
+    private fun fetchWhole(id: String, blob: String) {
+        if (!wholeGoing.add(id)) return
+        scope.launch {
+            try {
+                val buffer = mutableListOf<ByteArray>()
+                blobs.read(blob) { buffer += it }
+                val whole = concat(buffer)
+                if (runCatching { ClipRecords.parse(whole) }.getOrNull()?.any { it.last } != true) return@launch
+                clips.write(id, whole)
+                val frames = clipContents(id)?.audio?.size ?: 0
+                val message = store.message(id) ?: return@launch
+                val clip = message.clip ?: return@launch
+                store.putMessage(message.copy(clip = clip.copy(whole = true, kept = true, video = true, durationMs = if (frames > 0) frames.toLong() * TalkAudioFormat.FRAME_MS else clip.durationMs)))
+                publish()
+                runCatching { host?.log("push ${id.takeLast(6)}: the talker's whole copy kept (${whole.size} bytes)") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                runCatching { host?.log("push ${id.takeLast(6)}: the talker's whole copy didn't come: ${e.message}") }
+            } finally {
+                wholeGoing.remove(id)
             }
         }
     }
@@ -3316,6 +3497,10 @@ internal class Talk(
          * since bf1b11e; a key frame can be 20 to 40 KB).
          */
         const val SEGMENT_BYTES = 48_000
+
+        /** A camera not ready as a push turns video is tried again this often, this many times ([upgradeVideo]). */
+        const val CAMERA_RETRY_MS = 400L
+        const val CAMERA_RETRIES = 12
 
         /** The first segment goes after this many 20 ms frames (60 ms), the rest after a full 200 ms. */
         const val FIRST_SEGMENT_FRAMES = 3

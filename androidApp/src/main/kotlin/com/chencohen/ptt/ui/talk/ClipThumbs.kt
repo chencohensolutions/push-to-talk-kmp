@@ -29,17 +29,18 @@ object ClipThumbs {
 
     fun cached(id: String): Bitmap? = cache.get(id)
 
-    suspend fun load(context: Context, id: String): Bitmap? {
-        cache.get(id)?.let { return it }
-        synchronized(missing) { missing[id]?.let { at -> if (System.currentTimeMillis() - at < 30_000) return null } }
+    /** [key]: what it is kept under; another once the talker's whole copy replaced the clip (Clip.whole). */
+    suspend fun load(context: Context, id: String, key: String = id): Bitmap? {
+        cache.get(key)?.let { return it }
+        synchronized(missing) { missing[key]?.let { at -> if (System.currentTimeMillis() - at < 30_000) return null } }
         val contents = runCatching { com.chencohen.ptt.clipContents(context, id) }.getOrNull() ?: return null
-        val key = contents.frames.firstOrNull { it.key } ?: return null
-        val bitmap = withContext(Dispatchers.Default) { runCatching { decode(key) }.onFailure { Log.w(TAG, "no picture for $id", it) }.getOrNull() }
+        val first = contents.frames.firstOrNull { it.key } ?: return null
+        val bitmap = withContext(Dispatchers.Default) { runCatching { decode(first) }.onFailure { Log.w(TAG, "no picture for $id", it) }.getOrNull() }
         if (bitmap == null) {
-            synchronized(missing) { missing[id] = System.currentTimeMillis() }
+            synchronized(missing) { missing[key] = System.currentTimeMillis() }
             return null
         }
-        cache.put(id, bitmap)
+        cache.put(key, bitmap)
         return bitmap
     }
 

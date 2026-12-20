@@ -72,6 +72,14 @@ class FloatingBubblesTest {
     }
 
     @Test
+    fun aTouchOutsideIsTakenOnlyWhenItClosesTheDrawer() {
+        // 2026-12-20, hen: "tapping outside the chat will hide the chat without passing the tap".
+        assertTrue(QuickReply.outsideEats("", talking = false))
+        assertFalse(QuickReply.outsideEats("half a sentence", talking = false), "written: the touch passes, it stays")
+        assertFalse(QuickReply.outsideEats("", talking = true), "Push held: the touch passes")
+    }
+
+    @Test
     fun theFloatingChatCountsWhatItDidntReveal() {
         // 2026-12-10 (hen, option A): half a bubble in the list is revealed; the rest of theirs unread is the pill's.
         assertTrue(FloatingReads.shows(start = 0, end = 100, top = 50, bottom = 500))

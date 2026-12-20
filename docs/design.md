@@ -567,7 +567,8 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   (`keepReadyChanged`, from `TalkApp`), turned on it prewarms. A prewarm buffer may fire `QuietOnFirstBuffer` once after
   a timer fallback; that edge is harmless. Where Push shows is `RoomPlan` → `LiveTalk.prepareMic` → `prepareAudio(on)`;
   with the bar gone, or the screen off or locked, `Messaging.pushShowing(null)` releases the microphone, so the green
-  dot goes with the button. The floating bar's Push also keeps the microphone service type while it shows
+  dot goes with the button. The floating bar's Push (since 2026-12-19, with no bar outside the app, the floating chat's
+  drawer's Push: docs/screens/notifications.md, "No floating bar") also keeps the microphone service type while it shows
   (`PushRuns.holdMic`, from `Messaging.pushShowing`), so the recorder isn't silenced in the background. Off, the
   recorder opens only on a press.
   **Later: Talk owns the microphone.** Instead of LiveKit's recorder, Talk keeps its own AudioRecord (voice-communication
@@ -1889,6 +1890,18 @@ of mine is written out on this phone, once, when it has both its blobs and its e
 `keptBlobs` is kept in the chat as a bubble whatever Keep voice / Keep video say (`ChatRows`, `ChatSlice`,
 `TalkSettings.keeps`). Deleting it for everyone calls `deleteTalkBuffer` for each blob (after the Undo, with the rest,
 NOT_FOUND counts as done) before the end-to-end delete. A frame without a burst id is ignored.
+
+**The talker's whole copy** (2026-12-20, hen: "is it possible to save the original video, before the streaming, is it
+possible that the recipient will get this?", picked "Yes, send my copy after"). The talker's phone records a video push
+from the camera into its own clip (640×480, 30 fps) beside the room's stream, voice from the start and pictures from the
+switch when a voice push turns video. When such a push ends and is kept as a message (this phone's chat keeps videos, or
+the server kept it for someone away: `TalkKept`, even when told after the end), that copy goes up once to a blob of its own
+for the chat (`Talk.sendWhole`; not /blob/<burst id>, which is the server's clip of the push and takes no upload: the
+first try got a 400 there), in the background, and a `ClipContent` with `wholeBlob` (its id) tells the listeners. Their phones
+fetch it and keep it in place of what came through the room (`fetchWhole`; `Clip.whole`, and a copy they make later
+never overwrites it); the bubble's first picture is read again from it. A push nobody keeps sends nothing; not
+connected or refused, it stays as it was (no retry). Each push is its own: in a two-way hands-free video call each phone
+sends its own pushes, one per renewal (55 s).
 
 **Groups.** Members with the group chat open are in its room live; the others get the buffer and a push. Opening a
 group doesn't warm its members (no silent group warm-up) unless hen asks for it.

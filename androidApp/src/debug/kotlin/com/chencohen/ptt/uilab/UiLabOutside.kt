@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +43,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -86,7 +93,144 @@ fun PretendOutside(state: LabState, plan: CallCard.Plan, hangUp: (() -> Unit)?) 
                 }
             }
         }
-        FloatingBar(state, plan, hangUp, maxWidth.value, maxHeight.value, top.value)
+        // The bar is not shown (FloatingView.BAR_SHOWN, 2026-12-19): its code stays until it is deleted.
+        if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN) FloatingBar(state, plan, hangUp, maxWidth.value, maxHeight.value, top.value)
+        else {
+            // The drawer grows out of the pill at the top and shrinks back into it, solid from its first frame, in one
+            // DrawerMorph.MS move (DrawerMorph, 2026-12-20, hen: "the entrance of the floating chat window is with
+            // transparent to indicate clicking below, it shouldn't, also i want transition between the pill and the
+            // floating chat window"): the surface from the pill's frame to its own, its contents over the second half.
+            var shown by remember { mutableStateOf<String?>(null) }
+            state.drawer?.let { shown = it }
+            val t = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(state.drawer) {
+                t.animateTo(if (state.drawer != null) 1f else 0f, androidx.compose.animation.core.tween((com.chencohen.ptt.talk.live.DrawerMorph.MS * kotlin.math.abs((if (state.drawer != null) 1f else 0f) - t.value)).toInt(), easing = androidx.compose.animation.core.LinearEasing))
+                if (state.drawer == null) shown = null
+            }
+            shown?.let { user ->
+                // A touch outside the drawer closes it and goes no further (QuickReply.outsideEats, 2026-12-20, hen:
+                // "tapping outside the chat will hide the chat without passing the tap").
+                if (state.drawer != null && com.chencohen.ptt.messaging.QuickReply.outsideEats("", talking = false)) Box(
+                    Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.drawer = null } }.testTag("lab-drawer-outside"),
+                )
+                // The pill's resting frame: the call's at the top, centred under the status bar.
+                val pill = com.chencohen.ptt.talk.live.LiveRect(maxWidth.value / 2 - 55f, top.value + 8f, 110f, 44f, 0f)
+                val m = com.chencohen.ptt.talk.live.DrawerMorph.ease(t.value)
+                var frame by remember { mutableStateOf<com.chencohen.ptt.talk.live.LiveRect?>(null) }
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val f = frame ?: return@graphicsLayer
+                        val r = com.chencohen.ptt.talk.live.DrawerMorph.surface(m, pill, f)
+                        val c = com.chencohen.ptt.talk.live.DrawerMorph.corner(m, pill.h / 2)
+                        clip = true
+                        shape = androidx.compose.foundation.shape.GenericShape { _, _ ->
+                            addRoundRect(androidx.compose.ui.geometry.RoundRect(r.x * density, r.y * density, (r.x + r.w) * density, (r.y + r.h) * density, androidx.compose.ui.geometry.CornerRadius(c * density)))
+                        }
+                    }.testTag("lab-drawer-morph"),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        PretendDrawer(state, user, content = com.chencohen.ptt.talk.live.DrawerMorph.content(m)) { r -> frame = r }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The floating chat's drawer as a tap on the pill or the chip opens it (QuickReplyWindow): the chat's last words, its
+ * text box, and the bottom row Silence, Push (its full 60 dp), Hang up. Pretend: Push and Hang up just close it.
+ */
+@Composable
+private fun BoxScope.PretendDrawer(state: LabState, user: String, content: Float = 1f, onFrame: (com.chencohen.ptt.talk.live.LiveRect) -> Unit = {}) {
+    val p = state.person(user)
+    val plan = state.plan()
+    val mine = state.person(LabState.ME)
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    Column(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .onGloballyPositioned { c ->
+                val b = c.boundsInParent()
+                onFrame(com.chencohen.ptt.talk.live.LiveRect(b.left / density, b.top / density, b.width / density, b.height / density, 0f))
+            }
+            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .background(LibraryColors.Raised).padding(16.dp).graphicsLayer { alpha = content }.testTag("lab-drawer"),
+    ) {
+        // The header is one grey pill (2026-12-20: hen chose C, then A of docs/screens/mocks/floating-header-call): the
+        // face, the name and "· online" (only with nobody hands-free, CallCard.headerStatus) at its start, the one-to-one
+        // contact's face ringed while they are hands-free on voice (CallCard.headerContact); the time and the other
+        // ringed faces at its far end (CallCard.headerFaces); with a camera on it grows into a card holding the tiles
+        // (CallCard.headerVideos). A tap on the far end or a tile opens full screen.
+        val open = { if (plan.call) { state.drawer = null; state.full = true } }
+        val contact = if (state.group) null else "dana"
+        val ringed = CallCard.headerContact(plan, contact) != null
+        val videos = CallCard.headerVideos(plan)
+        val name = if (p.mine) state.callChatName else p.name
+        @Composable fun face(who: LabPerson, ring: Boolean) = Box(
+            Modifier.size(if (ring) 34.dp else 24.dp).clip(CircleShape).background(hueOf(who))
+                .then(if (ring) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { Text(who.name.take(1), color = Color.White, style = LibraryType.Small) }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(if (videos.isEmpty()) 22.dp else 24.dp)).background(LibraryColors.Background)
+                .testTag("lab-drawer-header-pill"),
+        ) {
+            Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    face(if (contact != null) state.person(contact) else state.person("noa").copy(name = name), ringed)
+                    Text(
+                        name, color = LibraryColors.OnBackground, style = LibraryType.RowTitle,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                    )
+                    if (CallCard.headerStatus(plan)) Text(" · online", color = LibraryColors.Accent, style = LibraryType.Small)
+                }
+                if (plan.tiles.isNotEmpty()) Row(
+                    Modifier.padding(start = 8.dp).clickable { open() }.testTag("lab-drawer-call"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(if (plan.call) "☎ 0:42" else "0:07", color = LibraryColors.OnBackground, style = LibraryType.Small, modifier = Modifier.padding(horizontal = 4.dp))
+                    CallCard.headerFaces(plan, contact).forEach { t -> face(state.person(t.user), true) }
+                }
+                // The way to full screen (2026-12-20, hen chose A of docs/screens/mocks/floating-full-screen): a round
+                // expand button, the far end's last item while a call is on; only here, not on the videos.
+                if (plan.tiles.isNotEmpty()) Box(
+                    Modifier.padding(start = 8.dp).size(30.dp).clip(CircleShape)
+                        .background(if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFD2D0D6) else Color(0xFF3A3F44))
+                        .clickable { open() }.testTag("lab-drawer-expand"),
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.Expand, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(16.dp)) }
+            }
+            if (videos.isNotEmpty()) Row(
+                Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp).clickable { open() }.testTag("lab-drawer-call-card"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                videos.forEach { t ->
+                    val who = state.person(t.user)
+                    Box(Modifier.size(84.dp, 112.dp).clip(RoundedCornerShape(12.dp)).background(hueOf(who)), contentAlignment = Alignment.BottomCenter) {
+                        Text(who.name, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(4.dp))
+                    }
+                }
+            }
+        }
+        Text("…", color = LibraryColors.Muted, style = LibraryType.Body, modifier = Modifier.padding(vertical = 12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.chencohen.ptt.ui.contacts.SilenceButton(40.dp, state.silenced, "lab-drawer-silence") { state.silenced = !state.silenced }
+            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background))
+            Box(
+                Modifier.size(60.dp).clip(CircleShape).background(LibraryColors.Accent).clickable { if (mine.way == CallCard.Way.VOICE || mine.way == CallCard.Way.VIDEO) state.set(LabState.ME, CallCard.Way.OFF) else state.drawer = null }.testTag("lab-drawer-push"),
+                contentAlignment = Alignment.Center,
+            ) { Text("Push", color = Color.White, style = LibraryType.Tiny) }
+            // Hang up whenever anything hands-free is live here, my run alone too (HangUps.inDrawer); else only a close.
+            if (plan.kind != CallCard.Kind.NONE) Box(
+                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9504F)).clickable { state.hangUp(); state.drawer = null }.testTag("lab-drawer-hangup"),
+                contentAlignment = Alignment.Center,
+            ) { Text("☎", color = Color.White) }
+            else Box(
+                Modifier.size(44.dp).clip(CircleShape).background(LibraryColors.Background).clickable { state.drawer = null }.testTag("lab-drawer-close"),
+                contentAlignment = Alignment.Center,
+            ) { Text("✕", color = LibraryColors.OnBackground) }
+        }
     }
 }
 

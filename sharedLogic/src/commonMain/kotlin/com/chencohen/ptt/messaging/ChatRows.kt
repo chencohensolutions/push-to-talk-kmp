@@ -73,15 +73,18 @@ sealed interface ChatRow {
      * time now as a message's time is written, which moves on as the minute turns while it shows ([ChatRows.nextMinute]).
      */
     /** [voiceMs]: the words of a push being said, that long so far: a microphone where the caret is, the length by the time; -1: typed. */
-    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false, val box: Boolean = false, val voiceMs: Long = -1) : ChatRow {
+    /** [joinsAbove], [joinsBelow], [face]: on a run of their bubbles, as a message's ([ChatRuns]). */
+    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false, val box: Boolean = false, val voiceMs: Long = -1, val joinsAbove: Boolean = false, val joinsBelow: Boolean = false, val face: Boolean = false) : ChatRow {
         override val type: String get() = "live"
     }
 
     /**
      * The message a live draft became, in the draft's own row ([key] is the draft's): [lastDraft] is what the draft said
-     * last, [time] the message's own, written as the draft's was (only its digits change if the minute did).
+     * last, [time] the message's own, written as the draft's was (only its digits change if the minute did). [marked]:
+     * read faces wait under it. [joinsAbove], [joinsBelow], [face]: on a run of its writer's bubbles, as a message's
+     * ([ChatRuns]; 2026-12-19, hen: a message written with Live typing stood alone, named, after its writer's own).
      */
-    data class Landed(override val key: String, val message: TextMessage, val who: String?, val lastDraft: String?, val time: String) : ChatRow {
+    data class Landed(override val key: String, val message: TextMessage, val who: String?, val lastDraft: String?, val time: String, val marked: Boolean = false, val joinsAbove: Boolean = false, val joinsBelow: Boolean = false, val face: Boolean = false) : ChatRow {
         override val type: String get() = "live"
     }
 
@@ -753,7 +756,7 @@ class ChatRows private constructor(
                 if (message.id in landedKey && (replies.threads[message.id] != null || threadDrafts.any { it.root == message.id })) landedKey = landedKey - message.id
                 val landed = landedKey[message.id]
                 if (landed != null) {
-                    rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id], ChatTones.stampOf(message, words.time(message.shownAt)))
+                    rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id], ChatTones.stampOf(message, words.time(message.shownAt)), marked = marks[message.id].orEmpty().isNotEmpty())
                     continue
                 }
                 val keptReply = replies.threads[message.id]?.values?.flatten()?.filter { it.id in timeline.kept && it.outgoing }?.maxByOrNull { it.at }

@@ -758,6 +758,8 @@ internal class FakeServer {
 
         override suspend fun put(id: String, peer: String?, group: String?, bytes: ByteArray) {
             if (peer != null && setOf(device.user, peer) !in pairs) throw com.chencohen.ptt.talk.BlobException(403, "not paired")
+            // As the server: a burst's id is its clip blob, which takes segments, never an upload.
+            if (id in talkStarts || id in clips) throw com.chencohen.ptt.talk.BlobException(400, "upload broke off")
             files[id] = bytes
             shares.getOrPut(id) { mutableSetOf() } += (group ?: peer.orEmpty())
         }

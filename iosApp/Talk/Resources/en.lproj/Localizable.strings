@@ -103,6 +103,8 @@
 "calls_autodl_wifi_body" = "Wait for Wi-Fi before downloading.";
 "calls_autodl_charging" = "Only while charging";
 "calls_autodl_charging_body" = "Wait until the phone is charging.";
+"call_full_screen" = "Full screen";
+"chat_new_line" = "New line";
 "call_save" = "Save";
 "call_save_stop" = "Stop saving";
 "call_save_ask" = "Save this call?";
@@ -1442,7 +1444,7 @@
 "chat_whisper_on" = "Whisper · until you turn it off";
 "chat_whisper_voice_only" = "Texts ring as usual; only your voice is softer.";
 "chat_badge_whisper" = "Sending as a whisper";
-"chat_busy_until" = "Messages arrive without sound until %1$@: this chat was active in the last 5 minutes.";
+"chat_busy_until" = "Messages arrive without sound until %1$@: this chat was active in the last minute.";
 "chat_busy_sound_next" = "The next message will arrive with sound.";
 "chat_busy_sound_pill" = "Sound for the next message";
 "chat_busy_badge" = "Messages arrive without sound";

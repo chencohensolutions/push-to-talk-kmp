@@ -103,16 +103,17 @@ private fun SmallControl(icon: ImageVector, label: String, modifier: Modifier = 
 }
 
 /**
- * A thin seek bar: a 3 dp line, the part played white, a 10 dp dot where it is. The whole row's height takes the
- * finger: a tap or a drag moves along it ([onDrag], 0 to 1), letting go seeks ([onDone]).
+ * A thin seek bar: a 3 dp line, the part played white ([color]), a 10 dp dot where it is. The whole row's height takes
+ * the finger: a tap or a drag moves along it ([onDrag], 0 to 1), letting go seeks ([onDone]). Also under a video
+ * bubble in the chat (2026-12-20, hen's B), in the bubble's ink.
  */
 @Composable
-private fun SlimSeekBar(fraction: Float, onDrag: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SlimSeekBar(fraction: Float, onDrag: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, color: Color = Color.White, tag: String = "viewer_video_seek") {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val drag by rememberUpdatedState(onDrag)
     val done by rememberUpdatedState(onDone)
     Canvas(
-        modifier.fillMaxHeight().testTag("viewer_video_seek").pointerInput(rtl) {
+        modifier.fillMaxHeight().testTag(tag).pointerInput(rtl) {
             fun at(x: Float) = ((if (rtl) size.width - x else x) / size.width).coerceIn(0f, 1f)
             awaitEachGesture {
                 val down = awaitFirstDown()
@@ -131,9 +132,9 @@ private fun SlimSeekBar(fraction: Float, onDrag: (Float) -> Unit, onDone: () -> 
         val line = 3.dp.toPx()
         val y = size.height / 2
         val x = size.width * (if (rtl) 1f - fraction else fraction)
-        drawLine(Color.White.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), strokeWidth = line, cap = StrokeCap.Round)
-        drawLine(Color.White, Offset(if (rtl) size.width else 0f, y), Offset(x, y), strokeWidth = line, cap = StrokeCap.Round)
-        drawCircle(Color.White, radius = 5.dp.toPx(), center = Offset(x, y))
+        drawLine(color.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), strokeWidth = line, cap = StrokeCap.Round)
+        drawLine(color, Offset(if (rtl) size.width else 0f, y), Offset(x, y), strokeWidth = line, cap = StrokeCap.Round)
+        drawCircle(color, radius = 5.dp.toPx(), center = Offset(x, y))
     }
 }
 

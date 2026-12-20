@@ -235,12 +235,62 @@ is in it (`CallOfLiveTest`).
   other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the
   right window.
-- **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer): the
-  same pill or card, centred just under the drawer's header, floating over its messages (no band); kept through a
-  renewal's gap and for the call-ended pill as in the app; a tap opens full screen in the app. The call over other
+- **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer),
+  **in the header, which is one grey pill** (2026-12-20: hen first chose C of docs/screens/mocks/floating-header-call,
+  the pill beside the name, then "no, i changed my mind, i want A", the header is the pill; shared
+  `CallCard.placeInHeader`, `headerContact`, `headerFaces`, `headerVideos`, `headerStatus`, tested in `CallCardTest`):
+  - **Always a pill:** the call pill's grey across the drawer (8 dp from its sides, round ends), the face, the name,
+    "· online" / "· typing…" and the unread pill at its start; 40 dp high with no call, the call pill's 44 dp in one,
+    one 300 ms move between them.
+  - **Voice:** at the far end the time, then the hands-free people's faces in their rings (others first, "+N" by the
+    call pill's rule, mine last). The one-to-one contact is never drawn twice: hands-free on voice, their own face at
+    the start takes their ring (growing from 24 to 34 dp). In a group the group's face stays plain and every member
+    is at the far end. The status word is not shown while anyone is hands-free; a long name ends in "…" before the
+    unread pill or the far end.
+  - **Video:** the pill grows down into a card (corners 24 dp) in the call's 300 ms move: the same first line, and
+    under it today's tiles in one row, centred (shrinking, then "+N"). Someone on camera shows by their tile only (no
+    ring at the start, not at the far end); both on camera one to one: face, name, time. Cameras off: back to the
+    one-line pill (`onRoom`; `quick-call-row`).
+  - **Taps:** the far end (time and faces) and every tile open full screen in the app; the start (face, name) opens
+    the chat as before. Kept through a renewal's gap and for the call-ended pill as in the app.
+  - **The expand button** (2026-12-20, hen: "i want to make it clear how to open the call in full screen"; chose A
+    of docs/screens/mocks/floating-full-screen, then "don't show the full screen button twice, only on the pill, not
+    on the video"): while a call is on (anything hands-free, my run alone too) a round 30 dp button with the app's
+    expand icon, a lighter grey than the pill, is the far end's last item, 8 dp after the time and the faces (shared
+    `CallCard.placeInHeader`'s `expand`; `CallCardTest`); a tap opens full screen as the far end's tap does (48 dp to
+    touch, `quick-header-expand`, "Full screen" / "מסך מלא"). It is not there with no call; the name ends in "…"
+    before it, and many faces give way to "+N" first, the button stays. It comes and goes in the header's 300 ms
+    move and fades in over the pill-to-drawer move's second half (out over the first half of closing); the pill over
+    other apps has none. The mock's small icons on the video tiles were dropped on hen's word: a tap on a tile still
+    opens full screen. It is not the "⤢ Full screen" row removed on 2026-12-01 (below): an icon inside the pill.
+  - **Back from full screen** opened from the drawer is one Back to the floating window, the call on: the drawer
+    goes at once as full screen opens (`QuickReplyWindow.forFullScreen`, not a dismissal), and the chat opened under
+    full screen doesn't take Back before it (2026-12-20, emulator: three Backs were needed).
+  - Before (the same day): C put today's pill at the header line's far end with the videos' card in its own row;
+    earlier the call was centred in a row of its own under the header, and before that it floated over the messages. The call over other
   apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
+  - **Out of the pill and back into it** (2026-12-20, hen: "the entrance of the floating chat window is with transparent
+    to indicate clicking below, it shouldn't, also i want transition between the pill and the floating chat window";
+    shared `DrawerMorph`, tested in `DrawerMorphTest`): a tap on the call's pill, a voice pill or the chip opens the
+    drawer solid and touchable from its first frame, and in one 300 ms move (the call's curve) the drawer grows out of
+    the tapped pill's frame to its own, its corners going from the pill's round ends to the drawer's; the pill's
+    faces, rings and time travel to their places in the header (`CallTop`'s `morph`, on the drawer's clock: the
+    pill's looks, which FloatingCall publishes as `FloatingCall.rest`, to the header's); the name, the messages and
+    the bottom row fade in over the move's second half. The call's window lets its pill go on the frame the drawer
+    draws the call (`QuickReplyWindow.callDrawn`), so there is one pill on the screen, never two, never none. Closing
+    (a tap outside, Back, a pull, blur) runs the same move backwards to the pill's resting frame, where the call's
+    window takes the call back with those very looks (`handBack`), and the drawer goes a frame later. With nothing
+    to go back to (the call ended, the chip gone) it goes up as before. Drawn by the row instead (its pill stays over
+    the drawer), the drawer grows out of that pill's frame and shrinks back into it.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
-  "A hands-free call at the top"), its tap opening full screen.
+  "A hands-free call at the top"). **Its tap opens the floating chat's drawer** (2026-12-20, hen: "i thought that no bar
+  is with option to expand the pill into floating window with hangout and chat"; shared `FloatingView.callTap`): a call
+  of two or more, one person alone hands-free, and my own hands-free run left in the back all open that chat's drawer,
+  with its messages, the text box, Silence, Push (the teal microphone while I'm hands-free: a tap stops mine) and
+  Hang up, even with Floating chat off and over a full-screen app. The call is drawn under the drawer's header
+  (`CallInChat`, above), and a tap there opens full screen, one tap more than before. Closing the drawer leaves the
+  call's pill at the top and ends nothing. In the app the call's tap is full screen as before; on the lock view it is
+  only a touch; with the bar back (`BAR_SHOWN`) it would be full screen again.
 
 The ordinary call screen (`CallScreen`, a dialled call, and `RoomCallScreen`) is unchanged: nothing of call
 signalling moved, and its own layout stays until hen asks.

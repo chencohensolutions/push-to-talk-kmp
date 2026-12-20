@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -123,7 +124,7 @@ fun rememberVoices(state: LabState): Map<String, Float> {
  * sheet ([onSheet]), my small window is dragged where I want it, and the bar's chevron shrinks it back ([onClose]).
  */
 @Composable
-fun CallLayer(
+internal fun CallLayer(
     state: LabState,
     motion: LabMotion,
     plan: CallCard.Plan,
@@ -133,6 +134,7 @@ fun CallLayer(
     fullT: Float,
     screen: CallCard.Screen,
     placed: CallCard.Placement,
+    floating: com.chencohen.ptt.ui.live.FloatingPush?,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onHangUp: () -> Unit,
@@ -143,7 +145,7 @@ fun CallLayer(
     val looks = motion.now()
     val me = state.person(LabState.ME)
     // Outside the app with the bar docked at the top the call is in the bar's one capsule (TopCapsule), not drawn here.
-    if (state.screen == LabScreen.OUTSIDE && state.barDock == LabDock.TOP && fullT == 0f && !state.full) return
+    if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN && state.screen == LabScreen.OUTSIDE && state.barDock == LabDock.TOP && fullT == 0f && !state.full) return
     // The app's own drawing (ui/live/CallItems.kt), fed by the lab's pretend people.
     Box(Modifier.fillMaxSize()) {
         com.chencohen.ptt.ui.live.CallItems(
@@ -152,6 +154,9 @@ fun CallLayer(
                 when {
                     state.ending != null -> onEndedTap()
                     state.full -> onToggleUi()
+                    // No bar outside the app: the call's tap opens the floating chat's drawer (FloatingView.callTap),
+                    // my hands-free alone too; full screen is the call inside it.
+                    state.noBar && plan.kind != CallCard.Kind.NONE -> state.drawer = LabState.ME
                     plan.call -> onOpen()
                 }
             },
@@ -187,6 +192,40 @@ fun CallLayer(
                     left = { x, y -> state.mineAt = CallCard.smallFraction(area, x, y); state.mineDrag = null },
                     onLongPress = onSheet, tag = "lab-small-window",
                 )
+            }
+        }
+        // No bar outside the app (FloatingPush): a tap on their pill or the chip opens the drawer, a swipe up puts the chip
+        // away, Silence sits at the pill's end, and the chip carries the chat's unread count.
+        if (floating != null) {
+            val chipUser = floating.chip?.user
+            looks.filterKeys { it.startsWith("p:") && it != ME_KEY }.forEach { (key, look) ->
+                if (look.ring < 0.5f || look.video > 0.01f) return@forEach
+                val user = key.removePrefix("p:")
+                Box(
+                    Modifier.offset(look.x.dp, look.y.dp).size(look.w.coerceAtLeast(0f).dp, look.h.coerceAtLeast(0f).dp)
+                        .testTag(if (user == chipUser) "lab-chip" else "lab-pill-tap-$user")
+                        .pointerInput(user) { detectTapGestures { floating.onPill("lab") } }
+                        .pointerInput(user) {
+                            var dy = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { dy = 0f },
+                                onDragEnd = { if (dy < -24.dp.toPx()) floating.onAway("lab", user == chipUser) },
+                            ) { _, d: Float -> dy += d }
+                        },
+                )
+                if (user == chipUser && floating.unread > 0) {
+                    Text(
+                        floating.unread.toString(), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1,
+                        fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        modifier = Modifier.offset((look.x + look.w - 12f).dp, (look.y - 4f).dp)
+                            .background(Color(0xFFE9504F), RoundedCornerShape(8.dp)).padding(horizontal = 4.dp).testTag("lab-chip-unread"),
+                    )
+                }
+            }
+            looks[com.chencohen.ptt.ui.live.FloatingPush.SILENCE]?.takeIf { it.alpha > 0.001f }?.let { l ->
+                Box(Modifier.offset(l.x.dp, l.y.dp).size(l.w.dp, l.h.dp), contentAlignment = Alignment.Center) {
+                    com.chencohen.ptt.ui.contacts.SilenceButton(l.w.dp, floating.silenced, "lab-pill-silence") { floating.onSilence("lab", !floating.silenced) }
+                }
             }
         }
         if (state.full && state.fullSheet) FullSheet(state)

@@ -51,6 +51,15 @@ class LabState {
     var barDock by mutableStateOf(LabDock.SIDE)
     /** The bar's Silence (5 minutes in the app): voices kept, not played. */
     var silenced by mutableStateOf(false)
+    /**
+     * Outside the app with no bar (FloatingView.BAR_SHOWN off, hen chose C of docs/screens/mocks/floating-bar-rethink):
+     * their voice that ended, shrunk to its chip for FloatChip.SHOW_MS ([chip]), and the floating chat's drawer a tap on
+     * the pill, the chip or the call opens ([drawer]: whose voice opened it, or the call's chat, [LabState.ME] for it).
+     */
+    var chip by mutableStateOf<com.chencohen.ptt.talk.live.ChipItem?>(null)
+    var drawer by mutableStateOf<String?>(null)
+    /** Outside the app, not in full screen, with no floating bar: the pill has Silence, the chip follows a voice. */
+    val noBar: Boolean get() = screen == LabScreen.OUTSIDE && !full && !com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN
     /** The bar's menu (FaceBar.Menu), and a tick that redraws when it changes or its timer runs out. */
     val faceMenu = com.chencohen.ptt.talk.live.FaceBar.Menu()
     var menuTick by mutableLongStateOf(0L)
@@ -92,7 +101,12 @@ class LabState {
 
     fun person(user: String): LabPerson = people.first { it.user == user }
 
-    fun plan(): CallCard.Plan = CallCard.plan(chatPeople.map { CallCard.Person(it.user, it.way, it.since, it.mine) })
+    fun plan(): CallCard.Plan {
+        val now = chatPeople.map { CallCard.Person(it.user, it.way, it.since, it.mine) }
+        // The chip stands in as their push pill, shrunk (FloatingPush.targets), while nobody else is on.
+        val c = chip?.takeIf { noBar && now.none { p -> p.way != Way.OFF } } ?: return CallCard.plan(now)
+        return CallCard.plan(now.filter { it.user != c.user } + CallCard.Person(c.user, Way.PUSH, c.since))
+    }
 
     /** [user] now does [way]; going hands-free (or pressing) counts as a new start, for the order of the tiles. */
     fun set(user: String, way: Way) {

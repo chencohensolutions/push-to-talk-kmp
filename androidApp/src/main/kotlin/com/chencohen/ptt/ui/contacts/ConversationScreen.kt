@@ -151,6 +151,8 @@ class ConversationActions(
     /** The Talk button in the header: Talk mode. */
     val openTalk: () -> Unit = {},
     val playClip: (String) -> Unit = {},
+    /** Plays a clip from a point in it (a video bubble's seek bar, or Play after Pause). */
+    val playClipFrom: (String, Long) -> Unit = { id, _ -> playClip(id) },
     /** Save as file (a long press on a burst or voice message). */
     val saveClip: ((String) -> Unit)? = null,
     val stopClip: () -> Unit = {},
@@ -402,6 +404,7 @@ private fun ConversationScreenIn(
             },
             removeItem = { id, item -> removeItemSoon[0](id, item) },
             playing = { (playing ?: talkPlaying).value },
+            showFull = { id -> fullVideo = id },
         )
     }
     // A push sent as words (2026-12-10, hen's B): its voice chip plays the push it came from, in a bubble or a live one.
@@ -1957,7 +1960,16 @@ private fun ConversationScreenIn(
                                                 onLongPress = { if (sentNow.value?.deleted == false) toggle() },
                                             )
                                         },
-                                ) { androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) { MemberHue(who) { LiveBubble(line, group != null) } } }
+                                ) {
+                                    // On its writer's run as any message (ChatRuns; 2026-12-19, hen): the face beside the
+                                    // run's first, no name, the corners joined.
+                                    val face = (row as? ChatRow.LiveDraft)?.face ?: (row as ChatRow.Landed).face
+                                    val joinsAbove = (row as? ChatRow.LiveDraft)?.joinsAbove ?: (row as ChatRow.Landed).joinsAbove
+                                    val joinsBelow = (row as? ChatRow.LiveDraft)?.joinsBelow ?: (row as ChatRow.Landed).joinsBelow
+                                    androidx.compose.runtime.CompositionLocalProvider(LocalVoicePlay provides voicePlay) {
+                                        MemberHue(who) { WriterColumn(if (group != null) who else null, face) { LiveBubble(line, group != null, named = false, joinsAbove = joinsAbove, joinsBelow = joinsBelow) } }
+                                    }
+                                }
                                 }
                                 if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { landed.id == lastMine })
                             }
@@ -2955,6 +2967,8 @@ private fun Modifier.rowSpace(row: ChatRow): Modifier = when {
     !row.spaceAbove -> this
     // On a run of one writer's bubbles (ChatRuns): close to the one above.
     row is ChatRow.Message && row.bubble.joinsAbove -> padding(top = RUN_SPACE)
+    row is ChatRow.Landed && row.joinsAbove -> padding(top = RUN_SPACE)
+    row is ChatRow.LiveDraft && row.joinsAbove -> padding(top = RUN_SPACE)
     else -> padding(top = ROW_SPACE)
 }
 
@@ -3018,6 +3032,8 @@ internal class BubbleCalls(
     val playVideo: (String) -> Unit,
     val removeItem: (messageId: String, itemId: String) -> Unit,
     val playing: () -> NowPlaying?,
+    /** Full screen for a video already playing with sound here, going on from where it is (no new start). */
+    val showFull: (String) -> Unit = playVideo,
 )
 
 /** How long their pill stays after their burst ends, so a video right after grows out of it. */
@@ -3710,7 +3726,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                         // Playing with sound here: a tap opens it full screen.
                         Box(Modifier.clickable(role = Role.Button) { calls.playVideo(message.id) }) { LiveVideoBubble(mine, liveSince ?: message.at, framed = false) }
                     } else {
-                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip)
+                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip, player = if (compact) null else VideoPlayer(calls.playing(), actions.playClipFrom, actions.stopClip, calls.showFull))
                     }
                 }
             } else if (message.clip != null) {
@@ -3790,7 +3806,7 @@ internal sealed interface LiveLine {
  * change if the minute did).
  */
 @Composable
-private fun LiveBubble(line: LiveLine, group: Boolean) {
+private fun LiveBubble(line: LiveLine, group: Boolean, named: Boolean = true, joinsAbove: Boolean = false, joinsBelow: Boolean = false) {
     val message = (line as? LiveLine.Message)?.message
     val settled = remember { androidx.compose.animation.core.Animatable(if (message != null) 1f else 0f) }
     LaunchedEffect(message != null) { settled.animateTo(if (message != null) 1f else 0f, androidx.compose.animation.core.tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
@@ -3798,7 +3814,7 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
     val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
     val text = message?.body ?: (line as? LiveLine.Draft)?.text.orEmpty()
     val time = (line as? LiveLine.Draft)?.time ?: (line as LiveLine.Message).time
-    val shape = LibraryShapes.Card
+    val shape = bubbleShape(mine = false, joinsAbove = joinsAbove, joinsBelow = joinsBelow)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(
             // Their writing follows the text at once; only the turn into the message eases its size (a message that
@@ -3809,8 +3825,9 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
                 .background(LibraryColors.Theirs.copy(alpha = 0.5f + 0.5f * s), shape)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
-            // In a group the author's name on top, as on their messages: the same line before and after.
-            if (who != null) {
+            // In a thread's page, a group's author's name on top, as on their replies: the same line before and after.
+            // (In the chat the face beside the run's first bubble says who: WriterColumn.)
+            if (who != null && named) {
                 Text(memberName(who), color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
             }
             // While they write: the text itself, nothing around it that measures, eases or clips (2026-11-24, hen: the

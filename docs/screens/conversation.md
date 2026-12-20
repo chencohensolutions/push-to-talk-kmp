@@ -44,7 +44,10 @@ without the face"): messages one writer sends one after another (mine with mine)
 and where two meet, their corners on the writer's side (the end for mine, the start for theirs) are 5 dp instead of 16
 (`ChatRuns`, `ChatRow.Bubble.joinsAbove`/`joinsBelow`; `bubbleShape`, `myBubble`). Read faces, reactions or a thread
 under a bubble, a day line or any row between, a picture message or a sent face end a run. In a group a run of theirs
-shows the writer's face beside its first bubble ([groups.md](groups.md)).
+shows the writer's face beside its first bubble ([groups.md](groups.md)). Their live draft, and the message it became
+(which keeps the draft's row while the chat stays open), go on runs the same way: no name inside, the face only when it
+starts a run (2026-12-19, hen: a live-typed message showed its writer's name and stood apart until the chat was opened
+again; `ChatRow.LiveDraft`/`Landed` `joinsAbove`/`joinsBelow`/`face`).
 
 - **New messages at the bottom** (2026-11-22, hen): at the bottom of the conversation (or one message from it), a new
   message or clip scrolls into view; scrolled up, a "New message ↓" chip shows at the bottom, which scrolls down. What
@@ -163,7 +166,20 @@ keyboard. The chat itself opens and leaves in one move over the page under it (2
 **Video bursts in the chat** (2026-11-23, hen: "every video a person sends will be in the chat"): a push-to-video burst,
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
 memory only), its length ("live" while it is said), a play mark; a tap plays it full screen over the chat (Follow face
-as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles.
+as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles. **Its player row** (2026-12-20, hen: "i want
+to see controls, like play and stop and seek", picked B of the mocks in project files `video-bubble-controls/`): under
+the picture, inside the bubble, the voice bubble's row: Play or Pause (32 dp circle), the viewer's slim seek bar in the
+bubble's ink, and the length, or where it is while it plays, stands paused or is dragged (`VideoClipContent`,
+`VideoPlayerRow`; tags `video-play-<id>`, `video-seek-<id>`). Play plays it in the bubble with sound from where it was
+paused (`Talk.play(id, fromMs)`: the voice from there, the pictures from the key frame at or before it); Pause stops it
+and keeps the place (the first picture shows meanwhile); letting go of the bar plays from there while it plays, else
+moves the paused place. Played to its end it is back at the start. A tap on the picture opens full screen, going on
+from where it is when it plays with sound. A bubble with the row never plays muted by itself (2026-12-20, hen: "its
+playing the video twice or more and i can't stop it": the muted loop went on after it played): its first picture
+shows until Play. The floating chat's small bubbles (`compact`) have no row. A voice push turned video
+on the way (Mute's slide, or the slide up to the camera while hands-free) is kept on the talker's phone with the
+camera's pictures from the switch and its voice from the start (`Talk.upgradeVideo`, `Captured.VideoOn`; 2026-12-20,
+hen: before, its copy here was the voice only, marked video, and the bubble stayed black).
 Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (no red dot, no name; the video pill below has its time under the picture); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
 push-to-video plays live in their bubble the same way, then stays as the video. No separate preview over the chat.
 
@@ -1546,18 +1562,20 @@ least 48 dp. Teal is on or live, amber is the silence, red is urgent, as before.
   allowed urgent** (Dana לא אישר / לא אישרה דחוף, by Dana's gender; neutral "אין אישור מ… לדחוף"). Not said yet (an
   older app) and groups: allowed (`ChatSilences.urgentAllowed`, `TalkSettings.urgentFrom`).
 - **Arrives without sound** (2026-12-16, hen: "i want some indication that my additional message will sent silent";
-  Fable's mocks in project files silent-repeat/, hen chose C): a chat beeps once and then comes silently until it has
-  been quiet five minutes (`ChatBeeps`, notifications.md). While what I send now would arrive silently and Normal is
+  Fable's mocks in project files silent-repeat/, hen chose C): a chat beeps once and then comes silently until its
+  reader replies or it has been quiet a minute (`ChatBeeps`, notifications.md; five minutes, and my reply didn't end it,
+  until 2026-12-18). While what I send now would arrive silently and Normal is
   chosen (Quiet, Whisper and Urgent show their own signs), the options button carries a small **crossed bell** on its
   corner (`chat-options-busy`), and the drawer, under the segment, one muted line: **No sound until 14:36** (בלי צליל
   עד 14:36; `chat-options-busy-note`; TalkBack says the whole "Messages arrive without sound until 14:36: this chat was
-  active in the last 5 minutes.", the note's words until 2026-12-17; the time is the newest message's,
-  anyone's but pushes and their words, plus five minutes, `ChatBeeps.quietUntil`, as this phone sees the chat) with the
+  active in the last minute.", the note's words until 2026-12-17; the time is the newest message's, anyone's but
+  pushes and their words, plus a minute, `ChatBeeps.quietUntil`, as this phone sees the chat; none in a one-to-one
+  chat whose newest is theirs, since my answer beeps there) with the
   pill **Sound next** on the same line (הבאה עם צליל; TalkBack: "Sound for the next message"; `chat-options-sound-next`).
   On, it fills teal, the line says **Next message with sound**, the button's corner shows a bell on teal (`chat-options-busy-sound`), and the next text, face or
   pictures I send carry `sound` inside the encryption (`TextContent.sound`), which makes them beep on their phone
   (`MessagingState.soundNext`, `Messaging.setSoundNext`; used up by that send, this phone only). The note and the badge
-  go by themselves when the five minutes pass. Android only for now.
+  go by themselves when the minute passes. Android only for now.
 - **Tell me when** (תודיעו לי כש־; 2026-12-17, see "Tell me when" below): one line, the label and two pills, **It
   arrives** (ההודעה מגיעה; `chat-options-tell-arrives`) and **Dana reads** (Dana קוראת / קורא by Dana's gender, neutral
   ההודעה נקראת אצל Dana; a group: **Someone reads**; `chat-options-tell-reads`), each filled teal while its ask is on; a tap on a

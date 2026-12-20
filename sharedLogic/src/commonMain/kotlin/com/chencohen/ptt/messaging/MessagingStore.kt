@@ -301,6 +301,12 @@ data class Clip(
      * 🔉 by its time on both sides ([ChatTones.stampOf]), and a listener's phone plays it at most that loud.
      */
     val whisper: Int = 0,
+    /**
+     * A video push's whole copy as its talker's phone recorded it (2026-12-20, hen: "is it possible that the recipient
+     * will get this?"): on the talker's phone, uploaded to /blob/<id> and told; on a listener's, fetched and kept in
+     * place of what came through the room.
+     */
+    val whole: Boolean = false,
 )
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */

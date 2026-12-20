@@ -69,6 +69,11 @@ internal object FloatingLook {
     internal const val RING_RADIUS_DP = 18f
     internal const val RING_THICK_DP = 2f
     internal const val FACE_PHOTO_DP = 36
+    /** The chip after their voice (FloatChip): their face 28 dp in its ring, in a 36 dp box (2026-12-19, "C, no bar"). */
+    internal const val CHIP_FACE_DP = 28
+    internal const val CHIP_BOX_DP = 36
+    /** Silence at the end of their voice pill, without the bar. */
+    internal const val SILENCE_DP = 40
     internal const val FACE_LETTER_DP = 36
     /** The face in the ring's inside: 34 of its 36 dp (2026-11-29, hen: "the face should be bigger"). */
     internal const val FACE_HELD = 34f / 36f

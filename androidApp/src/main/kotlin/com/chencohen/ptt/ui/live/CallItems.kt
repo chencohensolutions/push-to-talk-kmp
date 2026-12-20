@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.requiredSize
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -98,6 +100,9 @@ internal fun Modifier.callLayer(alpha: Float, elevation: Float, shape: androidx.
         this.clip = clip
     }
 
+/** The call laid out in a surface's own row (the floating chat's drawer): no shadow of its own over that surface. */
+internal val LocalCallFlat = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** The call screen's own ground: the card's grey deepening into it. */
 internal val FullGround = Color(0xFF0E1312)
 
@@ -106,10 +111,11 @@ internal val FullGround = Color(0xFF0E1312)
 internal fun CallShell(look: CallLook, fullT: Float, call: Boolean, onTap: () -> Unit, onLongPress: (() -> Unit)? = null, tag: String = "call-top") {
     val shape = RoundedCornerShape(look.corner.dp)
     val grey = pillGrey()
+    val lift = if (LocalCallFlat.current) 0f else 6f
     Box(
         // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
         // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
-        Modifier.at(look).callLayer(look.alpha, 6f * (1f - look.mark), shape, clip = true)
+        Modifier.at(look).callLayer(look.alpha, lift * (1f - look.mark), shape, clip = true)
             .background(lerp(grey, FullGround, look.mark))
             .testTag(tag)
             .combinedClickable(remember { MutableInteractionSource() }, indication = null, enabled = call || fullT > 0.5f || onLongPress != null, onLongClick = onLongPress, onClick = onTap),
@@ -139,12 +145,13 @@ internal fun CallPerson(
     val shape = RoundedCornerShape(look.corner.dp)
     val tileGround = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)
     val face = CallCard.faceSize(look.rect())
+    val flat = LocalCallFlat.current
     Box(
         // Its shadow is the same layer's, in its own rounded shape at every frame: a shadow of a layer under a fading
         // layer was cut to that layer's rectangle while it faded (2026-12-09, hen: "the shadow seems rectangle").
         // My small window in full screen floats over the others' video.
         Modifier.at(look).callLayer(
-            look.alpha, if (mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f && look.w < 200f) 6f + 10f * lift else 6f * look.ring,
+            look.alpha, if (mine && look.video > 0.5f && look.corner > 1f && look.mark > 0.5f && look.w < 200f) 6f + 10f * lift else if (flat) 0f else 6f * look.ring,
             shape, scale = 1f + 0.04f * lift,
         )
             .testTag(tag)
@@ -214,6 +221,32 @@ internal fun CallMore(look: CallLook, count: Int, tag: String = "call-more") {
             .background(if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)).testTag(tag),
         contentAlignment = Alignment.Center,
     ) { Text("+${count.coerceAtLeast(1)}", color = LibraryColors.OnBackground, style = LibraryType.Small, fontWeight = FontWeight.Bold) }
+}
+
+/**
+ * The floating chat header's way to full screen (2026-12-20, hen chose A of docs/screens/mocks/floating-full-screen): a
+ * round expand button, a lighter grey than the pill, at its far end; only there, not on the videos (hen: "don't show
+ * the full screen button twice"). A tap opens the call in full screen, as the far end's and a tile's tap do. Its touch
+ * target is 48 dp, wider than it is drawn.
+ */
+@Composable
+internal fun CallExpand(look: CallLook, onTap: () -> Unit, tag: String) {
+    val said = androidx.compose.ui.res.stringResource(com.chencohen.ptt.R.string.call_full_screen)
+    val bg = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFD2D0D6) else Color(0xFF3A3F44)
+    val ink = LibraryColors.OnBackground
+    val pad = ((48f - look.w) / 2f).coerceAtLeast(0f)
+    Box(
+        Modifier.offset((look.x - pad).dp, (look.y - pad).dp).size((look.w + 2 * pad).dp.coerceAtLeast(0.dp), (look.h + 2 * pad).dp.coerceAtLeast(0.dp))
+            .graphicsLayer { alpha = look.alpha }
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onTap)
+            .semantics { contentDescription = said; this.role = androidx.compose.ui.semantics.Role.Button }
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(look.w.dp, look.h.dp).clip(RoundedCornerShape(look.corner.dp)).background(bg), contentAlignment = Alignment.Center) {
+            Icon(LibraryIcons.Expand, null, tint = ink, modifier = Modifier.size((look.w * 0.55f).dp))
+        }
+    }
 }
 
 /** The call time: a handset and m:ss beside the faces, a chip on the card's edge ([CallLook.mark]), white in full screen. */
@@ -370,9 +403,10 @@ internal fun CallItems(
     bar: @Composable (CallLook) -> Unit,
     person: @Composable (user: String, look: CallLook) -> Unit,
 ) {
-    val order = listOf(CallMotion.SHELL) +
+    val order = listOf(CallMotion.SHELL, CallMotion.CARD) +
         looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
-        looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED)
+        looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED) +
+        listOf(CallMotion.EXPAND)
     for (key in order.distinct()) {
         val look = looks[key] ?: continue
         if (look.alpha <= 0.001f) continue
@@ -380,11 +414,13 @@ internal fun CallItems(
         // the order): drawn by position, an item took another's layer and state for a frame.
         androidx.compose.runtime.key(key) { when {
             key == CallMotion.SHELL -> CallShell(look, fullT, shellEnabled, onShellTap, onShellLongPress, if (tag == "call") "call-top" else "$tag-call-shell")
+            key == CallMotion.CARD -> CallShell(look, 0f, shellEnabled, onShellTap, onShellLongPress, if (tag == "call") "call-card" else "$tag-call-card")
             key == CallMotion.ENDED -> EndedMark(look, "$tag-ended")
             key == CallMotion.MORE -> CallMore(look, moreCount, "$tag-more")
             key == CallMotion.BAR -> bar(look)
             key == CallMotion.CLOCK -> CallClock(barClock(look, screen, fullT), since, fullT, call, if (tag == "call") "call-time" else "$tag-clock")
             key.startsWith("p:") -> person(key.removePrefix("p:"), look)
+            key == CallMotion.EXPAND -> CallExpand(look, onShellTap, "$tag-expand")
         } }
     }
 }

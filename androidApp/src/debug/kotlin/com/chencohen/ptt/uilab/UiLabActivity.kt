@@ -186,7 +186,28 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
     if (!plan.call && state.full) state.full = false
     LaunchedEffect(state.full) { if (state.full) state.fullUi = true }
     val shown = if (state.endingAway) state.ending?.away() else state.ending
-    val target = labTargets(placed, shown, screen.width)
+    // No bar outside the app: their push gets Silence at its end, a tap opens the drawer, and when it ends it is the chip
+    // for 30 s (FloatChip.SHOW_MS, x4 slow), as FloatingCall draws it over other apps.
+    val theirPush = state.chatPeople.filter { !it.mine && it.way == CallCard.Way.PUSH }.map { it.user }
+    val lastPush = remember { arrayOfNulls<String>(1) }
+    LaunchedEffect(theirPush, state.noBar) {
+        if (theirPush.isNotEmpty()) { lastPush[0] = theirPush.last(); state.chip = null; return@LaunchedEffect }
+        val user = lastPush[0]
+        lastPush[0] = null
+        if (!state.noBar) { state.chip = null; return@LaunchedEffect }
+        if (user == null || state.drawer != null || state.chatPeople.any { it.way != CallCard.Way.OFF }) return@LaunchedEffect
+        state.chip = com.chencohen.ptt.talk.live.ChipItem("lab", user, System.currentTimeMillis())
+        delay(com.chencohen.ptt.talk.live.FloatChip.SHOW_MS * (if (state.slow) 4 else 1))
+        state.chip = null
+    }
+    val floating = if (!state.noBar) null else com.chencohen.ptt.ui.live.FloatingPush(
+        state.chip, state.silenced, unread = 2,
+        onPill = { state.drawer = state.chip?.user ?: theirPush.lastOrNull(); state.chip = null },
+        onSilence = { _, on -> state.silenced = on },
+        onAway = { _, _ -> state.chip = null },
+    )
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val target = com.chencohen.ptt.ui.live.FloatingPush.targets(labTargets(placed, shown, screen.width), plan, floating, state.chip?.user, rtl)
     val motion = remember { LabMotion("lab") }
     LaunchedEffect(target, ms) { motion.go(target, ms) }
     // My small window under a finger: it is where the finger puts it, at once (no glide behind it).
@@ -246,7 +267,7 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
             }
         }
         CallLayer(
-            state, motion, plan, voices, callSince, moreCount[0], fullT, screen, placed,
+            state, motion, plan, voices, callSince, moreCount[0], fullT, screen, placed, floating,
             onOpen = { state.full = true }, onClose = { state.full = false }, onHangUp = hangUp,
             onToggleUi = { state.fullUi = !state.fullUi }, onSheet = { state.fullSheet = true },
             onEndedTap = { scope.launch { state.endingAway = true } },
@@ -483,7 +504,8 @@ internal fun LabControls(state: LabState, compact: Boolean = false) {
                     else if (state.screen == LabScreen.OUTSIDE) state.screen = LabScreen.CALL_CHAT
                     else if (state.screen != LabScreen.HOME) state.screen = LabScreen.HOME
                 }
-                SmallButton("Bar: " + state.barDock.name.lowercase(), "lab-bar-dock", state.barDock != LabDock.SIDE) { state.barDock = LabDock.entries[(state.barDock.ordinal + 1) % LabDock.entries.size] }
+                // The bar isn't shown (FloatingView.BAR_SHOWN), so it has no dock to pick.
+                if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN) SmallButton("Bar: " + state.barDock.name.lowercase(), "lab-bar-dock", state.barDock != LabDock.SIDE) { state.barDock = LabDock.entries[(state.barDock.ordinal + 1) % LabDock.entries.size] }
                 SmallButton(if (state.silenced) "Silenced" else "Silence", "lab-bar-silence", state.silenced) { state.silenced = !state.silenced }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

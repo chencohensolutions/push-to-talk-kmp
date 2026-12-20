@@ -388,7 +388,7 @@ internal object FloatingRow {
      */
     internal fun liveRow(context: Context, chat: String, now: LiveNow?) {
         val app = context.applicationContext
-        val live = now?.takeIf { it.theirs != LiveKind.None || it.mine != LiveKind.None }
+        val live = now?.takeIf { it.theirs != LiveKind.None || it.mine != LiveKind.None || it.chip }
         if (live == null && (outside == null || outsideChat != chat)) return
         if (live != null && !Settings.canDrawOverlays(app)) return
         // Their next burst: the row comes back even if it was put away.
@@ -576,7 +576,7 @@ internal object FloatingRow {
         val at = windowAt()
         val left0 = at[0] + minX
         val top0 = at[1] + restTop + minY
-        val (x, y) = FloatDock.videosAt(videoPlace, maxX - minX, maxY - minY, floatScreen(context), pillWindow?.let { dock }, barRest(), dp(context, 8).toFloat())
+        val (x, y) = FloatDock.videosAt(placeFor(goals.all { it.video == 0f }), maxX - minX, maxY - minY, floatScreen(context), pillWindow?.let { dock }, barRest(), dp(context, 8).toFloat())
         // On the card's levels: where its plan has them from the card's centre and top (the bar is centred on the screen).
         val cardAt = cardTop()
         val cardCentre = cardCentreX()
@@ -624,6 +624,7 @@ internal object FloatingRow {
      */
     internal fun awayEdge(context: Context, window: IntArray): ((com.chencohen.ptt.talk.live.LiveRect) -> com.chencohen.ptt.talk.live.LiveRect)? {
         val params = topParams ?: return null
+        val videoPlace = placeFor(listOfNotNull(theirCell, myCell).none { it.on && it.video })
         val screen = floatScreen(context)
         val left = (window[0] + params.x).toFloat()
         val top = (window[1] + params.y + restTop).toFloat()
@@ -635,6 +636,14 @@ internal object FloatingRow {
             else -> null
         }
     }
+
+    /**
+     * Where the row rests: where the videos were left ([videoPlace]); with no bar (FloatingView.BAR_SHOWN off, hen's C of
+     * docs/screens/mocks/floating-bar-rethink) voice pills and the chip alone ([voiceOnly]) rest at the top centre, so
+     * a place left from the bar's days (the bottom) doesn't take them there.
+     */
+    private fun placeFor(voiceOnly: Boolean): com.chencohen.ptt.talk.live.VideoPlace =
+        if (voiceOnly && !com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN) com.chencohen.ptt.talk.live.VideoPlace.DEFAULT else videoPlace
 
     /** The videos were let go here ([at]: their frame on the screen): they rest there from now on. */
     internal fun droppedVideos(context: Context, at: ScreenRect) {
@@ -752,6 +761,7 @@ internal object FloatingRow {
         val dash = if (light) DASH_INK_LIGHT else DASH_INK
         myPill?.ringColor = mine
         theirPill?.ringColor = theirs
+        theirPill?.light = light
         theirCell?.edgeColor(theirs)
         listOfNotNull(myPill, theirPill).forEach { it.face.letterColors(letterFill, letterInk); it.face.ring.dashInk = dash }
         listOfNotNull(myCell, theirCell).forEach { it.raised = raised; it.dashInk = dash; it.timerInk(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK) }
@@ -851,7 +861,7 @@ internal object FloatingRow {
         // On the lock view their pill stays until their picture is there to fill the screen: never black with nothing.
         // Her video held over the gap between her pushes, on the merged card: her cell stays, with its last picture.
         val theirHeld = FloatingMerged.holdsHerVideo && cardRow()
-        val theirOn = !group && !callDrawn && (burstLive || theirHeld || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
+        val theirOn = !group && !callDrawn && (burstLive || theirHeld || (out != null && (out.theirs != LiveKind.None || out.chip))) && !topPutAway &&
             !(lockHost != null && theirVideoWanted() && theirPictureShows(context))
         val theirsVideo = theirOn && lockHost == null && (theirHeld || (theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)))
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
@@ -894,6 +904,17 @@ internal object FloatingRow {
             cell.video = mine
         }
         theirPill?.show(context, if (theirOn) rowFrom() else null, rowTitle())
+        // Without the bar (2026-12-19, hen chose "C, no bar"): Silence at their voice pill's end, and the chip after
+        // their voice (FloatChip), the frame shrinking to it in this same move.
+        val chipNow = theirOn && out?.chip == true && out.theirs == LiveKind.None && !burstLive
+        theirPill?.let { p ->
+            val c = rowChat()
+            p.chip = chipNow
+            p.silenceShown = noBar() && theirOn && !theirsVideo && !chipNow
+            p.silenceLit = c != null && view(context).chat(c).bar.silence == com.chencohen.ptt.talk.live.BarButtons.Silence.ON
+            p.unreadCount = c?.let { messagingState(context).value.unread[it] } ?: 0
+        }
+        theirCell?.view?.id = if (chipNow) R.id.float_chip else R.id.float_pill_theirs
         // Whose pill "theirs" is now (kept while it goes up): no other-chat pill of the same chat beside it.
         theirShownChat = if (theirOn) rowChat() else theirShownChat.takeIf { theirCell?.let { it.on || topMotion.rects.containsKey(LiveLayout.THEIRS) } == true }
         myPill?.show(context, if (mine || myVoice) "" else null, rowTitle())
@@ -1727,11 +1748,17 @@ internal object FloatingRow {
                     dragging = false
                     val now = videosNow()
                     when {
-                        !moved -> if (e.actionMasked == MotionEvent.ACTION_UP) rowChat()?.let { intoChat(context, it) }
+                        !moved -> if (e.actionMasked == MotionEvent.ACTION_UP) tapRow(context, v, e)
                         // Flicked up from the top, or dragged up past the screen's top: put away.
                         (atTop && fast && dy < -dp(context, 40)) || (now != null && now.top < floatScreen(context).topInset - dp(context, 24)) -> {
                             topPutAway = true
                             hideTop()
+                            // Without the bar the store hears of it: the chip goes, or their pills until their next voice.
+                            if (noBar()) {
+                                if (FloatingWindows.floating.chip != null && FloatingWindows.floating.row.isEmpty()) FloatingWindows.store.chipAway()
+                                else FloatingWindows.store.swipedAway()
+                                (context.applicationContext as? TalkApp)?.let { FloatingWindows.refloat(it) }
+                            }
                         }
                         now != null -> droppedVideos(context, now)
                     }
@@ -1740,6 +1767,53 @@ internal object FloatingRow {
             return true
         }
     }
+
+    /**
+     * The floating window shows no bar now (FloatingView.BAR_SHOWN; the lock view keeps its own): the row's pills are
+     * the way in, a tap opening the floating chat's drawer.
+     */
+    internal fun noBar(): Boolean = !com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN && lockHost == null && chat == null
+
+    /**
+     * A tap on the row ([v], at [e]). With the bar, into the chat, as ever. Without it (2026-12-19, hen chose "C, no
+     * bar"): Silence on their pill turns the chat's 5-minute mute on or off (BarButtons.Silence); anywhere else on a
+     * pill or the chip, the floating chat's drawer opens for that chat (another chat's pill: that chat), whatever the
+     * Floating chat setting: the tap is my own ask (QuickReplyWindow.ask).
+     */
+    internal fun tapRow(context: Context, v: View, e: MotionEvent) {
+        if (!noBar()) {
+            rowChat()?.let { intoChat(context, it) }
+            return
+        }
+        val other = groupCells.values.firstOrNull { it.cell.view === v }?.member?.key
+            ?.takeIf { it.startsWith(OTHER_CHAT) }?.removePrefix(OTHER_CHAT)
+        val c = other ?: rowChat() ?: return
+        if (other == null && v === theirCell?.view && theirPill?.silenceHit(e.rawX, e.rawY) == true) {
+            val on = view(context).chat(c).bar.silence != com.chencohen.ptt.talk.live.BarButtons.Silence.ON
+            Log.i(TAG, if (on) "silence from their pill: $c" else "unsilence from their pill: $c")
+            com.chencohen.ptt.silence(context, c, on)
+            return
+        }
+        Log.i(TAG, "the drawer from the row: $c")
+        QuickReplyWindow.ask(context, c, from = frameOf(context, c, v))
+    }
+
+    /**
+     * Where the tapped pill or chip ([v]) is on the screen (dp, left to right), for the drawer to grow out of it and
+     * shrink back into it (DrawerMorph); the row stays over the drawer meanwhile.
+     */
+    private fun frameOf(context: Context, chat: String, v: View): FloatingCall.Rest? {
+        if (!v.isShown || v.width == 0) return null
+        val at = IntArray(2)
+        v.getLocationOnScreen(at)
+        val d = context.resources.displayMetrics.density
+        val frame = com.chencohen.ptt.talk.live.LiveRect(at[0] / d, at[1] / d, v.width / d, v.height / d, 0f)
+        return FloatingCall.Rest(chat, emptyMap(), rtl = false, originY = 0, frame = frame)
+    }
+
+    /** The row still shows [chat]'s pill or chip (the drawer shrinks back into it). */
+    internal fun pillShows(chat: String): Boolean =
+        theirShownChat == chat && theirCell?.let { it.on && it.view.isShown } == true
 
     /** A group member's cell: their pill or box, their face until a picture comes through the room, their name. */
     internal class GroupCell(val cell: LiveCell, val face: ImageView, val tag: TextView, var member: GroupMember) {
