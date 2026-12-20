@@ -97,6 +97,8 @@ internal class FakePlayer : TalkPlayer {
     val ends = mutableListOf<String>()
     /** Each gain a clip was softened to (Playback.soften; a whisper), in order. */
     val gains = mutableListOf<Double?>()
+    /** Played out isn't told (a clip still playing), so a test can stop or replace it. */
+    var holds = false
     override fun open(live: Boolean, catchUp: CatchUpMode, onProgress: (Long, Long) -> Unit, onDone: () -> Unit): Playback {
         val clip = mutableListOf<ByteArray>()
         played += clip
@@ -108,7 +110,7 @@ internal class FakePlayer : TalkPlayer {
 
             override fun finish() {
                 ends += "finish"
-                onDone()
+                if (!holds) onDone()
             }
 
             override fun stop() {

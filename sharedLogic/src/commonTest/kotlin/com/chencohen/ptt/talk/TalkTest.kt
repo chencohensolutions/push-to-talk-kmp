@@ -757,6 +757,36 @@ class TalkTest {
     }
 
     @Test
+    fun aClipPlayedAgainStaysTheOneThatPlaysAndStopsWhenStopped() = runTest {
+        // 2026-12-20, hen: "its playing the video twice or more and i can't stop it". The first play's end, told after
+        // the second began, cleared the second's state: it played on, out of reach of Stop.
+        val (_, hen, dana) = paired()
+        hen.talk.sendVideo = { _ -> true }
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        hen.camera.film(0, 4_000)
+        hen.mic.say(0, 10)
+        advanceUntilIdle()
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        val id = dana.chat("hen").single().id
+        dana.speaker.holds = true
+        dana.work.launch { dana.talk.play(id, 0) }
+        advanceUntilIdle()
+        dana.work.launch { dana.talk.play(id, 100) }
+        advanceUntilIdle()
+        assertEquals(id, dana.state.talk.playing?.clip, "the second play is what plays")
+        assertEquals(100L, dana.state.talk.playing?.playedMs)
+        val ends = dana.speaker.ends.size
+        dana.work.launch { dana.talk.stopPlaying() }
+        advanceUntilIdle()
+        assertNull(dana.state.talk.playing)
+        assertEquals("stop", dana.speaker.ends.drop(ends).single(), "Stop stops the one playing")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun severalVideoBurstsInARowEachShowTheirPictures() = runTest {
         val (_, hen, dana) = paired()
         hen.talk.sendVideo = { _ -> true }

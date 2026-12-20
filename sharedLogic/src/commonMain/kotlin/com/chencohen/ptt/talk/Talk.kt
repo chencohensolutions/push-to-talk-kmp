@@ -3196,11 +3196,16 @@ internal class Talk(
         _state.update { it.copy(playing = NowPlaying(message.user, id, from, live = false, playedMs = start, video = clip.video)) }
         if (clip.video) videoOut?.begin(id)
         val splitter = TalkVideo.Splitter()
+        // Only the playback still current speaks for [id] (2026-12-20, hen: "its playing the video twice or more and i
+        // can't stop it"): a play stopped for a new play of the same clip told its end after the new one began, and that
+        // end cleared the new one's state and let go of it, so it played on with nothing left to stop it.
+        val self = arrayOfNulls<Playback>(1)
         val playback = player.open(
             live = false, catchUp = CatchUpMode.OFF,
-            onProgress = { played, behind -> scope.launch { progress(id, start + played, behind) } },
-            onDone = { scope.launch { done(id) } },
+            onProgress = { played, behind -> scope.launch { if (historyPlayback === self[0]) progress(id, start + played, behind) } },
+            onDone = { scope.launch { if (historyPlayback === self[0]) done(id) } },
         )
+        self[0] = playback
         historyPlayback = playback
         // Theirs sent as a whisper (2026-12-16, hen): softly here too, at its level of this phone's full loudness.
         if (playsWhispers && !message.outgoing && clip.whisper > 0) playback.soften(com.chencohen.ptt.messaging.Whisper.gain(clip.whisper, runCatching { volume?.playingShare() }.getOrNull()))
