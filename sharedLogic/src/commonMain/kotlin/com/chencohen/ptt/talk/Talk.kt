@@ -1503,8 +1503,7 @@ internal class Talk(
             if (!clip.uploaded) {
                 val bytes = clips.read(id) ?: throw BlobException(0, "The recording is gone")
                 val group = Group.idOf(message.user)
-                val blob = newClipId()
-                blobs.put(blob, if (group == null) message.user else null, group, bytes)
+                blobs.put(id, if (group == null) message.user else null, group, bytes)
                 store.putMessage(message.copy(clip = clip.copy(uploaded = true)))
             }
             val key = Base64.decode(clip.key)
@@ -3326,7 +3325,8 @@ internal class Talk(
             try {
                 val bytes = clips.read(id) ?: return@launch
                 val group = Group.idOf(message.user)
-                blobs.put(id, if (group == null) message.user else null, group, bytes)
+                val blob = newClipId()
+                blobs.put(blob, if (group == null) message.user else null, group, bytes)
                 val now = store.message(id) ?: return@launch
                 val c = now.clip ?: return@launch
                 sendContent(now.user, Content(clip = ClipContent(id, Base64.decode(c.key), ClipContent.BURST, now.at, c.durationMs, video = true, handsFree = true, whisper = c.whisper, wholeBlob = blob)), PushKind.NONE)
