@@ -1405,6 +1405,49 @@ class TalkTest {
     }
 
     @Test
+    fun aKeptVideoPushSendsTheTalkersWholeCopyAndTheListenerKeepsIt() = runTest {
+        // 2026-12-20, hen: "is it possible to save the original video, before the streaming, is it possible that the
+        // recipient will get this?", then "Yes, send my copy after".
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, hen)
+        hen.talk.keepsVideo = { true }
+        hen.work.launch { hen.talk.press("testbot", video = true) }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        hen.camera.film(0, 4_000)
+        room.mic.say(0, 10)
+        for (i in 1..4) hen.camera.film(i, 800)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        val mine = hen.files.read(id)!!
+        assertContentEquals(mine, server.files[id], "my copy went up as it is")
+        assertTrue(hen.chat("testbot").single { it.id == id }.clip!!.whole)
+        val theirs = bot.chat("hen").single { it.id == id }
+        assertTrue(theirs.clip!!.whole)
+        assertTrue(theirs.clip!!.video)
+        assertContentEquals(mine, bot.files.read(id), "kept there in place of theirs")
+        assertEquals(5, bot.talk.clipContents(id)!!.frames.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aVideoPushNobodyKeepsSendsNoCopy() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, hen)
+        hen.work.launch { hen.talk.press("testbot", video = true) }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        hen.camera.film(0, 4_000)
+        room.mic.say(0, 10)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        assertNull(server.files[id], "nothing uploaded")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aPushLetGoWhileStillConnectingSendsAndKeepsNothing() = runTest {
         val (server, hen, bot) = paired("testbot")
         val room = room(server, hen)

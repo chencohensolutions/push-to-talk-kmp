@@ -1891,6 +1891,17 @@ of mine is written out on this phone, once, when it has both its blobs and its e
 `TalkSettings.keeps`). Deleting it for everyone calls `deleteTalkBuffer` for each blob (after the Undo, with the rest,
 NOT_FOUND counts as done) before the end-to-end delete. A frame without a burst id is ignored.
 
+**The talker's whole copy** (2026-12-20, hen: "is it possible to save the original video, before the streaming, is it
+possible that the recipient will get this?", picked "Yes, send my copy after"). The talker's phone records a video push
+from the camera into its own clip (640×480, 30 fps) beside the room's stream, voice from the start and pictures from the
+switch when a voice push turns video. When such a push ends and is kept as a message (this phone's chat keeps videos, or
+the server kept it for someone away: `TalkKept`, even when told after the end), that copy goes up once to /blob/<burst
+id> for the chat (`Talk.sendWhole`), in the background, and a `ClipContent` with `whole` tells the listeners. Their phones
+fetch it and keep it in place of what came through the room (`fetchWhole`; `Clip.whole`, and a copy they make later
+never overwrites it); the bubble's first picture is read again from it. A push nobody keeps sends nothing; not
+connected or refused, it stays as it was (no retry). Each push is its own: in a two-way hands-free video call each phone
+sends its own pushes, one per renewal (55 s).
+
 **Groups.** Members with the group chat open are in its room live; the others get the buffer and a push. Opening a
 group doesn't warm its members (no silent group warm-up) unless hen asks for it.
 

@@ -878,11 +878,17 @@ internal data class ClipContent(
      * A push or a voice message only, never with [urgent] or [quiet]. Older apps skip the field and play it as always.
      */
     @ProtoNumber(13) val whisper: Int = 0,
+    /**
+     * A video push's whole copy, as its talker's phone recorded it from the camera, is at /blob/<[id]> (2026-12-20, hen:
+     * "is it possible to save the original video, before the streaming, is it possible that the recipient will get
+     * this?"): sent once the push ended and the copy went up. Listeners fetch it and keep it in place of theirs.
+     */
+    @ProtoNumber(14) val whole: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
         urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet && seen == other.seen &&
-        handsFree == other.handsFree && words == other.words && whisper == other.whisper
+        handsFree == other.handsFree && words == other.words && whisper == other.whisper && whole == other.whole
 
     override fun hashCode(): Int = id.hashCode()
 
