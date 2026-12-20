@@ -3194,7 +3194,11 @@ internal class Talk(
         val from = if (message.outgoing) me()?.user.orEmpty() else message.author ?: message.user
         val start = fromMs.coerceAtLeast(0)
         _state.update { it.copy(playing = NowPlaying(message.user, id, from, live = false, playedMs = start, video = clip.video)) }
-        if (clip.video) videoOut?.begin(id)
+        if (clip.video) {
+            videoOut?.begin(id)
+            // The pictures' clock starts where the voice does.
+            if (start > 0) videoOut?.position(id, start)
+        }
         val splitter = TalkVideo.Splitter()
         // Only the playback still current speaks for [id] (2026-12-20, hen: "its playing the video twice or more and i
         // can't stop it"): a play stopped for a new play of the same clip told its end after the new one began, and that
