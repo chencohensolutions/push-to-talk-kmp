@@ -795,6 +795,8 @@ internal class Talk(
 
     private sealed interface Captured {
         class Packet(val bytes: ByteArray, val audio: Boolean = true) : Captured
+        /** A voice push turned video ([upgradeVideo]): from here every packet is tagged, and what came before is too. */
+        data object VideoOn : Captured
         data object End : Captured
     }
 
@@ -840,6 +842,8 @@ internal class Talk(
         var mic: TalkCapture? = null
         /** The camera goes too (push-to-video): every packet is tagged (TalkVideo). */
         var video = false
+        /** The clip's audio packets are tagged ([TalkVideo.audio]); [consume]'s own, so it changes in order with them. */
+        var tagged = false
         var videoNumber = 0
         /** The video's bytes so far: past [VIDEO_BUDGET] the burst goes on with the voice only. */
         var videoBytes = 0L
@@ -928,6 +932,10 @@ internal class Talk(
     fun upgradeVideo(): Boolean {
         val out = outgoing?.takeIf { !it.voiceOnly && it.roomMode && !it.released && it.granted && !it.video } ?: return false
         if (live == null) return false
+        // My own copy of the push gets the camera's pictures from here (2026-12-20, hen: the bubble of a hands-free
+        // voice push turned video was black, its copy here only the voice, though marked video).
+        out.packets.trySend(Captured.VideoOn)
+        videoCapture?.let { cameraInto(out, it) }
         out.video = true
         _state.update { s -> s.copy(own = s.own?.takeIf { it.clip == out.id }?.copy(video = true) ?: s.own) }
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
@@ -936,6 +944,38 @@ internal class Talk(
             runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent, quiet = out.quiet && !out.urgent, handsFree = out.handsFree, whisper = out.whisper)), PushKind.NONE) }
         }
         return true
+    }
+
+    /** [camera]'s pictures go into [out]'s clip, with where the face is; false when the camera can't be had. */
+    private fun cameraInto(out: Outgoing, camera: TalkVideoCapture): Boolean {
+        val on = camera.start { frame ->
+            out.videoBytes += frame.data.size
+            if (out.videoBytes > VIDEO_BUDGET) {
+                camera.stop()
+                return@start
+            }
+            TalkVideo.pieces(out.videoNumber++ and 0xffff, frame).forEach { out.packets.trySend(Captured.Packet(it, audio = false)) }
+        }
+        // Where the face is, with the pictures (Follow face on the other phones; 2026-11-23, hen).
+        if (on) camera.faces { face -> out.packets.trySend(Captured.Packet(TalkVideo.face(face), audio = false)) }
+        return on
+    }
+
+    /**
+     * [out] turned video after it began: its voice so far, kept here untagged, is tagged now (the records sealed so far
+     * opened and sealed again; in the room only, so none of them went anywhere), and so is all that follows.
+     */
+    private fun tagFromStart(out: Outgoing) {
+        if (out.tagged) return
+        out.tagged = true
+        out.pendingBytes += out.pending.size
+        out.pending = out.pending.mapTo(mutableListOf()) { TalkVideo.audio(it) }
+        val sealed = out.records.flatMap { ClipRecords.parse(it) }
+        out.records.clear()
+        for (segment in sealed) {
+            val packets = ClipCrypto.open(out.key, out.id, segment.index, segment.last, segment.ciphertext) ?: continue
+            out.records += ClipRecords.record(segment.index, segment.last, ClipCrypto.seal(out.key, out.id, segment.index, segment.last, packets.map { TalkVideo.audio(it) }))
+        }
     }
 
     /** A Talk screen is on screen ([on]) or left: the microphone is kept open for an instant press, or closed. */
@@ -979,19 +1019,9 @@ internal class Talk(
         if (Group.idOf(chat) != null || _state.value.playing?.live != true) stopPlaying()
         // The camera first, so the voice's packets are tagged from the first one.
         val camera = videoCapture?.takeIf { !voiceOnly && (video ?: sendVideo(chat)) }
-        if (camera != null) {
-            out.video = camera.start { frame ->
-                out.videoBytes += frame.data.size
-                if (out.videoBytes > VIDEO_BUDGET) {
-                    camera.stop()
-                    return@start
-                }
-                TalkVideo.pieces(out.videoNumber++ and 0xffff, frame).forEach { out.packets.trySend(Captured.Packet(it, audio = false)) }
-            }
-            // Where the face is, with the pictures (Follow face on the other phones; 2026-11-23, hen).
-            if (out.video) camera.faces { face -> out.packets.trySend(Captured.Packet(TalkVideo.face(face), audio = false)) }
-        }
-        if (!mic.start { out.packets.trySend(Captured.Packet(if (out.video) TalkVideo.audio(it) else it)) }) {
+        if (camera != null) out.video = cameraInto(out, camera)
+        out.tagged = out.video
+        if (!mic.start { out.packets.trySend(Captured.Packet(it)) }) {
             if (out.video) camera?.stop()
             return refuse(chat, OwnTalk.MIC)
         }
@@ -1163,9 +1193,11 @@ internal class Talk(
     private suspend fun consume(out: Outgoing) {
         for (item in out.packets) {
             when (item) {
+                Captured.VideoOn -> tagFromStart(out)
                 is Captured.Packet -> {
-                    out.pending += item.bytes
-                    out.pendingBytes += item.bytes.size
+                    val bytes = if (item.audio && out.tagged) TalkVideo.audio(item.bytes) else item.bytes
+                    out.pending += bytes
+                    out.pendingBytes += bytes.size
                     if (item.audio) {
                         if (out.words) {
                             out.saidLock.locked { out.said += item.bytes }

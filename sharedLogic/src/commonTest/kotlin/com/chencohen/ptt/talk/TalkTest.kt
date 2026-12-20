@@ -1309,6 +1309,37 @@ class TalkTest {
     }
 
     @Test
+    fun aVoicePushTurnedVideoKeepsItsVoiceAndThePicturesFromTheSwitchOnTheTalkersPhone() = runTest {
+        // 2026-12-20, hen: a hands-free voice push slid to video left a black bubble here; the copy kept on this phone
+        // was the voice only, marked video, so it had no picture and its voice was read as video pieces.
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, hen)
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(500)
+        assertEquals(TalkPhase.TALKING, hen.state.talk.own?.phase)
+        val id = hen.state.talk.own!!.clip
+        room.mic.say(0, 12)
+        advanceTimeBy(100)
+        assertTrue(hen.talk.upgradeVideo())
+        advanceTimeBy(100)
+        hen.camera.film(0, 4_000)
+        room.mic.say(12, 3)
+        for (i in 1..4) hen.camera.film(i, 800)
+        room.mic.say(15, 5)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        val kept = hen.chat("testbot").single { it.id == id }
+        assertTrue(kept.clip!!.video)
+        val contents = hen.talk.clipContents(id)!!
+        assertEquals(20, contents.audio.size, "the voice, before the switch too")
+        contents.audio.forEachIndexed { i, p -> assertContentEquals(packets(0, 20)[i], p) }
+        assertEquals(5, contents.frames.size, "the pictures from the switch")
+        assertTrue(contents.frames[0].key)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aPushLetGoWhileStillConnectingSendsAndKeepsNothing() = runTest {
         val (server, hen, bot) = paired("testbot")
         val room = room(server, hen)

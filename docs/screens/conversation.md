@@ -166,7 +166,10 @@ keyboard. The chat itself opens and leaves in one move over the page under it (2
 **Video bursts in the chat** (2026-11-23, hen: "every video a person sends will be in the chat"): a push-to-video burst,
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
 memory only), its length ("live" while it is said), a play mark; a tap plays it full screen over the chat (Follow face
-as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles.
+as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles. A voice push turned video
+on the way (Mute's slide, or the slide up to the camera while hands-free) is kept on the talker's phone with the
+camera's pictures from the switch and its voice from the start (`Talk.upgradeVideo`, `Captured.VideoOn`; 2026-12-20,
+hen: before, its copy here was the voice only, marked video, and the bubble stayed black).
 Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (no red dot, no name; the video pill below has its time under the picture); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
 push-to-video plays live in their bubble the same way, then stays as the video. No separate preview over the chat.
 
