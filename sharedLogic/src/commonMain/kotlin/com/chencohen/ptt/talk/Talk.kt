@@ -935,7 +935,7 @@ internal class Talk(
         // My own copy of the push gets the camera's pictures from here (2026-12-20, hen: the bubble of a hands-free
         // voice push turned video was black, its copy here only the voice, though marked video).
         out.packets.trySend(Captured.VideoOn)
-        videoCapture?.let { cameraInto(out, it) }
+        videoCapture?.let { cameraInto(out, it, out.frames.toLong() * TalkAudioFormat.FRAME_MS) }
         out.video = true
         _state.update { s -> s.copy(own = s.own?.takeIf { it.clip == out.id }?.copy(video = true) ?: s.own) }
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
@@ -946,9 +946,13 @@ internal class Talk(
         return true
     }
 
-    /** [camera]'s pictures go into [out]'s clip, with where the face is; false when the camera can't be had. */
-    private fun cameraInto(out: Outgoing, camera: TalkVideoCapture): Boolean {
-        val on = camera.start { frame ->
+    /**
+     * [camera]'s pictures go into [out]'s clip, with where the face is; false when the camera can't be had. [offsetMs]:
+     * how far into the voice the camera starts, added to each picture's time so it keeps with the voice when played.
+     */
+    private fun cameraInto(out: Outgoing, camera: TalkVideoCapture, offsetMs: Long = 0): Boolean {
+        val on = camera.start { taken ->
+            val frame = if (offsetMs == 0L) taken else TalkVideo.Frame(taken.ptsMs + offsetMs, taken.key, taken.rotation, taken.data, taken.codec)
             out.videoBytes += frame.data.size
             if (out.videoBytes > VIDEO_BUDGET) {
                 camera.stop()
@@ -3175,18 +3179,26 @@ internal class Talk(
     private var historyPlayback: Playback? = null
 
     /** Plays a clip of the chat (a burst or a voice message), from this phone's copy or the server's. */
-    fun play(id: String) {
+    fun play(id: String) = play(id, 0)
+
+    /**
+     * Plays [id] from [fromMs] into it (a video bubble's seek bar, or Play after Pause; 2026-12-20, hen: "play and
+     * stop and seek"): the voice from there, and the pictures from the key frame at or before it, so the picture is
+     * whole at once. [NowPlaying.playedMs] counts from the clip's start.
+     */
+    fun play(id: String, fromMs: Long) {
         val message = store.message(id) ?: return
         val clip = message.clip ?: return
         stopPlaying()
         val player = player ?: return
         val from = if (message.outgoing) me()?.user.orEmpty() else message.author ?: message.user
-        _state.update { it.copy(playing = NowPlaying(message.user, id, from, live = false, video = clip.video)) }
+        val start = fromMs.coerceAtLeast(0)
+        _state.update { it.copy(playing = NowPlaying(message.user, id, from, live = false, playedMs = start, video = clip.video)) }
         if (clip.video) videoOut?.begin(id)
         val splitter = TalkVideo.Splitter()
         val playback = player.open(
             live = false, catchUp = CatchUpMode.OFF,
-            onProgress = { played, behind -> scope.launch { progress(id, played, behind) } },
+            onProgress = { played, behind -> scope.launch { progress(id, start + played, behind) } },
             onDone = { scope.launch { done(id) } },
         )
         historyPlayback = playback
@@ -3205,12 +3217,46 @@ internal class Talk(
             }
             val segments = bytes?.let { runCatching { ClipRecords.parse(it) }.getOrNull() }.orEmpty()
             var frames = 0
+            // From the middle: the voice's packets before [start] are skipped, and the pictures before the key frame
+            // nearest under it (each frame's time is from the clip's start, as the voice's).
+            var skip = (start / TalkAudioFormat.FRAME_MS).toInt()
+            val held = ArrayList<TalkVideo.Frame>()
+            var showing = start == 0L
             for (segment in segments.sortedBy { it.index }) {
                 val packets = ClipCrypto.open(key, id, segment.index, segment.last, segment.ciphertext) ?: break
-                val audio = if (clip.video) splitter.split(packets, { frame -> videoOut?.frame(id, frame) }) { face -> videoOut?.face(id, face) } else packets
+                val audio = if (clip.video) {
+                    splitter.split(packets, { frame ->
+                        when {
+                            showing -> videoOut?.frame(id, frame)
+                            frame.ptsMs >= start && frame.key -> {
+                                showing = true
+                                videoOut?.frame(id, frame)
+                            }
+                            frame.ptsMs >= start -> {
+                                showing = true
+                                held.forEach { videoOut?.frame(id, it) }
+                                held.clear()
+                                videoOut?.frame(id, frame)
+                            }
+                            frame.key -> {
+                                held.clear()
+                                held += frame
+                            }
+                            held.isNotEmpty() -> held += frame
+                        }
+                    }) { face -> videoOut?.face(id, face) }
+                } else {
+                    packets
+                }
                 frames += audio.size
-                playback.write(audio)
+                if (skip >= audio.size) {
+                    skip -= audio.size
+                    continue
+                }
+                playback.write(if (skip > 0) audio.drop(skip) else audio)
+                skip = 0
             }
+            if (!showing) held.forEach { videoOut?.frame(id, it) }
             playback.finish()
             store.message(id)?.let { m ->
                 val c = m.clip ?: return@let

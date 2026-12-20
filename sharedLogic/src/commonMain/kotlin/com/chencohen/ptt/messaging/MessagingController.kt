@@ -643,6 +643,9 @@ class MessagingController internal constructor(
     /** Plays a burst or voice message from the chat. */
     fun playClip(id: String) = onWork { messaging.talk.play(id) }
 
+    /** Plays [id] from [fromMs] into it (a video bubble's seek bar, or Play after Pause). */
+    fun playClipFrom(id: String, fromMs: Long) = onWork { messaging.talk.play(id, fromMs) }
+
     fun stopPlaying() = onWork { messaging.talk.stopPlaying() }
 
     /** Dismisses [chat]'s pushes for 5 minutes (2026-11-29, hen): what plays stops; urgent ones still play. */

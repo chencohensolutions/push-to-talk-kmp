@@ -151,6 +151,8 @@ class ConversationActions(
     /** The Talk button in the header: Talk mode. */
     val openTalk: () -> Unit = {},
     val playClip: (String) -> Unit = {},
+    /** Plays a clip from a point in it (a video bubble's seek bar, or Play after Pause). */
+    val playClipFrom: (String, Long) -> Unit = { id, _ -> playClip(id) },
     /** Save as file (a long press on a burst or voice message). */
     val saveClip: ((String) -> Unit)? = null,
     val stopClip: () -> Unit = {},
@@ -402,6 +404,7 @@ private fun ConversationScreenIn(
             },
             removeItem = { id, item -> removeItemSoon[0](id, item) },
             playing = { (playing ?: talkPlaying).value },
+            showFull = { id -> fullVideo = id },
         )
     }
     // A push sent as words (2026-12-10, hen's B): its voice chip plays the push it came from, in a bubble or a live one.
@@ -3029,6 +3032,8 @@ internal class BubbleCalls(
     val playVideo: (String) -> Unit,
     val removeItem: (messageId: String, itemId: String) -> Unit,
     val playing: () -> NowPlaying?,
+    /** Full screen for a video already playing with sound here, going on from where it is (no new start). */
+    val showFull: (String) -> Unit = playVideo,
 )
 
 /** How long their pill stays after their burst ends, so a video right after grows out of it. */
@@ -3721,7 +3726,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                         // Playing with sound here: a tap opens it full screen.
                         Box(Modifier.clickable(role = Role.Button) { calls.playVideo(message.id) }) { LiveVideoBubble(mine, liveSince ?: message.at, framed = false) }
                     } else {
-                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip)
+                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip, player = if (compact) null else VideoPlayer(calls.playing(), actions.playClipFrom, actions.stopClip, calls.showFull))
                     }
                 }
             } else if (message.clip != null) {

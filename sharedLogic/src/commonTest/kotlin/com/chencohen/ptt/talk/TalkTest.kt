@@ -722,6 +722,41 @@ class TalkTest {
     }
 
     @Test
+    fun aKeptVideoPlaysFromTheMiddleWithItsPicturesFromTheKeyFrameBefore() = runTest {
+        // 2026-12-20, hen: "play and stop and seek" on a video bubble.
+        val (_, hen, dana) = paired()
+        hen.talk.sendVideo = { _ -> true }
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        hen.camera.film(0, 4_000)
+        hen.mic.say(0, 10)
+        for (i in 1..14) hen.camera.film(i, 800)
+        hen.mic.say(10, 15)
+        hen.camera.film(15, 4_000)
+        hen.camera.film(16, 800)
+        advanceUntilIdle()
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        val id = dana.chat("hen").single().id
+        val before = dana.screen.frames.size
+        // 0.2 s in: the voice from its 10th packet, the pictures from the first key frame (the one before 0.2 s).
+        dana.work.launch { dana.talk.play(id, 200) }
+        advanceUntilIdle()
+        assertEquals(15, dana.speaker.played.last().size)
+        dana.speaker.played.last().forEachIndexed { i, p -> assertContentEquals(packets(10, 15)[i], p) }
+        val shown = dana.screen.frames.drop(before)
+        assertEquals(17, shown.size)
+        assertTrue(shown.first().key)
+        // Just before the second key frame (0.99 s): only it and what follows, none of the pictures before.
+        dana.work.launch { dana.talk.play(id, 950) }
+        advanceUntilIdle()
+        val after = dana.screen.frames.drop(before + 17)
+        assertEquals(listOf(15, 16), after.map { it.data[0].toInt() })
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun severalVideoBurstsInARowEachShowTheirPictures() = runTest {
         val (_, hen, dana) = paired()
         hen.talk.sendVideo = { _ -> true }
