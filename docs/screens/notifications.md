@@ -629,6 +629,11 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   live in the chat, my own run alone included, where it ends my run as Stop sending does (shared
   `HangUps.inDrawer`, `mineAlone`, tested in `LiveViewTest`; a hang up from before this run doesn't hide it). Only
   the drawer: the chat's own screen keeps the rule that my run alone has no Hang up (its Push is the Stop).
+- **Enter sends** (2026-12-20, hen: "i want on floating chat, that enter on the keyboard will send the message"): the
+  floating chat's text box (the drawer's line and the merged card's) asks the keyboard for its Send key, and a
+  hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
+  Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
+  a new line.
 - **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
   0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
   goes live at once.

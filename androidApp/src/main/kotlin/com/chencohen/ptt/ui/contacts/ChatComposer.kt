@@ -1,5 +1,9 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.layout
@@ -212,7 +216,11 @@ internal fun ComposeBubble(
                 cursorBrush = SolidColor(coral.copy(alpha = open)),
                 maxLines = 6,
                 enabled = !opens,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+                // The floating chat's Enter sends (2026-12-20, hen: "i want on floating chat, that enter on the keyboard
+                // will send the message"): the keyboard's Send key, and a hardware Enter; a blank box sends nothing. The
+                // app's own chat keeps Enter as a new line.
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (dashedOnly) ImeAction.Send else ImeAction.Default),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         // The resting words fade and slide a little as the caret comes.
@@ -229,6 +237,15 @@ internal fun ComposeBubble(
                     }
                 },
                 modifier = Modifier.weight(1f).focusRequester(focus)
+                    .then(
+                        if (dashedOnly) Modifier.onPreviewKeyEvent { e ->
+                            val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
+                            if (enter && !e.isShiftPressed) {
+                                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && text.isNotBlank()) send()
+                                true
+                            } else false
+                        } else Modifier,
+                    )
                     .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
