@@ -572,6 +572,7 @@ fun HomeApp(
                             }
                         },
                         playClip = messaging::playClip,
+                        playClipFrom = messaging::playClipFrom,
                         stopClip = messaging::stopPlaying,
                         sendText = { chat, body ->
                             messaging.sendText(chat, body) { result ->

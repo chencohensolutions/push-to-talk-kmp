@@ -245,6 +245,7 @@ internal fun ChatRoute(
             typing = { messaging.typing(chat, it) },
             draft = { text, s, e -> if (text.isEmpty()) messaging.draftDone(chat) else messaging.draft(chat, text, s, e) },
             playClip = messaging::playClip,
+            playClipFrom = messaging::playClipFrom,
             saveClip = { id -> saveBurst(context, id, sliceNow.value.contact?.name ?: chat, host.messages) },
             stopClip = messaging::stopPlaying,
             // The chat's microphone is push-to-talk (2026-11-22, hen), not a voice message.
