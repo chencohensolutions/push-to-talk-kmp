@@ -209,6 +209,19 @@ data class FloatingView(
          */
         const val BAR_SHOWN: Boolean = false
 
+        /**
+         * What a tap on the call's pill or card at the top opens over other apps (2026-12-20, hen: "i thought that no bar
+         * is with option to expand the pill into floating window with hangout and chat"): with no bar, the floating
+         * chat's drawer for that chat (its messages, text box, Silence, Push, Hang up, the call under its header, a tap
+         * there full screen); with the bar, full screen as before; on the lock view, nothing (a touch on its pieces).
+         * Inside the app the call's tap is full screen whatever this says.
+         */
+        fun callTap(barShown: Boolean = BAR_SHOWN, lockView: Boolean): CallTap = when {
+            lockView -> CallTap.TOUCH
+            barShown -> CallTap.FULL_SCREEN
+            else -> CallTap.DRAWER
+        }
+
         /** [chat]'s row items in [view]: everyone talking to me there (not muted), then my push while it is live. */
         fun itemsOf(view: LiveView, chat: String): List<RowItem> = itemsOf(view, chat, false)
 
@@ -382,3 +395,6 @@ class FloatingStore(private val barShown: Boolean) {
         return view
     }
 }
+
+/** What a tap on the call at the top opens over other apps ([FloatingView.callTap]). */
+enum class CallTap { DRAWER, FULL_SCREEN, TOUCH }

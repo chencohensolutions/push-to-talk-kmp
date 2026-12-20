@@ -356,6 +356,16 @@ class FloatingViewTest {
     // ---- Without the bar (2026-12-19, hen chose "C, no bar" of docs/screens/mocks/floating-bar-rethink) ----
 
     @Test
+    fun aTapOnTheCallOverOtherAppsOpensTheDrawerWithNoBar() {
+        assertEquals(CallTap.DRAWER, FloatingView.callTap(barShown = false, lockView = false))
+        assertEquals(CallTap.FULL_SCREEN, FloatingView.callTap(barShown = true, lockView = false))
+        assertEquals(CallTap.TOUCH, FloatingView.callTap(barShown = false, lockView = true))
+        assertEquals(CallTap.TOUCH, FloatingView.callTap(barShown = true, lockView = true))
+        // As shipped: no bar, so the drawer.
+        assertEquals(CallTap.DRAWER, FloatingView.callTap(lockView = false))
+    }
+
+    @Test
     fun theBarIsOffOverOtherAppsAndTheRowDrawsTheirPill() {
         assertFalse(FloatingView.BAR_SHOWN, "hen chose C: no bar")
         val store = FloatingStore()

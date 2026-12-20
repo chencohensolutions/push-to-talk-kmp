@@ -629,12 +629,19 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   grows it back into the pill. One chip, the newest; none while the drawer is open, while anything else floats, or
   while the chat is in a call the call's pill draws. It replaces the bar staying after a voice (`FloatingView.barStays`,
   now the bar's only).
-- **My hands-free run outside the app** is drawn by the call's pill at the top; a tap on it opens full screen (it
-  only did for a call before, so my run alone could not be stopped without the bar), with Hang up there.
+- **The call's pill opens the drawer too** (2026-12-20, hen, on the S25 with only the hands-free pill at the top: "i
+  thought that no bar is with option to expand the pill into floating window with hangout and chat"; shared
+  `FloatingView.callTap`, calls.md "The call at the top"): a tap on the hands-free call's pill or card over other apps
+  (a call, one person alone hands-free, my own run) opens the floating chat's drawer for that chat, with chat, Push
+  (a tap stops my hands-free) and Hang up; the call is drawn under its header and a tap there is full screen. Closing
+  the drawer leaves the pill. (On 2026-12-19 this tap opened full screen; before that my run alone could not be tapped.)
 - **Voice at the top, wherever videos were left**: the row's voice pills and the chip rest at the top centre even when
   videos were last left at the bottom (a place often set beside the bar's bottom dock); videos keep their place
   (`FloatingRow.placeFor`).
-- What leaned on the bar: `RoomInputs.pushShown` is now the drawer's Push only; `FloatDock.videosAt` and
+- **Held while it floats** (2026-12-20): while anything floats for a chat over other apps (the drawer first, then the
+  row's pill, the call, the chip) its room and /ws are held as the bar's Push held them (`FloatingWindows.holdWhileFloating`,
+  `Messaging.pushShowing`), and let go when nothing floats; the drawer no longer holds them on its own.
+- What leaned on the bar: `RoomInputs.pushShown` is now what floats (the drawer's Push to press); `FloatDock.videosAt` and
   `FloatingCall.followBar` see no bar and keep the top places; full-screen detection is the drawer's.
 
 ## The floating bar as one round face (2026-12-09, hen chose mock B3: docs/screens/mocks/floating-layout)

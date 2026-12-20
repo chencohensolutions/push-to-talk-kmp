@@ -265,6 +265,26 @@ internal object FloatingWindows {
         drawBar(app, next, front, titles)
         // The hands-free call over other apps, as the bar now stands (FloatingCall).
         FloatingCall.sync(app)
+        holdWhileFloating(app, next, front)
+    }
+
+    /** The chat held for what floats without the bar ([holdWhileFloating]), null: none. */
+    private var heldNoBar: String? = null
+
+    /**
+     * Without the bar (FloatingView.BAR_SHOWN off) nothing held the connection while a voice, a call or the chip floats
+     * over other apps, so a wake-up closed /ws under a hands-free talker and the pill went to the chip while they still
+     * talked (2026-12-20, emulators). While anything floats for a chat (the floating chat's drawer first, then the row's
+     * chat, the call, the chip) its room and /ws are held, as the bar's Push held them (Messaging.pushShowing); let go
+     * when nothing floats. The lock view keeps the bar, which holds its own.
+     */
+    private fun holdWhileFloating(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front) {
+        if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN || lockHost != null) return
+        val chat = front.floatingChat ?: next.rowChat ?: FloatingCall.chat ?: next.chip?.chat
+        if (chat == heldNoBar) return
+        heldNoBar = chat
+        Log.i(TAG, "no bar: holding ${chat ?: "nothing"} (room and connection) while it floats")
+        pushShowing(app, chat)
     }
 
     private fun drawBar(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front, titles: Map<String, String>) {

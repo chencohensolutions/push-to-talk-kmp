@@ -240,7 +240,14 @@ is in it (`CallOfLiveTest`).
   renewal's gap and for the call-ended pill as in the app; a tap opens full screen in the app. The call over other
   apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
-  "A hands-free call at the top"), its tap opening full screen.
+  "A hands-free call at the top"). **Its tap opens the floating chat's drawer** (2026-12-20, hen: "i thought that no bar
+  is with option to expand the pill into floating window with hangout and chat"; shared `FloatingView.callTap`): a call
+  of two or more, one person alone hands-free, and my own hands-free run left in the back all open that chat's drawer,
+  with its messages, the text box, Silence, Push (the teal microphone while I'm hands-free: a tap stops mine) and
+  Hang up, even with Floating chat off and over a full-screen app. The call is drawn under the drawer's header
+  (`CallInChat`, above), and a tap there opens full screen, one tap more than before. Closing the drawer leaves the
+  call's pill at the top and ends nothing. In the app the call's tap is full screen as before; on the lock view it is
+  only a touch; with the bar back (`BAR_SHOWN`) it would be full screen again.
 
 The ordinary call screen (`CallScreen`, a dialled call, and `RoomCallScreen`) is unchanged: nothing of call
 signalling moved, and its own layout stays until hen asks.

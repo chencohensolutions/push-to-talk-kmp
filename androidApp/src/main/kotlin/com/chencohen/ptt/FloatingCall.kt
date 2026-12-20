@@ -37,7 +37,8 @@ import com.chencohen.ptt.talk.live.CallOfLive
  * the same pill or one-row card as the app's call at the top, docs/screens/notifications.md): the app's own [CallTop]
  * in a window of its own, just under the status bar, taking only the screen the call needs (the rest of the screen's
  * touches go to the app under it). While it shows, the floating top row's own pills and boxes stay away
- * (FloatingRow.refreshTop). A tap on the call opens full screen in the app, as the merged card's video did.
+ * (FloatingRow.refreshTop). A tap on the call opens the floating chat's drawer with no bar (FloatingView.callTap), full
+ * screen in the app with it, as the merged card's video did.
  *
  * It shows while the floating bar does, for the call the app would show (CallOfLive.shown) among the bar's and the
  * row's chats; a call that stops being one for a renewal's gap is kept a moment (CallChatKeep). On the lock view the same, in a
@@ -190,7 +191,7 @@ internal object FloatingCall {
                                 nameOf = { u -> com.chencohen.ptt.messaging.ChatNames.user(state, u) },
                                 line = underBar ?: statusLine,
                                 full = false,
-                                onOpen = { openFull(context, c) },
+                                onOpen = { tapped(context, c) },
                                 onClose = {},
                                 onHangUp = {},
                                 setOpen = { _, _ -> },
@@ -287,6 +288,20 @@ internal object FloatingCall {
                 (context.applicationContext as? TalkApp)?.let { FloatingWindows.refloat(it) }
             },
         )
+    }
+
+    /**
+     * A tap on the call over other apps (FloatingView.callTap): with no bar, the floating chat's drawer for it (the call
+     * under its header, a tap there full screen; closing it leaves the pill and ends nothing); with the bar, full screen.
+     */
+    private fun tapped(context: Context, chat: String) {
+        when (com.chencohen.ptt.talk.live.FloatingView.callTap(lockView = FloatingWindows.lockHost != null)) {
+            com.chencohen.ptt.talk.live.CallTap.DRAWER -> {
+                Log.i(TAG, "the drawer from the call over other apps: $chat")
+                QuickReplyWindow.ask(context, chat)
+            }
+            else -> openFull(context, chat)
+        }
     }
 
     /** A tap on the call: full screen in the app, my run going on there, as the merged card's video did. */

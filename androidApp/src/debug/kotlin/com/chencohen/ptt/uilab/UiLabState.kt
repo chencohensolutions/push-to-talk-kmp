@@ -54,7 +54,7 @@ class LabState {
     /**
      * Outside the app with no bar (FloatingView.BAR_SHOWN off, hen chose C of docs/screens/mocks/floating-bar-rethink):
      * their voice that ended, shrunk to its chip for FloatChip.SHOW_MS ([chip]), and the floating chat's drawer a tap on
-     * the pill or the chip opens ([drawer]: whose voice opened it).
+     * the pill, the chip or the call opens ([drawer]: whose voice opened it, or the call's chat, [LabState.ME] for it).
      */
     var chip by mutableStateOf<com.chencohen.ptt.talk.live.ChipItem?>(null)
     var drawer by mutableStateOf<String?>(null)

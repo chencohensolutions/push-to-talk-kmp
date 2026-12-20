@@ -558,9 +558,8 @@ fun showing(context: Context, surface: com.chencohen.ptt.talk.live.Surface, chat
     val messaging = hub(context)
     background.launch {
         messaging.showing(surface, chat)
-        // Without the floating bar (FloatingView.BAR_SHOWN, 2026-12-19: "C, no bar") the floating chat's Push is the
-        // one Push over other apps: it holds its chat's room and the connection, as the bar's did (RoomInputs.pushShown).
-        if (surface == com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT && !com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN) messaging.pushShowing(chat)
+        // Without the floating bar (FloatingView.BAR_SHOWN, 2026-12-19: "C, no bar") the floating chat's room and
+        // connection are held by the floating window with whatever else floats (FloatingWindows.holdWhileFloating).
     }
 }
 

@@ -154,6 +154,9 @@ internal fun CallLayer(
                 when {
                     state.ending != null -> onEndedTap()
                     state.full -> onToggleUi()
+                    // No bar outside the app: the call's tap opens the floating chat's drawer (FloatingView.callTap),
+                    // my hands-free alone too; full screen is the call inside it.
+                    state.noBar && plan.kind != CallCard.Kind.NONE -> state.drawer = LabState.ME
                     plan.call -> onOpen()
                 }
             },

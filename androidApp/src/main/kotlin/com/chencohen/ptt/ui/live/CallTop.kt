@@ -133,6 +133,9 @@ internal fun CallTop(
     inWindow: ((left: Float, top: Float, right: Float, bottom: Float) -> Unit)? = null,
     /** Over other apps without the floating bar ([FloatingPush]); null: in the app, or with the bar. */
     floating: FloatingPush? = null,
+    // One person alone hands-free (my run too) opens full screen as a call does: the floating chat's drawer, where a
+    // tap on the call there is the way to full screen (2026-12-20, FloatingView.callTap).
+    opensAlone: Boolean = false,
 ) {
     // Their renewals' gaps held (CallHold), so the call doesn't shrink and grow back between two bursts.
     val hold = remember(chat) { CallHold() }
@@ -247,9 +250,9 @@ internal fun CallTop(
         var grown by remember(chat) { mutableStateOf(false) }
         LaunchedEffect(grown) { if (grown) { kotlinx.coroutines.delay(6_000); grown = false } }
         LaunchedEffect(placed.full) { if (!placed.full) grown = false }
-        // Over other apps without the bar, my hands-free alone opens full screen too: its Hang up is the one way to stop
-        // it there now that the bar's Stop is gone (2026-12-19, "C, no bar").
-        val opens = plan.call || (floating != null && plan.kind != CallCard.Kind.NONE)
+        // Over other apps without the bar, my hands-free alone opens too (FloatingView.callTap: the floating chat's drawer,
+        // whose Push and Hang up stop it, now that the bar's Stop is gone; 2026-12-19, "C, no bar").
+        val opens = plan.call || ((floating != null || opensAlone) && plan.kind != CallCard.Kind.NONE)
         val shellTap: () -> Unit = {
             when {
                 ending != null -> if (endTapped == 0L) endTapped = System.currentTimeMillis()
@@ -439,7 +442,7 @@ internal fun CallInChat(chat: String, live: ChatLive, title: String, nameOf: (St
         ) {
             CallTop(
                 chat = chat, live = live, title = title, nameOf = nameOf, line = line, full = false,
-                onOpen = onOpen, onClose = {}, onHangUp = {}, setOpen = { _, _ -> },
+                onOpen = onOpen, onClose = {}, onHangUp = {}, setOpen = { _, _ -> }, opensAlone = true,
                 // No room made under it, the system bars left as they are.
                 inWindow = { _, _, _, _ -> },
             )

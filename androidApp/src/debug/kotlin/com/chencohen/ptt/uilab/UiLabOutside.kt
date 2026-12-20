@@ -100,21 +100,31 @@ fun PretendOutside(state: LabState, plan: CallCard.Plan, hangUp: (() -> Unit)?) 
 @Composable
 private fun BoxScope.PretendDrawer(state: LabState, user: String) {
     val p = state.person(user)
+    val plan = state.plan()
+    val mine = state.person(LabState.ME)
     Column(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(LibraryColors.Raised).padding(16.dp).testTag("lab-drawer"),
     ) {
-        Text(p.name, color = LibraryColors.OnBackground, style = LibraryType.PageTitle)
+        Text(if (p.mine) state.callChatName else p.name, color = LibraryColors.OnBackground, style = LibraryType.PageTitle)
+        // The call under the drawer's header (CallInChat): a tap opens full screen.
+        if (plan.kind != CallCard.Kind.NONE) {
+            Box(
+                Modifier.padding(top = 8.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background)
+                    .clickable { if (plan.call) { state.drawer = null; state.full = true } }.padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("lab-drawer-call"),
+            ) { Text(if (plan.call) "Call · tap for full screen" else "Hands-free", color = LibraryColors.OnBackground, style = LibraryType.Body) }
+        }
         Text("…", color = LibraryColors.Muted, style = LibraryType.Body, modifier = Modifier.padding(vertical = 12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.chencohen.ptt.ui.contacts.SilenceButton(40.dp, state.silenced, "lab-drawer-silence") { state.silenced = !state.silenced }
             Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(LibraryColors.Background))
             Box(
-                Modifier.size(60.dp).clip(CircleShape).background(LibraryColors.Accent).clickable { state.drawer = null }.testTag("lab-drawer-push"),
+                Modifier.size(60.dp).clip(CircleShape).background(LibraryColors.Accent).clickable { if (mine.way == CallCard.Way.VOICE || mine.way == CallCard.Way.VIDEO) state.set(LabState.ME, CallCard.Way.OFF) else state.drawer = null }.testTag("lab-drawer-push"),
                 contentAlignment = Alignment.Center,
             ) { Text("Push", color = Color.White, style = LibraryType.Tiny) }
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9504F)).clickable { state.drawer = null }.testTag("lab-drawer-close"),
+                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9504F)).clickable { if (plan.kind != CallCard.Kind.NONE) state.hangUp(); state.drawer = null }.testTag("lab-drawer-close"),
                 contentAlignment = Alignment.Center,
             ) { Text("✕", color = Color.White) }
         }
