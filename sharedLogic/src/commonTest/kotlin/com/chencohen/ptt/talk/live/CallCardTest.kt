@@ -19,6 +19,56 @@ class CallCardTest {
 
     private fun near(a: Float, b: Float) = assertTrue(abs(a - b) < 0.01f, "$a != $b")
 
+    // The floating chat's header (2026-12-20, hen chose C of docs/screens/mocks/floating-header-call).
+    private val line = CallCard.HeaderLine(centreY = 40f, end = 346f, rowTop = 62f)
+
+    @Test
+    fun inTheHeaderMyRunAloneIsThePillAtTheLinesEnd() {
+        val plan = CallCard.plan(listOf(p("dana", Way.OFF), p(me, Way.VOICE, mine = true)))
+        val placed = CallCard.placeInHeader(plan, screen, line)
+        val pill = placed.shell!!
+        near(pill.x + pill.w, line.end)
+        near(pill.y + pill.h / 2, line.centreY)
+        near(pill.w, CallCard.headerPillWidth(plan, (screen.width - 2 * CallCard.MARGIN) / 2))
+        assertTrue(placed.tiles.getValue(me).let { it.x >= pill.x && it.x + it.w <= pill.x + pill.w })
+        assertNull(placed.card, "no videos, no row")
+        assertEquals(0f, CallCard.headerRow(placed))
+        // Hebrew: the same frames, drawn from the right (the pill at the left end, as the mock's Hebrew rows).
+        val rtl = CallCard.placeInHeader(plan, screen.copy(rtl = true), line)
+        assertEquals(placed, rtl)
+    }
+
+    @Test
+    fun inTheHeaderVideosAreTheirOwnRowAndThePillKeepsTheVoices() {
+        // Their video, I'm on voice: my face in the pill with the time, their tile in the card under the header.
+        val theirs = CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p(me, Way.VOICE, 2, mine = true)))
+        val placed = CallCard.placeInHeader(theirs, screen, line)
+        val pill = placed.shell!!
+        val card = placed.card!!
+        assertTrue(placed.tiles.getValue(me).let { it.video == 0f && it.y >= pill.y && it.bottom <= pill.bottom }, "my face in the pill")
+        assertTrue(placed.tiles.getValue("dana").let { it.video == 1f && it.y >= card.y && it.bottom <= card.bottom }, "their tile in the card")
+        near(card.y, line.rowTop + CallCard.HEADER_ROW_PAD)
+        near(card.x + card.w / 2, screen.width / 2)
+        near(CallCard.headerRow(placed), card.h + 2 * CallCard.HEADER_ROW_PAD)
+        assertEquals(CallCard.Clock.PILL, placed.clockAt, "the time stays in the pill")
+        // Both on camera: the pill is the time alone, both tiles in the card.
+        val both = CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p(me, Way.VIDEO, 2, mine = true)))
+        val two = CallCard.placeInHeader(both, screen, line)
+        assertTrue(two.tiles.values.all { it.video == 1f })
+        near(two.shell!!.w, 2 * CallCard.PILL_PAD + CallCard.PILL_CLOCK_W)
+        // Cameras off: the card goes, the faces are back in the pill.
+        val voice = CallCard.placeInHeader(CallCard.plan(listOf(p("dana", Way.VOICE, 1), p(me, Way.VOICE, 2, mine = true))), screen, line)
+        assertNull(voice.card)
+        assertTrue(voice.tiles.values.all { it.y >= voice.shell!!.y && it.bottom <= voice.shell!!.bottom })
+    }
+
+    @Test
+    fun theHeadersStatusWordGoesBeforeTheNameIsShortened() {
+        assertTrue(CallCard.headerStatus(nameW = 80f, statusW = 60f, pillW = 0f, room = 100f), "no call: as today")
+        assertTrue(CallCard.headerStatus(nameW = 80f, statusW = 60f, pillW = 90f, room = 300f))
+        assertTrue(!CallCard.headerStatus(nameW = 80f, statusW = 60f, pillW = 90f, room = 200f), "no room: the status goes")
+    }
+
     @Test
     fun oneHandsFreeAloneIsNotACall() {
         val plan = CallCard.plan(listOf(p("dana", Way.VOICE), p(me, Way.OFF, mine = true)))

@@ -175,10 +175,126 @@ object CallCard {
         val names: Boolean = false,
         /** Full screen: the videos' area (where my small window may be dragged). */
         val area: LiveRect? = null,
+        /** In a header ([placeInHeader]): the videos' own grey card in the row under the header, the [shell] the pill. */
+        val card: LiveRect? = null,
     ) {
         /** Every frame, the shell's first, for a check that nothing sits past the screen. */
-        val all: List<LiveRect> get() = listOfNotNull(shell, more, clock) + tiles.values + pushers.values
+        val all: List<LiveRect> get() = listOfNotNull(shell, card, more, clock) + tiles.values + pushers.values
     }
+
+    /**
+     * The header line a call sits in (the floating chat's drawer, 2026-12-20, hen chose C of
+     * docs/screens/mocks/floating-header-call: "the pill beside the name"): its vertical [centreY], the x of its far end
+     * ([end], left to right before mirroring: the end opposite the name), and where the row under it starts ([rowTop]).
+     */
+    data class HeaderLine(val centreY: Float, val end: Float, val rowTop: Float)
+
+    /** The room kept above and below the videos' card in its row under the header. */
+    const val HEADER_ROW_PAD = 8f
+
+    /** Who the header's pill shows: the call's people without a camera (one on camera shows by their tile). */
+    fun headerFaces(plan: Plan): List<Tile> = plan.tiles.filter { !it.video }
+
+    /** Who the row under the header shows: the call's people on camera, as today's card. */
+    fun headerVideos(plan: Plan): List<Tile> = plan.tiles.filter { it.video }
+
+    /** The header pill's width for [plan] (0: no call): the voice-only faces, then the time; the time alone with none. */
+    fun headerPillWidth(plan: Plan, room: Float = Float.MAX_VALUE): Float {
+        if (plan.tiles.isEmpty()) {
+            if (plan.pushers.isEmpty()) return 0f
+            return plan.pushers.size * PUSHER + (plan.pushers.size - 1) * PUSHER_GAP
+        }
+        val faces = headerFaces(plan)
+        if (faces.isEmpty()) return 2 * PILL_PAD + clockWidth(plan)
+        val shown = pillFaces(faces.size, room)
+        return pillWidth(shown, shown < faces.size, plan.call)
+    }
+
+    private fun clockWidth(plan: Plan) = if (plan.call) PILL_CLOCK_W else PILL_CLOCK_W - HANDSET_W
+
+    /**
+     * The header's status word ("· connected", "· typing…") shows beside the name only while the name ([nameW]), it
+     * ([statusW]) and the pill ([pillW], 8 dp from them) all fit the line's [room]; else it goes first, before the
+     * name is shortened.
+     */
+    fun headerStatus(nameW: Float, statusW: Float, pillW: Float, room: Float): Boolean =
+        pillW <= 0f || nameW + statusW + HEADER_GAP + pillW <= room
+
+    /** Between the name (or its status) and the header's pill. */
+    const val HEADER_GAP = 8f
+
+    /**
+     * [plan] in a header line ([HeaderLine], option C): today's pill at the line's far end, centred on it, holding the
+     * voice-only faces and the time (the time alone when everyone is on camera); the videos in today's grey card in a
+     * row of its own under the header, centred, [HEADER_ROW_PAD] above and below; push-only people's pills just
+     * before the pill on the line. Unlike [place], not mirrored for Hebrew: the frames are drawn from the line's start
+     * side, so in Hebrew the whole of it turns over, the pill to the left and its faces before the time from the right,
+     * as the mock's Hebrew rows show ([place] mirrors so that the call keeps its English look there).
+     */
+    fun placeInHeader(plan: Plan, screen: Screen, header: HeaderLine): Placement {
+        val tiles = LinkedHashMap<String, LiveRect>()
+        var more: LiveRect? = null
+        var moreCount = 0
+        var pill: LiveRect? = null
+        var clock: LiveRect? = null
+        var card: LiveRect? = null
+        val room = screen.width - 2 * MARGIN
+        if (plan.tiles.isNotEmpty()) {
+            val faces = headerFaces(plan)
+            val shown = pillFaces(faces.size.coerceAtLeast(1), room / 2).coerceAtMost(faces.size)
+            val listed = if (shown >= faces.size) faces else faces.filter { !it.mine }.take(shown - faces.count { it.mine }) + faces.filter { it.mine }
+            val extra = faces.size - listed.size
+            val w = headerPillWidth(plan, room / 2)
+            val p = LiveRect(header.end - w, header.centreY - PILL_H / 2, w, PILL_H, 0f)
+            var x = p.x + PILL_PAD
+            for (t in listed) {
+                tiles[t.user] = LiveRect(x, p.y + PILL_PAD, PILL_FACE, PILL_FACE, 0f, 0f)
+                x += PILL_FACE + PILL_GAP
+            }
+            if (extra > 0) {
+                more = LiveRect(x, p.y + PILL_PAD, PILL_FACE, PILL_FACE, 0f, 0f)
+                moreCount = extra
+                x += PILL_FACE + PILL_GAP
+            }
+            clock = if (listed.isEmpty()) LiveRect(p.x + PILL_PAD, p.y, clockWidth(plan), PILL_H, 0f)
+            else LiveRect(x - PILL_GAP + 4f, p.y, clockWidth(plan) - 4f, PILL_H, 0f)
+            pill = p
+            val videos = headerVideos(plan)
+            if (videos.isNotEmpty()) {
+                val row = row(videos, room)
+                val cw = rowWidth(row.shown, row.more > 0 && more == null, row.scale)
+                val ch = 2 * PAD + VIDEO_H * row.scale
+                val c = LiveRect(screen.width / 2 - cw / 2, header.rowTop + HEADER_ROW_PAD, cw, ch, 0f)
+                var vx = c.x + PAD
+                for (t in row.shown) {
+                    val tw = widthOf(t) * row.scale
+                    tiles[t.user] = LiveRect(vx, c.y + PAD, tw, VIDEO_H * row.scale, 1f, 1f)
+                    vx += tw + GAP
+                }
+                if (row.more > 0 && more == null) {
+                    more = LiveRect(vx, c.y + PAD, MORE_W * row.scale, VIDEO_H * row.scale, 0f, 1f)
+                    moreCount = row.more
+                }
+                card = c
+            }
+        }
+        // Push-only people: their own round pills on the line, before the call's pill (or at its end with no call).
+        val pushers = LinkedHashMap<String, LiveRect>()
+        var px = (pill?.x?.minus(PUSHER_GAP) ?: header.end)
+        for (u in plan.pushers.reversed()) {
+            px -= PUSHER
+            pushers[u] = LiveRect(px, header.centreY - PUSHER / 2, PUSHER, PUSHER, 0f)
+            px -= PUSHER_GAP
+        }
+        val placed = Placement(
+            pill, PILL_H / 2, tiles, more, moreCount, clock, if (clock != null) Clock.PILL else Clock.NONE,
+            plan.pushers.associateWith { pushers.getValue(it) }, card = card,
+        )
+        return placed
+    }
+
+    /** The height of the row the videos take under the header (0: none), its pads included. */
+    fun headerRow(placed: Placement): Float = placed.card?.let { it.h + 2 * HEADER_ROW_PAD } ?: 0f
 
     /** The voice pill's face count at most, the rest "+N". */
     private fun pillFaces(count: Int, room: Float): Int {
@@ -521,7 +637,7 @@ object CallCard {
     private fun mirror(p: Placement, width: Float): Placement {
         fun m(r: LiveRect) = r.copy(x = width - r.x - r.w)
         return p.copy(
-            shell = p.shell?.let(::m), tiles = p.tiles.mapValues { m(it.value) }, more = p.more?.let(::m),
+            shell = p.shell?.let(::m), card = p.card?.let(::m), tiles = p.tiles.mapValues { m(it.value) }, more = p.more?.let(::m),
             clock = p.clock?.let(::m), pushers = p.pushers.mapValues { m(it.value) },
         )
     }

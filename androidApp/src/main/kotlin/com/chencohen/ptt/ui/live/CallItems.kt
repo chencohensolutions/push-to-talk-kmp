@@ -375,7 +375,7 @@ internal fun CallItems(
     bar: @Composable (CallLook) -> Unit,
     person: @Composable (user: String, look: CallLook) -> Unit,
 ) {
-    val order = listOf(CallMotion.SHELL) +
+    val order = listOf(CallMotion.SHELL, CallMotion.CARD) +
         looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
         looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED)
     for (key in order.distinct()) {
@@ -385,6 +385,7 @@ internal fun CallItems(
         // the order): drawn by position, an item took another's layer and state for a frame.
         androidx.compose.runtime.key(key) { when {
             key == CallMotion.SHELL -> CallShell(look, fullT, shellEnabled, onShellTap, onShellLongPress, if (tag == "call") "call-top" else "$tag-call-shell")
+            key == CallMotion.CARD -> CallShell(look, 0f, shellEnabled, onShellTap, onShellLongPress, if (tag == "call") "call-card" else "$tag-call-card")
             key == CallMotion.ENDED -> EndedMark(look, "$tag-ended")
             key == CallMotion.MORE -> CallMore(look, moreCount, "$tag-more")
             key == CallMotion.BAR -> bar(look)

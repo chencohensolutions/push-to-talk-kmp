@@ -235,13 +235,25 @@ is in it (`CallOfLiveTest`).
   other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the
   right window.
-- **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer): the
-  same pill or card, centred under the drawer's header **in a row of its own** (2026-12-20, hen, on the S25 with the
-  pill over the text box: "the pill should feel embedded in the ui"): 8 dp above and below, the drawer growing for it
-  in the call's 300 ms move and shrinking when it ends, the messages under it, laid out with no shadow of its own on
-  the drawer's surface (`onRoom`, `LocalCallFlat`; the drawer's `quick-call-row`). Before, it floated over the
-  messages and, with none listed, over the text box; kept through a
-  renewal's gap and for the call-ended pill as in the app; a tap opens full screen in the app. The call over other
+- **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer),
+  **in the header's own line** (2026-12-20, hen chose C of docs/screens/mocks/floating-header-call: "i want that the
+  pill row will be in the same pill of the header, with the contact name"; shared `CallCard.placeInHeader`, tested in
+  `CallCardTest`):
+  - **Voice:** today's pill, its exact look (ringed faces, the time, grey), sits at the line's far end (the right in
+    English, the left in Hebrew, its faces and time turned over there too, as the mock's Hebrew rows), centred on the
+    line, with no shadow of its own (`LocalCallFlat`). The line grows to the pill's height in the call's 300 ms move
+    and back when it ends. The name and face stay at the start; the status word ("· online", "· typing…") shows while
+    it fits and goes first when the line is short, before the name is shortened (`CallCard.headerStatus`); a long
+    name ends in "…" 8 dp before the pill (the unread pill, when shown, between them).
+  - **Video:** the pill keeps only the time and the faces of those on voice (`CallCard.headerFaces`); both on camera
+    one to one, the time alone. The videos are today's grey card, one row of tiles, in a row of its own under the
+    header (`CallCard.headerVideos`): centred, 8 dp above and below, the drawer growing for it in 300 ms and shrinking
+    when the cameras go off, the faces going back into the pill (`onRoom`; the drawer's `quick-call-row`). Someone
+    on camera is not also a face.
+  - **Taps:** the pill or a tile opens full screen in the app; the header's other taps stay as they were. With no
+    call the header is as before. Before C (2026-12-20, earlier the same day) the call was centred in a row of its own
+    under the header, and before that it floated over the messages. Kept through a renewal's gap and for the
+    call-ended pill as in the app. The call over other
   apps (FloatingCall) leaves that chat to the drawer, and the floating row draws none of it.
 - **Outside the app** the floating window draws the same call under the status bar (`FloatingCall`; notifications.md,
   "A hands-free call at the top"). **Its tap opens the floating chat's drawer** (2026-12-20, hen: "i thought that no bar

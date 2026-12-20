@@ -106,6 +106,8 @@ class CallMotion(
         }
 
         const val SHELL = "shell"
+        /** In a header (CallCard.placeInHeader): the videos' own grey card under it, the shell being the pill. */
+        const val CARD = "card"
         const val BAR = "bar"
         const val CLOCK = "clock"
         const val MORE = "more"
@@ -128,6 +130,7 @@ class CallMotion(
                 out[ENDED] = CallLook.of(ending.mark, ending.mark.w / 2)
             } else {
                 placed.shell?.let { out[SHELL] = CallLook.of(it, placed.corner, mark = if (placed.full) 1f else 0f) }
+                placed.card?.let { out[CARD] = CallLook.of(it, CallCard.CARD_CORNER) }
                 placed.bar?.let { out[BAR] = CallLook.of(it, 0f) }
                 placed.tiles.forEach { (u, r) ->
                     val corner = when {
