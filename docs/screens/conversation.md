@@ -655,7 +655,12 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
     there takes it and the circle springs back to the middle (a spring, about 250 ms, a little overshoot); letting go
     short of it springs back and the push ends plainly. Sliding back off before letting go puts it out, with a lighter
     tick. With the system's animations off, no travel: only the colours change. The finger's way is read from where it
-    went down on the screen, not from the moving circle (`pushGesture`'s `shift`).
+    went down on Push's own place, which never moves: only what is drawn travels (2026-12-21, hen on the S25: "the
+    sliding gesture is not good, probably right to left issues, it flicker when dragging": the finger was read on the
+    moving circle, so each move took back part of the last and the circle shook under the thumb; on the emulator a
+    slow 2.5 s swipe left moved it 1 px until the end, then jumped. Not a right-to-left issue: the same in English).
+    Once on a half, the finger leaves it only 8 dp nearer (`PushHalves.LEAVE_DP`), so a thumb resting on the edge
+    doesn't light it and put it out every frame; one tick per entry.
   - No targets above or to the left of Push here any more (`chat-mute-camera-on`/`-off` and the slide-up lock are the
     Talk tab's and the lock view's only).
 - **My live microphone** (2026-12-09, hen chose "Teal microphone that stops": the grey Stop with its crossed

@@ -62,6 +62,12 @@ object PushHalves {
     /** A slide this far toward a half (dp, from where the finger went down) reaches it. */
     const val REACH_DP: Float = 30f
 
+    /**
+     * Once on a half, the finger leaves it only this much nearer (dp): at the edge it doesn't light and go out every
+     * frame (2026-12-21, hen on the S25: "it flicker when dragging").
+     */
+    const val LEAVE_DP: Float = 8f
+
     /** How long the hint after a tap on a half stays (ms). */
     const val HINT_MS: Long = 2_000L
 
@@ -78,10 +84,10 @@ object PushHalves {
     const val FADE: Float = 0.4f
 
     /** Push's targets: the lock (video) on the left, the side target (voice, or the bell) on the right. */
-    val PUSH: PushOffer = PushOffer(PushAxes(-1f, 0f, 1f, 0f, false), sides = true, video = true, sideDp = REACH_DP, lockDp = REACH_DP)
+    val PUSH: PushOffer = PushOffer(PushAxes(-1f, 0f, 1f, 0f, false), sides = true, video = true, sideDp = REACH_DP, lockDp = REACH_DP, leaveDp = LEAVE_DP)
 
     /** Hands-free, the microphone's slide: the camera, on or off, is the left half. */
-    fun mute(): MuteGesture = MuteGesture(PushAxes(-1f, 0f, -1f, 0f, false), REACH_DP)
+    fun mute(): MuteGesture = MuteGesture(PushAxes(-1f, 0f, -1f, 0f, false), REACH_DP, LEAVE_DP)
 
     /**
      * The halves now. [mine]: what a slide on my hands-free microphone offers ([MuteGesture.offerFor]; null while I
@@ -116,6 +122,9 @@ object PushHalves {
      * Where Push's circle is drawn (dp from the middle, right positive) with the finger [dx] dp along from where it went
      * down: with the finger up to the half's middle ([centre]), then a rubber band; only toward a half that takes a
      * slide ([left], [right]); on a half reached ([docked]) at its middle at least. Up and down are not followed.
+     * [dx] is the finger's own way on the screen from where it went down (physical left and right, the same in either
+     * language), never read from the moving circle: read there, each move took back part of the last and the circle
+     * shook under the thumb (2026-12-21, hen: "it flicker when dragging").
      */
     fun travel(dx: Float, centre: Float, left: Boolean, right: Boolean, docked: Boolean): Float {
         if ((dx < 0f && !left) || (dx > 0f && !right) || dx == 0f) return 0f

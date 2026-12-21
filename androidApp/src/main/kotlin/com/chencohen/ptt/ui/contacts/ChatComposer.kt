@@ -707,46 +707,53 @@ internal fun ChatButtons(
             val red = PushRing.red(cover).dp * pushScale
             // Not under a finger that holds Push: a mute that comes then (a volume key) shows once it lifts.
             val pushSilenced = silenced && silence != null && !handsFree && !talking && lifting < 0f
-            val pushBox: @Composable () -> Unit = { Box(Modifier.size(big).drawBehind {
+            // The finger is read on Push's own place, which never moves; only what is drawn travels with the thumb
+            // ([travelPx], PushHalves). Read on the moving circle, each move took back part of the last and the circle
+            // shook under the thumb (2026-12-21, hen on the S25: "it flicker when dragging").
+            val moving = Modifier.graphicsLayer { translationX = travelPx }
+            val touch = when {
+                handsFree -> Modifier.pushGesture(
+                    onDown = { _ -> followMute(mute.down(muteTargetNow, cameraAllowed())) },
+                    onMove = { dx, dy, _ ->
+                        mute.camera(cameraAllowed())
+                        slideDx = dx
+                        followMute(mute.move(dx, dy))
+                    },
+                    onUp = { _ -> followMute(mute.up()) },
+                    onCancel = { _ -> followMute(mute.cancel()) },
+                )
+                pushSilenced -> Modifier
+                else -> Modifier
+                    .testTag("chat-push")
+                    .semantics { contentDescription = talkLabel }
+                    .pushGesture(
+                        onDown = { at -> follow(gesture.down(at, cantHearNow, cameraAllowed())) },
+                        onMove = { dx, dy, at ->
+                            gesture.camera(cameraAllowed())
+                            slideDx = dx
+                            follow(gesture.move(dx, dy, at))
+                        },
+                        onUp = { at -> follow(gesture.up(at)) },
+                        onCancel = { at -> follow(gesture.cancel(at)) },
+                    )
+            }
+            // Keyed by which touch it is: pushGesture's pointerInput keeps its first block for as long as its node
+            // lives, so Push's own press would have stayed on the teal microphone (a tap there pushed, not stopped).
+            val pushBox: @Composable () -> Unit = { androidx.compose.runtime.key(handsFree, pushSilenced) { Box(Modifier.size(big).then(touch).drawBehind {
                 if (handsFree || pushSilenced || cover >= 1f) return@drawBehind
                 val stroke = PushRing.RING_DP.dp.toPx()
                 val r = size.minDimension / 2 - stroke / 2
                 val period = (2 * Math.PI * r / PUSH_RING_DASHES).toFloat()
-                drawCircle(dashInk, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))))
+                drawCircle(dashInk, radius = r, center = center.copy(x = center.x + travelPx), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))))
             }) {
                 if (handsFree) {
-                    // A tap stops; a slide to the lit target switches the camera, sending on (MuteGesture).
-                    StopSending(
-                        big, stopLive,
-                        Modifier.pushGesture(
-                            onDown = { _ -> followMute(mute.down(muteTargetNow, cameraAllowed())) },
-                            onMove = { dx, dy, _ ->
-                                mute.camera(cameraAllowed())
-                                slideDx = dx
-                                followMute(mute.move(dx, dy))
-                            },
-                            onUp = { _ -> followMute(mute.up()) },
-                            onCancel = { _ -> followMute(mute.cancel()) },
-                            shift = { travelPx },
-                        ),
-                    )
+                    // A tap stops; a slide to the lit target switches the camera, sending on (MuteGesture). The touch
+                    // is the still box around it.
+                    StopSending(big, stopLive, moving)
                 } else if (pushSilenced) {
                     SilencedPush(big) { silence?.invoke(false) }
                 } else Box(
-                    Modifier.fillMaxSize()
-                        .testTag("chat-push")
-                        .semantics { contentDescription = talkLabel }
-                        .pushGesture(
-                            onDown = { at -> follow(gesture.down(at, cantHearNow, cameraAllowed())) },
-                            onMove = { dx, dy, at ->
-                                gesture.camera(cameraAllowed())
-                                slideDx = dx
-                                follow(gesture.move(dx, dy, at))
-                            },
-                            onUp = { at -> follow(gesture.up(at)) },
-                            onCancel = { at -> follow(gesture.cancel(at)) },
-                            shift = { travelPx },
-                        ),
+                    Modifier.fillMaxSize().then(moving),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -766,7 +773,7 @@ internal fun ChatButtons(
                 }
                 // Sending quietly or urgent (2026-12-01, hen): the same badge as Send's, on Push's corner; a whisper's
                 // speaker with one wave (2026-12-16, hen) on Push only.
-                if (!handsFree && !pushSilenced) LocalChatOptions.current?.view?.tone?.let { ToneBadge(it, Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp), size = 20.dp) }
+                if (!handsFree && !pushSilenced) LocalChatOptions.current?.view?.tone?.let { ToneBadge(it, Modifier.align(Alignment.TopEnd).then(moving).offset(x = (-2).dp, y = 2.dp), size = 20.dp) }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.
                 if (!half && lifting >= 0f && !handsFree) {
@@ -836,7 +843,7 @@ internal fun ChatButtons(
                         Icon(LibraryIcons.Lock, stringResource(R.string.talk_lock_hint), tint = ink, modifier = Modifier.padding(top = 6.dp).size(18.dp))
                     }
                 }
-            } }
+            } } }
             if (half) {
                 val look = com.chencohen.ptt.talk.live.PushHalves.of(handsFree, muteTarget, silenced && silence != null && !handsFree, cantHear || urgentNow)
                 val held = lifting >= 0f && !handsFree
@@ -935,11 +942,15 @@ private fun TwoHalves(
     // Push's circle: with the finger while it slides, a spring back to the middle when it lifts.
     val x = remember { androidx.compose.animation.core.Animatable(0f) }
     val target = if (still) 0f else travelDp
-    LaunchedEffect(target, sliding, leftOn || rightOn) {
-        if (sliding && !(leftOn || rightOn)) x.snapTo(target)
+    // Under the thumb while it slides (a snap onto the half's middle on reaching it); a spring back once it lifts.
+    LaunchedEffect(target, sliding) {
+        if (sliding) x.snapTo(target)
         else x.animateTo(target, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f))
     }
-    androidx.compose.runtime.SideEffect { moved(with(density) { x.value.dp.toPx() }) }
+    // Told as it is drawn (a snapshot read, no recomposition): Push draws itself there.
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { x.value }.collect { moved(it * density.density) }
+    }
     var hint by remember { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
     LaunchedEffect(hint) {
         if (hint != null) {
@@ -1009,6 +1020,9 @@ private fun TwoHalves(
                     .graphicsLayer {
                         translationX = nudge.value * density.density * (if ((hint == true) == left && hint != null) 1f else 0f)
                         alpha = (if (off) 0.4f else 1f) * H.otherAlpha(other)
+                        // Faded without an offscreen layer: that clipped the fill (which reaches under Push) to the
+                        // half's own edge, a straight cut showing as Push left it.
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     }
                     .testTag("chat-half-$side")
                     .clickable(
@@ -1056,10 +1070,10 @@ private fun TwoHalves(
         val docked by androidx.compose.animation.core.animateFloatAsState(if (leftOn || rightOn) 1f else 0f, tween(80), label = "push docked")
         val dockColor = if (rightOn && look.right == com.chencohen.ptt.talk.live.PushHalves.Right.BELL) LibraryColors.Error else LibraryColors.Accent
         val ringColor = androidx.compose.ui.graphics.lerp(LibraryColors.Background, dockColor, docked)
+        // Push itself stays put to take the finger; it draws itself moved ([moved]), the ring under it the same.
         Box(
             Modifier.size(big)
-                .graphicsLayer { translationX = x.value * density.density }
-                .drawBehind { drawCircle(ringColor, radius = size.minDimension / 2 + (H.RING_DP + 2f * docked).dp.toPx()) },
+                .drawBehind { drawCircle(ringColor, radius = size.minDimension / 2 + (H.RING_DP + 2f * docked).dp.toPx(), center = center.copy(x = center.x + x.value * density.density)) },
         ) { push() }
         hint?.let { left ->
             androidx.compose.ui.window.Popup(

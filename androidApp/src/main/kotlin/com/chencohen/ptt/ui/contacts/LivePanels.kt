@@ -1150,14 +1150,15 @@ private const val PDI = "\u2069"
  * Locked, hands-free: Push's place shows my live microphone (2026-12-09, hen chose "Teal microphone that stops": "the
  * stop red button, it is alarming with no reason"): calm teal (Accent, the colour of "live") with a white microphone, a
  * soft ring breathing with my voice. A tap stops my sending (I leave the call, it goes on without me); Mute's slides
- * for the camera are [touch]'s as before. Only Hang up is red.
+ * for the camera are the still box's around it; [touch] (the circle's travel) moves it whole. Only Hang up is red.
  */
 @Composable
 internal fun StopSending(size: Dp, stop: () -> Unit, touch: Modifier) {
     val label = stringResource(R.string.talk_stop_sending)
     val voice by voiceLevel(true)
     val breath by androidx.compose.animation.core.animateFloatAsState(voice.coerceIn(0f, 1f), tween(180), label = "my voice")
-    Box(contentAlignment = Alignment.Center) {
+    // [touch] first: where Push's circle travels with the thumb (PushHalves) it moves the whole of it, ring and disc.
+    Box(touch, contentAlignment = Alignment.Center) {
         // The soft ring that breathes with my voice.
         Box(
             Modifier.size(size).graphicsLayer { val k = 1.06f + 0.18f * breath; scaleX = k; scaleY = k; alpha = 0.25f + 0.35f * breath }
@@ -1166,7 +1167,6 @@ internal fun StopSending(size: Dp, stop: () -> Unit, touch: Modifier) {
         Box(
             Modifier.size(size).shadow(10.dp, CircleShape).background(LibraryColors.Accent, CircleShape)
                 .testTag("chat-stop-sending")
-                .then(touch)
                 // The finger's tap and slides are [touch]'s (the shared MuteGesture); this is TalkBack's click.
                 .semantics {
                     contentDescription = label
