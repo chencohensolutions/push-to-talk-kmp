@@ -787,14 +787,15 @@ the floating bar's merged card), in chats I can write in.
   the message will be (paddings, wrapping, width, corners, runs, the time's line, faint), in the **live-typing look**
   the other side sees my live typing in: a light whole outline and a light fill in my colour (`LIVE_LINE`, `LIVE_FILL`),
   the words a little faint, my caret where the field's is; empty, the hint, faint, the caret before it. It grows by
-  lines like a message. It holds the faces row its message will have (`MarkGap` on the draft's key, kept).
+  lines like a message. With nothing between, it is on my run of bubbles as the next message would be (2 dp, the
+  corners joined); no empty room above or under it.
 - **One field.** The box stays in the bar with its field, focus and keyboard, unseen at its resting size; the bubble
   shows what it holds. A tap on the bubble focuses the field with its caret at that character. (Selection handles are
   the field's own, in the bar.)
 - **Send** (Enter in the floating chat; in the chat screen Enter is a new line and the small ↑ beside the bubble sends,
   `my-draft-send`): **nothing moves.** The bubble stays where it is with the words (`MyDraft.sending`) until the message
   is in the chat, which then takes the draft's very row (`ChatRow.Message.keyAs`), its look turning into the message's
-  (outline, then fill as it gets there, the time). Its faces row was already there. No new bubble comes: the empty box
+  (outline, then fill as it gets there, the time). No new bubble comes: the empty box
   fades back into the bar (150 ms), keeping the focus and the keyboard (`ChatDraft.sentEmpty`). Measured on the emulator:
   every row above and the bubble itself at the same pixels before and after, both screens.
 - **The next letter** (the focus already there) takes the box up as a new bubble, the letter riding with it.
@@ -803,17 +804,21 @@ the floating bar's merged card), in chats I can write in.
 - **My push's words** while I hold Push fill it as typed text (the box goes up with the first ones) and land in place
   on release as the message, nothing flying.
 - **Remove animations** (the system's): no travel; the bubble and the box just are where they go.
-- **Faces rows** (`FaceRows`, shared): the row under my newest message is always there, with or without a face, so a
-  face arriving (their phone has it: dashed; read: ringed) pushes nothing; a row a face (or "Tell me") has just left
-  closes only after 3 s with no typing or sending, in 300 ms (at once out of view). So at Send the row under my last
-  message stays; it closes in the next pause, and the chat above moves down by it then.
+- **Faces rows** (`FaceRows`, shared; 2026-12-21, hen's S25: empty room above and under the draft): a row under a
+  message has room only while a face or the "Tell me" chip is in it, never an empty hole (no more room kept under my
+  newest message before anything is there, none under the draft). A face moving from one row to another closes the one
+  it leaves on the same frames, with the same curve, as it opens the other, so only what is between them moves; a first
+  face where there was no row opens it (250 ms) when it arrives, never as I send.
+- **"Tell me"** (`TellWhen.chipOn`): a new message leaves the chip, and its row, under the one before while that one is
+  still on its way, until the new one has waited its minute; then the chip moves in that one swap (measured: the new
+  message rises 34 dp, everything above stays). A first message's chip comes after its minute, also with It arrives on.
 - **The floating chat** draws the same faces rows as the chat screen (`MarkGap`, its own `MarkHomes`), dashed and
   ringed, gliding between rows as they do there; its compact three count my draft as one of them
   (`FloatingBubbles.listed(…, drafting)`).
 - **Not changed**: what live typing sends the other side; a reply's box in a thread; editing a sent message; + and the
   options button stay in the bar.
 - Rule and tests: `MyDraft`, `ChatRows` (the draft's row, the message that takes it, `keyOf`), `FaceRows`, tests in
-  `MyDraftTest` and `FaceRowsTest`. Tags: `my-draft-caret` (its words), `my-draft-send`, `floating-draft-bubble`,
+  `MyDraftTest`, `FaceRowsTest` and `TellWhenTest`. Tags: `my-draft-caret` (its words), `my-draft-send`, `floating-draft-bubble`,
   `chat-box-lifted`, `quick-faces-<id>`.
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")

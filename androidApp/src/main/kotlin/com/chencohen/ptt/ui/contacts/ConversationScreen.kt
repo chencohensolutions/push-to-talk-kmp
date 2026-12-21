@@ -1134,7 +1134,6 @@ private fun ConversationScreenIn(
         val time = rows.timeline
         val placesNow = androidx.compose.runtime.rememberUpdatedState(rows.places)
         val homes = remember(user) { MarkHomes() }
-        homes.writingAt = { draft.activeAt }
         // Faces of one thread's tray don't walk from reply to reply: they come in at their new place.
         // A gap in a thread is a reply's, its tray's top, or the foot after its replies (ReadMarks.inThreads): by the
         // message they answer.
@@ -1179,10 +1178,26 @@ private fun ConversationScreenIn(
         // its options (not the floating chat).
         val tellOptions = LocalChatOptions.current
         val lastMineMessage = lastMine?.let { id -> allMessages.lastOrNull { it.id == id } }
+        // The chip's message (TellWhen.chipOn): my newest one that needs it, the one before kept until then.
+        var tellNow by remember(user) { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+        val myMessages = allMessages.filter { it.outgoing && !it.deleted }
+        val chipMessage = if (tellOptions == null) null else com.chencohen.ptt.messaging.TellWhen.chipOn(
+            myMessages, { reaches[it] }, tellOptions.view.tellArrives, tellNow,
+        )
+        val chipHost = chipMessage?.id
         val tellChipBody: @Composable () -> Unit = {
-            if (tellOptions != null && lastMineMessage != null) TellMeChip(lastMineMessage, reaches[lastMineMessage.id], tellOptions)
+            if (tellOptions != null && chipMessage != null) TellMeChip(chipMessage, reaches[chipMessage.id], tellOptions)
         }
-        val tellChip: (@Composable () -> Unit)? = tellChipBody.takeIf { tellOptions != null && lastMineMessage != null }
+        val tellChip: (@Composable () -> Unit)? = tellChipBody.takeIf { chipMessage != null }
+        // Its row has room only while it shows (FaceRows); the minute is looked at again by the clock.
+        val tellShown = chipMessage != null
+        val tellChangesAt = if (tellOptions != null) com.chencohen.ptt.messaging.TellWhen.chipOnChangesAt(myMessages, { reaches[it] }, tellNow) else null
+        LaunchedEffect(tellChangesAt) {
+            if (tellChangesAt != null) {
+                delay((tellChangesAt - System.currentTimeMillis()).coerceAtLeast(0) + 200)
+                tellNow = System.currentTimeMillis()
+            }
+        }
         // Faces in a tray (ReadMarks.inThreads): after each reply that is in its place here (kept under the message: the
         // later ones are faced in their own part), and over the first one, who stopped at the message itself.
         val trayFaces: @Composable (TextMessage) -> Unit = { m ->
@@ -2046,7 +2061,7 @@ private fun ConversationScreenIn(
                                     }
                                 }
                                 }
-                                if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { landed.id == lastMine })
+                                if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { landed.id == chipHost }, tellShown = tellShown && landed.id == chipHost)
                             }
                         }
                         // Over the first of a run that was unread as the chat opened (2026-12-07, hen), until the chat is left.
@@ -2322,7 +2337,7 @@ private fun ConversationScreenIn(
                                     }
                                 }
                                 if (bottom != null) {
-                                    if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { message.id == lastMine })
+                                    if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { message.id == chipHost }, tellShown = tellShown && message.id == chipHost)
                                     // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
                                     if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
                                 }
@@ -2338,7 +2353,7 @@ private fun ConversationScreenIn(
                                         MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, bubbleCalls, live = b.live, showAuthor = b.showAuthor, group = group != null, reach = b.reach, compact = true) }
                                     }
                                 }
-                                row.mine?.let { mine -> MarkGap(mine, faces, homes, marksAcross, nameOfMark, keep = mine == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { mine == lastMine }) }
+                                row.mine?.let { mine -> MarkGap(mine, faces, homes, marksAcross, nameOfMark, keep = mine == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { mine == chipHost }, tellShown = tellShown && mine == chipHost) }
                             }
                         }
                         // A burst the chat doesn't keep: nothing while it is live (the panels show it), then a muted
@@ -2479,9 +2494,9 @@ private fun ConversationScreenIn(
                           }
                           // My draft keeps the room my last message's faces have (it will be my last message), so on Send
                           // nothing under it changes: the same gap, now the message's (one call, so it is the same room).
-                          // My draft holds the faces row its message will have (it comes with the draft's travel up), so on
-                          // Send no row opens (FaceRows).
-                          if (own != null || gapUnder(message)) MarkGap(if (own != null) own.key else message.id, faces, homes, marksAcross, nameOfMark, keep = own != null || message.id == lastMine, shownBy = facesLine, box = boxUi.takeIf { own == null }, tell = tellChip.takeIf { own == null && message.id == lastMine })
+                          // My draft's row has no room (nothing is in it); the message it becomes keeps the same row, so on
+                          // Send nothing opens (FaceRows).
+                          if (own != null || gapUnder(message)) MarkGap(if (own != null) own.key else message.id, faces, homes, marksAcross, nameOfMark, keep = own != null || message.id == lastMine, shownBy = facesLine, box = boxUi.takeIf { own == null }, tell = tellChip.takeIf { own == null && message.id == chipHost }, tellShown = tellShown && own == null && message.id == chipHost)
                           // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
                           if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
                         }
@@ -4163,8 +4178,6 @@ internal class ChatDraft {
     /** The box's Send, for my draft's bubble's own Send in the chat; a tap on the bubble (the caret to that character). */
     var send: (() -> Unit)? = null
     var tap: ((Int) -> Unit)? = null
-    /** When I last typed or sent here: an emptied faces row waits for a pause in this before it closes (FaceRows). */
-    var activeAt by mutableStateOf(0L)
     /** Just sent, still focused and nothing typed since: the box is back in the row, no new bubble until a letter comes. */
     var sentEmpty by mutableStateOf(false)
     /** My push's words now, while I hold Push here (they are the draft's, as if typed). */
@@ -4910,7 +4923,6 @@ private fun PinnedDraft(
     LaunchedEffect(landing?.clip) {
         val words = landing ?: return@LaunchedEffect
         if (words.text.isBlank()) return@LaunchedEffect
-        draft.activeAt = System.currentTimeMillis()
         // My draft is the chat's bubble: the words it showed become their message where it is (MyDraft), nothing flies.
         if (draft.lifts) {
             draft.sending = words.text
@@ -5029,7 +5041,6 @@ private fun PinnedDraft(
         val body = draft.text.trim()
         if (body.isNotEmpty()) {
             // Up in the chat, the draft's bubble becomes the message where it is (MyDraft): nothing flies.
-            draft.activeAt = System.currentTimeMillis()
             if (draft.lifted(said)) {
                 draft.sending = body
                 // The box comes back into the row, focused; the next letter takes it up as a new bubble.
@@ -5091,7 +5102,6 @@ private fun PinnedDraft(
             // The first letter after a Send takes the box up as a new bubble; from then on it is the draft's, emptied or not.
             if (value.isNotEmpty()) draft.sentEmpty = false
             val now = System.currentTimeMillis()
-            draft.activeAt = now
             if (value.isBlank()) {
                 if (draft.lastTyping != 0L) actions.typing(false)
                 draft.lastTyping = 0L

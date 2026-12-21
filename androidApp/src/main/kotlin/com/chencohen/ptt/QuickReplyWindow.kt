@@ -1886,7 +1886,7 @@ object QuickReplyWindow {
         val messages = FloatingBubbles.listed(waited, isOpen, myRow != null)
         val hidden = FloatingBubbles.hidden(waited, isOpen, myRow != null)
         val drawerHomes = remember(current) { com.chencohen.ptt.ui.contacts.MarkHomes() }
-        // My newest message in the chat: its faces row is kept (FaceRows).
+        // My newest message in the chat (its faces row: FaceRows).
         val newestMineId = state.conversations[current].orEmpty().lastOrNull { it.outgoing && !it.deleted && it.call == null }?.id
         val entries: List<Pair<String, TextMessage?>> = messages.map { (chatRows?.keyOf(it.id) ?: it.id) to it } + listOfNotNull(myRow?.let { it.key to null })
         // To the end as one comes (by its row's key: the message my draft became is the draft's item, already there).
@@ -2243,7 +2243,7 @@ object QuickReplyWindow {
         wasDraft: Boolean = false,
         /** Their faces under it, as the chat shows them (ChatRows' marks): who read up to here, whose phone got it. */
         faces: List<com.chencohen.ptt.messaging.ReadMarks.Mark> = emptyList(),
-        /** My newest message: its faces row is there before any face (FaceRows). */
+        /** My newest message (its faces row: FaceRows). */
         newestMine: Boolean = false,
         /** Where the drawer's faces are, for their glides between rows (the chat's MarkHomes). */
         homes: com.chencohen.ptt.ui.contacts.MarkHomes? = null,
@@ -2298,12 +2298,11 @@ object QuickReplyWindow {
         // Their faces under mine (2026-12-21, hen: "i don't see the face", "i don't see the dashed face", "and no
         // animation"), with my draft under them: the chat's own faces row (MarkGap): the same marks (ChatRows), the same faces (ringed read, dashed has it), the
         // same glides between rows ([homes], one per drawer) and the same room rules (FaceRows).
-        // My draft holds the row its message will have, so on Send no row opens (FaceRows).
+        // My draft's row has no room (nothing is in it); its message takes the same row, so on Send nothing opens.
         if (homes != null && (own != null || faces.isNotEmpty() || newestMine)) {
-            homes.writingAt = { draft?.activeAt ?: 0L }
             com.chencohen.ptt.ui.contacts.MarkGap(
                 own?.key ?: message.id, if (own != null) emptyList() else faces, homes, 3, { who -> state.contacts.firstOrNull { it.user == who }?.name ?: who },
-                Modifier.testTag("quick-faces-${message.id}"), keep = own != null || newestMine,
+                Modifier.testTag("quick-faces-${message.id}"),
             )
         }
         }

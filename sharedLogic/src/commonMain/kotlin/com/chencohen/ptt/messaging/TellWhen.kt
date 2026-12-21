@@ -146,6 +146,30 @@ object TellWhen {
         return if (now - last.at >= CHIP_AFTER_MS) TellChip.OFFER else TellChip.NONE
     }
 
+    /**
+     * Which of my messages has the chip ([mine], oldest first, as far as each got: [reach]): the newest that has been on
+     * its way [CHIP_AFTER_MS], going back only over ones still on the way, so a new one (sent a moment ago) leaves the
+     * chip and its row under the one before, and a minute later the one row moves to it (2026-12-21, hen: "i want less
+     * movements between editing and sending"). With It arrives on ([asked]) too: nothing opens as I send.
+     */
+    fun chipOn(mine: List<TextMessage>, reach: (String) -> ReadMarks.Reach?, asked: Boolean, now: Long): TextMessage? {
+        for (m in mine.asReversed()) {
+            if (!counts(m)) continue
+            val r = reach(m.id)
+            if (r == ReadMarks.Reach.RECEIVED || r == ReadMarks.Reach.FAILED || r == null) return null
+            if (now - m.at >= CHIP_AFTER_MS) return m.takeIf { chip(it, r, asked, now) != TellChip.NONE }
+        }
+        return null
+    }
+
+    /** When [chipOn] would next change by the clock alone: my newest message on its way has waited the minute. */
+    fun chipOnChangesAt(mine: List<TextMessage>, reach: (String) -> ReadMarks.Reach?, now: Long): Long? {
+        val m = mine.lastOrNull { counts(it) } ?: return null
+        val r = reach(m.id)
+        if (r == ReadMarks.Reach.RECEIVED || r == ReadMarks.Reach.FAILED || r == null) return null
+        return (m.at + CHIP_AFTER_MS).takeIf { it > now }
+    }
+
     /** When [chip] would next change by the clock alone (the minute is up); null: not by the clock. */
     fun chipChangesAt(last: TextMessage?, reach: ReadMarks.Reach?, asked: Boolean, now: Long): Long? {
         if (last == null || asked || !counts(last)) return null

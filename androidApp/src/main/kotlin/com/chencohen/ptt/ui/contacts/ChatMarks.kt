@@ -245,24 +245,14 @@ internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: 
 
 /**
  * A faces row's room, 0 to 1 (FaceRows; 2026-12-21, hen: "i want less movements between editing and sending"): open
- * while [reserved]; emptied, it closes only after a pause in my typing and sending ([writingAt]), gently.
+ * while [reserved] (a face or the "Tell me" chip in it), else none. Opening and closing take [lineMove], started on the
+ * same frame for every row the same change touches: a face hopping from one row to a new one closes the first as it
+ * opens the second, so only what is between them moves.
  */
 @Composable
-internal fun rememberFaceRoom(reserved: Boolean, writingAt: () -> Long): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+internal fun rememberFaceRoom(reserved: Boolean): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
     val room = remember { Animatable(if (reserved) 1f else 0f) }
-    LaunchedEffect(reserved) {
-        if (reserved) {
-            room.animateTo(1f, lineMove())
-            return@LaunchedEffect
-        }
-        val emptiedAt = System.currentTimeMillis()
-        while (true) {
-            val wait = com.chencohen.ptt.messaging.FaceRows.closesAt(emptiedAt, writingAt()) - System.currentTimeMillis()
-            if (wait <= 0) break
-            kotlinx.coroutines.delay(wait)
-        }
-        room.animateTo(0f, androidx.compose.animation.core.tween(com.chencohen.ptt.messaging.FaceRows.CLOSE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-    }
+    LaunchedEffect(reserved) { room.animateTo(if (reserved) 1f else 0f, lineMove()) }
     return room
 }
 
@@ -391,8 +381,6 @@ internal fun slotShift(from: Float, to: Float, step: Float, rtl: Boolean): Float
  * and coming (2026-11-26, hen: "one move"), and which gaps are on screen now.
  */
 internal class MarkHomes {
-    /** When I last typed or sent in this chat (ChatDraft.activeAt): an emptied faces row waits for a pause in it (FaceRows). */
-    var writingAt: () -> Long = { 0L }
     class Home(val host: String) {
         var slot = 0f
         var shift = Offset.Zero
@@ -428,8 +416,9 @@ internal class MarkHomes {
 /**
  * The gap under a message of mine ([host]): no room at all without faces, [MARK_ROOM] with; the room opens and closes
  * in the same move as the faces glide, so one gap gives its room as the other takes it. Under my last message ([keep])
- * the room is always there, faces or not (2026-12-02, hen: "could you always keep space there for the last avatars?"):
- * their face coming in as they read what I just sent only fades in, nothing moves. The faces stand side by side
+ * the room was always there, faces or not (2026-12-02, hen: "could you always keep space there for the last avatars?");
+ * with my draft under it that read as a hole (2026-12-21, hen's S25), so it has room only with a face or the "Tell me"
+ * chip in it ([tellShown]), as any gap: a face's first arrival there opens it, when it comes. The faces stand side by side
  * from my side inward, never over one another; with more than [most], the rest as "+N". A tap lists who and when.
  */
 @Composable
@@ -438,13 +427,14 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
     shownBy: () -> Float = { 1f },
     /** The chat's writing box, told where the kept line is and how tall (what stands over it moves as it folds: ReplyBoxUi.ahead). */
     box: ReplyBoxUi? = null,
-    /** Under my last message: the "Tell me" chip (TellMeChip, 2026-12-17, hen), beside the faces there. */
+    /** Under my last message: the "Tell me" chip (TellMeChip, 2026-12-17, hen), beside the faces there; [tellShown]: it shows now. */
     tell: (@Composable () -> Unit)? = null,
+    tellShown: Boolean = false,
 ) {
     val shown = marks.count { !it.under }
-    // Its room (FaceRows): there while it has faces, and under my last message always; emptied, it closes only after a
-    // pause in my typing and sending, so the chat above doesn't slide while I write (2026-12-21, hen).
-    val room = rememberFaceRoom(com.chencohen.ptt.messaging.FaceRows.reserved(shown, keep), homes.writingAt)
+    // Its room (FaceRows): there only while a face or the "Tell me" chip is in it, never an empty hole (2026-12-21, hen's
+    // S25: gaps above and under my draft with no face in them).
+    val room = rememberFaceRoom(com.chencohen.ptt.messaging.FaceRows.reserved(shown, tellShown))
     DisposableEffect(host) {
         homes.present[host] = true
         onDispose {

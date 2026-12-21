@@ -934,8 +934,8 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   times a second under the finger. Now the pull goes by the finger's own place on the screen.
 - **Their faces under my messages** (2026-12-21, hen: "i don't see the face", "i don't see the dashed face", "and no
   animation"): the drawer draws the chat's own faces rows (`MarkGap`, `ChatRows.marks`): ringed who read up to there,
-  dashed whose phone has it, gliding between rows, the row under my newest message always there and an emptied one
-  closing in a pause in my writing (`FaceRows`), `quick-faces-<id>`.
+  dashed whose phone has it, gliding between rows, a row taking room only while a face is in it (`FaceRows`),
+  `quick-faces-<id>`; my draft is on my run of bubbles as the next message would be.
 - **Resized by its grabber** (2026-12-21, hen: "in floating chat window i want to be able to resize the window with the
   grabber"): a pull on the handle or the sender row now sizes the drawer, 1:1 with the finger by the screen's own
   coordinates (the slop behind it, so it doesn't jump), with no snapping. Down it grows, up it shrinks, between its
