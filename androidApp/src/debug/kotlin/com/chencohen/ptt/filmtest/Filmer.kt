@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /** What to film with: [hdr], [liveHdr], [fps] and [originalBitrate] are what is asked; [FilmState.camera] says what the phone gave. */
-data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000)
+data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000, val colourLock: Boolean = false)
 
 data class FilmState(
     val choice: FilmChoice = FilmChoice(),
@@ -143,7 +143,7 @@ class Filmer(private val context: Context) {
             film?.live?.bitrate(choice.liveBitrate)
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
-        if (again) configure() else if (choice.zoom != was.zoom) repeat()
+        if (again) configure() else if (choice.zoom != was.zoom || choice.colourLock != was.colourLock) repeat()
     }
 
     /** Takes a 4K picture into the gallery; the film goes on. */
@@ -362,6 +362,8 @@ class Filmer(private val context: Context) {
         set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(way.fps, way.fps))
         set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, way.steady)
         set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+        // The colours as they are now, whatever the stage's lights do.
+        set(CaptureRequest.CONTROL_AWB_LOCK, _state.value.choice.colourLock)
         set(CaptureRequest.CONTROL_ZOOM_RATIO, _state.value.choice.zoom)
     }
 
@@ -444,7 +446,15 @@ class Filmer(private val context: Context) {
         f.hottest = maxOf(f.hottest, heat)
         val charge = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val free = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-        val numbers = "Original ${rate(f.originalFile.videoBytes - f.lastOriginal)} Mbit/s · ${f.originalFile.pictures} pictures\n" +
+        // How long the free space lasts at the chosen bitrates (the sound's 256 kbit/s is in both files).
+        val choice = _state.value.choice
+        val left = (free - MIN_FREE).coerceAtLeast(0) * 8 / (choice.originalBitrate + choice.liveBitrate + 512_000L)
+        // And the battery, once this film has used enough of it to tell.
+        val used = f.batteryAtStart - charge
+        val batteryLeft = if (used >= 2) ", battery for ${words(seconds.toLong() * charge / used)}" else ""
+        val numbers = "Room for ${words(left)}$batteryLeft\n" +
+            "Sound ${f.sound.peak()?.let { "$it dB" } ?: "none"} at its loudest, distorted ${f.sound.distorted} times\n" +
+            "Original ${rate(f.originalFile.videoBytes - f.lastOriginal)} Mbit/s · ${f.originalFile.pictures} pictures\n" +
             "Live ${rate(f.liveFile.videoBytes - f.lastLive)} Mbit/s · ${f.liveFile.pictures} pictures\n" +
             "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }} · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free"
         f.lastAt = now
@@ -462,6 +472,8 @@ class Filmer(private val context: Context) {
         if (why != null) endFilm(why) else handler.postDelayed(::tick, 1_000)
     }
 
+    private fun words(seconds: Long) = if (seconds >= 3600) "${seconds / 3600} h ${seconds % 3600 / 60} min" else "${seconds / 60} min"
+
     private fun endFilm(why: String?) {
         val f = film ?: return
         film = null
@@ -477,7 +489,7 @@ class Filmer(private val context: Context) {
         val seconds = ((SystemClock.elapsedRealtime() - f.startedAt) / 1000).toInt()
         val summary = "$seconds s, original ${f.originalFile.videoBytes / 1_000_000} MB with ${f.originalFile.pictures} pictures, " +
             "live ${f.liveFile.videoBytes / 1_000_000} MB with ${f.liveFile.pictures}, lost $dropped, " +
-            "hottest ${HEAT.getOrElse(f.hottest) { "?" }}, battery ${f.batteryAtStart}% to ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%"
+            "sound distorted ${f.sound.distorted} times, hottest ${HEAT.getOrElse(f.hottest) { "?" }}, battery ${f.batteryAtStart}% to ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%"
         Log.i(TAG, "filmed: ${way?.words}: $summary")
         _state.update {
             it.copy(

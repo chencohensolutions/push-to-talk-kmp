@@ -164,9 +164,10 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(10_000_000 to "Live 10 Mbit/s", 5_000_000 to "5", 3_000_000 to "3", 1_500_000 to "1.5").forEach { (rate, words) ->
+                listOf(5_000_000 to "Live 5 Mbit/s", 3_000_000 to "3", 1_500_000 to "1.5").forEach { (rate, words) ->
                     Choice(words, "film-live-$rate", choice.liveBitrate == rate) { filmer.choose(choice.copy(liveBitrate = rate)) }
                 }
+                Choice("Colour lock", "film-colour-lock", choice.colourLock) { filmer.choose(choice.copy(colourLock = !choice.colourLock)) }
             }
             if (!busy) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

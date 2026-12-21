@@ -18,7 +18,11 @@ import java.io.FileDescriptor
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.roundToInt
 
 /** One MP4 being written: a picture and a sound track, both starting at the first picture. */
 class FilmFile(fd: FileDescriptor, turnDegrees: Int) {
@@ -209,6 +213,17 @@ class FilmSound(private val files: List<FilmFile>) {
     @Volatile private var on = true
     @Volatile var failed: String? = null
         private set
+
+    // The loudest sample since the last look (0 to 32768), and how many pieces hit the top.
+    private val loudest = AtomicInteger()
+    private val clipped = AtomicInteger()
+
+    /** The loudest since the last call, in decibels under full (0: distorting, null: nothing came). */
+    fun peak(): Int? = loudest.getAndSet(0).takeIf { it > 0 }?.let { (20 * log10(it / 32768.0)).roundToInt() }
+
+    /** Pieces of sound so far (21 ms each) that hit full level: what a loud concert distorts. */
+    val distorted: Int get() = clipped.get()
+
     private val worker = thread(name = "film-sound") { runCatching { run() }.onFailure { Log.w("FilmTest", "sound", it); failed = it.message ?: "no sound" } }
 
     fun finish() {
@@ -248,6 +263,7 @@ class FilmSound(private val files: List<FilmFile>) {
                         System.nanoTime() - count * 1_000_000_000L / RATE
                     }
                     frames += count
+                    hear(pcm, got)
                     val index = aac.dequeueInputBuffer(500_000)
                     if (index >= 0) {
                         aac.getInputBuffer(index)!!.apply { clear(); put(pcm, 0, got) }
@@ -279,7 +295,15 @@ class FilmSound(private val files: List<FilmFile>) {
         }
     }
 
+    private fun hear(pcm: ByteArray, size: Int) {
+        var most = 0
+        for (i in 0 until size - 1 step 2) most = maxOf(most, abs((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)))
+        loudest.accumulateAndGet(most, ::maxOf)
+        if (most >= FULL) clipped.incrementAndGet()
+    }
+
     private companion object {
+        const val FULL = 32_700
         const val RATE = 48_000
         const val FRAME = 4
         const val PIECE = 1024 * FRAME
