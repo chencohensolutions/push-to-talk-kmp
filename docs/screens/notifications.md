@@ -634,13 +634,9 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
   a new line.
-- **A new-line button** (2026-12-20, hen chose A of the three ways to break a line now that Enter sends: a button,
-  over a setting or no line breaks): once the floating chat's box holds any text, a small ↵ (the app's `NewLine`
-  icon, the hint's grey, turned over in Hebrew as the keyboard's is) fades in at the box's end, before Send; a tap
-  puts a line break at the caret (over a selection), the focus and the keyboard kept, and the box grows by lines up
-  to its 6, then scrolls. It fades out when the box is empty. The keyboard's Send key and a hardware Enter still
-  send; Shift+Enter on a hardware keyboard breaks the line. `chat-new-line`, "New line" / "שורה חדשה". The UI lab's
-  pretend drawer has no real text box, so it has none.
+- **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
+  (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
+  breaks, and Shift+Enter on a hardware keyboard still breaks the line.
 - **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
   0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
   goes live at once.

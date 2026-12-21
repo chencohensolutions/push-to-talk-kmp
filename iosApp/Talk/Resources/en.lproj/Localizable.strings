@@ -104,7 +104,6 @@
 "calls_autodl_charging" = "Only while charging";
 "calls_autodl_charging_body" = "Wait until the phone is charging.";
 "call_full_screen" = "Full screen";
-"chat_new_line" = "New line";
 "call_save" = "Save";
 "call_save_stop" = "Stop saving";
 "call_save_ask" = "Save this call?";

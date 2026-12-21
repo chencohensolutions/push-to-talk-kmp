@@ -113,7 +113,6 @@
     <string name="calls_autodl_charging">Only while charging</string>
     <string name="calls_autodl_charging_body">Wait until the phone is charging.</string>
     <string name="call_full_screen">Full screen</string>
-    <string name="chat_new_line">New line</string>
     <string name="call_save">Save</string>
     <string name="call_save_stop">Stop saving</string>
     <string name="call_save_ask">Save this call?</string>
