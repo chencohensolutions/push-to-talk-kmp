@@ -29,6 +29,17 @@ object FloatingBubbles {
     /** What the drawer lists of [shown] (oldest first): all of it [opened], else the newest [CLOSED]. */
     fun listed(shown: List<TextMessage>, opened: Boolean): List<TextMessage> = if (opened) shown else shown.takeLast(CLOSED)
 
+    /**
+     * The same while my draft is a bubble at the list's end ([MyDraft], [drafting]): it is one of the newest [CLOSED],
+     * as the message it becomes will be, so on Send the list keeps its length and nothing moves.
+     */
+    fun listed(shown: List<TextMessage>, opened: Boolean, drafting: Boolean): List<TextMessage> =
+        if (opened || !drafting) listed(shown, opened) else shown.takeLast(CLOSED - 1)
+
+    /** How many [listed] leaves out, [drafting] as there. */
+    fun hidden(shown: List<TextMessage>, opened: Boolean, drafting: Boolean): Int =
+        if (opened || !drafting) hidden(shown, opened) else (shown.size - (CLOSED - 1)).coerceAtLeast(0)
+
     /** How many of [shown] the closed drawer leaves out (its pill's "↑ 2 earlier"); none once [opened]. */
     fun hidden(shown: List<TextMessage>, opened: Boolean): Int = if (opened) 0 else (shown.size - CLOSED).coerceAtLeast(0)
 

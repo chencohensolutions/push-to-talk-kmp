@@ -104,7 +104,6 @@
 "calls_autodl_charging" = "Only while charging";
 "calls_autodl_charging_body" = "Wait until the phone is charging.";
 "call_full_screen" = "Full screen";
-"chat_new_line" = "New line";
 "call_save" = "Save";
 "call_save_stop" = "Stop saving";
 "call_save_ask" = "Save this call?";
@@ -826,6 +825,7 @@
 "live_typing_contact" = "Live typing to them";
 "settings_live_typing_per_contact" = "Each contact's page has its own switch; turning this on doesn't switch on the contacts you have now.";
 "chat_write_hint" = "Write a message…";
+"chat_write_short" = "Write…";
 "voice_discard" = "Discard the voice message";
 "voice_send" = "Send the voice message";
 "voice_message" = "Voice message";
@@ -1047,6 +1047,7 @@
 "talk_turn_camera_on" = "Turn camera on";
 "talk_turn_camera_off" = "Turn camera off";
 "talk_half_hint" = "Hold the microphone and slide here";
+"talk_hands_free_video" = "Hands-free video";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";
 "talk_trace_video" = "%1$@ sent live video";
@@ -1499,6 +1500,8 @@
 "chat_sees_label" = "%1$@ sees";
 "chat_this_phone_label" = "This phone";
 "chat_option_talk_button" = "Talk button";
+"chat_option_draft_bubble" = "Bubble";
+"chat_option_draft_bubble_hint" = "Write in a bubble in the chat, with the talk button in the middle of one bar. Off: the writing box under the chat, as before.";
 "chat_option_floating_short" = "Floating";
 "chat_switch_on" = "%1$@ · on";
 "chat_switch_off" = "%1$@ · off";

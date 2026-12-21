@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import com.chencohen.ptt.ui.style.LibraryShapes
+import com.chencohen.ptt.messaging.DrawerResize
 import com.chencohen.ptt.messaging.FloatingBubbles
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.animateFloat
@@ -75,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -185,6 +188,18 @@ object QuickReplyWindow {
     private val drawerMessages = mutableStateOf<List<TextMessage>>(emptyList())
     /** Opened past its newest three (FloatingBubbles.CLOSED; 2026-12-12, hen picked B): a pull down or its pill. */
     private val opened = mutableStateOf(false)
+    /**
+     * Sized by hand on its grabber (DrawerResize; 2026-12-21, hen: "in floating chat window i want to be able to resize
+     * the window with the grabber"): [handPx] tall, all its messages listed; kept as a share of the screen for the next
+     * time it is opened by a tap (one that came by itself for a message keeps its compact size until resized).
+     */
+    private val handSized = mutableStateOf(false)
+    private val handPx = androidx.compose.runtime.mutableIntStateOf(0)
+    /** The drawer but its messages (its header, writing row, handle, and the videos' row): its least height. */
+    private val chromePx = androidx.compose.runtime.mutableIntStateOf(0)
+    /** The most it may be now (DrawerResize.most), as last drawn. */
+    private var handMostPx = 0
+    private var resizeStart = 0
 
     /**
      * The messages of the chat it shows that the drawer revealed (FloatingReads: half a bubble in its list for half a
@@ -611,6 +626,9 @@ object QuickReplyWindow {
         // ... is with transparent to indicate clicking below, it shouldn't"); with the pill on screen it grows out of
         // it (DrawerMorph.morphs), else it comes down from the top, solid.
         val asked = askedFor == which
+        val kept = DrawerResize.fromShare(keptShare(app), screenHeight)
+        handSized.value = asked && kept != null
+        handPx.intValue = if (asked) kept ?: 0 else 0
         if (com.chencohen.ptt.talk.live.DrawerMorph.solid(asked)) {
             seeThrough.floatValue = 1f
             firstFit = null
@@ -839,6 +857,7 @@ object QuickReplyWindow {
                     return true
                 }
                 if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) ownDownAt = android.os.SystemClock.uptimeMillis()
+                touchRawY = event.rawY
                 val handled = super.dispatchTouchEvent(event)
                 if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) post { takeKeys(context) }
                 return handled
@@ -1004,6 +1023,12 @@ object QuickReplyWindow {
 
     /** When a finger last went down on the drawer, or on a window of the screen's own over it (the Hang up's menu). */
     private var ownDownAt = 0L
+    /**
+     * The finger's height on the screen in the touch being handled: a pull on the handle moves the window, and the
+     * window's place read back while it moves lags the finger's place in it, so the two never add up (2026-12-21, hen's
+     * recording: the drawer jumped between two places ~25 times a second as the handle was dragged).
+     */
+    private var touchRawY = 0f
 
     /**
      * A touch outside the drawer (2026-11-29, hen: "tapping outside the floating window should dismiss"): sent away,
@@ -1202,6 +1227,7 @@ object QuickReplyWindow {
         unwatchScreenOff(app)
         drawerMessages.value = emptyList()
         opened.value = false
+        handSized.value = false
         forgetRevealed(app)
         split.value = null
         pulled = 0f
@@ -1259,6 +1285,88 @@ object QuickReplyWindow {
                 }
                 start()
             }
+        }
+    }
+
+    /** A pull on the grabber or the header starts: from the height it is drawn at. */
+    private fun startResize() {
+        drawerAnim?.cancel()
+        drawerAnim = null
+        resizeStart = cardHeight.intValue
+        handPx.intValue = resizeStart
+        handSized.value = true
+    }
+
+    /**
+     * The drawer resized by a pull of [dy] pixels (down grows it), 1:1 inside its window, which never changes size
+     * ([sizedInside]): its drawn height and the touchable part move together in one frame. Past its least it goes up
+     * with the finger; let go there by [DrawerResize.CLOSE_DP], or flung up at its least, it closes; else it comes back
+     * and its height is kept. In the card the card's own pull stays ([dragDrawer]).
+     */
+    private fun resizeDrawer(context: Context, dy: Float, done: Boolean, velocity: Float = 0f) {
+        if (inMerged.value) {
+            dragDrawer(context, dy, done)
+            return
+        }
+        val v = view ?: return
+        if (phase != Phase.Floating) return
+        val least = chromePx.intValue.takeIf { it > 0 } ?: resizeStart
+        val h = DrawerResize.height(resizeStart, dy, least, handMostPx)
+        val beyond = DrawerResize.beyond(resizeStart, dy, least)
+        if (!done) {
+            handPx.intValue = h
+            cardHeight.intValue = h
+            touchOnly(v, h)
+            moveDrawer(context, -beyond)
+            return
+        }
+        Log.i(TAG, "resized to $h (least $least, most $handMostPx, screen $screenHeight, top $drawerTop)")
+        val dp = context.resources.displayMetrics.density
+        if (DrawerResize.closes(beyond / dp, velocity, atLeast = h <= least)) {
+            dismiss(context)
+            return
+        }
+        DrawerResize.share(h, screenHeight)?.let { share ->
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat(KEY_SHARE, share).apply()
+            savedShare = share
+        }
+        if (pulled != 0f) slideBack(context)
+    }
+
+    private var savedShare: Float? = null
+    private var shareRead = false
+    private fun keptShare(context: Context): Float? {
+        if (!shareRead) {
+            shareRead = true
+            savedShare = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(KEY_SHARE, 0f).takeIf { it > 0f }
+        }
+        return savedShare
+    }
+
+    /** The drawer's window [dy] pixels above its place (0 or less). */
+    private fun moveDrawer(context: Context, dy: Float) {
+        val v = view ?: return
+        val p = layout ?: return
+        pulled = dy.coerceAtMost(0f)
+        p.y = drawerTop + pulled.toInt()
+        runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(v, p) }
+    }
+
+    /** Back to its place, in [SLIDE_MS]. */
+    private fun slideBack(context: Context) {
+        val v = view ?: return
+        val p = layout ?: return
+        val wm = context.getSystemService(WindowManager::class.java)
+        val from = pulled
+        drawerAnim?.cancel()
+        drawerAnim = android.animation.ValueAnimator.ofFloat(from, 0f).apply {
+            duration = SLIDE_MS
+            addUpdateListener {
+                pulled = it.animatedValue as Float
+                p.y = drawerTop + pulled.toInt()
+                runCatching { wm.updateViewLayout(v, p) }
+            }
+            start()
         }
     }
 
@@ -1335,6 +1443,8 @@ object QuickReplyWindow {
         v.context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width()
 
     private const val SLIDE_MS = 250L
+    private const val PREFS = "floating_chat"
+    private const val KEY_SHARE = "drawer_share"
     private const val OUTSIDE_TOGETHER_MS = 150L
     /** The window takes no keys, yet keeps its place under the keyboard. */
     private const val NO_KEYS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
@@ -1348,8 +1458,6 @@ object QuickReplyWindow {
     /** A touch on a window of its own this recently explains the keys having moved. */
     private const val OWN_TOUCH_MS = 500L
     private const val DRAWER_GUESS_DP = 220f
-    /** How far a pull down on the closed drawer's handle or header opens it (dp). */
-    private const val OPEN_PULL_DP = 24
 
 
     /** The first unseen one the pill opened the drawer for: it glides there once the whole list is in. */
@@ -1748,12 +1856,45 @@ object QuickReplyWindow {
         val direction = com.chencohen.ptt.ui.talk.chatLayout(state.talkSettings.directionOf(current), phone)
         val colors = state.talkSettings.colorsOf(current)
         val all = drawerMessages.value
-        val isOpen = opened.value
+        val hand = handSized.value && !merged
+        val isOpen = opened.value || hand
+        // The window over other apps is given no insets of its own: the screen's navigation bar, from its metrics.
+        val navBar = remember {
+            context.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+                .getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+        }
+        val handMost = DrawerResize.most(screenHeight, drawerTop, imeMost, navBar, gapPx)
+        androidx.compose.runtime.SideEffect { handMostPx = handMost }
+        // Sized by hand: the list is what is left of that height once the rest is drawn (never less than nothing).
+        val handList = if (!hand) null else with(density) {
+            (minOf(handPx.intValue, handMost) - chromePx.intValue).coerceAtLeast(0).toDp()
+        }
+        var columnPx by remember { mutableIntStateOf(0) }
+        var listPx by remember { mutableIntStateOf(0) }
+        androidx.compose.runtime.SideEffect { if (columnPx > 0) chromePx.intValue = columnPx - listPx }
         // Closed, only the newest three (2026-12-12, hen picked Fable's B, project files floating-chat-compact/).
-        val messages = FloatingBubbles.listed(all, isOpen)
-        val hidden = FloatingBubbles.hidden(all, isOpen)
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty() && pendingJump.value == null) list.animateScrollToItem(messages.size - 1) }
+        // My draft as a bubble at the list's end, and the message it became in its place (MyDraft, 2026-12-21, hen): the
+        // chat's rows say both. A text of mine they don't have yet waits for them (a frame or two), so the draft's bubble
+        // and its message are never both shown: on the frame it comes, it is the draft's very item (its key).
+        val chatRows = parts.rows.value
+        val mine = parts.draft.value?.takeIf { it.lifts }
+        val myRow = chatRows?.myDraft?.takeIf { mine != null }
+        // Closed, my draft is one of its newest three (FloatingBubbles): the message it becomes takes its place.
+        val known = remember(chatRows) { chatRows?.messages?.mapTo(HashSet()) { it.id } }
+        val waited = if (mine == null || known == null) all else all.filter { !(it.outgoing && it.clip == null && it.media == null && it.id !in known) }
+        val messages = FloatingBubbles.listed(waited, isOpen, myRow != null)
+        val hidden = FloatingBubbles.hidden(waited, isOpen, myRow != null)
+        val drawerHomes = remember(current) { com.chencohen.ptt.ui.contacts.MarkHomes() }
+        // My newest message in the chat (its faces row: FaceRows).
+        val newestMineId = state.conversations[current].orEmpty().lastOrNull { it.outgoing && !it.deleted && it.call == null }?.id
+        val entries: List<Pair<String, TextMessage?>> = messages.map { (chatRows?.keyOf(it.id) ?: it.id) to it } + listOfNotNull(myRow?.let { it.key to null })
+        // To the end as one comes (by its row's key: the message my draft became is the draft's item, already there).
+        LaunchedEffect(entries.lastOrNull()?.first) { if (entries.isNotEmpty() && pendingJump.value == null) list.animateScrollToItem(entries.size - 1, Int.MAX_VALUE / 2) }
+        // Resized by hand: its newest stay in view at its foot.
+        LaunchedEffect(handList) { if (handList != null && entries.isNotEmpty() && pendingJump.value == null) list.scrollToItem(entries.size - 1, Int.MAX_VALUE / 2) }
+        // My draft growing by lines: the list's end stays in view.
+        LaunchedEffect(myRow?.text?.length) { if (myRow != null && entries.isNotEmpty() && pendingJump.value == null) list.scrollToItem(entries.size - 1, Int.MAX_VALUE / 2) }
         // Opened by its pill: once the whole list is in, it glides to the first unseen one.
         LaunchedEffect(isOpen, messages.size) {
             val to = pendingJump.value ?: return@LaunchedEffect
@@ -1776,39 +1917,25 @@ object QuickReplyWindow {
         val pull = Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val at = IntArray(2)
-                fun raw(y: Float): Float { view.getLocationOnScreen(at); return at[1] + y }
-                val start = raw(down.position.y)
+                var start = touchRawY
                 var dragging = false
-                // A pull down opens the closed drawer to all it holds (B: the handle has two directions).
-                var opening = false
-                // Opened by this pull: the rest of it is the same finger, not a pull up. The handle moves down with the
-                // list as it opens, so the finger reads as going up in it (2026-12-21, hen: "when resizing from the
-                // grabber it flicker": the drawer was pulled up and away, then came back).
-                var opened = false
                 var last = 0f
+                val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                 drag(down.id) { change ->
-                    if (opened) {
-                        change.consume()
-                        return@drag
+                    tracker.addPosition(change.uptimeMillis, androidx.compose.ui.geometry.Offset(0f, touchRawY))
+                    // Past the slop it follows the finger, the slop behind it, so it doesn't jump by the slop.
+                    if (!dragging && kotlin.math.abs(touchRawY - start) > viewConfiguration.touchSlop) {
+                        dragging = true
+                        start += kotlin.math.sign(touchRawY - start) * viewConfiguration.touchSlop
+                        startResize()
                     }
-                    last = raw(change.position.y) - start
-                    if (!dragging && !opening && -last > viewConfiguration.touchSlop) dragging = true
-                    if (!dragging && !opening && last > viewConfiguration.touchSlop && !this@QuickReplyWindow.opened.value) opening = true
+                    last = touchRawY - start
                     if (dragging) {
                         change.consume()
-                        dragDrawer(context, last, done = false)
-                    }
-                    if (opening) {
-                        change.consume()
-                        if (last > OPEN_PULL_DP.dp.toPx()) {
-                            this@QuickReplyWindow.opened.value = true
-                            opening = false
-                            opened = true
-                        }
+                        resizeDrawer(context, last, done = false)
                     }
                 }
-                if (dragging) dragDrawer(context, last, done = true)
+                if (dragging) resizeDrawer(context, last, done = true, velocity = tracker.calculateVelocity().y / density.density)
             }
         }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
@@ -1880,8 +2007,11 @@ object QuickReplyWindow {
                     Column(
                         Modifier.fillMaxWidth()
                             .wrapContentHeight(Alignment.Top, unbounded = true)
-                            .heightIn(max = most)
-                            .onSizeChanged { fitDrawer(context, it.height) }
+                            .then(if (handList != null) Modifier else Modifier.heightIn(max = most))
+                            .onSizeChanged {
+                                columnPx = it.height
+                                fitDrawer(context, it.height)
+                            }
                             // Its own contents over the move's second half (DrawerMorph.content).
                             .graphicsLayer { alpha = if (morphing) com.chencohen.ptt.talk.live.DrawerMorph.content(m) else 1f },
                     ) {
@@ -1951,7 +2081,11 @@ object QuickReplyWindow {
                         }
                         Spacer(Modifier.height(if (merged) 0.dp else 6.dp))
                         val openLabel = stringResource(R.string.quick_reply_open)
-                        Box(Modifier.weight(1f, fill = false)) {
+                        Box(
+                            (if (handList != null) Modifier.height(handList) else Modifier.weight(1f, fill = false)).onSizeChanged { listPx = it.height },
+                            // Sized by hand and more than its messages need: they sit at its foot, by the writing row.
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
                         androidx.compose.foundation.lazy.LazyColumn(
                             state = list,
                             // In the card a tap on the empty part opens the chat, as the header does.
@@ -1961,8 +2095,11 @@ object QuickReplyWindow {
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            items(messages, key = { it.id }) { message ->
-                                Box(Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES) }
+                            items(entries, key = { it.first }) { (key, message) ->
+                                val own = myRow?.takeIf { it.key == key && message == null }
+                                // My draft deleted to nothing is gone at once, as the box comes back to the row (a fading item
+                                // was left drawn faintly over the message above as the drawer shrank).
+                                Box(if (own != null) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES, own, mine, wasDraft = key != message?.id, faces = message?.let { chatRows?.marks?.get(it.id) }.orEmpty(), newestMine = message != null && message.id == newestMineId, homes = drawerHomes) }
                             }
                         }
                         // In the card there is no header: the pill stays over the top of the list.
@@ -1985,6 +2122,8 @@ object QuickReplyWindow {
                             )
                         }
                     }
+                    // My draft's travel between the writing row and the list (ChatDraft.travel), drawn over both.
+                    if (!merged) parts.draft.value?.let { com.chencohen.ptt.ui.contacts.DraftTravelOverlay(it, dense = true, faint = true, over = Modifier.matchParentSize()) }
                     // The call of the chat it shows (2026-12-09, hen: every screen on the new call pill): in the header
                     // pill (2026-12-20, A): the time and ringed faces at its far end, the videos in it grown into a
                     // card; a tap there opens full screen in the app. The window over other apps leaves it to the drawer (FloatingCall).
@@ -2096,7 +2235,20 @@ object QuickReplyWindow {
 
     /** One message as the chat's own bubble, solid, on its side of the drawer; a tap opens the chat (a voice's play button plays it there). */
     @Composable
-    private fun DrawerBubble(context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, message: TextMessage, lines: Int) {
+    private fun DrawerBubble(
+        context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, real: TextMessage?, lines: Int,
+        /** My draft's row (MyDraft), drawn as the message it will be; [draft] the box's; [wasDraft]: the message it became. */
+        own: com.chencohen.ptt.messaging.ChatRow.LiveDraft? = null,
+        draft: com.chencohen.ptt.ui.contacts.ChatDraft? = null,
+        wasDraft: Boolean = false,
+        /** Their faces under it, as the chat shows them (ChatRows' marks): who read up to here, whose phone got it. */
+        faces: List<com.chencohen.ptt.messaging.ReadMarks.Mark> = emptyList(),
+        /** My newest message (its faces row: FaceRows). */
+        newestMine: Boolean = false,
+        /** Where the drawer's faces are, for their glides between rows (the chat's MarkHomes). */
+        homes: com.chencohen.ptt.ui.contacts.MarkHomes? = null,
+    ) {
+        val message = real ?: TextMessage(own?.key.orEmpty(), current, outgoing = true, body = own?.text.orEmpty(), at = System.currentTimeMillis(), status = com.chencohen.ptt.messaging.MessageStatus.PENDING)
         // Shared media is a bubble of one line here, in the words the chat list says it with.
         val line = if (message.media != null) com.chencohen.ptt.ui.contacts.previewOf(message) else null
         val group = Group.idOf(current) != null
@@ -2114,15 +2266,45 @@ object QuickReplyWindow {
         )
         val calls = com.chencohen.ptt.ui.contacts.BubbleCalls(playVideo = { openChat(context, current) }, removeItem = { _, _ -> }, playing = { state.talk.playing })
         val open = stringResource(R.string.quick_reply_open)
+        Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
-            Box(
-                Modifier.align(if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart)
-                    .clip(LibraryShapes.Card)
-                    .clickable(onClickLabel = open) { openChat(context, current) }
-                    .testTag("quick-bubble-${message.id}"),
-            ) {
-                com.chencohen.ptt.ui.contacts.Bubble(shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = reach, fit = true, maxLines = lines, dense = true)
+            Row(Modifier.align(if (message.outgoing) Alignment.BottomEnd else Alignment.BottomStart), verticalAlignment = Alignment.Bottom) {
+            // My draft's Send beside it, outside its bubble (some keyboards have no Send key; Enter sends here).
+            if (own != null && own.text.isNotBlank() && draft?.sending == null) {
+                val sendLabel = stringResource(R.string.chat_send)
+                Box(
+                    Modifier.padding(end = 6.dp).size(28.dp).background(LibraryColors.Writing, CircleShape)
+                        .testTag("my-draft-send")
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = sendLabel) { draft?.send?.invoke() },
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.ArrowUp, sendLabel, tint = Color.White, modifier = Modifier.size(14.dp)) }
             }
+            Box(
+                Modifier
+                    // My draft: where it is for the travel from the box, unseen while the drawing travels up to it.
+                    .then(if (own != null && draft != null) Modifier.onGloballyPositioned { draft.bubbleAt = com.chencohen.ptt.ui.contacts.wholeFrame(it) }.graphicsLayer { alpha = if (draft.travelling) 0f else 1f } else Modifier)
+                    .clip(LibraryShapes.Card)
+                    .then(if (own != null) Modifier else Modifier.clickable(onClickLabel = open) { openChat(context, current) })
+                    .testTag(if (own != null) "floating-draft-bubble" else "quick-bubble-${message.id}"),
+            ) {
+                com.chencohen.ptt.ui.contacts.Bubble(
+                    shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = if (own != null) com.chencohen.ptt.messaging.ReadMarks.Reach.SENDING else reach, fit = true, maxLines = if (own != null) Int.MAX_VALUE else lines, dense = true,
+                    drafting = own != null, draftCaret = own?.caret, draftTap = if (own != null) { at -> draft?.tap?.invoke(at) } else null,
+                    draftHint = draft?.hint,
+                )
+            }
+            }
+        }
+        // Their faces under mine (2026-12-21, hen: "i don't see the face", "i don't see the dashed face", "and no
+        // animation"), with my draft under them: the chat's own faces row (MarkGap): the same marks (ChatRows), the same faces (ringed read, dashed has it), the
+        // same glides between rows ([homes], one per drawer) and the same room rules (FaceRows).
+        // My draft's row has no room (nothing is in it); its message takes the same row, so on Send nothing opens.
+        if (homes != null && (own != null || faces.isNotEmpty() || newestMine)) {
+            com.chencohen.ptt.ui.contacts.MarkGap(
+                own?.key ?: message.id, if (own != null) emptyList() else faces, homes, 3, { who -> state.contacts.firstOrNull { it.user == who }?.name ?: who },
+                Modifier.testTag("quick-faces-${message.id}"),
+            )
+        }
         }
     }
 
@@ -2306,6 +2488,8 @@ object QuickReplyWindow {
                     retry = { openChat(context, current) },
                     typing = { on -> sendTyping(context, current, on) },
                     draft = { text, s, e ->
+                        // Typing is using it: the window doesn't close by itself right after a Send (QuickReply.idle).
+                        touchedAt.longValue = System.currentTimeMillis()
                         typed.value = text
                         sendDraft(context, current, text, s, e)
                     },

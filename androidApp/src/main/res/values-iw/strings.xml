@@ -112,7 +112,6 @@
     <string name="calls_autodl_charging">רק בזמן טעינה</string>
     <string name="calls_autodl_charging_body">להמתין עד שהטלפון בטעינה.</string>
     <string name="call_full_screen">מסך מלא</string>
-    <string name="chat_new_line">שורה חדשה</string>
     <string name="call_save">שמירה</string>
     <string name="call_save_stop">הפסקת השמירה</string>
     <string name="call_save_ask">לשמור את השיחה?</string>
@@ -889,6 +888,7 @@
     <string name="live_typing_contact">הקלדה חיה אליהם</string>
     <string name="settings_live_typing_per_contact">בדף של כל איש קשר יש מתג משלו; הפעלה כאן לא מפעילה את אנשי הקשר הקיימים.</string>
     <string name="chat_write_hint">כתיבת הודעה…</string>
+    <string name="chat_write_short">כתיבה…</string>
     <string name="voice_discard">מחיקת ההודעה הקולית</string>
     <string name="voice_send">שליחת ההודעה הקולית</string>
     <string name="voice_message">הודעה קולית</string>
@@ -1134,6 +1134,7 @@
     <string name="talk_turn_camera_on">הדלקת המצלמה</string>
     <string name="talk_turn_camera_off">כיבוי המצלמה</string>
     <string name="talk_half_hint">להחזיק את המיקרופון ולהחליק לכאן</string>
+    <string name="talk_hands_free_video">וידאו ללא ידיים</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>
     <string name="talk_trace_video">%1$s: וידאו חי</string>
@@ -1604,6 +1605,8 @@
     <string name="chat_sees_label">%1$s רואה</string>
     <string name="chat_this_phone_label">בטלפון הזה</string>
     <string name="chat_option_talk_button">כפתור דיבור</string>
+    <string name="chat_option_draft_bubble">בועה</string>
+    <string name="chat_option_draft_bubble_hint">כתיבה בבועה בתוך הצ׳אט, עם כפתור הדיבור באמצע שורה אחת. כבוי: תיבת הכתיבה מתחת לצ׳אט, כמו קודם.</string>
     <string name="chat_option_floating_short">צפה</string>
     <string name="chat_switch_on">%1$s · פועל</string>
     <string name="chat_switch_off">%1$s · כבוי</string>

@@ -42,6 +42,15 @@ TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOI
 
 `-a bubble_add --es chat testbot --es text hi [--ez mine true] [--el agoSeconds 890]` shows a made-up message in that
 chat's floating chat only (nothing is sent or kept; `bubble_clear` removes them). Leave the app first.
+`-a pretend_read --es chat testbot3` shows that chat as read whole by them while they are in it (their faces under my last message, in the chat and the floating chat; nothing is sent); `-a pretend_read_off` ends it.
+
+## Receipts and faces in the log (debug builds)
+
+`adb logcat -s TalkReceipt` (test builds only; `ReceiptTrace`, set in `TalkApp`): a line for each delivered or read
+receipt this phone sends (`sent read to testbot2: 3fa9c1,…`, or `… waits for the connection`, `… refused`), each one it
+gets (`got delivered from testbot2: …`), and each face that moves in a chat on screen (`face testbot2 dashed: 3fa9c1 ->
+77be02`, `none` before its first place). No message text; ids are their last 6 characters. To tell "the other phone
+sent nothing" from "it came and the face didn't move": its `sent`, this phone's `got`, then the `face` line.
 
 ## Tags
 
@@ -52,6 +61,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | Tag | Control |
 |---|---|
 | `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up`, `chat-input`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, Hang up beside Push (state: the number, with two or more chats), writing field, send |
+| `my-draft-caret`, `my-draft-send`, `floating-draft-bubble`, `chat-box-lifted` | my draft's bubble while I type (its words, with the caret's place), its ↑ beside it, its frame in the floating chat, and the box left in the row unseen while the bubble shows it |
 | `chat-options`, `chat-options-pill`, `chat-options-pill-tell`, `chat-options-card`, `chat-options-tone-normal/-whisper/-quiet/-urgent`, `chat-options-len` (the folded length; tapped, `chat-options-len-next/-hour/-8h/-7/-off`), `chat-options-whisper-level` (folded; tapped, `chat-options-whisper-10/-20/-30`), `chat-options-busy-note`, `chat-options-sound-next`, `chat-options-tell-arrives/-reads`, `chat-options-silence-voice/-messages`, `chat-options-silence-len` (folded; tapped, `chat-options-silence-len-5min/-hour/-8h/-off`), `chat-options-tell`, `chat-options-live-typing`, `chat-options-show-read`, `chat-options-push-words`, `chat-options-share-home/-driving`, `chat-options-sees-said`, `chat-options-show-push`, `chat-options-floating`, `chat-options-more` | the chat's options button (its pill's words), its drawer from the bottom (a sheet: each control also has its words as text or description, for `tap text:`), and the drawer's controls (conversation.md, Options button; compact since 2026-12-17: a length's choices exist only after its folded pill is tapped) |
 | `chat-tell-me`, `chat-tell-me-on` | the "Tell me" chip under my last message that hasn't arrived after a minute, and its teal "I'll tell you when it arrives" (conversation.md, Tell me when) |
 | `chat-hang-up-menu`, `chat-hang-up-row-<chat>`, `chat-hang-up-all` | Hang up's menu (the chat's, the floating chat's and the floating bar's): the card, a chat's row, Hang up all |
@@ -64,8 +74,8 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `call-pill-silence`, `call-pill-tap-<user>`, `call-chip`, `call-chip-unread` | outside the app with no floating bar (2026-12-19): Silence at the end of their push pill, the pill's tap (opens the floating chat's drawer), the chip their ended voice shrinks into for 30 s, its unread count |
 | `float_pill_theirs`, `float_pill_silence`, `float_chip`, `float_chip_unread` (view ids) | the same on the floating row's own pills, when the row draws them |
 | `call-full-bar`, `call-full-close`, `call-full-mute`, `call-full-camera`, `call-full-hangup`, `call-full-mine` | its full screen: the bar, its chevron and buttons, my small window (drag it) |
-| `chat-half`, `chat-half-lock` / `chat-half-camera-off` / `chat-half-camera-on` / `chat-half-dim` | the floating chat's half beside Push (FloatingHalf): a tap switches the camera while I'm hands-free, else only shows a hint; the glyph's tag says the state. Lock: `emu.sh slide chat-push 150 0 1500`; camera: `emu.sh slide chat-stop-sending 170 0 900` |
-| `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
+| `chat-half-left`, `chat-half-right`; glyphs `chat-half-left-camera` / `-camera-off` / `-dim`, `chat-half-right-lock` / `-bell` / `-on` / `-dim`; `chat-half-hint` | Push's two halves in the chat and the floating chat (PushHalves): a tap on the left switches the camera while I'm hands-free, else a tap only hints. Hands-free voice: `emu.sh slide chat-push 160 0 1500`; video: `emu.sh slide chat-push -160 0 1500`; camera from the microphone: `emu.sh slide chat-stop-sending -120 0 900` |
+| `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets (the Talk tab only now), only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
 | `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Silence, Hang up |
 | `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |
 | `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up, Silence, Decline) |

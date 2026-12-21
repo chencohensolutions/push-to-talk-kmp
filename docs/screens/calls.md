@@ -235,9 +235,9 @@ is in it (`CallOfLiveTest`).
   other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
   was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the
   right window.
-- **Turning my camera on in the floating chat** (2026-12-21, hen chose A of docs/screens/mocks/floating-video-switch):
-  the camera half beside my teal microphone, a tap or a sideways slide; the whole capsule is teal while my camera is
-  on (notifications.md, "Push with its half").
+- **Turning my camera on in the chat and the floating chat** (2026-12-21, hen; shared `PushHalves`): the camera half
+  left of my teal microphone, a tap or a slide left onto it; the whole capsule is teal while my camera is on
+  (conversation.md, "Push with two halves").
 - **The floating chat** over other apps draws its chat's call itself (`CallInChat`, in QuickReplyWindow's drawer),
   **in the header, which is one grey pill** (2026-12-20: hen first chose C of docs/screens/mocks/floating-header-call,
   the pill beside the name, then "no, i changed my mind, i want A", the header is the pill; shared

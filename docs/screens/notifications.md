@@ -634,13 +634,15 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
   a new line.
-- **A new-line button** (2026-12-20, hen chose A of the three ways to break a line now that Enter sends: a button,
-  over a setting or no line breaks): once the floating chat's box holds any text, a small ↵ (the app's `NewLine`
-  icon, the hint's grey, turned over in Hebrew as the keyboard's is) fades in at the box's end, before Send; a tap
-  puts a line break at the caret (over a selection), the focus and the keyboard kept, and the box grows by lines up
-  to its 6, then scrolls. It fades out when the box is empty. The keyboard's Send key and a hardware Enter still
-  send; Shift+Enter on a hardware keyboard breaks the line. `chat-new-line`, "New line" / "שורה חדשה". The UI lab's
-  pretend drawer has no real text box, so it has none.
+- **One bar** (2026-12-21, hen): the writing line and the buttons are one row, Push in its middle, the Write pill on
+  my bubbles' side, Silence (and the Hang up while a chat is live) on the other; it stays with the keyboard up.
+  docs/screens/conversation.md, "One bar".
+- **My draft as a bubble** (2026-12-21, hen): the box travels from the writing line into my draft's bubble at the
+  list's end as it takes the focus, and back down left empty; on Enter the bubble becomes the message in place and the
+  box fades back in the line, focused. docs/screens/conversation.md, "My draft is a bubble in the chat while I type".
+- **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
+  (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
+  breaks, and Shift+Enter on a hardware keyboard still breaks the line.
 - **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
   0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
   goes live at once.
@@ -912,8 +914,8 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   list it. The chat opened in the app, or a notification's Mark as read, reads it all (`Messaging.markAllRead`).
 - **Compact** (2026-12-12, hen: "the chat window should be more compact", then "implement B" of Fable's mocks, project
   files `floating-chat-compact/`, also in the repo's docs/screens/mocks/floating-chat-compact/). Closed, the drawer lists
-  only the **newest 3** of the messages below (`FloatingBubbles.listed`, `CLOSED`), each cut at 3 lines; a **pull down**
-  on the handle or the sender row (past 24 dp), or a tap on the pill, opens it to all it holds (the 15 minutes, cut at 8
+  only the **newest 3** of the messages below (`FloatingBubbles.listed`, `CLOSED`), each cut at 3 lines; resizing it
+  on the handle or the sender row (below, "Resized by its grabber"; a pull down past 24 dp until then), or a tap on the pill, opens it to all it holds (the 15 minutes, cut at 8
   lines, up to the height below), until it closes or switches chat. What it doesn't list was never revealed, so it
   stays unread. Tighter everywhere: the sender in one 28 dp row (face 24 dp, the name 14 sp, "· typing…" or "· online"
   beside it, the pill at its end), the content from the status bar + 2 dp, bubbles 11 x 5 dp inside (`Bubble`'s `dense`)
@@ -929,24 +931,38 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   floating, the window reaches to the screen's bottom once and the drawer is drawn its own height at its top
   (`cardHeight`, the 300 ms move inside the window), taking touches only there (`setTouchableRegion`). Below it a touch
   still reaches the clear window that closes it. The window had shown its old picture at the new size for a frame on
-  every step of the move.
-- **Push with its half** (2026-12-21, hen chose A of docs/screens/mocks/floating-video-switch, "microphone with a camera
-  half"; hen: "when window is small height while handsfree, swiping the mic up it is not clear where the camera icon is,
-  its behind the ui"; then a hands-free half at rest, "slide only", so a stray tap can't open the microphone). Push
-  (60 dp, in its place) sits on the start of a capsule as high as it, the row's button colour, 52 dp longer toward the
-  row's inside (right, toward Hang up, in either language), with a 2 dp ring of the drawer's colour around Push. The
-  half (`chat-half`, its glyph tagged `chat-half-lock`, `chat-half-camera-off` or `chat-half-camera-on` by my camera's
-  state, `chat-half-dim`) holds the next step up (shared `FloatingHalf`, tested in `FloatingHalfTest`):
-  - **At rest: a lock** (a bell while someone can't hear). Hold Push, slide sideways onto it (one buzz, it fills coral
-    under the thumb) and let go there: hands-free, as today's side target did. A tap on it alone sends nothing: it nudges
-    and "Hold the microphone and slide here" shows above it for 2 s. A plain hold and release still sends a push.
-  - **Hands-free voice: a camera.** A tap on it, or a slide from the teal microphone onto it and letting go there (it
-    fills teal), turns my video on: "Turn camera on". **Hands-free video:** the whole capsule is teal with a white
-    camera, and a tap or the same slide turns the camera off and voice goes on: "Turn camera off". The camera is asked
-    for once when not allowed. A tap on the microphone still stops.
-  - **Silenced, paused or refused:** the half is dimmed and does nothing.
-  - No targets above or to the left of Push in the floating chat any more: nothing lands behind the header. The glyph
-    and the colours change in the row's 300 ms move; the text box is narrower, its hint on one line cut with "…".
+  every step of the move. **Dragging the handle follows the finger** (2026-12-21, hen's recording after that: "read last
+  video from my phone and see the Flicker"): a pull on the handle moves the drawer's window, and the finger's place was
+  worked out from the window's place read back while it moved, which lags; the drawer jumped between two places about 25
+  times a second under the finger. Now the pull goes by the finger's own place on the screen.
+- **Their faces under my messages** (2026-12-21, hen: "i don't see the face", "i don't see the dashed face", "and no
+  animation"): the drawer draws the chat's own faces rows (`MarkGap`, `ChatRows.marks`): ringed who read up to there,
+  dashed whose phone has it, gliding between rows, a row taking room only while a face is in it (`FaceRows`),
+  `quick-faces-<id>`; my draft is on my run of bubbles as the next message would be.
+- **Resized by its grabber** (2026-12-21, hen: "in floating chat window i want to be able to resize the window with the
+  grabber"): a pull on the handle or the sender row now sizes the drawer, 1:1 with the finger by the screen's own
+  coordinates (the slop behind it, so it doesn't jump), with no snapping. Down it grows, up it shrinks, between its
+  **least** (the header and the writing row, and the videos' row while a camera is on: no messages) and its **most**
+  (the keyboard's top, or above the navigation bar, less 8 dp). Its height moves inside its one window with the
+  touchable part, in the same frame (no window resize). Sized by hand it lists all it holds (the 15 minutes; no "↑ N
+  earlier"), its newest at its foot by the writing row, the list keeping its end in view as it changes. Pulled up past
+  its least by 48 dp, or flicked up once at its least, it closes as a pull up did before (a quick pull that only makes
+  it smaller doesn't close it); short of that it comes back. The height is kept as a share of the screen, for every
+  chat and across restarts, for the next time it is **opened by a tap** (the pill, a notification's Open); one that came
+  by itself for a new message keeps its compact three until it is resized. The keyboard coming up clamps it to the
+  keyboard's top (it grows back when the keyboard goes). This takes the place of the pull down that opened it and of
+  the pull up that moved the whole drawer up (`DrawerResize`, tests in `DrawerResizeTest`; the handle stays
+  `quick-handle`). In the merged card its own pull stays: up past 40 dp closes.
+- **Push with two halves** (2026-12-21; first one half, hen chose A of docs/screens/mocks/floating-video-switch,
+  "microphone with a camera half"; hen: "when window is small height while handsfree, swiping the mic up it is not clear
+  where the camera icon is, its behind the ui"; then the chat's screen the same, hen: "left side of the button will be
+  video, right side of the button will be hands free voice", and smaller, "the button sliding area should be smaller"):
+  the chat's screen's Push, the camera half left and the lock half right, shared `PushHalves` (conversation.md, "Push
+  with two halves"). No targets above or to the left of Push in the floating chat: nothing lands behind the header.
+- **Its row on one line** (2026-12-21, hen: "the bottom row is not aligned, the textbox is lower"): the writing box was
+  16 dp lower than Silence, Push and Hang up on the emulator (about 15 dp on the S25). Since the drawer's window reaches
+  the screen's bottom (above, "No flicker when it is pulled open"), the navigation bar's inset was added under the
+  buttons, and the line centres the box on the taller buttons. The floating chat's buttons take no such inset now.
 - **Not over a full-screen app** (2026-12-12, hen: "if the user is playing a game or something full screen then the
   floating chat should fallback to normal notification"): while a game, a video or any app hiding the status bar has the
   screen, a message is a normal notification (heads-up, its sound, Reply) and the floating chat doesn't come. With the

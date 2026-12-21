@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#1b1f1e;font-family:Roboto,Arial,sans-serif;color:#e8ecea;padding:28px;width:1500px}
+h1{font-size:26px;margin:0 0 4px}p.sub{color:#9aa5a1;margin:0 0 20px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.cap{font-size:15px;font-weight:600;margin-bottom:3px}.d{font-size:12.5px;color:#9aa5a1;min-height:68px;line-height:1.35}
+.ph{background:#0f1312;border-radius:26px;height:560px;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.head{height:52px;border-bottom:1px solid #2a2f2d;display:flex;align-items:center;justify-content:flex-end;padding:0 14px;gap:10px;font-weight:600;flex:none}
+.head i{width:34px;height:34px;border-radius:50%;background:#8a7a6a;display:block}
+.list{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:6px;padding:10px 12px}
+.b{background:#8f17ff;border-radius:18px 18px 18px 6px;padding:7px 13px;font-size:14px;line-height:1.25;max-width:70%}
+.b small{display:block;font-size:10px;opacity:.7}
+.b.them{align-self:flex-end;background:#2a302e;border-radius:18px 18px 6px 18px}
+.b.live{background:#8f17ff33;border:1.5px dashed #b06bff;min-width:110px}
+.b.new{box-shadow:0 0 0 2px #b06bff88}
+.cur{display:inline-block;width:1.5px;height:15px;background:#fff;vertical-align:-2px;margin-left:1px}
+.pl{color:#9aa5a1}
+.row{display:flex;align-items:center;gap:10px;padding:0 12px;height:56px;flex:none}
+.box{width:150px;height:44px;border-radius:20px 20px 20px 6px;border:1.5px dashed #6b5a8a;display:flex;align-items:center;justify-content:flex-end;padding:0 12px;font-size:13px;color:#9aa5a1;box-sizing:border-box}
+.ghost{width:150px;height:44px}
+.c{width:40px;height:40px;border-radius:50%;background:#232a28;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px;color:#cfd6d3}
+.sp{flex:1}
+.bar{height:72px;display:flex;align-items:center;justify-content:center;flex:none}
+.capsule{width:132px;height:50px;border-radius:25px;background:#232a28;position:relative}
+.capsule:after{content:"";position:absolute;left:37px;top:-4px;width:58px;height:58px;border-radius:50%;background:#d84c48;box-shadow:0 0 0 2px #0f1312}
+.kb{height:150px;background:#1c1f20;flex:none;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px}
+.note{margin-top:18px;font-size:14px;color:#b9c2be;line-height:1.5}
+</style></head><body>
+<h1>Typing as a bubble in the chat screen</h1><p class="sub">The same idea as A in the floating chat, on the chat's own screen.</p>
+<div class="grid">
+<div><div class="cap">1. At rest</div><div class="d">As today: the box in the writing row under your side, Push below.</div>
+<div class="ph"><div class="head">testbot2<i></i></div><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small></div><div class="b">שלום<small>02:27</small></div></div><div class="row"><div class="box">כתיבת הודעה…</div><div class="c">+</div><div class="sp"></div><div class="c">≡</div></div><div class="bar"><div class="capsule"></div></div></div></div>
+<div><div class="cap">2. Tap the box</div><div class="d">It lifts a few steps into the end of the chat and becomes your dashed draft bubble. Push's bar tucks away while the keyboard is up, + and the menu stay.</div>
+<div class="ph"><div class="head">testbot2<i></i></div><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small></div><div class="b">שלום<small>02:27</small></div><div class="b live"><span class="cur"></span><span class="pl"> כתיבת הודעה…</span></div></div><div class="row"><div class="c">+</div><div class="sp"></div><div class="c">≡</div></div><div class="kb">keyboard</div></div></div>
+<div><div class="cap">3. Typing</div><div class="d">The bubble grows like a real message, line by line, to the same width your messages have. The other side sees the same bubble if live typing is on.</div>
+<div class="ph"><div class="head">testbot2<i></i></div><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small></div><div class="b">שלום<small>02:27</small></div><div class="b live">מה נשמע? רציתי לשאול אם אתה בא מחר<span class="cur"></span></div></div><div class="row"><div class="c">+</div><div class="sp"></div><div class="c">≡</div></div><div class="kb">keyboard</div></div></div>
+<div><div class="cap">4. Enter</div><div class="d">The bubble turns solid where it is and gets its time. A fresh empty draft slides in under it, keyboard still open. Closing the keyboard with nothing typed drops it back into the row.</div>
+<div class="ph"><div class="head">testbot2<i></i></div><div class="list"><div class="b">שלום<small>02:27</small></div><div class="b">שלום<small>02:27</small></div><div class="b new">מה נשמע? רציתי לשאול אם אתה בא מחר<small>02:36</small></div><div class="b live"><span class="cur"></span><span class="pl"> …</span></div></div><div class="row"><div class="c">+</div><div class="sp"></div><div class="c">≡</div></div><div class="kb">keyboard</div></div></div>
+</div>
+<div class="note">Open point: today Enter in the chat screen makes a new line and the arrow sends. For the bubble to turn into the message on Enter, Enter has to send here too, as in the floating chat.</div>
+</body></html>

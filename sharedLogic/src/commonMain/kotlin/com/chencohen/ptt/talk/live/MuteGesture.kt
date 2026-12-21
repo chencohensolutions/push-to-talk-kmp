@@ -22,7 +22,7 @@ import kotlin.math.sqrt
  *   target says [Step.AskCamera] once per press and it never lights.
  * - **Cancel** (the system took the touch) and **lost** (the screen went off): nothing changes.
  */
-class MuteGesture(private val axes: PushAxes, private val targetDp: Float = TARGET_DP) {
+class MuteGesture(private val axes: PushAxes, private val targetDp: Float = TARGET_DP, private val leaveDp: Float = 0f) {
     /** What a slide on Mute can do now. */
     enum class Target { CAMERA_ON, CAMERA_OFF }
 
@@ -122,7 +122,8 @@ class MuteGesture(private val axes: PushAxes, private val targetDp: Float = TARG
                 steps += Step.Warm(warming)
             }
         }
-        var over = along >= targetDp
+        // Once on it, it is left only [leaveDp] nearer (PushHalves' hysteresis).
+        var over = along >= targetDp - (if (onTarget) leaveDp else 0f)
         if (over && toward == Target.CAMERA_ON && !canCamera) {
             over = false
             if (!asked) {

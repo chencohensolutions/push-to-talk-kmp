@@ -113,7 +113,6 @@
     <string name="calls_autodl_charging">Only while charging</string>
     <string name="calls_autodl_charging_body">Wait until the phone is charging.</string>
     <string name="call_full_screen">Full screen</string>
-    <string name="chat_new_line">New line</string>
     <string name="call_save">Save</string>
     <string name="call_save_stop">Stop saving</string>
     <string name="call_save_ask">Save this call?</string>
@@ -882,6 +881,7 @@
     <string name="live_typing_contact">Live typing to them</string>
     <string name="settings_live_typing_per_contact">Each contact\'s page has its own switch; turning this on doesn\'t switch on the contacts you have now.</string>
     <string name="chat_write_hint">Write a message…</string>
+    <string name="chat_write_short">Write…</string>
     <string name="voice_discard">Discard the voice message</string>
     <string name="voice_send">Send the voice message</string>
     <string name="voice_message">Voice message</string>
@@ -1119,6 +1119,7 @@
     <string name="talk_turn_camera_on">Turn camera on</string>
     <string name="talk_turn_camera_off">Turn camera off</string>
     <string name="talk_half_hint">Hold the microphone and slide here</string>
+    <string name="talk_hands_free_video">Hands-free video</string>
     <string name="talk_trace_my_video">You sent live video</string>
     <string name="talk_trace_my_voice">You talked</string>
     <string name="talk_trace_video">%1$s sent live video</string>
@@ -1587,6 +1588,8 @@
     <string name="chat_sees_label">%1$s sees</string>
     <string name="chat_this_phone_label">This phone</string>
     <string name="chat_option_talk_button">Talk button</string>
+    <string name="chat_option_draft_bubble">Bubble</string>
+    <string name="chat_option_draft_bubble_hint">Write in a bubble in the chat, with the talk button in the middle of one bar. Off: the writing box under the chat, as before.</string>
     <string name="chat_option_floating_short">Floating</string>
     <string name="chat_switch_on">%1$s · on</string>
     <string name="chat_switch_off">%1$s · off</string>

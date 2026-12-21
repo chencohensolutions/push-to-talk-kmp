@@ -56,6 +56,11 @@ data class PushOffer(
     val video: Boolean,
     val sideDp: Float = PushGesture.SIDE_DP,
     val lockDp: Float = PushGesture.LOCK_DP,
+    /**
+     * Once on a target, the finger leaves it only this much nearer than [sideDp] / [lockDp] (dp): a thumb resting on
+     * the edge doesn't light it and put it out every frame (PushHalves, 2026-12-21: hen, "it flicker when dragging").
+     */
+    val leaveDp: Float = 0f,
 ) {
     companion object {
         /** The chat, the Talk tab and the floating chat: everything. */
@@ -252,7 +257,7 @@ class PushGesture(private val offer: PushOffer) {
         lift = up.coerceAtLeast(0f)
         side = sideways.coerceAtLeast(0f)
         // Where the finger is now (nothing sticks: sliding off a target puts it out, 2026-12-01).
-        val overSide = offer.sides && side >= offer.sideDp
+        val overSide = offer.sides && side >= offer.sideDp - (if (onTarget) offer.leaveDp else 0f)
         // Heading for the side target (more sideways than up), or on it: never the lock's video (2026-11-26, hen:
         // "when swiping to urgent stay the transmission on until pushing stop"; a thumb's arc reached the lock).
         val towardsSide = overSide || side > lift
@@ -263,7 +268,7 @@ class PushGesture(private val offer: PushOffer) {
                 warm = warming
                 steps += Step.Warm(warming)
             }
-            if (lift >= offer.lockDp && !towardsSide) {
+            if (lift >= offer.lockDp - (if (onLock) offer.leaveDp else 0f) && !towardsSide) {
                 if (canVideo) overLock = true
                 else if (!asked) {
                     asked = true

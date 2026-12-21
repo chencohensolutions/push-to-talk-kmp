@@ -103,7 +103,6 @@
 "calls_autodl_charging" = "רק בזמן טעינה";
 "calls_autodl_charging_body" = "להמתין עד שהטלפון בטעינה.";
 "call_full_screen" = "מסך מלא";
-"chat_new_line" = "שורה חדשה";
 "call_save" = "שמירה";
 "call_save_stop" = "הפסקת השמירה";
 "call_save_ask" = "לשמור את השיחה?";
@@ -825,6 +824,7 @@
 "live_typing_contact" = "הקלדה חיה אליהם";
 "settings_live_typing_per_contact" = "בדף של כל איש קשר יש מתג משלו; הפעלה כאן לא מפעילה את אנשי הקשר הקיימים.";
 "chat_write_hint" = "כתיבת הודעה…";
+"chat_write_short" = "כתיבה…";
 "voice_discard" = "מחיקת ההודעה הקולית";
 "voice_send" = "שליחת ההודעה הקולית";
 "voice_message" = "הודעה קולית";
@@ -1046,6 +1046,7 @@
 "talk_turn_camera_on" = "הדלקת המצלמה";
 "talk_turn_camera_off" = "כיבוי המצלמה";
 "talk_half_hint" = "להחזיק את המיקרופון ולהחליק לכאן";
+"talk_hands_free_video" = "וידאו ללא ידיים";
 "talk_trace_my_video" = "שלחת וידאו חי";
 "talk_trace_my_voice" = "דיברת";
 "talk_trace_video" = "%1$@: וידאו חי";
@@ -1498,6 +1499,8 @@
 "chat_sees_label" = "%1$@ רואה";
 "chat_this_phone_label" = "בטלפון הזה";
 "chat_option_talk_button" = "כפתור דיבור";
+"chat_option_draft_bubble" = "בועה";
+"chat_option_draft_bubble_hint" = "כתיבה בבועה בתוך הצ׳אט, עם כפתור הדיבור באמצע שורה אחת. כבוי: תיבת הכתיבה מתחת לצ׳אט, כמו קודם.";
 "chat_option_floating_short" = "צפה";
 "chat_switch_on" = "%1$@ · פועל";
 "chat_switch_off" = "%1$@ · כבוי";
