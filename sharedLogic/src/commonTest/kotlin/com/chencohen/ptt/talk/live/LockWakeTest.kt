@@ -105,4 +105,12 @@ class LockWakeTest {
         assertEquals(LockWake.State.HANDS_FREE, c?.state)
         assertEquals(120L, c?.since)
     }
+
+    @Test
+    fun aSlideAnswersOnlyNearItsEnd() {
+        assertEquals(false, LockWake.answers(0f))
+        assertEquals(false, LockWake.answers(0.79f))
+        assertEquals(true, LockWake.answers(LockWake.ANSWER_AT))
+        assertEquals(true, LockWake.answers(1f))
+    }
 }

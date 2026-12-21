@@ -1904,4 +1904,5 @@
     <string name="lock_quiet">שקט ל-5 דק׳</string>
     <string name="lock_stop_mic">סגירת המיקרופון</string>
     <string name="lock_slide_up">החלקה למעלה: וידאו ללא ידיים</string>
+    <string name="lock_answer">החלקה למענה</string>
 </resources>

@@ -4,6 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,6 +117,80 @@ internal fun LockPushScreen(messaging: MessagingController, me: String?, onBack:
                 LockTopCard(chat, centre, words, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).graphicsLayer { alpha = pictureShare })
             }
         }
+        // Until answered, the slide to answer over the bar, whose Quiet 5 min and Hang up work from the start; Push comes
+        // on the bar once answered (FloatingWindows.lockAnswered).
+        if (!com.chencohen.ptt.FloatingWindows.lockAnswered) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = ANSWER_ABOVE_BAR)) {
+                SlideToAnswer { com.chencohen.ptt.FloatingWindows.answerLock() }
+            }
+        }
+    }
+}
+
+/** The slide to answer's room under it: the bar with its words (FloatingLook.BAR_DP, LOCK_WORDS_DP) and a gap. */
+private val ANSWER_ABOVE_BAR = 132.dp
+
+/**
+ * The lock view's slide to answer (2026-12-21, hen: "maybe swipe to answer first?"): a handle at the track's start, slid
+ * to its end ([LockWake.ANSWER_AT]) and let go it answers ([onAnswer]); short of that it goes back. Left to right in
+ * either language, as a phone's own call answer. TalkBack: one action, Answer.
+ */
+@Composable
+private fun SlideToAnswer(onAnswer: () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val track = 300.dp
+    val handle = 64.dp
+    val pad = 4.dp
+    val travel = with(density) { (track - handle - pad * 2).toPx() }
+    var dragged by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var held by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val shown by animateFloatAsState(dragged, if (held) androidx.compose.animation.core.snap() else tween(200), label = "lock-slide")
+    val answer = stringResource(R.string.lock_answer)
+    // A hint of the move while it waits: the arrows breathe.
+    val breathe = androidx.compose.animation.core.rememberInfiniteTransition(label = "lock-breathe")
+    val glow by breathe.animateFloat(
+        0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "lock-arrows",
+    )
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        Box(
+            Modifier.width(track).height(handle + pad * 2).background(Color(0xFF1C2120), RoundedCornerShape(50))
+                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(50))
+                .semantics(mergeDescendants = true) {
+                    contentDescription = answer
+                    role = androidx.compose.ui.semantics.Role.Button
+                    onClick(answer) { onAnswer(); true }
+                }
+                .testTag("lock-answer"),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                "$answer  ›››", color = Color.White.copy(alpha = glow * (1f - (shown / travel).coerceIn(0f, 1f))), fontSize = 16.sp,
+                fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.Center).padding(start = handle),
+            )
+            Box(
+                Modifier.padding(pad).offset { androidx.compose.ui.unit.IntOffset(shown.toInt(), 0) }.size(handle)
+                    .background(Color(0xFF2EA88F), CircleShape)
+                    .pointerInput(travel) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { held = true },
+                            onDragEnd = {
+                                held = false
+                                if (LockWake.answers(dragged / travel)) {
+                                    dragged = travel
+                                    onAnswer()
+                                } else dragged = 0f
+                            },
+                            onDragCancel = { held = false; dragged = 0f },
+                        ) { change, amount ->
+                            change.consume()
+                            dragged = (dragged + amount).coerceIn(0f, travel)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+        }
     }
 }
 
@@ -141,7 +223,7 @@ private fun LockMiddle(chat: String, centre: LockWake.Centre, words: LockWords, 
     val myLevel by voiceLevel(true)
     Column(
         // Above the middle: the bar and its words take the bottom of the screen.
-        modifier.padding(horizontal = 24.dp).padding(bottom = 160.dp).testTag("lock-middle"),
+        modifier.padding(horizontal = 24.dp).padding(bottom = if (com.chencohen.ptt.FloatingWindows.lockAnswered) 160.dp else 240.dp).testTag("lock-middle"),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

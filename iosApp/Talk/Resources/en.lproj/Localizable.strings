@@ -1765,3 +1765,4 @@
 "lock_quiet" = "Quiet 5 min";
 "lock_stop_mic" = "Stop my mic";
 "lock_slide_up" = "Slide up: hands-free video";
+"lock_answer" = "Slide to answer";

@@ -1881,4 +1881,5 @@
     <string name="lock_quiet">Quiet 5 min</string>
     <string name="lock_stop_mic">Stop my mic</string>
     <string name="lock_slide_up">Slide up: hands-free video</string>
+    <string name="lock_answer">Slide to answer</string>
 </resources>

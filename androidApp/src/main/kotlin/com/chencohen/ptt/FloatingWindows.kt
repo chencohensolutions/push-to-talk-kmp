@@ -431,9 +431,29 @@ internal object FloatingWindows {
         }
     }
 
+    /**
+     * The lock view was answered with its slide (LockPushScreen; 2026-12-21, hen: "maybe swipe to answer first?", "the
+     * hangup and silent buttons should be available without swiping first"): until then the bar shows Quiet and Hang up
+     * but not Push, so nothing on the locked phone talks by accident. Answered from the start when my own push already
+     * runs.
+     */
+    internal var lockAnswered by androidx.compose.runtime.mutableStateOf(true)
+
+    /** The slide to answer was done: Push shows on the bar. Main thread. */
+    internal fun answerLock() {
+        if (lockAnswered) return
+        lockAnswered = true
+        Log.i(TAG, "lock view answered: Push shows")
+        FloatingBar.shapePill()
+    }
+
+    /** Push isn't on the bar now: the lock view isn't answered yet. */
+    internal fun pushHeldBack(): Boolean = lockHost != null && !lockAnswered
+
     /** The lock view is up: what shows over other apps goes, and the pieces come again inside [host]. Main thread. */
     internal fun enterLock(context: Context, host: LockHost) {
         takeDown(context)
+        lockAnswered = com.chencohen.ptt.liveView(context.applicationContext).chats.values.any { it.mine != null || it.meHandsFree }
         lockHost = host
         showAfresh(context)
         Log.i(TAG, "on the lock view")
@@ -444,6 +464,7 @@ internal object FloatingWindows {
         if (lockHost == null) return
         takeDown(context)
         lockHost = null
+        lockAnswered = true
         showAfresh(context)
         Log.i(TAG, "off the lock view")
     }

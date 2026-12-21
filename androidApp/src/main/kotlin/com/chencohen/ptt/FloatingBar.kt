@@ -762,11 +762,7 @@ internal object FloatingBar {
         FloatingMerged.forget()
         hangButton = null
         lockWords = null
-        lockArm?.let { main.removeCallbacks(it) }
-        lockArm = null
-        lockDown?.recycle()
-        lockDown = null
-        lockArmed = false
+        pocketPress = false
         hangBadge = null
         pillHang = 0f
         pillBadge = 0f
@@ -947,10 +943,14 @@ internal object FloatingBar {
             return true
         }
         // The lock view's guard against talking by accident (2026-12-21, hen: "dangerous that the push button in lock
-        // screen is without some gesture"): nothing while the phone is in a pocket, and the microphone opens only after
-        // Push has been held still for a moment.
-        if (lockHost != null && !talking && !lockArmed) return lockGuard(context, v, e)
-        if (lockArmed && (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL)) lockArmed = false
+        // screen is without some gesture"): Push shows only after a slide to answer (LockPushScreen), and a press while
+        // the phone is in a pocket (the proximity sensor covered) is nothing at all, to its lift.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) pocketPress = lockHost != null && !talking && (pocket || FloatingWindows.pushHeldBack())
+        if (pocketPress) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) Log.i(TAG, "lock view: Push pressed covered or before answering, ignored")
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) pocketPress = false
+            return true
+        }
         val gesture = pushGesture ?: return true
         val density = context.resources.displayMetrics.density
         fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
@@ -1108,58 +1108,8 @@ internal object FloatingBar {
     /** The phone's proximity sensor is covered (a pocket, a face) while the lock view is up: Push does nothing. */
     @Volatile internal var pocket = false
 
-    /** The lock view's press has been held long enough: the push runs from here, the touch going on as Push's own. */
-    private var lockArmed = false
-    private var lockDown: MotionEvent? = null
-    private var lockArm: Runnable? = null
-
-    /**
-     * A press on Push on the lock view before it opens the microphone ([com.chencohen.ptt.talk.live.LockWake.ARM_MS]):
-     * Push shrinks a little while it is held; lifted or moved off before then, nothing at all; held, a buzz and the
-     * push starts as if the finger had just gone down, the rest of the touch Push's as everywhere.
-     */
-    private fun lockGuard(context: Context, v: View, e: MotionEvent): Boolean {
-        fun disarm() {
-            lockArm?.let { main.removeCallbacks(it) }
-            lockArm = null
-            lockDown?.recycle()
-            lockDown = null
-            v.isPressed = false
-            button?.animate()?.scaleX(pushScale)?.scaleY(pushScale)?.setDuration(120)?.start()
-        }
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                disarm()
-                if (pocket) {
-                    Log.i(TAG, "lock view: Push pressed with the phone covered, ignored")
-                    return true
-                }
-                lockDown = MotionEvent.obtain(e)
-                v.isPressed = true
-                button?.animate()?.scaleX(pushScale * 0.9f)?.scaleY(pushScale * 0.9f)?.setDuration(com.chencohen.ptt.talk.live.LockWake.ARM_MS)?.start()
-                val arm = Runnable {
-                    val down = lockDown ?: return@Runnable
-                    lockArm = null
-                    if (pocket) return@Runnable disarm()
-                    lockArmed = true
-                    v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-                    Log.i(TAG, "lock view: Push held, the push starts")
-                    lockDown = null
-                    touch(context, v, down)
-                    down.recycle()
-                }
-                lockArm = arm
-                main.postDelayed(arm, com.chencohen.ptt.talk.live.LockWake.ARM_MS)
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val down = lockDown ?: return true
-                val density = context.resources.displayMetrics.density
-                if (kotlin.math.hypot((e.rawX - down.rawX) / density, (e.rawY - down.rawY) / density) > com.chencohen.ptt.talk.live.LockWake.ARM_SLOP_DP) disarm()
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> disarm()
-        }
-        return true
-    }
+    /** This press on Push began with the phone covered on the lock view: nothing of it counts. */
+    private var pocketPress = false
 
     /**
      * This press turned urgent (slid onto the bell; or on the microphone as someone stopped hearing: the target turns
@@ -1718,7 +1668,8 @@ internal object FloatingBar {
         pushBox?.let {
             put(it, centre - dp(context, PUSH_DP) / 2f, dp(context, PUSH_DP))
             it.alpha = barShown
-            it.visibility = if (pillStop < 1f) View.VISIBLE else View.INVISIBLE
+            // Not before the lock view's slide to answer (FloatingWindows.lockAnswered).
+            it.visibility = if (pillStop < 1f && !FloatingWindows.pushHeldBack()) View.VISIBLE else View.INVISIBLE
         }
         stopPill?.let {
             put(it, centre - stopLength / 2f, dp(context, PUSH_DP))

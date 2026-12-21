@@ -44,13 +44,13 @@ object LockWake {
     fun bar(shown: BarButtons.Shown): BarButtons.Shown = BarButtons.Shown(shown.main, BarButtons.Silence.HIDDEN)
 
     /**
-     * Push on the lock view opens the microphone only once held still this long (2026-12-21, hen: "dangerous that the
-     * push button in lock screen is without some gesture"): a brush or a pocket's press sends nothing.
+     * The lock view's slide to answer (2026-12-21, hen: "maybe swipe to answer first?", after "dangerous that the push
+     * button in lock screen is without some gesture"): the share of the track ([at], 0 to 1) at which a let go answers.
      */
-    const val ARM_MS: Long = 500L
+    const val ANSWER_AT: Float = 0.8f
 
-    /** A press that moves farther than this (dp) before [ARM_MS] is not a push: nothing starts. */
-    const val ARM_SLOP_DP: Float = 24f
+    /** A let go at [at] of the track answers; anywhere short of [ANSWER_AT] the handle goes back. */
+    fun answers(at: Float): Boolean = at >= ANSWER_AT
 
     /** What the lock view's middle says (2026-12-21, hen chose Fable's B of lock-screen-call: a call screen). */
     enum class State {
