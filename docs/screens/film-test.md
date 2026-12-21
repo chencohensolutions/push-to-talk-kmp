@@ -100,4 +100,5 @@ Sliders for focus, light and colour, and a tap on the picture for focus and ligh
 the live while filming goes on; marking a moment viewers can jump to; the chat's messages shown briefly while filming.
 The original's bitrate is chosen before filming (10, 30, 50, 80 Mbit/s); the live one goes between 5, 3 and 1.5 by itself.
 
-Later (hen, 2026-12-22): lossless sound, a FLAC file beside the film or inside it.
+Later (hen, 2026-12-22): lossless sound, only if it can be inside the film. Sound and picture are never saved as separate
+files, so a phone is offered only the sound qualities its encoder can put in the film.

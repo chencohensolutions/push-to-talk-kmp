@@ -23,6 +23,8 @@ import android.hardware.camera2.params.RggbChannelVector
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
 import android.media.ImageReader
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Environment
@@ -130,8 +132,10 @@ class Filmer(private val context: Context) : FilmActions {
         if (open) return@post
         open = true
         val range = traits.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+        val sounds = sounds()
         _state.update { s ->
             s.copy(
+                sounds = sounds, choice = s.choice.copy(soundBitrate = minOf(s.choice.soundBitrate, sounds.last())),
                 zooms = listOf(0.6f, 1f, 2f, 3f).filter { range == null && it == 1f || range?.contains(it) == true },
                 least = range?.lower ?: 1f, most = (range?.upper ?: 1f).coerceAtMost(10f), free = free(),
             )
@@ -507,6 +511,15 @@ class Filmer(private val context: Context) : FilmActions {
         val x = (at.x * all.width()).roundToInt() - side / 2
         val y = (all.height() - high) / 2 + (at.y * high).roundToInt() - side / 2
         return MeteringRectangle(x.coerceIn(0, all.width() - side), y.coerceIn(0, all.height() - side), side, side, MeteringRectangle.METERING_WEIGHT_MAX)
+    }
+
+    /** The film's sound is always inside the film, so only what this phone's encoder makes is offered. */
+    private fun sounds(): List<Int> {
+        val most = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { it.isEncoder && MediaFormat.MIMETYPE_AUDIO_AAC in it.supportedTypes }
+            .maxOfOrNull { it.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).audioCapabilities?.bitrateRange?.upper ?: 0 } ?: 0
+        Log.i(TAG, "the sound's encoder gives up to $most")
+        return FilmChoice.SOUNDS.filter { it <= most }.ifEmpty { listOf(FilmChoice.SOUNDS.first()) }
     }
 
     private fun free() = StatFs(Environment.getExternalStorageDirectory().path).availableBytes

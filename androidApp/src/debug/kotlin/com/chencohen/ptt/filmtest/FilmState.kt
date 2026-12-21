@@ -58,6 +58,8 @@ data class FilmState(
     val takesPictures: Boolean = false,
     val pictures: Int = 0,
     val picture: ImageBitmap? = null,
+    /** The sound qualities this phone's encoder can put in a film, of [FilmChoice.SOUNDS]. */
+    val sounds: List<Int> = FilmChoice.SOUNDS,
     /** The camera has a stabilizer here, so it can be turned on and off, also while filming. */
     val steadies: Boolean = false,
     /** The last thing to say: where the films are, or what went wrong. */

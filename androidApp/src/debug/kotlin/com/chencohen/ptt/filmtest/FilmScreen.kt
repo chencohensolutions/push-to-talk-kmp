@@ -492,7 +492,7 @@ private fun Settings(state: FilmState, camera: FilmActions, grid: Boolean, onGri
     }
     if (state.steadies) SettingRow("Stabilizer", "Steadier, a little closer in") { FilmSwitch(choice.steady, Modifier.testTag("film-steady")) { camera.choose(choice.copy(steady = !choice.steady)) } }
     SettingRow("Sound quality", "The original's, kbit/s") {
-        FilmChoiceRow(FilmChoice.SOUNDS.map { it to "${it / 1000}" }, choice.soundBitrate, { Modifier.testTag("film-sound-${it / 1000}") }) { camera.choose(choice.copy(soundBitrate = it)) }
+        FilmChoiceRow(state.sounds.map { it to "${it / 1000}" }, choice.soundBitrate, { Modifier.testTag("film-sound-${it / 1000}") }) { camera.choose(choice.copy(soundBitrate = it)) }
     }
     NaturalSound(state, camera)
     SettingRow("Grid") { FilmSwitch(grid, Modifier.testTag("film-grid"), turn = onGrid) }
