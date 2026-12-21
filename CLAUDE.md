@@ -51,6 +51,8 @@ exists there, copy it and adapt it rather than invent a new one, and keep journa
   `res/values/strings.xml`.
   `androidApp/src/debug/.../uilab/`: the UI lab ([docs/screens/ui-lab.md](docs/screens/ui-lab.md)), a debug-only launcher
   entry "Talk UI lab" with a pretend chat to feel new designs' moves; its rules live in sharedLogic (`talk/live/CallCard.kt`).
+  `androidApp/src/debug/.../filmtest/`: "Talk camera test" ([docs/screens/film-test.md](docs/screens/film-test.md)), debug-only: 4K HDR and a 1080p
+  live preview filmed at once, the first step of Film live.
 
 ## Conventions
 

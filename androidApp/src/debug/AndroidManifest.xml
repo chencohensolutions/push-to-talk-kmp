@@ -24,6 +24,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The camera test (docs/screens/film-test.md): 4K HDR and a 1080p live preview filmed at once, nothing sent. In
+             the lab's process, where TalkApp starts nothing. -->
+        <activity
+            android:name=".filmtest.FilmTestActivity"
+            android:exported="true"
+            android:label="Talk camera test"
+            android:icon="@mipmap/ic_ui_lab"
+            android:roundIcon="@mipmap/ic_ui_lab"
+            android:process=":uilab"
+            android:taskAffinity="com.chencohen.ptt.filmtest"
+            android:theme="@style/Theme.Talk"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="fullSensor">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <provider android:name=".TalkStateLog" android:authorities="${applicationId}.talkstate" android:exported="false" />
     </application>
 </manifest>
