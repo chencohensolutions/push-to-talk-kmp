@@ -1,7 +1,5 @@
 package com.chencohen.ptt.messaging
 
-import com.chencohen.ptt.talk.HeardStatus
-
 /**
  * How far the other user read (2026-11-23, hen, from the approved mockups): no "Read" word; under this phone's newest
  * messages a clock while sending, one tick sent, two ticks delivered; their small circle sits right after the last
@@ -181,10 +179,7 @@ object ReadMarks {
                 val m = messages[i]
                 // Mine only once it reached the server (one still sending or failed was never theirs to read).
                 val went = !m.outgoing || (m.status != MessageStatus.PENDING && m.status != MessageStatus.FAILED)
-                // A push of mine they heard isn't one they passed over (2026-12-21, hen: "why the dashed face before
-                // solid face?" under pushes marked "✓ Heard"): heard live, it only ever gets a delivered receipt.
-                val heard = m.outgoing && m.clip?.heardBy?.get(w)?.let(HeardStatus::heard) == true
-                anchor(m) && went && !heard && (if (members != null) m.outgoing || m.author != w else m.outgoing && m.user == w)
+                anchor(m) && went && (if (members != null) m.outgoing || m.author != w else m.outgoing && m.user == w)
             },
         )
         return Progress(received, read, skipped)

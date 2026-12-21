@@ -87,13 +87,6 @@ class ReadMarksTest {
         // An old one never told read (before their reading before last) isn't taken for skipped.
         val old = listOf(mine("x", 0, MessageStatus.DELIVERED), read("a", 1, 100), read("b", 2, 200))
         assertTrue(ReadMarks.places(old).none { !it.read && it.host == "x" })
-        // Pushes of mine they heard live (only ever delivered), then a text they read: no dashed circle on the pushes.
-        fun push(id: String, at: Long, heard: Int) = mine(id, at, MessageStatus.DELIVERED).copy(clip = Clip(id, "", ClipKind.BURST, 1_000, heardBy = mapOf("sharon" to heard)))
-        val pushes = listOf(read("a", 1, 100), push("p", 2, com.chencohen.ptt.talk.HeardStatus.HEARING), push("q", 3, com.chencohen.ptt.talk.HeardStatus.HEARING), read("hi", 4, 200))
-        assertEquals(setOf(ReadMarks.Place("sharon", read = true, at = 200, host = "hi")), ReadMarks.places(pushes).toSet())
-        // One saved, not heard: it is still one they passed over.
-        val saved = listOf(read("a", 1, 100), push("p", 2, com.chencohen.ptt.talk.HeardStatus.SAVED_DND), read("hi", 4, 200))
-        assertTrue(ReadMarks.Place("sharon", read = false, at = null, host = "p") in ReadMarks.places(saved))
         // A group the same, each member by their own receipts.
         val g = "group:x"
         fun msg(id: String, at: Long, readBy: Map<String, Long>) = TextMessage(id, g, outgoing = true, body = id, at = at, readBy = readBy, status = MessageStatus.DELIVERED)
