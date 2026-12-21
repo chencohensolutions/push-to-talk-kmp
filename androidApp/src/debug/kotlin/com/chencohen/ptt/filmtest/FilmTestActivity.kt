@@ -10,6 +10,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +58,6 @@ class FilmTestActivity : ComponentActivity() {
     private var allowed by mutableStateOf(false)
     private var shown = false
 
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        allowed = granted()
-        if (allowed && shown) filmer.start()
-    }
-
     private val turned = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -76,12 +73,16 @@ class FilmTestActivity : ComponentActivity() {
         getSystemService(DisplayManager::class.java).registerDisplayListener(turned, null)
         allowed = granted()
         setContent {
+            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                allowed = granted()
+                if (allowed && shown) filmer.start()
+            }
+            LaunchedEffect(Unit) { if (!allowed && savedInstanceState == null) ask.launch(WANTED) }
             @OptIn(ExperimentalComposeUiApi::class)
             Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
                 if (allowed) FilmTest(filmer, ::film) else Button("Allow the camera and microphone", "film-allow", Modifier.align(Alignment.Center)) { ask.launch(WANTED) }
             }
         }
-        if (!allowed && savedInstanceState == null) ask.launch(WANTED)
     }
 
     override fun onStart() {
