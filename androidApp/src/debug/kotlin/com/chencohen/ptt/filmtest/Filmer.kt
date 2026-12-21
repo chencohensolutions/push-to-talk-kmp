@@ -3,6 +3,7 @@ package com.chencohen.ptt.filmtest
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -10,9 +11,12 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.DynamicRangeProfiles
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
+import android.media.Image
+import android.media.ImageReader
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Environment
@@ -35,8 +39,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What to film with: [hdr], [liveHdr] and [fps] are what is asked; [FilmState.camera] says what the phone gave. */
-data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000)
+/** What to film with: [hdr], [liveHdr], [fps] and [originalBitrate] are what is asked; [FilmState.camera] says what the phone gave. */
+data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000)
 
 data class FilmState(
     val choice: FilmChoice = FilmChoice(),
@@ -49,6 +53,9 @@ data class FilmState(
     val zooms: List<Float> = listOf(1f),
     val seconds: Int = 0,
     val numbers: String = "",
+    /** A picture can be taken while filming, and how many were saved in this film. */
+    val takesPictures: Boolean = false,
+    val pictures: Int = 0,
     /** The last thing to say: where the films are, or what went wrong. */
     val message: String = "",
 )
@@ -81,6 +88,11 @@ class Filmer(private val context: Context) {
     private var original: PictureEncoder? = null
     private var film: Film? = null
     private var dropped = 0
+
+    /** Pictures taken while filming: a third output, used only by the one request that takes one. */
+    private val stills = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.JPEG, 2).apply {
+        setOnImageAvailableListener({ r -> post { r.acquireNextImage()?.use { savePicture(it) } } }, handler)
+    }
 
     /** One filming: both files, the live encoder and the sound. */
     private class Film(
@@ -116,6 +128,7 @@ class Filmer(private val context: Context) {
         stop()
         post {
             picture.release()
+            stills.close()
             thread.quitSafely()
         }
     }
@@ -123,7 +136,7 @@ class Filmer(private val context: Context) {
     fun choose(choice: FilmChoice) = post {
         val was = _state.value.choice
         val filming = film != null
-        val again = choice.hdr != was.hdr || choice.liveHdr != was.liveHdr || choice.fps != was.fps
+        val again = choice.hdr != was.hdr || choice.liveHdr != was.liveHdr || choice.fps != was.fps || choice.originalBitrate != was.originalBitrate
         if (filming && again) return@post
         _state.update { it.copy(choice = choice) }
         if (choice.liveBitrate != was.liveBitrate) {
@@ -131,6 +144,53 @@ class Filmer(private val context: Context) {
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
         if (again) configure() else if (choice.zoom != was.zoom) repeat()
+    }
+
+    /** Takes a 4K picture into the gallery; the film goes on. */
+    fun takePicture() = post {
+        val camera = device ?: return@post
+        val s = session ?: return@post
+        val w = way ?: return@post
+        if (film == null || !w.stills) return@post
+        val before = dropped
+        s.capture(
+            request(camera, w, both = true, CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
+                addTarget(stills.surface)
+                set(CaptureRequest.JPEG_ORIENTATION, (sensor - picture.rotation * 90 + 360) % 360)
+                set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            }.build(),
+            object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                    Log.i(TAG, "picture taken, ${dropped - before} of the film's lost with it")
+                }
+
+                override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
+                    Log.w(TAG, "the picture failed (${failure.reason})")
+                }
+            },
+            handler,
+        )
+    }
+
+    private fun savePicture(image: Image) {
+        val bytes = image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
+        val r = context.contentResolver
+        val name = "Talk " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss.SSS", Locale.US).format(Date()) + ".jpg"
+        val uri = checkNotNull(r.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Talk camera test")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        })) { "no place in the gallery" }
+        try {
+            checkNotNull(r.openOutputStream(uri)) { "the picture's file can't be opened" }.use { it.write(bytes) }
+            r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            r.delete(uri, null, null)
+            throw e
+        }
+        Log.i(TAG, "picture saved: ${image.width}x${image.height}, ${bytes.size / 1000} KB")
+        _state.update { it.copy(pictures = it.pictures + 1) }
     }
 
     fun film() = post { if (film == null && _state.value.ready) begin() }
@@ -190,14 +250,14 @@ class Filmer(private val context: Context) {
     }
 
     /** One way of asking the camera: whether each output is HDR, whether the live film stays so ([deep]), and which steadying. */
-    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int) {
+    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Boolean) {
         val words: String
             get() = (if (hdr) "4K HDR" else "4K, no HDR") + " · $fps a second · " + when {
                 deep -> "live 1080p HDR"
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
                 else -> "live 1080p, ordinary from the camera"
-            } + if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · not steadied" else " · steadied"
+            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · not steadied" else " · steadied") + if (stills) "" else " · no pictures while filming"
     }
 
     /** What the choice asks for, then each less of it, so the test always films something and says what. */
@@ -220,7 +280,7 @@ class Filmer(private val context: Context) {
             add(Triple(false, false, false))
         }
         Log.i(TAG, "camera $id: ten bit $tenBit, profiles ${profiles?.supportedProfiles}, steadying $steadies, rates ${ranges.toList()}")
-        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr, deep) -> steady.map { Way(hdr, liveHdr, deep, fps, it) } } }
+        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr, deep) -> steady.flatMap { s -> listOf(true, false).map { Way(hdr, liveHdr, deep, fps, s, it) } } } }
     }
 
     private fun configure() {
@@ -246,7 +306,7 @@ class Filmer(private val context: Context) {
         original?.release()
         original = null
         val encoder = try {
-            PictureEncoder("film-original", WIDTH, HEIGHT, way.fps, if (way.fps > 30) BITRATE_60 else BITRATE_30, way.hdr)
+            PictureEncoder("film-original", WIDTH, HEIGHT, way.fps, _state.value.choice.originalBitrate, way.hdr)
         } catch (e: Exception) {
             next("the encoder: ${e.message}")
             return
@@ -264,7 +324,8 @@ class Filmer(private val context: Context) {
             timestampBase = OutputConfiguration.TIMESTAMP_BASE_MONOTONIC
             mirrorMode = OutputConfiguration.MIRROR_MODE_NONE
         }
-        val outputs = listOf(output(encoder.surface, way.hdr), output(picture.input, way.liveHdr))
+        val outputs = listOf(output(encoder.surface, way.hdr), output(picture.input, way.liveHdr)) +
+            if (way.stills) listOf(OutputConfiguration(stills.surface)) else emptyList()
         val wanted = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
                 if (turn != asked || device !== camera) {
@@ -280,7 +341,7 @@ class Filmer(private val context: Context) {
                     return
                 }
                 Log.i(TAG, "camera: ${way.words}")
-                _state.update { it.copy(ready = true, camera = way.words) }
+                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills) }
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) = next("the camera refused")
@@ -295,7 +356,7 @@ class Filmer(private val context: Context) {
 
     private var way: Way? = null
 
-    private fun request(camera: CameraDevice, way: Way, both: Boolean) = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+    private fun request(camera: CameraDevice, way: Way, both: Boolean, kind: Int = CameraDevice.TEMPLATE_RECORD) = camera.createCaptureRequest(kind).apply {
         addTarget(picture.input)
         if (both) original?.let { addTarget(it.surface) }
         set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(way.fps, way.fps))
@@ -356,7 +417,7 @@ class Filmer(private val context: Context) {
             endFilm("Filming couldn't start: ${e.message}")
             return
         }
-        _state.update { it.copy(filming = true, seconds = 0, numbers = "", message = "") }
+        _state.update { it.copy(filming = true, seconds = 0, pictures = 0, numbers = "", message = "") }
         handler.postDelayed(::tick, 1_000)
     }
 
@@ -440,8 +501,6 @@ class Filmer(private val context: Context) {
         const val TAG = "FilmTest"
         const val WIDTH = 3840
         const val HEIGHT = 2160
-        const val BITRATE_30 = 50_000_000
-        const val BITRATE_60 = 80_000_000
         const val MIN_FREE = 3_000_000_000L
         val HEAT = listOf("none", "light", "moderate", "severe", "critical", "emergency", "shutdown")
     }

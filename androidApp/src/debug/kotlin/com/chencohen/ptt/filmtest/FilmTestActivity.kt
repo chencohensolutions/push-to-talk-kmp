@@ -175,9 +175,19 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
                     listOf(30, 60).forEach { fps -> Choice("$fps a second", "film-fps-$fps", choice.fps == fps) { filmer.choose(choice.copy(fps = fps)) } }
                 }
             }
+            if (!busy) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(30, 50, 80).forEach { rate ->
+                        Choice(if (rate == 30) "Original 30 Mbit/s" else "$rate", "film-original-$rate", choice.originalBitrate == rate * 1_000_000) { filmer.choose(choice.copy(originalBitrate = rate * 1_000_000)) }
+                    }
+                }
+            }
             when {
                 state.ending -> Note("Saving…", "film-saving")
-                state.filming -> Button("Stop", "film-stop", ground = Color(0xFFC43C3C), press = film)
+                state.filming -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.takesPictures) Button(if (state.pictures == 0) "Take a picture" else "Take a picture (${state.pictures} saved)", "film-picture") { filmer.takePicture() }
+                    Button("Stop", "film-stop", ground = Color(0xFFC43C3C), press = film)
+                }
                 state.ready -> Button("Film", "film-start", press = film)
                 else -> Note("Opening the camera…", "film-opening")
             }
