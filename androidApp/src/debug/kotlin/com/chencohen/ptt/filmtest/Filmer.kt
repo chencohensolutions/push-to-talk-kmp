@@ -519,7 +519,7 @@ class Filmer(private val context: Context) : FilmActions {
             .filter { it.isEncoder && MediaFormat.MIMETYPE_AUDIO_AAC in it.supportedTypes }
             .maxOfOrNull { it.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).audioCapabilities?.bitrateRange?.upper ?: 0 } ?: 0
         Log.i(TAG, "the sound's encoder gives up to $most")
-        return FilmChoice.SOUNDS.filter { it <= most }.ifEmpty { listOf(FilmChoice.SOUNDS.first()) }
+        return FilmChoice.sounds(most)
     }
 
     private fun free() = StatFs(Environment.getExternalStorageDirectory().path).availableBytes

@@ -30,6 +30,9 @@ data class FilmChoice(
     companion object {
         /** What the original's sound can be, in bits a second; AAC's stereo limit at 48 kHz is 576. */
         val SOUNDS = listOf(128_000, 256_000, 512_000)
+
+        /** What an encoder that goes up to [most] can do of them: its own most in the best one's place (the S25: 510). */
+        fun sounds(most: Int): List<Int> = SOUNDS.map { minOf(it, most) }.distinct().filter { it > 0 }.ifEmpty { listOf(SOUNDS.first()) }
         const val LIVE_SOUND = 256_000
     }
 }
