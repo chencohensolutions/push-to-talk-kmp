@@ -27,9 +27,9 @@ go to the gallery, Movies › Talk camera test: "… original 4K HDR.mp4" and "�
 |---|---|
 | Film, Stop | `film-start`, `film-stop` |
 | Lens (.6, 1, 2, 3, those the phone has) | `film-zoom-<n>` |
-| The live film's bitrate, also while filming | `film-live-5000000`, `film-live-3000000`, `film-live-1500000` |
+| The live film's bitrate, also while filming | `film-live-10000000`, `film-live-5000000`, `film-live-3000000`, `film-live-1500000` |
 | HDR, the live film in HDR too, pictures a second (before filming) | `film-hdr`, `film-live-hdr`, `film-fps-30`, `film-fps-60` |
-| The original's bitrate (before filming) | `film-original-30`, `film-original-50`, `film-original-80` |
+| The original's bitrate (before filming) | `film-original-10`, `film-original-30`, `film-original-50`, `film-original-80` |
 | Take a picture while filming (Pictures › Talk camera test) | `film-picture` |
 | What the camera agreed to; the numbers; what was saved | `film-camera`, `film-numbers`, `film-message` |
 
@@ -50,6 +50,6 @@ a summary line at the end.
   The screen says what it got.
 - **Sound**: the microphone once, as a camcorder's (no noise suppression, which ruins music), encoded once (AAC 256
   kbit/s, stereo) into both files.
-- The original is 30, 50 (the default) or 80 Mbit/s: about 14, 23 and 36 GB an hour. The server takes files up to
+- The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
   `max_blob_mb`, 20 GB by default, so a long original needs that raised.
 - It stops by itself when the phone has under 3 GB left, or an encoder, a file or the microphone fails.

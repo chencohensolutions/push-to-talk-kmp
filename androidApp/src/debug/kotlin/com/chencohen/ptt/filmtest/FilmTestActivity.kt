@@ -164,7 +164,7 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(5_000_000 to "Live 5 Mbit/s", 3_000_000 to "3", 1_500_000 to "1.5").forEach { (rate, words) ->
+                listOf(10_000_000 to "Live 10 Mbit/s", 5_000_000 to "5", 3_000_000 to "3", 1_500_000 to "1.5").forEach { (rate, words) ->
                     Choice(words, "film-live-$rate", choice.liveBitrate == rate) { filmer.choose(choice.copy(liveBitrate = rate)) }
                 }
             }
@@ -177,8 +177,8 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
             }
             if (!busy) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30, 50, 80).forEach { rate ->
-                        Choice(if (rate == 30) "Original 30 Mbit/s" else "$rate", "film-original-$rate", choice.originalBitrate == rate * 1_000_000) { filmer.choose(choice.copy(originalBitrate = rate * 1_000_000)) }
+                    listOf(10, 30, 50, 80).forEach { rate ->
+                        Choice(if (rate == 10) "Original 10 Mbit/s" else "$rate", "film-original-$rate", choice.originalBitrate == rate * 1_000_000) { filmer.choose(choice.copy(originalBitrate = rate * 1_000_000)) }
                     }
                 }
             }
