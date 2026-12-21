@@ -821,12 +821,14 @@ the floating bar's merged card), in chats I can write in.
   shows what it holds. A tap on the bubble focuses the field with its caret at that character. (Selection handles are
   the field's own, in the bar.)
 - **Send** (Enter in the floating chat; in the chat screen Enter is a new line and the small ↑ beside the bubble sends,
-  `my-draft-send`): **nothing moves.** The bubble stays where it is with the words (`MyDraft.sending`) until the message
-  is in the chat, which then takes the draft's very row (`ChatRow.Message.keyAs`), its look turning into the message's
-  (outline, then fill as it gets there, the time). No new bubble comes: the empty box
-  fades back into the bar (150 ms), keeping the focus and the keyboard (`ChatDraft.sentEmpty`). Measured on the emulator:
-  every row above and the bubble itself at the same pixels before and after, both screens.
-- **The next letter** (the focus already there) takes the box up as a new bubble, the letter riding with it.
+  `my-draft-send`): the bubble stays where it is with the words (`MyDraft.sending`) until the message is in the chat,
+  which then takes the draft's very row (`ChatRow.Message.keyAs`), its look turning into the message's (outline, then
+  fill as it gets there, the time). **The keyboard stays open, and a new empty bubble opens under it** as my next draft,
+  the chat moving up by its height (2026-12-21, hen on the S25: "when sending a message, the keyboard stays on and the
+  textbox disappeared below, it not good. lets keep the keyboard open and all messages move up to create a space for new
+  draft bubble"). Empty, it shows the other side nothing (live typing sends no empty draft).
+- **The keyboard dismissed**, the empty bubble goes back down into the pill on the bar ("when dismissing the keyboard
+  the textbox will return to the bottom bar").
 - **Losing the focus**, and the keyboard closed (Back, its own button: taken as losing it): an empty bubble travels back
   down into the bar; one with words stays in the chat as the draft, and a tap on it writes on.
 - **My push's words** while I hold Push fill it as typed text (the box goes up with the first ones) and land in place

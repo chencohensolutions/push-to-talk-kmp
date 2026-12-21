@@ -44,6 +44,14 @@ TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOI
 chat's floating chat only (nothing is sent or kept; `bubble_clear` removes them). Leave the app first.
 `-a pretend_read --es chat testbot3` shows that chat as read whole by them while they are in it (their faces under my last message, in the chat and the floating chat; nothing is sent); `-a pretend_read_off` ends it.
 
+## Receipts and faces in the log (debug builds)
+
+`adb logcat -s TalkReceipt` (test builds only; `ReceiptTrace`, set in `TalkApp`): a line for each delivered or read
+receipt this phone sends (`sent read to testbot2: 3fa9c1,…`, or `… waits for the connection`, `… refused`), each one it
+gets (`got delivered from testbot2: …`), and each face that moves in a chat on screen (`face testbot2 dashed: 3fa9c1 ->
+77be02`, `none` before its first place). No message text; ids are their last 6 characters. To tell "the other phone
+sent nothing" from "it came and the face didn't move": its `sent`, this phone's `got`, then the `face` line.
+
 ## Tags
 
 Compose screens carry `Modifier.testTag`; `TalkTheme` turns on `testTagsAsResourceId`, so every window's tags show in

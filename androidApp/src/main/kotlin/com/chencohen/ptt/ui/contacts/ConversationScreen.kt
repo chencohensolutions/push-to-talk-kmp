@@ -1107,7 +1107,13 @@ private fun ConversationScreenIn(
         }
         LaunchedEffect(newest?.id) {
             if (newest == null) return@LaunchedEffect
-            // A draft that became this message is in its place already: nothing scrolls.
+            // A draft that became this message is in its place already. Mine, sent with the keyboard up: my next (empty)
+            // draft is under it at once, and the chat rises for it in one calm move (2026-12-21, hen: "lets keep the
+            // keyboard open and all messages move up to create a space for new draft bubble").
+            if (rowsNow.value.mineLanded(newest.id) && draft.editing) {
+                list.glideToEnd(NEXT_DRAFT_MS)
+                return@LaunchedEffect
+            }
             if (rowsNow.value.landed(newest.id) || rowsNow.value.mineLanded(newest.id)) return@LaunchedEffect
             // Only a text I send takes me to the end from up the list. A push of mine (held, hands-free and its renewals,
             // a voice message) leaves the list where I am, and shows as unseen at the arrow (2026-11-30, hen: "when I
@@ -4147,7 +4153,10 @@ internal fun androidx.compose.foundation.layout.ColumnScope.LiveTime(time: Strin
  * The list (upside down) glides to its end (2026-11-24, hen): after the new item is laid out, eased over about
  * 300 ms, landing exactly at the bottom.
  */
-internal suspend fun androidx.compose.foundation.lazy.LazyListState.glideToEnd() {
+/** The chat rising for my next draft after a send with the keyboard up. */
+internal const val NEXT_DRAFT_MS = 200
+
+internal suspend fun androidx.compose.foundation.lazy.LazyListState.glideToEnd(ms: Int = 300) {
     androidx.compose.runtime.withFrameNanos { }
     val first = firstVisibleItemIndex
     if (first == 0 && firstVisibleItemScrollOffset == 0) return
@@ -4163,7 +4172,7 @@ internal suspend fun androidx.compose.foundation.lazy.LazyListState.glideToEnd()
         return
     }
     val distance = firstVisibleItemScrollOffset.toFloat()
-    animateScrollBy(-distance, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    animateScrollBy(-distance, androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     if (firstVisibleItemIndex != 0 || firstVisibleItemScrollOffset != 0) scrollToItem(0)
 }
 
@@ -5150,8 +5159,10 @@ private fun PinnedDraft(
             // Up in the chat, the draft's bubble becomes the message where it is (MyDraft): nothing flies.
             if (draft.lifted(said)) {
                 draft.sending = body
-                // The box comes back into the row, focused; the next letter takes it up as a new bubble.
-                draft.sentEmpty = true
+                // The keyboard stays and so does an empty draft: once the message takes the bubble's row, a new empty
+                // bubble opens under it, the chat moving up for it (2026-12-21, hen: "lets keep the keyboard open and all
+                // messages move up to create a space for new draft bubble"). Empty, it shows them nothing (live typing).
+                draft.sentEmpty = false
             } else {
                 sent(body, draft.bounds)
                 sends++

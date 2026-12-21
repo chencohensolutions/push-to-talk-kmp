@@ -408,9 +408,21 @@ internal class MarkHomes {
     fun shown(places: List<ReadMarks.Place>): Map<String, List<ReadMarks.Mark>> = ReadMarks.gaps(
         places.map { p ->
             val was = last[p.who to p.read]?.takeIf { it.leftAt == 0L }?.host
-            if (p.host !in present && was != null && was != p.host && was in present) p.copy(host = was) else p
+            val now = if (p.host !in present && was != null && was != p.host && was in present) p.copy(host = was) else p
+            // Test builds: each face's move, once (ReceiptTrace).
+            val logged = traced[p.who to p.read]
+            if (logged != now.host) {
+                traced[p.who to p.read] = now.host
+                com.chencohen.ptt.messaging.ReceiptTrace.log {
+                    "face ${p.who} ${if (p.read) "read" else "dashed"}: ${logged?.let { com.chencohen.ptt.messaging.ReceiptTrace.id(it) } ?: "none"} -> ${com.chencohen.ptt.messaging.ReceiptTrace.id(now.host)}"
+                }
+            }
+            now
         },
     )
+
+    /** Where each face was last said to be in the log (ReceiptTrace). */
+    private val traced = HashMap<Pair<String, Boolean>, String>()
 }
 
 /**
