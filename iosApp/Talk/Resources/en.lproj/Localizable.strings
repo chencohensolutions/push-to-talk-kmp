@@ -1754,3 +1754,14 @@
 "together_with" = "With %1$@";
 "together_nobody" = "Nobody next to me";
 "heard_in_person" = "Heard in person";
+"lock_them_and_you" = "%1$@ and you";
+"lock_talking" = "Talking";
+"lock_call" = "Call";
+"lock_mine" = "You are hands-free";
+"lock_line_talking" = "They are holding Push. Hold yours to answer.";
+"lock_line_hands_free" = "You hear them. They hear you only while you talk.";
+"lock_line_call" = "Everyone hears everyone.";
+"lock_line_mine" = "They hear you until you stop your mic.";
+"lock_quiet" = "Quiet 5 min";
+"lock_stop_mic" = "Stop my mic";
+"lock_slide_up" = "Slide up: hands-free video";

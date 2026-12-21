@@ -856,13 +856,15 @@ internal object FloatingRow {
         // A group's row shows every member live as their own cell (groupCells), not the window's one burst.
         val group = groupRow()
         val everyone = if (callDrawn) emptyList() else if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
-        // On the lock view their video is the full screen behind the window: no box or pill of it in the row.
-        val members = if (lockHost == null) everyone else everyone.filterNot { it.video }
+        // On the lock view their video is the full screen behind the window, and their voice the view's own middle, big
+        // (2026-12-21, hen chose Fable's B of lock-screen-call; LockPushScreen): no pill or box of theirs in the row.
+        // Only my camera's box stays there while I send video.
+        val members = if (lockHost == null) everyone else emptyList()
         // On the lock view their pill stays until their picture is there to fill the screen: never black with nothing.
         // Her video held over the gap between her pushes, on the merged card: her cell stays, with its last picture.
         val theirHeld = FloatingMerged.holdsHerVideo && cardRow()
         val theirOn = !group && !callDrawn && (burstLive || theirHeld || (out != null && (out.theirs != LiveKind.None || out.chip))) && !topPutAway &&
-            !(lockHost != null && theirVideoWanted() && theirPictureShows(context))
+            lockHost == null
         val theirsVideo = theirOn && lockHost == null && (theirHeld || (theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)))
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
         // Nothing waits for a floor (2026-11-27, hen: "remove this logic"; before: "only when the UI
@@ -875,7 +877,7 @@ internal object FloatingRow {
         val mineWanted = !callDrawn && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
         val cameraFrame = myPictureReady()
         val mine = mineWanted && cameraFrame
-        val myVoice = !mine && !topPutAway && !callDrawn && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice)
+        val myVoice = !mine && !topPutAway && !callDrawn && lockHost == null && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice)
         main.removeCallbacks(hideSoon)
         val groupOn = members.isNotEmpty() || groupCells.values.any { it.cell.on }
         if (!theirOn && !mine && !myVoice && !groupOn) {
@@ -934,13 +936,6 @@ internal object FloatingRow {
         pickPreview()
         main.removeCallbacks(topTick)
         main.post(topTick)
-    }
-
-    /** Their first picture is there (through the room or the clip). */
-    internal fun theirPictureShows(context: Context): Boolean {
-        val talker = theirTalker(context)
-        return talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.arriving.value["${it.user}.${it.device}"] } != null ||
-            com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value != null
     }
 
     /** Their first picture is there (through the room or the clip), so their box may grow. */

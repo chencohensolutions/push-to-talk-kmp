@@ -71,6 +71,7 @@ import com.chencohen.ptt.FloatingLook.PEEK_SIDE_DP
 import com.chencohen.ptt.FloatingLook.PEEK_TOUCH_DP
 import com.chencohen.ptt.FloatingLook.PILL_WINDOW_DP
 import com.chencohen.ptt.FloatingLook.IDLE_PUSH_DP
+import com.chencohen.ptt.FloatingLook.LOCK_WORDS_ROOM_DP
 import com.chencohen.ptt.FloatingLook.PLACES
 import com.chencohen.ptt.FloatingLook.SLIDE_MS
 import com.chencohen.ptt.FloatingLook.TAG
@@ -868,6 +869,9 @@ internal object FloatingWindows {
         // grows (2026-12-12, hen: "i can't dock it down in the middle, it seems on the right": its face had taken the
         // old bar's Push place, 60 dp right of the middle).
         val anchor = if (!upright && FloatingFace.on()) screen.width() / 2f + FloatingFace.pushFromCentre(context, 0f)
+        // The lock view's bar: Push itself in the middle, Dismiss and Hang up on either side of it alike (2026-12-21, hen's
+        // S25: the bar sat right of the middle there, Hang up half out of it).
+        else if (!upright && lockHost != null) screen.width() / 2f
         else (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
         val from = if (upright) maxOf(sideTop.toFloat(), room) else room
         val to = if (upright) (screen.height() - sideBottom).toFloat() else screen.width() - room
@@ -878,7 +882,8 @@ internal object FloatingWindows {
     private fun fitWindow(context: Context, start: Float, end: Float, labelRoom: Boolean = false) {
         val holder = pillWindow ?: return
         val params = pillParams ?: return
-        val room = dp(context, if (hintsOn || labelRoom) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
+        // The lock view's words under the end buttons are wider than the buttons: room for them.
+        val room = dp(context, if (lockHost != null) LOCK_WORDS_ROOM_DP else if (hintsOn || labelRoom) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
         val at = kotlin.math.floor(start).toInt() - room
         val want = kotlin.math.ceil(end).toInt() + room - at
         windowAt = at

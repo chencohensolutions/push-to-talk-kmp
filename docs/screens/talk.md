@@ -89,11 +89,26 @@ notification, sound or bubble: only the push's own sound; messages that come mea
 ([notifications.md](notifications.md), "Floating window"), over the lock screen, so a push can be answered, dismissed
 or hung up without unlocking. It needs neither "Display over other apps" nor the Reply bubble setting.
 
-- **Voice:** their voice pill (face and ring, no words) at the top.
-- **Video:** their video fills the screen (cropped to fill), no box or pill of it. Their pill stays until the first
-  picture is there, so the screen is never black with nothing on it.
+A call screen (2026-12-21, hen chose Fable's B of project files lock-screen-call; 2026-12-12, hen: "it should be
+showing who is talking"; before, only a small pill at the top and the bar off-centre at the bottom):
+
+- **Voice:** their face big in the middle (168 dp; two side by side 124 dp, three or more 92 dp, more as "+n") in its
+  ring in their chat colour, glowing with their voice; their name (a group's name for several) large under it; a teal
+  dot, what goes on and the time in the call's dark teal chip; one line on who hears whom (`LockWake.centre`):
+  **Talking** while they hold Push ("They are holding Push. Hold yours to answer."), **Hands-free** while they are
+  ("You hear them. They hear you only while you talk."), **Call** once I joined hands-free too: my face beside theirs,
+  "testbot and you", "Everyone hears everyone.", and **You are hands-free** once only my sending goes on. The middle
+  stays as it was through the moment after the push ends, while the view lingers. No pill in the row on the lock view
+  (nor the call's pill, calls.md), only my camera's box while I send video.
+- **Video:** their video fills the screen (cropped to fill), no box or pill of it; the middle fades into a small card at
+  the top with their face, name, state and time. Until the first picture is there the middle stays, so the screen is
+  never black with nothing on it.
 - **It follows what is live:** voice that turns into video fills the screen as the picture comes.
-- **The bar**, at the bottom whatever dock it has elsewhere: **Dismiss · 5 min** in Chat's place (the one dismiss,
+- **The bar**, at the bottom whatever dock it has elsewhere, Push in the screen's middle, the buttons 36 dp apart on
+  the black without the bar's card, each with its word under it (**Quiet 5 min**, **Hold to talk** or **Stop my mic**,
+  **Hang up**), and "Slide up: hands-free video" over Push while it isn't held and I'm not sending (2026-12-21; before,
+  the bar's Push sat 60 dp right of the middle, as on the bar elsewhere, and Hang up came half out of its card):
+  **Dismiss · 5 min** ("Quiet 5 min") in Chat's place (the one dismiss,
   "Dismiss a push": they are told, urgent still comes through; my own sending ends too), **Push** (hold for voice, slide up for hands-free
   video, as on the bar; sliding to video does nothing while the camera isn't allowed, as Android can't ask over the
   lock screen; Stop sending in its place while I send hands-free, its slide switching the camera as on the bar,
