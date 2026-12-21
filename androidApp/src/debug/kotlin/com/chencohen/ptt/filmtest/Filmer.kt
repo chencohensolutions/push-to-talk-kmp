@@ -35,6 +35,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.util.Range
+import android.util.Size
 import android.view.Surface
 import androidx.compose.ui.graphics.asImageBitmap
 import com.chencohen.ptt.film.FilmRoom
@@ -98,9 +99,16 @@ class Filmer(private val context: Context) : FilmActions {
     // Focus and light are held where they are (a long press on the picture), until a tap frees them.
     private var locked = false
 
-    /** Pictures taken while filming: a third output, used only by the one request that takes one. */
-    private val stills = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.JPEG, 2).apply {
-        setOnImageAvailableListener({ r -> post { r.acquireNextImage()?.use { savePicture(it) } } }, handler)
+    /**
+     * Pictures taken while filming: a third output, used only by the one request that takes one. One reader for each size
+     * asked, kept until the end, so a picture still on its way isn't lost when the camera is set up again.
+     */
+    private val stills = HashMap<Size, ImageReader>()
+
+    private fun reader(size: Size) = stills.getOrPut(size) {
+        ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2).apply {
+            setOnImageAvailableListener({ r -> post { r.acquireNextImage()?.use { savePicture(it) } } }, handler)
+        }
     }
 
     /** One filming: both files, the live encoder and the sound. */
@@ -142,7 +150,7 @@ class Filmer(private val context: Context) : FilmActions {
         stop()
         post {
             picture.release()
-            stills.close()
+            stills.values.forEach { it.close() }
             thread.quitSafely()
         }
     }
@@ -217,16 +225,17 @@ class Filmer(private val context: Context) : FilmActions {
     /** How loud it is right now; asked many times a second by the screen. */
     override fun level(): FilmLevel? = film?.sound?.level()
 
-    /** Takes a 4K picture into the gallery; the film goes on. */
+    /** Takes a full picture, all the sensor gives, into the gallery; the film goes on. */
     override fun takePicture() = post {
         val camera = device ?: return@post
         val s = session ?: return@post
         val w = way ?: return@post
-        if (film == null || !w.stills) return@post
+        val size = w.stills
+        if (film == null || size == null) return@post
         val before = dropped
         s.capture(
             request(camera, w, both = true, CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
-                addTarget(stills.surface)
+                addTarget(reader(size).surface)
                 set(CaptureRequest.JPEG_ORIENTATION, (sensor - picture.rotation * 90 + 360) % 360)
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 // The camera's slow, best cleaning: a film's picture is lit for one film picture's time only, so it is grainy.
@@ -339,14 +348,14 @@ class Filmer(private val context: Context) : FilmActions {
     }
 
     /** One way of asking the camera: whether each output is HDR, whether the live film stays so ([deep]), and which steadying. */
-    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Boolean) {
+    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Size?) {
         val words: String
             get() = (if (hdr) "4K HDR" else "4K, no HDR") + " · $fps a second · " + when {
                 deep -> "live 1080p HDR"
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
                 else -> "live 1080p, ordinary from the camera"
-            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no stabilizer" else " · stabilizer") + if (stills) "" else " · no pictures while filming"
+            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no stabilizer" else " · stabilizer") + if (stills != null) " · photos ${(stills.width * stills.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
     }
 
     /** What the choice asks for, then each less of it, so the test always films something and says what. */
@@ -359,6 +368,9 @@ class Filmer(private val context: Context) : FilmActions {
             .filter { it in steadies || it == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF }
         val ranges = traits.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
         val rates = listOf(choice.fps, 30).distinct().filter { it == 30 || Range(it, it) in ranges }
+        // A photo as the phone's camera takes it: the largest the sensor gives, not the film's 16:9 of it.
+        val most = traits.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
+        val sizes = listOfNotNull(most, Size(WIDTH, HEIGHT)).distinct() + null
         val lights = buildList {
             if (choice.hdr && tenBit && profiles != null && DynamicRangeProfiles.HLG10 in profiles.supportedProfiles) {
                 if (choice.liveHdr) add(Triple(true, true, true))
@@ -369,7 +381,7 @@ class Filmer(private val context: Context) : FilmActions {
             add(Triple(false, false, false))
         }
         Log.i(TAG, "camera $id: ten bit $tenBit, profiles ${profiles?.supportedProfiles}, steadying $steadies, rates ${ranges.toList()}")
-        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr, deep) -> steady.flatMap { s -> listOf(true, false).map { Way(hdr, liveHdr, deep, fps, s, it) } } } }
+        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr, deep) -> steady.flatMap { s -> sizes.map { Way(hdr, liveHdr, deep, fps, s, it) } } } }
     }
 
     private fun configure() {
@@ -415,7 +427,7 @@ class Filmer(private val context: Context) : FilmActions {
             mirrorMode = OutputConfiguration.MIRROR_MODE_NONE
         }
         val outputs = listOf(output(encoder.surface, way.hdr), output(picture.input, way.liveHdr)) +
-            if (way.stills) listOf(OutputConfiguration(stills.surface)) else emptyList()
+            way.stills?.let { listOf(OutputConfiguration(reader(it).surface)) }.orEmpty()
         val wanted = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
                 if (turn != asked || device !== camera) {
@@ -431,7 +443,7 @@ class Filmer(private val context: Context) : FilmActions {
                     return
                 }
                 Log.i(TAG, "camera: ${way.words}")
-                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills, steadies = way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) }
+                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills != null, steadies = way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) }
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) = next("the camera refused")
