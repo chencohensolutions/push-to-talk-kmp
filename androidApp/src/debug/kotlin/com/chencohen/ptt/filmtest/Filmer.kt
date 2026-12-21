@@ -159,6 +159,8 @@ class Filmer(private val context: Context) : FilmActions {
         val was = _state.value.choice
         val filming = film != null
         val again = choice.hdr != was.hdr || choice.liveHdr != was.liveHdr || choice.fps != was.fps || choice.originalBitrate != was.originalBitrate
+        // The sound's quality is for the whole film too, but the camera needn't be set up again for it.
+        if (filming && choice.soundBitrate != was.soundBitrate) return@post
         val turned = choice.steady != was.steady
         if (filming && again) return@post
         _state.update { it.copy(choice = choice) }
@@ -572,7 +574,7 @@ class Filmer(private val context: Context) : FilmActions {
             val now = SystemClock.elapsedRealtime()
             film = Film(
                 opened[0].first, opened[1].first, opened[0].second, opened[1].second, originalFile, liveFile, live,
-                FilmSound(context, listOf(FilmSound.Track(originalFile, FilmChoice.ORIGINAL_SOUND), FilmSound.Track(liveFile, FilmChoice.LIVE_SOUND)), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+                FilmSound(context, listOf(FilmSound.Track(originalFile, choice.soundBitrate), FilmSound.Track(liveFile, choice.liveSound)), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
             )
             picture.hushed = false
             picture.setEncoder(live.surface, w, h)

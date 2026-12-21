@@ -46,7 +46,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | Focus, light (-2 to +2), colour: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, and `…-scale`, `…-auto` |
 | Colour lock (white balance), on its ruler | `film-colour-lock` |
 | Photo (Pictures › Talk camera test), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
-| Before filming: the pill, the original's bitrate, HDR, pictures a second, grid | `film-settings`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-grid` |
+| Before filming: the pill, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-512`, `film-grid` |
 | Before filming and during it: stabilizer, natural sound, test numbers | `film-steady`, `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
 | What is told: the camera, what was saved, the room, the time left, the sound | `film-camera`, `film-message`, `film-room`, `film-time-left`, `film-sound` |
@@ -80,8 +80,8 @@ a summary line at the end.
 - **The colour slider** turns the camera's white balance off and changes its red and blue from where the camera last
   had them, so the original, the live film and a picture all get it, and the colours also stay steady while it is set.
 - **Sound**: the microphone once, stereo at 48 kHz, as a camcorder's (Talk adds no noise suppression, which ruins music),
-  encoded for each film: AAC at 512 kbit/s in the original (the format's stereo limit is 576), 256 in the live one, which
-  has to be sent. A microphone plugged in by USB is used before the phone's own.
+  encoded for each film: AAC at 128, 256 or 512 kbit/s in the original, chosen before filming (hen, 2026-12-22; 512 at first,
+  the format's stereo limit is 576), and at most 256 in the live one, which has to be sent. A microphone plugged in by USB is used before the phone's own.
 - **Natural sound** (hen, 2026-12-22, before and during filming) takes Android's unprocessed microphone source, or where a
   phone has none the voice recognition one, which has no automatic level. A source can't be changed while it records, so
   the other one is opened beside it and takes over; what is missing between them is silence, and the log says how long.

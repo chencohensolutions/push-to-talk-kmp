@@ -12,20 +12,24 @@ data class FilmHand(val focus: Float? = null, val light: Float = 0f, val warmth:
 /**
  * What to film with: [hdr], [liveHdr], [fps] and [originalBitrate] are what is asked; [FilmState.camera] says what the
  * phone gave. [spot]: where on the picture focus and light are measured, [held]: and kept as they were found. [natural]: the
- * microphone's sound with as little of the phone's own work on it as it offers.
+ * microphone's sound with as little of the phone's own work on it as it offers;
+ * [soundBitrate]: the original's sound.
  */
 data class FilmChoice(
     val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f,
     val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000,
     val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: Boolean = true,
-    val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = false,
+    val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = false, val soundBitrate: Int = 512_000,
 ) {
     /** Everything written while filming, in bits a second: both films (the test keeps the live one too) and their sound. */
-    val written: Long get() = 0L + originalBitrate + liveBitrate + ORIGINAL_SOUND + LIVE_SOUND
+    val written: Long get() = 0L + originalBitrate + liveBitrate + soundBitrate + liveSound
+
+    /** The live film's sound has to be sent, so it is never the best one. */
+    val liveSound: Int get() = minOf(soundBitrate, LIVE_SOUND)
 
     companion object {
-        /** The sound's bitrate in the original (AAC's stereo limit at 48 kHz is 576), and in the live film, which has to be sent. */
-        const val ORIGINAL_SOUND = 512_000
+        /** What the original's sound can be, in bits a second; AAC's stereo limit at 48 kHz is 576. */
+        val SOUNDS = listOf(128_000, 256_000, 512_000)
         const val LIVE_SOUND = 256_000
     }
 }
