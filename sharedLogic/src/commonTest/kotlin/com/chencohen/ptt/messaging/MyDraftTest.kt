@@ -42,6 +42,37 @@ class MyDraftTest {
     }
 
     @Test
+    fun anOpenEmptyDraftIsABubbleAndTheNextIsARowOfItsOwn() {
+        val chat = listOf(theirs("a", 1_000), mine("b", 2_000))
+        val open = build(input(chat, MyDraft("", 0 to 0, open = true)))
+        val empty = assertIs<ChatRow.LiveDraft>(open.rows[0])
+        assertEquals("mine/0", empty.key)
+        assertEquals("", empty.text)
+        // Sent: the message takes the row, and an empty draft of its own comes under it.
+        val typing = build(input(chat, MyDraft("hi", 2 to 2, open = true)), open)
+        val sending = build(input(chat, MyDraft("", 0 to 0, "hi", open = true)), typing)
+        val landed = build(input(chat + mine("m1", 3_000, "hi"), MyDraft("", 0 to 0, "hi", open = true)), sending)
+        val next = build(input(chat + mine("m1", 3_000, "hi"), MyDraft("", 0 to 0, open = true)), landed)
+        assertEquals("mine/1", next.rows[0].key)
+        assertEquals("mine/0", next.rows[1].key)
+        assertIs<ChatRow.Message>(next.rows[1])
+        // Not open and empty (the box resting in the bar): no bubble.
+        assertNull(build(input(chat + mine("m1", 3_000, "hi"), MyDraft("")), next).myDraft)
+    }
+
+    @Test
+    fun theirFacesStayUnderMyLastMessageWithMyDraftUnderIt() {
+        val read = mine("b", 2_000).copy(status = MessageStatus.READ, readAt = 2_500)
+        val chat = listOf(theirs("a", 1_000), read)
+        val without = build(input(chat, null))
+        val with = build(input(chat, MyDraft("", 0 to 0, open = true)), without)
+        assertEquals(without.marks["b"], with.marks["b"])
+        assertTrue(with.marks["b"].orEmpty().any { it.read })
+        // Nothing is placed under the draft.
+        assertTrue(with.marks.keys.none { it.startsWith("mine/") })
+    }
+
+    @Test
     fun theMessageItBecameTakesTheDraftsVeryRow() {
         val chat = listOf(theirs("a", 1_000), mine("b", 2_000))
         val typing = build(input(chat, MyDraft("hello", 5 to 5)))

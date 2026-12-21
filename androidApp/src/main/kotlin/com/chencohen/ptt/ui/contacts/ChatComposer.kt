@@ -150,6 +150,12 @@ internal fun ComposeBubble(
     caretDone: () -> Unit = {},
     /** Its field took or lost the focus. */
     focusChanged: (Boolean) -> Unit = {},
+    /**
+     * Going up or coming back at once, not in its 150 ms fade: its drawing travels instead (the draft's travel between
+     * the row and the chat, 2026-12-21, hen: "it should transition from the textbox to the live typing bubble"); the fade
+     * is for coming back after a Send.
+     */
+    snapAway: Boolean = false,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -163,7 +169,7 @@ internal fun ComposeBubble(
         caretDone()
     }
     // Lifted into the chat, it fades out of the row (and back as it is emptied: Sent, or deleted to nothing), 150 ms.
-    val away by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1f else 0f, tween(150), label = "lifted")
+    val away by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1f else 0f, if (snapAway) androidx.compose.animation.core.snap() else tween(150), label = "lifted")
     var restHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Coral, or the chat's own colour for my messages (ChatColors).
     val coral = LibraryColors.Writing

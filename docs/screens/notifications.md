@@ -634,9 +634,9 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
   a new line.
-- **My draft as a bubble** (2026-12-21, hen): while the box holds words they show as my draft's bubble at the end of
-  the drawer's list, sized as the message will be; Enter (or the small ↑ beside it) sends and the message takes its
-  place; the empty box stays in the row. docs/screens/conversation.md, "My draft is a bubble in the chat while I type".
+- **My draft as a bubble** (2026-12-21, hen): the box travels from the writing line into my draft's bubble at the
+  list's end as it takes the focus, and back down left empty; on Enter the bubble becomes the message in place and the
+  box fades back in the line, focused. docs/screens/conversation.md, "My draft is a bubble in the chat while I type".
 - **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
   (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
   breaks, and Shift+Enter on a hardware keyboard still breaks the line.
@@ -932,10 +932,10 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   video from my phone and see the Flicker"): a pull on the handle moves the drawer's window, and the finger's place was
   worked out from the window's place read back while it moved, which lags; the drawer jumped between two places about 25
   times a second under the finger. Now the pull goes by the finger's own place on the screen.
-- **Their faces under my last message they read** (2026-12-21, hen: "i don't see the face"): the drawer showed none at
-  all; now under each message of mine with faces, as the chat shows them (`ChatRows.marks`): ringed who read up to
-  there, a dashed circle whose phone got it, up to three from my side, 3 dp under the bubble (`quick-faces-<id>`). My
-  draft's bubble comes under them.
+- **Their faces under my messages** (2026-12-21, hen: "i don't see the face", "i don't see the dashed face", "and no
+  animation"): the drawer draws the chat's own faces rows (`MarkGap`, `ChatRows.marks`): ringed who read up to there,
+  dashed whose phone has it, gliding between rows, the row under my newest message always there and an emptied one
+  closing in a pause in my writing (`FaceRows`), `quick-faces-<id>`.
 - **Resized by its grabber** (2026-12-21, hen: "in floating chat window i want to be able to resize the window with the
   grabber"): a pull on the handle or the sender row now sizes the drawer, 1:1 with the finger by the screen's own
   coordinates (the slop behind it, so it doesn't jump), with no snapping. Down it grows, up it shrinks, between its

@@ -932,11 +932,52 @@ private fun ConversationScreenIn(
         }
         // Writing in the chat (2026-11-23, hen): the draft bubble at the end of the list.
         val draft = remember(user) { ChatDraft() }
-        // My draft up in the chat as a bubble while it holds text (MyDraft; 2026-12-21, hen): the chat screen and the
-        // floating chat, not the Talk tab (its box opens the chat) nor the floating bar's merged card.
-        draft.lifts = stage == null && writeOpens == null && split?.card != true
+        // My draft is always the chat's last bubble (MyDraft; 2026-12-21, hen picked "A, next bubble always there"): the
+        // chat screen and the floating chat, in chats I can write in; not the Talk tab (its box opens the chat) nor the
+        // floating bar's merged card. My push's words fill it while I hold (no box under the chat to fill).
+        draft.lifts = stage == null && writeOpens == null && split?.card != true && canWriteHere(group, contact)
         val sayingHere = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text
-        val myDraft = if (draft.lifted(sayingHere) || (draft.lifts && draft.sending != null)) com.chencohen.ptt.messaging.MyDraft(draft.text, draft.caret?.takeIf { draft.focused }, draft.sending) else null
+        draft.saying = sayingHere
+        val myDraft = if (draft.lifted(sayingHere) || (draft.lifts && draft.sending != null)) {
+            if (sayingHere != null && draft.sending == null) com.chencohen.ptt.messaging.MyDraft(sayingHere, null, open = true)
+            else com.chencohen.ptt.messaging.MyDraft(draft.text, draft.caret?.takeIf { draft.focused }, draft.sending, open = draft.lifted(sayingHere))
+        } else null
+        // The travel between the row and the chat (ChatDraft.travel): up as the box is lifted (it took the focus), down as
+        // it comes back empty; not after a Send (the bubble stayed as the message), not with the system's animations off.
+        val liftedNow = draft.lifted(sayingHere)
+        val travelContext = androidx.compose.ui.platform.LocalContext.current
+        val still = remember { android.provider.Settings.Global.getFloat(travelContext.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+        val liftSeen = remember(user) { booleanArrayOf(false) }
+        LaunchedEffect(liftedNow) {
+            if (!liftSeen[0]) {
+                liftSeen[0] = true
+                return@LaunchedEffect
+            }
+            if (still || !draft.lifts) return@LaunchedEffect
+            try {
+                if (liftedNow) {
+                    draft.bubbleAt = null
+                    draft.travelUp = true
+                    draft.travelling = true
+                    draft.travel.snapTo(0f)
+                    // The bubble laid out in the chat (its row made, room being made for it), then the move.
+                    val started = System.currentTimeMillis()
+                    while (draft.bubbleAt == null && System.currentTimeMillis() - started < 400) delay(16)
+                    if (draft.bubbleAt == null) return@LaunchedEffect
+                    travelFrames(draft.travel, 1f)
+                } else {
+                    // Not after a Send: the bubble stayed as the message, the box fades back in the row.
+                    if (draft.sending != null || draft.sentEmpty) return@LaunchedEffect
+                    draft.travelTo = draft.bubbleAt ?: return@LaunchedEffect
+                    draft.travelUp = false
+                    draft.travelling = true
+                    draft.travel.snapTo(1f)
+                    travelFrames(draft.travel, 0f)
+                }
+            } finally {
+                draft.travelling = false
+            }
+        }
         // The box as the rows have it: none from Send on (its words are their chip), so the move's end, closing the box, doesn't work the rows out again (it did, one heavy frame as the move landed: hen, 17:44 "janky on the last frame").
         val rowsBox = boxUi.box.let { b -> if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending) null else chatBox?.let { com.chencohen.ptt.messaging.SentBox(b.key.orEmpty(), it.id, it.item, "", 0) } }
         val rowsInput = remember(
@@ -1093,6 +1134,7 @@ private fun ConversationScreenIn(
         val time = rows.timeline
         val placesNow = androidx.compose.runtime.rememberUpdatedState(rows.places)
         val homes = remember(user) { MarkHomes() }
+        homes.writingAt = { draft.activeAt }
         // Faces of one thread's tray don't walk from reply to reply: they come in at their new place.
         // A gap in a thread is a reply's, its tray's top, or the foot after its replies (ReadMarks.inThreads): by the
         // message they answer.
@@ -2332,7 +2374,7 @@ private fun ConversationScreenIn(
                         // by the new message's height in one frame while the draft flew): its slot grows in over the
                         // flight's time, so the messages above rise with the flight. (With no draft the list glides instead.)
                         val slot = message.id == sentMorph
-                        val grows = remember(slot) { (slot && shownDrafts.isNotEmpty()) || own != null }
+                        val grows = remember(slot) { (slot && shownDrafts.isNotEmpty()) || (own != null && System.currentTimeMillis() - draft.since > 1_000) }
                         val faces = if (gapUnder(message)) marks[message.id].orEmpty() else emptyList()
                         // Mine doesn't fade in as a whole item (a fading item is cut at its own edges, and a face gliding
                         // into its gap starts outside them): only its bubble does, when it is new.
@@ -2346,7 +2388,7 @@ private fun ConversationScreenIn(
                           // Folding and opening in place: the bubble grows and shrinks from its bottom, which stays where it is (the list keeps
                           // its end). (Scrolling the list by the height from the bubble's size change ran inside the list's own measuring
                           // and crashed the app: "performMeasureAndLayout called during measure layout", hen 18:07.)
-                          Box((if (grows) Modifier.growIn(true, if (own != null) 200 else FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
+                          Box((if (grows) Modifier.growIn(true, if (own != null) TRAVEL_MS else FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
                             val edit = edits.of(message.id)
                             val textFold = rowFold
                             val textCard = rowCard
@@ -2405,6 +2447,10 @@ private fun ConversationScreenIn(
                                         flight.joins = bubbleRow.joinsAbove to bubbleRow.joinsBelow
                                         flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
                                     }.graphicsLayer { alpha = 0f }
+                                    // My draft: where it is for the travel from the box (the chat screen's own; the floating
+                                    // chat's list tells its own), unseen while the drawing travels up to it.
+                                    else if (own != null) Modifier.onGloballyPositioned { if (split == null) draft.bubbleAt = com.chencohen.ptt.ui.contacts.wholeFrame(it) }
+                                        .graphicsLayer { alpha = if (draft.travelling) 0f else seeThrough }
                                     else Modifier.seeThrough(seeThrough),
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                     startEdit = if (!slot && message.outgoing && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) }
@@ -2423,7 +2469,7 @@ private fun ConversationScreenIn(
                                     drafting = own != null,
                                     draftCaret = own?.caret,
                                     draftTap = if (own != null) { at -> draftTapped(at) } else null,
-                                    fillFloor = if (wasDraft) DRAFT_FILL else 0f,
+                                    draftHint = draft.hint,
                                     draftSend = if (own != null && own.text.isNotBlank() && draft.sending == null) ({ draft.send?.invoke() }) else null,
                                 )
                                 }
@@ -2433,6 +2479,8 @@ private fun ConversationScreenIn(
                           }
                           // My draft keeps the room my last message's faces have (it will be my last message), so on Send
                           // nothing under it changes: the same gap, now the message's (one call, so it is the same room).
+                          // My draft holds the faces row its message will have (it comes with the draft's travel up), so on
+                          // Send no row opens (FaceRows).
                           if (own != null || gapUnder(message)) MarkGap(if (own != null) own.key else message.id, faces, homes, marksAcross, nameOfMark, keep = own != null || message.id == lastMine, shownBy = facesLine, box = boxUi.takeIf { own == null }, tell = tellChip.takeIf { own == null && message.id == lastMine })
                           // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
                           if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
@@ -2970,6 +3018,8 @@ private fun ConversationScreenIn(
             else SplitBottomOut(split, bottom) { flight.touches++ }
             // The travelling writing box, over everything (placed after the list and the bottom, from where they are this frame).
             ReplyBoxFlight(boxUi, boxUi.box.key?.let { pageText[com.chencohen.ptt.messaging.ReplyBox.wordsKey(it)] }.orEmpty())
+            // My draft's travel between the row and the chat (ChatDraft.travel), over both (the floating chat draws its own).
+            if (split == null) DraftTravelOverlay(draft)
         }
         }
         }
@@ -3677,6 +3727,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     draftTap: ((Int) -> Unit)? = null,
     fillFloor: Float = 0f,
     draftSend: (() -> Unit)? = null,
+    /** My draft with nothing written yet: this, faint, in place of its words, the caret (when writing) before it. */
+    draftHint: String? = null,
 ) {
     // A face made for someone (2026-12-07, hen; FaceGift): a card in both chats, not words.
     if (message.faceGift != 0 && !message.deleted) {
@@ -3725,6 +3777,11 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     }
     val shape = remember(mine, joinsAbove, joinsBelow) { bubbleShape(mine, joinsAbove, joinsBelow) }
     val timeShown = remember { androidx.compose.animation.core.Animatable(if (drafting) 0.45f else 1f) }
+    // My draft has the live-typing look, as the other side sees my live typing (2026-12-21, hen: "it should looks like
+    // live typing"): a light outline and a half fill in my colour, the words a little faint ([LiveBubble]'s, in mine);
+    // sent, it turns into the message's own look in one move.
+    val liveLook = remember { androidx.compose.animation.core.Animatable(if (drafting) 1f else 0f) }
+    LaunchedEffect(drafting) { liveLook.animateTo(if (drafting) 1f else 0f, androidx.compose.animation.core.tween(MORPH_MS)) }
     LaunchedEffect(drafting) { timeShown.animateTo(if (drafting) 0.45f else 1f, androidx.compose.animation.core.tween(180)) }
     Box(
         (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
@@ -3776,7 +3833,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 // corners with the borders should move"): drawn inside the easing size, they were at the final size and
                 // cut by the growing box, straight-edged, and a closing one snapped small at once with a gap under it.
                 .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), shape) else Modifier)
-                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look, squareTop = joinsAbove, squareBottom = joinsBelow) else Modifier.background(LibraryColors.Theirs, shape))
+                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look, squareTop = joinsAbove, squareBottom = joinsBelow, live = { liveLook.value }) else Modifier.background(LibraryColors.Theirs, shape))
                 .then(if (isFace) Modifier else Modifier.clip(shape))
                 .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
@@ -3817,14 +3874,16 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
             } else {
                 if (liveEdit != null) Text(stringResource(R.string.chat_editing), color = LibraryColors.Accent, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
+                val hintShown = drafting && message.body.isEmpty() && draftHint != null
                 Text(
-                    liveEdit?.text ?: message.body,
-                    color = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs, style = LibraryType.Message,
+                    if (hintShown) draftHint!! else liveEdit?.text ?: message.body,
+                    color = (if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs).let { if (hintShown) it.copy(alpha = 0.45f) else it.copy(alpha = it.alpha * (1f - 0.25f * liveLook.value)) },
+                    style = LibraryType.Message,
                     onTextLayout = { textLayout = it },
                     maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.onGloballyPositioned { textPlace[1] = it }
                         .then(if (liveEdit?.text != null && liveEdit.selEnd >= 0) Modifier.liveCaret(textLayout, liveEdit.selStart, liveEdit.selEnd) else Modifier)
-                        .then(if (drafting && draftCaret != null) Modifier.liveCaret(textLayout, draftCaret.first, draftCaret.second, LibraryColors.Writing).testTag("my-draft-caret") else Modifier),
+                        .then(if (drafting && draftCaret != null) (if (hintShown) Modifier.liveCaret(textLayout, 0, 0, LibraryColors.Writing) else Modifier.liveCaret(textLayout, draftCaret.first.coerceIn(0, message.body.length), draftCaret.second.coerceIn(0, message.body.length), LibraryColors.Writing)).testTag("my-draft-caret") else Modifier),
                 )
                 // A push sent as words (2026-12-10, hen picked B): the voice chip that plays it, under the words.
                 message.voice?.let { v ->
@@ -4077,6 +4136,8 @@ private fun ConversationPreview() {
 
 /** This phone's draft: what is written, whether it is open, and when typing was last told (no recomposition of the chat). */
 internal class ChatDraft {
+    /** When the chat opened (its first draft is just there; the next ones come in). */
+    val since = System.currentTimeMillis()
     var text by mutableStateOf("")
     var editing by mutableStateOf(false)
     var lastTyping = 0L
@@ -4102,11 +4163,64 @@ internal class ChatDraft {
     /** The box's Send, for my draft's bubble's own Send in the chat; a tap on the bubble (the caret to that character). */
     var send: (() -> Unit)? = null
     var tap: ((Int) -> Unit)? = null
-    /** Whether the box is up in the chat as my draft's bubble now (text in it, and no push's words in it). */
-    fun lifted(said: String?): Boolean = lifts && said == null && text.isNotEmpty()
+    /** When I last typed or sent here: an emptied faces row waits for a pause in this before it closes (FaceRows). */
+    var activeAt by mutableStateOf(0L)
+    /** Just sent, still focused and nothing typed since: the box is back in the row, no new bubble until a letter comes. */
+    var sentEmpty by mutableStateOf(false)
+    /** My push's words now, while I hold Push here (they are the draft's, as if typed). */
+    var saying by mutableStateOf<String?>(null)
+
+    /**
+     * Whether the box is up in the chat as my draft's bubble now (2026-12-21, hen: "the textbox should move from bar
+     * into a new bubble when focusing"): with words in it (typed, or my push's [said]), or focused, but not just after a
+     * Send (the box is back in the row then, the keyboard up, until the next letter).
+     */
+    fun lifted(said: String?): Boolean = lifts && (said != null || text.isNotEmpty() || (focused && !sentEmpty))
+
+    /**
+     * The travel between the box in the row and my draft's bubble in the chat (2026-12-21, hen: "it should transition
+     * from the textbox to the live typing bubble"): a drawing over both moves and reshapes from one frame to the other
+     * ([travel]: 0 the box's, 1 the bubble's), up as the box takes the focus (or the first letter after a Send), down
+     * as it is left empty. The box and the bubble aren't drawn while it moves. [bubbleAt]: the bubble's frame in its
+     * window, as the chat lays it out now; [travelTo] the one it travels from on the way down.
+     */
+    val travel = androidx.compose.animation.core.Animatable(1f)
+    var travelling by mutableStateOf(false)
+    var travelUp by mutableStateOf(true)
+    var bubbleAt by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    var travelTo by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    var boxAt by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    /** Its hint ("Write a message…"), as the box shows it. */
+    var hint by mutableStateOf("")
 }
 
 internal const val FLIGHT_MS = 300
+
+/** The draft's travel between the writing row and the chat (ChatDraft.travel). */
+internal const val TRAVEL_MS = 220
+
+/**
+ * Runs the draft's travel to [to] over [TRAVEL_MS], eased (LinearOutSlowIn), frame by frame: a frame that comes late
+ * (the keyboard starting up, the bubble's row being made, a busy phone) counts as one frame's time, so no part of the
+ * move is skipped (on the emulator a 250 ms frame took it from the start to 80% in one step).
+ */
+internal suspend fun travelFrames(travel: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, to: Float) {
+    val from = travel.value
+    var t = 0f
+    var last = 0L
+    while (t < 1f) {
+        androidx.compose.runtime.withFrameNanos { now ->
+            val dt = if (last == 0L) 0L else minOf(now - last, 1_000_000_000L / 60)
+            last = now
+            t = (t + dt / (TRAVEL_MS * 1_000_000f)).coerceAtMost(1f)
+        }
+        travel.snapTo(androidx.compose.ui.util.lerp(from, to, androidx.compose.animation.core.LinearOutSlowInEasing.transform(t)))
+    }
+}
+
+/** Where [c] is in its window at its whole size (not cut by a row growing in round it, as its bounds are). */
+internal fun wholeFrame(c: androidx.compose.ui.layout.LayoutCoordinates): androidx.compose.ui.geometry.Rect =
+    androidx.compose.ui.geometry.Rect(c.positionInWindow(), androidx.compose.ui.geometry.Size(c.size.width.toFloat(), c.size.height.toFloat()))
 
 /** Debug builds only (DebugTriggers): a chat shown as read whole by them, while they are in it (their faces under my last message). */
 internal object ChatDebug {
@@ -4575,6 +4689,79 @@ internal fun sideOrigin(mine: Boolean, rtl: Boolean, y: Float) = androidx.compos
 internal fun flightOffset(box: androidx.compose.ui.geometry.Rect, origin: androidx.compose.ui.geometry.Offset) =
     androidx.compose.ui.unit.IntOffset((box.left - origin.x).toInt(), (box.top - origin.y).toInt())
 
+/**
+ * The draft's travel between the writing row and the chat (ChatDraft.travel; 2026-12-21, hen: "it should transition
+ * from the textbox to the live typing bubble", "on focus the textbox should transition to the bubble"): one drawing,
+ * over the list and the row, moves and reshapes from the box's frame to my draft's bubble's (or back), the box's look
+ * (its solid page, coral outline and shadow; the floating chat's faint one) turning into the live-typing look (a half
+ * fill and a light outline in my colour), its words or its hint riding with it from where the box shows them to where
+ * the bubble does, the bubble's faint time coming in. Neither is drawn meanwhile; at the end the one it reached shows
+ * in the same frame. [dense]: the floating chat's tighter bubble.
+ */
+@Composable
+internal fun DraftTravelOverlay(draft: ChatDraft, dense: Boolean = false, faint: Boolean = false, over: Modifier = Modifier.fillMaxSize()) {
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // [over]: the room it draws in (the floating chat's window is as big as what it shows: it takes that, not more).
+    Box(over.onGloballyPositioned { origin = it.positionInWindow() }) {
+        if (!draft.travelling) return@Box
+        val from = draft.boxAt ?: return@Box
+        // Up, until the bubble is laid out in the chat (its row is being made), it waits where the box is.
+        val to = (if (draft.travelUp) draft.bubbleAt else draft.travelTo) ?: from
+        val p = draft.travel.value
+        val rect = androidx.compose.ui.geometry.Rect(
+            androidx.compose.ui.util.lerp(from.left, to.left, p), androidx.compose.ui.util.lerp(from.top, to.top, p),
+            androidx.compose.ui.util.lerp(from.right, to.right, p), androidx.compose.ui.util.lerp(from.bottom, to.bottom, p),
+        )
+        val coral = LibraryColors.Writing
+        val shape = LibraryShapes.Card
+        // The box's look and the bubble's cross-fade (a mix of coral and my colour went through a murky grey).
+        val boxLine = (if (faint) coral.copy(alpha = 0.35f) else coral).let { it.copy(alpha = it.alpha * (1f - p)) }
+        val line = LibraryColors.MineLine.let { it.copy(alpha = it.alpha * LIVE_LINE * p) }
+        val boxFill = if (faint) Color.Transparent else coral.copy(alpha = 0.08f * (1f - p))
+        val fill = LibraryColors.Mine.let { it.copy(alpha = it.alpha * LIVE_FILL * p) }
+        val words = draft.saying ?: draft.text
+        val empty = words.isEmpty()
+        val padX = if (dense) 11.dp else 14.dp
+        val padY = if (dense) 5.dp else 8.dp
+        Box(
+            Modifier
+                .layout { measurable, constraints ->
+                    val w = rect.width.toInt().coerceAtLeast(1)
+                    val h = rect.height.toInt().coerceAtLeast(1)
+                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(flightOffset(rect, origin)) }
+                }
+                // No shadow: through the see-through fill it darkened the whole shape.
+                // The page under it at the start (the box is solid); my colour's half fill at the end, over the chat's page.
+                .background(LibraryColors.Background.copy(alpha = 1f - p), shape)
+                .background(boxFill, shape)
+                .background(fill, shape)
+                .border(1.5.dp, boxLine, shape)
+                .border(1.dp, line, shape)
+                .padding(start = androidx.compose.ui.unit.lerp(14.dp, padX, p), end = androidx.compose.ui.unit.lerp((8 + 8 + 36).dp, padX, p), top = androidx.compose.ui.unit.lerp(8.dp, padY, p), bottom = androidx.compose.ui.unit.lerp(8.dp, padY, p)),
+        ) {
+            // The words go straight from where the box shows them (centred in it) to the bubble's top line.
+            val startHeight = from.height
+            Text(
+                if (empty) draft.hint else words,
+                color = if (empty) LibraryColors.OnBackground.copy(alpha = androidx.compose.ui.util.lerp(0.5f, 0.45f, p)) else LibraryColors.OnBackground.copy(alpha = 1f - 0.25f * p),
+                style = LibraryType.Message, maxLines = 6,
+                modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                    val room = startHeight - 16.dp.toPx()
+                    val centred = ((room - placeable.height) / 2f).coerceAtLeast(0f)
+                    layout(placeable.width, placeable.height) { placeable.place(0, androidx.compose.ui.util.lerp(centred, 0f, p).toInt()) }
+                },
+            )
+            Text(
+                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis())),
+                color = LibraryColors.OnBackground.copy(alpha = 0.6f * 0.45f * p), style = LibraryType.Tiny, maxLines = 1, softWrap = false,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SendFlightOverlay(flight: SendFlight) {
     val text = flight.body ?: return
@@ -4695,6 +4882,18 @@ private fun PinnedDraft(
     sent: (String, androidx.compose.ui.geometry.Rect?) -> Unit,
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val hintText = hint ?: stringResource(R.string.chat_write_hint)
+    androidx.compose.runtime.SideEffect { draft.hint = hintText }
+    // The keyboard closed (Back, its own button) while writing here: the box lets the focus go, as a tap elsewhere does,
+    // so an empty bubble goes back down into the row (2026-12-21, hen).
+    val keysUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val keysWere = remember { booleanArrayOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(keysUp) {
+        val went = keysWere[0] && !keysUp
+        keysWere[0] = keysUp
+        if (went && draft.lifts && draft.focused) focusManager.clearFocus()
+    }
     // After a send the bubble written in flies off as the message, and a new empty one pops up here (2026-11-24,
     // hen): from 0.85 with a fade, 200 ms; the keyboard stays and so does the focus.
     val appear = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -4711,6 +4910,13 @@ private fun PinnedDraft(
     LaunchedEffect(landing?.clip) {
         val words = landing ?: return@LaunchedEffect
         if (words.text.isBlank()) return@LaunchedEffect
+        draft.activeAt = System.currentTimeMillis()
+        // My draft is the chat's bubble: the words it showed become their message where it is (MyDraft), nothing flies.
+        if (draft.lifts) {
+            draft.sending = words.text
+            draft.sentEmpty = true
+            return@LaunchedEffect
+        }
         landed(words, saidBounds[0] ?: draft.bounds)
         sends++
     }
@@ -4823,8 +5029,15 @@ private fun PinnedDraft(
         val body = draft.text.trim()
         if (body.isNotEmpty()) {
             // Up in the chat, the draft's bubble becomes the message where it is (MyDraft): nothing flies.
-            if (draft.lifted(said)) draft.sending = body else sent(body, draft.bounds)
-            sends++
+            draft.activeAt = System.currentTimeMillis()
+            if (draft.lifted(said)) {
+                draft.sending = body
+                // The box comes back into the row, focused; the next letter takes it up as a new bubble.
+                draft.sentEmpty = true
+            } else {
+                sent(body, draft.bounds)
+                sends++
+            }
             actions.send(body)
             actions.draft("", -1, -1)
             draft.text = ""
@@ -4842,7 +5055,8 @@ private fun PinnedDraft(
         },
         hint = hint,
         opens = opens != null,
-        said = said,
+        // Up in the chat, my push's words are in its bubble; the box keeps its field (the keyboard stays).
+        said = if (draft.lifts) null else said,
         focused = writing,
         modifier = Modifier.graphicsLayer {
             alpha = appear.value * draft.bubbleShown()
@@ -4853,12 +5067,19 @@ private fun PinnedDraft(
             transformOrigin = sideOrigin(mine = true, rtl = rtl, y = 0.5f)
         },
         beside = besideBubble,
-        lifted = draft.lifted(said),
+        lifted = draft.lifted(said) || draft.travelling,
+        snapAway = draft.sending == null,
         caretAsk = draft.caretAsk,
         caretDone = { draft.caretAsk = null },
-        focusChanged = { draft.focused = it },
+        focusChanged = {
+            if (it != draft.focused) draft.sentEmpty = false
+            draft.focused = it
+            // Left empty: it rests again ("Write a message…", dashed), as it comes back down into the row.
+            if (!it && draft.lifts && draft.text.isEmpty()) draft.editing = false
+        },
         bubbleModifier = Modifier.onGloballyPositioned {
             draft.bounds = it.boundsInWindow()
+            draft.boxAt = draft.bounds
             if (said != null) saidBounds[0] = draft.bounds
         }.then(androidx.compose.ui.Modifier.onPlacedAt { c -> draft.onPlaced?.invoke(c) }),
         caret = { value, range ->
@@ -4867,7 +5088,10 @@ private fun PinnedDraft(
         },
         change = { value ->
             draft.text = value
+            // The first letter after a Send takes the box up as a new bubble; from then on it is the draft's, emptied or not.
+            if (value.isNotEmpty()) draft.sentEmpty = false
             val now = System.currentTimeMillis()
+            draft.activeAt = now
             if (value.isBlank()) {
                 if (draft.lastTyping != 0L) actions.typing(false)
                 draft.lastTyping = 0L

@@ -134,13 +134,11 @@ internal class BubbleLook(reach: ReadMarks.Reach, floor: Float = 0f) {
 
     companion object {
         fun lineOf(reach: ReadMarks.Reach) = if (reach == ReadMarks.Reach.SENDING || reach == ReadMarks.Reach.FAILED) LINE_DASHED else 1f
-        /** [floor]: my draft's faint fill (DRAFT_FILL), kept by the message it became until it is filled whole. */
+        /** [floor]: a faint fill kept until it is filled whole. */
         fun fillOf(reach: ReadMarks.Reach, floor: Float = 0f) = if (reach == ReadMarks.Reach.RECEIVED) 1f else floor
     }
 }
 
-/** My draft's bubble's fill (MyDraft, 2026-12-21): my bubble's colour faintly, as its outline is dashed. */
-internal const val DRAFT_FILL = 0.2f
 
 /**
  * [reach] as the bubble shows it. As it is when it comes on screen; a change after that is one move each: the dashes
@@ -173,7 +171,12 @@ internal fun BubbleLook.ink(): Color {
  * end) at [RUN_CORNER] there, where it meets the bubble above or below in a run (ChatRuns).
  */
 @Composable
-internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: Boolean = false, squareBottom: Boolean = false): Modifier {
+/**
+ * [live]: how much it has my draft's live-typing look (0 to 1, read as it is drawn): a light whole outline and a half
+ * fill in my colour, as the other side's live typing shows ([LIVE_LINE], [LIVE_FILL]); the message's own look under it
+ * fades as it goes.
+ */
+internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: Boolean = false, squareBottom: Boolean = false, live: () -> Float = { 0f }): Modifier {
     val lineColor = LibraryColors.MineLine
     val fillColor = LibraryColors.Mine
     val even = !squareTop && !squareBottom
@@ -200,8 +203,27 @@ internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: 
         onDrawBehind {
             val f = look.fill.value
             fun fill(color: Color) = if (whole == null) drawRoundRect(color, cornerRadius = CornerRadius(r)) else drawPath(whole, color)
+            val l = live().coerceIn(0f, 1f)
+            // The live-typing look over the message's: a half fill and a light whole outline in my colour.
+            fun drawLive(a: Float) {
+                fill(fillColor.copy(alpha = fillColor.alpha * LIVE_FILL * a))
+                val lw = 1.dp.toPx()
+                val c = lineColor.copy(alpha = lineColor.alpha * LIVE_LINE * a)
+                if (whole == null) drawRoundRect(c, topLeft = Offset(lw / 2f, lw / 2f), size = Size(size.width - lw, size.height - lw), cornerRadius = CornerRadius((r - lw / 2f).coerceAtLeast(0f)), style = Stroke(lw))
+                else drawPath(line, c, style = Stroke(lw))
+            }
+            if (l >= 0.999f) {
+                drawLive(1f)
+                return@onDrawBehind
+            }
+            if (l > 0.001f) {
+                drawLive(l)
+                // The message's own look comes in as the live one goes.
+                drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint().apply { alpha = 1f - l })
+            }
             if (f >= 1f) {
                 fill(fillColor)
+                if (l > 0.001f) drawContext.canvas.restore()
                 return@onDrawBehind
             }
             if (f > 0f) {
@@ -216,9 +238,37 @@ internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: 
                 if (whole == null) drawRoundRect(color, topLeft = Offset(w / 2f, w / 2f), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
                 else drawPath(line, color, style = Stroke(w))
             } else drawMorphLine(line, length, color, w, drawn, 9.dp.toPx())
+            if (l > 0.001f) drawContext.canvas.restore()
         }
     }
 }
+
+/**
+ * A faces row's room, 0 to 1 (FaceRows; 2026-12-21, hen: "i want less movements between editing and sending"): open
+ * while [reserved]; emptied, it closes only after a pause in my typing and sending ([writingAt]), gently.
+ */
+@Composable
+internal fun rememberFaceRoom(reserved: Boolean, writingAt: () -> Long): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val room = remember { Animatable(if (reserved) 1f else 0f) }
+    LaunchedEffect(reserved) {
+        if (reserved) {
+            room.animateTo(1f, lineMove())
+            return@LaunchedEffect
+        }
+        val emptiedAt = System.currentTimeMillis()
+        while (true) {
+            val wait = com.chencohen.ptt.messaging.FaceRows.closesAt(emptiedAt, writingAt()) - System.currentTimeMillis()
+            if (wait <= 0) break
+            kotlinx.coroutines.delay(wait)
+        }
+        room.animateTo(0f, androidx.compose.animation.core.tween(com.chencohen.ptt.messaging.FaceRows.CLOSE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    return room
+}
+
+/** The live-typing look's fill and outline, of the bubble's own colours (LiveBubble's half; my green is stronger than their grey, so lighter). */
+internal const val LIVE_FILL = 0.3f
+internal const val LIVE_LINE = 0.5f
 
 /** A bubble's corner where it meets the next of its run (ChatRuns): the writer's side, squared to this. */
 internal val RUN_CORNER = 5.dp
@@ -341,6 +391,8 @@ internal fun slotShift(from: Float, to: Float, step: Float, rtl: Boolean): Float
  * and coming (2026-11-26, hen: "one move"), and which gaps are on screen now.
  */
 internal class MarkHomes {
+    /** When I last typed or sent in this chat (ChatDraft.activeAt): an emptied faces row waits for a pause in it (FaceRows). */
+    var writingAt: () -> Long = { 0L }
     class Home(val host: String) {
         var slot = 0f
         var shift = Offset.Zero
@@ -390,9 +442,9 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
     tell: (@Composable () -> Unit)? = null,
 ) {
     val shown = marks.count { !it.under }
-    val roomy = keep || shown > 0
-    val room = remember { Animatable(if (roomy) 1f else 0f) }
-    LaunchedEffect(roomy) { room.animateTo(if (roomy) 1f else 0f, lineMove()) }
+    // Its room (FaceRows): there while it has faces, and under my last message always; emptied, it closes only after a
+    // pause in my typing and sending, so the chat above doesn't slide while I write (2026-12-21, hen).
+    val room = rememberFaceRoom(com.chencohen.ptt.messaging.FaceRows.reserved(shown, keep), homes.writingAt)
     DisposableEffect(host) {
         homes.present[host] = true
         onDispose {

@@ -618,7 +618,7 @@ class ChatRows private constructor(
                     myGuard = input.mine?.sending?.takeIf { it.trim() == became.body.trim() }
                 }
             }
-            val myShown = input.mine?.let { d -> if (d.sending != null && d.sending != myGuard) d.sending else d.text.takeIf { it.isNotEmpty() } }
+            val myShown = input.mine?.let { d -> if (d.sending != null && d.sending != myGuard) d.sending else d.text.takeIf { it.isNotEmpty() || d.open } }
             val shownDrafts = input.drafts.filter { it.text !in guard[it.who ?: ""].orEmpty() }
             /** A later part's row key: the draft's part row's, for a part a draft started. */
             fun partKey(piece: Replies.Piece): String = landedPart[piece.replies.first().id] ?: piece.key

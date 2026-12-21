@@ -769,46 +769,52 @@ message's own row for good (ChatRows drops it from `landedKey`), with the tray w
 ## My draft is a bubble in the chat while I type (2026-12-21, hen)
 
 hen: "on textbox focus the text box will move to act as a bubble live typing and enter will send the message and
-transition it as a message", then "the textbox should be placed in chat only when typing a message, otherwise it will
-stay below the chat as now", "the textbox should be automatically sized as if the message was already sent so when
-sending the less movements there is", and "it should looks like live typing". The chat screen and the floating chat
-(not the Talk tab, whose box opens the chat, nor the floating bar's merged card).
+transition it as a message", "the textbox should be automatically sized as if the message was already sent so when
+sending the less movements there is", "it should looks like live typing", "it should transition from the textbox to the
+live typing bubble", then "i want less movements between editing and sending" and "the textbox should move from bar
+into a new bubble when focusing". The chat screen and the floating chat (not the Talk tab, whose box opens the chat, nor
+the floating bar's merged card), in chats I can write in.
 
-- **Empty, the box is in the writing row as before** (focused or not, its caret in it). The first character typed,
-  pasted, or a kept draft as the chat opens, and the words are **my draft's bubble at the chat's very end**: my bubble,
-  drawn by the same composable as my sent text (`Bubble`, `drafting`), so it is laid out exactly as the message will be
-  (paddings, text, wrapping, width, corners, runs, and the time's line, which shows the time now, faint). Its look is
-  my message's "on its way" one: the dashed outline, with my bubble's colour faintly under it (`DRAFT_FILL`, 20 %), my
-  caret where the box's is (none while the box isn't focused). It grows by lines like a message; the list keeps its
-  end in view.
-- **One field.** The box stays in the row with its field, focus and keyboard, unseen and at its resting size (nothing
-  beside it moves; the space is empty), and the bubble shows what it holds. So no keystroke is lost or delayed and the
-  keyboard never reconnects; the floating chat's list is in another window than its writing row, so a field moving
-  into it couldn't keep the keyboard anyway. A tap on the bubble focuses the box with its caret at that character.
-  (Selection handles and dragging the caret are the field's own, in the row: not on the bubble.)
-- **Send** (Enter in the floating chat; in the chat screen Enter is a new line, as before, and **a small ↑ beside the
-  bubble**, outside its frame on my side's far edge at its foot, `my-draft-send`; the floating chat has it too, for
-  keyboards with no Send key): the box empties and comes back to the row with the focus and the keyboard (its 150 ms
-  fade), and the bubble stays where it is, the words on their way (`MyDraft.sending`), until the message is in the chat:
-  then **the message takes the draft's very row** (`ChatRow.Message.keyAs`, the draft's key `mine/N`), drawn by the
-  same composable, so not a pixel of the bubble or its words moves (measured on the emulator: bubble and words the
-  same before and after, both screens); its look then goes on as any message of mine does: the outline whole once the
-  server has it, filled once their phone has it, the faint fill kept until then. Nothing flies.
-- **Deleted back to nothing**, the bubble goes and the box is back in the row, focused.
-- **Losing the focus** (Back, the keyboard closed) with words keeps the bubble; a tap on it writes on.
-- **Where it is**: always the chat's last row, under their live drafts and under the faces of what was read (faces
-  stay under the last message they read; when my draft becomes a message they move down under it once it is read, as
-  today). It goes on my run of bubbles only with nothing between (faces, their draft); else the usual 6 dp. It keeps
-  the room my last message's faces have, so on Send nothing under it changes. My own face isn't on it.
-- **The floating chat** lists its own bubbles: its compact three count my draft as one of them, so Send keeps the
-  list's length (`FloatingBubbles.listed(…, drafting)`); a text of mine the rows don't have yet waits for them, so the
-  draft and its message are never both shown. Typing counts as using the window: it no longer closes by itself
-  right after a Send.
-- **Not changed**: what live typing sends the other side; a reply's box in a thread (its own writing box); editing a
-  sent message (in its bubble); + and the options button stay in the row. A held push's words still fill the box in
-  the row and fly into their message as before (the box doesn't lift while Push holds words).
-- Rule and tests: `MyDraft`, `ChatRows` (the draft's row, the message that takes it, `keyOf`), `ChatRuns`, tests in
-  `MyDraftTest`. Tags: `my-draft-caret` (its words), `my-draft-send`, `floating-draft-bubble`, `chat-box-lifted`.
+- **Resting, the box is in the bar** (the writing row), as before.
+- **On focus it travels into the chat** (`ChatDraft.travel`, `DraftTravelOverlay`, `TRAVEL_MS` 220 ms, eased): one
+  drawing over the list and the bar moves and reshapes from the box's frame to my draft's bubble at the chat's end,
+  the box's look (solid page, coral outline; the floating chat's faint one) cross-fading into the bubble's, its hint
+  or words riding with it. Neither the box nor the bubble is drawn while it moves; the one it reaches shows in the same
+  frame. The list makes room for the bubble as it travels (its row grows in over the same time): **this one-line rise
+  is the only move the chat makes for a message, and it comes when I start writing, not when I send.** The move goes by
+  frames, not by the clock, so a slow frame (the keyboard starting up, the row being made) skips none of it.
+- **The bubble** is drawn by the same composable as my sent text (`Bubble`, `drafting`), so it is laid out exactly as
+  the message will be (paddings, wrapping, width, corners, runs, the time's line, faint), in the **live-typing look**
+  the other side sees my live typing in: a light whole outline and a light fill in my colour (`LIVE_LINE`, `LIVE_FILL`),
+  the words a little faint, my caret where the field's is; empty, the hint, faint, the caret before it. It grows by
+  lines like a message. It holds the faces row its message will have (`MarkGap` on the draft's key, kept).
+- **One field.** The box stays in the bar with its field, focus and keyboard, unseen at its resting size; the bubble
+  shows what it holds. A tap on the bubble focuses the field with its caret at that character. (Selection handles are
+  the field's own, in the bar.)
+- **Send** (Enter in the floating chat; in the chat screen Enter is a new line and the small ↑ beside the bubble sends,
+  `my-draft-send`): **nothing moves.** The bubble stays where it is with the words (`MyDraft.sending`) until the message
+  is in the chat, which then takes the draft's very row (`ChatRow.Message.keyAs`), its look turning into the message's
+  (outline, then fill as it gets there, the time). Its faces row was already there. No new bubble comes: the empty box
+  fades back into the bar (150 ms), keeping the focus and the keyboard (`ChatDraft.sentEmpty`). Measured on the emulator:
+  every row above and the bubble itself at the same pixels before and after, both screens.
+- **The next letter** (the focus already there) takes the box up as a new bubble, the letter riding with it.
+- **Losing the focus**, and the keyboard closed (Back, its own button: taken as losing it): an empty bubble travels back
+  down into the bar; one with words stays in the chat as the draft, and a tap on it writes on.
+- **My push's words** while I hold Push fill it as typed text (the box goes up with the first ones) and land in place
+  on release as the message, nothing flying.
+- **Remove animations** (the system's): no travel; the bubble and the box just are where they go.
+- **Faces rows** (`FaceRows`, shared): the row under my newest message is always there, with or without a face, so a
+  face arriving (their phone has it: dashed; read: ringed) pushes nothing; a row a face (or "Tell me") has just left
+  closes only after 3 s with no typing or sending, in 300 ms (at once out of view). So at Send the row under my last
+  message stays; it closes in the next pause, and the chat above moves down by it then.
+- **The floating chat** draws the same faces rows as the chat screen (`MarkGap`, its own `MarkHomes`), dashed and
+  ringed, gliding between rows as they do there; its compact three count my draft as one of them
+  (`FloatingBubbles.listed(…, drafting)`).
+- **Not changed**: what live typing sends the other side; a reply's box in a thread; editing a sent message; + and the
+  options button stay in the bar.
+- Rule and tests: `MyDraft`, `ChatRows` (the draft's row, the message that takes it, `keyOf`), `FaceRows`, tests in
+  `MyDraftTest` and `FaceRowsTest`. Tags: `my-draft-caret` (its words), `my-draft-send`, `floating-draft-bubble`,
+  `chat-box-lifted`, `quick-faces-<id>`.
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
 

@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -1884,6 +1885,9 @@ object QuickReplyWindow {
         val waited = if (mine == null || known == null) all else all.filter { !(it.outgoing && it.clip == null && it.media == null && it.id !in known) }
         val messages = FloatingBubbles.listed(waited, isOpen, myRow != null)
         val hidden = FloatingBubbles.hidden(waited, isOpen, myRow != null)
+        val drawerHomes = remember(current) { com.chencohen.ptt.ui.contacts.MarkHomes() }
+        // My newest message in the chat: its faces row is kept (FaceRows).
+        val newestMineId = state.conversations[current].orEmpty().lastOrNull { it.outgoing && !it.deleted && it.call == null }?.id
         val entries: List<Pair<String, TextMessage?>> = messages.map { (chatRows?.keyOf(it.id) ?: it.id) to it } + listOfNotNull(myRow?.let { it.key to null })
         // To the end as one comes (by its row's key: the message my draft became is the draft's item, already there).
         LaunchedEffect(entries.lastOrNull()?.first) { if (entries.isNotEmpty() && pendingJump.value == null) list.animateScrollToItem(entries.size - 1, Int.MAX_VALUE / 2) }
@@ -2095,7 +2099,7 @@ object QuickReplyWindow {
                                 val own = myRow?.takeIf { it.key == key && message == null }
                                 // My draft deleted to nothing is gone at once, as the box comes back to the row (a fading item
                                 // was left drawn faintly over the message above as the drawer shrank).
-                                Box(if (own != null) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES, own, mine, wasDraft = key != message?.id, faces = message?.let { chatRows?.marks?.get(it.id) }.orEmpty()) }
+                                Box(if (own != null) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES, own, mine, wasDraft = key != message?.id, faces = message?.let { chatRows?.marks?.get(it.id) }.orEmpty(), newestMine = message != null && message.id == newestMineId, homes = drawerHomes) }
                             }
                         }
                         // In the card there is no header: the pill stays over the top of the list.
@@ -2118,6 +2122,8 @@ object QuickReplyWindow {
                             )
                         }
                     }
+                    // My draft's travel between the writing row and the list (ChatDraft.travel), drawn over both.
+                    if (!merged) parts.draft.value?.let { com.chencohen.ptt.ui.contacts.DraftTravelOverlay(it, dense = true, faint = true, over = Modifier.matchParentSize()) }
                     // The call of the chat it shows (2026-12-09, hen: every screen on the new call pill): in the header
                     // pill (2026-12-20, A): the time and ringed faces at its far end, the videos in it grown into a
                     // card; a tap there opens full screen in the app. The window over other apps leaves it to the drawer (FloatingCall).
@@ -2237,6 +2243,10 @@ object QuickReplyWindow {
         wasDraft: Boolean = false,
         /** Their faces under it, as the chat shows them (ChatRows' marks): who read up to here, whose phone got it. */
         faces: List<com.chencohen.ptt.messaging.ReadMarks.Mark> = emptyList(),
+        /** My newest message: its faces row is there before any face (FaceRows). */
+        newestMine: Boolean = false,
+        /** Where the drawer's faces are, for their glides between rows (the chat's MarkHomes). */
+        homes: com.chencohen.ptt.ui.contacts.MarkHomes? = null,
     ) {
         val message = real ?: TextMessage(own?.key.orEmpty(), current, outgoing = true, body = own?.text.orEmpty(), at = System.currentTimeMillis(), status = com.chencohen.ptt.messaging.MessageStatus.PENDING)
         // Shared media is a bubble of one line here, in the words the chat list says it with.
@@ -2271,6 +2281,8 @@ object QuickReplyWindow {
             }
             Box(
                 Modifier
+                    // My draft: where it is for the travel from the box, unseen while the drawing travels up to it.
+                    .then(if (own != null && draft != null) Modifier.onGloballyPositioned { draft.bubbleAt = com.chencohen.ptt.ui.contacts.wholeFrame(it) }.graphicsLayer { alpha = if (draft.travelling) 0f else 1f } else Modifier)
                     .clip(LibraryShapes.Card)
                     .then(if (own != null) Modifier else Modifier.clickable(onClickLabel = open) { openChat(context, current) })
                     .testTag(if (own != null) "floating-draft-bubble" else "quick-bubble-${message.id}"),
@@ -2278,19 +2290,21 @@ object QuickReplyWindow {
                 com.chencohen.ptt.ui.contacts.Bubble(
                     shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = if (own != null) com.chencohen.ptt.messaging.ReadMarks.Reach.SENDING else reach, fit = true, maxLines = if (own != null) Int.MAX_VALUE else lines, dense = true,
                     drafting = own != null, draftCaret = own?.caret, draftTap = if (own != null) { at -> draft?.tap?.invoke(at) } else null,
-                    fillFloor = if (own != null || wasDraft) com.chencohen.ptt.ui.contacts.DRAFT_FILL else 0f,
+                    draftHint = draft?.hint,
                 )
             }
             }
         }
-        // Their faces under the last of mine they read (2026-12-21, hen: "i don't see the face"), as in the chat: ringed
-        // who read it, a dashed circle whose phone got it; my draft comes under them. (The floating chat had none.)
-        val shownFaces = faces.filter { !it.under }.take(3)
-        if (shownFaces.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 3.dp, end = 2.dp).testTag("quick-faces-${message.id}"),
-                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.End),
-            ) { shownFaces.forEach { com.chencohen.ptt.ui.contacts.MarkPicture(it.who, it.read) } }
+        // Their faces under mine (2026-12-21, hen: "i don't see the face", "i don't see the dashed face", "and no
+        // animation"), with my draft under them: the chat's own faces row (MarkGap): the same marks (ChatRows), the same faces (ringed read, dashed has it), the
+        // same glides between rows ([homes], one per drawer) and the same room rules (FaceRows).
+        // My draft holds the row its message will have, so on Send no row opens (FaceRows).
+        if (homes != null && (own != null || faces.isNotEmpty() || newestMine)) {
+            homes.writingAt = { draft?.activeAt ?: 0L }
+            com.chencohen.ptt.ui.contacts.MarkGap(
+                own?.key ?: message.id, if (own != null) emptyList() else faces, homes, 3, { who -> state.contacts.firstOrNull { it.user == who }?.name ?: who },
+                Modifier.testTag("quick-faces-${message.id}"), keep = own != null || newestMine,
+            )
         }
         }
     }
