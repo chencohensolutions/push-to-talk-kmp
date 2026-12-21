@@ -43,6 +43,15 @@ object LockWake {
      */
     fun bar(shown: BarButtons.Shown): BarButtons.Shown = BarButtons.Shown(shown.main, BarButtons.Silence.HIDDEN)
 
+    /**
+     * Push on the lock view opens the microphone only once held still this long (2026-12-21, hen: "dangerous that the
+     * push button in lock screen is without some gesture"): a brush or a pocket's press sends nothing.
+     */
+    const val ARM_MS: Long = 500L
+
+    /** A press that moves farther than this (dp) before [ARM_MS] is not a push: nothing starts. */
+    const val ARM_SLOP_DP: Float = 24f
+
     /** What the lock view's middle says (2026-12-21, hen chose Fable's B of lock-screen-call: a call screen). */
     enum class State {
         /** They hold Push to me: "Talking". */

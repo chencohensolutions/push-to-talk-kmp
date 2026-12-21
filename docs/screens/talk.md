@@ -115,6 +115,10 @@ showing who is talking"; before, only a small pill at the top and the bar off-ce
   "Mute's slide", and doing nothing toward a camera not allowed) and the bar's one **Hang up** right of Push, as
   everywhere (notifications.md, "One Hang up": its menu with several chats live; the view closes with the last call
   ended, unless my own sending goes on in its chat: Stop stays). No Silence (Dismiss is that mute).
+- **Push guards against talking by accident** (2026-12-21, hen: "dangerous that the push button in lock screen is
+  without some gesture"): the microphone opens only once Push is held still for half a second (`LockWake.ARM_MS`;
+  Push shrinks a little meanwhile, then a buzz); lifted or moved more than 24 dp before that, nothing at all. While the
+  proximity sensor is covered (a pocket) Push does nothing. Stop and the slides after the buzz are as everywhere.
 - It isn't moved, folded or swiped away, a pill's tap doesn't open the chat, and nothing under it is touched or read
   (TalkBack included). Back goes to the lock screen. Unlocking opens the push's chat.
 
