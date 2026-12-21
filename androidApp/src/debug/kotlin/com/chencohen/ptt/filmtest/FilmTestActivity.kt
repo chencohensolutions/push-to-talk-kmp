@@ -21,13 +21,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -158,28 +164,44 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
             Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).widthIn(max = 420.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.zooms.forEach { z ->
-                    Choice(if (z == z.toInt().toFloat()) "${z.toInt()}×" else "$z×", "film-zoom-$z", choice.zoom == z) { filmer.choose(choice.copy(zoom = z)) }
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(5_000_000 to "Live 5 Mbit/s", 3_000_000 to "3", 1_500_000 to "1.5").forEach { (rate, words) ->
-                    Choice(words, "film-live-$rate", choice.liveBitrate == rate) { filmer.choose(choice.copy(liveBitrate = rate)) }
-                }
-                Choice("Colour lock", "film-colour-lock", choice.colourLock) { filmer.choose(choice.copy(colourLock = !choice.colourLock)) }
-            }
-            if (!busy) {
+            // Sideways there is no room for everything: this part scrolls, and Film and Stop stay in reach.
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice("HDR", "film-hdr", choice.hdr) { filmer.choose(choice.copy(hdr = !choice.hdr)) }
-                    if (choice.hdr) Choice("Live HDR", "film-live-hdr", choice.liveHdr) { filmer.choose(choice.copy(liveHdr = !choice.liveHdr)) }
-                    listOf(30, 60).forEach { fps -> Choice("$fps a second", "film-fps-$fps", choice.fps == fps) { filmer.choose(choice.copy(fps = fps)) } }
+                    state.zooms.forEach { z ->
+                        Choice(if (z == z.toInt().toFloat()) "${z.toInt()}×" else "$z×", "film-zoom-$z", choice.zoom == z) { filmer.choose(choice.copy(zoom = z)) }
+                    }
                 }
-            }
-            if (!busy) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(10, 30, 50, 80).forEach { rate ->
-                        Choice(if (rate == 10) "Original 10 Mbit/s" else "$rate", "film-original-$rate", choice.originalBitrate == rate * 1_000_000) { filmer.choose(choice.copy(originalBitrate = rate * 1_000_000)) }
+                    listOf(5_000_000 to "Live 5 Mbit/s", 3_000_000 to "3", 1_500_000 to "1.5").forEach { (rate, words) ->
+                        Choice(words, "film-live-$rate", choice.liveBitrate == rate) { filmer.choose(choice.copy(liveBitrate = rate)) }
+                    }
+                    val hand = choice.hand
+                    Hand("Focus", "film-focus", if (hand.focus == null) "Auto" else "by hand", 1f - (hand.focus ?: 0f), 0f..1f, hand.focus == null, { filmer.choose(choice.copy(hand = hand.copy(focus = null))) }) {
+                        filmer.choose(choice.copy(hand = hand.copy(focus = 1f - it)))
+                    }
+                    Hand("Light", "film-light", "%+.1f".format(hand.light * 2), hand.light, -1f..1f, hand.light == 0f, { filmer.choose(choice.copy(hand = hand.copy(light = 0f))) }) {
+                        filmer.choose(choice.copy(hand = hand.copy(light = it)))
+                    }
+                    Hand("Colour", "film-warmth", if (hand.warmth == 0f) "Auto" else if (hand.warmth > 0) "warmer" else "cooler", hand.warmth, -1f..1f, hand.warmth == 0f, { filmer.choose(choice.copy(hand = hand.copy(warmth = 0f))) }) {
+                        filmer.choose(choice.copy(hand = hand.copy(warmth = it)))
+                    }
+                    Choice("Colour lock", "film-colour-lock", choice.colourLock) { filmer.choose(choice.copy(colourLock = !choice.colourLock)) }
+                }
+                if (!busy) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Choice("HDR", "film-hdr", choice.hdr) { filmer.choose(choice.copy(hdr = !choice.hdr)) }
+                        if (choice.hdr) Choice("Live HDR", "film-live-hdr", choice.liveHdr) { filmer.choose(choice.copy(liveHdr = !choice.liveHdr)) }
+                        listOf(30, 60).forEach { fps -> Choice("$fps a second", "film-fps-$fps", choice.fps == fps) { filmer.choose(choice.copy(fps = fps)) } }
+                    }
+                }
+                if (!busy) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(10, 30, 50, 80).forEach { rate ->
+                            Choice(if (rate == 10) "Original 10 Mbit/s" else "$rate", "film-original-$rate", choice.originalBitrate == rate * 1_000_000) { filmer.choose(choice.copy(originalBitrate = rate * 1_000_000)) }
+                        }
                     }
                 }
             }
@@ -194,6 +216,16 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
             }
         }
     }
+}
+
+/** One thing set by hand: its slider, and Auto to give it back to the camera. */
+@Composable
+private fun Hand(name: String, tag: String, value: String, at: Float, range: ClosedFloatingPointRange<Float>, auto: Boolean, back: () -> Unit, change: (Float) -> Unit) = Row(
+    Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xB3000000)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Text("$name\n$value", color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.width(64.dp))
+    Slider(at, change, Modifier.weight(1f).testTag(tag), valueRange = range, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x66FFFFFF)))
+    Choice("Auto", "$tag-auto", auto, back)
 }
 
 @Composable

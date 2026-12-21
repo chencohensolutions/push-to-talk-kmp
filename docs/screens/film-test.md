@@ -30,6 +30,7 @@ go to the gallery, Movies › Talk camera test: "… original 4K HDR.mp4" and "�
 | The live film's bitrate, also while filming | `film-live-5000000`, `film-live-3000000`, `film-live-1500000` |
 | HDR, the live film in HDR too, pictures a second (before filming) | `film-hdr`, `film-live-hdr`, `film-fps-30`, `film-fps-60` |
 | The original's bitrate (before filming) | `film-original-10`, `film-original-30`, `film-original-50`, `film-original-80` |
+| Focus (far to near), light (-2 to +2), colour (cool to warm), each with Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, and `…-auto` |
 | Colour lock (white balance), also while filming | `film-colour-lock` |
 | Take a picture while filming (Pictures › Talk camera test) | `film-picture` |
 | What the camera agreed to; the numbers; what was saved | `film-camera`, `film-numbers`, `film-message` |
@@ -49,6 +50,8 @@ a summary line at the end.
   from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
 - When the camera refuses something it is asked for less, in this order: without pictures while filming, without steadying, without HDR, 30 a second.
   The screen says what it got.
+- **The colour slider** turns the camera's white balance off and changes its red and blue from where the camera last
+  had them, so the original, the live film and a picture all get it, and the colours also stay steady while it is set.
 - **Sound**: the microphone once, as a camcorder's (no noise suppression, which ruins music), encoded once (AAC 256
   kbit/s, stereo) into both files.
 - The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
@@ -60,6 +63,6 @@ a summary line at the end.
 
 ## Wanted in Film live's camera (hen, 2026-12-22: "all suggestions are good ideas")
 
-Sliders for focus and light, and a tap on the picture for both; a sound level; the time left; a colour lock; pausing
+Sliders for focus, light and colour, and a tap on the picture for focus and light; a sound level; the time left; a colour lock; pausing
 the live while filming goes on; marking a moment viewers can jump to; the chat's messages shown briefly while filming.
 The original's bitrate is chosen before filming (10, 30, 50, 80 Mbit/s); the live one goes between 5, 3 and 1.5 by itself.

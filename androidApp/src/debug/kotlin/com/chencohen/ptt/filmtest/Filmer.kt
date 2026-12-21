@@ -11,9 +11,12 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.ColorSpaceTransform
 import android.hardware.camera2.params.DynamicRangeProfiles
 import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.RggbChannelVector
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
 import android.media.ImageReader
@@ -34,13 +37,21 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executor
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+/**
+ * What can be set by hand, also while filming. [focus]: 0 far to 1 near; [light]: -1 to 1 over the brightness the phone
+ * allows; [warmth]: -1 cool to 1 warm. Null focus and 0 for the others are the camera's own.
+ */
+data class FilmHand(val focus: Float? = null, val light: Float = 0f, val warmth: Float = 0f)
+
 /** What to film with: [hdr], [liveHdr], [fps] and [originalBitrate] are what is asked; [FilmState.camera] says what the phone gave. */
-data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000, val colourLock: Boolean = false)
+data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000, val colourLock: Boolean = false, val hand: FilmHand = FilmHand())
 
 data class FilmState(
     val choice: FilmChoice = FilmChoice(),
@@ -88,6 +99,10 @@ class Filmer(private val context: Context) {
     private var original: PictureEncoder? = null
     private var film: Film? = null
     private var dropped = 0
+
+    // The colours the camera last chose by itself: where the colour slider starts from.
+    private var gains: RggbChannelVector? = null
+    private var colours: ColorSpaceTransform? = null
 
     /** Pictures taken while filming: a third output, used only by the one request that takes one. */
     private val stills = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.JPEG, 2).apply {
@@ -143,7 +158,7 @@ class Filmer(private val context: Context) {
             film?.live?.bitrate(choice.liveBitrate)
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
-        if (again) configure() else if (choice.zoom != was.zoom || choice.colourLock != was.colourLock) repeat()
+        if (again) configure() else if (choice.zoom != was.zoom || choice.colourLock != was.colourLock || choice.hand != was.hand) repeat()
     }
 
     /** Takes a 4K picture into the gallery; the film goes on. */
@@ -364,6 +379,27 @@ class Filmer(private val context: Context) {
         set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
         // The colours as they are now, whatever the stage's lights do.
         set(CaptureRequest.CONTROL_AWB_LOCK, _state.value.choice.colourLock)
+        val hand = _state.value.choice.hand
+        hand.focus?.let { near ->
+            set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
+            set(CaptureRequest.LENS_FOCUS_DISTANCE, near * (traits.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f))
+        }
+        traits.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)?.let { range ->
+            set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (hand.light * if (hand.light < 0) -range.lower else range.upper).roundToInt())
+        }
+        val g = gains
+        val c = colours
+        if (hand.warmth != 0f && g != null && c != null) {
+            // Red up and blue down is warmer. The gains stay at 1 or more: under it, white parts would turn coloured.
+            val turn = 2f.pow(hand.warmth * 0.6f)
+            val red = g.red * turn
+            val blue = g.blue / turn
+            val up = 1f / minOf(red, blue, g.greenEven, g.greenOdd, 1f)
+            set(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_OFF)
+            set(CaptureRequest.COLOR_CORRECTION_MODE, CameraMetadata.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
+            set(CaptureRequest.COLOR_CORRECTION_GAINS, RggbChannelVector(red * up, g.greenEven * up, g.greenOdd * up, blue * up))
+            set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, c)
+        }
         set(CaptureRequest.CONTROL_ZOOM_RATIO, _state.value.choice.zoom)
     }
 
@@ -373,6 +409,12 @@ class Filmer(private val context: Context) {
         val s = session ?: return
         val w = way ?: return
         s.setRepeatingRequest(request(camera, w, both = film != null).build(), object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                if (request.get(CaptureRequest.CONTROL_AWB_MODE) == CameraMetadata.CONTROL_AWB_MODE_OFF) return
+                gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS) ?: gains
+                colours = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM) ?: colours
+            }
+
             override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
                 dropped++
             }
