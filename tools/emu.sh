@@ -9,6 +9,11 @@
 #   tools/emu.sh state              the app's TalkState line now (debug build)
 #   tools/emu.sh expect <key=value> [secs]   wait until the TalkState line has it, e.g. pill=joined
 #   tools/emu.sh open <hen|testbot...>        Chats tab, then that chat's row; refuses real people
+#   tools/emu.sh go <hen|testbot...>          straight into that chat (no taps: the notification's open-chat intent)
+#   tools/emu.sh lab                          the UI lab
+#   tools/emu.sh anim [0|1|status]            the three animation scales (tools/anim.sh; no value: toggle)
+#   tools/emu.sh shot <file.png>              a screenshot to a file, only to judge looks
+#   tools/emu.sh rec <secs> <file.mp4>        a screen recording, only to judge motion
 # Flags: C clickable, F focused, S selected, x disabled.
 # Test traffic goes only to hen and the testbots, never to a real person.
 # ADB_SERIAL=emulator-5554 picks the device when several are connected.
@@ -71,5 +76,11 @@ case "$cmd" in
   expect) end=$((SECONDS+${2:-10})); until [[ "$(state)" == *"$1"* ]]; do (( SECONDS < end )) || { echo "timeout: wanted $1, have: $(state)" >&2; exit 1; }; sleep 0.5; done ;;
   open)  case "$1" in hen|testbot|testbot2|testbot3) ;; *) echo "refusing: only hen and the testbots (never real people)" >&2; exit 2 ;; esac
          "$0" tap home-tab-chats; sleep 0.5; "$0" tap "text:$1" ;;
-  *) sed -n 2,16p "$0"; exit 1 ;;
+  go)    case "$1" in hen|testbot|testbot2|testbot3) ;; *) echo "refusing: only hen and the testbots (never real people)" >&2; exit 2 ;; esac
+         "${ADB[@]}" shell am start -W -n $PKG/.MainActivity -a $PKG.OPEN_CHAT --es user "$1" >/dev/null ;;
+  lab)   "${ADB[@]}" shell am start -W -n $PKG/.uilab.UiLabActivity >/dev/null ;;
+  anim)  ADB_SERIAL="${ADB_SERIAL:-}" "$(dirname "$0")/anim.sh" "${1:-toggle}" ;;
+  shot)  "${ADB[@]}" exec-out screencap -p > "${1:?file.png}"; echo "$1" ;;
+  rec)   "${ADB[@]}" shell screenrecord --time-limit "${1:?secs}" /sdcard/emu-rec.mp4; "${ADB[@]}" pull -q /sdcard/emu-rec.mp4 "${2:?file.mp4}"; "${ADB[@]}" shell rm /sdcard/emu-rec.mp4; echo "$2" ;;
+  *) sed -n 2,21p "$0"; exit 1 ;;
 esac
