@@ -21,12 +21,34 @@ Sharon. `tools/emu.sh open` refuses any other name.
 | `state` | the app's `TalkState` line now |
 | `expect <key=value> [secs]` | until the state line has it, e.g. `expect pill=joined` |
 | `open <chat>` | Chats tab, then that chat's row |
+| `go <chat>` | straight into that chat, no taps (the notification's open-chat intent) |
+| `lab` | the UI lab |
+| `anim [0\|1\|status]` | the three animation scales (`tools/anim.sh`; no value: toggle) |
+| `shot <file.png>` / `rec <secs> <file.mp4>` | a screenshot or a recording, only to judge looks or motion |
 
 `ui` dumps every window (`uiautomator dump --windows`): a plain dump has only the active one and never shows the
 floating bar over another app. The status bar and keyboard are left out.
 
 `uiautomator dump` can fail while an animation never idles (the pills' rings); `emu.sh` retries. If it still fails,
 `state` is the source of truth.
+
+## Fast emulators
+
+- **Animations off while driving** (2026-12-21, hen): `tools/anim.sh 0` sets window, transition and animator scales to 0
+  on every running emulator (`ADB_SERIAL=<serial>` for one device, a phone too); taps settle at once and
+  `uiautomator dump` stops failing on rings that never idle. `tools/anim.sh 1` before judging any animation, and back
+  to 1 when done: other work on the same emulator expects them on. `tools/anim.sh` alone toggles, `status` shows them.
+- **Jump, don't tap**: `emu.sh go testbot` opens a chat in one intent; `DebugTriggers` pretends the rest (below).
+- **The emulators** (Pixel_10 on 5554, PTT_Test3 on 5556; config in `~/.android/avd/<name>.avd/config.ini`): 4 cores,
+  4 GB, `hw.gpu.mode=host` (Metal; PTT_Test3 was on software rendering until 2026-12-21), quick boot. Check the GPU
+  with `adb shell dumpsys SurfaceFlinger | grep GLES`: it must name the Mac's GPU, not SwiftShader or lavapipe.
+
+## Compose UI tests (no emulator)
+
+`androidApp/src/testDebug/.../uilab/UiLabTest.kt` drives the UI lab by its test tags on the JVM with Robolectric:
+`./gradlew :androidApp:testDebugUnitTest --tests '*UiLabTest*'`. Use it as the pattern for checking a flow by script
+(tap tags, assert the lab's state or a node) before looking at it on a device. Move the clock by hand
+(`mainClock.autoAdvance = false`): the rings and glows never stop, so Compose never idles by itself.
 
 ## State as text (debug builds)
 

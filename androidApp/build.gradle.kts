@@ -200,9 +200,14 @@ dependencies {
     androidTestImplementation(libs.junit)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    // Compose UI tests on the JVM (Robolectric): taps and checks by test tag, no emulator (src/testDebug: the UI lab).
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 android {
+    // Robolectric sees the app's resources (strings, drawables): the Compose UI tests draw real screens (UiLabTest).
+    testOptions.unitTests.isIncludeAndroidResources = true
     namespace = "com.chencohen.ptt"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
     // AGP strips the native libraries only with an installed NDK; libsignal_jni.so comes with its debug info
