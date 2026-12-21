@@ -54,6 +54,9 @@ class DebugTriggers : BroadcastReceiver() {
                 QuickReplyWindow.arrived(context, chat)
             }
             "bubble_clear" -> QuickReplyWindow.debugMessages.value = emptyList()
+            // <user>'s chat shown as read whole by them while they are in it (nothing sent): "pretend_read_off" ends it.
+            "pretend_read" -> com.chencohen.ptt.ui.contacts.ChatDebug.pretendRead.value = chat
+            "pretend_read_off" -> com.chencohen.ptt.ui.contacts.ChatDebug.pretendRead.value = null
             // The chats' user ids with their names, to the log (the id `quick_reply` and `bubble_add` take).
             "contacts" -> Log.i("DebugTriggers", messagingState(context.applicationContext).value.contacts.joinToString { "${it.user}=${it.name} paired=${it.paired}" })
             // With `--es push voice|video` it also pretends the push on the lock view (nothing sent or heard).

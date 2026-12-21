@@ -22,7 +22,7 @@ import kotlin.math.sqrt
  *   target says [Step.AskCamera] once per press and it never lights.
  * - **Cancel** (the system took the touch) and **lost** (the screen went off): nothing changes.
  */
-class MuteGesture(private val axes: PushAxes) {
+class MuteGesture(private val axes: PushAxes, private val targetDp: Float = TARGET_DP, private val leaveDp: Float = 0f) {
     /** What a slide on Mute can do now. */
     enum class Target { CAMERA_ON, CAMERA_OFF }
 
@@ -71,7 +71,7 @@ class MuteGesture(private val axes: PushAxes) {
     private var asked = false
 
     /** How near the target the finger is, 0 to 1; 1 while on it (the target fills with it). */
-    val toTarget: Float get() = if (onTarget) 1f else (along / TARGET_DP).coerceIn(0f, NEAR)
+    val toTarget: Float get() = if (onTarget) 1f else (along / targetDp).coerceIn(0f, NEAR)
 
     /** The finger went down on Mute: [offer], what a slide can do; [canCamera]: the camera is allowed. */
     fun down(offer: Target?, canCamera: Boolean): List<Step> {
@@ -122,7 +122,8 @@ class MuteGesture(private val axes: PushAxes) {
                 steps += Step.Warm(warming)
             }
         }
-        var over = along >= TARGET_DP
+        // Once on it, it is left only [leaveDp] nearer (PushHalves' hysteresis).
+        var over = along >= targetDp - (if (onTarget) leaveDp else 0f)
         if (over && toward == Target.CAMERA_ON && !canCamera) {
             over = false
             if (!asked) {

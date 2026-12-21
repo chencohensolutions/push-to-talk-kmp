@@ -906,7 +906,7 @@ internal class Messaging(
         voice ?: return false
         if (talk.heardHere(voice.clip)) return true
         // Not heard: its words wait unread, and stand for it, so one push counts once (its voice chip plays it).
-        store.message(voice.clip)?.takeIf { !it.read && !it.outgoing }?.let { store.putMessage(it.copy(read = true)) }
+        store.message(voice.clip)?.takeIf { !it.read && !it.outgoing }?.let { store.putMessage(it.copy(read = true, readUntold = true)) }
         return false
     }
 
@@ -4673,6 +4673,7 @@ internal class Messaging(
         try {
             val group = Group.idOf(user)
             if (group != null) groups.send(group, content, push, pushUser = wake) else sender.send(user, content, pushKind = push, pushUser = wake)
+            ReceiptTrace.log { "sent ${if (read) "read" else "delivered"} to $user: ${ReceiptTrace.ids(ids)}" }
             // Someone asked to be told when this is read ("Tell me when"): it goes again, waking them.
             if (read) answerTellWakes(user, ids)
         } catch (e: CancellationException) {
@@ -4680,7 +4681,9 @@ internal class Messaging(
         } catch (e: com.chencohen.ptt.relay.SocketUnavailableException) {
             // It waits for the connection (a notification's Mark as read, a phone woken by a push that closed again).
             (if (read) pendingReads else pendingDelivered).getOrPut(user) { mutableSetOf() } += ids
+            ReceiptTrace.log { "${if (read) "read" else "delivered"} to $user waits for the connection: ${ReceiptTrace.ids(ids)}" }
         } catch (_: Exception) {
+            ReceiptTrace.log { "${if (read) "read" else "delivered"} to $user refused: ${ReceiptTrace.ids(ids)}" }
             // Refused: they see "sent" instead of "delivered" or "read".
         }
     }
@@ -4829,6 +4832,8 @@ internal class Messaging(
     }
 
     private val draftWanted = HashMap<String, LiveText>()
+    /** Whom my live draft shows to now (words sent, not yet taken away by an empty one). */
+    private val draftShownThere = HashSet<String>()
     private val draftSending = HashSet<String>()
 
     /**
@@ -4838,6 +4843,9 @@ internal class Messaging(
      */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) {
         if (!talkSettings().liveTypingTo(user)) return
+        // An empty draft is mine only (2026-12-21, hen: "when draft is empty the other members will not see live
+        // typing"): nothing goes for it, unless words of mine show there now, which it takes away.
+        if (text.isEmpty() && user !in draftShownThere && draftWanted[user] == null) return
         // A battery being saved (2026-11-30, hen: "both stop livetype when she low on battery"): theirs, or mine that
         // I share with them.
         if (savesBattery(user) || ownBatteryLowFor(user)) return
@@ -4859,6 +4867,7 @@ internal class Messaging(
                         foreground && kept < STALE_DRAFT_MS / (DRAFT_FOR / 2)
                     if (changed || keepAlive) {
                         sendDraft(user, want)
+                        if (want.text.isEmpty()) draftShownThere -= user else draftShownThere += user
                         kept = if (changed) 0 else kept + 1
                         sent = want
                         sentAt = now()
@@ -5498,6 +5507,7 @@ internal class Messaging(
             }
         }
         content.receipt?.let { receipt ->
+            ReceiptTrace.log { "got ${if (receipt.read) "read" else "delivered"} from ${contact.user}: ${ReceiptTrace.ids(receipt.ids)}" }
             // Read the moment it came: they have the chat in view (2026-11-26, hen: "the message is being read but his
             // presence was dashed"); their own "here" may still be on its way.
             val at = envelope.serverTimestamp

@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#1b1f1e;font-family:Roboto,Arial,sans-serif;color:#e8ecea;padding:28px;width:1500px}
+h1{font-size:26px;margin:0 0 4px}p.sub{color:#9aa5a1;margin:0 0 22px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
+.card{background:#0f1312;border-radius:22px;padding:16px 10px 14px;text-align:center}
+.t{font-size:15px;font-weight:600;margin-bottom:4px}.d{font-size:12.5px;color:#9aa5a1;min-height:50px;line-height:1.35;padding:0 6px}
+.stage{height:120px;display:flex;align-items:center;justify-content:center;position:relative}
+.cap{width:236px;height:76px;border-radius:38px;background:#232a28;position:relative}
+.cap.teal{background:#0d5f58}
+.half{position:absolute;top:0;height:76px;width:80px;display:flex;align-items:center;justify-content:center;opacity:.8}
+.half.l{left:0}.half.r{right:0}
+.half svg{width:26px;height:26px;stroke:#cfd6d3;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.half.lit svg{stroke:#fff}.half.dim{opacity:.3}
+.blob{position:absolute;top:4px;width:72px;height:68px;border-radius:34px}
+.push{position:absolute;top:-4px;left:76px;width:84px;height:84px;border-radius:50%;background:#d84c48;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #0f1312}
+.push.teal{background:#14a394}.push svg{width:34px;height:34px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.thumb{position:absolute;width:44px;height:44px;border-radius:50%;border:2px dashed #ffffff88;top:54px}
+.arrow{position:absolute;top:-22px;font-size:13px;color:#9aa5a1;width:100%;left:0}
+.note{margin-top:20px;font-size:14px;color:#b9c2be;line-height:1.5}
+</style></head><body>
+<h1>Push with two halves</h1><p class="sub">The chat screen and the floating chat. Left is video, right is hands-free voice, in every language.</p>
+<svg width="0" height="0" style="position:absolute"><defs>
+<g id="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></g>
+<g id="cam"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3z"/></g>
+<g id="lock"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>
+<g id="camoff"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3zM3 4l18 17"/></g>
+</defs></svg>
+<div class="grid">
+<div class="card"><div class="t">1. At rest</div><div class="d">Hold the microphone to push, as today. A tap on a half only shows a hint.</div><div class="stage"><div class="cap"><div class="half l"><svg viewBox="0 0 24 24"><use href="#cam"/></svg></div><div class="half r"><svg viewBox="0 0 24 24"><use href="#lock"/></svg></div><div class="push"><svg viewBox="0 0 24 24"><use href="#mic"/></svg></div></div></div></div>
+<div class="card"><div class="t">2. Sliding right</div><div class="d">The microphone travels with your thumb. The lock grows and fills, the camera fades.</div><div class="stage"><div class="cap"><div class="blob" style="right:4px;background:linear-gradient(90deg,#14a39455,#14a394aa)"></div><div class="half l dim"><svg viewBox="0 0 24 24"><use href="#cam"/></svg></div><div class="half r lit" style="transform:scale(1.12);opacity:1"><svg viewBox="0 0 24 24"><use href="#lock"/></svg></div><div class="push" style="left:112px"><svg viewBox="0 0 24 24"><use href="#mic"/></svg></div><div class="thumb" style="left:134px"></div></div></div></div>
+<div class="card"><div class="t">3. Sliding left</div><div class="d">Same move to the camera. A tick when it is reached, let go there for hands-free video.</div><div class="stage"><div class="cap"><div class="blob" style="left:4px;background:#14a394"></div><div class="half l lit" style="transform:scale(1.15);opacity:1"><svg viewBox="0 0 24 24"><use href="#cam"/></svg></div><div class="half r dim"><svg viewBox="0 0 24 24"><use href="#lock"/></svg></div><div class="push" style="left:14px;opacity:.92"><svg viewBox="0 0 24 24"><use href="#mic"/></svg></div><div class="thumb" style="left:34px"></div></div></div></div>
+<div class="card"><div class="t">4. Hands-free voice</div><div class="d">Teal microphone, a tap stops. The lock stays lit. Tap or slide to the camera for video.</div><div class="stage"><div class="cap"><div class="blob" style="right:4px;background:#0d5f58"></div><div class="half l"><svg viewBox="0 0 24 24"><use href="#cam"/></svg></div><div class="half r lit" style="opacity:1"><svg viewBox="0 0 24 24"><use href="#lock"/></svg></div><div class="push teal"><svg viewBox="0 0 24 24"><use href="#mic"/></svg></div></div></div></div>
+<div class="card"><div class="t">5. Hands-free video</div><div class="d">The whole button is teal. Tap or slide to the crossed camera to go back to voice.</div><div class="stage"><div class="cap teal"><div class="half l lit" style="opacity:1"><svg viewBox="0 0 24 24"><use href="#camoff"/></svg></div><div class="half r lit" style="opacity:1"><svg viewBox="0 0 24 24"><use href="#lock"/></svg></div><div class="push teal"><svg viewBox="0 0 24 24"><use href="#mic"/></svg></div></div></div></div>
+</div>
+<div class="note">Letting go before a half is reached springs the microphone back and ends a plain push. Sliding back off a half before letting go cancels it. When someone can't hear you, the right half is the red bell (urgent), as today.</div>
+</body></html>

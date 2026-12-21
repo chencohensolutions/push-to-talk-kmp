@@ -110,4 +110,22 @@ class TellWhenTest {
         assertEquals(OptionChipKind.QUIET, ChatOptions.view(quiet, "dana", 1_000L, 0).chips.first().kind)
         assertEquals(emptyList(), ChatOptions.view(TalkSettings(), "dana", 1_000L, 0).chips)
     }
+
+    @Test
+    fun aNewMessageLeavesTheChipUnderTheOneBeforeUntilItsMinuteIsUp() {
+        val a = mine("a", 1_000, MessageStatus.SENT)
+        val b = mine("b", 100_000, MessageStatus.SENT)
+        val onWay = { _: String -> ReadMarks.Reach.ON_SERVER }
+        // Sent a moment ago: the chip stays under a (also with It arrives on).
+        assertEquals("a", TellWhen.chipOn(listOf(a, b), onWay, false, 100_500)?.id)
+        assertEquals("a", TellWhen.chipOn(listOf(a, b), onWay, true, 100_500)?.id)
+        assertEquals(100_000 + TellWhen.CHIP_AFTER_MS, TellWhen.chipOnChangesAt(listOf(a, b), onWay, 100_500))
+        // Its minute up: the chip moves to b.
+        assertEquals("b", TellWhen.chipOn(listOf(a, b), onWay, false, 160_000)?.id)
+        // A first message: no chip until its minute, also asked.
+        assertNull(TellWhen.chipOn(listOf(b), onWay, true, 100_500))
+        // The one before arrived: nothing to keep.
+        val got = { id: String -> if (id == "a") ReadMarks.Reach.RECEIVED else ReadMarks.Reach.ON_SERVER }
+        assertNull(TellWhen.chipOn(listOf(a, b), got, false, 100_500))
+    }
 }

@@ -362,11 +362,17 @@ class PushTextTest {
         // 2026-12-16, hen: "push message shouldn't mark as read": hearing it tells my phone it came, not that she read
         // it, so her ringed face stays on what she opened; opening the chat tells it read.
         assertTrue(theirs.readUntold)
+        assertTrue(dana.chat("hen").single { it.id == id }.let { it.read && it.readUntold }, "the push heard: read here, not told")
+        assertEquals(MessageStatus.DELIVERED, hen.chat("dana").single { it.id == id }.status, "the push heard: delivered, not read")
         assertEquals(MessageStatus.DELIVERED, hen.chat("dana").single { it.clip == null }.status, "heard: delivered, not read")
         dana.work.launch { dana.messaging.markAllRead("hen") }
         advanceUntilIdle()
         assertEquals(MessageStatus.READ, hen.chat("dana").single { it.clip == null }.status, "read once she opens the chat")
         assertTrue(!dana.chat("hen").single { it.clip == null }.readUntold)
+        // 2026-12-21, hen ("i don't think a push should automatically concidered as heard"; read once they open the
+        // chat): the push itself the same, so no dashed face is left on it under the text she read.
+        assertEquals(MessageStatus.READ, hen.chat("dana").single { it.id == id }.status, "the push: read with the chat")
+        assertTrue(!dana.chat("hen").single { it.id == id }.readUntold)
         hen.stop()
         dana.stop()
     }
