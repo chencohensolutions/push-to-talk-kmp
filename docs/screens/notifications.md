@@ -932,6 +932,10 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   video from my phone and see the Flicker"): a pull on the handle moves the drawer's window, and the finger's place was
   worked out from the window's place read back while it moved, which lags; the drawer jumped between two places about 25
   times a second under the finger. Now the pull goes by the finger's own place on the screen.
+- **Their faces under my last message they read** (2026-12-21, hen: "i don't see the face"): the drawer showed none at
+  all; now under each message of mine with faces, as the chat shows them (`ChatRows.marks`): ringed who read up to
+  there, a dashed circle whose phone got it, up to three from my side, 3 dp under the bubble (`quick-faces-<id>`). My
+  draft's bubble comes under them.
 - **Resized by its grabber** (2026-12-21, hen: "in floating chat window i want to be able to resize the window with the
   grabber"): a pull on the handle or the sender row now sizes the drawer, 1:1 with the finger by the screen's own
   coordinates (the slop behind it, so it doesn't jump), with no snapping. Down it grows, up it shrinks, between its

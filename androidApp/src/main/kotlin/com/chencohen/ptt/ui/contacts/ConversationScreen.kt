@@ -891,7 +891,9 @@ private fun ConversationScreenIn(
         // A face moves only on a real receipt (2026-12-06, hen: "yes" to rings waiting for the receipt). It used to go
         // to a message sent while they had the chat in view at once (2026-11-24), so a ring showed read while the
         // bubble was still waiting for their phone to say it had it.
-        val predictedNow = emptyMap<String, Set<String>>()
+        // Debug builds: a chat pretended read whole by them, while they are in it (DebugTriggers "pretend_read").
+        val pretendRead = ChatDebug.pretendRead.value == user
+        val predictedNow = if (!pretendRead) emptyMap() else allMessages.filter { it.outgoing }.associate { it.id to setOf(user) }
         // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
         // has, a ringed face after the last one they read. Not rows of the list (rows coming and going made the chat
         // jump): each gap is part of its message's own item, with no room at all without faces, and a face that moves
@@ -901,7 +903,7 @@ private fun ConversationScreenIn(
         val hiddenReaders = emptySet<String>()
         // One to one, while I see them online, their face goes to the chat's end once they read all of mine and the
         // last message is theirs (2026-12-05, hen; ReadMarks.toEnd).
-        val endReaders = if (group == null && header.presence?.online == true) setOf(user) else emptySet()
+        val endReaders = if (group == null && (header.presence?.online == true || pretendRead)) setOf(user) else emptySet()
         // The chat's rows (2026-11-29, hen: "I think it's architecture"): worked out whole, away from the main thread, by
         // the chat's ChatRowsController from what the chat is now, and only drawn here. Threads (the chat reads in real
         // time, hen picked Fable's C: a message stays where it was sent with the replies that came before the next
@@ -4105,6 +4107,11 @@ internal class ChatDraft {
 }
 
 internal const val FLIGHT_MS = 300
+
+/** Debug builds only (DebugTriggers): a chat shown as read whole by them, while they are in it (their faces under my last message). */
+internal object ChatDebug {
+    val pretendRead = mutableStateOf<String?>(null)
+}
 
 /**
  * How long a reply's writing box waits for the keyboard to start up before it opens on its own clock: the keyboard's

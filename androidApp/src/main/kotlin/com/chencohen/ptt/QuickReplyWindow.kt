@@ -2095,7 +2095,7 @@ object QuickReplyWindow {
                                 val own = myRow?.takeIf { it.key == key && message == null }
                                 // My draft deleted to nothing is gone at once, as the box comes back to the row (a fading item
                                 // was left drawn faintly over the message above as the drawer shrank).
-                                Box(if (own != null) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES, own, mine, wasDraft = key != message?.id) }
+                                Box(if (own != null) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES, own, mine, wasDraft = key != message?.id, faces = message?.let { chatRows?.marks?.get(it.id) }.orEmpty()) }
                             }
                         }
                         // In the card there is no header: the pill stays over the top of the list.
@@ -2235,6 +2235,8 @@ object QuickReplyWindow {
         own: com.chencohen.ptt.messaging.ChatRow.LiveDraft? = null,
         draft: com.chencohen.ptt.ui.contacts.ChatDraft? = null,
         wasDraft: Boolean = false,
+        /** Their faces under it, as the chat shows them (ChatRows' marks): who read up to here, whose phone got it. */
+        faces: List<com.chencohen.ptt.messaging.ReadMarks.Mark> = emptyList(),
     ) {
         val message = real ?: TextMessage(own?.key.orEmpty(), current, outgoing = true, body = own?.text.orEmpty(), at = System.currentTimeMillis(), status = com.chencohen.ptt.messaging.MessageStatus.PENDING)
         // Shared media is a bubble of one line here, in the words the chat list says it with.
@@ -2254,6 +2256,7 @@ object QuickReplyWindow {
         )
         val calls = com.chencohen.ptt.ui.contacts.BubbleCalls(playVideo = { openChat(context, current) }, removeItem = { _, _ -> }, playing = { state.talk.playing })
         val open = stringResource(R.string.quick_reply_open)
+        Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
             Row(Modifier.align(if (message.outgoing) Alignment.BottomEnd else Alignment.BottomStart), verticalAlignment = Alignment.Bottom) {
             // My draft's Send beside it, outside its bubble (some keyboards have no Send key; Enter sends here).
@@ -2279,6 +2282,16 @@ object QuickReplyWindow {
                 )
             }
             }
+        }
+        // Their faces under the last of mine they read (2026-12-21, hen: "i don't see the face"), as in the chat: ringed
+        // who read it, a dashed circle whose phone got it; my draft comes under them. (The floating chat had none.)
+        val shownFaces = faces.filter { !it.under }.take(3)
+        if (shownFaces.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 3.dp, end = 2.dp).testTag("quick-faces-${message.id}"),
+                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.End),
+            ) { shownFaces.forEach { com.chencohen.ptt.ui.contacts.MarkPicture(it.who, it.read) } }
+        }
         }
     }
 

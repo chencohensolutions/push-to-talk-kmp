@@ -42,6 +42,7 @@ TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOI
 
 `-a bubble_add --es chat testbot --es text hi [--ez mine true] [--el agoSeconds 890]` shows a made-up message in that
 chat's floating chat only (nothing is sent or kept; `bubble_clear` removes them). Leave the app first.
+`-a pretend_read --es chat testbot3` shows that chat as read whole by them while they are in it (their faces under my last message, in the chat and the floating chat; nothing is sent); `-a pretend_read_off` ends it.
 
 ## Tags
 
