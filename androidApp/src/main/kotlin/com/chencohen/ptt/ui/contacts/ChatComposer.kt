@@ -510,7 +510,11 @@ internal fun ChatButtons(
             // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
             // BOTTOM_GAP_DP above it, nothing else under Push.
             (if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
+                // Not on one line (the floating chat): its window reaches the screen's bottom (QuickReplyWindow's drawer
+                // is drawn its own height at its top), so the navigation bar's inset came under the buttons and the
+                // writing box beside them sat that half lower (2026-12-21, hen: "the bottom row is not aligned, the
+                // textbox is lower").
+                .then(if (oneLine) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom)))),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Held: -1 not held, else how far up the finger is.
