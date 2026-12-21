@@ -28,6 +28,18 @@ floating bar over another app. The status bar and keyboard are left out.
 `uiautomator dump` can fail while an animation never idles (the pills' rings); `emu.sh` retries. If it still fails,
 `state` is the source of truth.
 
+## Sending a message
+
+Enter sends (2026-12-22), in the app's own chat and in the floating chat; there is no Send button in the chat screen:
+
+```sh
+tools/emu.sh type chat-input "hi"        # the box under the chat (Bubble off)
+adb shell input keyevent 66              # Enter: sends
+```
+
+With Bubble on, tap `chat-write-pill` first, then `adb shell input text hi` and the same Enter. A line break: `tap
+chat-newline` (or `my-draft-newline`).
+
 ## State as text (debug builds)
 
 The debug build logs one `TalkState` line whenever what the live surfaces show changes (`androidApp/src/debug/.../TalkStateLog.kt`):
@@ -60,9 +72,9 @@ the same change**; names are `area-control`, kebab-case, never translated.
 
 | Tag | Control |
 |---|---|
-| `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up`, `chat-input`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, Hang up beside Push (state: the number, with two or more chats), writing field, send |
-| `my-draft-caret`, `my-draft-send`, `floating-draft-bubble`, `chat-box-lifted` | my draft's bubble while I type (its words, with the caret's place), its ↑ beside it, its frame in the floating chat, and the box left in the row unseen while the bubble shows it |
-| `chat-attach`, `chat-camera`, `chat-attach-tray`, `chat-attach-gallery/-camera/-file/-face`, `my-draft-attach` | the writing pill's + (it opens the tray and, as ✕, closes it), its camera (there until there are words, then `chat-send` is), +'s tray and its entries, and the + beside my draft's bubble |
+| `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up`, `chat-input`, `chat-newline`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, Hang up beside Push (state: the number, with two or more chats), writing field, a line break at the caret (the app's own chat and a reply's box, once there are words; Enter sends there: "Sending a message" below), Send (the floating chat's box only) |
+| `my-draft-caret`, `my-draft-newline`, `my-draft-send`, `floating-draft-bubble`, `chat-box-lifted` | my draft's bubble while I type (its words, with the caret's place), its new-line button beside it (the floating chat has ↑, `my-draft-send`, there), its frame in the floating chat, and the box left in the row unseen while the bubble shows it |
+| `chat-attach`, `chat-camera`, `chat-attach-tray`, `chat-attach-gallery/-camera/-file/-face`, `my-draft-attach` | the writing pill's + (it opens the tray and, as ✕, closes it), its camera (there until there are words, then `chat-newline` is), +'s tray and its entries, and the + beside my draft's bubble |
 | `chat-options`, `chat-options-pill`, `chat-options-pill-tell`, `chat-options-card`, `chat-options-tone-normal/-whisper/-quiet/-urgent`, `chat-options-len` (the folded length; tapped, `chat-options-len-next/-hour/-8h/-7/-off`), `chat-options-whisper-level` (folded; tapped, `chat-options-whisper-10/-20/-30`), `chat-options-busy-note`, `chat-options-sound-next`, `chat-options-tell-arrives/-reads`, `chat-options-silence-voice/-messages`, `chat-options-silence-len` (folded; tapped, `chat-options-silence-len-5min/-hour/-8h/-off`), `chat-options-tell`, `chat-options-live-typing`, `chat-options-show-read`, `chat-options-push-words`, `chat-options-share-home/-driving`, `chat-options-sees-said`, `chat-options-show-push`, `chat-options-floating`, `chat-options-more` | the chat's options button (its pill's words), its drawer from the bottom (a sheet: each control also has its words as text or description, for `tap text:`), and the drawer's controls (conversation.md, Options button; compact since 2026-12-17: a length's choices exist only after its folded pill is tapped) |
 | `chat-tell-me`, `chat-tell-me-on` | the "Tell me" chip under my last message that hasn't arrived after a minute, and its teal "I'll tell you when it arrives" (conversation.md, Tell me when) |
 | `chat-hang-up-menu`, `chat-hang-up-row-<chat>`, `chat-hang-up-all` | Hang up's menu (the chat's, the floating chat's and the floating bar's): the card, a chat's row, Hang up all |
