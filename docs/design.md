@@ -1326,7 +1326,9 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   not told read though (2026-12-16, hen: "push message shouldn't mark as read"; `TextMessage.readUntold`): only a
   delivered receipt goes, so the talker's ringed face of the listener stays on what they opened (a heard push used to
   put it under the push, with the dashed one up on a text skipped before it), and the read receipt goes when the chat
-  is read. Silenced
+  is read. On the talker's phone a push of theirs the listener heard live (its "✓ Heard", `Clip.heardBy`) is never
+  one they passed over (`ReadMarks.skipped`; 2026-12-21, hen: "why the dashed face before solid face?"): a text read
+  after it leaves no dashed face on the push above. Silenced
   (Silence, Dismiss, the chat's voice muted), muted by Android, sent quietly or missed, it waits unread, and the push
   itself is marked read so one push counts once. Such a text never opens the quick reply window (2026-12-12, hen: "it
   opens the chat floating window, it shouldn't"; Android `Notifications.showOrHold`): the shade instead, unless the
