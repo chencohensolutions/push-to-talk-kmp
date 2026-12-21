@@ -18,6 +18,12 @@ object MessageBar {
         else -> End.NOTHING
     }
 
+    /**
+     * How much of itself the sent words' copy shows as it leaves the pill, which stays under it: at [progress] 0 only its
+     * words are drawn, over the pill as it stands; its page and its outline are whole a quarter of the way out.
+     */
+    fun flown(progress: Float): Float = (progress / 0.25f).coerceIn(0f, 1f)
+
     /** An entry of +'s tray. */
     enum class Entry { GALLERY, CAMERA, FILE, FACE }
 

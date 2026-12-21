@@ -169,6 +169,8 @@ internal fun ComposeBubble(
     /** The wide pill, the chat's whole writing line: [plus] inside it at its start, the [camera] at its end until there are words to send. */
     plus: (@Composable () -> Unit)? = null,
     camera: (() -> Unit)? = null,
+    /** How far the words just sent have left the wide pill (MessageBar.flown): while it is empty under them, its caret and its hint wait. */
+    flown: () -> Float = { 1f },
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -209,6 +211,7 @@ internal fun ComposeBubble(
     val dashedOnly = LocalDraftBorder.current != null
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val wide = plus != null
+    val tall = remember { intArrayOf(0) }
     val corner = androidx.compose.ui.unit.lerp(16.dp, WRITE_PILL_CORNER, pill)
     val frame = if (pill > 0f) androidx.compose.foundation.shape.RoundedCornerShape(corner) else LibraryShapes.Card
     // The wide pill's end: the camera, turning into Send with words (MessageBar).
@@ -223,6 +226,16 @@ internal fun ComposeBubble(
                 .then(
                     if (lifted && restHeight > 0) Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { restHeight.toDp() })
                     else Modifier.layoutSize { if (!lifted) restHeight = it },
+                )
+                // Emptied by Send, the wide pill is as tall as its words left it and comes down to one line as they leave
+                // (it came down at once, the words hanging out over its top).
+                .then(
+                    if (wide) Modifier.layout { measurable, constraints ->
+                        val held = if (text.isEmpty()) androidx.compose.ui.util.lerp(tall[0], 0, flown()) else 0
+                        val placeable = measurable.measure(constraints.copy(minHeight = maxOf(constraints.minHeight, minOf(held, constraints.maxHeight))))
+                        if (text.isNotEmpty()) tall[0] = placeable.height
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    } else Modifier,
                 )
                 .graphicsLayer { alpha = 1f - away }
                 .testTag(if (lifted) "chat-box-lifted" else "chat-box")
@@ -297,7 +310,7 @@ internal fun ComposeBubble(
                         field()
                     }
                 },
-                modifier = words.focusRequester(focus)
+                modifier = words.then(if (wide) Modifier.graphicsLayer { alpha = if (text.isEmpty()) flown() else 1f } else Modifier).focusRequester(focus)
                     .then(
                         if (dashedOnly) Modifier.onPreviewKeyEvent { e ->
                             val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
@@ -339,7 +352,8 @@ internal fun ComposeBubble(
                     scaleX = 0.7f + 0.3f * sendShown
                     scaleY = 0.7f + 0.3f * sendShown
                 }
-                    .background(if (urgentSend) LibraryColors.Error.copy(alpha = if (text.isNotBlank()) 1f else 0.4f) else if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    // (The wide pill's is only there with words: it fades out into the camera in its own colour, not paled first.)
+                    .background(if (urgentSend) LibraryColors.Error.copy(alpha = if (wide || text.isNotBlank()) 1f else 0.4f) else if (wide || text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
                     .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
                     .testTag("chat-send")
                     .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgentSend) "urgent" else "quiet" }

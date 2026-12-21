@@ -2931,7 +2931,7 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, bar = barHere, pill = pillHere, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id, pill = pillHere) }, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id, pill = pillHere) } }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, bar = barHere, pill = pillHere, flown = { if (flight.body == null || flight.lead == 0.dp) 1f else com.chencohen.ptt.messaging.MessageBar.flown(flight.progress.value) }, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id, pill = pillHere, lead = boxUi.homeLead) }, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id, pill = pillHere, lead = boxUi.homeLead, typed = true) } }
                         }
                     }
                 }
@@ -4736,6 +4736,14 @@ internal class SendFlight {
     var joins by mutableStateOf(false to false)
     /** It leaves from the pill: its rounded ends turn into the message's corners on the way. */
     var pill by mutableStateOf(false)
+    /**
+     * Room before its words as it leaves, where the wide pill has its + (0: a box without one). That box stays where it
+     * is, so the copy starts unseen on its whole frame, only its words drawn, and its page and outline come as it moves
+     * away (MessageBar.flown; 2026-12-21, hen's recording: a second box, cut short of the +, stood in the first).
+     */
+    var lead by mutableStateOf(0.dp)
+    /** Typed in the wide pill: its field keeps the words at its start whatever their language (a Latin word in Hebrew too), so the copy does. */
+    var typed by mutableStateOf(false)
     var origin = androidx.compose.ui.geometry.Offset.Zero
     /** Touches on the chat, counted (the camera's idle release). */
     var touches by androidx.compose.runtime.mutableIntStateOf(0)
@@ -4756,8 +4764,10 @@ internal class SendFlight {
         to = all
     }
 
-    fun start(text: String, bounds: androidx.compose.ui.geometry.Rect?, newestNow: String?, shot: androidx.compose.ui.graphics.ImageBitmap? = null, pill: Boolean = false) {
+    fun start(text: String, bounds: androidx.compose.ui.geometry.Rect?, newestNow: String?, shot: androidx.compose.ui.graphics.ImageBitmap? = null, pill: Boolean = false, lead: androidx.compose.ui.unit.Dp = 0.dp, typed: Boolean = false) {
         this.pill = pill
+        this.typed = typed
+        this.lead = lead
         picture = shot
         progress = androidx.compose.animation.core.Animatable(0f)
         parts.clear()
@@ -4908,7 +4918,9 @@ private fun SendFlightOverlay(flight: SendFlight) {
     val topEndCorner = androidx.compose.ui.unit.lerp(corner, if (joinsAbove) RUN_CORNER else 16.dp, p)
     val bottomEndCorner = androidx.compose.ui.unit.lerp(corner, if (joinsBelow) RUN_CORNER else 16.dp, p)
     val shape = RoundedCornerShape(topStart = plainCorner, topEnd = topEndCorner, bottomEnd = bottomEndCorner, bottomStart = plainCorner)
-    val start = with(density) { androidx.compose.ui.util.lerp(14.dp.toPx(), 14.dp.toPx(), p).toDp() }
+    // From the wide pill its words start past the + (SendFlight.lead).
+    val start = with(density) { androidx.compose.ui.util.lerp((14.dp + flight.lead).toPx(), 14.dp.toPx(), p).toDp() }
+    val shown = if (flight.lead > 0.dp) com.chencohen.ptt.messaging.MessageBar.flown(p) else 1f
     // It leaves as the writing box laid it out (2026-12-12, hen: "the text jumps before moving"): the box keeps Send's
     // 36 dp and its 8 dp gap at the end and centres its words, so the copy starts so too (the same line breaks, the same
     // height) and opens into the message's padding, its words rising to the top, on the way.
@@ -4925,11 +4937,11 @@ private fun SendFlightOverlay(flight: SendFlight) {
             }
             // It lands as a message on its way (2026-11-26, hen): the draft's whole outline turns green as it opens
             // into dashes (the line itself moves, [drawMorphLine]); no fill.
-            .background(LibraryColors.Background, shape)
-            .background(coral.copy(alpha = 0.08f * (1f - p)), shape)
+            .background(LibraryColors.Background.copy(alpha = shown), shape)
+            .background(coral.copy(alpha = 0.08f * (1f - p) * shown), shape)
             .then(
                 run {
-                    val line = androidx.compose.ui.graphics.lerp(coral, LibraryColors.MineLine, p)
+                    val line = androidx.compose.ui.graphics.lerp(coral, LibraryColors.MineLine, p).let { it.copy(alpha = it.alpha * shown) }
                     Modifier.drawBehind {
                         val w = 1.5.dp.toPx()
                         val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -4957,11 +4969,11 @@ private fun SendFlightOverlay(flight: SendFlight) {
         // text suppose to move directly from the textbox into the new message"): centred in the box at the start, at
         // the message's top at the end, in a line between (their gap from the top shrinks as the copy moves, in step).
         // As wide as the box's text area, so they keep the side the writing field gave them (a Latin word on the left
-        // in Hebrew, as typed; it jumped to the right).
+        // in Hebrew, as typed; it jumped to the right). The wide pill's field keeps them at its start (SendFlight.typed).
         val startHeight = from.height
         Text(
             text, color = LibraryColors.OnBackground, style = LibraryType.Message,
-            modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
+            modifier = (if (flight.typed && flight.lead > 0.dp) Modifier else Modifier.fillMaxWidth()).layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints.copy(minHeight = 0))
                 val room = startHeight - 16.dp.toPx()
                 val centred = ((room - placeable.height) / 2f).coerceAtLeast(0f)
@@ -5106,6 +5118,8 @@ private fun PinnedDraft(
     bar: Boolean = false,
     /** The box is the pill (the chat screen); not on one bar, a wide one with + and the camera or Send inside it. */
     pill: Boolean = false,
+    /** How far the words just sent have left the wide pill, 0 to 1 (1: none are leaving): its caret or its hint come back as they do. */
+    flown: () -> Float = { 1f },
     sent: (String, androidx.compose.ui.geometry.Rect?) -> Unit,
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -5309,6 +5323,7 @@ private fun PinnedDraft(
         beside = if (bar || wide) ({}) else besideBubble,
         pill = if (pill) 1f else 0f,
         plus = if (wide) besideBubble else null,
+        flown = flown,
         camera = if (wide) actions.camera?.let { camera -> { draft.trayOpen = false; camera() } } else null,
         lifted = draft.lifted(said) || draft.travelling,
         snapAway = draft.sending == null,
@@ -5323,9 +5338,7 @@ private fun PinnedDraft(
         bubbleModifier = Modifier.onGloballyPositioned {
             val box = it.boundsInWindow()
             draft.boxAt = box
-            // What flies out on Send is the pill's words and its end, not its +.
-            val plusRoom = if (wide) with(density) { WRITE_PILL_LEAD.toPx() } else 0f
-            draft.bounds = if (rtl) box.copy(right = box.right - plusRoom) else box.copy(left = box.left + plusRoom)
+            draft.bounds = box
             if (said != null) saidBounds[0] = draft.bounds
         }.then(androidx.compose.ui.Modifier.onPlacedAt { c -> draft.onPlaced?.invoke(c) }),
         caret = { value, range ->

@@ -812,7 +812,12 @@ the writing bubble's from before.
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.
 - **On Send** the words leave the pill for their message (`SendFlight.pill`: from its corners, its outline
-  turning into my message's line on the way) and the pill stays where it is; it doesn't pop up again as the box did. A reply's box still
+  turning into my message's line on the way) and the pill stays where it is; it doesn't pop up again as the box did. The copy that
+  flies starts on the pill's whole frame with only its words drawn, where the pill showed them, so +, Send turning into the
+  camera and the outline are the pill's own; its page and outline come in over the first quarter of its way
+  (`MessageBar.flown`), and in step the pill comes down from several
+  lines to one and its caret or hint come back (2026-12-21, hen's recording: a second box, cut
+  short of the +, stood inside the first). A reply's box still
   travels from it into the thread, its corners turning into the thread's box's corners on the way, and back.
 - **The new way** (Bubble on): the short Write pill has the same corners and colours and turns into my draft's bubble as it
   travels; the + on the bar and the one beside my draft (`my-draft-attach`) open the same tray.

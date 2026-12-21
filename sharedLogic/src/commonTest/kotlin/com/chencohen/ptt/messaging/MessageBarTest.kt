@@ -24,6 +24,14 @@ class MessageBarTest {
     }
 
     @Test
+    fun theSentCopyIsUnseenOnThePillAndWholeOnceItIsOnItsWay() {
+        assertEquals(0f, MessageBar.flown(0f))
+        assertEquals(0.5f, MessageBar.flown(0.125f))
+        assertEquals(1f, MessageBar.flown(0.25f))
+        assertEquals(1f, MessageBar.flown(1f))
+    }
+
+    @Test
     fun theTrayHoldsWhatTheChatCanSendInItsOrder() {
         assertEquals(listOf(Entry.GALLERY, Entry.CAMERA, Entry.FILE, Entry.FACE), MessageBar.tray(attach = true, camera = true, faces = true))
         assertEquals(listOf(Entry.GALLERY, Entry.FILE), MessageBar.tray(attach = true, camera = false, faces = false))
