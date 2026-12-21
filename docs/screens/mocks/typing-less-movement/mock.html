@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#1b1f1e;font-family:Roboto,Arial,sans-serif;color:#e8ecea;padding:28px;width:1700px}
+h1{font-size:26px;margin:0 0 4px}p.sub{color:#9aa5a1;margin:0 0 20px;font-size:15px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.opt{background:#141817;border-radius:22px;padding:16px}
+.opt h2{font-size:18px;margin:0 0 4px}.opt h2 span{font-size:12px;background:#14a394;color:#fff;border-radius:9px;padding:2px 8px;margin-left:8px;vertical-align:2px}
+.opt p{font-size:13px;color:#aab4b0;margin:0 0 10px;line-height:1.4;min-height:76px}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cap{font-size:12px;color:#9aa5a1;text-align:center;margin-bottom:6px}
+.win{background:#0f1312;border-radius:20px;height:330px;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.list{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:6px;padding:8px 8px 6px}
+.b{background:#8f17ff;border-radius:16px 16px 16px 5px;padding:5px 10px;font-size:12.5px;line-height:1.2;position:relative}
+.b small{display:block;font-size:9px;opacity:.7}
+.b.live{background:#8f17ff2a;border:1.5px dashed #b06bff;min-width:70px}
+.b.them{align-self:flex-end;background:#2a302e;border-radius:16px 16px 5px 16px}
+.cur{display:inline-block;width:1.5px;height:13px;background:#fff;vertical-align:-2px;margin-left:1px}
+.f{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#e9c9a8 0 38%,#6b5a4a 40%);box-shadow:0 0 0 1.5px #14a394}
+.frow{margin-left:6px}
+.side{position:absolute;left:calc(100% + 6px);bottom:1px}
+.row{height:44px;display:flex;align-items:center;gap:6px;padding:0 8px;flex:none}
+.c{width:30px;height:30px;border-radius:50%;background:#232a28;flex:none}
+.box{flex:1;height:32px;border-radius:14px 14px 14px 5px;border:1.5px dashed #6b5a8a;font-size:12px;display:flex;align-items:center;padding:0 10px;color:#e8ecea;box-sizing:border-box}
+.push{width:74px;height:30px;border-radius:15px;background:#232a28;position:relative;flex:none}.push:after{content:"";position:absolute;left:21px;top:-2px;width:34px;height:34px;border-radius:50%;background:#d84c48}
+.mv{position:absolute;right:8px;font-size:11px;color:#ffcf5a;background:#3a3210;border-radius:8px;padding:2px 7px}
+.ok{color:#7be0b5;background:#0f3a2c}
+.sum{margin-top:10px;font-size:12.5px;color:#ffcf5a}.sum.ok{background:none;color:#7be0b5}
+.note{margin-top:18px;font-size:14px;color:#b9c2be;line-height:1.5}
+</style></head><body>
+<h1>Typing and sending with less movement</h1><p class="sub">Yellow marks what moves at each step. A chat has to grow by one message per message; the aim is one small, predictable move instead of several.</p>
+<div class="opts">
+
+<div class="opt"><h2>A. Your next bubble is always there<span>recommended</span></h2><p>No text box below at all. The chat always ends with your empty dashed bubble; tap it and type. Faces sit beside the bubble they belong to, not on a row of their own, so a face hopping down moves nothing. Sending only turns the bubble solid; the next empty bubble slides in under it.</p>
+<div class="trio">
+<div><div class="cap">typing</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small><div class="side"><div class="f"></div></div></div><div class="b live">מה נשמע<span class="cur"></span></div></div><div class="row"><div class="c"></div><div class="push"></div><div style="flex:1"></div><div class="c"></div></div><div class="mv ok" style="top:8px">tap: nothing moves</div></div></div>
+<div><div class="cap">sent</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small><div class="side"><div class="f"></div></div></div><div class="b">מה נשמע<small>02:36</small></div><div class="b live"><span class="cur"></span> …</div></div><div class="row"><div class="c"></div><div class="push"></div><div style="flex:1"></div><div class="c"></div></div><div class="mv" style="top:8px">chat rises one line</div></div></div>
+<div><div class="cap">read</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small></div><div class="b">מה נשמע<small>02:36</small><div class="side"><div class="f"></div></div></div><div class="b live"><span class="cur"></span> …</div></div><div class="row"><div class="c"></div><div class="push"></div><div style="flex:1"></div><div class="c"></div></div><div class="mv ok" style="top:8px">only the face hops</div></div></div>
+</div><div class="sum">Moves per message: one, always the same small height.</div></div>
+
+<div class="opt"><h2>B. The box below, faces beside</h2><p>Back to the plain text box under the chat, as before tonight: no draft bubble, no travel. The only change is that faces sit beside their bubble. Sending adds the message above the box, so the chat rises by that message's height, as in every messenger.</p>
+<div class="trio">
+<div><div class="cap">typing</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small><div class="side"><div class="f"></div></div></div></div><div class="row"><div class="box">מה נשמע<span class="cur"></span></div><div class="push"></div><div class="c"></div></div><div class="mv ok" style="top:8px">tap: nothing moves</div></div></div>
+<div><div class="cap">sent</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small><div class="side"><div class="f"></div></div></div><div class="b">מה נשמע<small>02:36</small></div></div><div class="row"><div class="box" style="color:#9aa5a1">…</div><div class="push"></div><div class="c"></div></div><div class="mv" style="top:8px">chat rises one message, text jumps from box to bubble</div></div></div>
+<div><div class="cap">read</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small></div><div class="b">מה נשמע<small>02:36</small><div class="side"><div class="f"></div></div></div></div><div class="row"><div class="box" style="color:#9aa5a1">…</div><div class="push"></div><div class="c"></div></div><div class="mv ok" style="top:8px">only the face hops</div></div></div>
+</div><div class="sum">Moves per message: one, as tall as the message, and the words change place.</div></div>
+
+<div class="opt"><h2>C. Tonight's build, calmed</h2><p>Keep the box that turns into a bubble when you tap it, but stop the extra moves: faces beside their bubble, the "Tell me" chip beside too, and after a send the empty draft stays in the chat while the keyboard is up.</p>
+<div class="trio">
+<div><div class="cap">typing</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small><div class="side"><div class="f"></div></div></div><div class="b live">מה נשמע<span class="cur"></span></div></div><div class="row"><div class="c"></div><div class="push"></div><div style="flex:1"></div><div class="c"></div></div><div class="mv" style="top:8px">tap: box travels up, chat rises one line</div></div></div>
+<div><div class="cap">sent</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small><div class="side"><div class="f"></div></div></div><div class="b">מה נשמע<small>02:36</small></div><div class="b live"><span class="cur"></span> …</div></div><div class="row"><div class="c"></div><div class="push"></div><div style="flex:1"></div><div class="c"></div></div><div class="mv" style="top:8px">chat rises one line</div></div></div>
+<div><div class="cap">keyboard closed</div><div class="win"><div class="list"><div class="b them">היי<small>02:25</small></div><div class="b">שלום<small>02:27</small></div><div class="b">מה נשמע<small>02:36</small><div class="side"><div class="f"></div></div></div></div><div class="row"><div class="box" style="color:#9aa5a1">…</div><div class="push"></div><div class="c"></div></div><div class="mv" style="top:8px">draft travels back down, chat drops one line</div></div></div>
+</div><div class="sum">Moves per message: one small one, plus a travel each time the keyboard opens and closes.</div></div>
+</div>
+<div class="note">In all three the faces move beside their bubble (on its free side, level with its last line), in the chat screen and the floating chat. That alone removes "the faces move down and everything above slides". With several readers in a group the faces line up beside the bubble the same way, three and then +N.</div>
+</body></html>
