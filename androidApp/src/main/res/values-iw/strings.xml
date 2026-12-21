@@ -1892,4 +1892,17 @@
     <string name="together_with">עם %1$s</string>
     <string name="together_nobody">אף אחד לא לידי</string>
     <string name="heard_in_person">נשמע פנים אל פנים</string>
+    <!-- The lock view (talk.md, "Woken by a push"; 2026-12-21, hen chose the call screen). -->
+    <string name="lock_them_and_you">%1$s ואני</string>
+    <string name="lock_talking">בדיבור</string>
+    <string name="lock_call">שיחה</string>
+    <string name="lock_mine">המיקרופון שלי פתוח</string>
+    <string name="lock_line_talking">לוחצים לדיבור עכשיו. לחיצה ממושכת לתשובה.</string>
+    <string name="lock_line_hands_free">הקול שלהם נשמע כאן. הקול שלי נשמע רק בזמן דיבור.</string>
+    <string name="lock_line_call">כולם שומעים את כולם.</string>
+    <string name="lock_line_mine">הקול שלי נשמע עד שהמיקרופון נסגר.</string>
+    <string name="lock_quiet">שקט ל-5 דק׳</string>
+    <string name="lock_stop_mic">סגירת המיקרופון</string>
+    <string name="lock_slide_up">החלקה למעלה: וידאו ללא ידיים</string>
+    <string name="lock_answer">החלקה למענה</string>
 </resources>

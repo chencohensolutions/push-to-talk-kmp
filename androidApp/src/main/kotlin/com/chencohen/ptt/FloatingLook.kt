@@ -136,6 +136,14 @@ internal object FloatingLook {
     /** Room at each end of the bar's window: for the side target's label while it shows, else only for the shadow. */
     internal const val BAR_LABEL_ROOM_DP = 24
     internal const val BAR_SHADOW_ROOM_DP = 8
+    /**
+     * The lock view's bar (2026-12-21, hen chose Fable's B of lock-screen-call): wider between its buttons, the slide's
+     * hint over Push and a word under each button in rooms of their own above and under the buttons' band.
+     */
+    internal const val LOCK_GAP_DP = 36
+    internal const val LOCK_HINT_DP = 30
+    internal const val LOCK_WORDS_DP = 24
+    internal const val LOCK_WORDS_ROOM_DP = 48
     internal fun rimPx(context: Context) = (1.5f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2)
     /** An urgent push's red (2026-11-25, hen). */
     internal const val URGENT = 0xFFD93025.toInt()

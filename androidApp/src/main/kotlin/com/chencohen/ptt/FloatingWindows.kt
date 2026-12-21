@@ -13,6 +13,8 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -71,6 +73,7 @@ import com.chencohen.ptt.FloatingLook.PEEK_SIDE_DP
 import com.chencohen.ptt.FloatingLook.PEEK_TOUCH_DP
 import com.chencohen.ptt.FloatingLook.PILL_WINDOW_DP
 import com.chencohen.ptt.FloatingLook.IDLE_PUSH_DP
+import com.chencohen.ptt.FloatingLook.LOCK_WORDS_ROOM_DP
 import com.chencohen.ptt.FloatingLook.PLACES
 import com.chencohen.ptt.FloatingLook.SLIDE_MS
 import com.chencohen.ptt.FloatingLook.TAG
@@ -430,9 +433,29 @@ internal object FloatingWindows {
         }
     }
 
+    /**
+     * The lock view was answered with its slide (LockPushScreen; 2026-12-21, hen: "maybe swipe to answer first?", "the
+     * hangup and silent buttons should be available without swiping first"): until then the bar shows Quiet and Hang up
+     * but not Push, so nothing on the locked phone talks by accident. Answered from the start when my own push already
+     * runs.
+     */
+    internal var lockAnswered by androidx.compose.runtime.mutableStateOf(true)
+
+    /** The slide to answer was done: Push shows on the bar. Main thread. */
+    internal fun answerLock() {
+        if (lockAnswered) return
+        lockAnswered = true
+        Log.i(TAG, "lock view answered: Push shows")
+        FloatingBar.shapePill()
+    }
+
+    /** Push isn't on the bar now: the lock view isn't answered yet. */
+    internal fun pushHeldBack(): Boolean = lockHost != null && !lockAnswered
+
     /** The lock view is up: what shows over other apps goes, and the pieces come again inside [host]. Main thread. */
     internal fun enterLock(context: Context, host: LockHost) {
         takeDown(context)
+        lockAnswered = com.chencohen.ptt.liveView(context.applicationContext).chats.values.any { it.mine != null || it.meHandsFree }
         lockHost = host
         showAfresh(context)
         Log.i(TAG, "on the lock view")
@@ -443,6 +466,7 @@ internal object FloatingWindows {
         if (lockHost == null) return
         takeDown(context)
         lockHost = null
+        lockAnswered = true
         showAfresh(context)
         Log.i(TAG, "off the lock view")
     }
@@ -868,6 +892,9 @@ internal object FloatingWindows {
         // grows (2026-12-12, hen: "i can't dock it down in the middle, it seems on the right": its face had taken the
         // old bar's Push place, 60 dp right of the middle).
         val anchor = if (!upright && FloatingFace.on()) screen.width() / 2f + FloatingFace.pushFromCentre(context, 0f)
+        // The lock view's bar: Push itself in the middle, Dismiss and Hang up on either side of it alike (2026-12-21, hen's
+        // S25: the bar sat right of the middle there, Hang up half out of it).
+        else if (!upright && lockHost != null) screen.width() / 2f
         else (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
         val from = if (upright) maxOf(sideTop.toFloat(), room) else room
         val to = if (upright) (screen.height() - sideBottom).toFloat() else screen.width() - room
@@ -878,7 +905,8 @@ internal object FloatingWindows {
     private fun fitWindow(context: Context, start: Float, end: Float, labelRoom: Boolean = false) {
         val holder = pillWindow ?: return
         val params = pillParams ?: return
-        val room = dp(context, if (hintsOn || labelRoom) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
+        // The lock view's words under the end buttons are wider than the buttons: room for them.
+        val room = dp(context, if (lockHost != null) LOCK_WORDS_ROOM_DP else if (hintsOn || labelRoom) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
         val at = kotlin.math.floor(start).toInt() - room
         val want = kotlin.math.ceil(end).toInt() + room - at
         windowAt = at

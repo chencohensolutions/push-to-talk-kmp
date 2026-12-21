@@ -1753,4 +1753,16 @@
 "together_with" = "עם %1$@";
 "together_nobody" = "אף אחד לא לידי";
 "heard_in_person" = "נשמע פנים אל פנים";
+"lock_them_and_you" = "%1$@ ואני";
+"lock_talking" = "בדיבור";
+"lock_call" = "שיחה";
+"lock_mine" = "המיקרופון שלי פתוח";
+"lock_line_talking" = "לוחצים לדיבור עכשיו. לחיצה ממושכת לתשובה.";
+"lock_line_hands_free" = "הקול שלהם נשמע כאן. הקול שלי נשמע רק בזמן דיבור.";
+"lock_line_call" = "כולם שומעים את כולם.";
+"lock_line_mine" = "הקול שלי נשמע עד שהמיקרופון נסגר.";
+"lock_quiet" = "שקט ל-5 דק׳";
+"lock_stop_mic" = "סגירת המיקרופון";
+"lock_slide_up" = "החלקה למעלה: וידאו ללא ידיים";
+"lock_answer" = "החלקה למענה";
 "app_name" = "Talk";

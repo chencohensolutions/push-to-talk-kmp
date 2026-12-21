@@ -89,17 +89,40 @@ notification, sound or bubble: only the push's own sound; messages that come mea
 ([notifications.md](notifications.md), "Floating window"), over the lock screen, so a push can be answered, dismissed
 or hung up without unlocking. It needs neither "Display over other apps" nor the Reply bubble setting.
 
-- **Voice:** their voice pill (face and ring, no words) at the top.
-- **Video:** their video fills the screen (cropped to fill), no box or pill of it. Their pill stays until the first
-  picture is there, so the screen is never black with nothing on it.
+A call screen (2026-12-21, hen chose Fable's B of project files lock-screen-call; 2026-12-12, hen: "it should be
+showing who is talking"; before, only a small pill at the top and the bar off-centre at the bottom):
+
+- **Voice:** their face big in the middle (168 dp; two side by side 124 dp, three or more 92 dp, more as "+n") in its
+  ring in their chat colour, glowing with their voice; their name (a group's name for several) large under it; a teal
+  dot, what goes on and the time in the call's dark teal chip; one line on who hears whom (`LockWake.centre`):
+  **Talking** while they hold Push ("They are holding Push. Hold yours to answer."), **Hands-free** while they are
+  ("You hear them. They hear you only while you talk."), **Call** once I joined hands-free too: my face beside theirs,
+  "testbot and you", "Everyone hears everyone.", and **You are hands-free** once only my sending goes on. The middle
+  stays as it was through the moment after the push ends, while the view lingers. No pill in the row on the lock view
+  (nor the call's pill, calls.md), only my camera's box while I send video.
+- **Video:** their video fills the screen (cropped to fill), no box or pill of it; the middle fades into a small card at
+  the top with their face, name, state and time. Until the first picture is there the middle stays, so the screen is
+  never black with nothing on it.
 - **It follows what is live:** voice that turns into video fills the screen as the picture comes.
-- **The bar**, at the bottom whatever dock it has elsewhere: **Dismiss · 5 min** in Chat's place (the one dismiss,
+- **The bar**, at the bottom whatever dock it has elsewhere, Push in the screen's middle, the buttons 36 dp apart on
+  the black without the bar's card, each with its word under it (**Quiet 5 min**, **Hold to talk** or **Stop my mic**,
+  **Hang up**), and "Slide up: hands-free video" over Push while it isn't held and I'm not sending (2026-12-21; before,
+  the bar's Push sat 60 dp right of the middle, as on the bar elsewhere, and Hang up came half out of its card):
+  **Dismiss · 5 min** ("Quiet 5 min") in Chat's place (the one dismiss,
   "Dismiss a push": they are told, urgent still comes through; my own sending ends too), **Push** (hold for voice, slide up for hands-free
   video, as on the bar; sliding to video does nothing while the camera isn't allowed, as Android can't ask over the
   lock screen; Stop sending in its place while I send hands-free, its slide switching the camera as on the bar,
   "Mute's slide", and doing nothing toward a camera not allowed) and the bar's one **Hang up** right of Push, as
   everywhere (notifications.md, "One Hang up": its menu with several chats live; the view closes with the last call
   ended, unless my own sending goes on in its chat: Stop stays). No Silence (Dismiss is that mute).
+- **Slide to answer first** (2026-12-21, hen: "i think it is dangerous that the push button in lock screen is
+  without some gesture", "maybe swipe to answer first?", "the hangup and silent buttons should be available without
+  swiping first"): until answered the bar shows Quiet 5 min and Hang up but not Push, its word or its hint
+  (`FloatingWindows.lockAnswered`), and over the bar a track with a teal microphone handle, "Slide to answer ›››"
+  (left to right in both languages, let go past 80% of it, `LockWake.ANSWER_AT`; short of that it goes back;
+  TalkBack: one Answer action). Answered, Push comes in its place. A lock view that comes while my own push already
+  runs starts answered. While the proximity sensor is covered (a pocket) a press on Push is nothing at all, to its
+  lift (`FloatingBar.pocket`).
 - It isn't moved, folded or swiped away, a pill's tap doesn't open the chat, and nothing under it is touched or read
   (TalkBack included). Back goes to the lock screen. Unlocking opens the push's chat.
 
