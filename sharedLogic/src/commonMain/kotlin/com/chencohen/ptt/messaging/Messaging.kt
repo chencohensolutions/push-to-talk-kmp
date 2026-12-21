@@ -906,7 +906,7 @@ internal class Messaging(
         voice ?: return false
         if (talk.heardHere(voice.clip)) return true
         // Not heard: its words wait unread, and stand for it, so one push counts once (its voice chip plays it).
-        store.message(voice.clip)?.takeIf { !it.read && !it.outgoing }?.let { store.putMessage(it.copy(read = true)) }
+        store.message(voice.clip)?.takeIf { !it.read && !it.outgoing }?.let { store.putMessage(it.copy(read = true, readUntold = true)) }
         return false
     }
 
