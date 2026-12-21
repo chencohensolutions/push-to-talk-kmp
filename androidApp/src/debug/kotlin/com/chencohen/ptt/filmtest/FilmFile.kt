@@ -117,8 +117,11 @@ class FilmFile(fd: FileDescriptor, turnDegrees: Int) {
     }
 }
 
-/** A hardware H.265 encoder drawing from a [surface] into whichever [file] is set. */
-class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: Int, hdr: Boolean) {
+/**
+ * A hardware H.265 encoder drawing from a [surface] into whichever [file] is set. [even]: keeps to its bitrate at every
+ * moment, as a live film's connection needs; otherwise it may spend more where the picture is hard.
+ */
+class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: Int, hdr: Boolean, even: Boolean = false) {
     private val thread = HandlerThread(name).apply { start() }
     private val ended = CountDownLatch(1)
     private var format: MediaFormat? = null
@@ -132,7 +135,12 @@ class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: I
         val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-            setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+            val constant = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).encoderCapabilities
+                .isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+            setInteger(
+                MediaFormat.KEY_BITRATE_MODE,
+                if (even && constant) MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR else MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR,
+            )
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             // A key picture each second: where a viewer can jump to, and join.
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)

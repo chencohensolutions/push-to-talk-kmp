@@ -32,6 +32,7 @@ go to the gallery, Movies › Talk camera test: "… original 4K HDR.mp4" and "�
 | The original's bitrate (before filming) | `film-original-10`, `film-original-30`, `film-original-50`, `film-original-80` |
 | Focus (far to near), light (-2 to +2), colour (cool to warm), each with Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, and `…-auto` |
 | Colour lock (white balance), also while filming | `film-colour-lock` |
+| Stabilizer, also while filming | `film-steady` |
 | Take a picture while filming (Pictures › Talk camera test) | `film-picture` |
 | What the camera agreed to; the numbers; what was saved | `film-camera`, `film-numbers`, `film-message` |
 
@@ -50,6 +51,12 @@ a summary line at the end.
   from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
 - When the camera refuses something it is asked for less, in this order: without pictures while filming, without steadying, without HDR, 30 a second.
   The screen says what it got.
+- **The stabilizer** is the camera's own. Turned while filming, the picture jumps (it crops to steady) and may stop for a
+  moment: the numbers and the log say the longest gap between two pictures in the two seconds after, and how many were lost.
+- **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time
+  only (1/30 s), so in a dark hall it has more grain than the phone's own camera app, which merges several.
+- **The live film's bitrate is kept even** (constant bitrate, where the encoder has it): with a variable one the S25
+  spent 6.5 Mbit/s for 5. The original's stays variable.
 - **The sliders** (sharedLogic `film/HandScale.kt`, tested): a tap sets the value under the finger; a drag left or right,
   from anywhere on the scale, moves the value it has, 0.4 of the finger's way, for small changes; a buzz at the ends
   and at 0.

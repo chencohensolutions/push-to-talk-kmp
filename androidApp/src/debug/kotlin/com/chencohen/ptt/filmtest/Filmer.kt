@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.update
 data class FilmHand(val focus: Float? = null, val light: Float = 0f, val warmth: Float = 0f)
 
 /** What to film with: [hdr], [liveHdr], [fps] and [originalBitrate] are what is asked; [FilmState.camera] says what the phone gave. */
-data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000, val colourLock: Boolean = false, val hand: FilmHand = FilmHand())
+data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000, val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: Boolean = true)
 
 data class FilmState(
     val choice: FilmChoice = FilmChoice(),
@@ -66,6 +66,8 @@ data class FilmState(
     val numbers: String = "",
     /** A picture can be taken while filming, and how many were saved in this film. */
     val takesPictures: Boolean = false,
+    /** The camera has a stabilizer here, so it can be turned on and off, also while filming. */
+    val steadies: Boolean = false,
     val pictures: Int = 0,
     /** The last thing to say: where the films are, or what went wrong. */
     val message: String = "",
@@ -99,6 +101,13 @@ class Filmer(private val context: Context) {
     private var original: PictureEncoder? = null
     private var film: Film? = null
     private var dropped = 0
+
+    // What a turn of the stabilizer while filming does to the pictures: the longest gap between two in the seconds after it.
+    private var switchedAt = 0L
+    private var droppedAtSwitch = 0
+    private var lastPicture = 0L
+    private var longestGap = 0L
+    private var switchWords = ""
 
     // The colours the camera last chose by itself: where the colour slider starts from.
     private var gains: RggbChannelVector? = null
@@ -156,13 +165,20 @@ class Filmer(private val context: Context) {
         val was = _state.value.choice
         val filming = film != null
         val again = choice.hdr != was.hdr || choice.liveHdr != was.liveHdr || choice.fps != was.fps || choice.originalBitrate != was.originalBitrate
+        val turned = choice.steady != was.steady
         if (filming && again) return@post
         _state.update { it.copy(choice = choice) }
         if (choice.liveBitrate != was.liveBitrate) {
             film?.live?.bitrate(choice.liveBitrate)
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
-        if (again) configure() else if (choice.zoom != was.zoom || choice.colourLock != was.colourLock || choice.hand != was.hand) repeat()
+        if (filming && turned) {
+            switchedAt = SystemClock.elapsedRealtime()
+            droppedAtSwitch = dropped
+            longestGap = 0
+        }
+        // Before filming the camera is set up again with it, as a film that starts so would be.
+        if (again || turned && !filming) configure() else if (turned || choice.zoom != was.zoom || choice.colourLock != was.colourLock || choice.hand != was.hand) repeat()
     }
 
     /** Takes a 4K picture into the gallery; the film goes on. */
@@ -177,10 +193,18 @@ class Filmer(private val context: Context) {
                 addTarget(stills.surface)
                 set(CaptureRequest.JPEG_ORIENTATION, (sensor - picture.rotation * 90 + 360) % 360)
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+                // The camera's slow, best cleaning: a film's picture is lit for one film picture's time only, so it is grainy.
+                best(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES, CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+                best(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES, CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY)
+                best(CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES, CaptureRequest.HOT_PIXEL_MODE, CameraMetadata.HOT_PIXEL_MODE_HIGH_QUALITY)
             }.build(),
             object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
-                    Log.i(TAG, "picture taken, ${dropped - before} of the film's lost with it")
+                    Log.i(
+                        TAG,
+                        "picture taken, ${dropped - before} of the film's lost with it; ISO ${result.get(CaptureResult.SENSOR_SENSITIVITY)}, " +
+                            "${(result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0) / 1_000_000} ms, noise reduction ${result.get(CaptureResult.NOISE_REDUCTION_MODE)}, edges ${result.get(CaptureResult.EDGE_MODE)}",
+                    )
                 }
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
@@ -189,6 +213,10 @@ class Filmer(private val context: Context) {
             },
             handler,
         )
+    }
+
+    private fun CaptureRequest.Builder.best(offered: CameraCharacteristics.Key<IntArray>, key: CaptureRequest.Key<Int>, mode: Int) {
+        if (traits.get(offered)?.contains(mode) == true) set(key, mode)
     }
 
     private fun savePicture(image: Image) {
@@ -276,7 +304,7 @@ class Filmer(private val context: Context) {
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
                 else -> "live 1080p, ordinary from the camera"
-            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · not steadied" else " · steadied") + if (stills) "" else " · no pictures while filming"
+            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no stabilizer" else " · stabilizer") + if (stills) "" else " · no pictures while filming"
     }
 
     /** What the choice asks for, then each less of it, so the test always films something and says what. */
@@ -360,7 +388,7 @@ class Filmer(private val context: Context) {
                     return
                 }
                 Log.i(TAG, "camera: ${way.words}")
-                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills) }
+                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills, steadies = way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) }
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) = next("the camera refused")
@@ -379,7 +407,7 @@ class Filmer(private val context: Context) {
         addTarget(picture.input)
         if (both) original?.let { addTarget(it.surface) }
         set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(way.fps, way.fps))
-        set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, way.steady)
+        set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (_state.value.choice.steady) way.steady else CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
         set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
         // The colours as they are now, whatever the stage's lights do.
         set(CaptureRequest.CONTROL_AWB_LOCK, _state.value.choice.colourLock)
@@ -414,6 +442,7 @@ class Filmer(private val context: Context) {
         val w = way ?: return
         s.setRepeatingRequest(request(camera, w, both = film != null).build(), object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { gap(it, result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE)) }
                 val nearest = traits.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
                 result.get(CaptureResult.LENS_FOCUS_DISTANCE)?.let { if (nearest > 0f) focusNow = (it / nearest).coerceIn(0f, 1f) }
                 if (request.get(CaptureRequest.CONTROL_AWB_MODE) == CameraMetadata.CONTROL_AWB_MODE_OFF) return
@@ -431,6 +460,19 @@ class Filmer(private val context: Context) {
         }, handler)
     }
 
+    /** After the stabilizer was turned while filming: how long the pictures stopped for, once two seconds have passed. */
+    private fun gap(at: Long, mode: Int?) {
+        if (switchedAt != 0L) {
+            longestGap = maxOf(longestGap, at - lastPicture)
+            if (SystemClock.elapsedRealtime() - switchedAt > 2_000) {
+                switchedAt = 0
+                switchWords = "Stabilizer turned ${if (_state.value.choice.steady) "on" else "off"}: longest gap ${longestGap / 1_000_000} ms, lost ${dropped - droppedAtSwitch}"
+                Log.i(TAG, "$switchWords, the camera says mode $mode")
+            }
+        }
+        lastPicture = at
+    }
+
     private fun begin() {
         val encoder = original ?: return
         val choice = _state.value.choice
@@ -445,12 +487,14 @@ class Filmer(private val context: Context) {
             // The live picture is drawn upright by LivePicture; the original as the sensor lies, its turn said in the file.
             val w = if (upright) LivePicture.HEIGHT else LivePicture.WIDTH
             val h = if (upright) LivePicture.WIDTH else LivePicture.HEIGHT
-            live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true)
+            live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true, even = true)
             val originalFile = FilmFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360)
             val liveFile = FilmFile(opened[1].second.fileDescriptor, 0)
             encoder.into(originalFile)
             live.into(liveFile)
             dropped = 0
+            switchedAt = 0
+            switchWords = ""
             val now = SystemClock.elapsedRealtime()
             film = Film(
                 opened[0].first, opened[1].first, opened[0].second, opened[1].second, originalFile, liveFile, live,
@@ -504,7 +548,8 @@ class Filmer(private val context: Context) {
             "Sound ${f.sound.peak()?.let { "$it dB" } ?: "none"} at its loudest, distorted ${f.sound.distorted} times\n" +
             "Original ${rate(f.originalFile.videoBytes - f.lastOriginal)} Mbit/s · ${f.originalFile.pictures} pictures\n" +
             "Live ${rate(f.liveFile.videoBytes - f.lastLive)} Mbit/s · ${f.liveFile.pictures} pictures\n" +
-            "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }} · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free"
+            "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }} · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free" +
+            if (switchWords.isEmpty()) "" else "\n$switchWords"
         f.lastAt = now
         f.lastOriginal = f.originalFile.videoBytes
         f.lastLive = f.liveFile.videoBytes
@@ -538,7 +583,7 @@ class Filmer(private val context: Context) {
         val summary = "$seconds s, original ${f.originalFile.videoBytes / 1_000_000} MB with ${f.originalFile.pictures} pictures, " +
             "live ${f.liveFile.videoBytes / 1_000_000} MB with ${f.liveFile.pictures}, lost $dropped, " +
             "sound distorted ${f.sound.distorted} times, hottest ${HEAT.getOrElse(f.hottest) { "?" }}, battery ${f.batteryAtStart}% to ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%"
-        Log.i(TAG, "filmed: ${way?.words}: $summary")
+        Log.i(TAG, "filmed: ${way?.words}, ${if (_state.value.choice.steady) "on" else "off"} at the end: $summary")
         _state.update {
             it.copy(
                 ending = false,

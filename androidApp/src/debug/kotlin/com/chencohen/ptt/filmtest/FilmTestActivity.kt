@@ -198,6 +198,7 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
                         filmer.choose(choice.copy(hand = hand.copy(warmth = it)))
                     }
                     Choice("Colour lock", "film-colour-lock", choice.colourLock) { filmer.choose(choice.copy(colourLock = !choice.colourLock)) }
+                    if (state.steadies) Choice(if (choice.steady) "Stabilizer on" else "Stabilizer off", "film-steady", choice.steady) { filmer.choose(choice.copy(steady = !choice.steady)) }
                 }
                 if (!busy) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
