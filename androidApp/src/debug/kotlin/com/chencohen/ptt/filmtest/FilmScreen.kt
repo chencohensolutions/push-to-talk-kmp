@@ -139,7 +139,10 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
             delay(200)
             if (fingers.down) continue
             val idle = nanos() - fingers.last
-            if (idle > 3_000_000_000 && open != null) open = null
+            if (idle > 3_000_000_000 && open != null) {
+                open = null
+                fingers.left = nanos()
+            }
             if (idle > 5_000_000_000 && card) card = false
             resting = now.filming && open == null && !card && idle > 4_000_000_000
         }
@@ -174,7 +177,12 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
             }
         },
     ) {
-        Picture(state, camera, places, picture, onTouch = { open = null })
+        Picture(state, camera, places, picture) {
+            // A tap beside an open ruler only puts it away, also when it left by itself just before the finger came.
+            val puts = open != null || nanos() - fingers.left < 600_000_000
+            open = null
+            puts
+        }
         Shades(places)
         if (grid) Grid()
 
@@ -211,6 +219,9 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
 private class Fingers {
     @Volatile var down = false
     @Volatile var last = System.nanoTime()
+
+    /** When a ruler last left by itself. */
+    @Volatile var left = 0L
 }
 
 private fun nanos() = System.nanoTime()
@@ -226,11 +237,11 @@ private fun Opening(open: Boolean, from: TransformOrigin, box: FilmBox, content:
 
 // ---- the picture ----
 
-/** The camera's picture, filling the screen, with its touches: a tap, a long press, two fingers. */
+/** The camera's picture, filling the screen, with its touches: a tap, a long press, two fingers. [onTap]: true when the tap was for something else. */
 @Composable
-private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, picture: @Composable (Modifier) -> Unit, onTouch: () -> Unit) {
+private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, picture: @Composable (Modifier) -> Unit, onTap: () -> Boolean) {
     val now by rememberUpdatedState(state)
-    val touched by rememberUpdatedState(onTouch)
+    val taken by rememberUpdatedState(onTap)
     val touch = LocalHapticFeedback.current
     var at by remember { mutableStateOf<Offset?>(null) }
     var hold by remember { mutableStateOf(false) }
@@ -243,11 +254,11 @@ private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, p
         Modifier.fillMaxSize().testTag("film-view")
             .pointerInput(places) {
                 fun set(p: Offset, long: Boolean) {
+                    if (taken() && !long) return
                     val spot = FilmSpot.touched(p.x, p.y, size.width.toFloat(), size.height.toFloat(), across, down) ?: return
                     at = p
                     hold = long
                     turn++
-                    touched()
                     if (long) touch.performHapticFeedback(HapticFeedbackType.LongPress)
                     camera.touch(spot, long)
                 }

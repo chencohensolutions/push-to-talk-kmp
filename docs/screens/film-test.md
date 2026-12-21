@@ -31,6 +31,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 - **A ruler** opens over them from its button and leaves three seconds after the last touch: the zoom's dial too, by
   holding or dragging the zoom. Auto, or two taps on a white button, gives the control back to the camera.
 - **On the picture**: a tap sets focus and light for that spot; a long press also locks both, until a tap; two fingers zoom.
+  While a ruler is open a tap only puts it away and changes nothing (hen, 2026-12-22).
 - **Above**: before filming, the pill with what is set for the whole film, and the room left. While filming, the time
   (a tap opens the live film's card), the sound's level (orange once it distorts), and the time left when it is under 15
   minutes. After four seconds untouched it all dims; Stop, Photo, Mark and Resume still answer at once.
