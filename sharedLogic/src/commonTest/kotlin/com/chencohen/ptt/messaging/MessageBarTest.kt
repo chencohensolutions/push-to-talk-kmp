@@ -9,16 +9,16 @@ import kotlin.test.assertEquals
 class MessageBarTest {
     @Test
     fun theCameraTurnsIntoSendWithWords() {
-        assertEquals(End.CAMERA, MessageBar.end("", camera = true))
-        assertEquals(End.SEND, MessageBar.end("hi", camera = true))
+        assertEquals(End.CAMERA, MessageBar.end("", camera = true, saying = false))
+        assertEquals(End.SEND, MessageBar.end("hi", camera = true, saying = false))
         // Only spaces can't be sent.
-        assertEquals(End.CAMERA, MessageBar.end("  \n", camera = true))
+        assertEquals(End.CAMERA, MessageBar.end("  \n", camera = true, saying = false))
     }
 
     @Test
     fun noCameraWhereThereIsNoneOrWhileMyPushFillsThePill() {
-        assertEquals(End.NOTHING, MessageBar.end("", camera = false))
-        assertEquals(End.SEND, MessageBar.end("hi", camera = false))
+        assertEquals(End.NOTHING, MessageBar.end("", camera = false, saying = false))
+        assertEquals(End.SEND, MessageBar.end("hi", camera = false, saying = false))
         assertEquals(End.NOTHING, MessageBar.end("", camera = true, saying = true))
         assertEquals(End.SEND, MessageBar.end("hi", camera = true, saying = true))
     }

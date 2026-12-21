@@ -12,7 +12,7 @@ object MessageBar {
      * [text], what is written: with words, Send; without, the camera, where there is one ([camera]). [saying]: my push's
      * words stand in the pill while I hold Push, so it isn't empty though nothing is typed, and no camera comes.
      */
-    fun end(text: String, camera: Boolean, saying: Boolean = false): End = when {
+    fun end(text: String, camera: Boolean, saying: Boolean): End = when {
         text.isNotBlank() -> End.SEND
         camera && !saying -> End.CAMERA
         else -> End.NOTHING
