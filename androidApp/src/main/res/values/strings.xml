@@ -1869,4 +1869,17 @@
     <string name="together_with">With %1$s</string>
     <string name="together_nobody">Nobody next to me</string>
     <string name="heard_in_person">Heard in person</string>
+    <!-- The lock view (talk.md, "Woken by a push"; 2026-12-21, hen chose the call screen). -->
+    <string name="lock_them_and_you">%1$s and you</string>
+    <string name="lock_talking">Talking</string>
+    <string name="lock_call">Call</string>
+    <string name="lock_mine">You are hands-free</string>
+    <string name="lock_line_talking">They are holding Push. Hold yours to answer.</string>
+    <string name="lock_line_hands_free">You hear them. They hear you only while you talk.</string>
+    <string name="lock_line_call">Everyone hears everyone.</string>
+    <string name="lock_line_mine">They hear you until you stop your mic.</string>
+    <string name="lock_quiet">Quiet 5 min</string>
+    <string name="lock_stop_mic">Stop my mic</string>
+    <string name="lock_slide_up">Slide up: hands-free video</string>
+    <string name="lock_answer">Slide to answer</string>
 </resources>

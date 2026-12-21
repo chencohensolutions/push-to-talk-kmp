@@ -127,14 +127,17 @@ internal object FloatingCall {
         val floatingChat = FloatingWindows.frontNow.floatingChat
         // Without the bar, the calls it kept through their gaps are the store's (FloatingView.calls).
         val chats = (bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty() + view.row.map { it.chat } + view.calls + listOfNotNull(floatingChat, view.chip?.chat)).distinct()
-        // On the lock view too (2026-12-09, hen: every screen on the new call pill), a window inside the lock view's (onHost).
+        // Not on the lock view since 2026-12-21 (its middle is a call screen, LockPushScreen); it was there from 2026-12-09.
         // Wherever the floating window shows anything: the bar, the floating chat, or the top row alone (the bar swiped
         // away; the row draws no call of its own, FloatingRow.refreshTop).
         val shows = (FloatingWindows.pillWindow != null || floatingChat != null || view.row.isNotEmpty() || view.calls.isNotEmpty() || view.chip != null) &&
             !FloatingWindows.frontNow.appOn.and(FloatingWindows.lockHost == null) &&
             // Where the floating window may show at all (not over the lock screen, where the bar doesn't come either:
             // the call's window flashed there alone as the phone was unlocked, 2026-12-14).
-            FloatingWindows.allowed(app) && chats.isNotEmpty()
+            FloatingWindows.allowed(app) && chats.isNotEmpty() &&
+            // Not on the lock view: its own middle shows who talks, big, as a call screen (2026-12-21, hen chose
+            // Fable's B of lock-screen-call; LockPushScreen).
+            FloatingWindows.lockHost == null
         val live = liveView(app)
         val now = System.currentTimeMillis()
         val called = if (!shows) null else
