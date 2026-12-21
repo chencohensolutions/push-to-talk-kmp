@@ -2,6 +2,7 @@ package com.chencohen.ptt.filmtest
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.Location
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -28,9 +29,12 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
-/** One MP4 being written: a picture and a sound track, both starting at the first picture. */
-class FilmFile(fd: FileDescriptor, turnDegrees: Int) {
-    private val muxer = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply { setOrientationHint(turnDegrees) }
+/** One MP4 being written: a picture and a sound track, both starting at the first picture. [site]: where it is filmed, said in the file. */
+class FilmFile(fd: FileDescriptor, turnDegrees: Int, site: Location? = null) {
+    private val muxer = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
+        setOrientationHint(turnDegrees)
+        site?.let { setLocation(it.latitude.toFloat(), it.longitude.toFloat()) }
+    }
     private var video = -1
     private var audio = -1
     private var started = false

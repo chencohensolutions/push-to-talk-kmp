@@ -79,7 +79,7 @@ class FilmTestActivity : ComponentActivity() {
                 allowed = granted()
                 if (allowed && shown) filmer.start()
             }
-            LaunchedEffect(Unit) { if (!allowed && savedInstanceState == null) ask.launch(WANTED) }
+            LaunchedEffect(Unit) { if ((!allowed || !FilmSite.allowed(this@FilmTestActivity)) && savedInstanceState == null) ask.launch(WANTED + FilmSite.PERMISSIONS) }
             @OptIn(ExperimentalComposeUiApi::class)
             Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
                 if (allowed) {

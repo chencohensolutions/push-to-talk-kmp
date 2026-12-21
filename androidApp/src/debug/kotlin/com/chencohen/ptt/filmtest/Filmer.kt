@@ -64,6 +64,7 @@ class Filmer(private val context: Context) : FilmActions {
     private val thread = HandlerThread("film-camera").apply { start() }
     private val handler = Handler(thread.looper)
     private val executor = Executor { handler.post(it) }
+    private val site = FilmSite(context, executor)
     private val manager = context.getSystemService(CameraManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private val battery = context.getSystemService(BatteryManager::class.java)
@@ -130,6 +131,7 @@ class Filmer(private val context: Context) : FilmActions {
     }
 
     fun start() = post {
+        site.follow()
         if (open) return@post
         open = true
         val range = traits.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
@@ -148,6 +150,7 @@ class Filmer(private val context: Context) : FilmActions {
     fun stop() = post {
         endFilm("Stopped, because the test left the screen.")
         open = false
+        site.leave()
         closeCamera()
     }
 
@@ -263,6 +266,7 @@ class Filmer(private val context: Context) : FilmActions {
                 addTarget(reader(size).surface)
                 set(CaptureRequest.JPEG_ORIENTATION, (sensor - picture.rotation * 90 + 360) % 360)
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+                site.now?.let { set(CaptureRequest.JPEG_GPS_LOCATION, it) }
                 // The camera's slow, best cleaning: a film's picture is lit for one film picture's time only, so it is grainy.
                 best(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES, CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY)
                 best(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES, CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY)
@@ -596,7 +600,10 @@ class Filmer(private val context: Context) : FilmActions {
             val w = if (upright) LivePicture.HEIGHT else LivePicture.WIDTH
             val h = if (upright) LivePicture.WIDTH else LivePicture.HEIGHT
             live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true, even = true)
-            val originalFile = FilmFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360)
+            // Only the original says where it was filmed: the live film goes to other people.
+            val place = site.now
+            Log.i(TAG, if (place == null) "no place for this film" else "the place is in the original, to within ${place.accuracy.toInt()} m")
+            val originalFile = FilmFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360, place)
             val liveFile = FilmFile(opened[1].second.fileDescriptor, 0)
             encoder.into(originalFile)
             live.into(liveFile)
