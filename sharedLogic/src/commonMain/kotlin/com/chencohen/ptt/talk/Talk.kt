@@ -1640,7 +1640,7 @@ internal class Talk(
                 val heardLive = bursts[burstId]?.heardLive == true
                 if (c != null && (c.durationMs <= 0 || heardLive && !c.heard)) {
                     val length = c.durationMs.takeIf { it > 0 } ?: (now() - talker.since).coerceAtLeast(TalkAudioFormat.FRAME_MS.toLong())
-                    store.putMessage(m.copy(read = m.read || heardLive, clip = c.copy(durationMs = length, heard = c.heard || heardLive)))
+                    store.putMessage(m.copy(read = m.read || heardLive, readUntold = m.readUntold || (!m.read && heardLive), clip = c.copy(durationMs = length, heard = c.heard || heardLive)))
                     publish()
                 }
             }
@@ -3195,7 +3195,8 @@ internal class Talk(
             val duration = burst.frames.toLong() * TalkAudioFormat.FRAME_MS
             // Heard in person (Together.kt): kept to play later, but read: nothing waits here unheard.
             val inPerson = burst.told == HeardStatus.IN_PERSON
-            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive || inPerson))
+            val heardNow = burst.play || burst.heardLive || inPerson
+            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || heardNow, readUntold = m.readUntold || (!m.read && heardNow)))
             // Its talker's words come as a text: not written out here. Else a missed one, and, as a fallback (2026-12-10,
             // hen: "the local transcribing of incoming voice is as fallback and could be disabled"), one played here
             // that its talker held all along.
@@ -3299,7 +3300,7 @@ internal class Talk(
             playback.finish()
             store.message(id)?.let { m ->
                 val c = m.clip ?: return@let
-                store.putMessage(m.copy(read = true, clip = c.copy(heard = true, kept = bytes != null, durationMs = c.durationMs.takeIf { it > 0 } ?: frames.toLong() * TalkAudioFormat.FRAME_MS)))
+                store.putMessage(m.copy(read = true, readUntold = m.readUntold || !m.read, clip = c.copy(heard = true, kept = bytes != null, durationMs = c.durationMs.takeIf { it > 0 } ?: frames.toLong() * TalkAudioFormat.FRAME_MS)))
                 publish()
             }
         }
@@ -3451,7 +3452,7 @@ internal class Talk(
                 it.checkAudible = false
                 if (audible(SoundPath.CLIP)) tell(it, heardStatus(it)) else cantPlay(it)
             }
-            if (!it.unheard) store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, clip = c.copy(heard = true))) } }
+            if (!it.unheard) store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, readUntold = m.readUntold || !m.read, clip = c.copy(heard = true))) } }
             publish()
         }
         if (_state.value.playing?.clip == id) {

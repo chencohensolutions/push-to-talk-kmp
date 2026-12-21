@@ -91,7 +91,8 @@ tells the phones.
 Test results land in `sharedLogic/build/test-results/<task>/*.xml`. CI: `.github/workflows/build.yml` runs both on
 every push, and compiles the shared logic for iOS; after each push to main it puts the debug APK on the rolling
 `debug-latest` prerelease (`releases/download/debug-latest/talk-debug.apk`, signed with the Mac's debug key from the
-`DEBUG_KEYSTORE` secret so it installs over a Mac build); `.github/workflows/ios.yml` builds the iOS app on one of GitHub's Macs,
+`DEBUG_KEYSTORE` secret so it installs over a Mac build; when the merged pull request's own run built the same code, same tree and commit count, main's run waits for it
+and takes its APK instead of building, and the merged pull request's other runs still going are cancelled); `.github/workflows/ios.yml` builds the iOS app on one of GitHub's Macs,
 by hand only until the app is stable (until then it is built on the owner's Mac; a failed run mails the owner).
 
 ## Gotchas
