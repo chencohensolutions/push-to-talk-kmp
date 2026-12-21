@@ -157,6 +157,20 @@ internal fun ComposeBubble(
      * is for coming back after a Send.
      */
     snapAway: Boolean = false,
+    /**
+     * How much its frame is the pill (2026-12-21, hen: "i want to redesign the textbox and plus and menu buttons"): 1,
+     * rounded ends; 0, the box's 16 dp corners, as in a thread and in the floating chat. Between them while the box
+     * travels into a thread and back. Only its shape: its colours are the box's in both (hen the same day, after a solid
+     * pill with no outline: "i want the textbox to look like a bubble as before", "the colors").
+     */
+    pill: Float = 0f,
+    /** Room kept before its words, where the wide pill has its + (the travelling box, which has none). */
+    lead: Dp = 0.dp,
+    /** The wide pill, the chat's whole writing line: [plus] inside it at its start, the [camera] at its end until there are words to send. */
+    plus: (@Composable () -> Unit)? = null,
+    camera: (() -> Unit)? = null,
+    /** How far the words just sent have left the wide pill (MessageBar.flown): while it is empty under them, its caret and its hint wait. */
+    flown: () -> Float = { 1f },
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -196,31 +210,49 @@ internal fun ComposeBubble(
     // faint and dashed").
     val dashedOnly = LocalDraftBorder.current != null
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val wide = plus != null
+    val tall = remember { intArrayOf(0) }
+    val corner = androidx.compose.ui.unit.lerp(16.dp, WRITE_PILL_CORNER, pill)
+    val frame = if (pill > 0f) androidx.compose.foundation.shape.RoundedCornerShape(corner) else LibraryShapes.Card
+    // The wide pill's end: the camera, turning into Send with words (MessageBar).
+    val end = com.chencohen.ptt.messaging.MessageBar.end(text, camera != null, saying = said != null)
+    val sendTurn by androidx.compose.animation.core.animateFloatAsState(if (end == com.chencohen.ptt.messaging.MessageBar.End.SEND) 1f else 0f, tween(180), label = "camera to send")
+    val sendShown = if (wide) sendTurn else open
     Box(modifier.fillMaxWidth(), contentAlignment = MySide) {
         Row(verticalAlignment = Alignment.CenterVertically) {
         beside?.invoke()
         Row(
-            bubbleModifier.then(if (LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
+            bubbleModifier.then(if (wide || LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
                 .then(
                     if (lifted && restHeight > 0) Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { restHeight.toDp() })
                     else Modifier.layoutSize { if (!lifted) restHeight = it },
                 )
+                // Emptied by Send, the wide pill is as tall as its words left it and comes down to one line as they leave
+                // (it came down at once, the words hanging out over its top).
+                .then(
+                    if (wide) Modifier.layout { measurable, constraints ->
+                        val held = if (text.isEmpty()) androidx.compose.ui.util.lerp(tall[0], 0, flown()) else 0
+                        val placeable = measurable.measure(constraints.copy(minHeight = maxOf(constraints.minHeight, minOf(held, constraints.maxHeight))))
+                        if (text.isNotEmpty()) tall[0] = placeable.height
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    } else Modifier,
+                )
                 .graphicsLayer { alpha = 1f - away }
                 .testTag(if (lifted) "chat-box-lifted" else "chat-box")
-                .shadow((6.dp + 2.dp * open) * lift, LibraryShapes.Card)
+                .shadow((6.dp + 2.dp * open) * lift, frame)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
-                .background(LibraryColors.Background, LibraryShapes.Card)
+                .background(LibraryColors.Background, frame)
                 .drawBehind {
                     if (open < 1f || dashedOnly) {
                         drawRoundRect(
                             dash.copy(alpha = if (dashedOnly) 0.35f else dash.alpha * (1f - open)),
-                            cornerRadius = CornerRadius(16.dp.toPx()),
+                            cornerRadius = CornerRadius(corner.toPx()),
                             style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
                         )
                     }
                 }
-                .border(1.5.dp, line.copy(alpha = if (dashedOnly) 0f else open), LibraryShapes.Card)
-                .background(line.copy(alpha = 0.08f * open), LibraryShapes.Card)
+                .border(1.5.dp, line.copy(alpha = if (dashedOnly) 0f else open), frame)
+                .background(line.copy(alpha = 0.08f * open), frame)
                 // Resting, a tap anywhere on it starts writing, not only on its words (2026-11-24, hen).
                 .then(
                     if (!editing || opens) Modifier.clickable(
@@ -228,15 +260,19 @@ internal fun ComposeBubble(
                         indication = null, role = Role.Button, onClickLabel = hint,
                     ) { startEditing() } else Modifier,
                 )
-                .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .then(if (wide) Modifier else Modifier.padding(start = 14.dp + lead, end = 8.dp, top = 8.dp, bottom = 8.dp)),
+            // As the wide pill grows upward by lines, its + and Send stay at its bottom.
+            verticalAlignment = if (wide) Alignment.Bottom else Alignment.CenterVertically,
         ) {
+            plus?.invoke()
+            // The wide pill's words: 48 dp with one line, centred between its icons.
+            val words = if (wide) Modifier.weight(1f).align(Alignment.CenterVertically).padding(vertical = 10.dp) else Modifier.weight(1f)
             if (said != null) {
                 // What I say, read only, the mic breathing at its end; what I typed comes back on release.
                 var saidLayout by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                 Text(
                     said, style = style, maxLines = 6, onTextLayout = { saidLayout = it },
-                    modifier = Modifier.weight(1f).testTag("chat-input-said").voiceCaret(saidLayout, said.length),
+                    modifier = words.testTag("chat-input-said").voiceCaret(saidLayout, said.length),
                 )
             } else BasicTextField(
                 value = field,
@@ -274,7 +310,7 @@ internal fun ComposeBubble(
                         field()
                     }
                 },
-                modifier = Modifier.weight(1f).focusRequester(focus)
+                modifier = words.then(if (wide) Modifier.graphicsLayer { alpha = if (text.isEmpty()) flown() else 1f } else Modifier).focusRequester(focus)
                     .then(
                         if (dashedOnly) Modifier.onPreviewKeyEvent { e ->
                             val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
@@ -294,31 +330,51 @@ internal fun ComposeBubble(
                         }
                     },
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(if (wide) 4.dp else 8.dp))
             // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell. Whisper is the
             // voice's only (2026-12-16, hen): Send stays as at Normal.
             val tone = com.chencohen.ptt.messaging.ChatTones.forText(LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL)
             val urgentSend = tone == com.chencohen.ptt.messaging.Tone.URGENT
-            Box(
+            Box(if (wide) Modifier.size(48.dp) else Modifier, contentAlignment = Alignment.Center) {
+            if (wide && camera != null && end != com.chencohen.ptt.messaging.MessageBar.End.SEND) {
+                val cameraLabel = stringResource(R.string.chat_attach_camera)
+                Box(
+                    Modifier.size(48.dp).graphicsLayer { alpha = if (end == com.chencohen.ptt.messaging.MessageBar.End.CAMERA) 1f - sendTurn else 0f }
+                        .clip(CircleShape)
+                        .testTag("chat-camera")
+                        .clickable(enabled = end == com.chencohen.ptt.messaging.MessageBar.End.CAMERA, role = Role.Button, onClickLabel = cameraLabel, onClick = camera),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.Camera, cameraLabel, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp)) }
+            }
+            if (!wide || sendShown > 0f) Box(
                 Modifier.size(36.dp).graphicsLayer {
-                    alpha = open
-                    scaleX = 0.7f + 0.3f * open
-                    scaleY = 0.7f + 0.3f * open
+                    alpha = sendShown
+                    scaleX = 0.7f + 0.3f * sendShown
+                    scaleY = 0.7f + 0.3f * sendShown
                 }
-                    .background(if (urgentSend) LibraryColors.Error.copy(alpha = if (text.isNotBlank()) 1f else 0.4f) else if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    // (The wide pill's is only there with words: it fades out into the camera in its own colour, not paled first.)
+                    .background(if (urgentSend) LibraryColors.Error.copy(alpha = if (wide || text.isNotBlank()) 1f else 0.4f) else if (wide || text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
                     .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
                     .testTag("chat-send")
                     .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgentSend) "urgent" else "quiet" }
-                    .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
+                    .clickable(enabled = text.isNotBlank() && sendShown > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp))
-                ToneBadge(tone, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp), size = 16.dp)
+                // (Further in on the wide pill, whose rounded end would cut it.)
+                ToneBadge(tone, if (wide) Modifier.align(Alignment.TopEnd) else Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp), size = 16.dp)
+            }
             }
         }
         }
     }
 }
+
+/** The writing box's corners: the writing bubble's own, as before (2026-12-21, hen: "the colors and shape of the current textbox should look like a bubble"); it was 26 dp, rounded ends, for a few hours. */
+internal val WRITE_PILL_CORNER = 16.dp
+
+/** How much further in the wide pill's words start than the outlined box's (its + is 48 dp, the box's side 14 dp). */
+internal val WRITE_PILL_LEAD = 34.dp
 
 /** Told its height as laid out. */
 private fun Modifier.layoutSize(height: (Int) -> Unit): Modifier = this.onSizeChanged { height(it.height) }
