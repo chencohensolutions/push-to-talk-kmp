@@ -14,8 +14,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -32,21 +36,25 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -54,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.chencohen.ptt.film.HandScale
 
 /**
  * "Talk camera test" (debug builds only; docs/screens/film-test.md): films 4K HDR and a 1080p live preview at the same
@@ -179,13 +188,13 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
                         Choice(words, "film-live-$rate", choice.liveBitrate == rate) { filmer.choose(choice.copy(liveBitrate = rate)) }
                     }
                     val hand = choice.hand
-                    Hand("Focus", "film-focus", if (hand.focus == null) "Auto" else "by hand", 1f - (hand.focus ?: 0f), 0f..1f, hand.focus == null, { filmer.choose(choice.copy(hand = hand.copy(focus = null))) }) {
+                    Hand("Focus", "film-focus", if (hand.focus == null) "Auto" else "by hand", 1f - (hand.focus ?: 0f), FOCUS, hand.focus == null, { filmer.choose(choice.copy(hand = hand.copy(focus = null))) }, { 1f - (hand.focus ?: filmer.focusNow) }) {
                         filmer.choose(choice.copy(hand = hand.copy(focus = 1f - it)))
                     }
-                    Hand("Light", "film-light", "%+.1f".format(hand.light * 2), hand.light, -1f..1f, hand.light == 0f, { filmer.choose(choice.copy(hand = hand.copy(light = 0f))) }) {
+                    Hand("Light", "film-light", "%+.1f".format(hand.light * 2), hand.light, SHARE, hand.light == 0f, { filmer.choose(choice.copy(hand = hand.copy(light = 0f))) }) {
                         filmer.choose(choice.copy(hand = hand.copy(light = it)))
                     }
-                    Hand("Colour", "film-warmth", if (hand.warmth == 0f) "Auto" else if (hand.warmth > 0) "warmer" else "cooler", hand.warmth, -1f..1f, hand.warmth == 0f, { filmer.choose(choice.copy(hand = hand.copy(warmth = 0f))) }) {
+                    Hand("Colour", "film-warmth", if (hand.warmth == 0f) "Auto" else if (hand.warmth > 0) "warmer" else "cooler", hand.warmth, SHARE, hand.warmth == 0f, { filmer.choose(choice.copy(hand = hand.copy(warmth = 0f))) }) {
                         filmer.choose(choice.copy(hand = hand.copy(warmth = it)))
                     }
                     Choice("Colour lock", "film-colour-lock", choice.colourLock) { filmer.choose(choice.copy(colourLock = !choice.colourLock)) }
@@ -218,13 +227,56 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
     }
 }
 
+private val FOCUS = HandScale(0f, 1f, 0.01f, rest = null)
+private val SHARE = HandScale(-1f, 1f, 0.05f, rest = 0f)
+
+/** The scale itself: a tap sets what is under the finger, a drag anywhere on it moves the value it has (HandScale). */
+@Composable
+private fun Ruler(value: Float, start: () -> Float, scale: HandScale, auto: Boolean, modifier: Modifier, change: (Float) -> Unit) {
+    val now by rememberUpdatedState(value)
+    val begin by rememberUpdatedState(start)
+    val changed by rememberUpdatedState(change)
+    val touch = LocalHapticFeedback.current
+    fun set(to: Float) {
+        if (to == now) return
+        if (scale.ticks(to)) touch.performHapticFeedback(HapticFeedbackType.LongPress)
+        changed(to)
+    }
+    Canvas(
+        modifier.height(48.dp)
+            .pointerInput(scale) { detectTapGestures { p -> set(scale.tapped((p.x - EDGE.toPx()) / (size.width - 2 * EDGE.toPx()))) } }
+            .pointerInput(scale) {
+                var from = 0f
+                var moved = 0f
+                detectHorizontalDragGestures(onDragStart = { from = begin(); moved = 0f }) { change, by ->
+                    change.consume()
+                    moved += by / (size.width - 2 * EDGE.toPx())
+                    set(scale.dragged(from, moved))
+                }
+            },
+    ) {
+        val edge = EDGE.toPx()
+        val wide = size.width - 2 * edge
+        val middle = size.height / 2
+        for (i in 0..20) {
+            val tall = if (i % 5 == 0) 9.dp.toPx() else 5.dp.toPx()
+            val x = edge + wide * i / 20
+            drawLine(Color(0x99FFFFFF), Offset(x, middle - tall), Offset(x, middle + tall), 1.5.dp.toPx())
+        }
+        val x = edge + wide * scale.place(value)
+        if (auto) drawCircle(Color.White, 8.dp.toPx(), Offset(x, middle), style = Stroke(2.dp.toPx())) else drawCircle(Color.White, 10.dp.toPx(), Offset(x, middle))
+    }
+}
+
+private val EDGE = 14.dp
+
 /** One thing set by hand: its slider, and Auto to give it back to the camera. */
 @Composable
-private fun Hand(name: String, tag: String, value: String, at: Float, range: ClosedFloatingPointRange<Float>, auto: Boolean, back: () -> Unit, change: (Float) -> Unit) = Row(
+private fun Hand(name: String, tag: String, value: String, at: Float, scale: HandScale, auto: Boolean, back: () -> Unit, now: () -> Float = { at }, change: (Float) -> Unit) = Row(
     Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xB3000000)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Text("$name\n$value", color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.width(64.dp))
-    Slider(at, change, Modifier.weight(1f).testTag(tag), valueRange = range, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x66FFFFFF)))
+    Ruler(at, now, scale, auto, Modifier.weight(1f).testTag(tag), change)
     Choice("Auto", "$tag-auto", auto, back)
 }
 

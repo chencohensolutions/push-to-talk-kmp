@@ -50,6 +50,9 @@ a summary line at the end.
   from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
 - When the camera refuses something it is asked for less, in this order: without pictures while filming, without steadying, without HDR, 30 a second.
   The screen says what it got.
+- **The sliders** (sharedLogic `film/HandScale.kt`, tested): a tap sets the value under the finger; a drag left or right,
+  from anywhere on the scale, moves the value it has, 0.4 of the finger's way, for small changes; a buzz at the ends
+  and at 0.
 - **The colour slider** turns the camera's white balance off and changes its red and blue from where the camera last
   had them, so the original, the live film and a picture all get it, and the colours also stay steady while it is set.
 - **Sound**: the microphone once, as a camcorder's (no noise suppression, which ruins music), encoded once (AAC 256

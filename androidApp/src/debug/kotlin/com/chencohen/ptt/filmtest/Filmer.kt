@@ -104,6 +104,10 @@ class Filmer(private val context: Context) {
     private var gains: RggbChannelVector? = null
     private var colours: ColorSpaceTransform? = null
 
+    /** Where the lens is now, 0 far to 1 near: a drag on the focus slider while on Auto starts from there. */
+    @Volatile var focusNow = 0f
+        private set
+
     /** Pictures taken while filming: a third output, used only by the one request that takes one. */
     private val stills = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.JPEG, 2).apply {
         setOnImageAvailableListener({ r -> post { r.acquireNextImage()?.use { savePicture(it) } } }, handler)
@@ -410,6 +414,8 @@ class Filmer(private val context: Context) {
         val w = way ?: return
         s.setRepeatingRequest(request(camera, w, both = film != null).build(), object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                val nearest = traits.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                result.get(CaptureResult.LENS_FOCUS_DISTANCE)?.let { if (nearest > 0f) focusNow = (it / nearest).coerceIn(0f, 1f) }
                 if (request.get(CaptureRequest.CONTROL_AWB_MODE) == CameraMetadata.CONTROL_AWB_MODE_OFF) return
                 gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS) ?: gains
                 colours = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM) ?: colours
