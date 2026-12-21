@@ -1047,6 +1047,7 @@
 "talk_turn_camera_on" = "Turn camera on";
 "talk_turn_camera_off" = "Turn camera off";
 "talk_half_hint" = "Hold the microphone and slide here";
+"talk_hands_free_video" = "Hands-free video";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";
 "talk_trace_video" = "%1$@ sent live video";

@@ -1119,6 +1119,7 @@
     <string name="talk_turn_camera_on">Turn camera on</string>
     <string name="talk_turn_camera_off">Turn camera off</string>
     <string name="talk_half_hint">Hold the microphone and slide here</string>
+    <string name="talk_hands_free_video">Hands-free video</string>
     <string name="talk_trace_my_video">You sent live video</string>
     <string name="talk_trace_my_voice">You talked</string>
     <string name="talk_trace_video">%1$s sent live video</string>

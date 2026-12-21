@@ -258,18 +258,24 @@ internal fun Modifier.pushGesture(
     onMove: (dx: Float, dy: Float, at: Long) -> Unit,
     onUp: (at: Long) -> Unit,
     onCancel: (at: Long) -> Unit,
+    /**
+     * How far (px, right) this button is drawn moved now, where it travels with the thumb (PushHalves): the finger's
+     * way is told from where it went down on the screen, not from the moving button.
+     */
+    shift: () -> Float = { 0f },
 ): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
         onDown(System.currentTimeMillis())
+        val shiftAtDown = shift()
         var ended = false
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Main)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 val d = change.position - down.position
-                onMove(d.x / density, d.y / density, System.currentTimeMillis())
+                onMove((d.x + shift() - shiftAtDown) / density, d.y / density, System.currentTimeMillis())
                 change.consume()
                 if (!change.pressed) break
             }

@@ -627,10 +627,37 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   into my face. Sliding off puts the target out; letting go anywhere else changes nothing; a tap stops sending. The
   camera warms as the slide up starts; without it allowed, it is asked once per press. There is no Voice | Video switch any more, and no
   hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it (once per
-  press since 2026-11-30; it asked again at every move past it). **The floating chat differs** (2026-12-21, hen chose A of
-  docs/screens/mocks/floating-video-switch): there the camera is the half beside the microphone, a tap or a sideways
-  slide onto it, and at rest the half is the hands-free lock (notifications.md, "Push with its half"). The chat
-  screen, the Talk tab and the lock view keep this slide.
+  press since 2026-11-30; it asked again at every move past it). **The chat's screen and the floating chat differ**
+  (2026-12-21; first the floating chat, hen chose A of docs/screens/mocks/floating-video-switch; then the chat's screen,
+  hen: "i also want in chat screen to use the same push button ux, i want better swiping animation gesture. i want
+  left side of the button will be video, right side of the button will be hands free voice"; then of the mock, "the
+  button sliding area should be smaller"): there Push has two halves, below. The Talk tab and the lock view keep this slide.
+- **Push with two halves** (2026-12-21, the chat's screen and the floating chat; shared `PushHalves`, tested in
+  `PushHalvesTest`; hen: "i also want in chat screen to use the same push button ux, i want better swiping animation gesture. i want
+  left side of the button will be video, right side of the button will be hands free voice"; then of the mock, "the
+  button sliding area should be smaller"). Push (60 dp) sits in a compact capsule 4 dp lower than it above and below, each half 36 dp
+  beside it, 20 dp glyphs, on the screen's left and right in either language (the row is laid out left to right):
+  - **At rest:** the camera on the left (`chat-half-left`, glyph `chat-half-left-camera`), the lock on the right
+    (`chat-half-right`, `chat-half-right-lock`; the red bell `chat-half-right-bell` while someone can't hear). Hold Push:
+    a plain push. Slide right 30 dp onto the lock and let go: hands-free voice (urgent on the bell). Slide left onto the
+    camera and let go: hands-free video (the camera asked for once if it isn't allowed). A tap on a half alone sends
+    nothing: it nudges and "Hold the microphone and slide here" shows above it for 2 s (`chat-half-hint`).
+  - **Hands-free voice:** the teal microphone in the middle (a tap stops). The left half is the camera: a tap, or a slide
+    from the microphone onto it, turns my video on. The right half is the lock lit teal (`chat-half-right-on`); a tap
+    there does nothing.
+  - **Hands-free video:** the whole capsule teal, the left half the crossed camera (`chat-half-left-camera-off`): a tap
+    or the same slide turns it off, the voice going on.
+  - **Silenced, paused or refused:** both halves dimmed, doing nothing (`-dim`).
+  - **The motion:** Push's circle goes with the thumb along the capsule, one to one up to the half's middle, then a
+    rubber band (a quarter of the way, at most 12 dp); up and down are not followed. The glyph of the half it nears
+    grows to 1.15 and whitens, a fill sweeps in from under Push, the other half fades to 40%. On the half: one buzz, the
+    half its lit colour (teal, red for the bell), Push's circle docks there with its ring in that colour. Letting go
+    there takes it and the circle springs back to the middle (a spring, about 250 ms, a little overshoot); letting go
+    short of it springs back and the push ends plainly. Sliding back off before letting go puts it out, with a lighter
+    tick. With the system's animations off, no travel: only the colours change. The finger's way is read from where it
+    went down on the screen, not from the moving circle (`pushGesture`'s `shift`).
+  - No targets above or to the left of Push here any more (`chat-mute-camera-on`/`-off` and the slide-up lock are the
+    Talk tab's and the lock view's only).
 - **My live microphone** (2026-12-09, hen chose "Teal microphone that stops": the grey Stop with its crossed
   microphone, and before it the coral "■ Stop", were "alarming with no reason"): while I send hands-free, Push's place
   is a teal circle with a white microphone and a soft ring breathing with my voice (`chat-stop-sending`); a tap stops

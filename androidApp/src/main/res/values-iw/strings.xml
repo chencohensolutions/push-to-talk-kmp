@@ -1134,6 +1134,7 @@
     <string name="talk_turn_camera_on">הדלקת המצלמה</string>
     <string name="talk_turn_camera_off">כיבוי המצלמה</string>
     <string name="talk_half_hint">להחזיק את המיקרופון ולהחליק לכאן</string>
+    <string name="talk_hands_free_video">וידאו ללא ידיים</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>
     <string name="talk_trace_video">%1$s: וידאו חי</string>

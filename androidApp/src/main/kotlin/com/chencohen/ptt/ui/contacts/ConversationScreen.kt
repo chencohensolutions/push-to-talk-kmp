@@ -2841,8 +2841,9 @@ private fun ConversationScreenIn(
                             // The floating chat has no × (2026-11-29, hen: "remove the x button"): a tap outside
                             // it, a swipe or Back sends it away.
                             oneLine = split != null,
-                            // The floating chat's two-part Push (FloatingHalf; 2026-12-21, hen chose A).
-                            half = split != null && !inCard,
+                            // Push with two halves, the chat's screen and the floating chat alike (PushHalves; 2026-12-21,
+                            // hen: "i also want in chat screen to use the same push button ux"). Not the Talk tab ([stage]), which keeps its own.
+                            half = !inCard && stage == null,
                             urgent = here.mine?.urgent == true,
                             cantHear = someoneCantHear,
                             ring = here.pushRing,

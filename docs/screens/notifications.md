@@ -933,23 +933,12 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   video from my phone and see the Flicker"): a pull on the handle moves the drawer's window, and the finger's place was
   worked out from the window's place read back while it moved, which lags; the drawer jumped between two places about 25
   times a second under the finger. Now the pull goes by the finger's own place on the screen.
-- **Push with its half** (2026-12-21, hen chose A of docs/screens/mocks/floating-video-switch, "microphone with a camera
-  half"; hen: "when window is small height while handsfree, swiping the mic up it is not clear where the camera icon is,
-  its behind the ui"; then a hands-free half at rest, "slide only", so a stray tap can't open the microphone). Push
-  (60 dp, in its place) sits on the start of a capsule as high as it, the row's button colour, 52 dp longer toward the
-  row's inside (right, toward Hang up, in either language), with a 2 dp ring of the drawer's colour around Push. The
-  half (`chat-half`, its glyph tagged `chat-half-lock`, `chat-half-camera-off` or `chat-half-camera-on` by my camera's
-  state, `chat-half-dim`) holds the next step up (shared `FloatingHalf`, tested in `FloatingHalfTest`):
-  - **At rest: a lock** (a bell while someone can't hear). Hold Push, slide sideways onto it (one buzz, it fills coral
-    under the thumb) and let go there: hands-free, as today's side target did. A tap on it alone sends nothing: it nudges
-    and "Hold the microphone and slide here" shows above it for 2 s. A plain hold and release still sends a push.
-  - **Hands-free voice: a camera.** A tap on it, or a slide from the teal microphone onto it and letting go there (it
-    fills teal), turns my video on: "Turn camera on". **Hands-free video:** the whole capsule is teal with a white
-    camera, and a tap or the same slide turns the camera off and voice goes on: "Turn camera off". The camera is asked
-    for once when not allowed. A tap on the microphone still stops.
-  - **Silenced, paused or refused:** the half is dimmed and does nothing.
-  - No targets above or to the left of Push in the floating chat any more: nothing lands behind the header. The glyph
-    and the colours change in the row's 300 ms move; the text box is narrower, its hint on one line cut with "…".
+- **Push with two halves** (2026-12-21; first one half, hen chose A of docs/screens/mocks/floating-video-switch,
+  "microphone with a camera half"; hen: "when window is small height while handsfree, swiping the mic up it is not clear
+  where the camera icon is, its behind the ui"; then the chat's screen the same, hen: "left side of the button will be
+  video, right side of the button will be hands free voice", and smaller, "the button sliding area should be smaller"):
+  the chat's screen's Push, the camera half left and the lock half right, shared `PushHalves` (conversation.md, "Push
+  with two halves"). No targets above or to the left of Push in the floating chat: nothing lands behind the header.
 - **Its row on one line** (2026-12-21, hen: "the bottom row is not aligned, the textbox is lower"): the writing box was
   16 dp lower than Silence, Push and Hang up on the emulator (about 15 dp on the S25). Since the drawer's window reaches
   the screen's bottom (above, "No flicker when it is pulled open"), the navigation bar's inset was added under the

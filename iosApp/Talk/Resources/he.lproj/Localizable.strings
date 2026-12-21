@@ -1046,6 +1046,7 @@
 "talk_turn_camera_on" = "הדלקת המצלמה";
 "talk_turn_camera_off" = "כיבוי המצלמה";
 "talk_half_hint" = "להחזיק את המיקרופון ולהחליק לכאן";
+"talk_hands_free_video" = "וידאו ללא ידיים";
 "talk_trace_my_video" = "שלחת וידאו חי";
 "talk_trace_my_voice" = "דיברת";
 "talk_trace_video" = "%1$@: וידאו חי";
