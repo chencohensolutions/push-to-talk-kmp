@@ -57,6 +57,9 @@ class LivePicture {
     /** How the screen is turned (Surface.ROTATION_*), so both pictures are upright. */
     @Volatile var rotation = Surface.ROTATION_0
 
+    /** The live encoder gets no pictures while this is on: the live film is paused. */
+    @Volatile var hushed = false
+
     /** Pictures given to the live encoder since it was set. */
     @Volatile var encoded = 0
         private set
@@ -215,7 +218,7 @@ class LivePicture {
         }
         val at = camera.timestamp
         encoder?.let { t ->
-            if (at - lastEncodedNs >= LIVE_FRAME_NS && current(t.surface)) {
+            if (!hushed && at - lastEncodedNs >= LIVE_FRAME_NS && current(t.surface)) {
                 lastEncodedNs = at
                 paint(t, ordinary = !deep)
                 EGLExt.eglPresentationTimeANDROID(display, t.surface, at)

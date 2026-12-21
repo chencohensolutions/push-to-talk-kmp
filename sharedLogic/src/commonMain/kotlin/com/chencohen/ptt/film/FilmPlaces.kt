@@ -1,0 +1,72 @@
+package com.chencohen.ptt.film
+
+/** A piece of the camera's screen, in dp from the screen's top left. */
+data class FilmBox(val x: Float, val y: Float, val width: Float, val height: Float) {
+    val right get() = x + width
+    val bottom get() = y + height
+    val centreX get() = x + width / 2
+    val centreY get() = y + height / 2
+    fun holds(px: Float, py: Float) = px in x..right && py in y..bottom
+
+    companion object {
+        fun around(cx: Float, cy: Float, width: Float, height: Float = width) = FilmBox(cx - width / 2, cy - height / 2, width, height)
+    }
+}
+
+/**
+ * Where everything on the camera's screen is (hen chose Fable's design A, 2026-12-22; its numbers are for 360 by 780 dp
+ * with 32 above and 24 below). Held to the safe edges: [left], [top], [right], [bottom] are what the phone keeps for its
+ * cutout and bars. Upright, everything a thumb does is at the bottom; sideways ([wide]) it is one column at the right.
+ * [zooms] is how many zoom buttons there are.
+ */
+class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, right: Float, bottom: Float, val zooms: Int) {
+    val wide = width > height
+    private val start = left + if (wide) 16 else 12
+    private val end = width - right
+    private val low = height - bottom
+
+    // Sideways the column needs 320 dp; it stands in the middle of the height there is.
+    private val column = if (wide) (top + low) / 2 - 178 else 0f
+
+    /** Focus, Light and Colour, by their place in that order. */
+    val hands: List<FilmBox> = if (wide) {
+        listOf(110f, 64f, 18f).map { FilmBox(end - 200, column + it, 92f, 40f) }
+    } else {
+        val each = (end - 12 - start - 24) / 3
+        List(3) { FilmBox(start + it * (each + 12), low - 204, each, 44f) }
+    }
+
+    /** The zoom buttons, the widest view first. */
+    val zoom: List<FilmBox> = List(zooms) {
+        if (wide) FilmBox(end - 176, column + 294 - 44 * it, 44f, 44f)
+        else FilmBox((start + end - 12) / 2 - (zooms * 48 - 4) / 2f + it * 48, low - 152, 44f, 44f)
+    }
+
+    /** Stop, where the slide ends. */
+    val stop = if (wide) FilmBox.around(end - 56, column + 172, 72f) else FilmBox.around((start + end - 12) / 2, low - 58, 72f)
+    val photo = if (wide) FilmBox.around(end - 56, column + 62, 52f) else FilmBox.around(hands[2].centreX, low - 58, 52f)
+    val mark = if (wide) FilmBox.around(end - 56, column + 274, 52f) else FilmBox.around(hands[0].centreX, low - 58, 52f)
+
+    /** The slide that starts the film: along the bottom, or standing in Stop's column. */
+    val slide = if (wide) FilmBox(end - 84, column + 48, 56f, 264f) else FilmBox((start + end - 12) / 2 - 132, low - 78, 264f, 56f)
+
+    /** The ruler's band, the zoom dial's too. It lies down sideways as well: left and right keep one meaning. */
+    val ruler = if (wide) FilmBox(maxOf(start, end - 556), low - 116, minOf(344f, end - 212 - start), 104f) else FilmBox(start - 4, low - 316, end - start - 4, 104f)
+
+    /** The two strips' lower edge, and where the photo's ends (sideways it starts after the mark's). */
+    val stripsBottom = if (wide) low - 16 else low - 212
+
+    /** The top rows: their ends, and their middles. */
+    val rowStart = start
+    val rowEnd = if (wide) end - 216 else end - 12
+    val row1 = top + if (wide) 32 else 26
+    val row2 = top + if (wide) 74 else 68
+    val notices = top + if (wide) 98 else 92
+
+    /** The line that says who will see it. */
+    val hint = if (wide) low - 44 else low - 101
+
+    /** The panel of what is set before filming, and the live card: where each starts, and the lowest it may reach. */
+    val panel = if (wide) FilmBox(rowEnd - 336, top + 56, 336f, low - 12 - top - 56) else FilmBox(start, top + 52, rowEnd - start, low - top - 64)
+    val card = FilmBox(start, top + if (wide) 54 else 48, minOf(312f, rowEnd - start), low - 12 - top - if (wide) 54 else 48)
+}

@@ -1,7 +1,10 @@
 package com.chencohen.ptt.filmtest
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTimestamp
 import android.media.MediaCodec
@@ -12,6 +15,7 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import java.io.FileDescriptor
@@ -48,6 +52,9 @@ class FilmFile(fd: FileDescriptor, turnDegrees: Int) {
     @Volatile var failed: String? = null
         private set
 
+    /** What comes is left out while this is on: the live film is paused. */
+    @Volatile var hushed = false
+
     @Synchronized
     fun videoFormat(format: MediaFormat) {
         if (video < 0 && !closed) video = muxer.addTrack(format)
@@ -70,7 +77,7 @@ class FilmFile(fd: FileDescriptor, turnDegrees: Int) {
 
     @Synchronized
     fun write(isVideo: Boolean, data: ByteBuffer, info: MediaCodec.BufferInfo) {
-        if (closed || info.size <= 0 || info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) return
+        if (closed || hushed || info.size <= 0 || info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) return
         if (started) {
             put(isVideo, data, info)
             return
@@ -202,6 +209,11 @@ class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: I
             .onFailure { Log.w("FilmTest", "bitrate", it) }
     }
 
+    /** The next picture is one a viewer can start from. */
+    fun keyPicture() {
+        runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
+    }
+
     /** Writes what is still inside, then goes. */
     fun finish() {
         if (runCatching { codec.signalEndOfInputStream() }.isSuccess && !ended.await(3, TimeUnit.SECONDS)) Log.w("FilmTest", "the encoder didn't end")
@@ -216,21 +228,42 @@ class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: I
     }
 }
 
-/** The microphone once, encoded once (AAC, stereo, no noise suppression: music), into every one of [files]. */
-class FilmSound(private val files: List<FilmFile>) {
+/**
+ * The microphone once, stereo at 48 kHz, encoded for each film at its own bitrate. A microphone plugged into the phone is
+ * used before the phone's own. [natural]: the sound with as little of the phone's own work on it as it offers, also turned
+ * while filming: the other microphone source is opened first and takes over where this one ends, and any gap is silence, so
+ * the sound stays in step with the pictures.
+ */
+class FilmSound(context: Context, private val films: List<Track>, @Volatile var natural: Boolean) {
+    class Track(val file: FilmFile, val bitrate: Int)
+
+    private val manager = context.getSystemService(AudioManager::class.java)
     @Volatile private var on = true
     @Volatile var failed: String? = null
+        private set
+
+    /** Which microphone it is, in words. */
+    @Volatile var mic = ""
         private set
 
     // The loudest sample since the last look (0 to 32768), and how many pieces hit the top.
     private val loudest = AtomicInteger()
     private val clipped = AtomicInteger()
+    private val lately = AtomicInteger()
+    @Volatile private var clippedAt = 0L
 
     /** The loudest since the last call, in decibels under full (0: distorting, null: nothing came). */
     fun peak(): Int? = loudest.getAndSet(0).takeIf { it > 0 }?.let { (20 * log10(it / 32768.0)).roundToInt() }
 
     /** Pieces of sound so far (21 ms each) that hit full level: what a loud concert distorts. */
     val distorted: Int get() = clipped.get()
+
+    /** The loudest since the last call, and whether it distorted in the last two seconds. */
+    fun level(): FilmLevel {
+        val most = lately.getAndSet(0)
+        val share = if (most == 0) 0f else ((20 * log10(most / 32768f) + 48) / 48).coerceIn(0f, 1f)
+        return FilmLevel(share, clippedAt != 0L && SystemClock.elapsedRealtime() - clippedAt < 2_000)
+    }
 
     private val worker = thread(name = "film-sound") { runCatching { run() }.onFailure { Log.w("FilmTest", "sound", it); failed = it.message ?: "no sound" } }
 
@@ -239,75 +272,179 @@ class FilmSound(private val files: List<FilmFile>) {
         worker.join(3_000)
     }
 
+    /** One microphone source, recording. */
     @SuppressLint("MissingPermission") // The screen asks before filming.
-    private fun run() {
-        val room = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        val mic = AudioRecord(MediaRecorder.AudioSource.CAMCORDER, RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT, maxOf(room * 4, RATE))
-        check(mic.state == AudioRecord.STATE_INITIALIZED) { mic.release(); "the microphone can't be used" }
-        val aac = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        try {
-            aac.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2).apply {
+    private inner class Mic(val natural: Boolean) {
+        private val raw = manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        private val source = when {
+            !natural -> MediaRecorder.AudioSource.CAMCORDER
+            raw -> MediaRecorder.AudioSource.UNPROCESSED
+            // Android's advice where there is no unprocessed sound: this one has no automatic level.
+            else -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+        }
+        private val record = AudioRecord(
+            source, RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT) * 4, RATE),
+        )
+        private val stamp = AudioTimestamp()
+        private var frames = 0L
+        private var told = false
+
+        init {
+            try {
+                check(record.state == AudioRecord.STATE_INITIALIZED) { "the microphone can't be used" }
+                manager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+                    ?.let { record.preferredDevice = it }
+                record.startRecording()
+                check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "the microphone didn't start" }
+            } catch (e: Exception) {
+                record.release()
+                throw e
+            }
+        }
+
+        /** Fills [pcm]; when its first sample was heard, in nanoseconds on the clock the camera's pictures are timed by, and how many bytes. */
+        fun read(pcm: ByteArray): Pair<Long, Int> {
+            val got = record.read(pcm, 0, pcm.size)
+            check(got >= 0) { "the microphone stopped ($got)" }
+            val count = got / FRAME
+            val at = if (record.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
+                stamp.nanoTime + (frames - stamp.framePosition) * 1_000_000_000L / RATE
+            } else {
+                System.nanoTime() - count * 1_000_000_000L / RATE
+            }
+            frames += count
+            if (!told) {
+                told = true
+                val device = record.routedDevice
+                val usb = device?.type == AudioDeviceInfo.TYPE_USB_DEVICE || device?.type == AudioDeviceInfo.TYPE_USB_HEADSET
+                mic = (if (usb) "${device?.productName}" else "the phone's microphone") + if (natural) ", natural" else ""
+                Log.i("FilmTest", "sound from $mic (source $source, unprocessed offered $raw)")
+            }
+            return at to got
+        }
+
+        fun close() {
+            runCatching { record.stop() }
+            record.release()
+        }
+    }
+
+    /** One film's AAC encoder. */
+    private class Voice(val track: Track) {
+        val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        val info = MediaCodec.BufferInfo()
+        var ended = false
+
+        fun begin() {
+            codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, 256_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, track.bitrate)
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, PIECE)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            aac.start()
-            mic.startRecording()
-            val info = MediaCodec.BufferInfo()
-            val stamp = AudioTimestamp()
+            codec.start()
+        }
+
+        fun put(pcm: ByteArray, size: Int, atUs: Long, last: Boolean) {
+            val index = codec.dequeueInputBuffer(500_000)
+            if (index >= 0) {
+                codec.getInputBuffer(index)!!.apply { clear(); put(pcm, 0, size) }
+                codec.queueInputBuffer(index, 0, size, atUs, if (last) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+            } else {
+                check(!last) { "the sound's encoder is stuck" }
+            }
+        }
+
+        /** Writes what is ready; at the end ([last]) all of it. */
+        fun drain(last: Boolean) {
+            while (!ended) {
+                val index = codec.dequeueOutputBuffer(info, if (last) 100_000 else 0)
+                if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    track.file.audioFormat(codec.outputFormat)
+                    continue
+                }
+                if (index < 0) return
+                codec.getOutputBuffer(index)?.let { track.file.write(false, it, info) }
+                codec.releaseOutputBuffer(index, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) ended = true
+            }
+        }
+
+        fun release() {
+            runCatching { codec.stop() }
+            codec.release()
+        }
+    }
+
+    private fun run() {
+        val voices = ArrayList<Voice>()
+        var mic: Mic? = null
+        try {
+            films.forEach { voices += Voice(it).also { v -> v.begin() } }
+            mic = Mic(natural)
             val pcm = ByteArray(PIECE)
-            var frames = 0L
-            var last = false
+            val silence = ByteArray(PIECE)
+            // Where the sound given so far ends; the next piece should start there.
+            var end = 0L
+            var switched = false
             while (true) {
-                if (!last) {
-                    last = !on
-                    val got = mic.read(pcm, 0, pcm.size)
-                    check(got >= 0) { "the microphone stopped ($got)" }
-                    val count = got / FRAME
-                    // When this piece's first sample was heard, on the clock the camera's pictures are timed by.
-                    val at = if (mic.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
-                        stamp.nanoTime + (frames - stamp.framePosition) * 1_000_000_000L / RATE
-                    } else {
-                        System.nanoTime() - count * 1_000_000_000L / RATE
+                val last = !on
+                if (natural != mic!!.natural && !last) {
+                    mic = other(mic)
+                    switched = true
+                }
+                var (at, got) = mic!!.read(pcm)
+                var from = 0
+                if (switched && got > 0) {
+                    val early = ((end - at) * RATE / 1_000_000_000L).coerceAtLeast(0)
+                    if (early > 0) {
+                        // Heard twice, by both sources: the new one's is left out.
+                        from = (early * FRAME).coerceAtMost(got.toLong()).toInt()
+                        at += from / FRAME * 1_000_000_000L / RATE
                     }
-                    frames += count
-                    hear(pcm, got)
-                    val index = aac.dequeueInputBuffer(500_000)
-                    if (index >= 0) {
-                        aac.getInputBuffer(index)!!.apply { clear(); put(pcm, 0, got) }
-                        aac.queueInputBuffer(index, 0, got, at / 1000, if (last) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
-                    } else {
-                        check(!last) { "the sound's encoder is stuck" }
+                    if (from < got) {
+                        switched = false
+                        var missing = (at - end) * RATE / 1_000_000_000L
+                        Log.i("FilmTest", "the microphone was changed with ${missing * 1000 / RATE} ms of silence")
+                        while (missing > 0) {
+                            val size = minOf(missing, (PIECE / FRAME).toLong()).toInt() * FRAME
+                            voices.forEach { it.put(silence, size, end / 1000, false); it.drain(false) }
+                            end += size / FRAME * 1_000_000_000L / RATE
+                            missing -= size / FRAME
+                        }
                     }
                 }
-                while (true) {
-                    val index = aac.dequeueOutputBuffer(info, if (last) 100_000 else 0)
-                    if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        files.forEach { it.audioFormat(aac.outputFormat) }
-                        continue
-                    }
-                    if (index < 0) {
-                        if (last) return
-                        break
-                    }
-                    aac.getOutputBuffer(index)?.let { b -> files.forEach { it.write(false, b, info) } }
-                    aac.releaseOutputBuffer(index, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
-                }
+                val piece = if (from == 0) pcm else pcm.copyOfRange(from, got)
+                val size = got - from
+                hear(piece, size)
+                if (size > 0 || last) voices.forEach { it.put(piece, size, at / 1000, last) }
+                end = maxOf(end, at + size / FRAME * 1_000_000_000L / RATE)
+                voices.forEach { it.drain(last) }
+                if (last) return
             }
         } finally {
-            runCatching { mic.stop() }
-            mic.release()
-            runCatching { aac.stop() }
-            aac.release()
+            mic?.close()
+            voices.forEach { it.release() }
         }
+    }
+
+    /** The other source in [old]'s place; where the phone gives only one at a time, after letting [old] go. */
+    private fun other(old: Mic): Mic {
+        val next = runCatching { Mic(!old.natural) }.onFailure { Log.w("FilmTest", "both sources at once", it) }.getOrNull()
+        old.close()
+        return next ?: Mic(!old.natural)
     }
 
     private fun hear(pcm: ByteArray, size: Int) {
         var most = 0
         for (i in 0 until size - 1 step 2) most = maxOf(most, abs((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)))
         loudest.accumulateAndGet(most, ::maxOf)
-        if (most >= FULL) clipped.incrementAndGet()
+        lately.accumulateAndGet(most, ::maxOf)
+        if (most >= FULL) {
+            clipped.incrementAndGet()
+            clippedAt = SystemClock.elapsedRealtime()
+        }
     }
 
     private companion object {

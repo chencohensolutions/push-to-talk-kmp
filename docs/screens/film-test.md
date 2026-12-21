@@ -23,18 +23,33 @@ sent.
 starts nothing. **Film** starts, **Stop** ends; leaving the screen ends it too, and what was filmed is kept. Both films
 go to the gallery, Movies › Talk camera test: "… original 4K HDR.mp4" and "… live 1080p HDR.mp4".
 
+The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawing and spec in the project's files,
+`camera-final/`), with what isn't built yet left out: who it goes to, who is watching, messages, sending a photo.
+
+- **Below**, always in the same place: Focus, Light and Colour, the zoom, and the slide that starts the film and turns
+  into Stop (held for a second). Beside Stop, Mark and Photo. Sideways they are one column at the right.
+- **A ruler** opens over them from its button and leaves three seconds after the last touch: the zoom's dial too, by
+  holding or dragging the zoom. Auto, or two taps on a white button, gives the control back to the camera.
+- **On the picture**: a tap sets focus and light for that spot; a long press also locks both, until a tap; two fingers zoom.
+- **Above**: before filming, the pill with what is set for the whole film, and the room left. While filming, the time
+  (a tap opens the live film's card), the sound's level (orange once it distorts), and the time left when it is under 15
+  minutes. After four seconds untouched it all dims; Stop, Photo, Mark and Resume still answer at once.
+- The places are in sharedLogic, `film/FilmPlaces.kt`; the zoom's scale in `ZoomDial.kt`, a touch's place on the sensor
+  in `FilmSpot.kt`, the room for filming in `FilmRoom.kt`, all tested. The screen (`FilmScreen.kt`, `FilmRuler.kt`,
+  `FilmLook.kt`) knows nothing of Android's camera, only `FilmState` and `FilmActions`. English and left to right only.
+
 | Control | Tag |
 |---|---|
-| Film, Stop | `film-start`, `film-stop` |
-| Lens (.6, 1, 2, 3, those the phone has) | `film-zoom-<n>` |
-| The live film's bitrate, also while filming | `film-live-5000000`, `film-live-3000000`, `film-live-1500000` |
-| HDR, the live film in HDR too, pictures a second (before filming) | `film-hdr`, `film-live-hdr`, `film-fps-30`, `film-fps-60` |
-| The original's bitrate (before filming) | `film-original-10`, `film-original-30`, `film-original-50`, `film-original-80` |
-| Focus (far to near), light (-2 to +2), colour (cool to warm), each with Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, and `…-auto` |
-| Colour lock (white balance), also while filming | `film-colour-lock` |
-| Stabilizer, also while filming | `film-steady` |
-| Take a picture while filming (Pictures › Talk camera test) | `film-picture` |
-| What the camera agreed to; the numbers; what was saved | `film-camera`, `film-numbers`, `film-message` |
+| The slide, Stop | `film-start`, `film-stop` |
+| The picture | `film-view` |
+| Zoom (.6, 1, 2, 3, those the phone has), its dial | `film-zoom-<n>`, `film-zoom-scale` |
+| Focus, light (-2 to +2), colour: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, and `…-scale`, `…-auto` |
+| Colour lock (white balance), on its ruler | `film-colour-lock` |
+| Photo (Pictures › Talk camera test), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
+| Before filming: the pill, the original's bitrate, HDR, pictures a second, grid | `film-settings`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-grid` |
+| Before filming and during it: stabilizer, natural sound, test numbers | `film-steady`, `film-natural`, `film-show-numbers` |
+| While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
+| What is told: the camera, what was saved, the room, the time left, the sound | `film-camera`, `film-message`, `film-room`, `film-time-left`, `film-sound` |
 
 The log (`adb logcat -s FilmTest`) has what the camera offers, each way it refused, the numbers every 10 seconds, and
 a summary line at the end.
@@ -52,7 +67,8 @@ a summary line at the end.
 - When the camera refuses something it is asked for less, in this order: without pictures while filming, without steadying, without HDR, 30 a second.
   The screen says what it got.
 - **The stabilizer** is the camera's own. Turned while filming, the picture jumps (it crops to steady) and may stop for a
-  moment: the numbers and the log say the longest gap between two pictures in the two seconds after, and how many were lost.
+  moment: the numbers and the log say the longest gap between two pictures in the two seconds after. The S25 stops for about 0.6 s
+  each time, in both films (2026-12-22), so it is better chosen before filming.
 - **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time
   only (1/30 s), so in a dark hall it has more grain than the phone's own camera app, which merges several.
 - **The live film's bitrate is kept even** (constant bitrate, where the encoder has it): with a variable one the S25
@@ -62,8 +78,14 @@ a summary line at the end.
   and at 0.
 - **The colour slider** turns the camera's white balance off and changes its red and blue from where the camera last
   had them, so the original, the live film and a picture all get it, and the colours also stay steady while it is set.
-- **Sound**: the microphone once, as a camcorder's (no noise suppression, which ruins music), encoded once (AAC 256
-  kbit/s, stereo) into both files.
+- **Sound**: the microphone once, stereo at 48 kHz, as a camcorder's (Talk adds no noise suppression, which ruins music),
+  encoded for each film: AAC at 512 kbit/s in the original (the format's stereo limit is 576), 256 in the live one, which
+  has to be sent. A microphone plugged in by USB is used before the phone's own.
+- **Natural sound** (hen, 2026-12-22, before and during filming) takes Android's unprocessed microphone source, or where a
+  phone has none the voice recognition one, which has no automatic level. A source can't be changed while it records, so
+  the other one is opened beside it and takes over; what is missing between them is silence, and the log says how long.
+- **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** are only
+  listed in the film's summary for now.
 - The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
   `max_blob_mb`, 20 GB by default, so a long original needs that raised.
 - The numbers also say how long the free space lasts at the chosen bitrates (and the battery, once a film has used 2%),
@@ -76,3 +98,5 @@ a summary line at the end.
 Sliders for focus, light and colour, and a tap on the picture for focus and light; a sound level; the time left; a colour lock; pausing
 the live while filming goes on; marking a moment viewers can jump to; the chat's messages shown briefly while filming.
 The original's bitrate is chosen before filming (10, 30, 50, 80 Mbit/s); the live one goes between 5, 3 and 1.5 by itself.
+
+Later (hen, 2026-12-22): lossless sound, a FLAC file beside the film or inside it.
