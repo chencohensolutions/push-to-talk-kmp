@@ -1757,10 +1757,23 @@ object QuickReplyWindow {
         val all = drawerMessages.value
         val isOpen = opened.value
         // Closed, only the newest three (2026-12-12, hen picked Fable's B, project files floating-chat-compact/).
-        val messages = FloatingBubbles.listed(all, isOpen)
-        val hidden = FloatingBubbles.hidden(all, isOpen)
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty() && pendingJump.value == null) list.animateScrollToItem(messages.size - 1) }
+        // My draft as a bubble at the list's end, and the message it became in its place (MyDraft, 2026-12-21, hen): the
+        // chat's rows say both. A text of mine they don't have yet waits for them (a frame or two), so the draft's bubble
+        // and its message are never both shown: on the frame it comes, it is the draft's very item (its key).
+        val chatRows = parts.rows.value
+        val mine = parts.draft.value?.takeIf { it.lifts }
+        val myRow = chatRows?.myDraft?.takeIf { mine != null }
+        // Closed, my draft is one of its newest three (FloatingBubbles): the message it becomes takes its place.
+        val known = remember(chatRows) { chatRows?.messages?.mapTo(HashSet()) { it.id } }
+        val waited = if (mine == null || known == null) all else all.filter { !(it.outgoing && it.clip == null && it.media == null && it.id !in known) }
+        val messages = FloatingBubbles.listed(waited, isOpen, myRow != null)
+        val hidden = FloatingBubbles.hidden(waited, isOpen, myRow != null)
+        val entries: List<Pair<String, TextMessage?>> = messages.map { (chatRows?.keyOf(it.id) ?: it.id) to it } + listOfNotNull(myRow?.let { it.key to null })
+        // To the end as one comes (by its row's key: the message my draft became is the draft's item, already there).
+        LaunchedEffect(entries.lastOrNull()?.first) { if (entries.isNotEmpty() && pendingJump.value == null) list.animateScrollToItem(entries.size - 1, Int.MAX_VALUE / 2) }
+        // My draft growing by lines: the list's end stays in view.
+        LaunchedEffect(myRow?.text?.length) { if (myRow != null && entries.isNotEmpty() && pendingJump.value == null) list.scrollToItem(entries.size - 1, Int.MAX_VALUE / 2) }
         // Opened by its pill: once the whole list is in, it glides to the first unseen one.
         LaunchedEffect(isOpen, messages.size) {
             val to = pendingJump.value ?: return@LaunchedEffect
@@ -1966,8 +1979,11 @@ object QuickReplyWindow {
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            items(messages, key = { it.id }) { message ->
-                                Box(Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES) }
+                            items(entries, key = { it.first }) { (key, message) ->
+                                val own = myRow?.takeIf { it.key == key && message == null }
+                                // My draft deleted to nothing is gone at once, as the box comes back to the row (a fading item
+                                // was left drawn faintly over the message above as the drawer shrank).
+                                Box(if (own != null) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) { DrawerBubble(context, current, state, message, if (isOpen) FloatingBubbles.OPEN_LINES else FloatingBubbles.CLOSED_LINES, own, mine, wasDraft = key != message?.id) }
                             }
                         }
                         // In the card there is no header: the pill stays over the top of the list.
@@ -2101,7 +2117,14 @@ object QuickReplyWindow {
 
     /** One message as the chat's own bubble, solid, on its side of the drawer; a tap opens the chat (a voice's play button plays it there). */
     @Composable
-    private fun DrawerBubble(context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, message: TextMessage, lines: Int) {
+    private fun DrawerBubble(
+        context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, real: TextMessage?, lines: Int,
+        /** My draft's row (MyDraft), drawn as the message it will be; [draft] the box's; [wasDraft]: the message it became. */
+        own: com.chencohen.ptt.messaging.ChatRow.LiveDraft? = null,
+        draft: com.chencohen.ptt.ui.contacts.ChatDraft? = null,
+        wasDraft: Boolean = false,
+    ) {
+        val message = real ?: TextMessage(own?.key.orEmpty(), current, outgoing = true, body = own?.text.orEmpty(), at = System.currentTimeMillis(), status = com.chencohen.ptt.messaging.MessageStatus.PENDING)
         // Shared media is a bubble of one line here, in the words the chat list says it with.
         val line = if (message.media != null) com.chencohen.ptt.ui.contacts.previewOf(message) else null
         val group = Group.idOf(current) != null
@@ -2120,13 +2143,29 @@ object QuickReplyWindow {
         val calls = com.chencohen.ptt.ui.contacts.BubbleCalls(playVideo = { openChat(context, current) }, removeItem = { _, _ -> }, playing = { state.talk.playing })
         val open = stringResource(R.string.quick_reply_open)
         Box(Modifier.fillMaxWidth()) {
+            Row(Modifier.align(if (message.outgoing) Alignment.BottomEnd else Alignment.BottomStart), verticalAlignment = Alignment.Bottom) {
+            // My draft's Send beside it, outside its bubble (some keyboards have no Send key; Enter sends here).
+            if (own != null && own.text.isNotBlank() && draft?.sending == null) {
+                val sendLabel = stringResource(R.string.chat_send)
+                Box(
+                    Modifier.padding(end = 6.dp).size(28.dp).background(LibraryColors.Writing, CircleShape)
+                        .testTag("my-draft-send")
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = sendLabel) { draft?.send?.invoke() },
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.ArrowUp, sendLabel, tint = Color.White, modifier = Modifier.size(14.dp)) }
+            }
             Box(
-                Modifier.align(if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart)
+                Modifier
                     .clip(LibraryShapes.Card)
-                    .clickable(onClickLabel = open) { openChat(context, current) }
-                    .testTag("quick-bubble-${message.id}"),
+                    .then(if (own != null) Modifier else Modifier.clickable(onClickLabel = open) { openChat(context, current) })
+                    .testTag(if (own != null) "floating-draft-bubble" else "quick-bubble-${message.id}"),
             ) {
-                com.chencohen.ptt.ui.contacts.Bubble(shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = reach, fit = true, maxLines = lines, dense = true)
+                com.chencohen.ptt.ui.contacts.Bubble(
+                    shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = if (own != null) com.chencohen.ptt.messaging.ReadMarks.Reach.SENDING else reach, fit = true, maxLines = if (own != null) Int.MAX_VALUE else lines, dense = true,
+                    drafting = own != null, draftCaret = own?.caret, draftTap = if (own != null) { at -> draft?.tap?.invoke(at) } else null,
+                    fillFloor = if (own != null || wasDraft) com.chencohen.ptt.ui.contacts.DRAFT_FILL else 0f,
+                )
+            }
             }
         }
     }
@@ -2311,6 +2350,8 @@ object QuickReplyWindow {
                     retry = { openChat(context, current) },
                     typing = { on -> sendTyping(context, current, on) },
                     draft = { text, s, e ->
+                        // Typing is using it: the window doesn't close by itself right after a Send (QuickReply.idle).
+                        touchedAt.longValue = System.currentTimeMillis()
                         typed.value = text
                         sendDraft(context, current, text, s, e)
                     },

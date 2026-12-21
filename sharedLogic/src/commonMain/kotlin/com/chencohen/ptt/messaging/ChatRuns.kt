@@ -24,7 +24,8 @@ object ChatRuns {
     private fun writer(row: ChatRow): String? = when (row) {
         is ChatRow.Message -> row.bubble.message.takeIf { bubbled(it) }?.let { if (it.outgoing) "" else it.author ?: "?" }
         is ChatRow.Landed -> row.message.takeIf { bubbled(it) }?.let { if (it.outgoing) "" else it.author ?: "?" }
-        is ChatRow.LiveDraft -> if (row.mine || row.box) null else row.who ?: "?"
+        // My own draft at the chat's end goes on my run, as the message it will be.
+        is ChatRow.LiveDraft -> if (row.own) "" else if (row.mine || row.box) null else row.who ?: "?"
         else -> null
     }
 

@@ -634,6 +634,9 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
   a new line.
+- **My draft as a bubble** (2026-12-21, hen): while the box holds words they show as my draft's bubble at the end of
+  the drawer's list, sized as the message will be; Enter (or the small ↑ beside it) sends and the message takes its
+  place; the empty box stays in the row. docs/screens/conversation.md, "My draft is a bubble in the chat while I type".
 - **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
   (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
   breaks, and Shift+Enter on a hardware keyboard still breaks the line.

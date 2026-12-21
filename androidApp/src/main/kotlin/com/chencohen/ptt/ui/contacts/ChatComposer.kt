@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.asImageBitmap
@@ -138,12 +139,32 @@ internal fun ComposeBubble(
      * what I typed, with the teal mic where the caret is, as the other side sees them; null: not pushing with words.
      */
     said: String? = null,
+    /**
+     * Up in the chat as my draft's bubble (MyDraft, 2026-12-21, hen: "the textbox should be placed in chat only when
+     * typing a message"): this box keeps its field, its focus and the keyboard, unseen and its resting size, so nothing
+     * beside it moves; the bubble in the chat shows what it holds and where its caret is.
+     */
+    lifted: Boolean = false,
+    /** A caret place asked for (a tap on the bubble in the chat), and that it was taken. */
+    caretAsk: Int? = null,
+    caretDone: () -> Unit = {},
+    /** Its field took or lost the focus. */
+    focusChanged: (Boolean) -> Unit = {},
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
     // itself changed there (emptied after Send).
     var field by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
     if (field.text != text) field = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
+    LaunchedEffect(caretAsk) {
+        val at = caretAsk ?: return@LaunchedEffect
+        field = field.copy(selection = androidx.compose.ui.text.TextRange(at.coerceIn(0, field.text.length)))
+        caret(field.text, field.selection)
+        caretDone()
+    }
+    // Lifted into the chat, it fades out of the row (and back as it is emptied: Sent, or deleted to nothing), 150 ms.
+    val away by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1f else 0f, tween(150), label = "lifted")
+    var restHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Coral, or the chat's own colour for my messages (ChatColors).
     val coral = LibraryColors.Writing
     // One element, resting ("Write a message…", dashed) or writing (coral outline), morphing both ways in 250 ms on the
@@ -160,7 +181,7 @@ internal fun ComposeBubble(
     // From 38.2% of the row (1 − 0.618, the golden ratio) growing with the text, at once, up to 85%, then wrapping;
     // past 6 lines it scrolls inside with the caret in view.
     // Never narrower than its resting words (2026-11-24: "Write a message…" was cut to "Write a" in English).
-    val width = maxOf(draftWidth(said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
+    val width = maxOf(draftWidth(if (lifted) "" else said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
     val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
     val line = LocalDraftBorder.current ?: coral
@@ -173,6 +194,12 @@ internal fun ComposeBubble(
         beside?.invoke()
         Row(
             bubbleModifier.then(if (LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
+                .then(
+                    if (lifted && restHeight > 0) Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { restHeight.toDp() })
+                    else Modifier.layoutSize { if (!lifted) restHeight = it },
+                )
+                .graphicsLayer { alpha = 1f - away }
+                .testTag(if (lifted) "chat-box-lifted" else "chat-box")
                 .shadow((6.dp + 2.dp * open) * lift, LibraryShapes.Card)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, LibraryShapes.Card)
@@ -253,6 +280,7 @@ internal fun ComposeBubble(
                     .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
+                        focusChanged(it.isFocused)
                         if (it.isFocused) {
                             focused()
                             if (!editing) startEditing()
@@ -284,6 +312,9 @@ internal fun ComposeBubble(
         }
     }
 }
+
+/** Told its height as laid out. */
+private fun Modifier.layoutSize(height: (Int) -> Unit): Modifier = this.onSizeChanged { height(it.height) }
 
 /** The writing bubble's outline instead of the chat's colour for mine (the floating chat's grey, 2026-11-29, hen). */
 internal val LocalDraftBorder = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.Color?> { null }

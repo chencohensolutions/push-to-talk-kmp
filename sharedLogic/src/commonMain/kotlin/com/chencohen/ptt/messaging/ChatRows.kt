@@ -74,8 +74,11 @@ sealed interface ChatRow {
      */
     /** [voiceMs]: the words of a push being said, that long so far: a microphone where the caret is, the length by the time; -1: typed. */
     /** [joinsAbove], [joinsBelow], [face]: on a run of their bubbles, as a message's ([ChatRuns]). */
-    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false, val box: Boolean = false, val voiceMs: Long = -1, val joinsAbove: Boolean = false, val joinsBelow: Boolean = false, val face: Boolean = false) : ChatRow {
-        override val type: String get() = "live"
+    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false, val box: Boolean = false, val voiceMs: Long = -1, val joinsAbove: Boolean = false, val joinsBelow: Boolean = false, val face: Boolean = false,
+        /** My own draft at the chat's end ([MyDraft]): drawn as the message it will be, whose row it becomes (so a text message's type). */
+        val own: Boolean = false,
+    ) : ChatRow {
+        override val type: String get() = if (own) "text" else "live"
     }
 
     /**
@@ -144,8 +147,10 @@ sealed interface ChatRow {
         val fold: ReplyFold.Fold? = null,
         /** With [fold]: its card's whole thread, folded and opened ([FoldTray]). */
         val card: FoldTray? = null,
+        /** The message my draft became ([MyDraft]): the draft's row's key, kept while the chat is open, so it is that very row. */
+        val keyAs: String? = null,
     ) : ChatRow {
-        override val key: String get() = bubble.message.id
+        override val key: String get() = keyAs ?: bubble.message.id
         override val type: String get() = typeOf(bubble.message, threads.isNotEmpty())
     }
 
@@ -410,6 +415,8 @@ class ChatRowsInput(
     val unread: Set<String> = emptySet(),
     /** Pushes not drawn while their words go as a text (TalkUiState.wordsHidden): the writing box or a live draft has them. */
     val wordsHidden: Set<String> = emptySet(),
+    /** My own draft, shown as a bubble at the chat's end where the screen does that ([MyDraft]); null: not here. */
+    val mine: MyDraft? = null,
 ) {
     /** The same, showing the newest [window] messages. */
     fun showing(window: Int): ChatRowsInput = if (window == this.window) this else with(window, now)
@@ -419,7 +426,7 @@ class ChatRowsInput(
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, endReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
-        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box, opened, unread, wordsHidden,
+        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box, opened, unread, wordsHidden, mine,
     )
 }
 
@@ -487,6 +494,11 @@ class ChatRows private constructor(
         val landedPart: Map<String, String>,
         /** The drafts shown as the start of a later part of their thread: that part row's key, by the draft's. */
         val draftParts: Map<String, String>,
+        /** My draft ([MyDraft]): its row's generation, what its bubble said last, the messages it became (their row's key, by id), and the words just landed (not shown again as a draft). */
+        val myGeneration: Int = 0,
+        val myLast: String? = null,
+        val myLanded: Map<String, String> = emptyMap(),
+        val myGuard: String? = null,
     )
 
     companion object {
@@ -591,6 +603,22 @@ class ChatRows private constructor(
                     guard = guard + (who to setOf(from.text, newest.body))
                 }
             }
+            // My draft became a message (MyDraft): the first of mine come since, saying what its bubble said, takes its row.
+            var myGeneration = was.myGeneration
+            var myLanded = was.myLanded
+            var myGuard = was.myGuard?.takeIf { input.mine?.sending == it }
+            if (was.myLast != null && newest != null && newest.id != was.lastNewest) {
+                // Only the messages new since the rows were last worked out: an older one of mine saying the same never takes it.
+                val before = previous?.messages?.mapTo(HashSet()) { it.id }.orEmpty()
+                val became = messages.asReversed().asSequence().takeWhile { it.id !in before }.toList().asReversed()
+                    .firstOrNull { it.id !in myLanded && MyDraft.becomes(it, was.myLast) }
+                if (became != null) {
+                    myLanded = myLanded + (became.id to MyDraft.key(myGeneration))
+                    myGeneration++
+                    myGuard = input.mine?.sending?.takeIf { it.trim() == became.body.trim() }
+                }
+            }
+            val myShown = input.mine?.let { d -> if (d.sending != null && d.sending != myGuard) d.sending else d.text.takeIf { it.isNotEmpty() } }
             val shownDrafts = input.drafts.filter { it.text !in guard[it.who ?: ""].orEmpty() }
             /** A later part's row key: the draft's part row's, for a part a draft started. */
             fun partKey(piece: Replies.Piece): String = landedPart[piece.replies.first().id] ?: piece.key
@@ -816,6 +844,7 @@ class ChatRows private constructor(
                     live = liveFor(message.id),
                     fold = folds[message.id to ""]?.takeIf { it.text },
                     card = folds[message.id to ""]?.takeIf { it.text }?.let { foldTray(replies.of(message.id, ""), timeline.piecesOf(message.id, ""), ::partKey) },
+                    keyAs = myLanded[message.id],
                 )
             }
             newerDay?.let { divider(it) }
@@ -839,6 +868,11 @@ class ChatRows private constructor(
             val today = words.dayOf(input.now)
             val dayLine = if (starting.isNotEmpty() && flow.lastOrNull()?.let { words.dayOf(it.first) } != today) listOf(ChatRow.Day(today, words.dayLabel(today))) else emptyList()
             rows.addAll(draftsAt, draftRows.map { it.second }.filter { it.key !in inThread } + starting + dayLine)
+            // My draft: the chat's very last row, under their drafts and under the faces of what was read ([MyDraft]).
+            if (myShown != null) {
+                val caret = input.mine?.caret?.takeIf { myShown == input.mine.text }
+                rows.add(0, ChatRow.LiveDraft(MyDraft.key(myGeneration), null, myShown, caret, clock, mine = true, own = true))
+            }
             UnreadLines.insert(rows, input.unread)
             com.chencohen.ptt.messaging.WroteFrom.insert(rows, input.messages)
             ChatRuns.join(rows, group = members != null)
@@ -846,6 +880,7 @@ class ChatRows private constructor(
                 lastNewest, generation, landedKey, landedText, input.drafts,
                 guard.filter { (who, texts) -> input.drafts.any { (it.who ?: "") == who && it.text in texts } },
                 landedChip, landedPart, newParts.associate { it.first.key to partOf(it.first.key) },
+                myGeneration, myShown, myLanded, myGuard,
             )
             val shownThreadDrafts = threadDrafts.map { if (it.row != null && it.row !in placed) it.copy(row = null) else it }
 
@@ -854,6 +889,8 @@ class ChatRows private constructor(
             val kept = if (before == null) rows else rows.map { row -> before[row.key]?.takeIf { it == row } ?: row }
             val index = HashMap<String, Int>(kept.size * 2)
             kept.forEachIndexed { i, row -> index[row.key] = i }
+            // The message my draft became is found by its own id too.
+            kept.forEachIndexed { i, row -> if (row is ChatRow.Message && row.keyAs != null) index.getOrPut(row.bubble.message.id) { i } }
             return ChatRows(
                 kept, index, messages = messages, window = input.window, more = start > 0, readers = readerMessages,
                 drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, captionClosesAt = captionClosesAt, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, folds = folds, live = live,
@@ -1079,4 +1116,16 @@ class ChatRows private constructor(
 
     /** Whether message [id] was a live draft on screen and has the draft's row (a [ChatRow.Landed]). */
     fun landed(id: String): Boolean = id in live.landedKey
+
+    /** My draft's row ([MyDraft]), the chat's last; null: none. */
+    val myDraft: ChatRow.LiveDraft? get() = (rows.firstOrNull() as? ChatRow.LiveDraft)?.takeIf { it.own }
+
+    /** Message [id]'s row's key: the draft's it became ([MyDraft]), else its own id (a list of messages of its own keeps the same). */
+    fun keyOf(id: String): String = live.myLanded[id] ?: id
+
+    /** Whether message [id] is the one my draft became ([MyDraft]), in the draft's row. */
+    fun mineLanded(id: String): Boolean = id in live.myLanded
+
+    /** The words just sent from my draft that are in the chat now as their message: the screen can let go of them. */
+    val myLandedWords: String? get() = live.myGuard
 }

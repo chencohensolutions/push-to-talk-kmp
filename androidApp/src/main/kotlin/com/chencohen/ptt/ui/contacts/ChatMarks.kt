@@ -128,15 +128,19 @@ internal fun Modifier.morphRing(ring: Int, color: Color, width: Dp = 2.dp, dash:
 // --- My bubble: dashed until the server has it, whole on the server, filled once everyone's phone has it --------------
 
 /** How a bubble of mine looks now: [line] how much of its outline's dashes is drawn, [fill] 0 an outline, 1 whole green. */
-internal class BubbleLook(reach: ReadMarks.Reach) {
+internal class BubbleLook(reach: ReadMarks.Reach, floor: Float = 0f) {
     val line = Animatable(lineOf(reach))
-    val fill = Animatable(fillOf(reach))
+    val fill = Animatable(fillOf(reach, floor))
 
     companion object {
         fun lineOf(reach: ReadMarks.Reach) = if (reach == ReadMarks.Reach.SENDING || reach == ReadMarks.Reach.FAILED) LINE_DASHED else 1f
-        fun fillOf(reach: ReadMarks.Reach) = if (reach == ReadMarks.Reach.RECEIVED) 1f else 0f
+        /** [floor]: my draft's faint fill (DRAFT_FILL), kept by the message it became until it is filled whole. */
+        fun fillOf(reach: ReadMarks.Reach, floor: Float = 0f) = if (reach == ReadMarks.Reach.RECEIVED) 1f else floor
     }
 }
+
+/** My draft's bubble's fill (MyDraft, 2026-12-21): my bubble's colour faintly, as its outline is dashed. */
+internal const val DRAFT_FILL = 0.2f
 
 /**
  * [reach] as the bubble shows it. As it is when it comes on screen; a change after that is one move each: the dashes
@@ -144,11 +148,11 @@ internal class BubbleLook(reach: ReadMarks.Reach) {
  * even when the receipts come together).
  */
 @Composable
-internal fun rememberBubbleLook(reach: ReadMarks.Reach): BubbleLook {
-    val look = remember { BubbleLook(reach) }
-    LaunchedEffect(reach) {
+internal fun rememberBubbleLook(reach: ReadMarks.Reach, floor: Float = 0f): BubbleLook {
+    val look = remember { BubbleLook(reach, floor) }
+    LaunchedEffect(reach, floor) {
         val line = BubbleLook.lineOf(reach)
-        val fill = BubbleLook.fillOf(reach)
+        val fill = BubbleLook.fillOf(reach, floor)
         if (fill < look.fill.value) look.fill.animateTo(fill, lineMove())
         if (line != look.line.value) look.line.animateTo(line, lineMove())
         if (fill != look.fill.value) look.fill.animateTo(fill, tween(LINE_MS, easing = FastOutSlowInEasing))
