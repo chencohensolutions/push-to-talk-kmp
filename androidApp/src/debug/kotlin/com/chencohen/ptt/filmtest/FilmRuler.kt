@@ -3,8 +3,8 @@ package com.chencohen.ptt.filmtest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.film.FilmBox
 import com.chencohen.ptt.film.HandScale
 import com.chencohen.ptt.film.ZoomDial
+import kotlin.math.abs
 
 /** A line on a ruler: where, how much it stands out (0 to 2), and its number. */
 internal class Tick(val at: Float, val size: Int, val words: String? = null)
@@ -73,13 +74,29 @@ internal fun FilmRuler(look: RulerLook, modifier: Modifier = Modifier, chips: @C
     val now by rememberUpdatedState(look)
     Canvas(
         Modifier.fillMaxSize().testTag(look.tag)
-            .pointerInput(Unit) { detectTapGestures { p -> now.tapped((p.x - EDGE.toPx()) / (size.width - 2 * EDGE.toPx())) } }
             .pointerInput(Unit) {
-                var moved = 0f
-                detectHorizontalDragGestures(onDragStart = { now.dragBegan(); moved = 0f }) { change, by ->
-                    change.consume()
-                    moved += by / (size.width - 2 * EDGE.toPx())
-                    now.dragged(moved)
+                // Android's own drag begins only after some 18 dp, which felt stuck: here after 2, from where it is then.
+                awaitEachGesture {
+                    val wide = size.width - 2 * EDGE.toPx()
+                    val down = awaitFirstDown()
+                    var from: Float? = null
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        val moved = change.position.x - down.position.x
+                        if (!change.pressed) {
+                            // A quick touch is a tap although the finger rolled a little.
+                            if (abs(moved) < 8.dp.toPx() && (from == null || change.uptimeMillis - down.uptimeMillis < 150)) now.tapped((down.position.x - EDGE.toPx()) / wide)
+                            break
+                        }
+                        if (from == null && abs(moved) > 2.dp.toPx()) {
+                            from = change.position.x
+                            now.dragBegan()
+                        }
+                        from?.let {
+                            change.consume()
+                            now.dragged((change.position.x - it) / wide)
+                        }
+                    }
                 }
             },
     ) {

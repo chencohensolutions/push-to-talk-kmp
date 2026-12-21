@@ -47,6 +47,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,14 +160,32 @@ class Filmer(private val context: Context) : FilmActions {
         }
     }
 
-    override fun choose(choice: FilmChoice) = post {
+    override fun choose(choice: FilmChoice) {
+        val was = _state.value.choice
+        // A finger on a slider, up to 120 times a second: the screen follows at once, the camera a little later with the last.
+        if (choice.copy(hand = was.hand, zoom = was.zoom) == was) {
+            _state.update { it.copy(choice = it.choice.copy(hand = choice.hand, zoom = choice.zoom)) }
+            if (!moving.getAndSet(true)) {
+                handler.postDelayed({
+                    moving.set(false)
+                    post(::repeat)
+                }, MOVING_MS)
+            }
+        } else {
+            post { set(choice) }
+        }
+    }
+
+    private val moving = AtomicBoolean()
+
+    private fun set(choice: FilmChoice) {
         val was = _state.value.choice
         val filming = film != null
         val again = choice.hdr != was.hdr || choice.liveHdr != was.liveHdr || choice.fps != was.fps || choice.originalBitrate != was.originalBitrate
         // The sound's quality is for the whole film too, but the camera needn't be set up again for it.
-        if (filming && choice.soundBitrate != was.soundBitrate) return@post
+        if (filming && choice.soundBitrate != was.soundBitrate) return
         val turned = choice.steady != was.steady
-        if (filming && again) return@post
+        if (filming && again) return
         _state.update { it.copy(choice = choice) }
         if (choice.spot == null && was.spot != null) free(device, session)
         if (choice.liveBitrate != was.liveBitrate) {
@@ -697,6 +716,9 @@ class Filmer(private val context: Context) : FilmActions {
         const val WIDTH = 3840
         const val HEIGHT = 2160
         const val SETTLE_MS = 900L
+
+        /** The camera is asked anew at most once a picture. */
+        const val MOVING_MS = 33L
         val HEAT = listOf("none", "light", "moderate", "severe", "critical", "emergency", "shutdown")
     }
 }

@@ -28,7 +28,7 @@ class ZoomDial(val min: Float, val max: Float) {
 
     private fun settled(at: Float): Float {
         steps.firstOrNull { abs(place(it) - at) <= HandScale.CATCH }?.let { return it }
-        return (round(min * exp(at * ln(max / min)) * 20) / 20).coerceIn(min, max)
+        return (min * exp(at * ln(max / min))).coerceIn(min, max)
     }
 
     companion object {

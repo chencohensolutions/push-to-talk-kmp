@@ -76,8 +76,10 @@ a summary line at the end.
 - **The live film's bitrate is kept even** (constant bitrate, where the encoder has it): with a variable one the S25
   spent 6.5 Mbit/s for 5. The original's stays variable.
 - **The sliders** (sharedLogic `film/HandScale.kt`, tested): a tap sets the value under the finger; a drag left or right,
-  from anywhere on the scale, moves the value it has, 0.4 of the finger's way, for small changes; a buzz at the ends
-  and at 0.
+  from anywhere on the scale, moves the value it has as far as the finger goes; a buzz at the ends and at 0. They have no
+  steps (hen, 2026-12-22: "the sliders should feel continuous", all the camera supports): focus, colour and zoom reach the
+  camera as they are, light as the nearest of the camera's own (41 on the S25, 0.1 apart). The screen follows the finger at
+  once; the camera is asked at most once a picture, with the last value.
 - **The colour slider** turns the camera's white balance off and changes its red and blue from where the camera last
   had them, so the original, the live film and a picture all get it, and the colours also stay steady while it is set.
 - **Sound**: the microphone once, stereo at 48 kHz, as a camcorder's (Talk adds no noise suppression, which ruins music),

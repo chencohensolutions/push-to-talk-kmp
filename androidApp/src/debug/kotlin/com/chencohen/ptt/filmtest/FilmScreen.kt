@@ -94,8 +94,8 @@ data class FilmEdges(val left: Float = 0f, val top: Float = 0f, val right: Float
 private enum class Dial { Focus, Light, Colour, Zoom }
 
 /** Focus as it lies on its ruler: near at the left, far at the right (the camera counts the other way). */
-private val FOCUS = HandScale(0f, 1f, 0.01f, rest = null)
-private val SHARE = HandScale(-1f, 1f, 0.05f, rest = 0f)
+private val FOCUS = HandScale(0f, 1f, rest = null)
+private val SHARE = HandScale(-1f, 1f, rest = 0f)
 
 private const val MOVE = 300
 
