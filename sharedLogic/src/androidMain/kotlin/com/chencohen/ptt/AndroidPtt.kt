@@ -281,6 +281,13 @@ private fun hub(context: Context): Messaging {
 // --- For the push service and the notifications (androidApp), which run without a screen -----------------------
 
 /** Who shows notifications for texts that come in, and takes them down when read. */
+/** How I write in a chat (WritingWay): the switch, true for my draft as a bubble (the default). */
+fun draftBubble(context: Context): Boolean = settings(context).draftBubble
+
+fun setDraftBubble(context: Context, on: Boolean) {
+    settings(context).draftBubble = on
+}
+
 fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
     hub(context).notifier = notifier
 }

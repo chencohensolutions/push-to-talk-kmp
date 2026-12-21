@@ -935,7 +935,10 @@ private fun ConversationScreenIn(
         // My draft is always the chat's last bubble (MyDraft; 2026-12-21, hen picked "A, next bubble always there"): the
         // chat screen and the floating chat, in chats I can write in; not the Talk tab (its box opens the chat) nor the
         // floating bar's merged card. My push's words fill it while I hold (no box under the chat to fill).
-        draft.lifts = stage == null && writeOpens == null && split?.card != true && canWriteHere(group, contact)
+        // Unless I keep the old way (DraftLook: the box under the chat, typed in where it is).
+        draft.lifts = com.chencohen.ptt.messaging.WritingWay.of(
+            DraftLook.bubble, stage == null && writeOpens == null && split?.card != true && canWriteHere(group, contact),
+        ) == com.chencohen.ptt.messaging.WritingWay.BUBBLE
         val sayingHere = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text
         draft.saying = sayingHere
         val myDraft = if (draft.lifted(sayingHere) || (draft.lifts && draft.sending != null)) {
@@ -2786,7 +2789,7 @@ private fun ConversationScreenIn(
             val barHangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
                 .collectAsStateWithLifecycle(emptyList()).value
             val barNote = (group != null && group.note != null) || (group == null && (contact == null || contact.blocked || !contact.paired || contact.changedKey != null || contact.waitingApproval))
-            val barHere = stage == null && split?.card != true && canWrite && !barNote && !recordingVoice &&
+            val barHere = DraftLook.bubble && stage == null && split?.card != true && canWrite && !barNote && !recordingVoice &&
                 actions.mediaDraft == null && actions.mediaPreparing == null && actions.mediaCaption == null
             // With the keyboard up the bar goes, as the Push row did; while I'm hands-free or a call is live here, a slim
             // bar stays over the keyboard: Push (the microphone) and the Hang up, the rest faded.

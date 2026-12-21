@@ -1499,6 +1499,8 @@
 "chat_sees_label" = "%1$@ רואה";
 "chat_this_phone_label" = "בטלפון הזה";
 "chat_option_talk_button" = "כפתור דיבור";
+"chat_option_draft_bubble" = "בועה";
+"chat_option_draft_bubble_hint" = "כתיבה בבועה בתוך הצ׳אט, עם כפתור הדיבור באמצע שורה אחת. כבוי: תיבת הכתיבה מתחת לצ׳אט, כמו קודם.";
 "chat_option_floating_short" = "צפה";
 "chat_switch_on" = "%1$@ · פועל";
 "chat_switch_off" = "%1$@ · כבוי";

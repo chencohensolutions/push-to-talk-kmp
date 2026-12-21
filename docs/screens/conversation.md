@@ -766,6 +766,19 @@ couldn't be answered until the chat was left and opened again.
 Once a thread grows under it (a reply, the writing box opened on it, a draft written in its thread) it becomes a
 message's own row for good (ChatRows drops it from `landedKey`), with the tray where the box and the replies stand.
 
+## The new way of writing or the old one: a switch (2026-12-21, hen)
+
+hen: "make it togglable. the old way we used the textbox, like in main. and the new way." and "togglable in menu".
+The chat's options › This phone › **Bubble** (`chat-options-draft-bubble`), one switch for the whole app (PttSettings
+`draftBubble`, on by default), taking effect at once in the chat screen and the floating chat (`WritingWay.of`):
+
+- **On, the new way**: one bar (below) and my draft as a bubble at the chat's end while I write (the draft section
+  below), the keyboard staying up after a send with the next empty draft under it.
+- **Off, the old way**: as before them: the writing box under the chat is the field I type in, ↑ inside it, + beside
+  it, the Push row under it (the floating chat: the box, Silence and Push in its one row; Enter sends there). Push's two
+  halves, the floating chat's grabber and its faces stay in both.
+- What I wrote and haven't sent stays across the switch (it is the same draft).
+
 ## One bar: the writing pill, Push and the buttons in one row (2026-12-21, hen)
 
 hen: "now that the textbox is not actually for typing in, suggest a new ux to make all controls at the same bar,
