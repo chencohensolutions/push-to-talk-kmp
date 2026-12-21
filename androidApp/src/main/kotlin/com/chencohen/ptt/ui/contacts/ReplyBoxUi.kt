@@ -89,7 +89,7 @@ internal class ReplyBoxUi {
 
     /** The main writing bubble, the box's seat in its tray, the box's bubble there, and its reply's chip. */
     var composer: LayoutCoordinates? = null
-    /** The main writing box is the solid pill (ComposeBubble's `pill`), its words starting [homeLead] further in: how the travelling box looks at home. */
+    /** The main writing box is the pill (ComposeBubble's `pill`), its words starting [homeLead] further in: how the travelling box looks at home. */
     var homePill = false
     var homeLead = 0.dp
     var seat: LayoutCoordinates? = null

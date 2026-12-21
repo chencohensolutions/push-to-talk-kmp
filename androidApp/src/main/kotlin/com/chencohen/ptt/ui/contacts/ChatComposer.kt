@@ -158,9 +158,10 @@ internal fun ComposeBubble(
      */
     snapAway: Boolean = false,
     /**
-     * How much its frame is the solid pill (2026-12-21, hen: "i want to redesign the textbox and plus and menu buttons"):
-     * 1, the surface the round buttons have, rounded ends, no outline; 0, the outlined box, as it still is in a thread
-     * and in the floating chat. Between them while the box travels into a thread and back.
+     * How much its frame is the pill (2026-12-21, hen: "i want to redesign the textbox and plus and menu buttons"): 1,
+     * rounded ends; 0, the box's 16 dp corners, as in a thread and in the floating chat. Between them while the box
+     * travels into a thread and back. Only its shape: its colours are the box's in both (hen the same day, after a solid
+     * pill with no outline: "i want the textbox to look like a bubble as before", "the colors").
      */
     pill: Float = 0f,
     /** Room kept before its words, where the wide pill has its + (the travelling box, which has none). */
@@ -208,7 +209,8 @@ internal fun ComposeBubble(
     val dashedOnly = LocalDraftBorder.current != null
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val wide = plus != null
-    val frame = if (pill > 0f) androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, WRITE_PILL_CORNER, pill)) else LibraryShapes.Card
+    val corner = androidx.compose.ui.unit.lerp(16.dp, WRITE_PILL_CORNER, pill)
+    val frame = if (pill > 0f) androidx.compose.foundation.shape.RoundedCornerShape(corner) else LibraryShapes.Card
     // The wide pill's end: the camera, turning into Send with words (MessageBar).
     val end = com.chencohen.ptt.messaging.MessageBar.end(text, camera != null, saying = said != null)
     val sendTurn by androidx.compose.animation.core.animateFloatAsState(if (end == com.chencohen.ptt.messaging.MessageBar.End.SEND) 1f else 0f, tween(180), label = "camera to send")
@@ -226,18 +228,18 @@ internal fun ComposeBubble(
                 .testTag(if (lifted) "chat-box-lifted" else "chat-box")
                 .shadow((6.dp + 2.dp * open) * lift, frame)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
-                .background(androidx.compose.ui.graphics.lerp(LibraryColors.Background, LibraryColors.Raised, pill), frame)
+                .background(LibraryColors.Background, frame)
                 .drawBehind {
-                    if (pill < 1f && (open < 1f || dashedOnly)) {
+                    if (open < 1f || dashedOnly) {
                         drawRoundRect(
-                            dash.copy(alpha = (if (dashedOnly) 0.35f else dash.alpha * (1f - open)) * (1f - pill)),
-                            cornerRadius = CornerRadius(androidx.compose.ui.unit.lerp(16.dp, WRITE_PILL_CORNER, pill).toPx()),
+                            dash.copy(alpha = if (dashedOnly) 0.35f else dash.alpha * (1f - open)),
+                            cornerRadius = CornerRadius(corner.toPx()),
                             style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
                         )
                     }
                 }
-                .border(1.5.dp, line.copy(alpha = if (dashedOnly) 0f else open * (1f - pill)), frame)
-                .background(line.copy(alpha = 0.08f * open * (1f - pill)), frame)
+                .border(1.5.dp, line.copy(alpha = if (dashedOnly) 0f else open), frame)
+                .background(line.copy(alpha = 0.08f * open), frame)
                 // Resting, a tap anywhere on it starts writing, not only on its words (2026-11-24, hen).
                 .then(
                     if (!editing || opens) Modifier.clickable(

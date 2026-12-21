@@ -337,8 +337,8 @@ places; a selection gets a soft highlight. Gone with the draft or the edit (save
 (an older app), the draft shows a bar at its end as before (MessagingTest).
 
 
-**The writing bubble, one element** (2026-11-24, hen; 1.4.19; the outlines are now only a reply's box's, the chat
-screen's own is the solid pill, 2026-12-21): no "Your message" label. Resting ("Write a message…",
+**The writing bubble, one element** (2026-11-24, hen; 1.4.19; the chat screen's own has the pill's rounded
+ends since 2026-12-21, in these same colours): no "Your message" label. Resting ("Write a message…",
 dashed) and writing (coral outline, caret, Send) are one element that morphs both ways in 250 ms on the keyboard's
 easing: the dash fades into the coral outline, the fill deepens, the resting words fade and slide a little as the
 caret fades in, Send scales in; empty on leaving, the exact reverse; with text in it, it stays writing. The same size
@@ -787,9 +787,14 @@ The chat's options › This phone › **Bubble** (`chat-options-draft-bubble`), 
 hen: "i want to redesign the textbox and plus and menu buttons. suggest new ux, take reference from WhatsApp", then
 picked "A. One pill, menu stays put" (mock: docs/screens/mocks/message-bar/, row A, drawn in Hebrew). The chat screen in
 the old way of writing (Bubble off); the new way takes the pill's look and the tray, its layout unchanged.
+After trying it on the phone, a solid pill in the round buttons' surface with no outline, hen said the same day: "i want
+the textbox to look like a bubble as before", "the colors". So the pill is now only its shape and layout; its colours are
+the writing bubble's from before.
 
-- **One wide pill** (`ComposeBubble`'s `pill` and `plus`; `chat-box`): the writing box is a solid pill in the surface
-  colour of the round buttons (`Raised`), with rounded ends and no dashed or coloured outline, 48 dp tall with one line.
+- **One wide pill** (`ComposeBubble`'s `pill` and `plus`; `chat-box`): the writing box is a pill with rounded ends
+  (`WRITE_PILL_CORNER`), 48 dp tall with one line. Its colours are the writing bubble's: filled with the page's
+  background (`Background`; a message passing behind it doesn't show through), a dashed outline in my bubble's colour
+  while resting (a muted one with the default coral), and while writing the solid outline with the light tint (8%) of my colour.
   It fills the line from my side's edge to 8 dp from the options button. It is the field I type in and grows upward by
   lines, up to 6, then scrolls inside. It is the same width empty or written in.
 - **+ is inside it at its start** (`chat-attach`; the left in English, the right in Hebrew), a plain icon, 48 dp to
@@ -806,10 +811,10 @@ the old way of writing (Bubble off); the new way takes the pill's look and the t
   pink, blue and green in the shade white reads on (`ChatHuesDeep`), the same in both themes. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.
-- **On Send** the words leave the pill for their message (`SendFlight.pill`: no outline at the start, my message's line
-  coming on the way) and the pill stays where it is; it doesn't pop up again as the box did. A reply's box still
-  travels from it into the thread, turning into the thread's outlined box on the way, and back.
-- **The new way** (Bubble on): the short Write pill has the same solid look and turns into my draft's bubble as it
+- **On Send** the words leave the pill for their message (`SendFlight.pill`: from its rounded ends, its outline
+  turning into my message's line on the way) and the pill stays where it is; it doesn't pop up again as the box did. A reply's box still
+  travels from it into the thread, its rounded ends turning into the thread's box's corners on the way, and back.
+- **The new way** (Bubble on): the short Write pill has the same rounded ends and colours and turns into my draft's bubble as it
   travels; the + on the bar and the one beside my draft (`my-draft-attach`) open the same tray.
 - **Not changed**: the floating chat's box, a reply's box in a thread, editing a message, and the box with picked
   pictures or their caption.
@@ -854,7 +859,7 @@ the floating bar's merged card), in chats I can write in.
 - **Resting, the box is in the bar**: the Write pill on the one bar (above).
 - **On focus it travels into the chat** (`ChatDraft.travel`, `DraftTravelOverlay`, `TRAVEL_MS` 220 ms, eased): one
   drawing over the list and the bar moves and reshapes from the box's frame to my draft's bubble at the chat's end,
-  the box's look (the solid pill; the floating chat's faint outline) cross-fading into the bubble's, its hint
+  the box's look (solid page, coral outline, the pill's rounded ends; the floating chat's faint outline) cross-fading into the bubble's, its hint
   or words riding with it. Neither the box nor the bubble is drawn while it moves; the one it reaches shows in the same
   frame. The list makes room for the bubble as it travels (its row grows in over the same time): **this one-line rise
   is the only move the chat makes for a message, and it comes when I start writing, not when I send.** The move goes by

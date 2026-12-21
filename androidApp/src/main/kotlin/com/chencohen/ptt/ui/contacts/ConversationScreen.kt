@@ -1223,7 +1223,7 @@ private fun ConversationScreenIn(
         val canWrite = canWriteHere(group, contact)
         // The writing bubble itself (not its padded row): where the box that travels into a thread starts from, and returns to.
         draft.onPlaced = { boxUi.composer = it }
-        // The chat screen's writing box is the solid pill (2026-12-21, hen); not the floating chat's nor the Talk tab's.
+        // The chat screen's writing box is the pill (2026-12-21, hen); not the floating chat's nor the Talk tab's.
         val pillHere = split == null && !embedded && stage == null && writeOpens == null
         boxUi.homePill = pillHere
         boxUi.homeLead = if (pillHere && !draft.lifts && actions.attach != null) WRITE_PILL_LEAD else 0.dp
@@ -4734,7 +4734,7 @@ internal class SendFlight {
     var id by mutableStateOf<String?>(null)
     /** Whether its bubble joins the one above and the one below in a run (its corners on my side go small: ChatRuns). */
     var joins by mutableStateOf(false to false)
-    /** It leaves from the solid pill: its outline comes on the way. */
+    /** It leaves from the pill: its rounded ends turn into the message's corners on the way. */
     var pill by mutableStateOf(false)
     var origin = androidx.compose.ui.geometry.Offset.Zero
     /** Touches on the chat, counted (the camera's idle release). */
@@ -4807,7 +4807,7 @@ internal fun flightOffset(box: androidx.compose.ui.geometry.Rect, origin: androi
  * (its solid page, coral outline and shadow; the floating chat's faint one) turning into the live-typing look (a half
  * fill and a light outline in my colour), its words or its hint riding with it from where the box shows them to where
  * the bubble does, the bubble's faint time coming in. Neither is drawn meanwhile; at the end the one it reached shows
- * in the same frame. [dense]: the floating chat's tighter bubble. [pill]: the box is the solid pill, with no outline.
+ * in the same frame. [dense]: the floating chat's tighter bubble. [pill]: the box is the pill, with its rounded ends.
  */
 @Composable
 internal fun DraftTravelOverlay(draft: ChatDraft, dense: Boolean = false, faint: Boolean = false, over: Modifier = Modifier.fillMaxSize(), pill: Boolean = false) {
@@ -4826,9 +4826,9 @@ internal fun DraftTravelOverlay(draft: ChatDraft, dense: Boolean = false, faint:
         val coral = LibraryColors.Writing
         val shape = if (pill) RoundedCornerShape(androidx.compose.ui.unit.lerp(WRITE_PILL_CORNER, 16.dp, p)) else LibraryShapes.Card
         // The box's look and the bubble's cross-fade (a mix of coral and my colour went through a murky grey).
-        val boxLine = if (pill) Color.Transparent else (if (faint) coral.copy(alpha = 0.35f) else coral).let { it.copy(alpha = it.alpha * (1f - p)) }
+        val boxLine = (if (faint) coral.copy(alpha = 0.35f) else coral).let { it.copy(alpha = it.alpha * (1f - p)) }
         val line = LibraryColors.MineLine.let { it.copy(alpha = it.alpha * LIVE_LINE * p) }
-        val boxFill = if (faint || pill) Color.Transparent else coral.copy(alpha = 0.08f * (1f - p))
+        val boxFill = if (faint) Color.Transparent else coral.copy(alpha = 0.08f * (1f - p))
         val fill = LibraryColors.Mine.let { it.copy(alpha = it.alpha * LIVE_FILL * p) }
         val words = draft.saying ?: draft.text
         val empty = words.isEmpty()
@@ -4844,7 +4844,7 @@ internal fun DraftTravelOverlay(draft: ChatDraft, dense: Boolean = false, faint:
                 }
                 // No shadow: through the see-through fill it darkened the whole shape.
                 // The page under it at the start (the box is solid); my colour's half fill at the end, over the chat's page.
-                .background((if (pill) LibraryColors.Raised else LibraryColors.Background).copy(alpha = 1f - p), shape)
+                .background(LibraryColors.Background.copy(alpha = 1f - p), shape)
                 .background(boxFill, shape)
                 .background(fill, shape)
                 .border(1.5.dp, boxLine, shape)
@@ -4925,17 +4925,16 @@ private fun SendFlightOverlay(flight: SendFlight) {
             }
             // It lands as a message on its way (2026-11-26, hen): the draft's whole outline turns green as it opens
             // into dashes (the line itself moves, [drawMorphLine]); no fill.
-            .background(if (flight.pill) androidx.compose.ui.graphics.lerp(LibraryColors.Raised, LibraryColors.Background, p) else LibraryColors.Background, shape)
-            .background(coral.copy(alpha = if (flight.pill) 0f else 0.08f * (1f - p)), shape)
+            .background(LibraryColors.Background, shape)
+            .background(coral.copy(alpha = 0.08f * (1f - p)), shape)
             .then(
                 run {
-                    val line = if (flight.pill) LibraryColors.MineLine.let { it.copy(alpha = it.alpha * p) } else androidx.compose.ui.graphics.lerp(coral, LibraryColors.MineLine, p)
+                    val line = androidx.compose.ui.graphics.lerp(coral, LibraryColors.MineLine, p)
                     Modifier.drawBehind {
                         val w = 1.5.dp.toPx()
-                        val r = 16.dp.toPx()
                         val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
                         fun c(px: Float) = androidx.compose.ui.geometry.CornerRadius((px - w / 2f).coerceAtLeast(0f))
-                        val plain = c(r)
+                        val plain = c(plainCorner.toPx())
                         val topEnd = c(topEndCorner.toPx())
                         val bottomEnd = c(bottomEndCorner.toPx())
                         val path = androidx.compose.ui.graphics.Path().apply {
@@ -5105,7 +5104,7 @@ private fun PinnedDraft(
     landed: (com.chencohen.ptt.talk.WordsLanding, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
     /** One bar (ChatDraft's pushCentre): the box a short pill on my side of Push's row; options and + on the other. */
     bar: Boolean = false,
-    /** The box is the solid pill (the chat screen); not on one bar, a wide one with + and the camera or Send inside it. */
+    /** The box is the pill (the chat screen); not on one bar, a wide one with + and the camera or Send inside it. */
     pill: Boolean = false,
     sent: (String, androidx.compose.ui.geometry.Rect?) -> Unit,
 ) {

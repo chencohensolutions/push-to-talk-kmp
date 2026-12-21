@@ -167,10 +167,12 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
 
 The same paddings everywhere (32 dp).
 
-- **The writing pill** (2026-12-21, hen; conversation.md): the chat screen's writing box is a solid `Raised` pill with
-  rounded ends and no outline, its icons inside it. +'s tray over it is a `Raised` card whose round buttons take four of
+- **The writing pill** (2026-12-21, hen; conversation.md): the chat screen's writing box is a pill with rounded
+  ends, its icons inside it, in the writing bubble's colours: the page's `Background`, dashed in my bubble's colour while
+  resting, its solid outline and light tint while writing (hen the same day, after a solid `Raised` pill with no outline:
+  "i want the textbox to look like a bubble as before", "the colors"). +'s tray over it is a `Raised` card whose round buttons take four of
   the chat colours (`ChatHuesDeep`: violet, pink, blue, green) with white icons, in both themes: the one place they are
-  not a chat's own colours. The dashed and coloured outlines stay on a reply's box in a thread and the floating chat's.
+  not a chat's own colours.
 
 ## Icons
 
