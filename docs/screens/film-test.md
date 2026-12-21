@@ -8,7 +8,8 @@ sent.
 ## What Film live will be (decided 2026-12-21)
 
 - Talk's own camera, never the Galaxy camera app or a shared screen. The film is encoded twice at once: the original
-  (4K HDR H.265) stays on the phone, the preview (1080p, as a sent video's: H.265 at 5 Mbit/s) goes to the server.
+  (4K HDR H.265) stays on the phone, the preview (1080p, as a sent video's: H.265 at 5 Mbit/s, in
+  HDR too: 2026-12-22, hen) goes to the server.
 - In the chat it is a video bubble. It downloads only while someone plays it, starts at the live moment, and can be
   played back from the start. When filming ends it is an ordinary video.
 - The preview isn't sent through the talk room: it is an open file on the server (`Blob-Open`, `?follow=1`), which
@@ -20,14 +21,14 @@ sent.
 "Talk camera test" on the phone's home screen, or
 `adb shell am start -n com.chencohen.ptt/.filmtest.FilmTestActivity`. It runs in the UI lab's process, where the app
 starts nothing. **Film** starts, **Stop** ends; leaving the screen ends it too, and what was filmed is kept. Both films
-go to the gallery, Movies › Talk camera test: "… original 4K HDR.mp4" and "… live 1080p.mp4".
+go to the gallery, Movies › Talk camera test: "… original 4K HDR.mp4" and "… live 1080p HDR.mp4".
 
 | Control | Tag |
 |---|---|
 | Film, Stop | `film-start`, `film-stop` |
 | Lens (.6, 1, 2, 3, those the phone has) | `film-zoom-<n>` |
 | The live film's bitrate, also while filming | `film-live-5000000`, `film-live-3000000`, `film-live-1500000` |
-| HDR, pictures a second (before filming) | `film-hdr`, `film-fps-30`, `film-fps-60` |
+| HDR, the live film in HDR too, pictures a second (before filming) | `film-hdr`, `film-live-hdr`, `film-fps-30`, `film-fps-60` |
 | What the camera agreed to; the numbers; what was saved | `film-camera`, `film-numbers`, `film-message` |
 
 The log (`adb logcat -s FilmTest`) has what the camera offers, each way it refused, the numbers every 10 seconds, and
@@ -38,9 +39,10 @@ a summary line at the end.
 - **Two camera outputs only** (`Filmer`): the original's encoder, and one 1080p picture. Three and four stalled the S25's
   front camera in push-to-video. `LivePicture` draws that one picture with the GPU on the screen and into the live
   encoder, at most 30 a second.
-- **HDR** is HLG (10 bits, BT.2020), which every phone with HDR for apps must offer. When the camera can give HDR and
-  an ordinary picture together, the live one comes ordinary from the camera; else both come in HDR and
-  `LivePicture`'s shader makes the live one ordinary.
+- **HDR** is HLG (10 bits, BT.2020), which every phone with HDR for apps must offer. Both films
+  are HDR: the camera gives both outputs in HLG, and `LivePicture` passes it into the live encoder as it is, 10 bits a
+  colour; only the picture on the screen is made ordinary. With Live HDR off (or refused) the live film is ordinary,
+  from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
 - When the camera refuses something it is asked for less, in this order: without steadying, without HDR, 30 a second.
   The screen says what it got.
 - **Sound**: the microphone once, as a camcorder's (no noise suppression, which ruins music), encoded once (AAC 256

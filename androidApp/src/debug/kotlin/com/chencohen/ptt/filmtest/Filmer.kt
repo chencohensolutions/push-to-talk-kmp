@@ -35,8 +35,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What to film with: [hdr] and [fps] are what is asked; [FilmState.camera] says what the phone gave. */
-data class FilmChoice(val hdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000)
+/** What to film with: [hdr], [liveHdr] and [fps] are what is asked; [FilmState.camera] says what the phone gave. */
+data class FilmChoice(val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f, val liveBitrate: Int = 5_000_000)
 
 data class FilmState(
     val choice: FilmChoice = FilmChoice(),
@@ -55,7 +55,7 @@ data class FilmState(
 
 /**
  * The camera test (debug builds only; docs/screens/film-test.md): one camera, one microphone, two H.265 films at the
- * same time, 4K (HDR when the phone can) and 1080p as the live preview would be. Everything about the camera happens
+ * same time, 4K and 1080p as the live preview would be, both in HDR when the phone can. Everything about the camera happens
  * on [handler]'s thread.
  */
 class Filmer(private val context: Context) {
@@ -123,13 +123,14 @@ class Filmer(private val context: Context) {
     fun choose(choice: FilmChoice) = post {
         val was = _state.value.choice
         val filming = film != null
-        if (filming && (choice.hdr != was.hdr || choice.fps != was.fps)) return@post
+        val again = choice.hdr != was.hdr || choice.liveHdr != was.liveHdr || choice.fps != was.fps
+        if (filming && again) return@post
         _state.update { it.copy(choice = choice) }
         if (choice.liveBitrate != was.liveBitrate) {
             film?.live?.bitrate(choice.liveBitrate)
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
-        if (choice.hdr != was.hdr || choice.fps != was.fps) configure() else if (choice.zoom != was.zoom) repeat()
+        if (again) configure() else if (choice.zoom != was.zoom) repeat()
     }
 
     fun film() = post { if (film == null && _state.value.ready) begin() }
@@ -188,10 +189,11 @@ class Filmer(private val context: Context) {
         _state.update { it.copy(ready = false) }
     }
 
-    /** One way of asking the camera: whether each output is HDR, and which steadying. */
-    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val fps: Int, val steady: Int) {
+    /** One way of asking the camera: whether each output is HDR, whether the live film stays so ([deep]), and which steadying. */
+    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int) {
         val words: String
             get() = (if (hdr) "4K HDR" else "4K, no HDR") + " · $fps a second · " + when {
+                deep -> "live 1080p HDR"
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
                 else -> "live 1080p, ordinary from the camera"
@@ -210,14 +212,15 @@ class Filmer(private val context: Context) {
         val rates = listOf(choice.fps, 30).distinct().filter { it == 30 || Range(it, it) in ranges }
         val lights = buildList {
             if (choice.hdr && tenBit && profiles != null && DynamicRangeProfiles.HLG10 in profiles.supportedProfiles) {
+                if (choice.liveHdr) add(Triple(true, true, true))
                 val together = profiles.getProfileCaptureRequestConstraints(DynamicRangeProfiles.HLG10)
-                if (together.isEmpty() || DynamicRangeProfiles.STANDARD in together) add(true to false)
-                add(true to true)
+                if (together.isEmpty() || DynamicRangeProfiles.STANDARD in together) add(Triple(true, false, false))
+                add(Triple(true, true, false))
             }
-            add(false to false)
+            add(Triple(false, false, false))
         }
         Log.i(TAG, "camera $id: ten bit $tenBit, profiles ${profiles?.supportedProfiles}, steadying $steadies, rates ${ranges.toList()}")
-        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr) -> steady.map { Way(hdr, liveHdr, fps, it) } } }
+        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr, deep) -> steady.map { Way(hdr, liveHdr, deep, fps, it) } } }
     }
 
     private fun configure() {
@@ -249,7 +252,12 @@ class Filmer(private val context: Context) {
             return
         }
         original = encoder
-        picture.hdr = way.liveHdr
+        try {
+            picture.light(way.liveHdr, way.deep)
+        } catch (e: Exception) {
+            next("the live picture: ${e.message}")
+            return
+        }
         fun output(surface: Surface, hdr: Boolean) = OutputConfiguration(surface).apply {
             dynamicRangeProfile = if (hdr) DynamicRangeProfiles.HLG10 else DynamicRangeProfiles.STANDARD
             // Both films and the sound on one clock.
@@ -322,11 +330,11 @@ class Filmer(private val context: Context) {
         var live: PictureEncoder? = null
         try {
             opened += newFilm("$name original 4K${if (way?.hdr == true) " HDR" else ""}.mp4")
-            opened += newFilm("$name live 1080p.mp4")
+            opened += newFilm("$name live 1080p${if (way?.deep == true) " HDR" else ""}.mp4")
             // The live picture is drawn upright by LivePicture; the original as the sensor lies, its turn said in the file.
             val w = if (upright) LivePicture.HEIGHT else LivePicture.WIDTH
             val h = if (upright) LivePicture.WIDTH else LivePicture.HEIGHT
-            live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, false)
+            live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true)
             val originalFile = FilmFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360)
             val liveFile = FilmFile(opened[1].second.fileDescriptor, 0)
             encoder.into(originalFile)

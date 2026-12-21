@@ -171,6 +171,7 @@ private fun FilmTest(filmer: Filmer, film: () -> Unit) {
             if (!busy) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Choice("HDR", "film-hdr", choice.hdr) { filmer.choose(choice.copy(hdr = !choice.hdr)) }
+                    if (choice.hdr) Choice("Live HDR", "film-live-hdr", choice.liveHdr) { filmer.choose(choice.copy(liveHdr = !choice.liveHdr)) }
                     listOf(30, 60).forEach { fps -> Choice("$fps a second", "film-fps-$fps", choice.fps == fps) { filmer.choose(choice.copy(fps = fps)) } }
                 }
             }
