@@ -356,8 +356,8 @@ internal fun ComposeBubble(
     }
 }
 
-/** The writing pill's corners: rounded ends up to two lines, the same corners as it grows on. */
-internal val WRITE_PILL_CORNER = 26.dp
+/** The writing box's corners: the writing bubble's own, as before (2026-12-21, hen: "the colors and shape of the current textbox should look like a bubble"); it was 26 dp, rounded ends, for a few hours. */
+internal val WRITE_PILL_CORNER = 16.dp
 
 /** How much further in the wide pill's words start than the outlined box's (its + is 48 dp, the box's side 14 dp). */
 internal val WRITE_PILL_LEAD = 34.dp
