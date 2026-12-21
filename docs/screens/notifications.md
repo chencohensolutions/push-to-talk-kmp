@@ -911,8 +911,8 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   list it. The chat opened in the app, or a notification's Mark as read, reads it all (`Messaging.markAllRead`).
 - **Compact** (2026-12-12, hen: "the chat window should be more compact", then "implement B" of Fable's mocks, project
   files `floating-chat-compact/`, also in the repo's docs/screens/mocks/floating-chat-compact/). Closed, the drawer lists
-  only the **newest 3** of the messages below (`FloatingBubbles.listed`, `CLOSED`), each cut at 3 lines; a **pull down**
-  on the handle or the sender row (past 24 dp), or a tap on the pill, opens it to all it holds (the 15 minutes, cut at 8
+  only the **newest 3** of the messages below (`FloatingBubbles.listed`, `CLOSED`), each cut at 3 lines; resizing it
+  on the handle or the sender row (below, "Resized by its grabber"; a pull down past 24 dp until then), or a tap on the pill, opens it to all it holds (the 15 minutes, cut at 8
   lines, up to the height below), until it closes or switches chat. What it doesn't list was never revealed, so it
   stays unread. Tighter everywhere: the sender in one 28 dp row (face 24 dp, the name 14 sp, "· typing…" or "· online"
   beside it, the pill at its end), the content from the status bar + 2 dp, bubbles 11 x 5 dp inside (`Bubble`'s `dense`)
@@ -932,6 +932,20 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   video from my phone and see the Flicker"): a pull on the handle moves the drawer's window, and the finger's place was
   worked out from the window's place read back while it moved, which lags; the drawer jumped between two places about 25
   times a second under the finger. Now the pull goes by the finger's own place on the screen.
+- **Resized by its grabber** (2026-12-21, hen: "in floating chat window i want to be able to resize the window with the
+  grabber"): a pull on the handle or the sender row now sizes the drawer, 1:1 with the finger by the screen's own
+  coordinates (the slop behind it, so it doesn't jump), with no snapping. Down it grows, up it shrinks, between its
+  **least** (the header and the writing row, and the videos' row while a camera is on: no messages) and its **most**
+  (the keyboard's top, or above the navigation bar, less 8 dp). Its height moves inside its one window with the
+  touchable part, in the same frame (no window resize). Sized by hand it lists all it holds (the 15 minutes; no "↑ N
+  earlier"), its newest at its foot by the writing row, the list keeping its end in view as it changes. Pulled up past
+  its least by 48 dp, or flicked up once at its least, it closes as a pull up did before (a quick pull that only makes
+  it smaller doesn't close it); short of that it comes back. The height is kept as a share of the screen, for every
+  chat and across restarts, for the next time it is **opened by a tap** (the pill, a notification's Open); one that came
+  by itself for a new message keeps its compact three until it is resized. The keyboard coming up clamps it to the
+  keyboard's top (it grows back when the keyboard goes). This takes the place of the pull down that opened it and of
+  the pull up that moved the whole drawer up (`DrawerResize`, tests in `DrawerResizeTest`; the handle stays
+  `quick-handle`). In the merged card its own pull stays: up past 40 dp closes.
 - **Push with two halves** (2026-12-21; first one half, hen chose A of docs/screens/mocks/floating-video-switch,
   "microphone with a camera half"; hen: "when window is small height while handsfree, swiping the mic up it is not clear
   where the camera icon is, its behind the ui"; then the chat's screen the same, hen: "left side of the button will be
