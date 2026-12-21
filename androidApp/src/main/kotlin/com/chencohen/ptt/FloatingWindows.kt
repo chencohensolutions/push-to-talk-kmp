@@ -13,6 +13,8 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
