@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.animateFloat
@@ -493,6 +494,17 @@ internal fun ChatButtons(
      * lock (hands-free voice) right of it, in the chat's screen and the floating chat. No targets above Push then.
      */
     half: Boolean = false,
+    /**
+     * One bar (2026-12-21, hen: "make all controls at the same bar, preferably the push button is centered"): the row
+     * is the whole width, Push in its very middle, the side of my bubbles left empty for the writing pill (laid over it
+     * by the writing line, DraftLine), Silence and the Hang up on the other side beside Push. Without [oneLine] it sits
+     * over the navigation bar as the Push row does.
+     */
+    bar: Boolean = false,
+    /** Push's place (its capsule with the halves), for the writing line to centre the pill on it. */
+    pushAt: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
+    /** The chat's Show talk button is off: Push's place is kept, empty, so nothing else moves. */
+    pushHidden: Boolean = false,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
     // Push's one size everywhere (PushRing.SIZE_DP, 60 dp: the Mute button's, which stands in its place while I send
@@ -514,7 +526,8 @@ internal fun ChatButtons(
             // area, i think its too far"; on the S25 the gesture area is 90 px, its navigation bar 42 px, and a touch
             // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
             // BOTTOM_GAP_DP above it, nothing else under Push.
-            (if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
+            (if (bar) Modifier.fillMaxWidth().padding(start = BAR_EDGE, end = BAR_EDGE, top = BAR_PAD, bottom = if (oneLine) BAR_PAD else com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp)
+            else if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
                 // Not on one line (the floating chat): its window reaches the screen's bottom (QuickReplyWindow's drawer
                 // is drawn its own height at its top), so the navigation bar's inset came under the buttons and the
                 // writing box beside them sat that half lower (2026-12-21, hen: "the bottom row is not aligned, the
@@ -574,7 +587,27 @@ internal fun ChatButtons(
                 }
             }
             }
-            if (oneLine) {
+            // One bar: Silence and the Hang up on the side that isn't my bubbles' (the left in English, the right in
+            // Hebrew), beside Push; the Hang up comes in on the outside of Silence, so nothing beside Push moves.
+            val otherLeft = reading == androidx.compose.ui.unit.LayoutDirection.Ltr
+            val barHang: @Composable (left: Boolean) -> Unit = { left ->
+                androidx.compose.animation.AnimatedVisibility(
+                    hangUps.isNotEmpty(),
+                    enter = androidx.compose.animation.fadeIn(tween(HANG_UP_MS)) + androidx.compose.animation.scaleIn(tween(HANG_UP_MS), initialScale = 0.6f) +
+                        androidx.compose.animation.expandHorizontally(tween(HANG_UP_MS), expandFrom = if (left) Alignment.End else Alignment.Start, clip = false),
+                    exit = androidx.compose.animation.fadeOut(tween(HANG_UP_MS)) + androidx.compose.animation.scaleOut(tween(HANG_UP_MS), targetScale = 0.6f) +
+                        androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = if (left) Alignment.End else Alignment.Start, clip = false),
+                ) {
+                    Box(Modifier.padding(start = if (left) 0.dp else BESIDE_PUSH, end = if (left) BESIDE_PUSH else 0.dp)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
+                }
+            }
+            if (bar) {
+                if (otherLeft) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    barHang(true)
+                    silenceSlot()
+                    Spacer(Modifier.width(BESIDE_PUSH))
+                } else Spacer(Modifier.weight(1f))
+            } else if (oneLine) {
                 leftSide()
                 silenceSlot()
                 if (silence != null) Spacer(Modifier.width(BESIDE_PUSH))
@@ -851,6 +884,14 @@ internal fun ChatButtons(
                     }
                 }
             } } }
+            Box(
+                Modifier.onGloballyPositioned { pushAt?.invoke(it) }
+                    // Hidden (Show talk button off): its place kept, nothing drawn, no touch.
+                    .then(if (pushHidden) Modifier.graphicsLayer { alpha = 0f }.pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
+                    } else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
             if (half) {
                 val look = com.chencohen.ptt.talk.live.PushHalves.of(handsFree, muteTarget, silenced && silence != null && !handsFree, cantHear || urgentNow)
                 val held = lifting >= 0f && !handsFree
@@ -877,6 +918,7 @@ internal fun ChatButtons(
                     },
                 )
             } else pushBox()
+            }
             // The Hang up right of Push, there while any chat is live to me. In the right half, so Push stays in the
             // middle of the screen (2026-11-28, hen: "make the push to talk centered when possible"); on one line the
             // line grows for it.
@@ -892,7 +934,13 @@ internal fun ChatButtons(
                     Box(Modifier.padding(start = BESIDE_PUSH)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
                 }
             }
-            if (oneLine) {
+            if (bar) {
+                if (!otherLeft) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(BESIDE_PUSH))
+                    silenceSlot()
+                    barHang(false)
+                } else Spacer(Modifier.weight(1f))
+            } else if (oneLine) {
                 hang()
             } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 hang()
@@ -1149,6 +1197,10 @@ private fun SilencedPush(size: Dp, unsilence: () -> Unit) {
 /** The Hang up's come and go; the room between Push and the button on either side of it. */
 private const val HANG_UP_MS = 300
 private val BESIDE_PUSH = 12.dp
+
+/** One bar's sizes (ChatButtons' [bar]; 2026-12-21, hen): its edges' room, and above and under Push (60 dp), so the row is 76 dp. */
+internal val BAR_EDGE = 12.dp
+internal val BAR_PAD = 8.dp
 
 /** A Mute target's fill: faint as the thumb nears it, the full colour only while on it ([near] 1). */
 @Composable

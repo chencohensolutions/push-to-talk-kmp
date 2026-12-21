@@ -824,6 +824,7 @@
 "live_typing_contact" = "הקלדה חיה אליהם";
 "settings_live_typing_per_contact" = "בדף של כל איש קשר יש מתג משלו; הפעלה כאן לא מפעילה את אנשי הקשר הקיימים.";
 "chat_write_hint" = "כתיבת הודעה…";
+"chat_write_short" = "כתיבה…";
 "voice_discard" = "מחיקת ההודעה הקולית";
 "voice_send" = "שליחת ההודעה הקולית";
 "voice_message" = "הודעה קולית";

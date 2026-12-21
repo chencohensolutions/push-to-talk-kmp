@@ -888,6 +888,7 @@
     <string name="live_typing_contact">הקלדה חיה אליהם</string>
     <string name="settings_live_typing_per_contact">בדף של כל איש קשר יש מתג משלו; הפעלה כאן לא מפעילה את אנשי הקשר הקיימים.</string>
     <string name="chat_write_hint">כתיבת הודעה…</string>
+    <string name="chat_write_short">כתיבה…</string>
     <string name="voice_discard">מחיקת ההודעה הקולית</string>
     <string name="voice_send">שליחת ההודעה הקולית</string>
     <string name="voice_message">הודעה קולית</string>

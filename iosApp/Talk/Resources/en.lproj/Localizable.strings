@@ -825,6 +825,7 @@
 "live_typing_contact" = "Live typing to them";
 "settings_live_typing_per_contact" = "Each contact's page has its own switch; turning this on doesn't switch on the contacts you have now.";
 "chat_write_hint" = "Write a message…";
+"chat_write_short" = "Write…";
 "voice_discard" = "Discard the voice message";
 "voice_send" = "Send the voice message";
 "voice_message" = "Voice message";

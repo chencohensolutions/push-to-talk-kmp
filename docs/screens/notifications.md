@@ -634,6 +634,9 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
   a new line.
+- **One bar** (2026-12-21, hen): the writing line and the buttons are one row, Push in its middle, the Write pill on
+  my bubbles' side, Silence (and the Hang up while a chat is live) on the other; it stays with the keyboard up.
+  docs/screens/conversation.md, "One bar".
 - **My draft as a bubble** (2026-12-21, hen): the box travels from the writing line into my draft's bubble at the
   list's end as it takes the focus, and back down left empty; on Enter the bubble becomes the message in place and the
   box fades back in the line, focused. docs/screens/conversation.md, "My draft is a bubble in the chat while I type".

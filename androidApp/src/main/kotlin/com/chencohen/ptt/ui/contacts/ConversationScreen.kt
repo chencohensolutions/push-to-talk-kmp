@@ -2486,6 +2486,8 @@ private fun ConversationScreenIn(
                                     draftTap = if (own != null) { at -> draftTapped(at) } else null,
                                     draftHint = draft.hint,
                                     draftSend = if (own != null && own.text.isNotBlank() && draft.sending == null) ({ draft.send?.invoke() }) else null,
+                                    // The bar (with its +) is away while the keyboard is up: a small + by the draft then.
+                                    draftAttach = if (own != null && draft.sending == null && draft.barFade < 0.5f && actions.attach != null) ({ DraftAttach(actions, draft) }) else null,
                                 )
                                 }
                                 }
@@ -2772,7 +2774,22 @@ private fun ConversationScreenIn(
                 if (embedded) 0 else keyboardRoom.full,
             )
             // Split, the buttons are on the writing bubble's line and stay with it over the keyboard.
-            val rowShown = if (split == null && imeFull > 0) 1f - (imeNow.toFloat() / imeFull).coerceIn(0f, 1f) else 1f
+            val keysAway = if (split == null && imeFull > 0) 1f - (imeNow.toFloat() / imeFull).coerceIn(0f, 1f) else 1f
+            // One bar (ChatDraft's pushCentre; 2026-12-21, hen): the chat screen and the floating chat, where the writing
+            // line is the plain box (not pictures, a caption or a voice message being recorded) and has buttons.
+            val barHangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
+                .collectAsStateWithLifecycle(emptyList()).value
+            val barNote = (group != null && group.note != null) || (group == null && (contact == null || contact.blocked || !contact.paired || contact.changedKey != null || contact.waitingApproval))
+            val barHere = stage == null && split?.card != true && canWrite && !barNote && !recordingVoice &&
+                actions.mediaDraft == null && actions.mediaPreparing == null && actions.mediaCaption == null
+            // With the keyboard up the bar goes, as the Push row did; while I'm hands-free or a call is live here, a slim
+            // bar stays over the keyboard: Push (the microphone) and the Hang up, the rest faded.
+            val liveHere = handsFree || talkingHere || barHangUps.any { it.chat == user }
+            val rowShown = if (barHere && liveHere) 1f else keysAway
+            androidx.compose.runtime.SideEffect {
+                draft.barFade = keysAway
+                draft.barHang = barHangUps.isNotEmpty()
+            }
             // Opened from the Talk tab's row: the bottom starts where the tab's own bottom is (the same writing bubble and
             // buttons, above the tabs there) and comes down to its place in the chat's one move (2026-11-29, hen).
             Column(
@@ -2867,18 +2884,18 @@ private fun ConversationScreenIn(
                     )
                 }
                 val inCard = split?.card == true
-                DraftLine(oneLine = split != null && !inCard, under = stripUnder, fills = inCard) {
+                DraftLine(oneLine = split != null && !inCard, under = stripUnder, fills = inCard, bar = draft.takeIf { barHere }) {
                 // While a reply is written in the chat's own box, the main writing box is not there (2026-12-02, hen).
                 // The main box goes into the thread as the box opens (the flight is the move) and, after a Send, comes in from below the
                 // screen's bottom edge.
                 // It stays laid out, its room and its place read from the box's one progress (composerSeat), so the travelling box
                 // always knows where home is.
-                if (canWrite) Box(Modifier.zIndex(1.5f).composerSeat(boxUi)) {
+                if (canWrite) Box(Modifier.zIndex(1.5f).composerSeat(boxUi).onGloballyPositioned { draft.seatAt = it }) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
                     // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
-                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null && !inCard) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
+                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null && !inCard && !barHere) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
@@ -2889,7 +2906,7 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id) }, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) } }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, bar = barHere, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id) }, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) } }
                         }
                     }
                 }
@@ -2899,7 +2916,7 @@ private fun ConversationScreenIn(
                 // the buttons only"): as tall as the row, with a 1-px line on its top edge only while messages are
                 // scrolled under it (200 ms). The writing bubble and my face float above it; messages pass beside them.
                 // Split, over the bubble beside it: Push's side target comes out over it while held.
-                Box(Modifier.zIndex(2f).onSizeChanged { stripHeight = it.height }) {
+                Box(Modifier.zIndex(2f).onSizeChanged { stripHeight = it.height }.onGloballyPositioned { draft.buttonsAt = it }) {
                 when {
                     group != null && group.note != null -> Box(strip) { Note(group.note) }
                     group == null && contact == null -> Box(strip) { Note(stringResource(R.string.contact_gone)) }
@@ -2930,7 +2947,7 @@ private fun ConversationScreenIn(
                     ) {
                     androidx.compose.foundation.layout.Column {
                     // Without Push, only the room the gesture area needs under the writing line (ChatButtons' own inset).
-                    androidx.compose.animation.AnimatedVisibility(!pushShown, enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
+                    androidx.compose.animation.AnimatedVisibility(!pushShown && !barHere, enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
                         androidx.compose.foundation.layout.Spacer(
                             Modifier.fillMaxWidth().padding(bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp)
                                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
@@ -2946,7 +2963,7 @@ private fun ConversationScreenIn(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).testTag("chat-driving-hint"),
                         )
                     }
-                    androidx.compose.animation.AnimatedVisibility(pushShown, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
+                    androidx.compose.animation.AnimatedVisibility(pushShown || barHere, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
                         // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
                         // target is then the Urgent bell instead of the hands-free microphone.
                         val someoneCantHear = here.cantHear.isNotEmpty()
@@ -2956,6 +2973,19 @@ private fun ConversationScreenIn(
                             // The floating chat has no × (2026-11-29, hen: "remove the x button"): a tap outside
                             // it, a swipe or Back sends it away.
                             oneLine = split != null,
+                            // One bar: the writing pill on this row, Push in its middle (hidden, its place kept, where
+                            // the chat's Show talk button is off).
+                            bar = barHere,
+                            pushHidden = !pushShown,
+                            pushAt = { c ->
+                                val b = draft.buttonsAt
+                                if (b != null && b.isAttached && c.isAttached) {
+                                    val y = b.localPositionOf(c, androidx.compose.ui.geometry.Offset(0f, c.size.height / 2f)).y
+                                    if (kotlin.math.abs(y - draft.pushCentre) > 0.5f) draft.pushCentre = y
+                                }
+                                val half = c.size.width / 2f
+                                if (kotlin.math.abs(half - draft.pushHalf) > 0.5f) draft.pushHalf = half
+                            },
                             // Push with two halves, the chat's screen and the floating chat alike (PushHalves; 2026-12-21,
                             // hen: "i also want in chat screen to use the same push button ux"). Not the Talk tab ([stage]), which keeps its own.
                             half = !inCard && stage == null,
@@ -3742,6 +3772,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     draftTap: ((Int) -> Unit)? = null,
     fillFloor: Float = 0f,
     draftSend: (() -> Unit)? = null,
+    /** Beside my draft's bubble, past its Send: the + while the keyboard is up (one bar). */
+    draftAttach: (@Composable () -> Unit)? = null,
     /** My draft with nothing written yet: this, faint, in place of its words, the caret (when writing) before it. */
     draftHint: String? = null,
 ) {
@@ -3952,6 +3984,13 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                     .clickable(role = Role.Button, onClickLabel = sendLabel, onClick = draftSend),
                 contentAlignment = Alignment.Center,
             ) { Icon(LibraryIcons.ArrowUp, sendLabel, tint = Color.White, modifier = Modifier.size(16.dp)) }
+        }
+        if (draftAttach != null) {
+            val step = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() + (if (draftSend != null) 38.dp.roundToPx() else 0) }
+            Box(
+                Modifier.align(if (mine) Alignment.BottomEnd else Alignment.BottomStart)
+                    .offset { androidx.compose.ui.unit.IntOffset(-(bubbleWidth + step), 0) },
+            ) { draftAttach() }
         }
     }
 }
@@ -4166,6 +4205,23 @@ internal class ChatDraft {
     var bubbleShown: () -> Float = { 1f }
     var sideShown: () -> Float = { 1f }
     /**
+     * One bar (2026-12-21, hen: "make all controls at the same bar, preferably the push button is centered"): the
+     * writing pill on the buttons' row, on my bubbles' side, centred on Push ([pushCentre], px from the buttons' top;
+     * [rowCentre], px from the writing line's top, its own row's middle); [pushHalf], half Push's width (with its
+     * halves), so the pill ends short of it; [barFade]: how far the keyboard is away (1: closed), what stands beside
+     * the pill fading with it; [facesOpen]: my faces' tray, opened from + (here or beside my draft's bubble).
+     */
+    var pushCentre by androidx.compose.runtime.mutableFloatStateOf(-1f)
+    var rowCentre by androidx.compose.runtime.mutableFloatStateOf(-1f)
+    var pushHalf by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var rowWidth by androidx.compose.runtime.mutableIntStateOf(0)
+    var barFade by androidx.compose.runtime.mutableFloatStateOf(1f)
+    var facesOpen by mutableStateOf(false)
+    /** A Hang up is beside Push (one bar): + steps aside for it, back when the call ends (+ is beside my draft too). */
+    var barHang by mutableStateOf(false)
+    var buttonsAt: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var seatAt: androidx.compose.ui.layout.LayoutCoordinates? = null
+    /**
      * My draft as a bubble at the chat's end (MyDraft; 2026-12-21, hen): this screen does it ([lifts]: the chat screen,
      * the floating chat), where the caret is, the words just sent until their message is in the chat, and a caret place
      * asked for by a tap on the bubble (the box's field takes it).
@@ -4211,6 +4267,14 @@ internal const val FLIGHT_MS = 300
 
 /** The draft's travel between the writing row and the chat (ChatDraft.travel). */
 internal const val TRAVEL_MS = 220
+
+/**
+ * One bar's pill (PinnedDraft's [bar]; 2026-12-21): if Push's place isn't measured yet, half of it is taken as this;
+ * the pill keeps [BAR_PILL_GAP] from Push and is never narrower than [BAR_PILL_MIN].
+ */
+internal val BAR_PUSH_HALF = 66.dp
+internal val BAR_PILL_GAP = 10.dp
+internal val BAR_PILL_MIN = 72.dp
 
 /**
  * Runs the draft's travel to [to] over [TRAVEL_MS], eased (LinearOutSlowIn), frame by frame: a frame that comes late
@@ -4876,6 +4940,60 @@ private fun SendFlightOverlay(flight: SendFlight) {
 }
 
 /** The pinned draft: the empty bubble or the one being written; typing and live typing told from here. */
+/** +'s menu (2026-12-01, hen): Gallery, Camera, File, and my faces ([faces]: their tray above the writing line). */
+@Composable
+private fun AttachMenu(actions: ConversationActions, expanded: Boolean, dismiss: () -> Unit, faces: (() -> Unit)?) {
+    val attach = actions.attach ?: return
+    val myFace = com.chencohen.ptt.ui.face.faceOf("")
+    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_attach_gallery)) },
+            leadingIcon = { Icon(LibraryIcons.Photo, null) },
+            onClick = { dismiss(); attach(true) },
+        )
+        actions.camera?.let { camera ->
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_attach_camera)) },
+                leadingIcon = { Icon(LibraryIcons.Video, null) },
+                onClick = { dismiss(); camera() },
+            )
+        }
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_attach_file)) },
+            leadingIcon = { Icon(LibraryIcons.Paste, null) },
+            onClick = { dismiss(); attach(false) },
+        )
+        if (faces != null && myFace != null) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(R.string.face_send)) },
+                leadingIcon = { androidx.compose.foundation.Image(myFace, null, Modifier.size(24.dp)) },
+                onClick = { dismiss(); faces() },
+            )
+        }
+    }
+}
+
+/**
+ * The small + beside my draft's bubble while the keyboard is up (one bar, 2026-12-21: the bar with its + is away then),
+ * its menu the same as the bar's.
+ */
+@Composable
+private fun DraftAttach(actions: ConversationActions, draft: ChatDraft) {
+    if (actions.attach == null) return
+    var menu by remember { mutableStateOf(false) }
+    val plus = stringResource(R.string.chat_attach)
+    Box {
+        Box(
+            Modifier.size(32.dp).shadow(3.dp, androidx.compose.foundation.shape.CircleShape)
+                .background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
+                .testTag("my-draft-attach")
+                .clickable(role = Role.Button, onClickLabel = plus) { menu = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(LibraryIcons.Plus, plus, tint = LibraryColors.OnBackground, modifier = Modifier.size(16.dp)) }
+        AttachMenu(actions, menu, { menu = false }, faces = if (actions.sendFace != null) ({ draft.facesOpen = !draft.facesOpen }) else null)
+    }
+}
+
 @Composable
 private fun PinnedDraft(
     draft: ChatDraft,
@@ -4892,10 +5010,12 @@ private fun PinnedDraft(
     /** My push's words going as a text now (2026-12-12, hen: "as if i just send the message"): the box flies into it ([landed]). */
     landing: com.chencohen.ptt.talk.WordsLanding? = null,
     landed: (com.chencohen.ptt.talk.WordsLanding, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
+    /** One bar (ChatDraft's pushCentre): the box a short pill on my side of Push's row; options and + on the other. */
+    bar: Boolean = false,
     sent: (String, androidx.compose.ui.geometry.Rect?) -> Unit,
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val hintText = hint ?: stringResource(R.string.chat_write_hint)
+    val hintText = hint ?: stringResource(if (bar) R.string.chat_write_short else R.string.chat_write_hint)
     androidx.compose.runtime.SideEffect { draft.hint = hintText }
     // The keyboard closed (Back, its own button) while writing here: the box lets the focus go, as a tap elsewhere does,
     // so an empty bubble goes back down into the row (2026-12-21, hen).
@@ -4964,7 +5084,7 @@ private fun PinnedDraft(
         com.chencohen.ptt.ui.media.MediaCaptionBox(caption)
         return
     }
-    var faces by remember { mutableStateOf(false) }
+    var faces by draft::facesOpen
     val sendFace = actions.sendFace
     val myFace = com.chencohen.ptt.ui.face.faceOf("")
     androidx.compose.foundation.layout.Column {
@@ -4976,13 +5096,25 @@ private fun PinnedDraft(
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Row(
+        (if (bar) Modifier.fillMaxWidth().onSizeChanged { draft.rowWidth = it.width }.onGloballyPositioned { c ->
+            val seat = draft.seatAt
+            if (seat != null && seat.isAttached && c.isAttached) {
+                val y = seat.localPositionOf(c, androidx.compose.ui.geometry.Offset(0f, c.size.height / 2f)).y
+                if (kotlin.math.abs(y - draft.rowCentre) > 0.5f) draft.rowCentre = y
+            }
+        } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
     // The chat's options button at the line's start, in every chat whether Push shows or not (2026-12-04, hen: "the menu
     // should be always on the same row"); + right beside the writing bubble, which stays at my side (the end): "the
     // textbox should be most right ... near it from left the plus button". Laid out in the language's direction, so in
     // Hebrew it is the other way round (hen: "in right to left it should be reversed").
-    LocalChatOptions.current?.let { ui ->
-        Box(Modifier.graphicsLayer { alpha = draft.sideShown() }) {
+    // One bar: they fade with the bar as the keyboard comes, and aren't there to touch once it is up.
+    val sidesHere = !bar || draft.barFade > 0.01f
+    LocalChatOptions.current?.takeIf { sidesHere }?.let { ui ->
+        Box(Modifier.graphicsLayer { alpha = draft.sideShown() * (if (bar) draft.barFade else 1f) }) {
             OptionsButton(48.dp, ui, androidx.compose.ui.platform.LocalLayoutDirection.current)
         }
     }
@@ -5001,32 +5133,7 @@ private fun PinnedDraft(
                     .clickable(role = Role.Button, onClickLabel = plus) { menu = true },
                 contentAlignment = Alignment.Center,
             ) { Icon(LibraryIcons.Plus, plus, tint = LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
-            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_attach_gallery)) },
-                    leadingIcon = { Icon(LibraryIcons.Photo, null) },
-                    onClick = { menu = false; attach(true) },
-                )
-                actions.camera?.let { camera ->
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_attach_camera)) },
-                        leadingIcon = { Icon(LibraryIcons.Video, null) },
-                        onClick = { menu = false; camera() },
-                    )
-                }
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_attach_file)) },
-                    leadingIcon = { Icon(LibraryIcons.Paste, null) },
-                    onClick = { menu = false; attach(false) },
-                )
-                if (sendFace != null && myFace != null) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.face_send)) },
-                        leadingIcon = { androidx.compose.foundation.Image(myFace, null, Modifier.size(24.dp)) },
-                        onClick = { menu = false; faces = !faces },
-                    )
-                }
-            }
+            AttachMenu(actions, menu, { menu = false }, faces = if (sendFace != null && myFace != null) ({ faces = !faces }) else null)
         }
     } else if (sendFace != null && myFace != null) {
         // My faces to send (2026-11-24, hen): my own face, a tap opens them above (where there is no + here).
@@ -5056,7 +5163,23 @@ private fun PinnedDraft(
         }
     }
     draft.send = sendDraft
-    Box(Modifier.weight(1f)) {
+    if (bar) {
+        val plusShown by androidx.compose.animation.core.animateFloatAsState(if (draft.barHang) 0f else 1f, androidx.compose.animation.core.tween(300), label = "plus aside")
+        if (sidesHere && plusShown > 0.01f) Box(Modifier.padding(start = 8.dp).graphicsLayer { alpha = draft.barFade * plusShown; scaleX = 0.6f + 0.4f * plusShown; scaleY = scaleX }) { besideBubble() }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+    }
+    // On one bar the pill ends short of Push (its half and a gap), on my side, whatever is beside Push.
+    val pillWidth = with(density) {
+        val half = if (draft.pushHalf > 0f) draft.pushHalf else BAR_PUSH_HALF.toPx()
+        (draft.rowWidth / 2f - half - BAR_PILL_GAP.toPx()).coerceAtLeast(BAR_PILL_MIN.toPx()).toDp()
+    }
+    Box(if (bar) Modifier.width(pillWidth).testTag("chat-write-pill") else Modifier.weight(1f)) {
+    // On one bar the field is never seen while it has the focus (my draft's bubble shows it), so neither are its handles.
+    val selection = androidx.compose.foundation.text.selection.LocalTextSelectionColors.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.text.selection.LocalTextSelectionColors provides
+            if (bar) androidx.compose.foundation.text.selection.TextSelectionColors(Color.Transparent, selection.backgroundColor) else selection,
+    ) {
     ComposeBubble(
         draft.text, draft.editing, focus, {
             if (opens != null) opens() else {
@@ -5064,7 +5187,7 @@ private fun PinnedDraft(
                 draft.editing = true
             }
         },
-        hint = hint,
+        hint = if (bar) hintText else hint,
         opens = opens != null,
         // Up in the chat, my push's words are in its bubble; the box keeps its field (the keyboard stays).
         said = if (draft.lifts) null else said,
@@ -5077,7 +5200,7 @@ private fun PinnedDraft(
             // From my side: the end, the left in Hebrew.
             transformOrigin = sideOrigin(mine = true, rtl = rtl, y = 0.5f)
         },
-        beside = besideBubble,
+        beside = if (bar) ({}) else besideBubble,
         lifted = draft.lifted(said) || draft.travelling,
         snapAway = draft.sending == null,
         caretAsk = draft.caretAsk,
@@ -5112,6 +5235,7 @@ private fun PinnedDraft(
         },
         send = sendDraft,
     )
+    }
     }
     }
     }
@@ -5194,7 +5318,27 @@ internal class SplitKeyboard(private val now: () -> androidx.compose.ui.platform
  * both centred on the line. [content] gives the bubble first (none when it can't be written in), then the buttons.
  */
 @Composable
-private fun DraftLine(oneLine: Boolean, under: Modifier = Modifier, fills: Boolean = false, content: @Composable () -> Unit) {
+private fun DraftLine(oneLine: Boolean, under: Modifier = Modifier, fills: Boolean = false, bar: ChatDraft? = null, content: @Composable () -> Unit) {
+    // One bar ([bar], ChatDraft's pushCentre): the buttons' row, and the writing line over it with its row's middle on
+    // Push's; the line keeps its field and focus wherever it is (with the keyboard up the row folds away under it).
+    if (bar != null) return androidx.compose.runtime.CompositionLocalProvider(
+        LocalDraftFills provides oneLine,
+        LocalDraftBorder provides (if (oneLine) LibraryColors.Muted else LocalDraftBorder.current),
+    ) {
+        androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth().then(under)) { measurables, constraints ->
+            val loose = constraints.copy(minHeight = 0)
+            val buttons = measurables.last().measure(loose)
+            val line = if (measurables.size > 1) measurables.first().measure(loose) else null
+            val pushAt = if (bar.pushCentre >= 0f) bar.pushCentre else buttons.height / 2f
+            val rowAt = if (bar.rowCentre >= 0f) bar.rowCentre else (line?.height ?: 0) / 2f
+            val dy = kotlin.math.round(pushAt - rowAt).toInt()
+            val top = if (line != null) minOf(0, dy) else 0
+            layout(constraints.maxWidth, buttons.height - top) {
+                line?.place(0, dy - top)
+                buttons.place(0, -top)
+            }
+        }
+    }
     // [fills] (the merged card): the bubble the whole line, outlined as beside the floating chat's buttons.
     if (fills) return androidx.compose.runtime.CompositionLocalProvider(LocalDraftFills provides true, LocalDraftBorder provides LibraryColors.Muted) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(under)) { content() }

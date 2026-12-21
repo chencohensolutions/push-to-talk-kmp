@@ -766,6 +766,34 @@ couldn't be answered until the chat was left and opened again.
 Once a thread grows under it (a reply, the writing box opened on it, a draft written in its thread) it becomes a
 message's own row for good (ChatRows drops it from `landedKey`), with the tray where the box and the replies stand.
 
+## One bar: the writing pill, Push and the buttons in one row (2026-12-21, hen)
+
+hen: "now that the textbox is not actually for typing in, suggest a new ux to make all controls at the same bar,
+preferably the push button is centered", then, on hiding the bar while the keyboard is up, "yes" (mock:
+docs/screens/mocks/one-bar/, A). The chat screen and the floating chat; not the Talk tab, nor the floating bar's merged
+card.
+
+- **One row** (`ChatButtons`' `bar`, `DraftLine`'s `bar`), about 76 dp (Push 60 dp, `BAR_PAD` above and under it),
+  over the navigation bar as the Push row was: **Push with its halves in the row's very middle**, in every state. On
+  the side my bubbles are on (the right in English, the left in Hebrew) **the Write pill** (`chat-write-pill`): the
+  writing box shrunk to a short pill, its hint "Write…" / "כתיבה…" (`chat_write_short`), ending `BAR_PILL_GAP` short of
+  Push (`BAR_PUSH_HALF` until Push is measured, never narrower than `BAR_PILL_MIN`); it is what travels into my draft's
+  bubble on focus (the draft section below). On the other side: the options button at the edge and + beside it; in the
+  floating chat, Silence beside Push. The separate Push row under the writing line is gone.
+- **Hang up**, while a chat is live to me, comes in beside Push on the other side: in the chat screen in +'s place (+
+  steps aside and comes back as the call ends; + is also beside my draft), in the floating chat outside Silence.
+  Nothing beside Push moves for it; Push never moves.
+- **Show talk button off** for the chat: Push's place is kept, empty; the pill and the buttons stay where they are.
+- **Keyboard up** (chat screen): the bar slides away as the Push row did and the chat takes its room; my draft's bubble
+  has its ↑ (with words) and a small + (`my-draft-attach`, the same menu) beside it. Keyboard down: the bar is back, an
+  empty draft landing in the pill as it comes. **While I'm hands-free or a call is live here** a slim bar stays over the
+  keyboard: Push (the microphone) and the Hang up only.
+- **Floating chat**: the bar always stays (Silence and Hang up are only there); Enter sends.
+- The pill is centred on Push's middle (ChatDraft's `pushCentre`, `rowCentre`), so it stays on the row whatever its
+  size. Its field's handles aren't drawn (the field is never seen while focused; my draft's bubble shows it).
+- Pictures being picked, a caption, a voice message being recorded: the writing line shows them over the row as before
+  (no bar then).
+
 ## My draft is a bubble in the chat while I type (2026-12-21, hen)
 
 hen: "on textbox focus the text box will move to act as a bubble live typing and enter will send the message and
@@ -775,7 +803,7 @@ live typing bubble", then "i want less movements between editing and sending" an
 into a new bubble when focusing". The chat screen and the floating chat (not the Talk tab, whose box opens the chat, nor
 the floating bar's merged card), in chats I can write in.
 
-- **Resting, the box is in the bar** (the writing row), as before.
+- **Resting, the box is in the bar**: the Write pill on the one bar (above).
 - **On focus it travels into the chat** (`ChatDraft.travel`, `DraftTravelOverlay`, `TRAVEL_MS` 220 ms, eased): one
   drawing over the list and the bar moves and reshapes from the box's frame to my draft's bubble at the chat's end,
   the box's look (solid page, coral outline; the floating chat's faint one) cross-fading into the bubble's, its hint
