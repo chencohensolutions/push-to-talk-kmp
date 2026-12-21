@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#1b1f1e;font-family:Roboto,Arial,sans-serif;color:#e8ecea;padding:28px;width:1560px}
+h1{font-size:26px;margin:0 0 4px}p.sub{color:#9aa5a1;margin:0 0 20px;font-size:15px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.opt{background:#141817;border-radius:22px;padding:16px}
+.opt h2{font-size:18px;margin:0 0 4px}.opt h2 span{font-size:12px;background:#14a394;color:#fff;border-radius:9px;padding:2px 8px;margin-left:8px;vertical-align:2px}
+.opt p{font-size:13px;color:#aab4b0;margin:0 0 10px;line-height:1.4;min-height:74px}
+.cap{font-size:12px;color:#9aa5a1;margin:10px 0 5px}
+.scr{background:#0f1312;border-radius:18px;overflow:hidden}
+.list{height:96px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:3px;padding:8px 12px}
+.b{background:#8f17ff;border-radius:16px 16px 16px 5px;padding:5px 11px;font-size:13px}
+.b.live{background:#8f17ff2a;border:1.5px dashed #b06bff}
+.cur{display:inline-block;width:1.5px;height:13px;background:#fff;vertical-align:-2px;margin-left:1px}
+.bar{height:76px;display:flex;align-items:center;padding:0 12px;gap:8px;position:relative;border-top:1px solid #1d2221}
+.side{flex:1;display:flex;align-items:center;gap:8px}.side.r{justify-content:flex-end}
+.c{width:44px;height:44px;border-radius:50%;background:#232a28;flex:none;display:flex;align-items:center;justify-content:center;color:#cfd6d3;font-size:19px}
+.c.red{background:#5a2020;color:#ff8a80}.c.send{background:#8f3dff;color:#fff}
+.pill{height:44px;border-radius:20px 20px 20px 6px;border:1.5px dashed #6b5a8a;display:flex;align-items:center;padding:0 14px;font-size:13px;color:#9aa5a1;box-sizing:border-box;flex:1;max-width:150px;white-space:nowrap;overflow:hidden}
+.pill.ghost{border-color:transparent;color:transparent}
+.capsule{width:140px;height:52px;border-radius:26px;background:#232a28;position:relative;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 12px;box-sizing:border-box;color:#aab4b0;font-size:15px}
+.capsule:after{content:"🎤";position:absolute;left:40px;top:-4px;width:60px;height:60px;border-radius:50%;background:#d84c48;box-shadow:0 0 0 2px #0f1312;display:flex;align-items:center;justify-content:center;font-size:22px}
+.wide{flex:1;height:48px;border-radius:24px;background:#1b2120;display:flex;align-items:center;padding:0 16px;color:#9aa5a1;font-size:13px;gap:10px}
+.kb{height:34px;background:#1c1f20;color:#666;font-size:11px;display:flex;align-items:center;justify-content:center}
+.note{margin-top:18px;font-size:14px;color:#b9c2be;line-height:1.5}
+</style></head><body>
+<h1>One bar, Push in the centre</h1><p class="sub">The text box is now only the place a draft starts from, so it can share one bar with everything else. Each option: at rest, while typing, and the floating chat.</p>
+<div class="opts">
+
+<div class="opt"><h2>A. Write on your side, Push centred<span>recommended</span></h2><p>One row. A short "Write…" pill sits on your bubbles' side, so its trip into the chat is short. Push with its halves is dead centre. + and the menu are on the other side. While you type, the pill's place holds Send, so Send is always in the same spot under your thumb.</p>
+<div class="cap">at rest</div><div class="scr"><div class="list"><div class="b">שלום</div></div><div class="bar"><div class="side"><div class="pill">כתיבה…</div></div><div class="capsule"><span>▣</span><span>🔒</span></div><div class="side r"><div class="c">+</div><div class="c">≡</div></div></div></div>
+<div class="cap">typing</div><div class="scr"><div class="list"><div class="b">שלום</div><div class="b live">מה נשמע<span class="cur"></span></div></div><div class="bar"><div class="side"><div class="c send">↑</div></div><div class="capsule"><span>▣</span><span>🔒</span></div><div class="side r"><div class="c">+</div><div class="c">≡</div></div></div><div class="kb">keyboard</div></div>
+<div class="cap">floating chat, in a call</div><div class="scr"><div class="bar"><div class="side"><div class="pill">כתיבה…</div></div><div class="capsule"><span>▣</span><span>🔒</span></div><div class="side r"><div class="c">🔕</div><div class="c red">✆</div></div></div></div>
+</div>
+
+<div class="opt"><h2>B. Round buttons only</h2><p>The box shrinks to a round pencil button. Everything is a circle: pencil and + on one side, Push in the centre, the menu on the other. The most compact, but "write a message" is less obvious, and the pencil has less to grow from when it turns into the bubble.</p>
+<div class="cap">at rest</div><div class="scr"><div class="list"><div class="b">שלום</div></div><div class="bar"><div class="side"><div class="c">✎</div><div class="c">+</div></div><div class="capsule"><span>▣</span><span>🔒</span></div><div class="side r"><div class="c">≡</div></div></div></div>
+<div class="cap">typing</div><div class="scr"><div class="list"><div class="b">שלום</div><div class="b live">מה נשמע<span class="cur"></span></div></div><div class="bar"><div class="side"><div class="c send">↑</div><div class="c">+</div></div><div class="capsule"><span>▣</span><span>🔒</span></div><div class="side r"><div class="c">≡</div></div></div><div class="kb">keyboard</div></div>
+<div class="cap">floating chat, in a call</div><div class="scr"><div class="bar"><div class="side"><div class="c">✎</div><div class="c">🔕</div></div><div class="capsule"><span>▣</span><span>🔒</span></div><div class="side r"><div class="c red">✆</div></div></div></div>
+</div>
+
+<div class="opt"><h2>C. Push raised over a write bar</h2><p>A full-width "Write a message…" bar with + and the menu inside it, and Push raised over its centre like a docked button. Keeps the familiar wide box, but Push covers part of it and the bar is taller.</p>
+<div class="cap">at rest</div><div class="scr"><div class="list"><div class="b">שלום</div></div><div class="bar" style="height:92px;align-items:flex-end;padding-bottom:10px"><div class="wide"><span style="flex:1">כתיבת הודעה…</span><span style="width:150px"></span><span>+</span><span>≡</span></div><div class="capsule" style="position:absolute;left:calc(50% - 70px);top:6px"><span>▣</span><span>🔒</span></div></div></div>
+<div class="cap">typing</div><div class="scr"><div class="list"><div class="b">שלום</div><div class="b live">מה נשמע<span class="cur"></span></div></div><div class="bar" style="height:92px;align-items:flex-end;padding-bottom:10px"><div class="wide"><span class="c send" style="width:34px;height:34px;font-size:15px">↑</span><span style="flex:1"></span><span>+</span><span>≡</span></div><div class="capsule" style="position:absolute;left:calc(50% - 70px);top:6px"><span>▣</span><span>🔒</span></div></div><div class="kb">keyboard</div></div>
+<div class="cap">floating chat, in a call</div><div class="scr"><div class="bar" style="height:92px;align-items:flex-end;padding-bottom:10px"><div class="wide"><span style="flex:1">כתיבה…</span><span style="width:150px"></span><span>🔕</span><span style="color:#ff8a80">✆</span></div><div class="capsule" style="position:absolute;left:calc(50% - 70px);top:6px"><span>▣</span><span>🔒</span></div></div></div>
+</div>
+</div>
+<div class="note">In all three the separate Push bar under the chat goes away, so the chat gains its height. Push stays reachable while the keyboard is up. Sides are drawn as on your phone in Hebrew; in English your bubbles and the pill are on the other side.</div>
+</body></html>
