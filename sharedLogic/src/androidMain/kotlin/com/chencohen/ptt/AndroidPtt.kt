@@ -292,8 +292,8 @@ fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
     hub(context).notifier = notifier
 }
 
-/** Who runs the originals that wait for Wi-Fi and a charger when both are there (WorkManager, OriginalUploads.kt). */
-fun setOriginalUploadsScheduler(context: Context, schedule: () -> Unit) {
+/** Who runs the originals that wait for Wi-Fi and a charger when both are there, or (either) one (WorkManager, OriginalUploads.kt). */
+fun setOriginalUploadsScheduler(context: Context, schedule: (either: Boolean) -> Unit) {
     hub(context).scheduleOriginalUploads = schedule
 }
 
@@ -328,10 +328,10 @@ suspend fun uploadOriginalsFromWorker(context: Context) {
     withContext(messagingWork) { messaging.uploadOriginalsNow() }
 }
 
-/** Whether originals of mine still wait to go up (the background run tries again while they do). */
-suspend fun originalsWaiting(context: Context): Boolean {
+/** Whether originals of mine still wait for this background run, [either] or both (it tries again while they do). */
+suspend fun originalsWaiting(context: Context, either: Boolean): Boolean {
     val messaging = hub(context)
-    return withContext(messagingWork) { messaging.media.waiting().isNotEmpty() }
+    return withContext(messagingWork) { messaging.media.leftFor(either) }
 }
 
 /**

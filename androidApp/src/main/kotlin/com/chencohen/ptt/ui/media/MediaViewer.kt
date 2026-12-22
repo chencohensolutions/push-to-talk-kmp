@@ -901,6 +901,8 @@ internal fun waitingWords(waitFor: Int, sender: String, bytes: Long): String {
     val size = mb(bytes)
     return when {
         W.has(waitFor, W.ANSWER) -> stringResource(R.string.media_original_waits_answer, sender, size)
+        W.has(waitFor, W.EITHER) && W.has(waitFor, W.WIFI) -> stringResource(R.string.media_original_waits_either, sender, size)
+        W.has(waitFor, W.EITHER) -> stringResource(R.string.media_original_waits_charging, sender, size)
         W.has(waitFor, W.WIFI) || W.has(waitFor, W.CHARGING) -> stringResource(R.string.media_original_waits_wifi, sender, size)
         else -> stringResource(R.string.media_original_waits_soon, sender, size)
     }

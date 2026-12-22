@@ -607,7 +607,7 @@ internal class PttSettings(private val store: KeyValueStore) {
 
     /** Settings › Storage › When someone asks for an original: one of [com.chencohen.ptt.media.RequestedOriginals]. */
     var requestedOriginals: Int
-        get() = store.getString(KEY_REQUESTED_ORIGINALS)?.toIntOrNull() ?: com.chencohen.ptt.media.RequestedOriginals.WIFI_CHARGING
+        get() = store.getString(KEY_REQUESTED_ORIGINALS)?.toIntOrNull() ?: com.chencohen.ptt.media.RequestedOriginals.WIFI_OR_CHARGING
         set(value) = store.putString(KEY_REQUESTED_ORIGINALS, value.toString())
 
     /** Settings › Storage › Stream original videos (default off). */

@@ -88,7 +88,7 @@ internal fun StorageSettingsScreen(
         }
         PageNote(stringResource(R.string.storage_stream_note))
         // My originals: when they go up to the server (2026-12-06, hen: by default only when someone asks, on Wi-Fi
-        // while charging; "the upload can be stopped and resume").
+        // or while charging since 2026-12-22; "the upload can be stopped and resume").
         SectionTitle(stringResource(R.string.storage_mine_section))
         SettingsCard {
             // Pictures' originals go up at once by default (2026-12-11, hen: "images should upload the original by
@@ -109,6 +109,7 @@ internal fun StorageSettingsScreen(
             RowDivider()
             val R2 = com.chencohen.ptt.media.RequestedOriginals
             val choices = listOf(
+                Triple(R2.WIFI_OR_CHARGING, stringResource(R.string.storage_requests_either), stringResource(R.string.storage_requests_either_body)),
                 Triple(R2.WIFI_CHARGING, stringResource(R.string.storage_requests_wifi_charging), stringResource(R.string.storage_requests_wifi_charging_body)),
                 Triple(R2.AT_ONCE, stringResource(R.string.storage_requests_at_once), stringResource(R.string.storage_requests_at_once_body)),
                 Triple(R2.ASK, stringResource(R.string.storage_requests_ask), stringResource(R.string.storage_requests_ask_body)),

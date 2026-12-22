@@ -293,11 +293,12 @@ A row, "Storage 路 Cache size, low storage, streaming videos", opens Settings 鈥
   picture's original goes up at once, on any network, so it opens sharp for everyone. **Upload my original videos**
   (`uploadOriginals`, off by default): videos and files I share go up to the server by themselves; under it, while on, **Only on
   Wi-Fi while charging** (on by default; off, at once on any network). **When someone asks for an original**, a pick of
-  three: On Wi-Fi while charging (the default: it goes up by itself then, without asking me), At once (any network), or
+  four: On Wi-Fi or while charging (the default since 2026-12-22, hen: "when charging or on wifi", "without the need for
+  user approval": it goes up by itself then, on mobile data when charging off Wi-Fi), On Wi-Fi while charging (both), At once (any network), or
   Ask me each time (a notification asks). **Waiting to upload 路 N** (its MB) opens `WaitingUploadsScreen.kt`: my
   originals not on the server yet, newest first, "Video 路 280 MB 路 Dana", how much is on the server with a teal bar,
-  why it waits (Wi-Fi and charging, your answer, going up now), and Upload now (any network). An upload stops when the
-  phone leaves Wi-Fi or the charger and goes on later from what the server has. A note says the originals stay on the
+  why it waits (Wi-Fi or charging, Wi-Fi and charging, your answer, going up now), and Upload now (any network). An upload stops when the
+  phone no longer has what it needs (Wi-Fi, the charger) and goes on later from what the server has. A note says the originals stay on the
   phone until they go up.
 - **On your server**: a note that what you share is kept there, encrypted so only the chat can open it; originals go
   up when someone asks for them, or by themselves with Upload my originals on, so they open even when this phone is off; when the server's 1 TB fills, what was

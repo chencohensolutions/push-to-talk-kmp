@@ -1288,6 +1288,8 @@
 "storage_upload_wifi_charging" = "רק ברשת אלחוטית ובזמן טעינה";
 "storage_upload_wifi_charging_body" = "ההעלאה נעצרת כשיוצאים מהרשת האלחוטית או מנתקים מהמטען, וממשיכה מאותה נקודה.";
 "storage_requests" = "כשמישהו מבקש מקור";
+"storage_requests_either" = "ברשת אלחוטית או בזמן טעינה";
+"storage_requests_either_body" = "עולה מעצמו, בלי לשאול. בטעינה בלי רשת אלחוטית הוא עולה בנתונים סלולריים.";
 "storage_requests_wifi_charging" = "ברשת אלחוטית ובזמן טעינה";
 "storage_requests_wifi_charging_body" = "עולה מעצמו, בלי לשאול.";
 "storage_requests_at_once" = "מיד";
@@ -1306,12 +1308,15 @@
 "waiting_note" = "העלאה עכשיו שולחת בכל רשת, גם בנתונים סלולריים.";
 "waiting_going" = "עולה עכשיו";
 "waiting_answer" = "ממתין לתשובה שלך";
+"waiting_either" = "ממתין לרשת אלחוטית או לטעינה";
 "waiting_wifi_charging" = "ממתין לרשת אלחוטית ולטעינה";
 "waiting_wifi" = "ממתין לרשת אלחוטית";
 "waiting_charging" = "ממתין לטעינה";
 "waiting_soon" = "יעלה בקרוב";
 "originals_asked_one" = "בקשה למקור מ־%1$@";
 "originals_asked_many" = "בקשה ל־%2$ld מקורות מ־%1$@";
+"originals_asked_either" = "%1$@ MB · יעלה כשהטלפון ברשת אלחוטית או בטעינה";
+"originals_asked_charging" = "%1$@ MB · הטלפון חוסך בסוללה. יעלה כשיהיה בטעינה";
 "originals_asked_later" = "%1$@ MB · יעלה כשהטלפון ברשת אלחוטית ובטעינה";
 "originals_asked_ask" = "%1$@ MB · לשלוח?";
 "originals_wifi_charging" = "ברשת אלחוטית ובטעינה";
@@ -1323,6 +1328,8 @@
 "media_original_cancel_ask" = "ביטול הבקשה";
 "media_original_declined" = "המקור לא יישלח מהטלפון של %1$@";
 "media_original_waits_answer" = "הטלפון של %1$@ שואל קודם · %2$@ MB";
+"media_original_waits_either" = "הטלפון של %1$@ ישלח אותו ברשת אלחוטית או בזמן טעינה · %2$@ MB";
+"media_original_waits_charging" = "הטלפון של %1$@ ישלח אותו כשיהיה בטעינה · %2$@ MB";
 "media_original_waits_wifi" = "הטלפון של %1$@ ישלח אותו ברשת אלחוטית ובזמן טעינה · %2$@ MB";
 "media_original_waits_soon" = "הטלפון של %1$@ ישלח אותו בקרוב · %2$@ MB";
 "media_quality_asked" = "מקור מבוקש";
