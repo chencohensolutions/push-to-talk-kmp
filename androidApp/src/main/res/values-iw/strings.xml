@@ -697,7 +697,7 @@
     <string name="chat_colors_darkness">כהות הבועות (מצב בהיר)</string>
     <string name="chat_colors_brightness">בהירות הבועות</string>
     <string name="chat_colors_like_everyone">כמו כולם</string>
-    <string name="chat_colors_global_body">לכל ההתכתבויות בטלפון הזה. הצבעים של איש קשר או קבוצה, בדף שלהם, קודמים להם.</string>
+    <string name="chat_colors_global_body">לכל ההתכתבויות, גם בטלפונים של שאר החברים; הבחירה האחרונה קובעת. צבעים או בהירות שנבחרו בדף של איש קשר או קבוצה קודמים להם.</string>
     <string name="chat_colors">צבעי ההתכתבות</string>
     <string name="chat_colors_mine">ההודעות שלי</string>
     <string name="chat_colors_theirs">ההודעות שלהם</string>
@@ -705,11 +705,11 @@
     <string name="chat_colors_sample_theirs">אני בדרך</string>
     <string name="chat_colors_sample_mine">מצוין, נתראה</string>
     <string name="chat_colors_body">רק בטלפון הזה. ההודעות שלך, המסגרת שלהן בזמן השליחה ותיבת הכתיבה בצבע שלך; ההודעות שלהם והכתיבה החיה שלהם בצבע שלהם.</string>
-    <string name="chat_colors_body_contact">משותף איתם, כך שכל אחד מכם מופיע באותו צבע בשני הטלפונים: הצבע של ההודעות שלך הוא הצבע שלך גם אצלם. הבהירות נשארת בטלפון הזה.</string>
-    <string name="chat_colors_body_group">משותף עם הקבוצה: הצבע של ההודעות שלך הוא הצבע שלך אצל כל החברים. לכל חבר צבע אחר, זהה בכל הטלפונים: הצבע שבחר, או צבע שנבחר עבורו. הבהירות נשארת בטלפון הזה.</string>
-    <string name="chat_colors_respect_synced">כבד צבעים מסונכרנים</string>
-    <string name="chat_colors_respect_synced_body">הצבעים שהם בחרו להתכתבות שלכם יופיעו כאן אם הם בחרו אחרונים. כבוי: הבחירות שלך נשארות, והן עדיין נשלחות אליהם.</string>
-    <string name="chat_colors_respect_synced_body_group">הצבעים שחברים בחרו להודעות שלהם כאן יופיעו בטלפון הזה. כבוי: כל אחד יקבל כאן צבע שנבחר עבורו, שאולי לא יהיה זהה בטלפונים אחרים.</string>
+    <string name="chat_colors_body_contact">משותף איתם, כולל הבהירות, כך שההתכתבות שלכם נראית אותו דבר בשני הטלפונים: כל אחד מכם באותו צבע. הבחירה האחרונה קובעת.</string>
+    <string name="chat_colors_body_group">משותף עם הקבוצה, כולל הבהירות: הצבע של ההודעות שלך הוא הצבע שלך אצל כל החברים. לכל חבר צבע אחר, זהה בכל הטלפונים: הצבע שבחר, או צבע שנבחר עבורו.</string>
+    <string name="chat_colors_respect_synced">אותו מראה לכולם</string>
+    <string name="chat_colors_respect_synced_body">הצבעים והבהירות שהם בחרו יופיעו כאן אם הם בחרו אחרונים. כבוי: הבחירות שלך נשארות, והן עדיין נשלחות אליהם.</string>
+    <string name="chat_colors_respect_synced_body_group">הצבעים והבהירות שחברים בחרו יופיעו בטלפון הזה. כבוי: כל אחד יקבל כאן צבע שנבחר עבורו, שאולי לא יהיה זהה בטלפונים אחרים.</string>
     <string name="contact_version">היישומון שלהם</string>
     <string name="contact_version_line">Talk %1$s</string>
     <string name="contact_version_phone">טלפון %1$d</string>
@@ -1467,10 +1467,51 @@
     <string name="group_faces_low" formatted="false">סוללה רק ב-15% ומטה</string>
     <string name="group_faces_low_body" formatted="false">בבית או בנהיגה תמיד; הסוללה כשהיא 15% ומטה ולא בטעינה.</string>
     <string name="group_faces_off" formatted="false">כבוי</string>
-    <string name="battery_save">לחסוך לו/לה סוללה כשהיא חלשה</string>
-    <string name="battery_save_m">לחסוך לו סוללה כשהיא חלשה</string>
-    <string name="battery_save_f">לחסוך לה סוללה כשהיא חלשה</string>
-    <string name="battery_save_body" formatted="false">ב-10% ומטה: לא מזמינים לחדר (הדחיפות שלך מחכות כהודעה), והקלדה חיה נעצרת בשני הכיוונים.</string>
+    <!-- חיסכון בסוללה (2026-12-22). -->
+    <string name="saver_line">חיסכון בסוללה</string>
+    <string name="saver_line_m">חוסך סוללה</string>
+    <string name="saver_line_f">חוסכת סוללה</string>
+    <string name="saver_connected">מחובר · לבקשתך</string>
+    <string name="saver_group_count">%1$d מתוך %2$d חוסכים סוללה</string>
+    <string name="saver_and">%1$s ו־%2$s</string>
+    <string name="saver_title">%1$s במצב חיסכון בסוללה</string>
+    <string name="saver_title_m">%1$s חוסך סוללה</string>
+    <string name="saver_title_f">%1$s חוסכת סוללה</string>
+    <string name="saver_title_many">%1$s חוסכים סוללה</string>
+    <string name="saver_stayed">%1$s בחיסכון גם עכשיו</string>
+    <string name="saver_stayed_m">%1$s נשאר בחיסכון</string>
+    <string name="saver_stayed_f">%1$s נשארה בחיסכון</string>
+    <string name="saver_stayed_many">%1$s נשארו בחיסכון</string>
+    <string name="saver_body">הדיבור שלך יחכה שם כהודעה.</string>
+    <string name="saver_body_m">הדיבור שלך יחכה לו כהודעה.</string>
+    <string name="saver_body_f">הדיבור שלך יחכה לה כהודעה.</string>
+    <string name="saver_body_many">הדיבור שלך יחכה להם כהודעה.</string>
+    <string name="saver_connect">לחבר בכל זאת</string>
+    <string name="saver_connect_many">לחבר אותם בכל זאת</string>
+    <string name="saver_ask_title">לחבר את הטלפון של %1$s?</string>
+    <string name="saver_ask_title_several">לחבר את הטלפונים שלהם?</string>
+    <string name="saver_ask_body">זה משתמש בסוללה בצד השני. תופיע שם הודעה שביקשת, עם אפשרות להתנתק. החיבור נשאר עד היציאה מהצ\'אט.</string>
+    <string name="saver_ask_body_m">זה משתמש בסוללה שלו. הוא יראה שביקשת, ויוכל להתנתק. החיבור נשאר עד היציאה מהצ\'אט.</string>
+    <string name="saver_ask_body_f">זה משתמש בסוללה שלה. היא תראה שביקשת, ותוכל להתנתק. החיבור נשאר עד היציאה מהצ\'אט.</string>
+    <string name="saver_ask_body_many">זה משתמש בסוללה שלהם. הם יראו שביקשת, ויוכלו להתנתק. החיבור נשאר עד היציאה מהצ\'אט.</string>
+    <string name="saver_ask_yes">לחבר</string>
+    <string name="saver_ask_no">לא עכשיו</string>
+    <string name="saver_own_title">חיסכון בסוללה</string>
+    <string name="saver_own_body">סוללה %1$d%%. צ\'אטים לא יחברו את הטלפון הזה עד שייפתחו כאן. דיבור מחכה לך כהודעות.</string>
+    <string name="saver_own_skip">לא לחסוך הפעם</string>
+    <string name="saver_connected_you">הטלפון שלך חובר על ידי %1$s</string>
+    <string name="saver_connected_you_m">%1$s חיבר את הטלפון שלך</string>
+    <string name="saver_connected_you_f">%1$s חיברה את הטלפון שלך</string>
+    <string name="saver_connected_you_body">זה חשוב בצד השני. הדיבור יושמע כאן בשידור חי כל עוד הצ\'אט שלכם פתוח שם.</string>
+    <string name="saver_connected_you_body_m">זה חשוב לו. הדיבור שלו יושמע כאן בשידור חי כל עוד הוא בצ\'אט שלכם.</string>
+    <string name="saver_connected_you_body_f">זה חשוב לה. הדיבור שלה יושמע כאן בשידור חי כל עוד היא בצ\'אט שלכם.</string>
+    <string name="saver_connected_you_group">הדיבור ב־%1$s יושמע כאן בשידור חי בינתיים.</string>
+    <string name="saver_disconnect">להתנתק</string>
+    <string name="saver_setting">לחסוך סוללה כשהיא חלשה</string>
+    <string name="saver_setting_body" formatted="false">ב־15% ומטה ולא בטעינה, צ\'אטים לא מחברים את הטלפון הזה מעצמם. דיבור מחכה לך כהודעות עם נגינה. הודעות ושיחות מגיעות כרגיל.</string>
+    <string name="saver_setting_connect">לאפשר לאנשי קשר לחבר אותי בכל זאת</string>
+    <string name="saver_setting_connect_body">כשזה חשוב להם. תופיע כאן הודעה, ואפשר להתנתק.</string>
+    <string name="saver_setting_note" formatted="false">אנשי הקשר והשרת רואים רק \"חיסכון בסוללה\", אף פעם לא את האחוז. זה נגמר כשהטלפון בטעינה ומעל 15%.</string>
     <string name="hear_low_battery">סוללה חלשה</string>
     <string name="heard_saved_low_battery">נשמר: סוללה חלשה</string>
     <string name="hear_quiet">נשלח בשקט</string>

@@ -114,9 +114,9 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_CATCH_UP) ?: store.getString(KEY_CATCH_UP_OLD)?.takeIf { it != "SHORTEN_PAUSES_AND_SPEED_UP" }
         set(value) = store.putString(KEY_CATCH_UP, value)
 
-    /** The chat's options › This phone › Bubble ([com.chencohen.ptt.messaging.WritingWay]): on unless turned off. */
+    /** The chat's options › This phone › Bubble ([com.chencohen.ptt.messaging.WritingWay]): off unless turned on (hen, 2026-12-22). */
     var draftBubble: Boolean
-        get() = store.getString(KEY_DRAFT_BUBBLE) != "false"
+        get() = store.getString(KEY_DRAFT_BUBBLE) == "true"
         set(value) = store.putString(KEY_DRAFT_BUBBLE, value.toString())
 
     /** Settings › Talk › Stay connected: a foreground service keeps /ws open. */
@@ -228,10 +228,23 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_BATTERY_HEADER)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_BATTERY_HEADER, json.encodeToString(value.sorted()))
 
-    /** The contacts whose "Save her battery when it's low" is off (TalkSettings.saveBatteryOff; on unless turned off). */
-    var saveBatteryOffChats: Set<String>
-        get() = store.getString(KEY_SAVE_BATTERY_OFF)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
-        set(value) = store.putString(KEY_SAVE_BATTERY_OFF, json.encodeToString(value.sorted()))
+    /** Settings › Talk › Battery (BatterySaver): Save battery when it's low, and Let contacts connect me anyway; both on. */
+    var saveOwnBattery: Boolean
+        get() = store.getString(KEY_SAVE_OWN_BATTERY) != "false"
+        set(value) = store.putString(KEY_SAVE_OWN_BATTERY, value.toString())
+    var connectAnyway: Boolean
+        get() = store.getString(KEY_CONNECT_ANYWAY) != "false"
+        set(value) = store.putString(KEY_CONNECT_ANYWAY, value.toString())
+
+    /** This phone saves its battery now (kept across a restart: between 15% and 20% it depends on where it came from). */
+    var savingBattery: Boolean
+        get() = store.getString(KEY_SAVING_BATTERY) == "true"
+        set(value) = store.putString(KEY_SAVING_BATTERY, value.toString())
+
+    /** "Don't save this time", until the phone is charged. */
+    var savingSkipped: Boolean
+        get() = store.getString(KEY_SAVING_SKIPPED) == "true"
+        set(value) = store.putString(KEY_SAVING_SKIPPED, value.toString())
 
     /** The groups whose header faces don't show members' battery and status (TalkSettings.groupFacesOff; on unless turned off). */
     var groupFacesOffChats: Set<String>
@@ -622,6 +635,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_COLORS_SYNCED)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_COLORS_SYNCED, json.encodeToString(value))
 
+    /** What each contact and group was last told of how our chat looks (Messaging.shareColors), as a digest. */
+    var colorsToldTo: Map<String, String>
+        get() = store.getString(KEY_COLORS_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_COLORS_TOLD, json.encodeToString(value))
+
     /** The contacts whose Respect synced colours is off (TalkSettings.ignoreSyncedFrom); on for everyone else. */
     var ignoreSyncedFrom: Set<String>
         get() = store.getString(KEY_IGNORE_SYNCED)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -682,6 +700,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_DIRECTION_FOR = "chat_direction_for"
         private const val KEY_COLORS_FOR = "chat_colors_for"
         private const val KEY_COLORS_AT = "chat_colors_at"
+        private const val KEY_COLORS_TOLD = "chat_colors_told"
         private const val KEY_COLORS_SYNCED = "chat_colors_synced"
         private const val KEY_IGNORE_SYNCED = "chat_colors_ignore_synced"
         private const val KEY_CONTACT_VERSIONS = "contact_versions"
@@ -755,7 +774,10 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TELL_MUTED_FOR = "talk_tell_muted_for"
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
         private const val KEY_BATTERY_SHARE = "battery_share"
-        private const val KEY_SAVE_BATTERY_OFF = "battery_save_off"
+        private const val KEY_SAVE_OWN_BATTERY = "battery_save_own"
+        private const val KEY_CONNECT_ANYWAY = "battery_connect_anyway"
+        private const val KEY_SAVING_BATTERY = "battery_saving"
+        private const val KEY_SAVING_SKIPPED = "battery_saving_skipped"
         private const val KEY_GROUP_FACES_OFF = "group_faces_off"
         private const val KEY_GROUP_FACES_LOW = "group_faces_low"
         private const val KEY_BATTERY_HEADER = "battery_header"

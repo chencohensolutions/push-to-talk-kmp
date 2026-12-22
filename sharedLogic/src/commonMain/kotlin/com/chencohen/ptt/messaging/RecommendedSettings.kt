@@ -41,6 +41,8 @@ object RecommendedSettings {
             videoStats = d.videoStats,
             quickReply = d.quickReply,
             lowBatteryNoWake = d.lowBatteryNoWake,
+            saveOwnBattery = d.saveOwnBattery,
+            connectAnyway = d.connectAnyway,
             liveTyping = d.liveTyping,
             showReadNew = d.showReadNew,
             mediaCacheGb = d.mediaCacheGb,

@@ -11,6 +11,9 @@ import com.chencohen.ptt.relay.EnvelopeType
 import com.chencohen.ptt.relay.FrameConnector
 import com.chencohen.ptt.relay.PushKind
 import com.chencohen.ptt.relay.RelaySocket
+import com.chencohen.ptt.relay.Savers
+import com.chencohen.ptt.relay.SavingBattery
+import com.chencohen.ptt.relay.SavingBatteryFrame
 import com.chencohen.ptt.relay.SocketState
 import com.chencohen.ptt.settings.EnrolledDevice
 import com.chencohen.ptt.settings.PttSettings
@@ -25,6 +28,7 @@ import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.talk.live.FullScreen
 import com.chencohen.ptt.talk.live.FullScreenOpen
 import com.chencohen.ptt.talk.live.PushEvent
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -132,6 +136,8 @@ data class MessagingState(
     val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
     /** Each contact's battery as they last shared it (BatteryContent; 2026-11-30, hen), by user. */
     val battery: Map<String, PeerBattery> = emptyMap(),
+    /** Who saves battery now, this phone too (BatterySaver.kt; 2026-12-22, hen). */
+    val saver: BatterySaver = BatterySaver(),
     /** Each contact's Talk volume as they told it on entering their chat (VolumeContent; 2026-12-13, hen), by user. */
     val volume: Map<String, PeerVolume> = emptyMap(),
     /** Each contact's home or driving status as they last shared it (StatusContent; 2026-12-05, hen), by user. */
@@ -352,15 +358,18 @@ data class TalkSettings(
     val directionFor: Map<String, Int> = emptyMap(),
     /**
      * Chat colours per contact or group (2026-11-27, hen: "customize the two colors of a chat screen messages"): my
-     * bubbles' and theirs, as ChatColors swatch indexes ([mine, theirs], -1 the default). This phone's only; never sent.
+     * bubbles' and theirs, as ChatColors swatch indexes ([mine, theirs], -1 the default); under [brightKey], the bubbles'
+     * brightness ([light, dark] in hundredths). As this phone chose them; the others in the chat are told ([colorsSaid]).
      */
     val colorsFor: Map<String, List<Int>> = emptyMap(),
-    /** When this phone chose each chat's colours (ms): a contact's synced choice that came later wins. */
+    /** When this phone chose each of [colorsFor] (ms, the same keys): a synced choice that came later wins. */
     val colorsAt: Map<String, Long> = emptyMap(),
     /**
      * The colours each contact chose for our chat and synced (2026-11-27, hen: "sync it with other person phone so same
      * person will be as the same color on both phone"), already as this phone sees them: [mine, theirs, when (ms)], so
-     * what they chose for their own bubbles is "their messages" here.
+     * what they chose for their own bubbles is "their messages" here. A group member's, in their words, under
+     * "chat>member"; a chat's brightness ([light, dark, when]) under its [brightKey], and what someone's Settings has for
+     * every chat, in their words, under "*>user" and "*bright>user" ("*>chat>member" in a group).
      */
     val colorsSynced: Map<String, List<Long>> = emptyMap(),
     /**
@@ -382,11 +391,12 @@ data class TalkSettings(
      */
     val batteryShare: Set<String> = emptySet(),
     /**
-     * Save her battery when it's low (2026-11-30, hen: "add settings to stop inviting her to room to save her battery",
-     * on by default): the contacts it is turned off for. On, while their shared battery is 10% or less, my phone
-     * doesn't bring theirs into the talk room (no warm-up, a push kept for them) and live typing stops both ways.
+     * Settings › Talk › Battery (2026-12-22, hen: "each user handles their own battery saving strategy, not me"): at 15%
+     * or less and not charging this phone saves its battery ([SaverRules]), and contacts may connect it all the same.
+     * Both on by default.
      */
-    val saveBatteryOff: Set<String> = emptySet(),
+    val saveOwnBattery: Boolean = true,
+    val connectAnyway: Boolean = true,
     /**
      * Show their battery in the chat header (2026-12-01, hen; off by default): the contacts whose shared battery shows
      * there always, not only at 10% or less.
@@ -408,9 +418,6 @@ data class TalkSettings(
     /** Settings › Status › Home Wi-Fi, by name ("" none): kept on this phone, never sent. */
     val homeWifi: String = "",
 ) {
-    /** Whether [chat]'s "Save her battery when it's low" is on (one to one only). */
-    fun savesBatteryOf(chat: String): Boolean = Group.idOf(chat) == null && chat !in saveBatteryOff
-
     /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
     fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
         battery?.takeIf { chat in batteryHeader || it.low(now) }
@@ -432,13 +439,19 @@ data class TalkSettings(
     fun chosenColorsOf(chat: String): Pair<Int, Int> = colorsFor[chat]?.let { (it.getOrNull(0) ?: -1) to (it.getOrNull(1) ?: -1) } ?: (-1 to -1)
 
     /**
+     * When this phone chose [key] of [colorsFor]; 0 for never. One chosen before the times were kept counts as the
+     * oldest choice there is.
+     */
+    private fun atOf(key: String): Long = colorsAt[key] ?: if (key in colorsFor) 1L else 0L
+
+    /**
      * [chat]'s own colours: the contact's synced ones when they chose after this phone did (and synced colours are
      * respected), else this phone's choice; -1 is "like everyone".
      */
     fun ownColorsOf(chat: String): Pair<Int, Int> {
         if (Group.idOf(chat) != null) return groupColorsOf(chat)
         val synced = colorsSynced[chat]?.takeIf { chat !in ignoreSyncedFrom && it.size >= 3 }
-        if (synced != null && synced[2] > (colorsAt[chat] ?: 0L)) return synced[0].toInt() to synced[1].toInt()
+        if (synced != null && synced[2] > atOf(chat)) return synced[0].toInt() to synced[1].toInt()
         return chosenColorsOf(chat)
     }
 
@@ -451,41 +464,95 @@ data class TalkSettings(
         val mine = chosenColorsOf(chat)
         if (chat in ignoreSyncedFrom) return mine
         val newest = membersSynced(chat).values.filter { it[1] >= 0 }.maxByOrNull { it[2] }
-        return if (newest != null && newest[2] > (colorsAt[chat] ?: 0L)) mine.first to newest[1].toInt() else mine
+        return if (newest != null && newest[2] > atOf(chat)) mine.first to newest[1].toInt() else mine
     }
 
     /** What each member of group [chat] synced there, in their words: member → [mine, theirs, when]. */
     private fun membersSynced(chat: String): Map<String, List<Long>> =
         colorsSynced.filterKeys { it.startsWith("$chat>") }.filterValues { it.size >= 3 }.mapKeys { it.key.substringAfter('>') }
 
-    /** [member]'s own colour in group [chat], as they synced it there; -1 for none (or not respected there). */
+    /** [member]'s own colour in group [chat], as they synced it there or for every chat; -1 for none (or not respected there). */
     fun memberOwnColor(chat: String, member: String): Int =
-        if (chat in ignoreSyncedFrom) -1 else membersSynced(chat)[member]?.get(0)?.toInt() ?: -1
+        if (chat in ignoreSyncedFrom) -1
+        else (membersSynced(chat)[member]?.get(0)?.takeIf { it >= 0 } ?: colorsSynced["$GLOBAL_COLORS>$chat>$member"]?.getOrNull(0))?.toInt() ?: -1
 
-    /** [chat]'s bubble brightness of its own ([light, dark] in hundredths, -1 "like everyone"), or null for none. */
-    fun brightOf(chat: String): List<Int>? = colorsFor[brightKey(chat)]
+    /**
+     * What is chosen in Settings for every chat ([key]: [GLOBAL_COLORS] or its [brightKey]), by me and by whoever is in
+     * [chat] and synced it (2026-12-22, hen: "every chat screen of every user will look the same"), newest first: each
+     * in its chooser's words, with whether it is mine. Two chosen at the same time come in the same order on every phone.
+     */
+    private fun everyChatChoices(chat: String, key: String): List<Pair<Boolean, List<Long>>> {
+        val mine = colorsFor[key]?.let { listOf(true to listOf((it.getOrNull(0) ?: -1).toLong(), (it.getOrNull(1) ?: -1).toLong(), atOf(key))) }.orEmpty()
+        val theirs = if (chat == GLOBAL_COLORS || chat in ignoreSyncedFrom) emptyList() else {
+            // A group's are kept for that group, each member's.
+            (if (Group.idOf(chat) == null) listOfNotNull(colorsSynced["$key>$chat"]) else colorsSynced.filterKeys { it.startsWith("$key>$chat>") }.values)
+                .filter { it.size >= 3 }.map { false to it }
+        }
+        return (mine + theirs).sortedWith(compareByDescending<Pair<Boolean, List<Long>>> { it.second[2] }.thenByDescending { it.second[0] }.thenByDescending { it.second[1] })
+    }
 
-    /** With [chat]'s own bubble brightness ([light], [dark] in hundredths; -1 "like everyone"; both -1 takes it out). */
-    fun withBright(chat: String, light: Int, dark: Int): TalkSettings {
+    /**
+     * [chat]'s own bubble brightness ([light, dark] in hundredths, -1 "like everyone"), the newest chosen for it by
+     * anyone in it (mine alone while synced looks aren't respected there), or null for none.
+     */
+    fun ownBrightOf(chat: String): List<Int>? {
         val key = brightKey(chat)
-        return copy(colorsFor = if (light < 0 && dark < 0) colorsFor - key else colorsFor + (key to listOf(light, dark)))
+        val mine = colorsFor[key]
+        if (chat == GLOBAL_COLORS || chat in ignoreSyncedFrom) return mine
+        val newest = (if (Group.idOf(chat) == null) listOfNotNull(colorsSynced[key]) else colorsSynced.filterKeys { it.startsWith("$key>") }.values)
+            .filter { it.size >= 3 }.maxWithOrNull(compareBy({ it[2] }, { it[0] }, { it[1] }))
+        if (newest == null || newest[2] <= atOf(key)) return mine
+        return listOf(newest[0].toInt(), newest[1].toInt()).takeIf { it != listOf(-1, -1) }
+    }
+
+    /** The brightness [chat] takes where it has none of its own: the newest in anyone's Settings; -1 the default. */
+    fun everyBrightOf(chat: String): List<Int> {
+        val all = everyChatChoices(chat, brightKey(GLOBAL_COLORS))
+        return listOf(0, 1).map { side -> all.firstOrNull { it.second[side] >= 0 }?.second?.get(side)?.toInt() ?: -1 }
+    }
+
+    /** [chat]'s bubble brightness as shown ([light, dark] in hundredths, -1 the default), or null for the default. */
+    fun brightOf(chat: String): List<Int>? {
+        val own = ownBrightOf(chat)
+        val every = everyBrightOf(chat)
+        return listOf(0, 1).map { side -> own?.getOrNull(side)?.takeIf { it >= 0 } ?: every[side] }.takeIf { it != listOf(-1, -1) }
+    }
+
+    /**
+     * With [chat]'s own bubble brightness ([light], [dark] in hundredths; -1 "like everyone"; both -1 takes it out),
+     * chosen [at] (ms), or just now ([JUST_NOW], until it is stamped).
+     */
+    fun withBright(chat: String, light: Int, dark: Int, at: Long = JUST_NOW): TalkSettings {
+        val key = brightKey(chat)
+        return copy(
+            colorsFor = if (light < 0 && dark < 0) colorsFor - key else colorsFor + (key to listOf(light, dark)),
+            colorsAt = colorsAt + (key to at),
+        )
     }
 
     /**
      * [chat]'s colours as shown: its own, each one "like everyone" (-1) taking Settings' for every chat (2026-11-27,
-     * hen: "add this as global settings for all contacts"); -1 left means the default look.
+     * hen: "add this as global settings for all contacts"), mine or the contact's, whoever chose last (2026-12-22); -1
+     * left means the default look. In a group mine are my own: each member's are theirs ([memberHues]).
      */
     fun colorsOf(chat: String): Pair<Int, Int> {
         val own = ownColorsOf(chat)
-        val all = ownColorsOf(GLOBAL_COLORS)
-        return (if (own.first >= 0) own.first else all.first) to (if (own.second >= 0) own.second else all.second)
+        if (Group.idOf(chat) != null) {
+            val all = chosenColorsOf(GLOBAL_COLORS)
+            return (if (own.first >= 0) own.first else all.first) to (if (own.second >= 0) own.second else all.second)
+        }
+        val all = everyChatChoices(chat, GLOBAL_COLORS)
+        // Theirs are in their words: their "my messages" are my "their messages".
+        fun every(mine: Boolean) = all.map { (isMine, c) -> c[if (isMine == mine) 0 else 1] }.firstOrNull { it >= 0 }?.toInt() ?: -1
+        return (if (own.first >= 0) own.first else every(true)) to (if (own.second >= 0) own.second else every(false))
     }
 
     /**
      * Each member's colour in group [chat] (2026-11-27, hen: "in group chat there should be color for every contact";
      * 2026-12-04, hen: "doesn't all members are with different colors? and that it synced with all members?"), for
      * [members], everyone in the group, [me] too. The same on every member's phone, with nothing more to sync: what a
-     * member chose for their own messages there (synced to the group; mine as I chose it); else one of the five hues
+     * member chose for their own messages there (synced to the group; mine as I chose it), or in their Settings for every
+     * chat (2026-12-22); else one of the five hues
      * besides my green, dealt out in the order of the members' names from a place the group's id picks, skipping the
      * ones members chose, so every member has a different one while there are enough. Not the contact page's colour,
      * nor the group's "their messages", which would differ from phone to phone or make everyone alike.
@@ -493,7 +560,7 @@ data class TalkSettings(
     fun memberHues(chat: String, members: List<String>, me: String): Map<String, Int> {
         val hues = CHAT_HUES
         val sorted = (members + me).distinct().sorted()
-        fun own(m: String) = if (m == me) chosenColorsOf(chat).first else memberOwnColor(chat, m)
+        fun own(m: String) = if (m == me) chosenColorsOf(chat).first.takeIf { it >= 0 } ?: chosenColorsOf(GLOBAL_COLORS).first else memberOwnColor(chat, m)
         val chosen = sorted.map { own(it) }.filter { it >= 0 }.map { it % hues }.toSet()
         val others = (0 until hues).filter { it != DEFAULT_MINE_HUE }
         val free = others.filter { it !in chosen }.ifEmpty { others }
@@ -506,29 +573,53 @@ data class TalkSettings(
         }
     }
 
-    /** With [chat]'s colours set (both default takes them out), chosen [at] (ms): newer than any synced ones. */
-    fun withColors(chat: String, mine: Int, theirs: Int, at: Long = 0L): TalkSettings = copy(
+    /** With [chat]'s colours set (both default takes them out), chosen [at] (ms), or just now ([JUST_NOW], until it is stamped). */
+    fun withColors(chat: String, mine: Int, theirs: Int, at: Long = JUST_NOW): TalkSettings = copy(
         colorsFor = if (mine < 0 && theirs < 0) colorsFor - chat else colorsFor + (chat to listOf(mine, theirs)),
-        colorsAt = if (at > 0L) colorsAt + (chat to at) else colorsAt,
+        colorsAt = colorsAt + (chat to at),
     )
 
-    /**
-     * With what [contact] synced for our chat ([ColorsContent], in their words: [mine] is their bubbles), if it is
-     * newer than what they synced before.
-     */
-    /** With what [member] synced in group [chat] ([ColorsContent], in their words), if newer than before. */
-    internal fun withGroupSynced(chat: String, member: String, mine: Int, theirs: Int, at: Long): TalkSettings {
-        val key = "$chat>$member"
-        val before = colorsSynced[key]?.getOrNull(2) ?: Long.MIN_VALUE
-        if (at <= before) return this
-        return copy(colorsSynced = colorsSynced + (key to listOf(mine.toLong(), theirs.toLong(), at)))
+    /** The keys of [colorsFor] chosen since [before]: changed, or chosen again (over a synced choice, say). */
+    internal fun colorsChosenSince(before: TalkSettings): Set<String> =
+        (before.colorsFor.keys + colorsFor.keys).filter { before.colorsFor[it] != colorsFor[it] }.toSet() + colorsAt.filterValues { it == JUST_NOW }.keys
+
+    /** How [chat] looks as this phone chose it, for the others in it; null while nothing was ever chosen. */
+    internal fun colorsSaid(chat: String): ColorsContent? {
+        val every = brightKey(GLOBAL_COLORS)
+        val (mine, theirs) = chosenColorsOf(chat)
+        val (allMine, allTheirs) = chosenColorsOf(GLOBAL_COLORS)
+        val bright = colorsFor[brightKey(chat)]
+        val all = colorsFor[every]
+        return ColorsContent(
+            mine, theirs, atOf(chat), bright?.getOrNull(0) ?: -1, bright?.getOrNull(1) ?: -1, atOf(brightKey(chat)),
+            allMine, allTheirs, atOf(GLOBAL_COLORS), all?.getOrNull(0) ?: -1, all?.getOrNull(1) ?: -1, atOf(every),
+        ).takeIf { it != ColorsContent() }
     }
 
-    internal fun withSynced(contact: String, mine: Int, theirs: Int, at: Long): TalkSettings {
-        val before = colorsSynced[contact]?.getOrNull(2) ?: Long.MIN_VALUE
-        if (at <= before) return this
-        return copy(colorsSynced = colorsSynced + (contact to listOf(theirs.toLong(), mine.toLong(), at)))
-    }
+    /** With [key]'s synced choice ([first], [second], [at]), if there is one and it is newer than the one before. */
+    private fun withNewer(key: String, first: Int, second: Int, at: Long): TalkSettings =
+        if (at <= 0 || at <= (colorsSynced[key]?.getOrNull(2) ?: 0L)) this
+        else copy(colorsSynced = colorsSynced + (key to listOf(first.toLong(), second.toLong(), at)))
+
+    /** With what [who]'s Settings has for every chat ([said], in their words); [who] is a contact, or "group>member". */
+    private fun withEverySynced(who: String, said: ColorsContent): TalkSettings =
+        withNewer("$GLOBAL_COLORS>$who", hue(said.allMine), hue(said.allTheirs), said.allAt)
+            .withNewer("${brightKey(GLOBAL_COLORS)}>$who", shade(said.allLight), shade(said.allDark), said.allBrightAt)
+
+    private fun hue(i: Int) = i.coerceIn(-1, 11)
+    private fun shade(v: Int) = v.coerceIn(-1, 100)
+
+    /** With what [member] synced in group [chat] ([said], in their words), each part if newer than before. */
+    internal fun withGroupSynced(chat: String, member: String, said: ColorsContent): TalkSettings =
+        withNewer("$chat>$member", hue(said.mine), hue(said.theirs), said.at)
+            .withNewer("${brightKey(chat)}>$member", shade(said.light), shade(said.dark), said.brightAt)
+            .withEverySynced("$chat>$member", said)
+
+    /** With what [contact] synced for our chat ([said], in their words: its "mine" is their bubbles), each part if newer than before. */
+    internal fun withSynced(contact: String, said: ColorsContent): TalkSettings =
+        withNewer(contact, hue(said.theirs), hue(said.mine), said.at)
+            .withNewer(brightKey(contact), shade(said.light), shade(said.dark), said.brightAt)
+            .withEverySynced(contact, said)
 
     /** With [chat]'s direction set ([ChatDirection.FOLLOW] takes it out). */
     fun withDirection(chat: String, direction: Int): TalkSettings =
@@ -580,6 +671,9 @@ data class DeviceVersion(val version: String, val at: Long)
 
 /** TalkSettings.colorsFor's key for Settings' chat colours, for every chat. */
 const val GLOBAL_COLORS = "*"
+
+/** [TalkSettings.colorsAt] of a choice just made, until setTalkSettings stamps it with the time: newer than any. */
+internal const val JUST_NOW = Long.MAX_VALUE
 
 /** The chat hues the colour cards offer (orange, lime, green, blue, violet, pink). */
 const val CHAT_HUES = 6
@@ -727,7 +821,11 @@ internal class Messaging(
             updateViewing()
             publishFront()
             if (was != value) {
-                was?.let { sendWarm(it, false) }
+                was?.let {
+                    sendWarm(it, false)
+                    // Connected anyway "until you leave this chat".
+                    if (it in _state.value.saver.connected) _state.update { s -> s.copy(saver = s.saver.copy(connected = s.saver.connected - it)) }
+                }
                 value?.let { sendWarm(it, true) }
             }
         }
@@ -764,23 +862,38 @@ internal class Messaging(
     private suspend fun sendWarmNow(chat: String, open: Boolean) {
         try {
             kotlinx.coroutines.withTimeoutOrNull(30_000) { socket.state.first { it is SocketState.Live } } ?: return
-            val content = Content(warm = ViewingContent(open))
+            val anyway = open && chat in _state.value.saver.connected
+            val content = Content(warm = ViewingContent(open, anyway = anyway))
             Group.idOf(chat)?.let { id ->
-                groups.send(id, content, if (open) PushKind.WARM else PushKind.NONE)
+                groups.send(id, content, if (open) PushKind.WARM else PushKind.NONE, wakeSaving = anyway)
                 return
             }
             val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return
-            // Their battery is being saved: their phone isn't brought into the room (2026-11-30, hen).
+            // They save battery: their phone isn't brought into the room, unless I connect it anyway (2026-12-22, hen).
             if (open && savesBattery(chat)) return
-            sender.send(contact.user, content, pushKind = if (open) PushKind.WARM else PushKind.NONE)
+            sender.send(contact.user, content, pushKind = if (open) PushKind.WARM else PushKind.NONE, wakeSaving = anyway)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
         }
     }
 
-    /** Someone opened ([open]) or left [chat] (Content.warm): its room is joined quietly, or let go as usual. */
-    internal fun takeWarm(chat: String, open: Boolean) {
+    /**
+     * [from] opened or left [chat] (Content.warm): its room is joined quietly, or let go as usual. While this phone saves
+     * its battery only for who connects it anyway, where its user allows that and hasn't disconnected them ([BatterySaver]).
+     */
+    internal fun takeWarm(chat: String, from: String, warm: ViewingContent) {
+        if (warm.refused) {
+            val others = Group.idOf(chat)?.let { id -> store.group(id)?.readers?.map { it.user } }.orEmpty().ifEmpty { listOf(from) }
+            _state.update {
+                val saver = it.saver.copy(stayed = it.saver.stayed + from)
+                // Nobody left to connect here: my Connect anyway is over, and isn't said again.
+                it.copy(saver = if (saver.of(chat, others).canConnect) saver else saver.copy(connected = saver.connected - chat))
+            }
+            return
+        }
+        if (_state.value.saver.own && !takesWarmSaving(chat, from, warm)) return
+        val open = warm.open
         if (!LIVE_TALK_VIDEO && !LIVE_TALK_AUDIO) return
         if (open) {
             if (live.warm(chat)) host?.warm(chat, true)
@@ -1119,6 +1232,12 @@ internal class Messaging(
     private fun chatShown(): String? = openChat ?: hereFrom[HERE_SCREEN]
 
     /**
+     * Whose room is joined for being shown: the open chat, or home's chosen one, but not that while this phone saves its
+     * battery: home chooses someone by itself, and only a chat the user opens connects a phone that saves (2026-12-22).
+     */
+    private fun chatJoined(): String? = openChat ?: hereFrom[HERE_SCREEN]?.takeUnless { savesOwn(it) }
+
+    /**
      * The conversation open on the app's screen while the app is in front; null otherwise (QuickReply). The Talk tab's
      * chosen chat counts too (2026-11-26: its row shows them live, so the floating window doesn't). Worked out on
      * Messaging's thread as what it comes from changes, and read from any (2026-11-30, refactor step 0: it was read
@@ -1215,7 +1334,10 @@ internal class Messaging(
         chatInFront = front.chatInFront
         if (_state.value.front != front) _state.update { it.copy(front = front) }
     }
-    private val _state = MutableStateFlow(MessagingState())
+    private val _state = MutableStateFlow(
+        // Saving its battery when the app last ran: until the battery's first news says otherwise.
+        MessagingState(saver = BatterySaver(own = settings.savingBattery)),
+    )
 
     private val _addedInPerson = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
@@ -1243,12 +1365,14 @@ internal class Messaging(
         onEnvelope = ::receive,
         // A phone waiting to be linked has no keys to check: uploading would make an identity of its own.
         beforeConnect = {
+            saversKnown = false
             if (store.linkJoin == null && engine.identityKey() != null) {
                 deviceKey()?.let { keys.check(it) }?.let { count -> _state.update { it.copy(keys = KeysState.Ready(count)) } }
             }
         },
         onRevoked = onRevoked,
         onPresence = { p -> updatePresence(UserPresence(p.user, p.online, p.lastSeen.takeIf { it > 0 }, com.chencohen.ptt.talk.Hear.fromProto(p.hear))) },
+        onSavers = { list -> scope.launch { takeSavers(list) } },
         onTalk = { talk.onFrame(it) },
         onLive = {
             // Whether this user can hear talk, again for this connection (the server forgets it with the last one).
@@ -1371,7 +1495,7 @@ internal class Messaging(
         onViewing = { group, author, open -> if (author != device()?.user) takeViewing(typingKey(group.chat, author), open) },
         onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
-        onWarm = { group, author, open -> if (author != device()?.user) takeWarm(group.chat, open) },
+        onWarm = { group, author, warm -> if (author != device()?.user) takeWarm(group.chat, author, warm) },
         onColors = { group, author, colors -> if (author != device()?.user) takeGroupColors(group.chat, author, colors) },
         onTellAsk = { group, author, ask -> if (store.contact(author)?.blocked != true) takeTellAsk(group.chat, author, ask) },
         onReaction = { group, author, reaction -> takeReaction(group.chat, if (author == device()?.user) null else author, reaction) },
@@ -1409,7 +1533,9 @@ internal class Messaging(
         connected = { socket.state.value is SocketState.Live || socket.state.value is SocketState.Syncing },
         sendContent = { chat, content, pushKind ->
             val group = Group.idOf(chat)
-            if (group != null) groups.send(group, content, pushKind) else sender.send(chat, content, pushKind = pushKind)
+            // An urgent push, and one to a chat I connected anyway, wakes a phone that saves its battery too.
+            val wakes = content.clip?.urgent == true || chat in _state.value.saver.connected
+            if (group != null) groups.send(group, content, pushKind, wakeSaving = wakes) else sender.send(chat, content, pushKind = pushKind, wakeSaving = wakes)
         },
         me = ::device, now = now, random = random, serverNow = { serverClock.serverNow() },
         prefs = object : TalkPrefs {
@@ -1464,6 +1590,7 @@ internal class Messaging(
         streamVideos = { _state.value.talkSettings.streamVideos },
         unmetered = { unmetered() },
         charging = { charging() },
+        saving = { _state.value.saver.own },
         uploadPolicy = {
             _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals, it.uploadPictures) }
         },
@@ -1824,7 +1951,6 @@ internal class Messaging(
         // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
         talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
-        talk.saveBattery = { chat -> savesBattery(chat) }
         talk.pushTone = { chat -> toneOf(chat) }
         // Whisper is my voice's only (2026-12-16, hen): pictures and files go as Normal, and don't use it up.
         talk.whisperLevel = { chat -> Whisper.levelNow(talkSettings(), chat, now()) }
@@ -1833,8 +1959,9 @@ internal class Messaging(
         media.takeSound = { chat -> takeSound(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
-        talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
-        live.savingFor = { chat -> talk.savingFrom(chat) }
+        talk.savesOwn = { chat -> savesOwn(chat) }
+        // While this phone saves its battery, their pill's Push after a saved push doesn't hold the room either: a press joins.
+        live.savingFor = { chat -> savesOwn(chat) || talk.savingFrom(chat) }
         // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
         live.phoneCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, null).carriesMedia }
         scope.launchCollect(calls.state) { c ->
@@ -1894,7 +2021,7 @@ internal class Messaging(
         updateViewing()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
-        chatShown()?.let { chat ->
+        chatJoined()?.let { chat ->
             if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) live.show(chat)
             if (warmSent != chat) sendWarm(chat, true)
         }
@@ -1905,6 +2032,7 @@ internal class Messaging(
             scope.launch {
                 socket.state.first { it is SocketState.Live }
                 shareAbout()
+                shareColors()
             }
         }
         // Plugged in or unplugged while the app was away.
@@ -2096,18 +2224,146 @@ internal class Messaging(
             ownPercent = p
             ownCharging = charging
             shareBattery()
+            checkSaving()
             // Plugged in or out: originals that wait for a charger go up, or pause until the next one.
             if (plugged) runCatching { media.conditionsChanged() }
         }
     }
 
-    /** This phone's battery is low and shared with [chat]: its live typing there stops too (2026-11-30, hen). */
-    private fun ownBatteryLowFor(chat: String): Boolean =
-        ownPercent >= 0 && BatteryRules.ownLow(ownPercent, ownCharging) && chat in talkSettings().batteryShare
+    // --- Saving battery (BatterySaver.kt) -------------------------------------------------------------------------
 
-    /** [chat]'s battery is being saved: their shared battery is low and its "Save her battery" is on. */
-    fun savesBattery(chat: String): Boolean =
-        talkSettings().savesBatteryOf(chat) && _state.value.battery[chat]?.low(now()) == true
+    /** The server said who saves battery on this connection, so it takes this phone's word too (an older one doesn't). */
+    private var saversKnown = false
+
+    /** Whom this phone's user disconnected again while it saves (they aren't let in until it is charged). */
+    private val disconnected = mutableSetOf<String>()
+
+    /** Until when each chat stays connected anyway without another word of who connected it (LiveTalk.WARM_FOR). */
+    private val connectedUntil = mutableMapOf<String, Long>()
+
+    /** This phone saves its battery, and nobody connected it in [chat] all the same. */
+    private fun savesOwn(chat: String): Boolean = _state.value.saver.let { it.own && chat !in it.connectedBy }
+
+    /** [chat]'s contact saves battery and I haven't connected them: a push of mine waits for them as a message. */
+    fun savesBattery(chat: String): Boolean = _state.value.saver.of(chat, listOf(chat)).waiting.isNotEmpty()
+
+    /** Works out whether this phone saves its battery now, and does what follows when that changed. */
+    private fun checkSaving() {
+        val before = _state.value.saver
+        if (ownPercent >= 0 && SaverRules.over(ownPercent, ownCharging)) {
+            if (settings.savingSkipped) settings.savingSkipped = false
+            disconnected.clear()
+        }
+        val saves = SaverRules.saves(settings.savingBattery, ownPercent, ownCharging, talkSettings().saveOwnBattery, settings.savingSkipped)
+        if (saves != settings.savingBattery) settings.savingBattery = saves
+        if (saves == before.own) {
+            if (saves && before.percent != ownPercent) _state.update { it.copy(saver = it.saver.copy(percent = ownPercent)) }
+            return
+        }
+        connectedUntil.clear()
+        _state.update { it.copy(saver = it.saver.copy(own = saves, percent = ownPercent, connectedBy = emptyMap())) }
+        // The room someone's open chat keeps this phone in is let go of.
+        if (saves) live.warmIn()?.let { chat ->
+            live.cool(chat)
+            host?.warm(chat, false)
+        }
+        // Home's chosen chat: its room is left, or joined again now that it no longer saves.
+        if (foreground && openChat == null && hereFrom[HERE_SCREEN] != null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chatJoined())
+        tellSaving()
+        scope.launch { runCatching { media.conditionsChanged() } }
+    }
+
+    /**
+     * Tells the server whether this phone saves its battery. In the background with the connection closed it opens for
+     * it (twice a charge at most), since it is while away that the wake-ups matter; [takeSavers] says it then.
+     */
+    private fun tellSaving() {
+        if (saversKnown && socket.state.value.let { it is SocketState.Live || it is SocketState.Syncing }) {
+            val saving = _state.value.saver.own
+            scope.launch { socket.sendFrame(SavingBatteryFrame(SavingBattery(saving, connect = saving && talkSettings().connectAnyway))) }
+        } else if (!foreground && device() != null) {
+            scope.launch { wake(15_000) }
+        }
+    }
+
+    /** Who saves battery, from the server: first on every connection, which is when this phone says its own. */
+    private fun takeSavers(list: Savers) {
+        if (!saversKnown) {
+            saversKnown = true
+            tellSaving()
+        }
+        val before = _state.value.saver
+        val savers = list.users.associate { it.user to it.connect }
+        _state.update { it.copy(saver = it.saver.copy(savers = savers, stayed = it.saver.stayed.filterTo(mutableSetOf()) { u -> u in savers })) }
+        // The open chat's contact stopped saving: warmed now, as when it was opened.
+        openChat?.takeIf { foreground && it in before.savers && it !in savers }?.let { sendWarm(it, true) }
+    }
+
+    /**
+     * Connect anyway (2026-12-22, hen: "the other user can force the user join the server if he thinks its important"):
+     * who saves battery in [chat] is brought into its talk room all the same, until I leave the chat. Their phone says
+     * that I did, and may disconnect.
+     */
+    fun connectAnyway(chat: String) {
+        if (openChat != chat) return
+        _state.update { it.copy(saver = it.saver.copy(connected = it.saver.connected + chat)) }
+        sendWarm(chat, true)
+    }
+
+    /** "Don't save this time": this phone doesn't save its battery until it was charged. */
+    fun skipSaving() {
+        settings.savingSkipped = true
+        checkSaving()
+    }
+
+    /** Someone's Content.warm while this phone saves its battery: whether it is taken. */
+    private fun takesWarmSaving(chat: String, from: String, warm: ViewingContent): Boolean {
+        val by = _state.value.saver.connectedBy[chat]
+        if (!warm.open) {
+            if (by != null && by != from) return false
+            endConnected(chat)
+            return true
+        }
+        if (!warm.anyway) return by != null
+        if (!talkSettings().connectAnyway || from in disconnected) {
+            sendRefused(chat)
+            return false
+        }
+        val until = now() + com.chencohen.ptt.talk.LiveTalk.WARM_FOR
+        connectedUntil[chat] = until
+        _state.update { it.copy(saver = it.saver.copy(connectedBy = it.saver.connectedBy + (chat to (by ?: from)))) }
+        scope.launch {
+            delay(com.chencohen.ptt.talk.LiveTalk.WARM_FOR)
+            if (connectedUntil[chat] == until) endConnected(chat)
+        }
+        return true
+    }
+
+    private fun endConnected(chat: String) {
+        connectedUntil -= chat
+        if (chat in _state.value.saver.connectedBy) _state.update { it.copy(saver = it.saver.copy(connectedBy = it.saver.connectedBy - chat)) }
+    }
+
+    /** Disconnect: this phone, connected in [chat] though it saves its battery, leaves its room, and they are told. */
+    fun disconnectSaving(chat: String) {
+        val by = _state.value.saver.connectedBy[chat] ?: return
+        disconnected += by
+        endConnected(chat)
+        live.cool(chat)
+        if (openChat != chat) live.hangUp(chat)
+        host?.warm(chat, false)
+        sendRefused(chat)
+    }
+
+    private fun sendRefused(chat: String) {
+        scope.launch {
+            runCatching {
+                val content = Content(warm = ViewingContent(open = false, refused = true))
+                val group = Group.idOf(chat)
+                if (group != null) groups.send(group, content, PushKind.NONE) else sender.send(chat, content, pushKind = PushKind.NONE)
+            }.onFailure { if (it is CancellationException) throw it }
+        }
+    }
 
     /**
      * Tells each chat this user shares their battery with, and was already told it, that the phone was plugged in or
@@ -2639,7 +2895,8 @@ internal class Messaging(
         keepVideo = settings.keepVideoChats,
         bothLiveCall = settings.bothLiveCallChats,
         batteryShare = settings.batteryShareChats,
-        saveBatteryOff = settings.saveBatteryOffChats,
+        saveOwnBattery = settings.saveOwnBattery,
+        connectAnyway = settings.connectAnyway,
         batteryHeader = settings.batteryHeaderChats,
         groupFacesOff = settings.groupFacesOffChats,
         groupFacesLow = settings.groupFacesLowChats,
@@ -2733,13 +2990,14 @@ internal class Messaging(
         if (talk.colorsFor != before.colorsFor) settings.colorsFor = talk.colorsFor
         if (talk.colorsSynced != before.colorsSynced) settings.colorsSynced = talk.colorsSynced
         if (talk.ignoreSyncedFrom != before.ignoreSyncedFrom) settings.ignoreSyncedFrom = talk.ignoreSyncedFrom
-        // A contact's colours chosen here go to them (2026-11-27, hen: "sync it with other person phone"), stamped now.
-        val stamped = syncColors(before, talk)
+        // A chat's look chosen here goes to whoever is in it (2026-11-27, hen: "sync it with other person phone"), stamped now.
+        val stamped = stampColors(before, talk)
         if (stamped != before.colorsAt) settings.colorsAt = stamped
         settings.keepVoiceChats = talk.keepVoice
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
-        if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
+        if (talk.saveOwnBattery != before.saveOwnBattery) settings.saveOwnBattery = talk.saveOwnBattery
+        if (talk.connectAnyway != before.connectAnyway) settings.connectAnyway = talk.connectAnyway
         if (talk.groupFacesOff != before.groupFacesOff) settings.groupFacesOffChats = talk.groupFacesOff
         if (talk.groupFacesLow != before.groupFacesLow) settings.groupFacesLowChats = talk.groupFacesLow
         if (talk.batteryHeader != before.batteryHeader) {
@@ -2796,6 +3054,9 @@ internal class Messaging(
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
+        if (stamped != before.colorsAt) shareColors()
+        if (talk.saveOwnBattery != before.saveOwnBattery) checkSaving()
+        else if (talk.connectAnyway != before.connectAnyway && _state.value.saver.own) tellSaving()
         // The rules for my originals changed: what waits may go now, or stop until its conditions come.
         if (talk.uploadOriginals != before.uploadOriginals || talk.uploadPictures != before.uploadPictures || talk.uploadWifiCharging != before.uploadWifiCharging || talk.requestedOriginals != before.requestedOriginals) {
             scope.launch { runCatching { media.conditionsChanged() } }
@@ -2805,57 +3066,55 @@ internal class Messaging(
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }
     }
 
-    /**
-     * The one-to-one chats whose colours were just chosen on this phone (from [before] to [after]): each is stamped now
-     * and sent to that contact (ColorsContent), "like everyone" too. Groups and the brightness stay here. The colours'
-     * times as they are now.
-     */
-    private fun syncColors(before: TalkSettings, after: TalkSettings): Map<String, Long> {
-        if (after.colorsFor == before.colorsFor) return after.colorsAt
-        val changed = (before.colorsFor.keys + after.colorsFor.keys).filter { chat ->
-            chat != GLOBAL_COLORS && !chat.endsWith("*bright") && before.chosenColorsOf(chat) != after.chosenColorsOf(chat)
-        }
-        if (changed.isEmpty()) return after.colorsAt
+    /** The times of [after]'s colours and brightnesses, the ones chosen since [before] stamped now. */
+    private fun stampColors(before: TalkSettings, after: TalkSettings): Map<String, Long> {
+        val chosen = after.colorsChosenSince(before)
+        if (chosen.isEmpty()) return after.colorsAt
         val at = now()
-        // A group's go to the group, through its Send (2026-11-27, hen: "it also should be working in groups").
-        val groupIds = changed.mapNotNull { Group.idOf(it) }
-        val contacts = changed.filter { Group.idOf(it) == null }.mapNotNull { store.contact(it)?.takeIf { c -> c.paired && !c.blocked } }
+        return after.colorsAt + chosen.associateWith { at }
+    }
+
+    private val colorsLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Tells each contact and each group how our chat looks as this phone chose it ([ColorsContent]: its colours and
+     * brightness, and Settings' for every chat), where that isn't what they were last told, so it looks the same on every
+     * phone (2026-12-22, hen). Again when a group's members or a contact's key changed: a phone that came later, or
+     * started over, wasn't told.
+     */
+    internal fun shareColors() {
         scope.launch {
-            for (c in contacts) {
-                val (mine, theirs) = after.chosenColorsOf(c.user)
-                try {
-                    sender.send(c.user, Content(colors = ColorsContent(mine, theirs, at)), pushKind = PushKind.NONE)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
-            }
-            for (id in groupIds) {
-                val (mine, theirs) = after.chosenColorsOf(Group.chatOf(id))
-                try {
-                    groups.send(id, Content(colors = ColorsContent(mine, theirs, at)), PushKind.NONE)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
+            colorsLock.withLock {
+                val self = device()?.user ?: return@withLock
+                val talk = _state.value.talkSettings
+                val contacts = store.contacts().filter { it.paired && !it.blocked }
+                val inGroups = store.groups().filter { !it.gone && it.isReader(self) }
+                for ((chat, who) in contacts.map { it.user to it.identityKey } + inGroups.map { g -> g.chat to g.readers.map { it.user }.sorted().joinToString() }) {
+                    val said = talk.colorsSaid(chat) ?: continue
+                    val now = okio.ByteString.of(*"$said|$who".encodeToByteArray()).sha256().hex()
+                    if (settings.colorsToldTo[chat] == now) continue
+                    try {
+                        val content = Content(colors = said)
+                        Group.idOf(chat)?.let { groups.send(it, content, PushKind.NONE) } ?: sender.send(chat, content, pushKind = PushKind.NONE)
+                        settings.colorsToldTo = settings.colorsToldTo + (chat to now)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
-        return after.colorsAt + changed.associateWith { at }
     }
 
-    /** [member] chose group [chat]'s colours ([colors], in their words). */
-    internal fun takeGroupColors(chat: String, member: String, colors: ColorsContent) {
-        val talk = _state.value.talkSettings
-        val next = talk.withGroupSynced(chat, member, colors.mine.coerceIn(-1, 11), colors.theirs.coerceIn(-1, 11), colors.at)
-        if (next == talk) return
-        settings.colorsSynced = next.colorsSynced
-        _state.update { it.copy(talkSettings = next) }
-    }
+    /** [member] chose how group [chat] looks ([colors], in their words). */
+    internal fun takeGroupColors(chat: String, member: String, colors: ColorsContent) = keepSynced { it.withGroupSynced(chat, member, colors) }
 
-    /** [user] chose our chat's colours ([colors], in their words). */
-    internal fun takeColors(user: String, colors: ColorsContent) {
+    /** [user] chose how our chat looks ([colors], in their words). */
+    internal fun takeColors(user: String, colors: ColorsContent) = keepSynced { it.withSynced(user, colors) }
+
+    private fun keepSynced(change: (TalkSettings) -> TalkSettings) {
         val talk = _state.value.talkSettings
-        val next = talk.withSynced(user, colors.mine.coerceIn(-1, 11), colors.theirs.coerceIn(-1, 11), colors.at)
+        val next = change(talk)
         if (next == talk) return
         settings.colorsSynced = next.colorsSynced
         _state.update { it.copy(talkSettings = next) }
@@ -4764,7 +5023,7 @@ internal class Messaging(
         publishFront()
         // The Talk tab's chosen chat (2026-11-27): its room is the one on screen, as a chat's is (joined, as media when
         // the app is in front, the microphone ready), unless a chat itself is open.
-        if (from == HERE_SCREEN && openChat == null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chat)
+        if (from == HERE_SCREEN && openChat == null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chatJoined())
         val target = (hereFrom[HERE_SCREEN] ?: hereFrom[HERE_BUBBLE])?.takeIf { Group.idOf(it) == null }
         if (target == hereChat) return
         val old = hereChat
@@ -4895,9 +5154,8 @@ internal class Messaging(
         // An empty draft is mine only (2026-12-21, hen: "when draft is empty the other members will not see live
         // typing"): nothing goes for it, unless words of mine show there now, which it takes away.
         if (text.isEmpty() && user !in draftShownThere && draftWanted[user] == null) return
-        // A battery being saved (2026-11-30, hen: "both stop livetype when she low on battery"): theirs, or mine that
-        // I share with them.
-        if (savesBattery(user) || ownBatteryLowFor(user)) return
+        // A battery being saved (2026-11-30, hen: "both stop livetype when she low on battery"): theirs, or mine.
+        if (savesBattery(user) || savesOwn(user)) return
         // What the composer answers goes with it, so a reply being written shows in its thread over there.
         draftWanted[user] = LiveText(text, selStart, selEnd, _state.value.replying[user])
         if (!draftSending.add(user)) return
@@ -4942,7 +5200,7 @@ internal class Messaging(
      */
     suspend fun sendVoiceDraft(chat: String, text: String, voiceMs: Long) {
         if (!talkSettings().liveTypingTo(chat)) return
-        if (savesBattery(chat) || ownBatteryLowFor(chat)) return
+        if (savesBattery(chat) || savesOwn(chat)) return
         if (socket.state.value !is SocketState.Live) return
         val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, voice = true, voiceMs = voiceMs))
         try {
@@ -5622,7 +5880,7 @@ internal class Messaging(
         content.viewing?.let { takeViewing(contact.user, it.open) }
         content.watching?.let { films.heard(contact.user, contact.user, it) }
         content.liveWaiting?.let { takeLiveWaiting(contact.user, it.open) }
-        if (!contact.blocked) content.warm?.let { takeWarm(contact.user, it.open) }
+        if (!contact.blocked) content.warm?.let { takeWarm(contact.user, contact.user, it) }
         if (!contact.blocked) content.roomCall?.let { takeRoomCall(contact.user, it.open) }
         content.here?.let { here ->
             // From when the server took it: one that waited (this phone was away) is already over.

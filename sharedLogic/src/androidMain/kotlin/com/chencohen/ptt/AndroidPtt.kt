@@ -281,7 +281,7 @@ private fun hub(context: Context): Messaging {
 // --- For the push service and the notifications (androidApp), which run without a screen -----------------------
 
 /** Who shows notifications for texts that come in, and takes them down when read. */
-/** How I write in a chat (WritingWay): the switch, true for my draft as a bubble (the default). */
+/** How I write in a chat (WritingWay): the switch, true for my draft as a bubble (off by default). */
 fun draftBubble(context: Context): Boolean = settings(context).draftBubble
 
 fun setDraftBubble(context: Context, on: Boolean) {
@@ -295,6 +295,31 @@ fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
 /** Who runs the originals that wait for Wi-Fi and a charger when both are there (WorkManager, OriginalUploads.kt). */
 fun setOriginalUploadsScheduler(context: Context, schedule: () -> Unit) {
     hub(context).scheduleOriginalUploads = schedule
+}
+
+/** Don't save this time, on home's card and the notification (BatterySaver; 2026-12-22, hen). */
+fun skipSaving(context: Context) {
+    val messaging = hub(context)
+    kotlinx.coroutines.CoroutineScope(messagingWork).launch { messaging.skipSaving() }
+}
+
+/** Disconnect on "Sharon connected your phone": this phone leaves [chat]'s room and goes on saving its battery. */
+suspend fun disconnectSaving(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.disconnectSaving(chat) }
+}
+
+/**
+ * The look at the battery with the app closed (SaverNotices.look): true once this phone no longer saves its battery, and the server was told on a
+ * short connection. Its level comes from the receiver above, read as the app started.
+ */
+suspend fun savingEnded(context: Context): Boolean {
+    val messaging = hub(context)
+    // The level's first news is taken on Messaging's own thread.
+    withContext(messagingWork) { kotlinx.coroutines.delay(500) }
+    if (messaging.state.value.saver.own) return false
+    withContext(messagingWork) { messaging.wake(15_000) }
+    return true
 }
 
 /** The background run for originals that waited for Wi-Fi and a charger: they go up, the connection kept for them. */

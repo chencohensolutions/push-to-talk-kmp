@@ -102,6 +102,23 @@ internal data class TalkKept(
 )
 
 @Serializable
+internal data class SavingBatteryFrame(@ProtoNumber(17) val savingBattery: SavingBattery) : FrameKind
+
+/** This phone saves its battery ([saving]), and lets contacts connect it all the same ([connect]). */
+@Serializable
+internal data class SavingBattery(@ProtoNumber(1) val saving: Boolean = false, @ProtoNumber(2) val connect: Boolean = false)
+
+/** Everyone this phone may know of who saves battery, the whole list; on every connection of a server that has it. */
+@Serializable
+internal data class SaversFrame(@ProtoNumber(18) val savers: Savers) : FrameKind
+
+@Serializable
+internal data class Savers(@ProtoNumber(1) val users: List<Saver> = emptyList())
+
+@Serializable
+internal data class Saver(@ProtoNumber(1) val user: String = "", @ProtoNumber(2) val connect: Boolean = false)
+
+@Serializable
 internal data class HearStateFrame(@ProtoNumber(15) val hearState: HearState) : FrameKind
 
 /**
@@ -247,6 +264,8 @@ internal data class Send(
     /** Wake only this user's devices with [pushKind]; the other recipients get no push (2026-11-28: a request for a
      *  shared original wakes only the member who shared it). Empty: every recipient. */
     @ProtoNumber(7) val pushUser: String = "",
+    /** Wakes a phone that saves its battery too (an urgent push, Connect anyway). Older servers ignore it. */
+    @ProtoNumber(8) val wakeSaving: Boolean = false,
 )
 
 /** ptt.proto's PushKind: which FCM push a recipient without an open /ws gets. */

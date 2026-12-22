@@ -326,7 +326,7 @@ internal fun ConversationScreen(
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalLayoutDirection provides com.chencohen.ptt.ui.talk.chatLayout(direction, phone),
     ) {
-        com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
+        com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright, page = stage == null) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues, LocalMemberNames provides memberNames) {
             ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftVoices, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
           }
@@ -2894,6 +2894,8 @@ private fun ConversationScreenIn(
                         }
                     }
                 }
+                // Someone here saves battery (2026-12-22, hen chose "A: note above the text box").
+                com.chencohen.ptt.ui.talk.SaverNote(canWrite && split == null && stage == null && threadSheet == null && pageSheet == null)
                 // A new reply: writing at once.
                 LaunchedEffect(actions.replying) { if (actions.replying != null && canWrite && !sheetQuiet) draft.editing = true }
                 val page = LibraryColors.Background
@@ -3630,7 +3632,9 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                     val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user), com.chencohen.ptt.ui.talk.LocalDismissedUntil.current(user))
                     // Their shared battery beside it: at 10% or less (2026-11-30, hen: "show indicator in chat screen"), or
                     // always with the chat's "Show their battery in the chat header" on (2026-12-01).
-                    val headerBattery = com.chencohen.ptt.ui.talk.LocalHeaderBattery.current(user)
+                    val headerSaving = com.chencohen.ptt.ui.talk.LocalChatSaving.current?.takeIf { it.saving.savers.isNotEmpty() }
+                    // Not while the line says they save it (2026-12-22): one battery there at a time.
+                    val headerBattery = com.chencohen.ptt.ui.talk.LocalHeaderBattery.current(user).takeIf { headerSaving == null }
                     // Home or driving, as they share it with me (2026-12-05, hen; Status.kt): first on the line.
                     val headerStatus = com.chencohen.ptt.ui.talk.LocalPeerStatus.current(user)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3644,6 +3648,7 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                             if (hearNow != null) shown[0] = hearNow
                             Text(shown[0], color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                         }
+                        if (headerSaving != null) com.chencohen.ptt.ui.talk.SavingLine(user, headerSaving)
                         androidx.compose.animation.AnimatedVisibility(headerBattery != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerBattery?>(null) }
                             if (headerBattery != null) shown[0] = headerBattery
@@ -3698,7 +3703,11 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 val togetherHere = com.chencohen.ptt.ui.talk.LocalTogether.current
                 val names = LocalMemberNames.current
                 val with = group.members.filter { it in togetherHere }.map { names[it] ?: it }
-                Text(
+                val savers = com.chencohen.ptt.ui.talk.LocalChatSaving.current?.saving?.waiting.orEmpty()
+                if (thread == null && savers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("header-saving")) {
+                    com.chencohen.ptt.ui.talk.BatteryGlyph(com.chencohen.ptt.messaging.SaverRules.START, LibraryColors.Warning, 16.dp)
+                    Text(stringResource(R.string.saver_group_count, savers.size, group.members.size), color = LibraryColors.Warning, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+                } else Text(
                     if (thread != null) (threadSubtitle ?: stringResource(R.string.chat_thread)) else if (cant) stringResource(R.string.hear_group_count, can, all)
                     else if (with.isNotEmpty()) stringResource(R.string.together_with, with.joinToString(", ")) else group.line,
                     color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1,
@@ -3739,12 +3748,14 @@ private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<St
                         // battery at the bottom middle; the can't-hear badge keeps bottom right.
                         val inner = face - 2.dp
                         val status = com.chencohen.ptt.ui.talk.LocalFaceStatus.current(member)
+                        // A member who saves theirs wears it low, whatever they share (2026-12-22).
+                        val savesHere = com.chencohen.ptt.ui.talk.LocalChatSaving.current?.saving?.savers?.contains(member) == true
                         val battery = com.chencohen.ptt.ui.talk.LocalFaceBattery.current(member)
                         com.chencohen.ptt.ui.talk.HearFace(member, inner) {
                             Box(Modifier.size(inner)) {
                                 Avatar(member, inner)
                                 com.chencohen.ptt.ui.talk.StatusFaceBadge(status, (inner * 0.42f).coerceIn(12.dp, 22.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft))
-                                com.chencohen.ptt.ui.talk.BatteryBadge(battery, 11.dp, Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).testTag("group-face-battery"), inked = true)
+                                com.chencohen.ptt.ui.talk.BatteryBadge(battery, 11.dp, Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).testTag("group-face-battery"), inked = true, saving = savesHere)
                                 // Next to me (Together.kt, 2026-12-10, hen): the linked rings at the top end.
                                 if (member in together) com.chencohen.ptt.ui.talk.TogetherMark((inner * 0.42f).coerceIn(12.dp, 18.dp), Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
                             }
@@ -5127,6 +5138,27 @@ private fun DraftAttach(actions: ConversationActions, draft: ChatDraft) {
     ) { PlusIcon(draft.trayOpen, plus, 16.dp) }
 }
 
+/** The chat's room beside its rows, on each side. */
+private val ROW_EDGE = 12.dp
+
+/**
+ * The options button beside the wide pill, which gets the rest of the row: exactly a full bubble's width ([bubble]), so its edge
+ * is the bubbles' (2026-12-22, hen: "the textbox width to be exact like a bubble full width, the menu button should be centered in the
+ * available space"): the middle of what is left up to the screen's edge. With words in it (Tell me when) it may need more;
+ * then the pill gives way, 8 dp from it.
+ */
+private fun Modifier.besideFullBubble(bubble: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
+    val button = measurable.measure(constraints.copy(minWidth = 0))
+    val gap = 8.dp.roundToPx()
+    val edge = ROW_EDGE.roundToPx()
+    val left = constraints.maxWidth - bubble.roundToPx()
+    val fits = button.width + 2 * gap <= left + edge
+    layout(if (fits) left else button.width + gap, button.height) {
+        // On a narrow screen the middle is a little past the row's own edge.
+        button.placeRelative(if (fits) (left + edge - button.width) / 2 - edge else 0, 0)
+    }
+}
+
 /** The pinned draft: the empty bubble or the one being written; typing and live typing told from here. */
 @Composable
 private fun PinnedDraft(
@@ -5269,7 +5301,7 @@ private fun PinnedDraft(
     // One bar: they fade with the bar as the keyboard comes, and aren't there to touch once it is up.
     val sidesHere = !bar || draft.barFade > 0.01f
     LocalChatOptions.current?.takeIf { sidesHere }?.let { ui ->
-        Box(Modifier.graphicsLayer { alpha = draft.sideShown() * (if (bar) draft.barFade else 1f) }) {
+        Box((if (wide) Modifier.besideFullBubble(bubbleMaxWidth()) else Modifier).graphicsLayer { alpha = draft.sideShown() * (if (bar) draft.barFade else 1f) }) {
             OptionsButton(48.dp, ui, androidx.compose.ui.platform.LocalLayoutDirection.current)
         }
     }
@@ -5335,7 +5367,7 @@ private fun PinnedDraft(
         val half = if (draft.pushHalf > 0f) draft.pushHalf else BAR_PUSH_HALF.toPx()
         (draft.rowWidth / 2f - half - BAR_PILL_GAP.toPx()).coerceAtLeast(BAR_PILL_MIN.toPx()).toDp()
     }
-    Box(if (bar) Modifier.width(pillWidth).testTag("chat-write-pill") else Modifier.weight(1f).padding(start = if (wide && LocalChatOptions.current != null) 8.dp else 0.dp)) {
+    Box(if (bar) Modifier.width(pillWidth).testTag("chat-write-pill") else Modifier.weight(1f)) {
     // On one bar the field is never seen while it has the focus (my draft's bubble shows it), so neither are its handles.
     val selection = androidx.compose.foundation.text.selection.LocalTextSelectionColors.current
     androidx.compose.runtime.CompositionLocalProvider(

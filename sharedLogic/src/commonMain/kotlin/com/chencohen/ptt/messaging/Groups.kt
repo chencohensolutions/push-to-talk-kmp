@@ -87,7 +87,7 @@ internal class Groups(
     private val onReaction: (group: Group, author: String, reaction: ReactionContent) -> Unit = { _, _, _ -> },
     private val onLiveWaiting: (group: Group, author: String, waiting: Boolean) -> Unit = { _, _, _ -> },
     /** A member opened (or left) the group's chat: its talk room is joined quietly (Content.warm). */
-    private val onWarm: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
+    private val onWarm: (group: Group, author: String, warm: ViewingContent) -> Unit = { _, _, _ -> },
     /** A member chose the group's chat colours (2026-11-27, hen: "it also should be working in groups"). */
     private val onColors: (group: Group, author: String, colors: ColorsContent) -> Unit = { _, _, _ -> },
     /** A member's "Tell me when" asks in the group (TellAskContent), answered with a wake-up for them. */
@@ -710,7 +710,7 @@ internal class Groups(
      * devices are kept, readers' new devices get the key over their pairwise sessions, and it goes again; a device
      * that is gone means a new key for everyone.
      */
-    suspend fun send(id: String, content: Content, pushKind: Int, ephemeral: Boolean = false, pushUser: String = "") {
+    suspend fun send(id: String, content: Content, pushKind: Int, ephemeral: Boolean = false, pushUser: String = "", wakeSaving: Boolean = false) {
         val self = self()
         repeat(attempts) {
             var group = store.group(id) ?: throw GroupUnavailableException("No such group")
@@ -732,6 +732,7 @@ internal class Groups(
                     ephemeral = ephemeral,
                     group = id,
                     pushUser = pushUser,
+                    wakeSaving = wakeSaving,
                     groupDevices = devices.entries.sortedBy { it.key }.map { (user, numbers) ->
                         UserDevices(user, numbers.sorted().map { n -> ActiveDevice(n, group.keyHolders["$user.$n"] ?: 0) })
                     },
@@ -945,7 +946,7 @@ internal class Groups(
         content.fullFace?.let { onFullFace(group, author, it) }
         content.reaction?.let { onReaction(group, author, it) }
         content.liveWaiting?.let { onLiveWaiting(group, author, it.open) }
-        content.warm?.let { onWarm(group, author, it.open) }
+        content.warm?.let { onWarm(group, author, it) }
         content.colors?.let { onColors(group, author, it) }
         content.tellAsk?.let { if (author != self.user) onTellAsk(group, author, it) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) onMedia(group, author, envelope.senderDevice, content)

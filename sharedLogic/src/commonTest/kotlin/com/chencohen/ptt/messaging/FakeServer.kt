@@ -26,6 +26,7 @@ import com.chencohen.ptt.relay.Frame
 import com.chencohen.ptt.relay.FrameConnection
 import com.chencohen.ptt.relay.FrameConnector
 import com.chencohen.ptt.relay.Frames
+import com.chencohen.ptt.relay.PushKind
 import com.chencohen.ptt.relay.QueueEmpty
 import com.chencohen.ptt.relay.QueueEmptyFrame
 import com.chencohen.ptt.relay.Send
@@ -80,6 +81,19 @@ internal class FakeServer {
     val hears = mutableMapOf<String, com.chencohen.ptt.talk.Hear>()
     /** The push kind of each accepted Send, in order. */
     val pushKinds = mutableListOf<Int>()
+
+    /** The server knows who saves battery (the Savers frame); off: one from before 2026-12-22. */
+    var batterySaver = true
+    /** Who said they save it, and whether they may be connected anyway. One device each here. */
+    val saving = mutableMapOf<String, Boolean>()
+
+    /** The last PUSH_WARM asked to wake a phone that saves its battery too. */
+    var wokeSaving = false
+        private set
+
+    private fun saversFor(user: String) = com.chencohen.ptt.relay.SaversFrame(
+        com.chencohen.ptt.relay.Savers(saving.filterKeys { it != user }.map { com.chencohen.ptt.relay.Saver(it.key, it.value) })
+    )
     /** Each Send's push_user, beside [pushKinds]. */
     val pushUsers = mutableListOf<String>()
     /** Whether each Send was ephemeral (live only). */
@@ -576,6 +590,7 @@ internal class FakeServer {
             id
         }
         pushKinds += send.pushKind
+        if (send.pushKind == PushKind.WARM) wokeSaving = send.wakeSaving
         pushUsers += send.pushUser
         ephemeral += send.ephemeral
         accepted += send
@@ -609,6 +624,7 @@ internal class FakeServer {
             id
         }
         pushKinds += send.pushKind
+        if (send.pushKind == PushKind.WARM) wokeSaving = send.wakeSaving
         pushUsers += send.pushUser
         ephemeral += send.ephemeral
         accepted += send
@@ -869,6 +885,7 @@ internal class FakeServer {
         connections.remove(device)?.end(4001)
         Connection(device).also { c ->
             connections[device] = c
+            if (batterySaver) c.incoming.trySend(Frames.encode(Frame(saversFor(device.user))))
             queues[device].orEmpty().forEach(c::deliver)
             c.incoming.trySend(Frames.encode(Frame(QueueEmptyFrame(QueueEmpty()))))
         }
@@ -900,6 +917,11 @@ internal class FakeServer {
                 is ClipSegmentFrame -> clipSegment(device, kind.clipSegment)
                 is TalkAckFrame -> talkAcks += device to kind.talkAck.burstId
                 is com.chencohen.ptt.relay.HearStateFrame -> hears[device.user] = com.chencohen.ptt.talk.Hear.fromProto(kind.hearState.hear)
+                is com.chencohen.ptt.relay.SavingBatteryFrame -> {
+                    check(batterySaver) { "an older server closes the connection on this frame" }
+                    if (kind.savingBattery.saving) saving[device.user] = kind.savingBattery.connect else saving -= device.user
+                    for ((d, c) in connections.toMap()) if (d.user != device.user) c.incoming.trySend(Frames.encode(Frame(saversFor(d.user))))
+                }
                 is TalkEndFrame -> if (loseTalkEnds > 0) loseTalkEnds-- else floors.entries.firstOrNull { it.value.id == kind.talkEnd.burstId && it.value.talker == device }?.let { endFloor(it.key) }
                 else -> Unit
             }

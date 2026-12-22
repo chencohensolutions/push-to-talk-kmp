@@ -48,6 +48,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
   After waits a live viewer is a little further behind, so it plays 5% faster until it is close again.
 - **Over**: its length takes the chip's place, and it is an ordinary video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
+  My own film opens as its original, by a player of its own: it goes on from where the bubble was, and closed, the bubble gets that player and plays on (hen, 2026-12-22; `VideoHandOver`).
   "Live · started 21:04", then "Dana finished filming".
 - **Push over the live film** (hen, 2026-12-22: "maybe add push button when viewing live?", "i want to be able to see their expressions"): on the
   full screen the chat's own Push, with its camera and lock halves, is over the controls while someone else's film is live (`ui/contacts/FilmPush.kt`). It comes and goes with them,
@@ -89,6 +90,9 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 - **A ruler** opened by a tap lies above them, or stands beside them sideways, and leaves three seconds after the last touch: the zoom's dial too, by
   holding a zoom button half a second. Auto, or two taps on a white button, gives the control back to the camera.
 - **On the picture**: a tap sets focus and light for that spot; a long press also locks both, until a tap; two fingers zoom.
+  The light is measured by a third of the picture's width around the tap, the focus by a tenth, and once the phone points elsewhere (24 degrees
+  at zoom 1, less zoomed in, for 0.7 s) both go by the whole picture again (hen, 2026-12-22: "over exposed or too dimmed": a tap's little spot
+  had gone on deciding all the light until it was changed). The rule is `film/LookAway.kt`, tested.
   While a ruler is open a tap only puts it away and changes nothing (hen, 2026-12-22).
 - **Above**: before filming, the pill with what is set for the whole film (a tap anywhere on a row turns its switch), the room left, and whom it goes to: a
   tap there turns Stream live off and on. While filming, the time
@@ -139,7 +143,8 @@ a summary line at the end.
   and the screen says which.
 - **HDR** is HLG (10 bits, BT.2020), which every phone with HDR for apps must offer. Both films
   are HDR: the camera gives both outputs in HLG, and `LivePicture` passes it into the live encoder as it is, 10 bits a
-  colour; only the picture on the screen is made ordinary. With Live HDR off (or refused) the live film is ordinary,
+  colour. The screen shows the same HDR picture while filming (hen, 2026-12-22: "can the video displayed be accurate?") when the phone's screen
+  has HDR; another screen, or Live HDR off, gets an ordinary one. With Live HDR off (or refused) the live film is ordinary,
   from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
 - **A photo is HEIC, compressed once** (hen, 2026-12-22: "but do not reencode"). The S25's camera gives apps no HEIC, so `HeicPhoto`
   asks it for the picture before any compression and gives that to the phone's HEIC encoder; `film/PhotoExif.kt` writes its time, place

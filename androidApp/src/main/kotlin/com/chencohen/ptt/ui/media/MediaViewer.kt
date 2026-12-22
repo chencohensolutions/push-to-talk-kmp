@@ -136,12 +136,25 @@ internal fun MediaViewer(
         // this move, for mine) it heads for the whole picture instead, the two moves blending into one.
         shown.animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
     }
+    // Each video page's player, for the controls of the one shown.
+    val players = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.media3.common.Player>() }
+    val clips = LocalClips.current
+    val context = LocalContext.current
     fun close() {
         if (closing) return
         closing = true
         scope.launch {
             val item = items.getOrNull(pager.currentPage)
             if (item != null && pictureBounds["${message.id}/${item.id}"] != null) shown.animateTo(0f, androidx.compose.animation.core.tween(260, easing = ease))
+            // The video goes on in the chat as the same player.
+            if (item?.kind == MediaKind.VIDEO) {
+                val player = players[item.id] as? ExoPlayer
+                when {
+                    item.live == null -> player?.let { VideoHandOver.toBubble("${message.id}/${item.id}", it) }
+                    player != null -> FilmPlays.goOn(context, filmKey(message, item), clips.film(message.id, item.id), player)
+                    else -> FilmPlays.toBubble(filmKey(message, item))
+                }
+            }
             back()
         }
     }
@@ -157,8 +170,7 @@ internal fun MediaViewer(
     // screen"): the zoom a picture was left at is no longer brought back.
     // A tap hides the bars and the system's, so the picture has the whole screen; another brings them back (as Journal).
     var chrome by remember { mutableStateOf(true) }
-    // Each video page's player, for the controls of the one shown; sound on or off for all (Journal's, 2026-12-11).
-    val players = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.media3.common.Player>() }
+    // Sound on or off for all the videos (Journal's, 2026-12-11).
     var muted by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(chrome) {
@@ -472,20 +484,30 @@ private fun ItemPage(
     var unplayable by remember(item.id, ready?.path) { mutableStateOf(false) }
     // Where the video is, kept as one player hands over to the next (preview clip, then the original).
     val at = remember(item.id) { PlayAt() }
+    // On from where the chat was playing it (hen, 2026-12-22). A film's own page shares the chat's player already; its
+    // original has another, so it takes over from it. Closing gives the chat this player ([VideoHandOver]); swiped
+    // away, the chat's stands where this one was.
+    if (active && item.kind == MediaKind.VIDEO && (item.live == null || !clipShown)) {
+        val back = remember(item.id, item.live != null) { if (item.live != null) FilmPlays.takeOver(filmKey(message, item), at) else ChatClips.takeOver("${message.id}/${item.id}", at) }
+        DisposableEffect(back) {
+            // After the player here has said where it was.
+            onDispose { android.os.Handler(android.os.Looper.getMainLooper()).post(back) }
+        }
+    }
     when {
         // A video beside the one shown: its poster only, no player buffering it.
         (item.kind == MediaKind.VIDEO || videoFile) && !active -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             small?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         }
-        item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap) { MediaItem.fromUri(uriOf(ready.path)) }
+        item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item), at, small, muted = muted, onPlayer = onPlayer, tap = tap) { MediaItem.fromUri(uriOf(ready.path)) }
         videoFile && ready != null && !unplayable -> Player(ready.path, shapeOf(item), muted = muted, onPlayer = onPlayer, tap = tap, failed = { unplayable = true }) { MediaItem.fromUri(uriOf(ready.path)) }
-        item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), at, stream, muted, onPlayer, tap)
+        item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), at, small, stream, muted, onPlayer, tap)
         // A film of Film live: from now, or from anywhere since its start.
         clipShown && item.live != null -> FilmPage(message, item, poster = { small?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }, tap = tap)
         // The preview clip, until the original is here: read as it plays, kept in the video cache.
         clipShown && !clipStreamFailed -> {
             val blob = item.clip?.blob.orEmpty()
-            Player("clipstream:$blob:$clipRetried", shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap, failed = { clipStreamFailed = true }, build = { builder ->
+            Player("clipstream:$blob:$clipRetried", shapeOf(item), at, small, muted = muted, onPlayer = onPlayer, tap = tap, failed = { clipStreamFailed = true }, build = { builder ->
                 builder.setMediaSourceFactory(
                     androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(ViewerVideos.source(context) { position -> streamClip(message.id, item.id, position) }),
                 )
@@ -568,6 +590,7 @@ private fun Player(
     key: String,
     shape: Float,
     at: PlayAt = PlayAt(),
+    poster: Bitmap? = null,
     muted: Boolean = false,
     onPlayer: (androidx.media3.common.Player?) -> Unit = {},
     tap: () -> Unit = {},
@@ -577,8 +600,9 @@ private fun Player(
 ) {
     val context = LocalContext.current
     val player = remember(key) {
+        // From where the one before it is: the original takes over from the preview at the same second.
+        at.handOn()
         build(ExoPlayer.Builder(context).setLoadControl(viewerLoadControl())).build().apply {
-            // From where the one before it stopped: the original takes over from the preview at the same second.
             setMediaItem(media(), at.position)
             playWhenReady = at.playing
             prepare()
@@ -589,8 +613,22 @@ private fun Player(
     // the item says, until the player tells its own; a TextureView, so it moves and scales with the page's open move
     // (a SurfaceView ignores those).
     var ratio by remember(player) { androidx.compose.runtime.mutableFloatStateOf(shape) }
+    // What the chat, or the player before it, showed stays under it until its own first picture is surely on the screen;
+    // the video's own first picture only where it starts there. An opaque view is black until then, so it is one only after.
+    var still by remember(player) { mutableStateOf(at.still) }
+    var drawn by remember(player) { mutableStateOf(false) }
+    var covered by remember(player) { mutableStateOf(true) }
+    val view = remember(player) { android.view.TextureView(context).apply { isOpaque = false; player.setVideoTextureView(this) } }
+    LaunchedEffect(drawn) { if (drawn) { kotlinx.coroutines.delay(200); view.isOpaque = true; covered = false; still = null } }
     DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() {
+                drawn = true
+                at.still = null
+                at.shows(player, view)
+                VideoHandOver.drawnOn(player, view)
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 android.util.Log.w("TalkMedia", "Couldn't play the video", error)
                 failed()
@@ -605,19 +643,27 @@ private fun Player(
         onPlayer(player)
         onDispose {
             onPlayer(null)
+            // The chat's now: it plays on there.
+            at.gone(player)
+            VideoHandOver.drawnOn(player, null)
+            at.given = VideoHandOver.away(player)
             at.position = player.currentPosition
             at.playing = player.playWhenReady
+            at.ended = player.playbackState == androidx.media3.common.Player.STATE_ENDED
             player.removeListener(listener)
-            player.release()
+            if (!at.given) player.release()
         }
     }
     LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
     // A tap shows or hides the bars and the controls, as on a picture (Journal's): play and pause are in the controls.
     Box(Modifier.fillMaxSize().pointerInput(player) { detectTapGestures(onTap = { tap() }) }, contentAlignment = Alignment.Center) {
-        AndroidView(
-            factory = { android.view.TextureView(it).also { view -> player.setVideoTextureView(view) } },
-            modifier = if (ratio > 0f) Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f) else Modifier.size(1.dp),
-        )
+        if (covered) (still ?: poster.takeIf { at.position == 0L })?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        androidx.compose.runtime.key(player) {
+            AndroidView(
+                factory = { view },
+                modifier = if (ratio > 0f) Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f) else Modifier.size(1.dp),
+            )
+        }
     }
 }
 
@@ -647,13 +693,14 @@ private fun StreamedPlayer(
     state: OriginalState.Streaming,
     shape: Float,
     at: PlayAt,
+    poster: Bitmap?,
     stream: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?,
     muted: Boolean,
     onPlayer: (androidx.media3.common.Player?) -> Unit,
     tap: () -> Unit,
 ) {
     val key = "stream:${state.messageId}/${state.itemId}"
-    Player(key, shape, at, muted = muted, onPlayer = onPlayer, tap = tap, build = { builder ->
+    Player(key, shape, at, poster, muted = muted, onPlayer = onPlayer, tap = tap, build = { builder ->
         builder.setMediaSourceFactory(
             androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(StreamDataSource.Factory { position -> stream(state.messageId, state.itemId, position) }),
         )
@@ -768,7 +815,29 @@ private fun openFile(context: Context, ready: OriginalState.Ready, item: Attachm
 }
 
 /** Where a video is and whether it plays, handed from one player to the next. */
-private class PlayAt(var position: Long = 0L, var playing: Boolean = true)
+internal class PlayAt(
+    var position: Long = 0L, var playing: Boolean = true, var ended: Boolean = false,
+    /** Its player is the chat's now. */
+    var given: Boolean = false,
+    /** What the chat showed as the full screen took over: seen until its own first picture. */
+    var still: Bitmap? = null,
+) {
+    private var player: androidx.media3.common.Player? = null
+    private var view: android.view.TextureView? = null
+
+    /** [player]'s pictures are on [view] now. */
+    fun shows(player: androidx.media3.common.Player, view: android.view.TextureView) { this.player = player; this.view = view }
+
+    fun gone(player: androidx.media3.common.Player) { if (this.player === player) { this.player = null; view = null } }
+
+    /** Another player comes in place of the one showing: from where that one is, with its last picture. */
+    fun handOn() {
+        val before = player ?: return
+        position = before.currentPosition
+        playing = before.playWhenReady
+        view?.takeIf { it.isAvailable }?.bitmap?.let { still = it }
+    }
+}
 
 /** The quality chip (2026-12-06, hen): grey for the preview, teal outline while the original comes, teal once here. */
 @Composable

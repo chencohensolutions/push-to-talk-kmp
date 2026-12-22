@@ -901,9 +901,44 @@ internal val LocalClips = androidx.compose.runtime.staticCompositionLocalOf { Cl
 /** Whether the clips in the chat play with their sound (one tap on the speaker turns them all on, until the app closes). */
 private val clipSound = mutableStateOf(false)
 
+/** The clips that play in the chat now, so the full screen can go on from where one is (hen, 2026-12-22). */
+internal object ChatClips {
+    private class Playing(val player: androidx.media3.common.Player, val view: android.view.TextureView, val stand: () -> Unit) {
+        /** The full screen has the video: that this one stands is nobody's pause. */
+        var under = false
+    }
+
+    private val playing = HashMap<String, Playing>()
+
+    /** [player] draws on [view]; [stand]: it stands still for good now. */
+    fun plays(clip: String, player: androidx.media3.common.Player, view: android.view.TextureView, stand: () -> Unit) { playing[clip] = Playing(player, view, stand) }
+
+    fun under(clip: String): Boolean = playing[clip]?.under == true
+
+    fun over(clip: String, player: androidx.media3.common.Player) { if (playing[clip]?.player === player) playing.remove(clip) }
+
+    /** The full screen plays [clip] from where the chat has it ([at]); what is returned stands the chat's where that one was, unless the chat got its player. */
+    fun takeOver(clip: String, at: PlayAt): () -> Unit {
+        val here = playing[clip] ?: return {}
+        at.position = if (here.player.playbackState == androidx.media3.common.Player.STATE_ENDED) 0 else here.player.currentPosition
+        at.still = here.view.takeIf { it.isAvailable }?.bitmap
+        here.under = true
+        here.player.pause()
+        return {
+            // Released with its row meanwhile: nothing to move.
+            if (!at.given && playing[clip] === here) {
+                here.under = false
+                here.player.seekTo(at.position)
+                here.stand()
+            }
+        }
+    }
+}
+
 /**
  * [item]'s clip playing in place, muted unless the speaker was tapped, from its first frame to its end, once. Over the
- * picture only once its first frame is drawn; [onPlaying] says while it is on.
+ * picture only once its first frame is drawn; [onPlaying] says while it is on. Closing the full screen gives it that
+ * one's player, which plays on here with the sound it had.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -912,12 +947,24 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     val context = androidx.compose.ui.platform.LocalContext.current
     // Kept here first, then read a chunk at a time as it plays (2026-12-11: never the whole clip in memory).
     val kept by produceState(false, messageId, item.id) { value = clips.fetch(messageId, item.id) }
-    if (!kept) return
     val clip = "$messageId/${item.id}"
-    var shown by remember(clip) { mutableStateOf(false) }
-    var ended by remember(clip) { mutableStateOf(false) }
-    val player = remember(clip) {
-        androidx.media3.exoplayer.ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build().apply {
+    var given by remember(clip) { mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null) }
+    // The given player's own sound; null: as all the clips here.
+    var loud by remember(clip) { mutableStateOf<Boolean?>(null) }
+    // The last picture of one that ended on the full screen.
+    var lastPicture by remember(clip) { mutableStateOf<Bitmap?>(null) }
+    androidx.compose.runtime.DisposableEffect(clip) {
+        val take = { player: androidx.media3.exoplayer.ExoPlayer, last: Bitmap? ->
+            lastPicture = last
+            loud = player.volume > 0f
+            given = player
+        }
+        VideoHandOver.bubble(clip, take)
+        onDispose { VideoHandOver.gone(clip, take) }
+    }
+    if (!kept && given == null) return
+    val player = remember(clip, given) {
+        given ?: androidx.media3.exoplayer.ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build().apply {
             val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(StreamDataSource.Factory { position -> clips.stream(messageId, item.id, position) })
                 .createMediaSource(androidx.media3.common.MediaItem.fromUri("talk://clip/$clip"))
             setMediaSource(source)
@@ -927,31 +974,59 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
             playWhenReady = true
         }
     }
+    // A view of its own for each player: the last one's old picture would flash.
+    val view = remember(player) { android.view.TextureView(context).also { player.setVideoTextureView(it) } }
+    var shown by remember(player) { mutableStateOf(given != null) }
+    var ended by remember(player) { mutableStateOf(player.playbackState == androidx.media3.common.Player.STATE_ENDED) }
+    // Paused on the full screen, it stands still here too, with the play mark over it.
+    var stands by remember(player) { mutableStateOf(!player.playWhenReady) }
+    // Left with the app: a given one has sound, which must not go on alone.
+    androidx.lifecycle.compose.LifecycleStartEffect(player) { onStopOrDispose { if (given != null && lifecycle.currentState < androidx.lifecycle.Lifecycle.State.STARTED) player.pause() } }
     androidx.compose.runtime.DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() { shown = true }
-            override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_ENDED) ended = true }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { stands = !playWhenReady && !ChatClips.under(clip) }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state != androidx.media3.common.Player.STATE_ENDED) return
+                ended = true
+                ChatClips.over(clip, player)
+            }
         }
         player.addListener(listener)
+        ChatClips.plays(clip, player, view) { stands = true }
         onDispose {
+            ChatClips.over(clip, player)
             player.removeListener(listener)
             player.release()
         }
     }
-    val sound by clipSound
-    androidx.compose.runtime.LaunchedEffect(sound) { player.volume = if (sound) 1f else 0f }
-    val on = shown && !ended
+    val sound = loud ?: clipSound.value
+    androidx.compose.runtime.LaunchedEffect(player, sound) { player.volume = if (sound) 1f else 0f }
+    val on = shown && !ended && !stands
     androidx.compose.runtime.LaunchedEffect(on) { onPlaying(on) }
-    if (ended) return
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { android.view.TextureView(it).also { view -> player.setVideoTextureView(view) } },
-        modifier = Modifier.fillMaxSize().alpha(if (shown) 1f else 0f),
-    )
+    // Its last picture fades into the first one, which waits under it with ▶; one that ended on the full screen, once that is gone.
+    val last = remember(player) { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(ended) {
+        if (!ended) return@LaunchedEffect
+        if (lastPicture != null) kotlinx.coroutines.delay(150)
+        last.animateTo(0f, androidx.compose.animation.core.tween(250))
+    }
+    if (ended && last.value == 0f) return
+    lastPicture?.takeIf { ended }?.let {
+        Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().alpha(last.value), contentScale = ContentScale.FillBounds)
+        return
+    }
+    androidx.compose.runtime.key(player) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { view },
+            modifier = Modifier.fillMaxSize().alpha(if (shown) last.value else 0f),
+        )
+    }
     if (on) {
         val label = stringResource(if (sound) R.string.media_clip_mute else R.string.media_clip_unmute)
         Box(
             Modifier.align(Alignment.TopEnd).padding(8.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000))
-                .clickable(onClickLabel = label) { clipSound.value = !sound }.semantics { contentDescription = label },
+                .clickable(onClickLabel = label) { if (loud != null) loud = !sound else clipSound.value = !sound }.semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (sound) LibraryIcons.Speaker else LibraryIcons.SpeakerOff, null, tint = Color.White, modifier = Modifier.size(18.dp))

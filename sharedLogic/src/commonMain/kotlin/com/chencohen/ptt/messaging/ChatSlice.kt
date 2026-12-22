@@ -70,6 +70,8 @@ data class ChatSlice(
     val keepVideo: Boolean,
     /** Both live becomes a call by itself here. */
     val autoCall: Boolean,
+    /** Who here saves battery, and who connected whom all the same ([BatterySaver]). */
+    val saving: ChatSaving = ChatSaving.NONE,
 ) {
     val isGroup: Boolean get() = Group.idOf(chat) != null
 
@@ -190,6 +192,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
             keepVoice = look.keepVoice,
             keepVideo = look.keepVideo,
             autoCall = look.autoCall,
+            saving = state.saver.of(chat, if (groupId == null) people else others),
         )
         val was = last
         if (was != null && was == next) return was

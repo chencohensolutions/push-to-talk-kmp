@@ -141,10 +141,6 @@ internal fun ChatPageGroups(
             SwitchRow(com.chencohen.ptt.genderedString(R.string.battery_header, user), stringResource(R.string.battery_header_body), user in talk.batteryHeader) { on ->
                 set(talk.copy(batteryHeader = if (on) talk.batteryHeader + user else talk.batteryHeader - user))
             }
-            RowDivider()
-            SwitchRow(com.chencohen.ptt.genderedString(R.string.battery_save, user), stringResource(R.string.battery_save_body), talk.savesBatteryOf(user)) { on ->
-                set(talk.copy(saveBatteryOff = if (on) talk.saveBatteryOff - user else talk.saveBatteryOff + user))
-            }
         }
     }
 
@@ -207,7 +203,7 @@ internal fun ChatPageGroups(
         }
         RowDivider()
         // Chat colours (2026-11-27, hen): its own page, the card with its preview.
-        val likeEveryone = talk.ownColorsOf(chat) == (-1 to -1) && talk.brightOf(chat) == null
+        val likeEveryone = talk.ownColorsOf(chat) == (-1 to -1) && talk.ownBrightOf(chat) == null
         InfoRow(
             stringResource(R.string.chat_colors),
             stringResource(if (likeEveryone) R.string.chat_colors_like_everyone else R.string.chat_colors_own),

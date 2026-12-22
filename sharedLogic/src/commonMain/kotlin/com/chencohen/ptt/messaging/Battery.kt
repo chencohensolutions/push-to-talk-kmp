@@ -68,7 +68,4 @@ object BatteryRules {
         }
         return if (charging) "c$bucket" else "$bucket"
     }
-
-    /** This phone's own battery is low ([LOW] or less, not charging). */
-    fun ownLow(percent: Int, charging: Boolean): Boolean = percent in 0..LOW && !charging
 }

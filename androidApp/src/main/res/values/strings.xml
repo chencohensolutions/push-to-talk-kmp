@@ -690,7 +690,7 @@
     <string name="chat_colors_darkness">Bubble darkness (light theme)</string>
     <string name="chat_colors_brightness">Bubble brightness</string>
     <string name="chat_colors_like_everyone">Like everyone</string>
-    <string name="chat_colors_global_body">For every chat on this phone. A contact\'s or group\'s own colours, on its page, come first.</string>
+    <string name="chat_colors_global_body">For every chat, on the other members\' phones too; the newest choice counts. Colours or brightness chosen on a contact\'s or group\'s own page come first.</string>
     <string name="chat_colors">Chat colours</string>
     <string name="chat_colors_mine">My messages</string>
     <string name="chat_colors_theirs">Their messages</string>
@@ -698,11 +698,11 @@
     <string name="chat_colors_sample_theirs">On my way</string>
     <string name="chat_colors_sample_mine">Great, see you soon</string>
     <string name="chat_colors_body">Only on this phone. Your messages, their outline while sending and the writing box take your colour; their messages and their live writing take theirs.</string>
-    <string name="chat_colors_body_contact">Shared with them, so each of you shows in the same colour on both phones: your messages\' colour is yours there too. The brightness stays on this phone.</string>
-    <string name="chat_colors_body_group">Shared with the group: the colour of your messages is yours on every member\'s phone. Every member has a different colour, the same on every phone: the one they chose, or one picked for them. The brightness stays on this phone.</string>
-    <string name="chat_colors_respect_synced">Respect synced colours</string>
-    <string name="chat_colors_respect_synced_body">The colours they chose for your chat show here when they chose last. Off, your own choices stay; they still go to them.</string>
-    <string name="chat_colors_respect_synced_body_group">The colours members chose for their own messages here show on this phone. Off, everyone gets a picked colour here, which other phones may not share.</string>
+    <string name="chat_colors_body_contact">Shared with them, the brightness too, so your chat looks the same on both phones: each of you in the same colour. The newest choice counts.</string>
+    <string name="chat_colors_body_group">Shared with the group, the brightness too: the colour of your messages is yours on every member\'s phone. Every member has a different colour, the same on every phone: the one they chose, or one picked for them.</string>
+    <string name="chat_colors_respect_synced">Same look for everyone</string>
+    <string name="chat_colors_respect_synced_body">The colours and brightness they chose show here when they chose last. Off, your own choices stay; they still go to them.</string>
+    <string name="chat_colors_respect_synced_body_group">The colours and brightness members chose show on this phone. Off, everyone gets a picked colour here, which other phones may not share.</string>
     <string name="contact_version">Their app</string>
     <string name="contact_version_line">Talk %1$s</string>
     <string name="contact_version_phone">Phone %1$d</string>
@@ -1454,10 +1454,51 @@
     <string name="group_faces_low" formatted="false">Battery only at 15% or less</string>
     <string name="group_faces_low_body" formatted="false">Home or driving always; the battery when it is 15% or less and not charging.</string>
     <string name="group_faces_off" formatted="false">Off</string>
-    <string name="battery_save">Save their battery when it\'s low</string>
-    <string name="battery_save_m">Save his battery when it\'s low</string>
-    <string name="battery_save_f">Save her battery when it\'s low</string>
-    <string name="battery_save_body" formatted="false">At 10% or less: not invited to the room (your pushes wait as messages), and live typing stops both ways.</string>
+    <!-- Saving battery (2026-12-22, hen; ui/talk/SaverParts.kt, SaverNotices.kt). -->
+    <string name="saver_line">Saving battery</string>
+    <string name="saver_line_f">Saving battery</string>
+    <string name="saver_line_m">Saving battery</string>
+    <string name="saver_connected">Connected · you asked</string>
+    <string name="saver_group_count">%1$d of %2$d saving battery</string>
+    <string name="saver_and">%1$s and %2$s</string>
+    <string name="saver_title">%1$s is saving battery</string>
+    <string name="saver_title_f">%1$s is saving battery</string>
+    <string name="saver_title_m">%1$s is saving battery</string>
+    <string name="saver_title_many">%1$s are saving battery</string>
+    <string name="saver_stayed">%1$s stayed on saving</string>
+    <string name="saver_stayed_many">%1$s stayed on saving</string>
+    <string name="saver_stayed_f">%1$s stayed on saving</string>
+    <string name="saver_stayed_m">%1$s stayed on saving</string>
+    <string name="saver_body">Your talk will wait for them as a message.</string>
+    <string name="saver_body_many">Your talk will wait for them as a message.</string>
+    <string name="saver_body_m">Your talk will wait for him as a message.</string>
+    <string name="saver_body_f">Your talk will wait for her as a message.</string>
+    <string name="saver_connect">Connect anyway</string>
+    <string name="saver_connect_many">Connect them anyway</string>
+    <string name="saver_ask_title">Connect %1$s\'s phone?</string>
+    <string name="saver_ask_title_several">Connect their phones?</string>
+    <string name="saver_ask_body">It uses their battery. They\'ll see that you asked, and can disconnect. Stays connected until you leave this chat.</string>
+    <string name="saver_ask_body_many">It uses their battery. They\'ll see that you asked, and can disconnect. Stays connected until you leave this chat.</string>
+    <string name="saver_ask_body_m">It uses his battery. He\'ll see that you asked, and can disconnect. Stays connected until you leave this chat.</string>
+    <string name="saver_ask_body_f">It uses her battery. She\'ll see that you asked, and can disconnect. Stays connected until you leave this chat.</string>
+    <string name="saver_ask_yes">Connect</string>
+    <string name="saver_ask_no">Not now</string>
+    <string name="saver_own_title">Saving battery</string>
+    <string name="saver_own_body">Battery %1$d%%. Chats won\'t connect this phone until you open them. Talk waits for you as messages.</string>
+    <string name="saver_own_skip">Don\'t save this time</string>
+    <string name="saver_connected_you">%1$s connected your phone</string>
+    <string name="saver_connected_you_f">%1$s connected your phone</string>
+    <string name="saver_connected_you_m">%1$s connected your phone</string>
+    <string name="saver_connected_you_body">It\'s important to them. You\'ll hear them live while they are in your chat.</string>
+    <string name="saver_connected_you_body_m">It\'s important to him. You\'ll hear him live while he is in your chat.</string>
+    <string name="saver_connected_you_body_f">It\'s important to her. You\'ll hear her live while she is in your chat.</string>
+    <string name="saver_connected_you_group">You\'ll hear %1$s live for now.</string>
+    <string name="saver_disconnect">Disconnect</string>
+    <string name="saver_setting">Save battery when it\'s low</string>
+    <string name="saver_setting_body" formatted="false">At 15% or less and not charging, chats don\'t connect this phone by themselves. Talk waits for you as messages with Play. Messages and calls arrive as always.</string>
+    <string name="saver_setting_connect">Let contacts connect me anyway</string>
+    <string name="saver_setting_connect_body">When it\'s important to them. You\'re told, and can disconnect.</string>
+    <string name="saver_setting_note" formatted="false">Your contacts and the server see only \"Saving battery\", never your percent. It ends when the phone is charging and above 15%.</string>
     <string name="hear_low_battery">Battery low</string>
     <string name="heard_saved_low_battery">Saved: battery low</string>
     <string name="hear_quiet">Sent quietly</string>

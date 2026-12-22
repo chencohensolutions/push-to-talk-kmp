@@ -12,6 +12,8 @@ One palette, light and dark (`LightLibraryPalette`, `DarkLibraryPalette`). Mater
 (`materialColors`), so every Material piece (text fields, switches, default buttons) matches. There are no wallpaper
 (Material You) colors: `TalkTheme` is `LibraryTheme`, and enrollment looks like the rest. Every screen follows the
 system's light or dark theme.
+In the dark theme a chat's page (the floating chat's too) is WhatsApp's dark background, `#0A1014` (`LibraryPalette.onChatPage`;
+2026-12-22, hen); what is raised on it is the app's.
 
 | Color | Is for | Never for |
 |---|---|---|
