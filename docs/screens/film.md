@@ -95,6 +95,9 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 - **All of the film on the screen, or the screen filled** (hen, 2026-12-22: "add a way to toggle and show the full video"): the film is 16:9 and the
   phone longer, so a filled screen hides about 9% at each side (sideways above and below). The pill "Cropped" / "Full video" changes it, also while
   filming; the films never change. It is kept, and isn't there on a 16:9 screen.
+- **Front or back camera** (hen, 2026-12-22: "is it possible to switch front and back camera while recording?"): the round button with two arrows at the
+  end of the zoom's row, sideways under it, before filming and during it. The film goes on in the same files, and its sound without a break. The
+  front camera is seen as in a mirror; the films and photos are not mirrored. Focus, light and the rest go back to Auto, and the zoom to 1.
 - **The grid** is at the golden ratio (hen, 2026-12-22), 38.2% and 61.8% of the film's picture, not of the screen.
 - The places are in sharedLogic, `film/FilmPlaces.kt`; the zoom's scale in `ZoomDial.kt`, a touch's place on the sensor
   in `FilmSpot.kt`, the room for filming in `FilmRoom.kt`, all tested. The screen (`FilmScreen.kt`, `FilmRuler.kt`,
@@ -105,6 +108,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | The slide, Stop | `film-start`, `film-stop` |
 | The picture | `film-view` |
 | Zoom (.6, 1, 2, 3, those the phone has), its dial | `film-zoom-<n>`, `film-zoom-scale` |
+| Front or back camera | `film-flip` |
 | Focus, light (-2 to +2), colour, ISO, shutter: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, `film-iso`, `film-shutter`, and `…-scale`, `…-auto` |
 | Colour lock (white balance), on its ruler | `film-warmth-lock` |
 | Photo (Pictures › Talk), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
@@ -147,6 +151,12 @@ a summary line at the end.
   asked …, the camera says …"). Its widest lens has none: the button is grey there and says None, and Optical is back with the next lens. On the S25 (2026-12-22) the lens listens: Off is neither, Optical the lens
   alone, Digital both together. Going to Digital stops the pictures for 0.7 s, Off to Optical for none; the numbers and
   the log say the longest gap. A camera without the one chosen uses the other.
+- **From one camera to the other while filming** (`Filmer.flip`): one camera closes, then the other opens into the same encoders. A film's file
+  has one turn for all its pictures, and the front camera lies otherwise than the back (on the S25 half a turn, held upright; none held sideways;
+  `film/FilmTurn.kt`). Where they differ the original can't come straight from the camera: the one picture comes in 4K, and
+  `LivePicture` draws it turned into the original's encoder, in 10 bits when the live film is HDR. With an HDR original and an ordinary live
+  film it can't, and the button isn't there while filming. A camera that doesn't start gives the film back to the one before; when that fails
+  too the film ends and what was filmed is kept. The log says the longest gap. Not yet tried on a phone.
 - **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time
   only (1/30 s), so in a dark hall it has more grain than the phone's own camera app, which merges several.
   hen didn't want shots merged here (2026-12-22: "i think its ok now").

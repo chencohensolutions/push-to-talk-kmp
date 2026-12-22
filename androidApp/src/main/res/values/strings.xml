@@ -1983,6 +1983,8 @@
     <string name="film_heard">Sound on</string>
     <string name="film_more_watching">and %1$d more</string>
     <string name="film_nobody">Nobody is watching now</string>
+    <string name="film_flip">Turn to the other camera</string>
+    <string name="film_cant_flip">The other camera didn\'t start.</string>
     <string name="film_connecting">Connecting…</string>
     <string name="film_no_connection">No connection · %1$d s behind</string>
     <string name="film_refused">The server stopped taking the live film. The original goes on.</string>

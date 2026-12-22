@@ -1865,6 +1865,8 @@
 "film_heard" = "הקול פועל";
 "film_more_watching" = "ועוד %1$ld";
 "film_nobody" = "אין צופים עכשיו";
+"film_flip" = "מעבר למצלמה השנייה";
+"film_cant_flip" = "המצלמה השנייה לא נפתחה.";
 "film_connecting" = "מתחבר…";
 "film_no_connection" = "אין חיבור · %1$ld שנ׳ פיגור";
 "film_refused" = "השרת הפסיק לקבל את השידור. המקור ממשיך.";

@@ -19,6 +19,17 @@ class FilmScreenRulesTest {
     }
 
     @Test
+    fun theFrontCameraTurnsTheOtherWay() {
+        // The S25's sensors: the back at 90, the front at 270. Upright they are half a turn apart, sideways they agree.
+        assertEquals(listOf(90, 0, 180), listOf(0, 90, 270).map { FilmTurn.film(90, it, front = false) })
+        assertEquals(listOf(270, 0, 180), listOf(0, 90, 270).map { FilmTurn.film(270, it, front = true) })
+        // Held a quarter clockwise is the screen turned 270.
+        for (front in listOf(false, true)) for (screen in listOf(0, 90, 180, 270)) {
+            assertEquals(FilmTurn.film(90, screen, front), FilmTurn.photo(90, (360 - screen) % 360, front))
+        }
+    }
+
+    @Test
     fun aTouchCountsThePictureTheScreenCuts() {
         // 9:16 on a taller screen: its sides are cut, so the screen's edge is inside the picture.
         val places = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
@@ -76,6 +87,8 @@ class FilmScreenRulesTest {
         assertEquals(listOf(55f, 105f, 155f, 205f, 255f, 305f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands + p.steady)
         assertEquals(listOf(86f, 134f, 182f, 230f), p.zoom.map { it.x })
         assertEquals(604f, p.zoom[0].y)
+        assertEquals(FilmBox(304f, 604f, 44f, 44f), p.flip)
+        assertTrue(p.zoom.last().right <= p.flip.x && p.flip.bottom <= p.photo.y)
         assertEquals(FilmBox(48f, 678f, 264f, 56f), p.slide)
         assertEquals(FilmBox(8f, 436f, 344f, 104f), p.ruler)
         assertEquals(listOf(64f, 180f, 296f), listOf(p.mark, p.stop, p.photo).map { it.centreX })
@@ -100,7 +113,7 @@ class FilmScreenRulesTest {
     fun sidewaysNothingOverlaps() {
         for ((w, h) in listOf(780f to 360f, 830f to 384f, 780f to 344f)) {
             val p = FilmPlaces(w, h, 24f, 0f, 24f, 0f, zooms = 4)
-            val all = p.hands + p.steady + p.zoom + p.stop + p.photo + p.mark
+            val all = p.hands + p.steady + p.zoom + p.stop + p.photo + p.mark + p.flip
             for (a in all) {
                 assertTrue(a.y >= 0 && a.bottom <= h && a.right <= w - 24, "$a on $w by $h")
                 for (b in all) if (a !== b) assertFalse(a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom, "$a over $b")

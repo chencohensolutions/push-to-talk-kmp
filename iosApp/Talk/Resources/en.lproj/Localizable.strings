@@ -1866,6 +1866,8 @@
 "film_heard" = "Sound on";
 "film_more_watching" = "and %1$ld more";
 "film_nobody" = "Nobody is watching now";
+"film_flip" = "Turn to the other camera";
+"film_cant_flip" = "The other camera didn't start.";
 "film_connecting" = "Connecting…";
 "film_no_connection" = "No connection · %1$ld s behind";
 "film_refused" = "The server stopped taking the live film. The original goes on.";

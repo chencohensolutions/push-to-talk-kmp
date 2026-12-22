@@ -2006,6 +2006,8 @@
     <string name="film_heard">הקול פועל</string>
     <string name="film_more_watching">ועוד %1$d</string>
     <string name="film_nobody">אין צופים עכשיו</string>
+    <string name="film_flip">מעבר למצלמה השנייה</string>
+    <string name="film_cant_flip">המצלמה השנייה לא נפתחה.</string>
     <string name="film_connecting">מתחבר…</string>
     <string name="film_no_connection">אין חיבור · %1$d שנ׳ פיגור</string>
     <string name="film_refused">השרת הפסיק לקבל את השידור. המקור ממשיך.</string>

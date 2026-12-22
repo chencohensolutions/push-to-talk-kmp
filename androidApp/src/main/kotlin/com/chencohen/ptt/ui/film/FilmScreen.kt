@@ -258,6 +258,15 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
         Hands(state, hands, places, slid ?: open, slid, dim, open, { open = it }, ::slideOf)
         SteadyButton(state, camera, places.steady, if (slid != null) Modifier.alpha(0.4f) else dim, ::tell) { open = null; if (state.filming) card = true else settings = true }
         Zooms(state, camera, places, slid, dim, { open = Dial.Zoom }, ::slideOf)
+        if (state.flips) {
+            val resources = LocalResources.current
+            RoundButton(FilmIcons.Flip, Modifier.at(places.flip).then(if (slid != null) Modifier.alpha(0.4f) else dim).testTag("film-flip").semantics { contentDescription = resources.getString(R.string.film_flip) }) {
+                if (!state.ready) return@RoundButton
+                open = null
+                touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                camera.flip()
+            }
+        }
         Ruler(hands, places, slid ?: open, if (slid != null) pull else null)
         Strips(state, camera, places, hidden = open != null || slid != null)
         GoAndStop(state, places, least, hinted = open == null && slid == null, film)

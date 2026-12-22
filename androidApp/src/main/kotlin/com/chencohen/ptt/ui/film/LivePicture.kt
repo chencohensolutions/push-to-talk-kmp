@@ -36,6 +36,8 @@ class LivePicture {
     private var screen: Target? = null
     private var screenSurface: Surface? = null
     private var encoder: Target? = null
+    private var original: Target? = null
+    private var originalTurn = 0
     private var texture = 0
     private var program = 0
     private lateinit var camera: SurfaceTexture
@@ -43,6 +45,7 @@ class LivePicture {
     private val st = FloatArray(16)
     private val turn = FloatArray(16)
     private val matrix = FloatArray(16)
+    private val seen = FloatArray(16)
 
     /** What the camera draws into. */
     lateinit var input: Surface
@@ -56,6 +59,9 @@ class LivePicture {
 
     /** How the screen is turned (Surface.ROTATION_*), so both pictures are upright. */
     @Volatile var rotation = Surface.ROTATION_0
+
+    /** The pictures are the front camera's: the phone's turn counts the other way, and the screen shows them as a mirror does. */
+    @Volatile var front = false
 
     /** The live encoder gets no pictures while this is on: the live film is paused. */
     @Volatile var hushed = false
@@ -89,9 +95,10 @@ class LivePicture {
         if (deep == this.deep) return@await
         this.deep = deep
         val shown = screen
-        listOfNotNull(screen, encoder).forEach { drop(it) }
+        listOfNotNull(screen, encoder, original).forEach { drop(it) }
         screen = null
         encoder = null
+        original = null
         current(idle)
         camera.detachFromGLContext()
         tearDown()
@@ -99,6 +106,20 @@ class LivePicture {
         camera.attachToGLContext(texture)
         val surface = screenSurface
         if (shown != null && surface != null && surface.isValid) screen = Target(window(surface), shown.width, shown.height)
+    }
+
+    /** How large the camera's pictures come: 1080p, or 4K while the original is drawn from them too. */
+    fun size(width: Int, height: Int) = await { camera.setDefaultBufferSize(width, height) }
+
+    /**
+     * The original's encoder, for a camera that lies otherwise than the one the film began with: its pictures can't go
+     * straight in, so they are drawn, lying so that turned by [turn], as the file says, they are upright. Null: no more.
+     */
+    fun setOriginal(surface: Surface?, turn: Int = 0) = await {
+        original?.let { drop(it) }
+        original = null
+        originalTurn = turn
+        original = surface?.let { Target(window(it, hlg = deep), 2 * WIDTH, 2 * HEIGHT) }
     }
 
     fun setScreen(surface: Surface?, width: Int, height: Int) = await {
@@ -121,9 +142,10 @@ class LivePicture {
         await {
             input.release()
             camera.release()
-            listOfNotNull(screen, encoder).forEach { drop(it) }
+            listOfNotNull(screen, encoder, original).forEach { drop(it) }
             screen = null
             encoder = null
+            original = null
             tearDown()
             EGL14.eglReleaseThread()
             EGL14.eglTerminate(display)
@@ -207,20 +229,34 @@ class LivePicture {
         // The camera's matrix shows the picture upright for a phone held upright; a phone on its side needs it turned.
         Matrix.setIdentityM(turn, 0)
         Matrix.translateM(turn, 0, 0.5f, 0.5f, 0f)
-        Matrix.rotateM(turn, 0, -90f * rotation, 0f, 0f, 1f)
+        Matrix.rotateM(turn, 0, (if (front) 90f else -90f) * rotation, 0f, 0f, 1f)
         Matrix.translateM(turn, 0, -0.5f, -0.5f, 0f)
         Matrix.multiplyMM(matrix, 0, st, 0, turn, 0)
         screen?.let { t ->
             if (current(t.surface)) {
-                paint(t, ordinary = true)
+                if (front) {
+                    Matrix.translateM(seen, 0, matrix, 0, 1f, 0f, 0f)
+                    Matrix.scaleM(seen, 0, -1f, 1f, 1f)
+                }
+                paint(t, ordinary = true, if (front) seen else matrix)
                 EGL14.eglSwapBuffers(display, t.surface)
             }
         }
         val at = camera.timestamp
+        original?.let { t ->
+            if (current(t.surface)) {
+                Matrix.translateM(seen, 0, matrix, 0, 0.5f, 0.5f, 0f)
+                Matrix.rotateM(seen, 0, -originalTurn.toFloat(), 0f, 0f, 1f)
+                Matrix.translateM(seen, 0, -0.5f, -0.5f, 0f)
+                paint(t, ordinary = !deep, seen)
+                EGLExt.eglPresentationTimeANDROID(display, t.surface, at)
+                EGL14.eglSwapBuffers(display, t.surface)
+            }
+        }
         encoder?.let { t ->
             if (!hushed && at - lastEncodedNs >= LIVE_FRAME_NS && current(t.surface)) {
                 lastEncodedNs = at
-                paint(t, ordinary = !deep)
+                paint(t, ordinary = !deep, matrix)
                 EGLExt.eglPresentationTimeANDROID(display, t.surface, at)
                 EGL14.eglSwapBuffers(display, t.surface)
                 encoded++
@@ -229,7 +265,7 @@ class LivePicture {
     }
 
     /** [ordinary]: an HDR picture is made an ordinary one. */
-    private fun paint(t: Target, ordinary: Boolean) {
+    private fun paint(t: Target, ordinary: Boolean, matrix: FloatArray) {
         GLES20.glViewport(0, 0, t.width, t.height)
         GLES20.glUseProgram(program)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)

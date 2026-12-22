@@ -47,6 +47,7 @@ import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.FilmSteady
+import com.chencohen.ptt.film.FilmTurn
 import com.chencohen.ptt.film.PhotoExif
 import com.chencohen.ptt.media.live.LiveFilm
 import com.chencohen.ptt.media.live.LiveFilms
@@ -85,9 +86,34 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     private val manager = context.getSystemService(CameraManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private val battery = context.getSystemService(BatteryManager::class.java)
-    private val id = manager.cameraIdList.first { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraMetadata.LENS_FACING_BACK }
-    private val traits = manager.getCameraCharacteristics(id)
-    private val sensor = traits.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+
+    /** One of the phone's two cameras. */
+    private inner class Eye(val id: String, val front: Boolean) {
+        val traits: CameraCharacteristics = manager.getCameraCharacteristics(id)
+        val sensor = traits.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+
+        /** This camera, or a lens of it, can move to steady the picture. */
+        val lensMoves by lazy { moves(traits) || traits.physicalCameraIds.any { one -> runCatching { moves(manager.getCameraCharacteristics(one)) }.getOrDefault(false) } }
+
+        /** How far its picture is turned to be upright, as the screen is now. */
+        fun turn() = FilmTurn.film(sensor, picture.rotation * 90, front)
+    }
+
+    private fun eye(facing: Int) = manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing }
+        ?.let { Eye(it, facing == CameraMetadata.LENS_FACING_FRONT) }
+
+    private val back = checkNotNull(eye(CameraMetadata.LENS_FACING_BACK)) { "no camera" }
+    private val front by lazy { eye(CameraMetadata.LENS_FACING_FRONT) }
+
+    /** The camera that films now. */
+    @Volatile private var eye = back
+    private val id get() = eye.id
+    private val traits get() = eye.traits
+    private val lensMoves get() = eye.lensMoves
+
+    /** Turning to another camera: the one left, to go back to when the other can't; and what to do once it has closed. */
+    private var leaving: Eye? = null
+    private var onClosed: (() -> Unit)? = null
 
     val picture = LivePicture()
 
@@ -152,7 +178,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     /** How the phone is held, in degrees clockwise from upright: the film keeps the turn it began with, a photo has its own. */
     @Volatile var held = 0
 
-    private fun photoTurn() = (sensor + held) % 360
+    private fun photoTurn() = FilmTurn.photo(eye.sensor, held, eye.front)
 
     /** The turn of each photo on its way, as it was when it was taken, by the picture's own time. */
     private val turns = HashMap<Long, Int>()
@@ -169,6 +195,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         /** Null when only the original is filmed. */
         val live: Live?, val sound: FilmSound,
         val startedAt: Long, val batteryAtStart: Int,
+        /** How far the original's pictures are turned to be upright, as its file says. */
+        val turn: Int,
     ) {
         /** [saved]: its own file, in the test. [chat]: where it is sent. */
         class Live(val saved: Pair<Uri, ParcelFileDescriptor>?, val chat: LiveToChat?, val file: FilmFile, val encoder: PictureEncoder)
@@ -193,21 +221,90 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         tellPlace()
         if (open) return@post
         open = true
-        val range = traits.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
         val sounds = sounds()
+        _state.update { it.copy(sounds = sounds, choice = it.choice.copy(soundBitrate = minOf(it.choice.soundBitrate, sounds.last()))) }
+        tellCamera()
+        openCamera()
+        if (_state.value.choice.natural) listen()
+    }
+
+    /** What the camera that films now can do. */
+    private fun tellCamera() {
+        val range = traits.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
         val manual = traits.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true
         val isos = traits.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)?.takeIf { manual }?.let { it.lower..it.upper }
         val shutters = traits.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)?.takeIf { manual }?.let { it.lower..it.upper }
         _state.update { s ->
             s.copy(
-                sounds = sounds, choice = s.choice.copy(soundBitrate = minOf(s.choice.soundBitrate, sounds.last())),
+                front = eye.front, focuses = traits.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) != 0f, lensSteadies = lensMoves,
                 zooms = listOf(0.6f, 1f, 2f, 3f).filter { range == null && it == 1f || range?.contains(it) == true },
                 least = range?.lower ?: 1f, most = (range?.upper ?: 1f).coerceAtMost(10f), free = free(),
                 isos = isos.takeIf { shutters != null }, shutters = shutters,
             )
         }
-        openCamera()
-        if (_state.value.choice.natural) listen()
+    }
+
+    /** Whether the other camera can take over now: an HDR original beside an ordinary live film can't be drawn for one that lies otherwise. */
+    private fun flips(): Boolean {
+        val other = (if (eye === back) front else back) ?: return false
+        val f = film ?: return true
+        return other.turn() == f.turn || way?.let { !it.hdr || it.deep } == true
+    }
+
+    /**
+     * To the other camera (hen, 2026-12-22: "is it possible to switch front and back camera while recording?"). One closes
+     * before the other opens, so the pictures stop for a moment; the sound and the files go on.
+     */
+    override fun flip() = post {
+        val other = (if (eye === back) front else back) ?: return@post
+        val camera = device ?: return@post
+        if (leaving != null || !flips()) return@post
+        leaving = eye
+        if (film != null) watchGap("the ${if (other.front) "front" else "back"} camera")
+        swap(camera, other)
+    }
+
+    private fun swap(camera: CameraDevice, to: Eye) {
+        asked++
+        Log.i(TAG, "to camera ${to.id}")
+        _state.update {
+            it.copy(ready = false, takesPictures = false, choice = it.choice.copy(zoom = 1f, hand = FilmHand(), colourLock = false, spot = null, held = false))
+        }
+        val done = {
+            if (open && leaving != null) {
+                eye = to
+                locked = false
+                gains = null
+                colours = null
+                lens = null
+                picture.front = to.front
+                tellCamera()
+                openCamera()
+            }
+        }
+        onClosed = done
+        // Closed is said a moment after; should it never be, the other is tried all the same.
+        handler.postDelayed({ if (onClosed === done) post { onClosed = null; done() } }, CLOSING_MS)
+        runCatching { session?.stopRepeating() }
+        session?.runCatching { close() }
+        session = null
+        picture.setOriginal(null)
+        device = null
+        camera.close()
+    }
+
+    /** The camera turned to can't film: back to the one before, once; without that one either, the film ends. */
+    private fun cantFlip(camera: CameraDevice, why: String) {
+        val before = leaving ?: return
+        Log.w(TAG, "camera $id can't take over: $why")
+        if (before === eye) {
+            leaving = null
+            if (film != null) endFilm(why) else say(why)
+            if (device !== camera) camera.close()
+            return
+        }
+        say(context.getString(R.string.film_cant_flip))
+        swap(camera, before)
     }
 
     /** The screen went: what is being filmed is ended and kept, and the camera let go. */
@@ -276,11 +373,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         film?.sound?.natural = choice.natural
         if (choice.placed != was.placed) placing(choice.placed)
         if (choice.natural && !filming) listen()
-        if (filming && turned) {
-            switchedAt = SystemClock.elapsedRealtime()
-            droppedAtSwitch = dropped
-            longestGap = 0
-        }
+        if (filming && turned) watchGap("stabilizer ${choice.steady}")
         // Before filming the camera is set up again for the digital one, as a film that starts so would be; the lens needs only be asked.
         val digital = turned && (!lensMoves || FilmSteady.DIGITAL in listOf(choice.steady, was.steady))
         if (again || digital && !filming) configure() else if (turned || choice.zoom != was.zoom || choice.colourLock != was.colourLock || choice.hand != was.hand || choice.spot != was.spot) repeat()
@@ -501,12 +594,18 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     private fun openCamera() {
         manager.openCamera(id, executor, object : CameraDevice.StateCallback() {
             override fun onOpened(camera: CameraDevice) {
-                if (!open) {
+                if (!open || device != null || camera.id != id) {
                     camera.close()
                     return
                 }
                 device = camera
                 post { configure() }
+            }
+
+            override fun onClosed(camera: CameraDevice) {
+                val next = onClosed ?: return
+                onClosed = null
+                post(next)
             }
 
             override fun onDisconnected(camera: CameraDevice) = lost(camera, context.getString(R.string.film_taken))
@@ -516,7 +615,14 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     }
 
     private fun lost(camera: CameraDevice, why: String) {
-        if (device === camera) endFilm(why)
+        if (device == null && leaving != null && camera.id == id) {
+            cantFlip(camera, why)
+            return
+        }
+        if (device === camera) {
+            leaving = null
+            endFilm(why)
+        }
         camera.close()
         if (device === camera) {
             device = null
@@ -527,6 +633,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
     private fun closeCamera() {
         asked++
+        leaving = null
+        onClosed = null
         session?.runCatching { close() }
         session = null
         device?.close()
@@ -577,7 +685,15 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     }
 
     private fun configure() {
-        if (device == null || film != null) return
+        if (device == null) return
+        val f = film
+        val w = way
+        if (f != null) {
+            // The same film goes on: only what its files were begun with, and the photos as they can be.
+            if (leaving == null || w == null) return
+            attempt(ways(_state.value.choice).filter { it.hdr == w.hdr && it.liveHdr == w.liveHdr && it.deep == w.deep }, 0, ++asked)
+            return
+        }
         locked = false
         _state.update { it.copy(ready = false, camera = "", free = free(), choice = it.choice.copy(spot = null, held = false)) }
         attempt(ways(_state.value.choice), 0, ++asked)
@@ -588,6 +704,10 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         if (turn != asked) return
         val way = ways.getOrNull(at)
         if (way == null) {
+            if (leaving != null) {
+                cantFlip(camera, context.getString(R.string.film_cant))
+                return
+            }
             say(context.getString(R.string.film_cant))
             return
         }
@@ -597,17 +717,24 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         }
         session?.runCatching { close() }
         session = null
-        original?.release()
-        original = null
-        val encoder = try {
+        val f = film
+        if (f == null) {
+            original?.release()
+            original = null
+        }
+        val encoder = original ?: try {
             PictureEncoder("film-original", WIDTH, HEIGHT, way.fps, _state.value.choice.originalBitrate, way.hdr)
         } catch (e: Exception) {
             next("the encoder: ${e.message}")
             return
         }
         original = encoder
+        // A camera that lies otherwise than the one the film began with: its pictures are drawn into the original.
+        val drawn = f != null && eye.turn() != f.turn
         try {
             picture.light(way.liveHdr, way.deep)
+            picture.size(if (drawn) WIDTH else LivePicture.WIDTH, if (drawn) HEIGHT else LivePicture.HEIGHT)
+            picture.setOriginal(encoder.surface.takeIf { drawn }, f?.turn ?: 0)
         } catch (e: Exception) {
             next("the live picture: ${e.message}")
             return
@@ -618,7 +745,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             timestampBase = OutputConfiguration.TIMESTAMP_BASE_MONOTONIC
             mirrorMode = OutputConfiguration.MIRROR_MODE_NONE
         }
-        val outputs = listOf(output(encoder.surface, way.hdr), output(picture.input, way.liveHdr)) +
+        val outputs = listOfNotNull(if (drawn) null else output(encoder.surface, way.hdr), output(picture.input, way.liveHdr)) +
             way.stills?.let { listOf(OutputConfiguration(reader(it).surface)) }.orEmpty()
         val wanted = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
@@ -628,20 +755,22 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
                 }
                 session = s
                 this@Filmer.way = way
+                this@Filmer.drawn = drawn
                 try {
                     repeat()
                 } catch (e: Exception) {
                     next("the pictures: ${e.message}")
                     return
                 }
-                Log.i(TAG, "camera: ${way.words}")
-                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills != null, steadies = FilmSteady.of(lensMoves, way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) }
+                leaving = null
+                Log.i(TAG, "camera $id: ${way.words}${if (drawn) ", the original drawn" else ""}")
+                _state.update { it.copy(ready = true, flips = flips(), camera = way.words, takesPictures = way.stills != null, steadies = FilmSteady.of(lensMoves, way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) }
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) = next("the camera refused")
         })
         try {
-            wanted.sessionParameters = request(camera, way, both = true).build()
+            wanted.sessionParameters = request(camera, way, both = !drawn).build()
             camera.createCaptureSession(wanted)
         } catch (e: Exception) {
             next(e.message ?: e.javaClass.simpleName)
@@ -650,9 +779,12 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
     private var way: Way? = null
 
+    /** The original gets its pictures from [picture], not from the camera. */
+    private var drawn = false
+
     private fun request(camera: CameraDevice, way: Way, both: Boolean, kind: Int = CameraDevice.TEMPLATE_RECORD) = camera.createCaptureRequest(kind).apply {
         addTarget(picture.input)
-        if (both) original?.let { addTarget(it.surface) }
+        if (both && !drawn) original?.let { addTarget(it.surface) }
         set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(way.fps, way.fps))
         val steady = steady(way)
         set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (steady == FilmSteady.DIGITAL) way.steady else CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
@@ -709,7 +841,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     /** [spot]'s surroundings on the sensor, whose 16:9 middle is the picture (zoomed, it still counts as the whole). */
     private fun area(spot: FilmSpot): MeteringRectangle {
         val all = traits.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: Rect(0, 0, WIDTH, HEIGHT)
-        val at = spot.onSensor(sensor - picture.rotation * 90)
+        // The front camera is seen as in a mirror.
+        val at = (if (eye.front) FilmSpot(1 - spot.x, spot.y) else spot).onSensor(eye.turn())
         val high = minOf(all.height(), all.width() * HEIGHT / WIDTH)
         val side = all.width() / 10
         val x = (at.x * all.width()).roundToInt() - side / 2
@@ -774,9 +907,6 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     private fun moves(its: CameraCharacteristics) =
         its.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)?.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON) == true
 
-    /** This camera, or a lens of it, can move to steady the picture. */
-    private val lensMoves by lazy { moves(traits) || traits.physicalCameraIds.any { one -> runCatching { moves(manager.getCameraCharacteristics(one)) }.getOrDefault(false) } }
-
     /** What the camera says it steadies with, in words, each time it changes. */
     private var steadyWords = ""
 
@@ -788,13 +918,22 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         Log.i(TAG, "stabilizer asked ${steady(way)}, the camera says: $words")
     }
 
-    /** After the stabilizer was turned while filming: how long the pictures stopped for, once two seconds have passed. */
+    private var switchedTo = ""
+
+    private fun watchGap(to: String) {
+        switchedTo = to
+        switchedAt = SystemClock.elapsedRealtime()
+        droppedAtSwitch = dropped
+        longestGap = 0
+    }
+
+    /** After the stabilizer or the camera was turned while filming: how long the pictures stopped for, once three seconds have passed. */
     private fun gap(at: Long, mode: Int?) {
         if (switchedAt != 0L) {
             longestGap = maxOf(longestGap, at - lastPicture)
-            if (SystemClock.elapsedRealtime() - switchedAt > 2_000) {
+            if (SystemClock.elapsedRealtime() - switchedAt > 3_000) {
                 switchedAt = 0
-                switchWords = "Stabilizer ${steady(way)}: longest gap ${longestGap / 1_000_000} ms, lost ${dropped - droppedAtSwitch}"
+                switchWords = "To $switchedTo: longest gap ${longestGap / 1_000_000} ms, lost ${dropped - droppedAtSwitch}"
                 Log.i(TAG, "$switchWords, the camera says mode $mode")
             }
         }
@@ -823,7 +962,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             val here = place?.let(FilmSite::place)
             // The track is there whenever a place may still come, or be asked for, while filming.
             val placed = FilmSite.allowed(context)
-            val originalFile = OriginalFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360, here, placed)
+            val originalFile = OriginalFile(opened[0].second.fileDescriptor, eye.turn(), here, placed)
             val deep = way?.deep == true
             if (choice.live && to != null) {
                 chat = LiveToChat(to.films, to.chat, choice.liveBitrate) { started ->
@@ -842,7 +981,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             film = Film(
                 opened[0].first, opened[0].second, originalFile,
                 if (live != null && liveFile != null) Film.Live(opened.getOrNull(1), chat, liveFile, live) else null,
-                FilmSound(context, listOfNotNull(FilmSound.Track(originalFile, choice.soundBitrate), liveFile?.let { FilmSound.Track(it, choice.liveSound) }), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+                FilmSound(context, listOfNotNull(FilmSound.Track(originalFile, choice.soundBitrate), liveFile?.let { FilmSound.Track(it, choice.liveSound) }), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), eye.turn(),
             )
             picture.hushed = false
             picture.setEncoder(live?.surface, w, h)
@@ -857,7 +996,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             return
         }
         turns.clear()
-        _state.update { it.copy(filming = true, seconds = 0, pictures = 0, picture = null, marks = emptyList(), paused = false, numbers = "", message = "", sending = null, viewers = emptyList()) }
+        _state.update { it.copy(filming = true, flips = flips(), seconds = 0, pictures = 0, picture = null, marks = emptyList(), paused = false, numbers = "", message = "", sending = null, viewers = emptyList()) }
         handler.postDelayed(::tick, 1_000)
     }
 
@@ -925,6 +1064,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         // The camera first stops feeding the original, then each encoder gives what is still inside.
         runCatching { session?.stopRepeating() }
         runCatching { picture.setEncoder(null, 0, 0) }
+        runCatching { picture.setOriginal(null) }
         f.live?.encoder?.finish()
         original?.finish()
         original = null
@@ -974,6 +1114,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         const val WIDTH = 3840
         const val HEIGHT = 2160
         const val SETTLE_MS = 900L
+        const val CLOSING_MS = 1_500L
 
         /** Undo beside a mark is there for three seconds. */
         const val UNDO_MS = 3_500L

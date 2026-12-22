@@ -59,6 +59,9 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
         else FilmBox((start + end - 12) / 2 - (zooms * 48 - 4) / 2f + it * 48, low - 152, 44f, 44f)
     }
 
+    /** The front camera or the back one: at the zoom row's end, over Photo; sideways under the zoom's column. */
+    val flip = if (wide) FilmBox(end - 146, column + 272, 44f, 44f) else FilmBox(end - 56, low - 152, 44f, 44f)
+
     // Upright Mark and Photo stand in the middles of the outer thirds.
     private val third = (end - start - 36) / 3
 

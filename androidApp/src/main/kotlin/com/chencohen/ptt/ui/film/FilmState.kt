@@ -58,6 +58,9 @@ data class FilmState(
     val paused: Boolean = false,
     /** What the camera agreed to, in words. */
     val camera: String = "",
+    /** The front camera films now; [flips]: the other one can be turned to, also while filming. */
+    val front: Boolean = false,
+    val flips: Boolean = false,
     val zooms: List<Float> = listOf(1f),
     /** The zoom's ends. */
     val least: Float = 1f,
@@ -110,6 +113,8 @@ interface FilmActions {
     fun choose(choice: FilmChoice)
     fun touch(spot: FilmSpot, hold: Boolean)
     fun film()
+    /** To the front camera, or back; a film goes on in the same file. */
+    fun flip()
     fun end()
     fun takePicture()
     fun pause(on: Boolean)
