@@ -64,9 +64,12 @@ object FloatingPicture {
 
     /**
      * The item that is drawn of [message], in the centre and as its bubble: its first item when that is a picture or a
-     * video (its first frame); null for a file or a live film (as before: a bubble of one line), or none.
+     * video (its first frame); null for a file or a live film (as before: a bubble of one line), or none. A private
+     * one ([PrivateMessages]) is never drawn over other apps: covered it has no picture here at all, and opened in its
+     * chat it still isn't shown out here.
      */
     fun item(message: TextMessage): AttachmentContent? {
+        if (message.secret) return null
         val first = message.media?.items?.firstOrNull() ?: return null
         if (first.kind != MediaKind.IMAGE && first.kind != MediaKind.VIDEO) return null
         if (first.live != null) return null

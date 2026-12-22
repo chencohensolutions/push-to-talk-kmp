@@ -42,7 +42,7 @@ the image bubble." Of Fable's three mocks (this folder) hen chose **A** the same
   the drawer; a swipe up, Back or the screen going off closes it, and the picture leaves with it.
 - The centre reads nothing. The bubble counts as revealed once the picture is in it, by `FloatingReads`' own rule.
 - Geometry left to right as everywhere; in Hebrew only the bubble's side differs.
-- Anything the app hides (a message meant to be covered) must never be drawn in the centre or the bubble.
+- A private message (covered, or open in its chat) is never drawn in the centre or the bubble.
 
 ## Building it
 

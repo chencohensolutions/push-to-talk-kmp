@@ -1072,7 +1072,8 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
 - **A picture comes in: shown in the middle, then into its bubble** (2026-12-23, hen chose A of
   docs/screens/mocks/floating-image: "the image shown centered fully visible, not to big, for a second and then the
   floating chat window will add the image bubble"; shared `FloatingPicture`, tested in `FloatingPictureTest`; Android
-  `FloatingPictures`). A message of theirs whose first item is a picture or a video (not a file, not a live film) that
+  `FloatingPictures`). A message of theirs whose first item is a picture or a video (not a file, not a live film, never
+  a private message, covered or open: it stays its line of words) that
   came just now, where the drawer comes for it or is open: the picture is shown whole (fit, never enlarged, at most
   240 × 280 dp) in the middle of the room between the drawer and the navigation bar, with 18 dp corners, a soft shadow
   and a thin light line; it fades and grows in (0.94 → 1) in 400 ms on the drawer's own clock as the drawer comes, or

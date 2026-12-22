@@ -32,6 +32,17 @@ class FloatingPictureTest {
     }
 
     @Test
+    fun aPrivatePictureIsNeverDrawnCoveredOrOpen() {
+        val open = message(picture()).copy(secret = true)
+        val covered = PrivateMessages.cover(open)
+        assertTrue(covered.covered)
+        for (m in listOf(open, covered)) {
+            assertNull(FloatingPicture.item(m))
+            assertEquals(false, FloatingPicture.centres(m, busy = false))
+        }
+    }
+
+    @Test
     fun severalPicturesShowTheFirstWithHowManyMore() {
         assertEquals(0, FloatingPicture.more(message(picture())))
         assertEquals(2, FloatingPicture.more(message(picture(), picture(500, 500), picture(400, 300))))
