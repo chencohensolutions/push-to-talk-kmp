@@ -115,9 +115,8 @@ object SaverNotices {
     private fun lookAgain(context: Context, plugged: Boolean) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val at = SystemClock.elapsedRealtime() + if (plugged) PLUGGED else AWAY
-        // Away from a charger the phone isn't woken for it: plugging it in wakes it.
-        val type = if (plugged) AlarmManager.ELAPSED_REALTIME_WAKEUP else AlarmManager.ELAPSED_REALTIME
-        alarms.setAndAllowWhileIdle(type, at, action(context, SaverActionReceiver.LOOK, ""))
+        // Waking the phone, four times an hour at most: one asleep on its charger would tell nobody it was charged.
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, action(context, SaverActionReceiver.LOOK, ""))
     }
 
     /** The alarm's look: told to the server when the saving ended, else again later. */
