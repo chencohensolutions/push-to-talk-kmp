@@ -197,6 +197,10 @@ data class TextMessage(
      * ringed face stays on what was opened; the read receipt goes when the chat is read. This phone only.
      */
     val readUntold: Boolean = false,
+    /** Sent as a private message (2026-12-22, hen; [PrivateMessages]): covered until the phone's fingerprint or PIN opens it. */
+    val secret: Boolean = false,
+    /** What the screens get in place of a private message that isn't open ([PrivateMessages.cover]); never in the store. */
+    @kotlinx.serialization.Transient val covered: Boolean = false,
 )
 
 /** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */
@@ -577,6 +581,8 @@ internal class MessagingStore(val store: SecureStore) {
     }
 
     fun putMessage(given: TextMessage) = messageLock.locked {
+        // A covered copy is for the screens only: kept, it would take the place of the message itself.
+        check(!given.covered) { "A covered message isn't kept" }
         val message = given
         val key = messageKey(message)
         write(Spaces.MESSAGES, key, TextMessage.serializer(), message)

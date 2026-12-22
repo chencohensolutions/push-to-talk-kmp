@@ -446,6 +446,7 @@ fun HomeApp(
     }
     // The bubbles' strength in each theme (Settings › chat colours).
     androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.style.ChatShade.take(messagingState.talkSettings.colorsFor[com.chencohen.ptt.ui.style.ChatShade.KEY]) }
+    com.chencohen.ptt.ui.contacts.NoCaptures(messagingState.privateOpen.isNotEmpty())
     CompositionLocalProvider(LocalMessages provides messages, com.chencohen.ptt.ui.talk.LocalHear provides hearOf, com.chencohen.ptt.ui.talk.LocalHearIn provides hearIn) {
         Box(Modifier.fillMaxSize()) {
             @Composable
@@ -454,7 +455,9 @@ fun HomeApp(
                     val (id, item) = name.removePrefix("view/").split('/').let { it[0] to it.getOrElse(1) { "" } }
                     // A film of Film live changes while it is watched: it ends, and then its original can be asked for.
                     var filmed by remember(id) { mutableStateOf(0) }
-                    val message = remember(id, recropped, filmed) { messaging.mediaMessage(id) }
+                    // A private one closes when its chat is covered again; looking at it keeps the chat open.
+                    val message = remember(id, recropped, filmed, messagingState.privateOpen) { messaging.mediaMessage(id) }
+                    if (message?.secret == true) LaunchedEffect(id) { while (true) { messaging.touchPrivate(message.user); kotlinx.coroutines.delay(20_000) } }
                     val growing = message?.media?.items?.any { it.live != null && it.sha256.isEmpty() } == true
                     LaunchedEffect(id, growing) { while (growing) { kotlinx.coroutines.delay(2_000); filmed++ } }
                     val originals by messaging.originals.collectAsStateWithLifecycle()

@@ -179,7 +179,47 @@ internal data class Content(
      * delay"), for the phone that films it. Live only. Older apps skip it.
      */
     @ProtoNumber(50) val watching: WatchingContent? = null,
-)
+    /**
+     * A private message (2026-12-22, hen; [PrivateMessages]), or an edit or a restore of one: what it says is here and
+     * not in its usual fields ([sealed]), so an app from before private messages has only a line that asks for an update,
+     * never the words on its screen or in its notification. [ContentCodec.decode] puts it back in those fields.
+     */
+    @ProtoNumber(51) val privately: PrivateContent? = null,
+) {
+    /** This content as it goes out for a private message: what it says moved into [privately]. */
+    fun sealed(): Content {
+        if (privately != null) return this
+        return copy(
+            text = text?.copy(body = PrivateContent.OLDER_APPS, face = 0), media = null, edit = null,
+            restore = restore?.copy(body = PrivateContent.OLDER_APPS, face = 0, media = null),
+            privately = PrivateContent(text?.body.orEmpty(), text?.face ?: 0, media, edit, restore),
+        )
+    }
+
+    /** What [sealed] moved, back in its usual fields; [privately] stays, saying that it is private. */
+    fun unsealed(): Content {
+        val inside = privately ?: return this
+        return copy(
+            text = text?.copy(body = inside.body, face = inside.face), media = inside.media, edit = inside.edit ?: edit,
+            restore = inside.restore ?: restore,
+        )
+    }
+}
+
+/** What a private message, an edit or a restore of one says ([Content.privately]). */
+@Serializable
+internal data class PrivateContent(
+    @ProtoNumber(1) val body: String = "",
+    @ProtoNumber(2) val face: Int = 0,
+    @ProtoNumber(3) val media: MediaContent? = null,
+    @ProtoNumber(4) val edit: EditContent? = null,
+    @ProtoNumber(5) val restore: RestoreContent? = null,
+) {
+    companion object {
+        /** What an app from before private messages shows in place of one. */
+        const val OLDER_APPS = "הודעה פרטית. צריך לעדכן את Talk כדי לפתוח אותה.\nPrivate message. Update Talk to open it."
+    }
+}
 
 /**
  * Where in the live film of message [id] the sender is: at [atMs] of it, [moving] on by itself, or [paused], or [gone]. Said
@@ -792,6 +832,8 @@ internal data class RestoreContent(
     @ProtoNumber(4) val editedAt: Long = 0,
     @ProtoNumber(5) val media: MediaContent? = null,
     @ProtoNumber(6) val face: Int = 0,
+    /** It was a private message ([PrivateMessages]). */
+    @ProtoNumber(7) val secret: Boolean = false,
 )
 
 @Serializable
@@ -1181,7 +1223,7 @@ internal object ContentCodec {
         while (end >= 0 && padded[end] == 0.toByte()) end--
         if (end < 0 || padded[end] != 0x80.toByte()) return null
         return try {
-            ProtoBuf.decodeFromByteArray(Content.serializer(), padded.copyOf(end))
+            ProtoBuf.decodeFromByteArray(Content.serializer(), padded.copyOf(end)).unsealed()
         } catch (_: Exception) {
             null
         }
@@ -1227,7 +1269,12 @@ internal data class HistoryItem(
     @ProtoNumber(9) val replyTo: ReplyToContent? = null,
     /** In a group's history: who wrote it. */
     @ProtoNumber(10) val author: String = "",
-)
+    /** A private message: what it says, here and not in [body], [face] and [media] (as [Content.privately]). */
+    @ProtoNumber(11) val privately: PrivateContent? = null,
+) {
+    fun sealed(): HistoryItem = copy(body = PrivateContent.OLDER_APPS, face = 0, media = null, privately = PrivateContent(body, face, media))
+    fun unsealed(): HistoryItem = privately?.let { copy(body = it.body, face = it.face, media = it.media) } ?: this
+}
 
 /** The bytes of history items in one part: well under the server's 256 KiB envelope, after padding and encryption. */
 internal const val HISTORY_PART_BYTES = 160 * 1024
@@ -1245,7 +1292,7 @@ internal fun historyParts(messages: List<TextMessage>, group: Boolean = false): 
             id = m.id, fromSender = m.outgoing, body = if (m.deleted) "" else m.body, at = m.at, face = m.face,
             media = if (m.deleted) null else m.media, editedAt = m.editedAt ?: 0, deleted = m.deleted,
             replyTo = m.replyTo?.toContent(), author = if (group) m.author.orEmpty() else "",
-        )
+        ).let { if (m.secret && !m.deleted) it.sealed() else it }
         val size = kotlinx.serialization.protobuf.ProtoBuf.encodeToByteArray(HistoryItem.serializer(), item).size + 8
         if (size > HISTORY_PART_BYTES) continue
         if (bytes + size > HISTORY_PART_BYTES && part.isNotEmpty()) {
