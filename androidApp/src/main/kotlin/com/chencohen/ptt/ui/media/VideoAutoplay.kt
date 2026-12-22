@@ -29,7 +29,20 @@ internal class VideoAutoplay {
 
     /** The chat's list on the screen, and how much of its bottom is under what floats there. */
     var viewport: Rect? = null
-    var under: () -> Int = { 0 }
+        set(value) {
+            if (field == value) return
+            field = value
+            look()
+        }
+    var under = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            look()
+        }
+
+    /** Where each video is: its top and its bottom. */
+    private val places = HashMap<Any, Pair<Float, Float>>()
 
     var current by mutableStateOf<Any?>(null)
         private set
@@ -37,15 +50,29 @@ internal class VideoAutoplay {
     private fun tell() { if (current !== turns.current) current = turns.current }
 
     fun seen(seat: Any, at: LayoutCoordinates) {
+        if (at.isAttached) {
+            val top = at.positionInWindow().y
+            places[seat] = top to top + at.size.height
+        } else places.remove(seat)
+        look(seat)
+        tell()
+    }
+
+    private fun look(seat: Any) {
         val view = viewport ?: return
-        val top = if (at.isAttached) at.positionInWindow().y else Float.MAX_VALUE
-        turns.seen(seat, if (at.isAttached) VideoTurns.share(top, top + at.size.height, view.top, view.bottom - under()) else 0f, top)
+        val (top, bottom) = places[seat] ?: return turns.seen(seat, 0f, Float.MAX_VALUE)
+        turns.seen(seat, VideoTurns.share(top, bottom, view.top, view.bottom - under), top)
+    }
+
+    /** The room changed around them, with none of them moved: the keyboard went. */
+    private fun look() {
+        places.keys.toList().forEach(::look)
         tell()
     }
 
     fun says(seat: Any, now: VideoTurns.Is) { turns.says(seat, now); tell() }
 
-    fun gone(seat: Any) { turns.gone(seat); tell() }
+    fun gone(seat: Any) { places.remove(seat); turns.gone(seat); tell() }
 
     /** Nothing plays by itself under the full screen, or with the app left. */
     @Composable

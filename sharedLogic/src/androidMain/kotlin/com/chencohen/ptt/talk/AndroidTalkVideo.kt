@@ -602,7 +602,12 @@ object AndroidTalkVideoOut : TalkVideoOut {
         parking?.let { return it.surface }
         val h = handler ?: return null
         return runCatching {
-            android.media.ImageReader.newInstance(AndroidTalkVideoCapture.WIDTH, AndroidTalkVideoCapture.HEIGHT, android.graphics.ImageFormat.PRIVATE, 3).also { r ->
+            // Its buffers are such as a view can draw: the decoder takes them along as it moves to one, and without this the
+            // picture there was often black, its sound playing (2026-12-23, on the emulators).
+            android.media.ImageReader.newInstance(
+                AndroidTalkVideoCapture.WIDTH, AndroidTalkVideoCapture.HEIGHT, android.graphics.ImageFormat.PRIVATE, 3,
+                android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE,
+            ).also { r ->
                 r.setOnImageAvailableListener({ runCatching { it.acquireLatestImage()?.close() } }, h)
                 parking = r
             }.surface

@@ -1420,7 +1420,7 @@ private fun ConversationScreenIn(
         }
         val autoplay = remember(user) { com.chencohen.ptt.ui.media.VideoAutoplay() }
         autoplay.Watched()
-        androidx.compose.runtime.SideEffect { autoplay.under = floatingPx }
+        LaunchedEffect(autoplay, split != null) { androidx.compose.runtime.snapshotFlow { floatingPx() }.collect { autoplay.under = it } }
         // A video playing here with sound stops when it leaves the screen (2026-11-24, hen). Not for another more of which is
         // seen: Play on the smaller part of two did nothing, stopped as it began (2026-12-23).
         val withSound = talk.playing?.takeIf { it.video && fullVideo == null }?.clip
