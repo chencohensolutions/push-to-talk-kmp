@@ -90,6 +90,8 @@ internal fun FoldCard(
      */
     full: Boolean = true,
     ratio: Float = 1f,
+    /** The picture's light, on what is under it as it is opened. */
+    light: com.chencohen.ptt.ui.media.PictureLight? = null,
     /** A card or a tray right above it in the message: one 1.5 dp line between them, the bubble's colour. */
     topLine: Boolean = false,
     /** The bubble's end (a whole message's card in its bottom half's place): its line under it too. */
@@ -118,9 +120,9 @@ internal fun FoldCard(
         contents = listOf(
             // 0: the picture, its corners squaring from 10 dp with the move (a whole message's hint keeps them).
             {
-                // Opened, it is lifted as the message's own is; what is over the card has the shadow over it (pictureShade).
+                // Opened, it is lifted as the message's own is; what is over the card has the shadow or light over it (pictureShade).
                 if (picture != null) Box(
-                    Modifier.castShade(over = 0.dp) { if (full) p() else 0f }.graphicsLayer {
+                    Modifier.castShade(light, up = false) { if (full) p() else 0f }.graphicsLayer {
                         shape = RoundedCornerShape(if (full) PICTURE_RADIUS.toPx() * (1f - p()) else PICTURE_RADIUS.toPx())
                         clip = true
                         if (!full) alpha = (1f - p() / 0.6f).coerceIn(0f, 1f)

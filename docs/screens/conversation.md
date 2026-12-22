@@ -1200,12 +1200,14 @@ its own shape (kept between 0.4 and 3 wide to high), drawn from its JPEG XL prev
 between two half bubbles a bubble's widest on the sender's side in their bubble's colour (2026-11-28, hen; mock
 `mockups/share-media/picture-sender.png`, option A). It is lifted off the chat by a soft shadow (2026-12-22, hen: "add
 shadow behind the image in chat screen so it will feel lifted above the chat"; `ui/media/PictureLift.kt`): 16 dp under it
-(under a film's controls when it has them), 8 dp over it, across the screen, darker on the dark page. That page is a
-little lighter than the app's other dark pages (#1B2220, what is raised on it #2A3532; `LibraryPalette.onChatPage`, in the
-chat and the floating chat; 2026-12-22, hen: "make the shadow black and the chat background a little lighter on dark theme"). The parts of the
+(under a film's controls when it has them), 8 dp over it, across the screen. On the dark page, where a shadow hardly
+shows, it is lit from behind instead, as by neon (2026-12-22, hen; `ui/media/PictureLight.kt`): the colours along its
+lower and upper edge, made vivid, shine 56 dp under it and 36 dp over it, nearly white right at the edge and mixing as
+they fade, softer on the bubble than on the page so the words stay easy to read. That page is WhatsApp's dark
+background (#0A1014, `LibraryPalette.onChatPage`, in the chat and the floating chat; hen). The parts of the
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
-(`castShade`). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
+(`castShade`); the light as the shadow. None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are

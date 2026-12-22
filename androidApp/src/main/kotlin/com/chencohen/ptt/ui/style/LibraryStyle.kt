@@ -60,13 +60,12 @@ internal class LibraryPalette(
     val TheirLine: Color = Accent,
 ) {
     /**
-     * The same palette on a chat's page: in the dark theme a little lighter than the app's other pages (2026-12-22, hen:
-     * "the chat background a little lighter on dark theme"), so the pictures' black shadow shows on it; what is raised,
-     * their bubbles too, is as much lighter, so it stands out as before.
+     * The same palette on a chat's page: in the dark theme WhatsApp's dark background, a little darker than the app's
+     * other pages (2026-12-22, hen: "use WhatsApp dark theme background"); what is raised on it is the app's.
      */
     fun onChatPage(): LibraryPalette = if (Background.luminance() > 0.5f) this else LibraryPalette(
-        Color(0xFF1B2220), Color(0xFF2A3532), OnBackground, Muted, Accent, Inverse, OnInverse, OnInverseMuted, Warning, Error,
-        Mine, OnMine, MineLine, if (Theirs == Raised) Color(0xFF2A3532) else Theirs, OnTheirs, Writing, TheirLine,
+        Color(0xFF0A1014), Raised, OnBackground, Muted, Accent, Inverse, OnInverse, OnInverseMuted, Warning, Error,
+        Mine, OnMine, MineLine, Theirs, OnTheirs, Writing, TheirLine,
     )
 
     /** The same palette with [ink] as the text on my bubbles (an outline bubble's text is the page's). */
