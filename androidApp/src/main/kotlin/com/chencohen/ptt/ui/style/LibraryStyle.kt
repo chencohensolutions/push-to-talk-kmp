@@ -266,13 +266,13 @@ internal fun chatHueLine(i: Int): Color? = if (i < 0) null else ChatHuesDeep[i %
 
 /**
  * [content] on a chat's page ([LibraryPalette.onChatPage]) with its colours ([mine], [theirs]: chat hue indexes, -1 the
- * default), in this theme's shade.
+ * default), in this theme's shade. Not [page]: the app's own page (home, drawn by the chat's screen).
  */
 @Composable
-internal fun ChatColors(mine: Int, theirs: Int, bright: List<Int>? = null, content: @Composable () -> Unit) {
+internal fun ChatColors(mine: Int, theirs: Int, bright: List<Int>? = null, page: Boolean = true, content: @Composable () -> Unit) {
     val app = LocalLibraryPalette.current
-    val palette = androidx.compose.runtime.remember(app, mine, theirs, bright, ChatShade.light, ChatShade.dark) {
-        val base = app.onChatPage()
+    val palette = androidx.compose.runtime.remember(app, mine, theirs, bright, page, ChatShade.light, ChatShade.dark) {
+        val base = if (page) app.onChatPage() else app
         val light = base.Background.luminance() > 0.5f
         if (mine < 0 && theirs < 0) base else base.withChatColors(chatHue(mine, light, bright), chatHue(theirs, light, bright), chatHueLine(mine), chatHueLine(theirs))
     }
