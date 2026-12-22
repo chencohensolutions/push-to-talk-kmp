@@ -103,7 +103,8 @@ class BatterySaverTest {
         assertFalse(bot.messaging.live.inRoom("hen"), "the bar's Push doesn't join for it")
         hen.work.launch { hen.talk.release() }
         advanceTimeBy(3_000)
-        assertFalse(bot.talk.savingFrom("hen"), "over: the bar may hold its room again")
+        assertFalse(bot.talk.savingFrom("hen"))
+        assertFalse(bot.messaging.live.inRoom("hen"), "over, with Push still showing to answer: not joined for that")
         bot.messaging.live.pushShowing(null)
         advanceTimeBy(120_000)
 

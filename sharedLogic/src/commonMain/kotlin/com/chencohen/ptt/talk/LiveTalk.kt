@@ -485,7 +485,7 @@ internal class LiveTalk(
      */
     var forOthers: () -> Boolean = { true }
 
-    /** A push from [chat] going on now is, or may be, saved for this phone's battery (Talk.savingFrom). */
+    /** This phone saves its battery in [chat] (Messaging.savesOwn), or a push from it going on now is saved (Talk.savingFrom). */
     var savingFor: (chat: String) -> Boolean = { false }
 
     /** What the plan reads now. */

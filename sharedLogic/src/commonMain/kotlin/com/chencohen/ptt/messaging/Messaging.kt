@@ -1960,7 +1960,8 @@ internal class Messaging(
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
         talk.savesOwn = { chat -> savesOwn(chat) }
-        live.savingFor = { chat -> talk.savingFrom(chat) }
+        // While this phone saves its battery, their pill's Push after a saved push doesn't hold the room either: a press joins.
+        live.savingFor = { chat -> savesOwn(chat) || talk.savingFrom(chat) }
         // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
         live.phoneCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, null).carriesMedia }
         scope.launchCollect(calls.state) { c ->
