@@ -843,7 +843,8 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
             ) { Icon(LibraryIcons.Trash, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
         // A video's length (when it was taken is on the top half bubble, the time it was sent on the bottom one).
-        item.durationMs.takeIf { it > 0 }?.let { Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Chip(com.chencohen.ptt.ui.talk.clipLength(it)) } }
+        // A film of Film live has it in the row under it, and "Streamed live" here.
+        item.durationMs.takeIf { it > 0 && item.live == null }?.let { Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Chip(com.chencohen.ptt.ui.talk.clipLength(it)) } }
     }
 }
 
