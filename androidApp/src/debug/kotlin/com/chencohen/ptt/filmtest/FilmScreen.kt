@@ -609,9 +609,12 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
 private fun Hands(state: FilmState, hands: FilmHands, places: FilmPlaces, shown: Dial?, slid: Dial?, dim: Modifier, open: Dial?, onOpen: (Dial?) -> Unit, told: (Dial, (Long) -> Unit) -> SlideTold) {
     val last = remember { LongArray(Dial.entries.size) }
     val opened by rememberUpdatedState(open)
+    // The camera's own values change by themselves.
+    var beat by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(300); beat++ } }
     Dial.entries.forEach { dial ->
         if (dial == Dial.Zoom || state.isos == null && (dial == Dial.Iso || dial == Dial.Shutter)) return@forEach
-        val look = hands.look(dial, state)
+        val look = beat.let { hands.look(dial, state) }
         val box = places.hands[dial.ordinal]
         val rests = if (slid != null && slid != dial) Modifier.alpha(0.4f) else if (look.own && shown != dial) dim else Modifier
         HandButton(
@@ -660,8 +663,9 @@ private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val b
                 val locked = choice.held && hand.focus == null
                 val own = hand.focus == null && !choice.held
                 RulerLook(
-                    "Focus", FilmIcons.Focus, if (own) "Auto" else if (locked) "Locked" else "By hand", "film-focus",
+                    "Focus", FilmIcons.Focus, if (own) "Auto" else if (locked) "Locked" else share(hand.focus?.let { 1 - it } ?: 1f), "film-focus",
                     List(17) { Tick(it / 16f, if (it % 4 == 0) 1 else 0) }, "Near" to "Far", 1 - (hand.focus ?: camera.focusNow), own, locked,
+                    now = share(1 - (hand.focus ?: camera.focusNow)),
                     set = { at ->
                         val place = FOCUS.tapped(at)
                         now().choice.let { set(it.copy(hand = it.hand.copy(focus = 1 - place), spot = if (it.held) it.spot else null), FOCUS.ticks(place)) }
@@ -675,7 +679,7 @@ private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val b
                 RulerLook(
                     "Light", FilmIcons.Light, if (own) "Auto" else if (locked) "Locked" else signed(hand.light * 2), "film-light",
                     List(17) { Tick(it / 16f, if (it == 8) 2 else if (it % 4 == 0) 1 else 0, if (it % 4 == 0) signed(it / 4f - 2).removeSuffix(".0") else null) },
-                    at = SHARE.place(hand.light), own = own, locked = locked, fromMiddle = true,
+                    at = SHARE.place(hand.light), own = own, locked = locked, now = signed(hand.light * 2), fromMiddle = true,
                     set = { at -> SHARE.tapped(at).let { v -> hand(SHARE.ticks(v)) { it.copy(light = v) } } },
                     free = { camera.choose(now().choice.lightFreed()) },
                 )
@@ -684,8 +688,8 @@ private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val b
                 val locked = choice.colourLock && hand.warmth == 0f
                 val own = hand.warmth == 0f && !choice.colourLock
                 RulerLook(
-                    "Colour", FilmIcons.Colour, if (locked) "Locked" else if (own) "Auto" else if (hand.warmth > 0) "Warmer" else "Cooler", "film-warmth",
-                    List(5) { Tick(it / 4f, if (it == 2) 2 else 1) }, "Cooler" to "Warmer", SHARE.place(hand.warmth), own, locked, colours = true,
+                    "Colour", FilmIcons.Colour, if (locked) "Locked" else if (own) "Auto" else sided(hand.warmth), "film-warmth",
+                    List(5) { Tick(it / 4f, if (it == 2) 2 else 1) }, "Cooler" to "Warmer", SHARE.place(hand.warmth), own, locked, now = sided(hand.warmth), colours = true,
                     set = { at -> SHARE.tapped(at).let { v -> hand(SHARE.ticks(v)) { it.copy(warmth = v) } } },
                     free = { camera.choose(now().choice.colourFreed()) },
                     lock = { now().choice.let { camera.choose(it.copy(colourLock = true, hand = it.hand.copy(warmth = 0f))) } },
@@ -725,7 +729,7 @@ private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val b
                     val value = iso.tapped(i / lines.toFloat())
                     Tick(i / lines.toFloat(), if (i % 3 == 0) 1 else 0, numbers.firstOrNull { i % 3 == 0 && kotlin.math.abs(value / it - 1) < 0.05 }?.toString())
                 },
-                at = iso.place(is0.iso.toDouble()), own = own, camera = "${is0.iso}", short = "${is0.iso}",
+                at = iso.place(is0.iso.toDouble()), own = own, now = "${is0.iso}",
                 set = { at -> take(at) { it.copy(iso = iso.tapped(at).roundToInt()) } }, free = free,
             )
         } else {
@@ -734,7 +738,7 @@ private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val b
                 "Shutter", FilmIcons.Shutter, if (own) "Auto" else LightScale.words(is0.shutter) + " s", "film-shutter",
                 listOf(20_000, 8_000, 4_000, 2_000, 1_000, 500, 250, 125, 60, 30).map { it to 1e9 / it }.filter { (_, ns) -> ns >= time.min * 0.97 && ns <= time.max * 1.01 }
                     .map { (part, ns) -> Tick(time.place(ns), 1, numbers[part]) },
-                at = time.place(is0.shutter.toDouble()), own = own, camera = LightScale.words(is0.shutter), short = LightScale.short(is0.shutter),
+                at = time.place(is0.shutter.toDouble()), own = own, now = LightScale.short(is0.shutter),
                 set = { at -> take(at) { it.copy(shutter = time.tapped(at).toLong()) } }, free = free,
             )
         }
@@ -745,6 +749,15 @@ private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val b
 private fun FilmChoice.focusFreed() = copy(hand = hand.copy(focus = null), spot = null, held = false)
 private fun FilmChoice.lightFreed() = copy(hand = hand.copy(light = 0f), spot = if (held) null else spot, held = false)
 private fun FilmChoice.colourFreed() = copy(hand = hand.copy(warmth = 0f), colourLock = false)
+
+/** Focus on its button and ruler: 0 the nearest, 100 the furthest. Phones don't give true metres. */
+private fun share(value: Float) = "${(value * 100).roundToInt()}"
+
+/** Colour: -100 the coolest, +100 the warmest. */
+private fun sided(value: Float): String {
+    val v = (value * 100).roundToInt()
+    return if (v > 0) "+$v" else if (v < 0) "−${-v}" else "0"
+}
 
 private fun signed(value: Float): String {
     val tenths = kotlin.math.round(value * 10).toInt()

@@ -59,7 +59,7 @@ class FilmScreenRulesTest {
     @Test
     fun theUprightScreenIsTheDesigns() {
         val p = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
-        assertEquals(listOf(36f, 108f, 180f, 252f, 324f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands)
+        assertEquals(listOf(80f, 130f, 180f, 230f, 280f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands)
         assertEquals(listOf(86f, 134f, 182f, 230f), p.zoom.map { it.x })
         assertEquals(604f, p.zoom[0].y)
         assertEquals(FilmBox(48f, 678f, 264f, 56f), p.slide)
@@ -73,8 +73,8 @@ class FilmScreenRulesTest {
     @Test
     fun theSidewaysScreenIsTheDesigns() {
         val p = FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4)
-        assertEquals(listOf(284f, 220f, 156f, 92f, 28f), p.hands.map { it.y })
-        assertEquals(FilmBox(576f, 284f, 48f, 48f), p.hands[0])
+        assertEquals(listOf(256f, 206f, 156f, 106f, 56f), p.hands.map { it.y })
+        assertEquals(FilmBox(576f, 256f, 48f, 48f), p.hands[0])
         assertEquals(listOf(224f, 180f, 136f, 92f), p.zoom.map { it.y })
         assertEquals(FilmBox(468f, 16f, 96f, 328f), p.ruler)
         assertEquals(456f, p.rowEnd)

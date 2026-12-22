@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -42,25 +41,23 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.chencohen.ptt.film.FilmBox
 import com.chencohen.ptt.film.FilmPlaces
 import com.chencohen.ptt.film.HandSlide
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** A line on a ruler: where, how much it stands out (0 to 2), and its number. */
 internal class Tick(val at: Float, val size: Int, val words: String? = null)
 
 /** What a ruler shows and does. Places on its scale are 0 to 1, right or up is more. */
 internal class RulerLook(
-    /** [icon] null: the name says it all. [short]: the value on the small button, when it is a number. */
+    /** [icon] null: the name says it all. [now]: the value there is, short for its button, the camera's own too. */
     val name: String, val icon: ImageVector?, val value: String, val tag: String,
     val ticks: List<Tick>, val ends: Pair<String, String>? = null,
     /** Where the knob is; [own]: the camera is the one moving it; [locked]: it is held as the camera had it. */
     val at: Float, val own: Boolean = false, val locked: Boolean = false,
-    /** What the camera uses now, beside "Auto". */
-    val camera: String? = null, val short: String? = null,
+    val now: String = value,
     /** A line from the middle to the knob. */
     val fromMiddle: Boolean = false,
     /** The line is cool to warm. */
@@ -101,7 +98,7 @@ internal fun FilmRuler(look: RulerLook, wide: Boolean, pull: HandSlide.Pull?, mo
                 look.icon?.let { FilmIcon(it, 20.dp) }
                 Words(look.name, FilmType.Body, color = FilmColors.Second)
                 Words(value, FilmType.Title)
-                if (look.camera != null && look.own) Words(look.camera, FilmType.Body, color = FilmColors.Second)
+                if (look.own && look.now != "0") Words(look.now, FilmType.Body, color = FilmColors.Second)
                 Spacer(Modifier.weight(1f))
                 Chips(look, pull, Modifier)
             }
@@ -215,59 +212,34 @@ private fun RulerChip(words: String, tag: String, on: Boolean, modifier: Modifie
 }
 
 /**
- * One of the round buttons, with no words: white once it isn't the camera's own, with a small dial round it for the value
- * (ISO and Shutter have their number instead of an icon). [off]: it can't do anything now. [faint] is for its look, [touch] for
- * the button itself.
+ * One of the round buttons: its icon over the value there is now, the camera's own too (hen, 2026-12-22); white once it
+ * is set by hand or locked. [off]: it can't do anything now. [faint] is for its look, [touch] for the button itself.
  */
 @Composable
-internal fun HandButton(look: RulerLook, box: FilmBox, open: Boolean, off: Boolean, faint: Modifier, touch: Modifier) {
-    val own = look.own
-    val locked = look.locked
-    Box(
-        // The dial is wider than the button, and what is made fainter is cut at its own edge.
-        Modifier.at(FilmBox.around(box.centreX, box.centreY, box.width + 12)).then(faint).alpha(if (off) 0.4f else 1f),
-        Alignment.Center,
-    ) {
-        Box(Modifier.size(box.width.dp).then(touch).testTag(look.tag).semantics { contentDescription = "${look.name}, ${look.value}" })
-        Canvas(Modifier.fillMaxSize()) {
-            val middle = center
-            val disc = 20.dp.toPx()
-            drawCircle(if (own) FilmColors.Deep else FilmColors.Hand, disc, middle)
-            if (own && !open) drawCircle(FilmColors.Outline, disc - 0.6.dp.toPx(), middle, style = Stroke(1.2.dp.toPx()))
-            if (open) {
-                drawCircle(Color(0x73000000), 21.dp.toPx(), middle, style = Stroke(2.5.dp.toPx()))
-                drawCircle(Color.White, 23.5.dp.toPx(), middle, style = Stroke(2.5.dp.toPx()))
-            } else if (!own && !locked) {
-                // Open at the bottom: the least at the lower left, the most at the lower right.
-                val r = 23.dp.toPx()
-                val from = Offset(middle.x - r, middle.y - r)
-                val round = Size(2 * r, 2 * r)
-                fun arc(colour: Color, start: Float, sweep: Float, thick: Float) = drawArc(colour, start, sweep, false, from, round, style = Stroke(thick.dp.toPx(), cap = StrokeCap.Round))
-                arc(Color(0x80000000), 135f, 270f, 6f)
-                if (look.colours) {
-                    drawArc(Brush.horizontalGradient(listOf(FilmColors.Cooler, FilmColors.Middle, FilmColors.Warmer), from.x, from.x + 2 * r), 135f, 270f, false, from, round, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                } else {
-                    arc(Color.White.copy(alpha = 0.4f), 135f, 270f, 3f)
-                }
-                if (look.fromMiddle) arc(Color.White, 270f, 270f * (look.at - 0.5f), 3f)
-                val turn = Math.toRadians(135.0 + 270 * look.at)
-                val dot = Offset(middle.x + r * cos(turn).toFloat(), middle.y + r * sin(turn).toFloat())
-                drawCircle(Color(0x99000000), 5.5.dp.toPx(), dot)
-                drawCircle(Color.White, 4.5.dp.toPx(), dot)
-            }
+internal fun HandButton(look: RulerLook, box: FilmBox, open: Boolean, off: Boolean, faint: Modifier, touch: Modifier) = Box(
+    Modifier.at(box).then(faint).alpha(if (off) 0.4f else 1f).then(touch).testTag(look.tag).semantics { contentDescription = "${look.name}, ${look.value}, ${look.now}" },
+    Alignment.Center,
+) {
+    Canvas(Modifier.fillMaxSize()) {
+        // Open, a ring stands a little off the disc.
+        val disc = (if (open) 20 else 22).dp.toPx()
+        drawCircle(if (look.own) FilmColors.Deep else FilmColors.Hand, disc)
+        if (open) {
+            drawCircle(Color(0x73000000), 21.dp.toPx(), style = Stroke(2.dp.toPx()))
+            drawCircle(Color.White, 22.8.dp.toPx(), style = Stroke(2.4.dp.toPx()))
+        } else if (look.own) {
+            drawCircle(FilmColors.Outline, disc - 0.6.dp.toPx(), style = Stroke(1.2.dp.toPx()))
         }
-        val ink = if (own) Color(0xFFE3E8E6) else FilmColors.Ink
-        val icon = if (locked) FilmIcons.Lock else look.icon
-        val number = look.short?.takeIf { !own }
-        when {
-            number != null -> Words(number, if (number.length < 5) FilmType.CaptionStrong else FilmType.Tiny, color = ink)
-            icon != null -> FilmIcon(icon, 20.dp, ink)
-            else -> Words(look.name, FilmType.Tiny, color = ink)
-        }
-        if (off) Canvas(Modifier.fillMaxSize()) {
-            val a = 14.dp.toPx()
-            drawLine(Color.White, center - Offset(a, a), center + Offset(a, a), 2.dp.toPx(), StrokeCap.Round)
-        }
+    }
+    val ink = if (look.own) Color(0xFFE3E8E6) else FilmColors.Ink
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val icon = if (look.locked) FilmIcons.Lock else look.icon
+        Box(Modifier.height(17.dp), Alignment.Center) { if (icon != null) FilmIcon(icon, 16.dp, ink) else Words(look.name, FilmType.Side, color = ink) }
+        Words(look.now, FilmType.Tiny.copy(lineHeight = 13.sp), color = ink)
+    }
+    if (off) Canvas(Modifier.fillMaxSize()) {
+        val a = 15.dp.toPx()
+        drawLine(Color.White, center - Offset(a, a), center + Offset(a, a), 2.dp.toPx(), StrokeCap.Round)
     }
 }
 

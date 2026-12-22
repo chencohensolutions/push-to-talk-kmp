@@ -28,8 +28,9 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 
 - **Below**, always in the same place: Focus, Light, Colour, ISO and Shutter, the zoom, and the slide that starts the film and turns
   into Stop (held for a second). Beside Stop, Mark and Photo. Sideways they are three columns at the right.
-- **The five buttons** are round with no words (hen, 2026-12-22; drawing and spec in the project's files, `camera-slide/`).
-  White is set by hand, with a small dial round it for the value; ISO and Shutter have their number; a padlock is locked.
+- **The five buttons** are round, close together, with no names (hen, 2026-12-22; first drawn in the project's files,
+  `camera-slide/`). Under each icon is the value there is now, also while the camera sets it: focus 0 near to 100 far, light in
+  stops, colour -100 cool to +100 warm, ISO, and the shutter's time. White is set by hand; a padlock is locked.
 - **Press a button and slide on** with the same finger: its slider opens and the value moves from where it was, 160 dp for the whole
   scale, right or up for more; resting at the screen's edge goes on. Lifting closes it. Pulling the finger to the slider
   gives Auto (further: Colour's Lock). The zoom's buttons do the same. A tap opens the slider and leaves it open. The
