@@ -2271,7 +2271,7 @@ private fun ConversationScreenIn(
                                                                         val dayWord = dayLabel(dayOf(message.at))
                                                                         val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
                                                                         val tag = "fold-${f.root}-${f.item}"
-                                                                        MediaTrayPart(look, end, under = false, light = null) {
+                                                                        MediaTrayPart(look, end, under = false) {
                                                                             FoldCard(
                                                                                 com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), tag, f.open,
                                                                                 toggle = { open -> toggleCard(f, row.key, open) },
@@ -2283,7 +2283,6 @@ private fun ConversationScreenIn(
                                                                                 more = card.later?.takeIf { card.after > 0 }?.let { later -> { FoldMore(laterLabel(card.after, card.nextAt), { jump(later, true) }, "$tag-more") } },
                                                                                 longPress = { select() },
                                                                                 ratio = com.chencohen.ptt.ui.media.pictureRatio(message, itemId),
-                                                                                light = com.chencohen.ptt.ui.media.pictureLight(message, itemId),
                                                                                 // Right under another picture's card or tray: one line between them.
                                                                                 topLine = row.trayBefore,
                                                                             )
@@ -2311,7 +2310,7 @@ private fun ConversationScreenIn(
                                                             is ChatRow.MediaTray -> {
                                                                 // The bubble's end only where nothing of it follows: under my last picture while its caption is still written.
                                                                 val end = row.closes && message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item
-                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true, light = com.chencohen.ptt.ui.media.pictureLight(message, row.item)) { trayRow(row, end) }
+                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true) { trayRow(row, end) }
                                                             }
                                                             is ChatRow.MediaBottom -> {
                                                                 val edit = edits.of(message.id)
@@ -2331,7 +2330,7 @@ private fun ConversationScreenIn(
                                                                     val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
                                                                     // Under the last picture's own tray or card: one line between them.
                                                                     val afterTray = lastId != null && (rows.row(ChatRow.trayKey(message.id, lastId, 0)) != null || (rows.row(ChatRow.itemKey(message.id, lastId)) as? ChatRow.MediaItem)?.card != null)
-                                                                    MediaTrayPart(look, end = true, under = under, light = com.chencohen.ptt.ui.media.pictureLight(message, lastId)) {
+                                                                    MediaTrayPart(look, end = true, under = under) {
                                                                         FoldCard(
                                                                             com.chencohen.ptt.messaging.ReplyFold.Fold.key(wholeFold.root, wholeFold.item), tag, wholeFold.open,
                                                                             // The row above the message's top half holds: its pictures open above the card.

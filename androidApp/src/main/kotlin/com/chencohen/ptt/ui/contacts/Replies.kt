@@ -859,7 +859,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                 // The picture as the message shows it: its kept part, its shape, cut around its point of interest, the
                 // same drawn picture the chat keeps (2026-11-29, hen: "the image aspect ratio and cropped should be
                 // respected as the original image in the message"). A tap opens the viewer.
-                com.chencohen.ptt.ui.media.ThreadPicture(root, picture!!.id, preview, open = { look(picture.id) }, modifier = Modifier.zIndex(1f).bleed(LIST_SIDE, 0.dp).castShade(com.chencohen.ptt.ui.media.pictureLight(root, picture.id)))
+                com.chencohen.ptt.ui.media.ThreadPicture(root, picture!!.id, preview, open = { look(picture.id) }, modifier = Modifier.zIndex(1f).bleed(LIST_SIDE, 0.dp).castShade())
                 // Filled in its shape, not cut to it (2026-11-29, hen: "the scroll is still janky"): the window in it is
                 // cut to its own corners, inside this one's.
                 Box(Modifier.width(bubbleMaxWidth()).background(colour, if (more) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS))) { tray() }
