@@ -777,10 +777,28 @@ The chat's options › This phone › **Bubble** (`chat-options-draft-bubble`), 
 - **On, the new way**: one bar (below) and my draft as a bubble at the chat's end while I write (the draft section
   below), the keyboard staying up after a send with the next empty draft under it.
 - **Off, the old way**: as before them: the writing box under the chat is the field I type in, the Push row under it. In
-  the chat screen it is the wide pill with +, the camera and Send inside it (next section); the floating chat keeps its
-  faint dashed box, Silence and Push in its one row (Enter sends there). Push's two halves, the floating chat's grabber
+  the chat screen it is the wide pill with +, the camera and the new-line button inside it (next section); the floating
+  chat keeps its faint dashed box, Silence and Push in its one row. Enter sends in both (since 2026-12-22, below). Push's two halves, the floating chat's grabber
   and its faces stay in both.
 - What I wrote and haven't sent stays across the switch (it is the same draft).
+
+## Enter sends, and a new-line button in Send's place (2026-12-22, hen)
+
+hen: "i want that the keyboard enter key will send the message and to replace the send button with break line button".
+The chat screen's writing, in both ways (Bubble on and off), and a reply's box in a thread or on the message page (the
+same `ComposeBubble`).
+
+- **Enter sends**: the keyboard's own key is Send (`ImeAction.Send`), and a hardware Enter sends too. It does exactly what
+  ↑ did (the words leave for their message, or my draft's bubble becomes it; the keyboard stays). With only spaces, or
+  nothing, it does nothing. Shift+Enter on a hardware keyboard breaks the line.
+- **A new-line button where Send was**, ↵ (`LibraryIcons.NewLine`, turned over in Hebrew; "New line" / "שורה חדשה"), there
+  when Send was: in the box (`chat-newline`) and beside my draft's bubble (`my-draft-newline`). A tap puts a line break at
+  the caret, over what is selected, the caret after it, the focus and the keyboard kept (`MessageBar.newLine`, tests in
+  `MessageBarTest`). It is a plain icon like the camera, not a filled circle: it isn't the main action.
+- **The chat's tone** (Quiet, Urgent), which Send wore: the wide pill's button shows none, the options button beside it
+  does. Beside my draft's bubble, and in a reply's box, the options button is away, so a small `ToneBadge` is on ↵'s corner.
+- **Not changed**: the floating chat (Enter already sent there; it keeps its ↑, and hen took a new-line button off it on
+  2026-12-21), editing a sent message (Enter is a new line, ✓ saves) and captions.
 
 ## The writing pill and +'s tray (2026-12-21, hen)
 
@@ -798,10 +816,10 @@ the writing bubble's from before.
   It fills the line from my side's edge to 8 dp from the options button. It is the field I type in and grows upward by
   lines, up to 6, then scrolls inside. It is the same width empty or written in.
 - **+ is inside it at its start** (`chat-attach`; the left in English, the right in Hebrew), a plain icon, 48 dp to
-  touch. As the pill grows, +, Send and the options button stay at its bottom.
+  touch. As the pill grows, +, new line and the options button stay at its bottom.
 - **The camera is inside it at its end** (`chat-camera`) until there are words: it opens the phone's camera, as +'s
-  Camera does. **With words it turns into Send** (`chat-send`, 180 ms), the same small filled circle with ↑, its tone's
-  badge and outline as before. Only spaces keep the camera. While my push's words fill the pill neither shows, unless
+  Camera does. **With words it turns into the new-line button** (`chat-newline`, 180 ms; since 2026-12-22, the section
+  above; it was Send). Only spaces keep the camera. While my push's words fill the pill neither shows, unless
   something typed is waiting. Rule: `MessageBar.end`, tests in `MessageBarTest`.
 - **The options button stays where it is** in every chat, outside the pill at the line's start (`chat-options`, 48 dp),
   its badges as they were. Push's row under it isn't touched.
@@ -813,7 +831,7 @@ the writing bubble's from before.
   tray in its place; the two are never open together.
 - **On Send** the words leave the pill for their message (`SendFlight.pill`: from its corners, its outline
   turning into my message's line on the way) and the pill stays where it is; it doesn't pop up again as the box did. The copy that
-  flies starts on the pill's whole frame with only its words drawn, where the pill showed them, so +, Send turning into the
+  flies starts on the pill's whole frame with only its words drawn, where the pill showed them, so +, new line turning into the
   camera and the outline are the pill's own; its page and outline come in over the first quarter of its way
   (`MessageBar.flown`), and in step the pill comes down from several
   lines to one and its caret or hint come back (2026-12-21, hen's recording: a second box, cut
@@ -843,7 +861,7 @@ card.
   Nothing beside Push moves for it; Push never moves.
 - **Show talk button off** for the chat: Push's place is kept, empty; the pill and the buttons stay where they are.
 - **Keyboard up** (chat screen): the bar slides away as the Push row did and the chat takes its room; my draft's bubble
-  has its ↑ (with words) and a small + (`my-draft-attach`, the same tray) beside it. Keyboard down: the bar is back, an
+  has its ↵, new line (with words; it was ↑ until 2026-12-22), and a small + (`my-draft-attach`, the same tray) beside it. Keyboard down: the bar is back, an
   empty draft landing in the pill as it comes. **While I'm hands-free or a call is live here** a slim bar stays over the
   keyboard: Push (the microphone) and the Hang up only.
 - **Floating chat**: the bar always stays (Silence and Hang up are only there); Enter sends.
@@ -878,8 +896,8 @@ the floating bar's merged card), in chats I can write in.
 - **One field.** The box stays in the bar with its field, focus and keyboard, unseen at its resting size; the bubble
   shows what it holds. A tap on the bubble focuses the field with its caret at that character. (Selection handles are
   the field's own, in the bar.)
-- **Send** (Enter in the floating chat; in the chat screen Enter is a new line and the small ↑ beside the bubble sends,
-  `my-draft-send`): the bubble stays where it is with the words (`MyDraft.sending`) until the message is in the chat,
+- **Send** (Enter, in the floating chat and, since 2026-12-22, in the chat screen; there the small ↑ beside the bubble is
+  now ↵, a new line, `my-draft-newline`; the floating chat keeps its ↑, `my-draft-send`): the bubble stays where it is with the words (`MyDraft.sending`) until the message is in the chat,
   which then takes the draft's very row (`ChatRow.Message.keyAs`), its look turning into the message's (outline, then
   fill as it gets there, the time). **The keyboard stays open, and a new empty bubble opens under it** as my next draft,
   the chat moving up by its height (2026-12-21, hen on the S25: "when sending a message, the keyboard stays on and the
@@ -906,7 +924,7 @@ the floating bar's merged card), in chats I can write in.
 - **Not changed**: what live typing sends the other side; a reply's box in a thread; editing a sent message; + and the
   options button stay in the bar.
 - Rule and tests: `MyDraft`, `ChatRows` (the draft's row, the message that takes it, `keyOf`), `FaceRows`, tests in
-  `MyDraftTest`, `FaceRowsTest` and `TellWhenTest`. Tags: `my-draft-caret` (its words), `my-draft-send`, `floating-draft-bubble`,
+  `MyDraftTest`, `FaceRowsTest` and `TellWhenTest`. Tags: `my-draft-caret` (its words), `my-draft-newline` (the floating chat: `my-draft-send`), `floating-draft-bubble`,
   `chat-box-lifted`, `quick-faces-<id>`.
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
@@ -1513,7 +1531,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the list going up again as the main box came up from below). The end is laid out at once: the reply's chip in the thread
   (hidden while the box turns into it), no keyboard room (`KeyboardRoom.off`), the main box at rest at its place with its
   buttons, answering nothing. One progress takes the screen from where it was to there, and it is the keyboard's own animation (hen, 16:31: "can you get
-  the keyboard animation and adjust to it?"): the box stands exactly as it is, its Send button too, until the keyboard starts
+  the keyboard animation and adjust to it?"): the box stands exactly as it is, its new-line button too, until the keyboard starts
   to go (the system takes about 100 ms; at most 150 ms), then the progress is how far the keyboard has gone, read where each
   part is laid out and drawn (`ReplyBoxUi.drive`), so every part moves in the keyboard's own frames, with its length and its
   curve (the S25's, measured in hen's recording of 16:30: about 160 ms, a slow start, most of the way in the middle 40 ms, a
@@ -1525,7 +1543,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   progress changed), the box rides with the list and turns into the chip on top of that move (`ReplyBoxMotion.sendFrame`:
   where it was is carried with the list, and from there it goes to the chip, which moves with the list already; a plain line
   from its old place on the screen to the moving chip trailed the list by up to a quarter of the move, hen 16:35: "it feels
-  like the box move slower than the feed"), its Send button
+  like the box move slower than the feed"), its new-line button
   fades, and the keyboard uncovers the main box, which never moves. The chip's words are laid out apart from the box's own row (the time's room taken out of the box's width broke words that fill the box in two at the first frame, hen's recording of 16:54), as the chip lays them out
   from the start, the chip's width for them and its time's room beside them, and the time fades in in the same move, so
   nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`); the words get exactly the width the chip itself gives
@@ -1612,7 +1630,7 @@ The page's sent chips are `MessagePage.Run.pending`. The page rises
   over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
   (thumbnail, ×) is gone; a reply is written in a box in the chat or on the message page, which is the main writing bubble
-  itself (`ComposeBubble`: dashed outline, fill, placeholder, the Send button once it has words), and while it is in the chat
+  itself (`ComposeBubble`: dashed outline, fill, placeholder, the new-line button once it is written in, Enter sends), and while it is in the chat
   the main writing box is hidden. On the message page the caption is in its own bubble, and ⤢ has a 16 dp icon.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.

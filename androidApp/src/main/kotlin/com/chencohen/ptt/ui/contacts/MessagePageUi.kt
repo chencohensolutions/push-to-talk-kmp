@@ -115,7 +115,7 @@ internal fun MessagePageView(
 
 /**
  * The writing box of a reply to one thread of the message page or the chat, the very box of the main writing bubble
- * ([ComposeBubble]: its dashed outline, fill, padding, placeholder and Send button), on my side. It is the main box
+ * ([ComposeBubble]: its dashed outline, fill, padding, placeholder and new-line button; Enter sends), on my side. It is the main box
  * arrived in the thread ([ReplyBoxUi]): unseen until it has landed ([seated]), then it takes the focus and the keyboard
  * rises ([focusAgain] counts the asks; a tap where it is open only focuses it again); going back ([leaving]) it loses
  * the focus first, its look following through the bubble's own transition. Send hands the words over ([send]); words

@@ -467,6 +467,7 @@
     <string name="notify_mark_read">סימון כנקרא</string>
     <string name="chat_hint">הודעה</string>
     <string name="chat_send">שליחה</string>
+    <string name="chat_new_line">שורה חדשה</string>
     <string name="chat_typing">הקלדה…</string>
     <string name="chat_online">מחובר</string>
     <string name="chat_last_seen">נראה לאחרונה %1$s</string>

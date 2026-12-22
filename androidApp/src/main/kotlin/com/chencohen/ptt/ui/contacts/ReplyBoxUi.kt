@@ -554,10 +554,8 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                         clock?.placeRelative(words.width + gap, h - clock.height)
                     }
                 }
-                // The box's Send button, where the box has it, fading with the same progress (it used to vanish at the tap,
-                // before anything moved: hen's recording of 16:26).
-                val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
-                val urgent = tone == com.chencohen.ptt.messaging.Tone.URGENT
+                // The box's new-line button, where the box has it, fading with the same progress (it used to vanish at the
+                // Send, before anything moved: hen's recording of 16:26).
                 Box(
                     Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(36.dp)
                         .graphicsLayer {
@@ -565,11 +563,10 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                             alpha = 1f - m
                             scaleX = 1f - 0.3f * m
                             scaleY = 1f - 0.3f * m
-                        }
-                        .background(if (urgent) LibraryColors.Error else LibraryColors.Writing, androidx.compose.foundation.shape.CircleShape),
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.ArrowUp, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+                    androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.NewLine, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp))
                 }
             }
         }

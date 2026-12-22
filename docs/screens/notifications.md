@@ -632,8 +632,8 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
 - **Enter sends** (2026-12-20, hen: "i want on floating chat, that enter on the keyboard will send the message"): the
   floating chat's text box (the drawer's line and the merged card's) asks the keyboard for its Send key, and a
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
-  Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat keeps Enter as
-  a new line.
+  Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat does
+  the same since 2026-12-22 (conversation.md, "Enter sends, and a new-line button in Send's place").
 - **One bar** (2026-12-21, hen): the writing line and the buttons are one row, Push in its middle, the Write pill on
   my bubbles' side, Silence (and the Hang up while a chat is live) on the other; it stays with the keyboard up.
   docs/screens/conversation.md, "One bar".
@@ -642,7 +642,7 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   box fades back in the line, focused. docs/screens/conversation.md, "My draft is a bubble in the chat while I type".
 - **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
   (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
-  breaks, and Shift+Enter on a hardware keyboard still breaks the line.
+  breaks, and Shift+Enter on a hardware keyboard still breaks the line. (The app's own chat has one since 2026-12-22.)
 - **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
   0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
   goes live at once.
