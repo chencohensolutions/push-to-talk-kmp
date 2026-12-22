@@ -136,12 +136,25 @@ internal fun MediaViewer(
         // this move, for mine) it heads for the whole picture instead, the two moves blending into one.
         shown.animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
     }
+    // Each video page's player, for the controls of the one shown.
+    val players = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.media3.common.Player>() }
+    val clips = LocalClips.current
+    val context = LocalContext.current
     fun close() {
         if (closing) return
         closing = true
         scope.launch {
             val item = items.getOrNull(pager.currentPage)
             if (item != null && pictureBounds["${message.id}/${item.id}"] != null) shown.animateTo(0f, androidx.compose.animation.core.tween(260, easing = ease))
+            // The video goes on in the chat as the same player.
+            if (item?.kind == MediaKind.VIDEO) {
+                val player = players[item.id] as? ExoPlayer
+                when {
+                    item.live == null -> player?.let { VideoHandOver.toBubble("${message.id}/${item.id}", it) }
+                    player != null -> FilmPlays.goOn(context, filmKey(message, item), clips.film(message.id, item.id), player)
+                    else -> FilmPlays.toBubble(filmKey(message, item))
+                }
+            }
             back()
         }
     }
@@ -157,8 +170,7 @@ internal fun MediaViewer(
     // screen"): the zoom a picture was left at is no longer brought back.
     // A tap hides the bars and the system's, so the picture has the whole screen; another brings them back (as Journal).
     var chrome by remember { mutableStateOf(true) }
-    // Each video page's player, for the controls of the one shown; sound on or off for all (Journal's, 2026-12-11).
-    val players = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.media3.common.Player>() }
+    // Sound on or off for all the videos (Journal's, 2026-12-11).
     var muted by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(chrome) {
@@ -472,8 +484,9 @@ private fun ItemPage(
     var unplayable by remember(item.id, ready?.path) { mutableStateOf(false) }
     // Where the video is, kept as one player hands over to the next (preview clip, then the original).
     val at = remember(item.id) { PlayAt() }
-    // On from where the chat was playing it, and back there on closing (hen, 2026-12-22). A film's own page shares the
-    // chat's player already; its original has another, so it takes over from it.
+    // On from where the chat was playing it (hen, 2026-12-22). A film's own page shares the chat's player already; its
+    // original has another, so it takes over from it. Closing gives the chat this player ([VideoHandOver]); swiped
+    // away, the chat's stands where this one was.
     if (active && item.kind == MediaKind.VIDEO && (item.live == null || !clipShown)) {
         val back = remember(item.id, item.live != null) { if (item.live != null) FilmPlays.takeOver(filmKey(message, item), at) else ChatClips.takeOver("${message.id}/${item.id}", at) }
         DisposableEffect(back) {
@@ -598,8 +611,17 @@ private fun Player(
     // the item says, until the player tells its own; a TextureView, so it moves and scales with the page's open move
     // (a SurfaceView ignores those).
     var ratio by remember(player) { androidx.compose.runtime.mutableFloatStateOf(shape) }
+    // What the chat showed stays under it until its own first picture is surely on the screen.
+    var still by remember(player) { mutableStateOf(at.still) }
+    var drawn by remember(player) { mutableStateOf(false) }
+    LaunchedEffect(drawn) { if (drawn) { kotlinx.coroutines.delay(200); still = null } }
     DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() {
+                drawn = true
+                at.still = null
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 android.util.Log.w("TalkMedia", "Couldn't play the video", error)
                 failed()
@@ -614,16 +636,19 @@ private fun Player(
         onPlayer(player)
         onDispose {
             onPlayer(null)
+            // The chat's now: it plays on there.
+            at.given = VideoHandOver.away(player)
             at.position = player.currentPosition
             at.playing = player.playWhenReady
             at.ended = player.playbackState == androidx.media3.common.Player.STATE_ENDED
             player.removeListener(listener)
-            player.release()
+            if (!at.given) player.release()
         }
     }
     LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
     // A tap shows or hides the bars and the controls, as on a picture (Journal's): play and pause are in the controls.
     Box(Modifier.fillMaxSize().pointerInput(player) { detectTapGestures(onTap = { tap() }) }, contentAlignment = Alignment.Center) {
+        still?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         AndroidView(
             factory = { android.view.TextureView(it).also { view -> player.setVideoTextureView(view) } },
             modifier = if (ratio > 0f) Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f) else Modifier.size(1.dp),
@@ -778,7 +803,13 @@ private fun openFile(context: Context, ready: OriginalState.Ready, item: Attachm
 }
 
 /** Where a video is and whether it plays, handed from one player to the next. */
-internal class PlayAt(var position: Long = 0L, var playing: Boolean = true, var ended: Boolean = false)
+internal class PlayAt(
+    var position: Long = 0L, var playing: Boolean = true, var ended: Boolean = false,
+    /** Its player is the chat's now. */
+    var given: Boolean = false,
+    /** What the chat showed as the full screen took over: seen until its own first picture. */
+    var still: Bitmap? = null,
+)
 
 /** The quality chip (2026-12-06, hen): grey for the preview, teal outline while the original comes, teal once here. */
 @Composable

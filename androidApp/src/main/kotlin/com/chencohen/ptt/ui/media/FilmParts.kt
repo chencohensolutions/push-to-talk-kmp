@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -219,12 +220,15 @@ internal fun FilmPage(message: TextMessage, item: AttachmentContent, poster: @Co
     FilmPlays.Full()
     LaunchedEffect(key) { FilmPlays.play(context, key, clips.film(message.id, item.id)) }
     val play = FilmPlays.of(key)
+    // What the bubble showed, under it until the picture has come over.
+    val still = remember(play) { play?.still() }
     val shape = if (item.width > 0 && item.height > 0) item.clip?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (item.width.toFloat() / item.height) else 16f / 9
     val tapped by rememberUpdatedState(tap)
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { tapped() }) }, contentAlignment = Alignment.Center) {
         if (play?.shown != true) poster()
         if (play != null) {
             Box(Modifier.aspectRatio(shape, matchHeightConstraintsFirst = shape < 1f)) {
+                still?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
                 FilmPicture(play, onTop = true, Modifier.fillMaxSize())
                 Held(play, message)
             }

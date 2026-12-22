@@ -48,7 +48,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
   After waits a live viewer is a little further behind, so it plays 5% faster until it is close again.
 - **Over**: its length takes the chip's place, and it is an ordinary video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
-  My own film opens as its original, by a player of its own: it goes on from where the bubble was, and the bubble from where it was closed (hen, 2026-12-22).
+  My own film opens as its original, by a player of its own: it goes on from where the bubble was, and closed, the bubble gets that player and plays on (hen, 2026-12-22; `VideoHandOver`).
   "Live · started 21:04", then "Dana finished filming".
 - **Push over the live film** (hen, 2026-12-22: "maybe add push button when viewing live?", "i want to be able to see their expressions"): on the
   full screen the chat's own Push, with its camera and lock halves, is over the controls while someone else's film is live (`ui/contacts/FilmPush.kt`). It comes and goes with them,

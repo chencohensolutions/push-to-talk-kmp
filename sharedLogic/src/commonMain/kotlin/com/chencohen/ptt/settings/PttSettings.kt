@@ -114,9 +114,9 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_CATCH_UP) ?: store.getString(KEY_CATCH_UP_OLD)?.takeIf { it != "SHORTEN_PAUSES_AND_SPEED_UP" }
         set(value) = store.putString(KEY_CATCH_UP, value)
 
-    /** The chat's options › This phone › Bubble ([com.chencohen.ptt.messaging.WritingWay]): on unless turned off. */
+    /** The chat's options › This phone › Bubble ([com.chencohen.ptt.messaging.WritingWay]): off unless turned on (hen, 2026-12-22). */
     var draftBubble: Boolean
-        get() = store.getString(KEY_DRAFT_BUBBLE) != "false"
+        get() = store.getString(KEY_DRAFT_BUBBLE) == "true"
         set(value) = store.putString(KEY_DRAFT_BUBBLE, value.toString())
 
     /** Settings › Talk › Stay connected: a foreground service keeps /ws open. */

@@ -772,7 +772,7 @@ message's own row for good (ChatRows drops it from `landedKey`), with the tray w
 
 hen: "make it togglable. the old way we used the textbox, like in main. and the new way." and "togglable in menu".
 The chat's options › This phone › **Bubble** (`chat-options-draft-bubble`), one switch for the whole app (PttSettings
-`draftBubble`, on by default), taking effect at once in the chat screen and the floating chat (`WritingWay.of`):
+`draftBubble`, off by default: hen, 2026-12-22), taking effect at once in the chat screen and the floating chat (`WritingWay.of`):
 
 - **On, the new way**: one bar (below) and my draft as a bubble at the chat's end while I write (the draft section
   below), the keyboard staying up after a send with the next empty draft under it.
@@ -813,7 +813,7 @@ the writing bubble's from before.
   (`WRITE_PILL_CORNER`), 48 dp tall with one line. Its colours are the writing bubble's: filled with the page's
   background (`Background`; a message passing behind it doesn't show through), a dashed outline in my bubble's colour
   while resting (a muted one with the default coral), and while writing the solid outline with the light tint (8%) of my colour.
-  It fills the line from my side's edge to 8 dp from the options button. It is the field I type in and grows upward by
+  It is exactly as wide as a full bubble (`bubbleMaxWidth`; 2026-12-22, hen), so its edges are the bubbles'. It is the field I type in and grows upward by
   lines, up to 6, then scrolls inside. It is the same width empty or written in.
 - **+ is inside it at its start** (`chat-attach`; the left in English, the right in Hebrew), a plain icon, 48 dp to
   touch. As the pill grows, +, new line and the options button stay at its bottom.
@@ -821,8 +821,9 @@ the writing bubble's from before.
   Camera does. **With words it turns into the new-line button** (`chat-newline`, 180 ms; since 2026-12-22, the section
   above; it was Send). Only spaces keep the camera. While my push's words fill the pill neither shows, unless
   something typed is waiting. Rule: `MessageBar.end`, tests in `MessageBarTest`.
-- **The options button stays where it is** in every chat, outside the pill at the line's start (`chat-options`, 48 dp),
-  its badges as they were. Push's row under it isn't touched.
+- **The options button stays where it is** in every chat, outside the pill at the line's start (`chat-options`, 48 dp), in the
+  middle between the pill and the screen's edge (2026-12-22, hen: "centered in the available space"; `besideFullBubble`),
+  its badges as they were; with words in it, the pill gives way. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
   with **Gallery, Camera, Film live, File and Send one of your faces** in one row, each a round coloured button with its word under
   it (`chat-attach-gallery`, `-camera`, `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md)). The colours are the chat colours' violet,
