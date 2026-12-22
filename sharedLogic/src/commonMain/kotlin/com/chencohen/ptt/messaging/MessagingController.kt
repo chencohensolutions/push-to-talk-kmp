@@ -617,7 +617,10 @@ class MessagingController internal constructor(
     fun setRoomCallMedia(microphone: Boolean, camera: Boolean) = onWork { messaging.setRoomCallMedia(microphone, camera) }
 
     /** A Talk screen shown ([on]) or left: the microphone open ahead of a press, or closed. */
-    fun warmMicrophone(on: Boolean) = onWork { messaging.talk.warmMicrophone(on) }
+    fun warmMicrophone(on: Boolean) = onWork {
+        // Not while this phone saves its battery (BatterySaver): a press opens it then.
+        messaging.talk.warmMicrophone(on && !messaging.state.value.saver.own)
+    }
 
     /**
      * The Talk screen of [chat] shows (null: it left): with push-to-video on, the camera opens ahead of a press (in

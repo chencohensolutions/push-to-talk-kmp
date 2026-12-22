@@ -178,7 +178,8 @@ files `battery-saver/` (hen chose "A: note above the text box"); drawn in `ui/ta
   for the charger (one asked to be sent now goes). The server sends it no push for a warm-up, quiet syncing, an app
   update or a missed push's second wake. Messages, calls, urgent talk, the server's new address and
   **Tell me when** (both the asking phone and the one asked) work as always. Its own open chat joins as always;
-  whom home shows at its top doesn't.
+  whom home shows at its top doesn't, and
+  home doesn't keep the microphone ready.
 - **In a chat with someone who saves**: the header's line says "Saving battery" in amber (a group: "2 of 4 saving
   battery", and an amber battery on those members' faces), and a note sits over the writing box: "Dana is saving
   battery. Your talk will wait for her as a message." with **Connect anyway**. It asks once in a sheet ("Connect Dana's
@@ -188,8 +189,8 @@ files `battery-saver/` (hen chose "A: note above the text box"); drawn in `ui/ta
 - **On the phone that saves**: one silent notification as it begins and a card on home, both with **Don't save this
   time**; "Sharon connected your phone", a heads-up with **Disconnect** (`SaverNotices.kt`).
 - **Settings › Talk › Battery**: Save battery when it's low, and under it Let contacts connect me anyway, both on.
-- **Charged with the app closed**: `SaverCheck` (WorkManager) looks at the battery every 15 minutes while the phone saves,
-  every 5 on a charger, and tells the server once the saving ended. A server from before this is told nothing; the phone still saves.
+- **Charged with the app closed**: an alarm (`SaverNotices.look`) looks at the battery every 15 minutes while the phone
+  saves, every 5 on a charger, and tells the server once the saving ended. A server from before this is told nothing; the phone still saves.
 
 ## Home and driving (2026-12-05, hen: "i want to be able to see if the other recipient is at home or driving")
 

@@ -1,32 +1,29 @@
 package com.chencohen.ptt
 
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import com.chencohen.ptt.messaging.Group
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * This phone saves its battery (2026-12-22, hen; sharedLogic's BatterySaver.kt): one silent notification as it begins,
- * a heads-up when someone connects it all the same, with Disconnect, and the run that tells the server once it was
- * charged ([SaverCheck]).
+ * a heads-up when someone connects it all the same, with Disconnect, and the look that tells the server once it was
+ * charged ([look]).
  */
 object SaverNotices {
     private const val SAVING = 9_200_001
     private const val TAG_CONNECTED = "saver-connected"
-    private const val WORK = "saver-check"
 
     fun watch(app: TalkApp) {
         app.scope.launch {
@@ -38,10 +35,11 @@ object SaverNotices {
                         told.edit().putBoolean("told", true).apply()
                         saving(app)
                     }
-                    schedule(app)
+                    lookAgain(app, plugged = false)
                 } else {
                     app.getSharedPreferences("saver", Context.MODE_PRIVATE).edit().remove("told").apply()
                     manager(app).cancel(SAVING)
+                    app.getSystemService(AlarmManager::class.java).cancel(action(app, SaverActionReceiver.LOOK, ""))
                 }
             }
         }
@@ -110,46 +108,47 @@ object SaverNotices {
 
     /**
      * Its saving ends on a charger above 15%, with the app closed too, and the contacts may connect it again (2026-12-22,
-     * hen: "the user should update the server also when charging"). Looked at every [AWAY] minutes, and every
-     * [PLUGGED] on a charger, not by WorkManager's own charging constraint: that waits 15 minutes on the charger, and
-     * until Android's low battery warning ends (20% on the S25; seen 2026-12-22).
+     * hen: "the user should update the server also when charging"). An alarm looks every [AWAY], and every [PLUGGED] on a
+     * charger. Not WorkManager: its charging constraint waits 15 minutes on the charger and until Android's low battery
+     * warning ends (20% on the S25), and without it the job of an app not in use waits for others, up to half an hour.
      */
-    fun schedule(context: Context, minutes: Long = AWAY, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
-        val request = OneTimeWorkRequestBuilder<SaverCheck>().setInitialDelay(minutes, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, policy, request)
+    private fun lookAgain(context: Context, plugged: Boolean) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val at = SystemClock.elapsedRealtime() + if (plugged) PLUGGED else AWAY
+        // Away from a charger the phone isn't woken for it: plugging it in wakes it.
+        val type = if (plugged) AlarmManager.ELAPSED_REALTIME_WAKEUP else AlarmManager.ELAPSED_REALTIME
+        alarms.setAndAllowWhileIdle(type, at, action(context, SaverActionReceiver.LOOK, ""))
     }
 
-    const val AWAY = 15L
-    const val PLUGGED = 5L
-}
-
-/** The look at the battery while this phone saves it ([SaverNotices.schedule]): again later, or the server is told. */
-class SaverCheck(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val ended = try {
-            savingEnded(applicationContext)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("Saver", "battery check", e)
-            false
-        }
-        if (!ended) {
-            val plugged = applicationContext.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                ?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
-            // After this one, not in its place: replacing it would cancel it as it runs.
-            SaverNotices.schedule(applicationContext, if (plugged) SaverNotices.PLUGGED else SaverNotices.AWAY, ExistingWorkPolicy.APPEND_OR_REPLACE)
-        }
-        return Result.success()
+    /** The alarm's look: told to the server when the saving ended, else again later. */
+    suspend fun look(context: Context) {
+        val ended = runCatching { savingEnded(context) }.onFailure { Log.w("Saver", "battery check", it) }.getOrDefault(false)
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        Log.i("Saver", "looked at the battery: ${if (ended) "no longer saving" else "still saving"}, plugged $plugged")
+        if (!ended) lookAgain(context, plugged)
     }
+
+    private const val AWAY = 15 * 60_000L
+    private const val PLUGGED = 5 * 60_000L
 }
 
-/** Disconnect and Don't save this time, from the notifications. */
+/** Disconnect and Don't save this time, from the notifications, and the alarm's look at the battery. */
 class SaverActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as TalkApp
         val chat = intent.getStringExtra(Notifications.EXTRA_USER).orEmpty()
         when (intent.action) {
+            LOOK -> {
+                val pending = goAsync()
+                app.scope.launch {
+                    try {
+                        SaverNotices.look(app)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             SKIP -> {
                 skipSaving(app)
                 SaverNotices.dismiss(app, null)
@@ -171,6 +170,8 @@ class SaverActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /** The alarm's look at the battery ([SaverNotices.look]). */
+        const val LOOK = "com.chencohen.ptt.SAVER_LOOK"
         const val SKIP = "com.chencohen.ptt.SAVER_SKIP"
         const val DISCONNECT = "com.chencohen.ptt.SAVER_DISCONNECT"
     }
