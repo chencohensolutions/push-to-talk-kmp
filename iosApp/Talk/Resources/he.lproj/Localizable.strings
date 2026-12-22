@@ -1131,6 +1131,8 @@
 "media_clip_mute" = "השתקה";
 "media_video_play" = "הפעלה";
 "media_video_pause" = "השהיה";
+"media_video_back" = "15 שניות אחורה";
+"media_video_on" = "15 שניות קדימה";
 "media_file" = "קובץ";
 "media_loading" = "התמונה נטענת";
 "media_back" = "חזרה";

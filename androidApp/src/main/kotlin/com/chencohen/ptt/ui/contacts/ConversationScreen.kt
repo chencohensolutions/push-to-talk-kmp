@@ -2173,6 +2173,8 @@ private fun ConversationScreenIn(
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
                                                                     trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
                                                                     under = !row.trayBefore && pictureOf(before)?.pictureAtEnd == true,
+                                                                    // My last one while its caption is still written, with no replies under it.
+                                                                    closes = message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item.id && rows.row(ChatRow.trayKey(message.id, row.item.id, 0)) == null,
                                                                     // Folded: the slim line in the picture's place; opened: the same line, the picture under it.
                                                                     // A picture's own fold is its card (G), the picture and its whole thread in it either way.
                                                                     foldOpen = row.card == null && row.fold?.open == true,
@@ -2984,8 +2986,6 @@ private fun ConversationScreenIn(
     }
     ChatSheetView(sheet, allMessages, group?.members, close = { sheet = null }, delete = { ids, everyone -> deleteSoon(ids, everyone) })
     fullVideo?.let { id ->
-        val playingIt = talk.playing?.clip == id
-        LaunchedEffect(playingIt) { if (!playingIt) { delay(400); if (talk.playing?.clip != id) fullVideo = null } }
         // In the quick-reply window Back closes the window (no activity to ask).
         if (androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
             androidx.activity.compose.BackHandler {
@@ -2998,13 +2998,10 @@ private fun ConversationScreenIn(
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black).clickable(role = Role.Button) {
-                    actions.stopClip()
-                    fullVideo = null
-                },
-                contentAlignment = Alignment.Center,
-            ) { com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = false) }
+            PushFullScreen(
+                id, lengthMs = allMessages.lastOrNull { it.id == id }?.clip?.durationMs ?: 0L, playing = bubbleCalls.playing(),
+                playFrom = actions.playClipFrom, stop = actions.stopClip, close = { fullVideo = null },
+            )
         }
     }
     }

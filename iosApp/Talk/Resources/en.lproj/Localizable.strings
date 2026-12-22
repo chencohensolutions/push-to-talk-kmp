@@ -1132,6 +1132,8 @@
 "media_clip_mute" = "Mute";
 "media_video_play" = "Play";
 "media_video_pause" = "Pause";
+"media_video_back" = "15 seconds back";
+"media_video_on" = "15 seconds on";
 "media_file" = "File";
 "media_loading" = "Loading picture";
 "media_back" = "Back";

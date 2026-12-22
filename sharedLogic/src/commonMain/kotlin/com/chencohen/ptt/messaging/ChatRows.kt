@@ -193,8 +193,8 @@ sealed interface ChatRow {
         /** The row starts with the picture itself (no words, fold line or closed card first): its shadow falls on what is over it. */
         val pictureAtTop: Boolean get() = item.kind != MediaKind.FILE && !hidden && (if (card != null) fold?.open == true else fold == null && item.text.isBlank())
 
-        /** The row ends with the picture itself (a card ends with its replies): its shadow falls on what is under it. */
-        val pictureAtEnd: Boolean get() = item.kind != MediaKind.FILE && !hidden && card == null && (fold == null || fold.open)
+        /** The row ends with the picture itself (a card ends with its replies, a video with its controls): its shadow falls on what is under it. */
+        val pictureAtEnd: Boolean get() = item.kind == MediaKind.IMAGE && !hidden && card == null && (fold == null || fold.open)
         override val key: String get() = itemKey(bubble.message.id, item.id)
         override val type: String get() = if (item.kind == MediaKind.FILE) "media/file" else if (fold != null) "media/item+fold" else "media/item"
         override val spaceAbove: Boolean get() = false

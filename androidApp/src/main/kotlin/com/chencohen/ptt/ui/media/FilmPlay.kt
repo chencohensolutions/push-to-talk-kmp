@@ -28,6 +28,7 @@ import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
+import com.chencohen.ptt.media.SeekPicture
 import com.chencohen.ptt.media.live.LiveFilmWatch
 import com.chencohen.ptt.media.live.LiveTimeline
 import kotlinx.coroutines.CancellationException
@@ -68,6 +69,14 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     var failed by mutableStateOf(false)
         private set
 
+    /** It waits for what it plays. */
+    var loading by mutableStateOf(false)
+        private set
+
+    /** How far it is read ahead. */
+    var loaded by mutableLongStateOf(0L)
+        private set
+
     /** Its first picture is drawn. */
     var shown by mutableStateOf(given != null)
         private set
@@ -85,6 +94,7 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         // The film gives way to a talk that comes in, and goes on after it. A given one keeps its own kind of sound, or it would break off.
         setAudioAttributes(given?.audioAttributes ?: AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         if (given == null) playWhenReady = start.playing
+        if (given == null && FilmPlays.muted) volume = 0f
         addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { shown = true }
             override fun onPlaybackStateChanged(state: Int) { ended = state == Player.STATE_ENDED }
@@ -113,6 +123,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         if (given != null) scope.launch {
             while (true) {
                 position = player.currentPosition
+                loaded = player.bufferedPosition
+                loading = playing && player.playbackState == Player.STATE_BUFFERING
                 delay(TICK_MS)
             }
         } else scope.launch {
@@ -138,6 +150,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         live = !ended && playing && timeline.live(position)
         val holds = player.playbackState == Player.STATE_BUFFERING && playing
         if (!holds) waitingSince = 0 else if (waitingSince == 0L) waitingSince = System.currentTimeMillis()
+        loaded = player.bufferedPosition
+        loading = holds
         waiting = holds && System.currentTimeMillis() - waitingSince > WAITING_MS && behind < LiveTimeline.LIVE_WITHIN_MS
         // Each wait leaves a live viewer further behind: a little faster, which isn't heard, until they are close again.
         val hurry = wantsLive && playing && !timeline.over && behind > FAR_MS && player.totalBufferedDuration > ROOM_MS
@@ -165,6 +179,12 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         go((near ?: ms).coerceIn(0, maxOf(0, length() - 1)), toLive = false)
     }
 
+    /** [by] back or on, from where it is; on past what there is yet: live. */
+    fun skip(by: Long) {
+        val to = SeekPicture.skip(place(), by, length(), going = given == null && !timeline.over) ?: return toLive()
+        go(to, toLive = false)
+    }
+
     private fun length() = if (given != null) player.duration.coerceAtLeast(0) else timeline.lengthMs
 
     /** To exactly [ms], standing still. */
@@ -172,6 +192,9 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         go(ms.coerceIn(0, maxOf(0, length() - 1)), toLive = false)
         player.pause()
     }
+
+    /** Small pictures of its moments, for a finger on the bar. */
+    fun frames(context: Context): VideoFrames = FilmFrames(context, watch)
 
     /** The picture it shows now, as large as it is shown. */
     fun still(): android.graphics.Bitmap? = view?.takeIf { it.isAvailable }?.bitmap
@@ -196,7 +219,7 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     }
 
     /** Soft while I push over it: they'd hear the film again through my microphone. */
-    fun soft(on: Boolean) { player.volume = if (on) 0.15f else 1f }
+    fun loud(soft: Boolean, muted: Boolean) { player.volume = if (muted) 0f else if (soft) 0.15f else 1f }
 
     fun draw(view: TextureView) {
         this.view = view
@@ -235,8 +258,17 @@ internal object FilmPlays {
     var soft = false
         set(value) {
             field = value
-            current?.soft(value)
+            current?.loud(value, muted)
         }
+
+    /** The films' sound is off, until it is turned on or the app closes. */
+    var muted by mutableStateOf(false)
+        private set
+
+    fun mute(on: Boolean) {
+        muted = on
+        current?.loud(soft, on)
+    }
 
     @Composable
     fun Full() = DisposableEffect(Unit) {
@@ -253,7 +285,7 @@ internal object FilmPlays {
         of(key)?.let { return it }
         watch ?: return null
         stop()
-        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.soft(soft) }
+        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(soft, muted) }
     }
 
     fun stop() {
@@ -292,6 +324,7 @@ internal object FilmPlays {
         if (shows == 0 || watch == null) return
         VideoHandOver.give(player) {
             stop()
+            muted = player.volume == 0f
             current = FilmPlay(context.applicationContext, key, watch, FilmPlay.Start(player.currentPosition, player.playWhenReady), given = player)
         }
     }

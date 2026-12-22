@@ -42,8 +42,8 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 A message with a video, sent once there is something to play. It never plays by itself, so nothing is downloaded before Play, and it stops when it
 is scrolled away, when the chat is left and when the app is (hen: "when user exit the app he stopped downloading").
 
-- **While it is filmed**: a teal "LIVE 12:40" in the bottom corner of its first picture (the top of an upright one is scrolled away as the chat opens), and a row under it (`FilmRow`): Play, a bar whose right end is now, and Live.
-  Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is then white, and goes back to now.
+- **While it is filmed**: a teal "LIVE 12:40" in the bottom corner of its first picture (the top of an upright one is scrolled away as the chat opens), and the row every video has inside the bubble under it (`FilmRow` over `VideoRow`): Play, where it is, a bar whose right end is now, and Live.
+  Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is teal words while it is now, and a white button back to now once it isn't. On the full screen it stands in the deck ([viewer.md](viewer.md), "A video's controls").
 - **Nothing new came**: the picture holds and says whose connection it waits for, or that they paused the live. It goes on by itself.
   After waits a live viewer is a little further behind, so it plays 5% faster until it is close again.
 - **Over**: a dark "○ Streamed live" stands where LIVE was, so it is told from an ordinary video (hen, 2026-12-22: "i want some indication in
@@ -62,7 +62,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 
 | Control | Tag |
 |---|---|
-| The live chip, the row, Play, the bar, Live | `film-live`, `film-row`, `film-play`, `film-seek`, `film-to-live` |
+| The live label, the row, Play, the bar, "Live", back to live | `film-live`, `film-row`, `film-play`, `film-seek`, `film-now`, `film-to-live` |
 | Why it holds | `film-held` |
 | Push on the full screen (its button is `chat-push`), my picture over it | `film-push`, `film-push-me` |
 | The place, the way | `film-place-line`, `film-way` |

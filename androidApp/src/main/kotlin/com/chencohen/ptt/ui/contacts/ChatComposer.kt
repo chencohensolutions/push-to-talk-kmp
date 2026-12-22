@@ -76,7 +76,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1361,69 +1360,37 @@ internal fun VideoClipContent(
     }
     Column(Modifier.width(width)) {
         picture()
-        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt) { pausedAt = it }
+        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt, narrow = width < 200.dp) { pausedAt = it }
     }
 }
 
 /**
- * A video bubble's row (hen's B): Play or Pause in the voice bubble's circle, the seek bar in the bubble's ink, and the
- * length, or where it is while it plays, stands paused or is dragged. [pausedAt] is kept by the bubble ([pause]).
+ * A push's controls in its bubble, as every video's ([com.chencohen.ptt.ui.media.VideoRow]). [pausedAt] is kept by the
+ * bubble ([pause]); played to its end it is back at the start.
  */
 @Composable
-private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, pause: (Long?) -> Unit) {
-    val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
-    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
-    val white = onInverse && ink.luminance() > 0.5f
-    val total = totalMs.takeIf { it > 0 }
-    var dragging by remember(id) { androidx.compose.runtime.mutableStateOf<Float?>(null) }
-    val at = when {
-        withSound -> player.playing?.playedMs ?: 0L
-        else -> pausedAt ?: 0L
-    }
-    // Played to its end: back at the start, as before it played.
-    androidx.compose.runtime.LaunchedEffect(withSound) { if (!withSound && pausedAt == null) dragging = null }
-    val fraction = dragging ?: if (total != null && (withSound || pausedAt != null)) (at.toFloat() / total).coerceIn(0f, 1f) else 0f
-    com.chencohen.ptt.ui.media.PlayerRow { Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val playLabel = stringResource(if (withSound) R.string.clip_stop else R.string.clip_play)
-        Box(
-            Modifier.size(32.dp).clip(CircleShape)
-                .background(if (white) Color.Black.copy(alpha = 0.25f) else ink.copy(alpha = 0.15f), CircleShape)
-                .testTag("video-play-$id")
-                .clickable(role = Role.Button, onClickLabel = playLabel) {
-                    if (withSound) {
-                        pause(player.playing?.playedMs ?: 0L)
-                        player.stop()
-                    } else {
-                        val from = pausedAt?.takeIf { total == null || it < total - 300 } ?: 0L
-                        pause(null)
-                        player.playFrom(id, from)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (withSound) LibraryIcons.Pause else LibraryIcons.Play, playLabel, tint = if (white) Color.White else ink, modifier = Modifier.size(16.dp)) }
-        com.chencohen.ptt.ui.media.SlimSeekBar(
-            fraction,
-            onDrag = { if (total != null) dragging = it },
-            onDone = {
-                val f = dragging
-                dragging = null
-                if (f != null && total != null) {
-                    val ms = (f * total).toLong()
-                    if (withSound) player.playFrom(id, ms) else pause(ms)
-                }
-            },
-            modifier = Modifier.weight(1f).height(28.dp).padding(horizontal = 8.dp),
-            color = ink,
-            tag = "video-seek-$id",
-        )
-        val shown = when {
-            dragging != null && total != null -> clipLength((dragging!! * total).toLong())
-            withSound || pausedAt != null -> clipLength(at)
-            total != null -> clipLength(total)
-            else -> null
-        }
-        if (shown != null) Text(shown, color = muted, style = LibraryType.Tiny)
-    } }
+private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, narrow: Boolean, pause: (Long?) -> Unit) {
+    val total = totalMs.coerceAtLeast(0)
+    com.chencohen.ptt.ui.media.VideoRow(
+        com.chencohen.ptt.ui.media.VideoNow(on = withSound, at = if (withSound) player.playing?.playedMs ?: 0L else pausedAt ?: 0L, length = total, begun = withSound || pausedAt != null),
+        com.chencohen.ptt.ui.media.rememberSeeking(id),
+        ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs,
+        toggle = {
+            if (withSound) {
+                pause(player.playing?.playedMs ?: 0L)
+                player.stop()
+            } else {
+                val from = pausedAt?.takeIf { total == 0L || it < total - 300 } ?: 0L
+                pause(null)
+                player.playFrom(id, from)
+            }
+        },
+        seek = { to ->
+            val ms = (to * total).toLong()
+            if (withSound) player.playFrom(id, ms) else pause(ms)
+        },
+        narrow = narrow, playTag = "video-play-$id", seekTag = "video-seek-$id",
+    )
 }
 
 /**

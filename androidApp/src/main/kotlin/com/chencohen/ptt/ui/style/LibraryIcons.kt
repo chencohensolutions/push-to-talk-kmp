@@ -53,6 +53,9 @@ internal object LibraryIcons {
     val SpeakerLow: ImageVector @Composable @ReadOnlyComposable get() = icon("SpeakerLow")
     val Play: ImageVector @Composable @ReadOnlyComposable get() = icon("Play")
     val Pause: ImageVector @Composable @ReadOnlyComposable get() = icon("Pause")
+    /** A video's 15 seconds back and on: the turn only, its number is written in it (VideoControls). */
+    val TurnBack: ImageVector @Composable @ReadOnlyComposable get() = icon("TurnBack")
+    val TurnOn: ImageVector @Composable @ReadOnlyComposable get() = icon("TurnOn")
     val Chat: ImageVector @Composable @ReadOnlyComposable get() = icon("Chat")
     /** Urgent push (2026-11-25, hen): a bell. */
     val Bell: ImageVector @Composable @ReadOnlyComposable get() = icon("Bell")
@@ -169,6 +172,8 @@ internal object LibraryIcons {
         spec("SpeakerOff", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M16.2 9.4l5.2 5.2"), L("M21.4 9.4l-5.2 5.2")),
         spec("Play", F("M8 5.2v13.6a1 1 0 0 0 1.53.85l10.6-6.8a1 1 0 0 0 0-1.7L9.53 4.35A1 1 0 0 0 8 5.2z", hi = Hi(10f, 8.3f, 12.9f))),
         spec("Pause", F("M7.9 4.75h0.95a1.4 1.4 0 0 1 1.4 1.4v11.7a1.4 1.4 0 0 1-1.4 1.4h-0.95a1.4 1.4 0 0 1-1.4-1.4v-11.7a1.4 1.4 0 0 1 1.4-1.4z", hi = Hi(8f, 7.3f, 11.9f)), F("M15.15 4.75h0.95a1.4 1.4 0 0 1 1.4 1.4v11.7a1.4 1.4 0 0 1-1.4 1.4h-0.95a1.4 1.4 0 0 1-1.4-1.4v-11.7a1.4 1.4 0 0 1 1.4-1.4z", hi = Hi(15.25f, 7.3f, 11.9f))),
+        spec("TurnBack", L("M12 5a8 8 0 1 1-7.7 5.8"), L("M15 1.9L11.8 5l3.2 3.1")),
+        spec("TurnOn", L("M12 5a8 8 0 1 0 7.7 5.8"), L("M9 1.9L12.2 5 9 8.1")),
         spec("Chat", S("M13.84 4.44A4.8 4.8 0 1 1 19.21 12.39A8.7 8.7 0 0 0 13.84 4.44Z"), L2("M13.84 4.44A4.8 4.8 0 1 1 19.21 12.39"), S("M17.5 12.5a7 7 0 0 1-10.2 6.2L3 20l1.25-4.1A7 7 0 1 1 17.5 12.5z"), L("M17.5 12.5a7 7 0 0 1-10.2 6.2L3 20l1.25-4.1A7 7 0 1 1 17.5 12.5z"), H("M5.6 11.6a5 5 0 0 1 2.9-3.9")),
         spec("Bell", S("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), L("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), H("M8.2 8.5a3.9 3.9 0 0 1 2.2-3.4"), K("M9.6 19.3h4.8a2.45 2.45 0 0 1-4.8 0z", round = true)),
         spec("BellOff", S("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), L("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), L("M10 19.6a2.2 2.2 0 0 0 4 0"), Slash(3.5f, 3.5f, 20.5f, 20.5f)),
