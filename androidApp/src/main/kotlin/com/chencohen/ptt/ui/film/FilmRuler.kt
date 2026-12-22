@@ -1,4 +1,4 @@
-package com.chencohen.ptt.filmtest
+package com.chencohen.ptt.ui.film
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,6 +42,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.chencohen.ptt.R
 import com.chencohen.ptt.film.FilmBox
 import com.chencohen.ptt.film.FilmPlaces
 import com.chencohen.ptt.film.HandSlide
@@ -79,7 +81,7 @@ private const val WIDE_MOST = 72
 internal fun FilmRuler(look: RulerLook, wide: Boolean, pull: HandSlide.Pull?, modifier: Modifier = Modifier) = Box(
     modifier.clip(BandShape).background(FilmColors.Panel).border(1.dp, FilmColors.Hairline, BandShape),
 ) {
-    val value = when (pull) { HandSlide.Pull.Auto -> "Auto"; HandSlide.Pull.Lock -> "Locked"; null -> look.value }
+    val value = when (pull) { HandSlide.Pull.Auto -> stringResource(R.string.film_auto); HandSlide.Pull.Lock -> stringResource(R.string.film_locked); null -> look.value }
     if (wide) {
         Scale(look, true, pull, Modifier.fillMaxSize())
         Column(Modifier.padding(start = 8.dp, top = 8.dp, end = 4.dp)) {
@@ -109,8 +111,8 @@ internal fun FilmRuler(look: RulerLook, wide: Boolean, pull: HandSlide.Pull?, mo
 
 @Composable
 private fun Chips(look: RulerLook, pull: HandSlide.Pull?, modifier: Modifier) {
-    look.lock?.let { RulerChip("Lock", "${look.tag}-lock", if (pull == null) look.locked else pull == HandSlide.Pull.Lock, modifier, FilmIcons.Lock, if (look.locked) look.free ?: it else it) }
-    look.free?.let { RulerChip("Auto", "${look.tag}-auto", if (pull == null) look.own else pull == HandSlide.Pull.Auto, modifier, press = it) }
+    look.lock?.let { RulerChip(stringResource(R.string.film_lock), "${look.tag}-lock", if (pull == null) look.locked else pull == HandSlide.Pull.Lock, modifier, FilmIcons.Lock, if (look.locked) look.free ?: it else it) }
+    look.free?.let { RulerChip(stringResource(R.string.film_auto), "${look.tag}-auto", if (pull == null) look.own else pull == HandSlide.Pull.Auto, modifier, press = it) }
 }
 
 @Composable

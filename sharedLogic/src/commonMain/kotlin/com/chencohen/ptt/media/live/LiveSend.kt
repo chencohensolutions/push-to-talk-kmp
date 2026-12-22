@@ -57,6 +57,7 @@ internal class LiveSend(
     private sealed interface Order
     private class Add(val bytes: ByteArray, val part: LiveMp4.Fragment?) : Order
     private class Line(val entry: LiveEntry) : Order
+    private class Most(val bitrate: Int) : Order
     private object End : Order
 
     /** From the camera's threads to the one that seals and writes. */
@@ -112,6 +113,11 @@ internal class LiveSend(
         orders.trySend(Line(LiveEntry.place(place, atMs)))
     }
 
+    /** The quality to film the live in is at most [bitrate]. */
+    fun most(bitrate: Int) {
+        orders.trySend(Most(bitrate))
+    }
+
     /** Filming ended: what is left goes up, then [onDone]. */
     fun end() {
         orders.trySend(End)
@@ -146,6 +152,10 @@ internal class LiveSend(
                 is Line -> {
                     if (order.entry.kind == LiveEntry.PAUSED) resting = true
                     due += Due(order.entry, plain - MediaCrypto.CHUNK)
+                }
+                is Most -> {
+                    speed.most = order.bitrate
+                    _state.update { it.copy(bitrate = speed.bitrate) }
                 }
                 End -> {
                     write(tail, last = true)

@@ -717,6 +717,21 @@ suspend fun playClip(context: Context, id: String) {
     withContext(messagingWork) { messaging.talk.play(id) }
 }
 
+/** Film live: the films this phone sends while it films them, and watches. */
+fun liveFilms(context: Context): com.chencohen.ptt.media.live.LiveFilms = hub(context).films
+
+/** The original of [film] is whole, at [source]: those who saw the film can ask for it. */
+fun filmSaved(context: Context, film: com.chencohen.ptt.media.live.LiveFilm, source: String) {
+    val messaging = hub(context)
+    background.launch { messaging.films.original(film, source) }
+}
+
+/** Film live's camera opened ([on]) or closed. */
+fun filmCamera(context: Context, on: Boolean) {
+    val messaging = hub(context)
+    background.launch { messaging.filmCamera(on) }
+}
+
 /** The originals asked for on this phone, by "message/item" (OriginalDownloadService's notification). */
 fun originalStates(context: Context): kotlinx.coroutines.flow.StateFlow<Map<String, com.chencohen.ptt.media.OriginalState>> = hub(context).media.originals
 

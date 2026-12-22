@@ -421,6 +421,7 @@ private fun ShownNow(quality: com.chencohen.ptt.media.ViewerQuality, item: Attac
         }
         // Where the original is, when it isn't on the server (2026-12-06, hen: "a way to see that the original is not on server").
         val preview = quality as? com.chencohen.ptt.media.ViewerQuality.Preview
+        if (item.live != null && item.sha256.isEmpty()) Text(stringResource(R.string.live_original_later), color = Color(0xFFA9B4B1), style = LibraryType.Tiny)
         if (preview?.ask == true) Text(stringResource(R.string.media_original_only_there, sender), color = Color(0xFFF0C14B), style = LibraryType.Tiny)
         if (quality is com.chencohen.ptt.media.ViewerQuality.Asked) {
             Text(waitingWords(quality.waitFor, sender, item.size), color = Color(0xFFF0C14B), style = LibraryType.Tiny)

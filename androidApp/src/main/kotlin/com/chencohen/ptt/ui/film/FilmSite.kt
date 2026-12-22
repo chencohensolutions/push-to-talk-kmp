@@ -1,4 +1,4 @@
-package com.chencohen.ptt.filmtest
+package com.chencohen.ptt.ui.film
 
 import android.Manifest
 import android.annotation.SuppressLint

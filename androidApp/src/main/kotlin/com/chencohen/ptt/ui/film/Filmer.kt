@@ -1,4 +1,4 @@
-package com.chencohen.ptt.filmtest
+package com.chencohen.ptt.ui.film
 
 import android.annotation.SuppressLint
 import android.content.ContentValues
@@ -41,11 +41,14 @@ import android.util.Range
 import android.util.Size
 import android.view.Surface
 import androidx.compose.ui.graphics.asImageBitmap
+import com.chencohen.ptt.R
 import com.chencohen.ptt.film.FilmPath
 import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.PhotoExif
+import com.chencohen.ptt.media.live.LiveFilm
+import com.chencohen.ptt.media.live.LiveFilms
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -53,6 +56,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -63,12 +67,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+/** Whom a live film goes to: [chat], by its [name]. [saved]: the original of a film is whole, in the gallery. */
+class FilmFor(val films: LiveFilms, val chat: String, val name: String, val saved: (LiveFilm, Uri) -> Unit)
+
 /**
- * The camera test (debug builds only; docs/screens/film-test.md): one camera, one microphone, two H.265 films at the
- * same time, 4K and 1080p as the live preview would be, both in HDR when the phone can. Everything about the camera happens
- * on [handler]'s thread.
+ * Talk's camera (docs/screens/film.md): one camera, one microphone, two H.265 films at the same time, the original in
+ * 4K and the live one in 1080p, both in HDR when the phone can. The live one is sent to [to] while it is filmed; in the
+ * camera test (debug builds; docs/screens/film-test.md) [to] is null, and it goes to the gallery too. Everything about the
+ * camera happens on [handler]'s thread.
  */
-class Filmer(private val context: Context) : FilmActions {
+class Filmer(private val context: Context, private val to: FilmFor?) : FilmActions {
     private val thread = HandlerThread("film-camera").apply { start() }
     private val handler = Handler(thread.looper)
     private val executor = Executor { handler.post(it) }
@@ -82,7 +90,13 @@ class Filmer(private val context: Context) : FilmActions {
 
     val picture = LivePicture()
 
-    private val _state = MutableStateFlow(FilmState())
+    init {
+        SoundProbe.remember(context)
+    }
+
+    private val kept = FilmKept(context)
+    private val folder = if (to == null) "Talk camera test" else "Talk"
+    private val _state = MutableStateFlow(FilmState(choice = kept.choice(), test = to == null, to = to?.name.orEmpty()))
     val state: StateFlow<FilmState> = _state.asStateFlow()
 
     private var open = false
@@ -155,15 +169,22 @@ class Filmer(private val context: Context) : FilmActions {
         val live: Live?, val sound: FilmSound,
         val startedAt: Long, val batteryAtStart: Int,
     ) {
-        class Live(val uri: Uri, val fd: ParcelFileDescriptor, val file: FilmFile, val encoder: PictureEncoder)
+        /** [saved]: its own file, in the test. [chat]: where it is sent. */
+        class Live(val saved: Pair<Uri, ParcelFileDescriptor>?, val chat: LiveToChat?, val file: FilmFile, val encoder: PictureEncoder)
 
         val files = listOfNotNull(originalFile, live?.file)
         val path = FilmPath()
+
+        /** A moment just marked, in ms of the film, while it can still be undone. */
+        var marked: Long? = null
         var lastAt = startedAt
         var lastOriginal = 0L
         var lastLive = 0L
         var lastNoted = 0
         var hottest = 0
+
+        /** What the live encoder was last asked for. */
+        var liveBitrate = 0
     }
 
     fun start() = post {
@@ -189,7 +210,7 @@ class Filmer(private val context: Context) : FilmActions {
 
     /** The screen went: what is being filmed is ended and kept, and the camera let go. */
     fun stop() = post {
-        endFilm("Stopped, because the test left the screen.")
+        endFilm(context.getString(R.string.film_left_screen))
         open = false
         site.leave()
         closeCamera()
@@ -232,14 +253,19 @@ class Filmer(private val context: Context) : FilmActions {
         val turned = choice.steady != was.steady
         if (filming && again) return
         _state.update { it.copy(choice = choice) }
+        kept.keep(choice)
         if (choice.spot == null && was.spot != null) free(device, session)
         if (choice.liveBitrate != was.liveBitrate) {
-            film?.live?.encoder?.bitrate(choice.liveBitrate)
+            film?.live?.let { live ->
+                // One that is sent goes by how the connection does too, at the next tick.
+                val sent = live.chat?.film
+                if (sent != null) sent.most(choice.liveBitrate) else live.encoder.bitrate(choice.liveBitrate)
+            }
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
         film?.sound?.natural = choice.natural
         if (choice.placed != was.placed) placing(choice.placed)
-        if (choice.natural && !filming) SoundProbe.once()
+        if (choice.natural && !filming) SoundProbe.once(context)
         if (filming && turned) {
             switchedAt = SystemClock.elapsedRealtime()
             droppedAtSwitch = dropped
@@ -307,6 +333,7 @@ class Filmer(private val context: Context) : FilmActions {
         val live = f.live ?: return@post
         live.file.hushed = on
         picture.hushed = on
+        if (on) live.chat?.film?.paused(live.file.nowMs)
         if (!on) live.encoder.keyPicture()
         Log.i(TAG, if (on) "the live film is paused" else "the live film goes on")
         _state.update { it.copy(paused = on) }
@@ -315,10 +342,23 @@ class Filmer(private val context: Context) : FilmActions {
     /** Remembers this moment of the film, for viewers to jump to. */
     override fun mark() = post {
         val f = film ?: return@post
-        _state.update { it.copy(marks = it.marks + ((SystemClock.elapsedRealtime() - f.startedAt) / 1000).toInt()) }
+        tellMark(f)
+        val at = f.originalFile.nowMs
+        f.marked = at
+        _state.update { it.copy(marks = it.marks + (at / 1000).toInt()) }
+        handler.postDelayed({ if (f.marked == at) tellMark(f) }, UNDO_MS)
     }
 
-    override fun unmark() = post { _state.update { it.copy(marks = it.marks.dropLast(1)) } }
+    /** The viewers get a mark once it can no longer be undone. */
+    private fun tellMark(f: Film) {
+        f.marked?.let { f.live?.chat?.film?.mark(it) }
+        f.marked = null
+    }
+
+    override fun unmark() = post {
+        film?.marked = null
+        _state.update { it.copy(marks = it.marks.dropLast(1)) }
+    }
 
     /** How loud it is right now; asked many times a second by the screen. */
     override fun level(): List<FilmLevel>? = film?.sound?.level()
@@ -398,7 +438,7 @@ class Filmer(private val context: Context) : FilmActions {
         photos.execute { keepPicture("HEIC", words) { photo.write(it, turn, exif) } }
     }
 
-    /** Into the gallery's Pictures/Talk camera test, hidden until [write] is done; on [photos]' thread. */
+    /** Into the gallery's Pictures/[folder], hidden until [write] is done; on [photos]' thread. */
     private fun keepPicture(kind: String, words: String, write: (FileDescriptor) -> Unit) {
         val r = context.contentResolver
         var uri: Uri? = null
@@ -407,7 +447,7 @@ class Filmer(private val context: Context) : FilmActions {
             uri = checkNotNull(r.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, "Talk " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss.SSS", Locale.US).format(Date()) + if (kind == "HEIC") ".heic" else ".jpg")
                 put(MediaStore.MediaColumns.MIME_TYPE, if (kind == "HEIC") "image/heic" else "image/jpeg")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Talk camera test")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + folder)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             })) { "no place in the gallery" }
             val size = checkNotNull(r.openFileDescriptor(uri, "rw")) { "the picture's file can't be opened" }.use { write(it.fileDescriptor); it.statSize }
@@ -417,7 +457,7 @@ class Filmer(private val context: Context) : FilmActions {
             Log.w(TAG, "a $kind picture", e)
             if (kind == "HEIC") noHeic = true
             uri?.let { r.delete(it, null, null) }
-            say("The photo couldn't be saved: ${e.message ?: e.javaClass.simpleName}")
+            say(context.getString(R.string.film_photo_failed, e.message ?: e.javaClass.simpleName))
             return
         }
         val small = runCatching {
@@ -438,8 +478,8 @@ class Filmer(private val context: Context) : FilmActions {
             try {
                 work()
             } catch (e: Exception) {
-                Log.w(TAG, "the camera test", e)
-                say("Something went wrong: ${e.message ?: e.javaClass.simpleName}")
+                Log.w(TAG, "the camera", e)
+                say(context.getString(R.string.film_went_wrong, e.message ?: e.javaClass.simpleName))
             }
         }
     }
@@ -458,9 +498,9 @@ class Filmer(private val context: Context) : FilmActions {
                 post { configure() }
             }
 
-            override fun onDisconnected(camera: CameraDevice) = lost(camera, "Another app took the camera.")
+            override fun onDisconnected(camera: CameraDevice) = lost(camera, context.getString(R.string.film_taken))
 
-            override fun onError(camera: CameraDevice, error: Int) = lost(camera, "The camera failed ($error).")
+            override fun onError(camera: CameraDevice, error: Int) = lost(camera, context.getString(R.string.film_camera_failed, error))
         })
     }
 
@@ -496,7 +536,7 @@ class Filmer(private val context: Context) : FilmActions {
             } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no stabilizer" else " · stabilizer") + if (stills != null) " · ${if (stills.heic) "HEIC" else "JPEG"} photos ${(stills.size.width * stills.size.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
     }
 
-    /** What the choice asks for, then each less of it, so the test always films something and says what. */
+    /** What the choice asks for, then each less of it, so it always films something and says what. */
     private fun ways(choice: FilmChoice): List<Way> {
         val profiles = traits.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES)
         val tenBit = traits.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
@@ -536,7 +576,7 @@ class Filmer(private val context: Context) : FilmActions {
         if (turn != asked) return
         val way = ways.getOrNull(at)
         if (way == null) {
-            say("The camera can't film both at once on this phone.")
+            say(context.getString(R.string.film_cant))
             return
         }
         fun next(why: String) {
@@ -730,22 +770,29 @@ class Filmer(private val context: Context) : FilmActions {
         val upright = shown % 180 == 0
         val name = "Talk " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date())
         val opened = ArrayList<Pair<Uri, ParcelFileDescriptor>>()
+        var chat: LiveToChat? = null
         var live: PictureEncoder? = null
         try {
             opened += newFilm("$name original 4K${if (way?.hdr == true) " HDR" else ""}.mp4")
-            if (choice.live) opened += newFilm("$name live 1080p${if (way?.deep == true) " HDR" else ""}.mp4")
+            if (choice.live && to == null) opened += newFilm("$name live 1080p${if (way?.deep == true) " HDR" else ""}.mp4")
             // The live picture is drawn upright by LivePicture; the original as the sensor lies, its turn said in the file.
             val w = if (upright) LivePicture.HEIGHT else LivePicture.WIDTH
             val h = if (upright) LivePicture.WIDTH else LivePicture.HEIGHT
             if (choice.live) live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true, even = true)
             // Both films say where they were filmed (hen, 2026-12-22).
             val place = site.now
-            Log.i(TAG, if (place == null) "no place for this film" else "the place is in both films, to within ${place.accuracy.toInt()} m")
+            Log.i(TAG, if (place == null) "no place for this film" else "the place is in ${if (choice.live) "both films" else "the film"}, to within ${place.accuracy.toInt()} m")
             val here = place?.let(FilmSite::place)
             // The track is there whenever a place may still come, or be asked for, while filming.
             val placed = FilmSite.allowed(context)
             val originalFile = OriginalFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360, here, placed)
-            val liveFile = opened.getOrNull(1)?.second?.let { LiveFile(it.fileDescriptor, w, h, way?.deep == true, choice.liveSound, here, placed) }
+            val deep = way?.deep == true
+            if (choice.live && to != null) {
+                chat = LiveToChat(to.films, to.chat, choice.liveBitrate) { started ->
+                    LiveFilms.Look(w, h, deep, started, TimeZone.getDefault().getOffset(started) / 60_000, here)
+                }
+            }
+            val liveFile = (chat ?: opened.getOrNull(1)?.let { LiveToFile(it.second.fileDescriptor) })?.let { LiveFile(it, w, h, deep, choice.liveSound, here, placed) }
             listOfNotNull(originalFile, liveFile).forEach { it.place(here, 0) }
             if (choice.placed) site.follow(filming = true)
             encoder.into(originalFile)
@@ -756,7 +803,7 @@ class Filmer(private val context: Context) : FilmActions {
             val now = SystemClock.elapsedRealtime()
             film = Film(
                 opened[0].first, opened[0].second, originalFile,
-                if (live != null && liveFile != null) Film.Live(opened[1].first, opened[1].second, liveFile, live) else null,
+                if (live != null && liveFile != null) Film.Live(opened.getOrNull(1), chat, liveFile, live) else null,
                 FilmSound(context, listOfNotNull(FilmSound.Track(originalFile, choice.soundBitrate), liveFile?.let { FilmSound.Track(it, choice.liveSound) }), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
             )
             picture.hushed = false
@@ -768,21 +815,21 @@ class Filmer(private val context: Context) : FilmActions {
                 opened.forEach { (uri, fd) -> fd.close(); context.contentResolver.delete(uri, null, null) }
                 throw e
             }
-            endFilm("Filming couldn't start: ${e.message}")
+            endFilm(context.getString(R.string.film_cant_start, e.message ?: e.javaClass.simpleName))
             return
         }
         turns.clear()
-        _state.update { it.copy(filming = true, seconds = 0, pictures = 0, picture = null, marks = emptyList(), paused = false, numbers = "", message = "") }
+        _state.update { it.copy(filming = true, seconds = 0, pictures = 0, picture = null, marks = emptyList(), paused = false, numbers = "", message = "", sending = null) }
         handler.postDelayed(::tick, 1_000)
     }
 
-    /** A new entry in the gallery's Movies/Talk camera test, hidden until it is whole. */
+    /** A new entry in the gallery's Movies/[folder], hidden until it is whole. */
     private fun newFilm(name: String): Pair<Uri, ParcelFileDescriptor> {
         val r = context.contentResolver
         val uri = checkNotNull(r.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Talk camera test")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/" + folder)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         })) { "no place in the gallery" }
         return uri to checkNotNull(r.openFileDescriptor(uri, "rw")) { "the film's file can't be opened" }
@@ -818,11 +865,16 @@ class Filmer(private val context: Context) : FilmActions {
             f.lastNoted = seconds
             Log.i(TAG, "$seconds s: " + numbers.replace('\n', ' '))
         }
-        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free) }
-        val why = f.sound.failed?.let { "Stopped: the sound failed ($it)." }
-            ?: f.files.firstNotNullOfOrNull { it.failed }?.let { "Stopped: a file can't be written ($it)." }
-            ?: (original?.failed ?: f.live?.encoder?.failed)?.let { "Stopped: an encoder failed ($it)." }
-            ?: if (free < FilmRoom.KEPT) "Stopped: the phone is almost full." else null
+        val going = f.live?.chat?.film?.state?.value
+        if (going != null && going.bitrate != f.liveBitrate) {
+            Log.i(TAG, "live bitrate ${going.bitrate}: ${going.behindMs} ms behind")
+            f.live.encoder.bitrate(going.bitrate)
+            f.liveBitrate = going.bitrate
+        }
+        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, sending = going) }
+        val why = (f.sound.failed ?: f.files.firstNotNullOfOrNull { it.failed } ?: original?.failed ?: f.live?.encoder?.failed)
+            ?.let { context.getString(R.string.film_stopped, it) }
+            ?: if (free < FilmRoom.KEPT) context.getString(R.string.film_phone_full) else null
         if (why != null) endFilm(why) else handler.postDelayed(::tick, 1_000)
     }
 
@@ -839,7 +891,15 @@ class Filmer(private val context: Context) : FilmActions {
         original = null
         f.sound.finish()
         if (_state.value.choice.placed) site.follow()
-        val good = keep(f.originalFile.close(), f.originalFd, f.originalUri) and (f.live?.let { keep(it.file.close(), it.fd, it.uri) } ?: true)
+        tellMark(f)
+        // The live one first: whoever watches learns that it ended while the original, which may be long, is closed.
+        val liveGood = f.live?.file?.close() ?: true
+        val sent = f.live?.chat?.film
+        // Also when nothing came after its beginning.
+        sent?.end()
+        val whole = keep(f.originalFile.close(), f.originalFd, f.originalUri)
+        val good = whole and (f.live?.saved?.let { (uri, fd) -> keep(liveGood, fd, uri) } ?: true)
+        if (whole && sent != null) to?.saved?.invoke(sent, f.originalUri)
         val seconds = ((SystemClock.elapsedRealtime() - f.startedAt) / 1000).toInt()
         val summary = "$seconds s, original ${f.originalFile.videoBytes / 1_000_000} MB with ${f.originalFile.pictures} pictures, " +
             (f.live?.file?.let { "live ${it.videoBytes / 1_000_000} MB with ${it.pictures}" } ?: "no live") + ", lost $dropped, places ${f.files.joinToString(" and ") { "${it.places}" }}, " +
@@ -850,10 +910,13 @@ class Filmer(private val context: Context) : FilmActions {
         Log.i(TAG, "filmed: ${way?.words}, ${if (_state.value.choice.steady) "on" else "off"} at the end: $summary")
         _state.update {
             it.copy(
-                ending = false, paused = false,
+                ending = false, paused = false, sending = null,
                 // Every film starts with everything the camera's own.
                 choice = it.choice.copy(hand = FilmHand(), colourLock = false),
-                message = listOfNotNull(why, if (good) "Saved in the gallery, in Talk camera test." else "A film couldn't be saved.", summary).joinToString("\n"),
+                message = listOfNotNull(
+                    why, if (!good) context.getString(R.string.film_not_saved) else if (to == null) "Saved in the gallery, in $folder." else context.getString(R.string.film_was_saved),
+                    summary.takeIf { to == null },
+                ).joinToString("\n"),
             )
         }
         configure()
@@ -872,6 +935,9 @@ class Filmer(private val context: Context) : FilmActions {
         const val WIDTH = 3840
         const val HEIGHT = 2160
         const val SETTLE_MS = 900L
+
+        /** Undo beside a mark is there for three seconds. */
+        const val UNDO_MS = 3_500L
 
         /** The camera is asked anew at most once a picture. */
         const val MOVING_MS = 33L

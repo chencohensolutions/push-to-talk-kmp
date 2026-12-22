@@ -1,7 +1,8 @@
-package com.chencohen.ptt.filmtest
+package com.chencohen.ptt.ui.film
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.chencohen.ptt.film.FilmSpot
+import com.chencohen.ptt.media.live.LiveSending
 
 /**
  * What can be set by hand, also while filming. [focus]: 0 far to 1 near; [light]: -1 to 1 over the brightness the phone
@@ -81,6 +82,12 @@ data class FilmState(
     val placeWithin: Int? = null,
     /** The last thing to say: where the films are, or what went wrong. */
     val message: String = "",
+    /** The camera test: nothing is sent, and it shows its numbers. */
+    val test: Boolean = false,
+    /** Whom the live film goes to, by name. */
+    val to: String = "",
+    /** How the live film is going up; null: nothing is. */
+    val sending: LiveSending? = null,
 )
 
 /** How loud one side is: [share] from 0 (48 dB under full) to 1 (full); [hot]: it distorted in the last two seconds. */

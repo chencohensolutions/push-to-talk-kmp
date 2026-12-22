@@ -67,8 +67,8 @@ class LiveFilms internal constructor(
     /** What a film is, as its camera begins it. [width] and [height]: of the live picture, upright. */
     class Look(val width: Int, val height: Int, val hdr: Boolean, val startedAt: Long, val offsetMin: Int, val place: FilmPlace?)
 
-    /** Begins a film in [chat]: [header] is the beginning of its file. */
-    fun begin(chat: String, look: Look, header: ByteArray): LiveFilm {
+    /** Begins a film in [chat]: [header] is the beginning of its file. [most]: the best quality to send it in, in bits a second. */
+    fun begin(chat: String, look: Look, header: ByteArray, most: Int = LiveSpeed.LEVELS.first()): LiveFilm {
         val id = newId()
         val itemId = newId()
         val key = random.nextBytes(MediaCrypto.KEY_BYTES)
@@ -79,6 +79,7 @@ class LiveFilms internal constructor(
         live.sending = LiveSend(film, index, blobs, files, chat.takeIf { group == null }, group, now, scope) { size, lastsMs -> ended(live, size, lastsMs, cut = false) }
         // At once: the parts may come before this phone gets to the rest.
         live.sending.begin(header, look.startedAt)
+        live.sending.most(most)
         scope.launch {
             val item = AttachmentContent(
                 id = itemId, kind = MediaKind.VIDEO, key = key, mime = "video/mp4", width = look.width, height = look.height,
@@ -246,7 +247,7 @@ class LiveFilms internal constructor(
                 LiveSend.Blob(clip.blob, media.keyOf(item, clip, MediaCrypto.Part.CLIP)),
                 LiveSend.Blob(live.index.blob, media.keyOf(item, live.index, MediaCrypto.Part.LIVE_INDEX)), blobs, scope,
                 // This phone filmed it: no need to ask the server.
-                kept = files.read(live.index.blob),
+                kept = files.read(live.index.blob), cut = live.cut,
             ),
         ) { at -> media.streamClip(messageId, itemId, at) }
     }
@@ -284,6 +285,9 @@ class LiveFilm internal constructor(val messageId: String, val itemId: String, v
     fun paused(atMs: Long) = sending.paused(atMs)
 
     fun place(place: FilmPlace, atMs: Long) = sending.place(place, atMs)
+
+    /** The best quality to send the rest in, in bits a second. */
+    fun most(bitrate: Int) = sending.most(bitrate)
 
     /** Filming ended: what the server doesn't have yet still goes up. */
     fun end() {

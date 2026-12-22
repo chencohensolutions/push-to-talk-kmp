@@ -194,8 +194,8 @@ dependencies {
 
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
-    // The camera test's photos (HeicPhoto).
-    debugImplementation(libs.androidx.heifwriter)
+    // The photos taken while filming (HeicPhoto).
+    implementation(libs.androidx.heifwriter)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

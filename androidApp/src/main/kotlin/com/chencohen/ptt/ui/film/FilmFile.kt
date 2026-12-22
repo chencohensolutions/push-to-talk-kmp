@@ -1,4 +1,4 @@
-package com.chencohen.ptt.filmtest
+package com.chencohen.ptt.ui.film
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -21,6 +21,8 @@ import android.view.Surface
 import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.FilmPlaceTrack
 import com.chencohen.ptt.film.LiveMp4
+import com.chencohen.ptt.media.live.LiveFilm
+import com.chencohen.ptt.media.live.LiveFilms
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -48,6 +50,7 @@ abstract class FilmFile {
 
     // Known before the first picture: it is the film's first place.
     private var firstPlace: FilmPlace? = null
+    private var lastPlace: FilmPlace? = null
 
     private class Sample(val video: Boolean, val data: ByteBuffer, val info: MediaCodec.BufferInfo)
 
@@ -71,6 +74,9 @@ abstract class FilmFile {
 
     /** One sample, timed from the film's start. */
     protected abstract fun add(kind: Kind, data: ByteBuffer, info: MediaCodec.BufferInfo)
+
+    /** The film is at [place] from [atMs] on; it is in the file's track already. */
+    protected open fun placed(place: FilmPlace, atMs: Long) {}
 
     /** The end of a file with something in it. */
     protected abstract fun finish()
@@ -110,6 +116,10 @@ abstract class FilmFile {
         waiting += Sample(isVideo, copy, MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) })
     }
 
+    /** How far into the film it is now; 0 before its first picture. */
+    @get:Synchronized
+    val nowMs: Long get() = if (baseUs < 0) 0 else (System.nanoTime() / 1000 - baseUs) / 1000
+
     /** From [atUs] (the pictures' clock) on the film is at [place]; null: not known, or not to be told. */
     @Synchronized
     fun place(place: FilmPlace?, atUs: Long) {
@@ -119,7 +129,25 @@ abstract class FilmFile {
 
     private fun addPlace(place: FilmPlace?, atUs: Long) {
         val bytes = FilmPlaceTrack.sample(place)
-        if (to(Kind.PLACE, ByteBuffer.wrap(bytes), MediaCodec.BufferInfo().apply { set(0, bytes.size, atUs, MediaCodec.BUFFER_FLAG_KEY_FRAME) }) && place != null) places++
+        lastPlace = place
+        if (to(Kind.PLACE, ByteBuffer.wrap(bytes), MediaCodec.BufferInfo().apply { set(0, bytes.size, atUs, MediaCodec.BUFFER_FLAG_KEY_FRAME) }) && place != null) {
+            places++
+            placed(place, atUs / 1000)
+        }
+    }
+
+    /**
+     * The last place twice more, just before the end. Android's writer lets a track's last sample last as long as the one
+     * before it did, so ten seconds between two places made the gallery show the film ten seconds longer (2026-12-22).
+     */
+    protected fun endPlaces() {
+        if (lastUs[Kind.PLACE.ordinal] < 0) return
+        val bytes = FilmPlaceTrack.sample(lastPlace)
+        val end = maxOf(lastUs[Kind.PICTURE.ordinal], lastUs[Kind.SOUND.ordinal])
+        for (before in listOf(20_000L, 10_000L)) {
+            val at = maxOf(end - before, lastUs[Kind.PLACE.ordinal] + 1_000)
+            to(Kind.PLACE, ByteBuffer.wrap(bytes), MediaCodec.BufferInfo().apply { set(0, bytes.size, at, MediaCodec.BUFFER_FLAG_KEY_FRAME) })
+        }
     }
 
     private fun put(isVideo: Boolean, data: ByteBuffer, info: MediaCodec.BufferInfo) {
@@ -187,24 +215,26 @@ class OriginalFile(fd: FileDescriptor, turnDegrees: Int, site: FilmPlace?, priva
         if (track >= 0) muxer.writeSampleData(track, data, info)
     }
 
-    override fun finish() = muxer.stop()
+    override fun finish() {
+        endPlaces()
+        muxer.stop()
+    }
 
     override fun release() = muxer.release()
 }
 
 /**
- * The live film, by Talk's own writer ([LiveMp4]): the very bytes Film live will send, a fragment about each second. Here
- * they go to a file, whose length is written into its beginning at the end.
+ * The live film, by Talk's own writer ([LiveMp4]): the very bytes that are sent, a fragment about each second. Where they
+ * go is [to]'s: up, or in the camera test to a file.
  */
-class LiveFile(fd: FileDescriptor, private val width: Int, private val height: Int, private val hdr: Boolean, private val soundBitrate: Int, private val site: FilmPlace?, private val placed: Boolean) : FilmFile() {
-    private val out = FileOutputStream(fd)
+class LiveFile(private val to: LiveTo, private val width: Int, private val height: Int, private val hdr: Boolean, private val soundBitrate: Int, private val site: FilmPlace?, private val placed: Boolean) : FilmFile() {
     private var film: LiveMp4? = null
     private var endMs = 0L
     private val startedMs = System.currentTimeMillis()
 
     override fun start(video: MediaFormat, audio: MediaFormat) {
         val said = LiveMp4.Sound(audio.getInteger(MediaFormat.KEY_SAMPLE_RATE), audio.getInteger(MediaFormat.KEY_CHANNEL_COUNT), soundBitrate, bytes(audio, "csd-0"))
-        film = LiveMp4(LiveMp4.Picture(width, height, bytes(video, "csd-0"), hdr), said, placed, site, startedMs).also { out.write(it.header()) }
+        film = LiveMp4(LiveMp4.Picture(width, height, bytes(video, "csd-0"), hdr), said, placed, site, startedMs).also { to.begin(it.header(), startedMs) }
     }
 
     override fun add(kind: Kind, data: ByteBuffer, info: MediaCodec.BufferInfo) {
@@ -217,21 +247,60 @@ class LiveFile(fd: FileDescriptor, private val width: Int, private val height: I
         }
     }
 
+    override fun placed(place: FilmPlace, atMs: Long) = to.place(place, atMs)
+
     private fun keep(part: LiveMp4.Fragment?) {
         if (part == null) return
-        out.write(part.bytes)
+        to.part(part)
         endMs = part.atMs + part.lastsMs
     }
 
     override fun finish() {
         val film = film ?: return
         keep(film.end())
-        // The same length as it was without the film's.
-        out.channel.position(0)
-        out.write(film.header(endMs))
+        to.end(film.header(endMs))
     }
 
     private fun bytes(format: MediaFormat, key: String) = checkNotNull(format.getByteBuffer(key)) { "the encoder didn't say what it makes" }.duplicate().let { b -> ByteArray(b.remaining()).also { b.get(it) } }
+}
+
+/** Where a live film goes as it is made. Called from the encoders' threads, one call at a time. */
+interface LiveTo {
+    fun begin(header: ByteArray, startedMs: Long)
+    fun part(part: LiveMp4.Fragment)
+    fun place(place: FilmPlace, atMs: Long) {}
+
+    /** Nothing more comes. [header]: the beginning again, now with the film's length in it, as long as it was. */
+    fun end(header: ByteArray)
+}
+
+/** The camera test's: into a file, whose length is written into its beginning at the end. */
+class LiveToFile(fd: FileDescriptor) : LiveTo {
+    private val out = FileOutputStream(fd)
+
+    override fun begin(header: ByteArray, startedMs: Long) = out.write(header)
+    override fun part(part: LiveMp4.Fragment) = out.write(part.bytes)
+    override fun end(header: ByteArray) {
+        out.channel.position(0)
+        out.write(header)
+    }
+}
+
+/** Film live's: up to the server while it is filmed, as a message in [chat]. [look]: what it is, given when it began. */
+class LiveToChat(private val films: LiveFilms, private val chat: String, private val most: Int, private val look: (startedMs: Long) -> LiveFilms.Look) : LiveTo {
+    /** Null until the encoders said what they make. */
+    @Volatile var film: LiveFilm? = null
+        private set
+
+    override fun begin(header: ByteArray, startedMs: Long) {
+        film = films.begin(chat, look(startedMs), header, most)
+    }
+
+    override fun part(part: LiveMp4.Fragment) = film?.add(part) ?: Unit
+    override fun place(place: FilmPlace, atMs: Long) = film?.place(place, atMs) ?: Unit
+
+    // What is sent can't be written again; the message says how long it is.
+    override fun end(header: ByteArray) = film?.end() ?: Unit
 }
 
 /**

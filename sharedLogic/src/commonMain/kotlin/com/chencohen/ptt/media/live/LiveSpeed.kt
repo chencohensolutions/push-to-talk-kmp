@@ -5,7 +5,15 @@ package com.chencohen.ptt.media.live
  * down as soon as the server falls behind, and up again only after the connection had room for more for a while, so
  * the picture doesn't go back and forth.
  */
-internal class LiveSpeed(val most: Int = LEVELS.first()) {
+internal class LiveSpeed(most: Int = LEVELS.first()) {
+    /** The best it may be: what who films chose. */
+    var most = most
+        set(value) {
+            field = value
+            // Down at once; up only as the connection allows.
+            if (bitrate > value) bitrate = value
+            roomSince = -1
+        }
     var bitrate = most
         private set
     private var changedAt = 0L

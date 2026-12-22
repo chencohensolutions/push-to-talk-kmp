@@ -57,8 +57,8 @@ class MessageBarTest {
 
     @Test
     fun theTrayHoldsWhatTheChatCanSendInItsOrder() {
-        assertEquals(listOf(Entry.GALLERY, Entry.CAMERA, Entry.FILE, Entry.FACE), MessageBar.tray(attach = true, camera = true, faces = true))
-        assertEquals(listOf(Entry.GALLERY, Entry.FILE), MessageBar.tray(attach = true, camera = false, faces = false))
-        assertEquals(emptyList(), MessageBar.tray(attach = false, camera = true, faces = true))
+        assertEquals(listOf(Entry.GALLERY, Entry.CAMERA, Entry.FILM, Entry.FILE, Entry.FACE), MessageBar.tray(attach = true, camera = true, film = true, faces = true))
+        assertEquals(listOf(Entry.GALLERY, Entry.FILE), MessageBar.tray(attach = true, camera = false, film = false, faces = false))
+        assertEquals(emptyList(), MessageBar.tray(attach = false, camera = true, film = true, faces = true))
     }
 }

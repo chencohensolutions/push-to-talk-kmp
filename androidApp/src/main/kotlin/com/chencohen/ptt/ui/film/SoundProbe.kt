@@ -1,6 +1,7 @@
-package com.chencohen.ptt.filmtest
+package com.chencohen.ptt.ui.film
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -15,7 +16,7 @@ import kotlin.math.roundToInt
 /**
  * Which of the phone's microphone sources gives a true left and right (2026-12-22: the S25's natural one seems to give the
  * same sound on both). Half a second of each is listened to, once, when Natural sound is turned on before filming;
- * nothing of it is kept, and the log says what each gave.
+ * of it only the answer is kept ([FilmKept]), and the log says what each gave.
  */
 object SoundProbe {
     private const val RATE = 48_000
@@ -25,7 +26,15 @@ object SoundProbe {
     @Volatile var rawIsStereo = false
         private set
 
-    fun once() {
+    /** What was found before; asked as the camera opens. */
+    fun remember(context: Context) {
+        FilmKept(context).rawIsStereo?.let {
+            rawIsStereo = it
+            asked = true
+        }
+    }
+
+    fun once(context: Context) {
         if (asked) return
         asked = true
         thread(name = "film-sound-probe") {
@@ -36,7 +45,10 @@ object SoundProbe {
             )
             for ((source, name) in sources) {
                 val stereo = runCatching { listen(source, name) }.onFailure { Log.i("FilmTest", "sound $name: ${it.message}") }.getOrDefault(false)
-                if (source == MediaRecorder.AudioSource.UNPROCESSED) rawIsStereo = stereo
+                if (source == MediaRecorder.AudioSource.UNPROCESSED) {
+                    rawIsStereo = stereo
+                    FilmKept(context).rawIsStereo = stereo
+                }
             }
         }
     }

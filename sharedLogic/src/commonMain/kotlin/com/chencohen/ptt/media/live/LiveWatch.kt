@@ -24,6 +24,8 @@ internal class LiveWatch(
     private val scope: CoroutineScope,
     /** The whole index, when this phone has it. */
     kept: ByteArray? = null,
+    /** Its message says it was cut off: nothing more comes, also where nobody told the server so. */
+    private val cut: Boolean = false,
 ) {
     private val _timeline = MutableStateFlow(LiveTimeline())
     val timeline: StateFlow<LiveTimeline> = _timeline.asStateFlow()
@@ -40,10 +42,10 @@ internal class LiveWatch(
         while (!_timeline.value.over) {
             try {
                 val before = reader.read
-                blobs.readFrom(index.id, reader.read, follow = true) { _timeline.value = _timeline.value.with(reader.feed(it)) }
+                blobs.readFrom(index.id, reader.read, follow = !cut) { _timeline.value = _timeline.value.with(reader.feed(it)) }
                 if (_timeline.value.ended) return
                 // The answer ended with nothing new for a minute, or because the server ended the file for a phone that never did.
-                if (blobs.state(index.id)?.let { it.complete && it.size <= reader.read } == true) _timeline.value = _timeline.value.cutOff()
+                if (blobs.state(index.id)?.let { (it.complete || cut) && it.size <= reader.read } == true) _timeline.value = _timeline.value.cutOff()
                 tries = if (reader.read > before) 0 else tries + 1
             } catch (e: CancellationException) {
                 throw e
@@ -81,7 +83,7 @@ internal class LiveWatch(
                     val before = chunk
                     var over = false
                     try {
-                        blobs.readFrom(film.id, chunk * MediaCrypto.SEALED, follow = true) { bytes ->
+                        blobs.readFrom(film.id, chunk * MediaCrypto.SEALED, follow = !cut) { bytes ->
                             var at = 0
                             while (at < bytes.size && !over) {
                                 val n = minOf(pending.size - filled, bytes.size - at)
@@ -95,7 +97,7 @@ internal class LiveWatch(
                             }
                         }
                         val state = if (over) null else blobs.state(film.id)
-                        if (state?.complete == true && state.size <= chunk * MediaCrypto.SEALED + filled) {
+                        if (state != null && (state.complete || cut) && state.size <= chunk * MediaCrypto.SEALED + filled) {
                             // What is left is the last, shorter chunk; one cut in the middle by a phone that went can't be opened.
                             if (filled > MediaCrypto.TAG) runCatching { give(pending.copyOf(filled)) }.onFailure { if (it is CancellationException) throw it }
                             over = true

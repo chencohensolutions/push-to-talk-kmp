@@ -2477,8 +2477,16 @@ internal class Messaging(
      * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, no floating
      * bar whose Push shows ([pushShowing]), and no original on its way. Only then is the connection closed.
      */
-    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals &&
+    private fun idleInBack() = !foreground && !filmOpen && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals &&
         _mediaSends.value.isEmpty()
+
+    private var filmOpen = false
+
+    /** Film live's camera is open ([on]), a screen of its own over the app's: /ws stays open for its messages. */
+    suspend fun filmCamera(on: Boolean) {
+        filmOpen = on
+        if (on) open() else if (idleInBack() && waking == 0) socket.stop()
+    }
 
     /**
      * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
@@ -2551,7 +2559,7 @@ internal class Messaging(
         if (waking > 1) return
         host?.warm(null, false)
         // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
-        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
+        if (!foreground && !filmOpen && !stayConnected && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -2838,7 +2846,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
+        if (on) open() else if (!foreground && !filmOpen && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */

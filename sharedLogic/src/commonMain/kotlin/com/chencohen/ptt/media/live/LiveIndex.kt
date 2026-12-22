@@ -106,7 +106,10 @@ class LiveTimeline internal constructor(
     class Part internal constructor(val atMs: Long, val lastsMs: Long, val offset: Long)
 
     /** How much of the film there is: the live moment while it is filmed. */
-    val lengthMs: Long get() = parts.lastOrNull()?.let { it.atMs + it.lastsMs } ?: 0
+    val lengthMs: Long get() = parts.lastOrNull()?.let { if (cutAt != null) it.atMs else it.atMs + it.lastsMs } ?: 0
+
+    /** Where a film that was [cut] off stops being whole, in bytes of its file: the end of its last second may be missing. */
+    val cutAt: Long? get() = if (cut && parts.size > 1) parts.last().offset else null
 
     val over: Boolean get() = ended || cut
 
