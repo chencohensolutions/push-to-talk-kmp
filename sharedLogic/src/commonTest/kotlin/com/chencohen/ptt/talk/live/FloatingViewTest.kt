@@ -381,7 +381,7 @@ class FloatingViewTest {
     }
 
     @Test
-    fun afterTheirVoiceAChipForThirtySecondsThenNothing() {
+    fun afterTheirVoiceAChipForTenSecondsThenNothing() {
         val store = FloatingStore()
         store.update(view(theyTalk, 2_000), Front(), 2_000)
         val after = store.update(view(TalkUiState(), 4_000), Front(), 4_000)
@@ -390,8 +390,8 @@ class FloatingViewTest {
         assertEquals(ChipItem("testbot", "testbot", 4_000), after.chip)
         assertEquals("testbot", after.rowChat, "the chip's chat")
         assertTrue(after.showing)
-        assertNotNull(store.update(view(TalkUiState(), 33_999), Front(), 33_999).chip)
-        val gone = store.update(view(TalkUiState(), 34_000), Front(), 34_000)
+        assertNotNull(store.update(view(TalkUiState(), 13_999), Front(), 13_999).chip)
+        val gone = store.update(view(TalkUiState(), 14_000), Front(), 14_000)
         assertNull(gone.chip)
         assertFalse(gone.showing)
     }
@@ -442,5 +442,23 @@ class FloatingViewTest {
         assertEquals(listOf("testbot"), gap.calls, "the call's pill keeps it through a renewal's gap")
         assertNull(gap.chip, "a call is the call's pill, no chip")
         assertTrue(store.update(view(call, 3_500), open("testbot"), 3_500).calls.isEmpty(), "its chat on screen draws it")
+    }
+
+    @Test
+    fun theirHandsFreeEndedLeavesTheChipOnceTheCallIsOver() {
+        val since = mapOf("testbot" to 1_000L)
+        val store = FloatingStore()
+        store.update(view(TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = since), 2_000), Front(), 2_000)
+        assertNull(store.update(view(TalkUiState(callSince = since), 3_000), Front(), 3_000).chip, "maybe only a renewal's gap")
+        val over = store.update(view(TalkUiState(), 9_000), Front(), 9_000).chip
+        assertEquals(9_000L, over?.since, "its ten seconds start once the call is over")
+    }
+
+    @Test
+    fun noChipAfterAHangUp() {
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        val hung = TalkUiState(hungUp = mapOf("testbot" to HungUp("", 3_000, wasLive = true)))
+        assertNull(store.update(view(hung, 3_000), Front(), 3_000).chip)
     }
 }

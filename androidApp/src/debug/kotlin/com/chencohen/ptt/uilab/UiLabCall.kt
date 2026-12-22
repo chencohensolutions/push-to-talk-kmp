@@ -201,6 +201,7 @@ internal fun CallLayer(
             looks.filterKeys { it.startsWith("p:") && it != ME_KEY }.forEach { (key, look) ->
                 if (look.ring < 0.5f || look.video > 0.01f) return@forEach
                 val user = key.removePrefix("p:")
+                floating.chip?.takeIf { user == chipUser }?.let { com.chencohen.ptt.ui.live.ChipRing(it, look) }
                 Box(
                     Modifier.offset(look.x.dp, look.y.dp).size(look.w.coerceAtLeast(0f).dp, look.h.coerceAtLeast(0f).dp)
                         .testTag(if (user == chipUser) "lab-chip" else "lab-pill-tap-$user")
@@ -221,6 +222,10 @@ internal fun CallLayer(
                             .background(Color(0xFFE9504F), RoundedCornerShape(8.dp)).padding(horizontal = 4.dp).testTag("lab-chip-unread"),
                     )
                 }
+            }
+            looks[com.chencohen.ptt.ui.live.FloatingPush.PUSH]?.takeIf { it.alpha > 0.001f }?.let { l ->
+                val chip = floating.chip
+                com.chencohen.ptt.ui.live.ChipPush(l, chip?.holding == true, chip?.takeIf { it.holding }?.since, 0.4f) { on, send -> floating.onHold("lab", on, send) }
             }
             looks[com.chencohen.ptt.ui.live.FloatingPush.SILENCE]?.takeIf { it.alpha > 0.001f }?.let { l ->
                 Box(Modifier.offset(l.x.dp, l.y.dp).size(l.w.dp, l.h.dp), contentAlignment = Alignment.Center) {

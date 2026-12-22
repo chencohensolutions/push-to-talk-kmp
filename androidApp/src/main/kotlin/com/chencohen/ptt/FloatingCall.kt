@@ -118,6 +118,11 @@ internal object FloatingCall {
     private val shrink = Runnable { target?.let { fit(shifted(it)) } }
     private val again = Runnable { window?.context?.let { sync(it) } }
 
+    /** What the floating window will show in a moment ([next], main thread): the pill drawn now takes its chip from it already. */
+    fun ahead(next: com.chencohen.ptt.talk.live.FloatingView) {
+        if (window != null) floatingNow = next
+    }
+
     /** As the floating window stands now (main thread): shown for its call, or gone. */
     fun sync(context: Context) {
         val app = context.applicationContext
@@ -325,7 +330,32 @@ internal object FloatingCall {
                 if (chip) FloatingWindows.store.chipAway() else FloatingWindows.store.swipedAway()
                 (context.applicationContext as? TalkApp)?.let { FloatingWindows.refloat(it) }
             },
+            onHold = { chat, on, send -> answer(context, chat, on, send) },
         )
+    }
+
+    /**
+     * Push beside their pill after they stopped (FloatChip): [on] my push to [chat] starts, through Talk is ready as the
+     * floating chat's; let go it is sent, or dropped ([send] false: a tap). The pill's time stands still meanwhile.
+     */
+    private fun answer(context: Context, chat: String, on: Boolean, send: Boolean) {
+        val app = context.applicationContext as? TalkApp ?: return
+        Log.i(TAG, if (on) "answering from the pill: $chat" else if (send) "answer from the pill let go: $chat" else "a tap on the pill's Push: nothing sent")
+        FloatingWindows.store.chipHold(on, send)
+        runCatching {
+            if (on) {
+                pushedFromWindow(app, chat)
+                app.startForegroundService(
+                    android.content.Intent(app, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_TALK_BACK).putExtra(TalkReadyService.EXTRA_CHAT, chat),
+                )
+            } else {
+                app.startService(android.content.Intent(app, TalkReadyService::class.java).setAction(if (send) TalkReadyService.ACTION_SEND else TalkReadyService.ACTION_CANCEL_TALK))
+            }
+        }.onFailure {
+            Log.w(TAG, "can't talk from the pill", it)
+            FloatingWindows.store.chipHold(false, send = false)
+        }
+        FloatingWindows.refloat(app)
     }
 
     /**

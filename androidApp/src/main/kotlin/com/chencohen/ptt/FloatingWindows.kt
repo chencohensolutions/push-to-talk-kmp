@@ -235,7 +235,8 @@ internal object FloatingWindows {
     internal suspend fun step(app: TalkApp): Unit = floatLock.withLock {
         val state = messagingState(app).value
         val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-            store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis())
+            // Their pill at the top turns ended (or live) at once, before the names below are read (FloatChip).
+            store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis()).also { FloatingCall.ahead(it) }
         }
         // The words it needs (names are read from the store, off the main thread).
         val titles = HashMap<String, String>()
@@ -316,7 +317,7 @@ internal object FloatingWindows {
         else outsideChat?.let { liveRow(app, it, null) }
         // The chip after their voice goes by itself (FloatChip.SHOW_MS): looked at again then.
         main.removeCallbacks(chipOver)
-        next.chip?.let { chipApp = app; main.postDelayed(chipOver, (it.until - now + 50).coerceAtLeast(0L)) }
+        next.chip?.takeIf { !it.holding }?.let { chipApp = app; main.postDelayed(chipOver, (it.until - now + 50).coerceAtLeast(0L)) }
         // They ended the call while I was live: the row's call-ended pill comes, or goes (CallEnded).
         if (next.ended != prev.ended) refreshTop(app)
         if (pretending && pillWindow != null) return

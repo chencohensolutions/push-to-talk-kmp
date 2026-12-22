@@ -183,7 +183,7 @@ data class FloatingView(
     val ended: EndedItem?,
     /** What the merged floating bar holds if it is docked at the top ([MergedTop]); null: no bar. Not drawn yet. */
     val merged: MergedTop? = null,
-    /** Their voice ended a moment ago: the small chip at the top ([FloatChip]); null: none. */
+    /** Their voice ended a moment ago: their pill, still there for my answer ([FloatChip]); null: none. */
     val chip: ChipItem? = null,
     /**
      * Without the bar: the chats whose hands-free call goes on off screen, through its renewals' gaps too (the bar held
@@ -204,7 +204,7 @@ data class FloatingView(
          * The floating bar shows over other apps (2026-12-19, hen chose "C, no bar" of
          * docs/screens/mocks/floating-bar-rethink: false). Off, nothing of the bar (its face, its half moon, the merged card
          * at the top) shows; their voice pill at the top has Silence, a tap on it opens the floating chat's drawer, and a
-         * chip stays 30 s after their voice ([FloatChip]). The lock view keeps its bar. The bar's code stays until it is
+         * chip stays 10 s after their voice with a Push to answer ([FloatChip]). The lock view keeps its bar. The bar's code stays until it is
          * deleted in a follow-up.
          */
         const val BAR_SHOWN: Boolean = false
@@ -272,6 +272,11 @@ class FloatingStore(private val barShown: Boolean) {
 
     private val target = TalkTarget()
     private val chips = FloatChip()
+
+    /** The chip's Push is held, or was let go ([FloatChip.hold]). */
+    fun chipHold(on: Boolean, send: Boolean = true) {
+        chips.hold(on, send)
+    }
 
     /** The chip was swiped up ([FloatChip.away]). */
     fun chipAway() {
@@ -375,8 +380,12 @@ class FloatingStore(private val barShown: Boolean) {
         val row = (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it, noBar) } +
             (floatingRow?.let { FloatingView.itemsOf(live, it, noBar) } ?: emptyList())
         // Their voice that ended outside the app: its chip, without the bar.
-        val chip = if (!noBar) null else chips.update(row, now, drawer = floatingChat != null) { c ->
-            covered || front.onScreen(c) || c in awayBefore || c in away || live.chat(c).callSince != null || CallOfLive.onTop(live.chat(c))
+        // Not after a hang up there (mine, or theirs with its call-ended pill): there is nobody to answer.
+        val chip = if (!noBar) null else chips.update(
+            row, now, drawer = floatingChat != null,
+            inCall = { c -> live.chat(c).callSince != null || CallOfLive.plan(live.chat(c)).kind != CallCard.Kind.NONE },
+        ) { c ->
+            covered || front.onScreen(c) || c in awayBefore || c in away || live.chat(c).hungUp?.let { now - it.at < FloatChip.SHOW_MS } == true
         }
         // The row's own chat: the floating chat's; without the bar, else the newest to start, else the chip's.
         val rowChat = floatingRow ?: if (noBar && !covered) chosen ?: chip?.chat else null
