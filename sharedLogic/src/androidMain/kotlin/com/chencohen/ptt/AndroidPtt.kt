@@ -730,6 +730,13 @@ fun markCallDownloaded(context: Context, id: String) {
     background.launch { messaging.markCallDownloaded(id) }
 }
 
+/**
+ * The preview of item [itemId] of message [messageId] (fetched as the chat fetches it, MessagingController.mediaPreview),
+ * for the floating chat's picture over other apps (FloatingPictures), which has no controller of its own.
+ */
+suspend fun mediaPreview(context: Context, messageId: String, itemId: String): ByteArray? =
+    withContext(messagingWork) { hub(context).media.preview(messageId, itemId) }
+
 /** A talk notification's Play: the burst from the chat's history. */
 suspend fun playClip(context: Context, id: String) {
     val messaging = hub(context)
