@@ -25,4 +25,6 @@
     <item name="float_film_sound" type="id" />
     <item name="float_chip" type="id" />
     <item name="float_chip_unread" type="id" />
+    <!-- A view's slide or fade over other apps (OverlayTime.glideTo), kept on the view so the next one stops it. -->
+    <item name="overlay_glide" type="id" />
 </resources>

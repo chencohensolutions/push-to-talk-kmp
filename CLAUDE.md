@@ -114,6 +114,8 @@ by hand only until the app is stable (until then it is built on the owner's Mac;
   `TalkGroup` there.
 - On a phone, an address typed by hand (no QR link) must be in a certificate the system trusts; enroll by the QR code
   or its link, which pins the server's key, for a home server.
+- Samsung stops an app's display frames 4 s after it leaves the screen, its overlay windows included: a ComposeView over
+  other apps needs `keepsTime`, an animator there `startKept` (`OverlayTime.kt`). Emulators don't show it.
 - An emulator whose microphone is opened can hang QEMU in macOS CoreAudio (a microphone prompt for qemu); after
   that no emulator boots until it is answered or coreaudiod restarts. Instrumented tests don't open the real mic.
 - Android 17 needs `ACCESS_LOCAL_NETWORK` to reach a server on the local network; `MainActivity` asks for it.

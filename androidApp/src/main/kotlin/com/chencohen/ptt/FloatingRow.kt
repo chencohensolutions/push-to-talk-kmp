@@ -1176,7 +1176,7 @@ internal object FloatingRow {
     internal fun frames() {
         if (topFrames) return
         topFrames = true
-        android.view.Choreographer.getInstance().postFrameCallback(topFrame)
+        OverlayTime.post { nanos, _ -> topFrame.doFrame(nanos) }
     }
 
     /** A move ended: touches go only to what is there now, and a row asked to go, goes. */

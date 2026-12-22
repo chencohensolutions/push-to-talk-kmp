@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
+import com.chencohen.ptt.OverlayTime.glideTo
+import com.chencohen.ptt.OverlayTime.keepsTime
+import com.chencohen.ptt.OverlayTime.startKept
+import com.chencohen.ptt.OverlayTime.stopGlide
 import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.messaging.DrawerResize
 import com.chencohen.ptt.messaging.FloatingBubbles
@@ -276,7 +280,7 @@ object QuickReplyWindow {
                     if (!cancelled) end()
                 }
             })
-            start()
+            startKept()
         }
     }
 
@@ -669,8 +673,7 @@ object QuickReplyWindow {
                 morphFrom.value = null
                 morphT.floatValue = 1f
                 frame.translationY = -(drawnHeight(frame) + params.y).toFloat()
-                frame.animate().translationY(0f).setDuration(OverlayArrival.ENTER_MS)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+                frame.glideTo(y = 0f, ms = OverlayArrival.ENTER_MS, ease = android.view.animation.DecelerateInterpolator(1.5f))
             }
             watchScreenOff(app)
             Log.i(TAG, "shown for $which (asked)")
@@ -705,6 +708,7 @@ object QuickReplyWindow {
         val metrics = wm.currentWindowMetrics
         val o = owner ?: Owner().also { owner = it }
         val compose = ComposeView(context).apply {
+            keepsTime(o)
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
@@ -826,6 +830,7 @@ object QuickReplyWindow {
         val metrics = wm.currentWindowMetrics
         val o = owner ?: Owner().also { owner = it }
         val compose = ComposeView(context).apply {
+            keepsTime(o)
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
@@ -942,6 +947,7 @@ object QuickReplyWindow {
             v.setViewTreeViewModelStoreOwner(o)
         }
         val compose = ComposeView(context).apply {
+            keepsTime(o)
             dress(this)
             // The writing line it draws for the merged card takes the card's dark with it.
             setContent {
@@ -1183,8 +1189,7 @@ object QuickReplyWindow {
         // any more), its row at the top staying as it is.
         // The drawer goes up and away through the top edge, in one move.
         drawerAnim?.cancel()
-        v.animate().translationY(-(drawnHeight(v) + (layout?.y ?: 0)).toFloat()).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction { gone(app, v) }.start()
+        v.glideTo(y = -(drawnHeight(v) + (layout?.y ?: 0)).toFloat(), ms = SLIDE_MS, ease = android.view.animation.AccelerateInterpolator()) { gone(app, v) }
     }
 
     /** What closing the chat says and keeps, before its window goes. */
@@ -1283,7 +1288,7 @@ object QuickReplyWindow {
                     p.y = drawerTop + pulled.toInt()
                     runCatching { wm.updateViewLayout(v, p) }
                 }
-                start()
+                startKept()
             }
         }
     }
@@ -1366,7 +1371,7 @@ object QuickReplyWindow {
                 p.y = drawerTop + pulled.toInt()
                 runCatching { wm.updateViewLayout(v, p) }
             }
-            start()
+            startKept()
         }
     }
 
@@ -1423,7 +1428,7 @@ object QuickReplyWindow {
                     }
                 }
             })
-            start()
+            startKept()
         }
     }
 
@@ -1495,7 +1500,7 @@ object QuickReplyWindow {
                     done()
                 }
             })
-            start()
+            startKept()
         }
     }
 
@@ -1540,7 +1545,7 @@ object QuickReplyWindow {
         touchHeight = -1
         v.rootSurfaceControl?.setTouchableRegion(null)
         if (talking.value) endTalk(app, send = false)
-        v.animate().cancel()
+        v.stopGlide()
         v.translationY = 0f
         seeThrough.floatValue = 1f
         origin.value = null
@@ -1661,8 +1666,8 @@ object QuickReplyWindow {
         setWindowChat(app, null)
         forgetRevealed(app)
         Log.i(TAG, "the app's chat took over")
-        card?.animate()?.alpha(0f)?.setDuration(120)?.start()
-        v.animate().alpha(0f).setDuration(120).withEndAction { gone(app, v) }.start()
+        card?.glideTo(alpha = 0f, ms = 120)
+        v.glideTo(alpha = 0f, ms = 120) { gone(app, v) }
     }
 
     /**

@@ -6,6 +6,8 @@ import android.os.Looper
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import com.chencohen.ptt.OverlayTime.glideTo
+import com.chencohen.ptt.OverlayTime.startKept
 
 /**
  * How a window over other apps arrives (2026-11-24, hen: "too sudden, people tap it by accident"): it slides up,
@@ -33,7 +35,7 @@ internal object OverlayArrival {
         runCatching { wm.updateViewLayout(window, params) }
         see(LOCKED_ALPHA)
         content.translationY = from
-        content.animate().translationY(0f).setDuration(ENTER_MS).setInterpolator(DecelerateInterpolator(1.5f)).start()
+        content.glideTo(y = 0f, ms = ENTER_MS, ease = DecelerateInterpolator(1.5f))
         main.postDelayed({
             if (!window.isAttachedToWindow) return@postDelayed
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
@@ -41,7 +43,7 @@ internal object OverlayArrival {
             ValueAnimator.ofFloat(LOCKED_ALPHA, 1f).apply {
                 duration = 150
                 addUpdateListener { see(it.animatedValue as Float) }
-            }.start()
+            }.startKept()
         }, LOCK_MS)
     }
 }
