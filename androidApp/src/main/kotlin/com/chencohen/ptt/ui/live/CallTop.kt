@@ -166,6 +166,7 @@ internal fun CallTop(
     val chipNow = floating?.chip?.takeIf { it.chat == chat }?.also { chipKept[0] = it }
         ?: chipKept[0]?.takeIf { floating != null && holding }?.copy(holding = true)
     val livePeople = CallOfLive.people(shownLive)
+    if (!holding && livePeople.any { !it.mine }) chipKept[0] = null
     // My held answer is said on its Push (its glow and time), not by a pill of mine beside theirs.
     val answering = chipNow != null && livePeople.none { it.handsFree }
     val chip = chipNow?.takeIf { answering && livePeople.none { !it.mine } }
@@ -174,6 +175,8 @@ internal fun CallTop(
     @Suppress("UNUSED_EXPRESSION") holdTick
     // Not someone who hung up (by them, or by me: "" is mine) or said they stopped: as in the UI lab, they leave at once.
     val held = hold.people(people, System.currentTimeMillis()) { u -> com.chencohen.ptt.talk.live.CallChatKeep.leftAt(live, u) }
+    // Its time over (or swiped up): it leaves as it was, grey with its ■, not as if they talked again.
+    val chipDrawn = chip ?: chipKept[0]?.takeIf { floating != null && held.isEmpty() }
     val plan = CallCard.plan(held)
     // Looked at again once what is held would be let go.
     LaunchedEffect(held.size != people.size, holdTick) { if (held.size != people.size) { kotlinx.coroutines.delay(CallHold.HOLD_MS + 100); holdTick++ } }
@@ -322,8 +325,8 @@ internal fun CallTop(
                     CallPerson(
                         user = user, mine = mine, name = if (mine) me else nameOf(user), look = look,
                         // They stopped: grey and still, with ChipBadge's ■ over it.
-                        ring = if (user == chip?.user) chipTrack() else rings(mine, user.takeIf { !mine }),
-                        level = if (mine) mic else if (user == chip?.user) 0f else if (look.ring > 0.5f || live.talkers.size <= 1) heard else heard * 0.6f,
+                        ring = if (user == chipDrawn?.user) chipTrack() else rings(mine, user.takeIf { !mine }),
+                        level = if (mine) mic else if (user == chipDrawn?.user) 0f else if (look.ring > 0.5f || live.talkers.size <= 1) heard else heard * 0.6f,
                         dragged = mine && dragAt != null,
                     ) { box ->
                         if (mine) {
@@ -365,7 +368,7 @@ internal fun CallTop(
                     }
                     // Without the bar: a tap on a push pill (or the chip) opens the floating chat's drawer, a swipe up puts it away.
                     if (floating != null && look.ring > 0.5f && look.video < 0.01f) {
-                        if (chip != null && user == chip.user) ChipBadge(chip, look)
+                        if (chipDrawn != null && user == chipDrawn.user) ChipBadge(chipDrawn, look)
                         Box(
                             Modifier.at(look).testTag(if (user == chip?.user) "call-chip" else "call-pill-tap-${user.ifEmpty { "me" }}")
                                 .pointerInput(chat) { detectTapGestures { floating.onPill(chat) } }

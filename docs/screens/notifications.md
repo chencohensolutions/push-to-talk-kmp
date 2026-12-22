@@ -139,7 +139,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   the Messages channel but **silent** (its voice was the sound) and with no badge in the app (it was heard). One per
   chat, up to 7 lines: each push's words once they came, else "Talk · 0:06" or "Video · 0:06"; a hands-free push's
   renewals are one line. **Reply**, **Play** (the newest) and **Mark as read**; a tap opens the chat. It goes when I
-  answer (Push from the pill or anywhere, a text from the floating chat, a typed reply), when the chat is opened or
+  answer (Push from the pill or anywhere, once let go; a quick tap sends nothing and leaves it, a text from the floating chat, a typed reply), when the chat is opened or
   read, here or on another phone of mine, or with a swipe. None for a push heard with its chat or its floating chat
   open, or while I was talking there too (a call).
 - **Missed push** (the Talk channel, high importance, the chosen Notification sound): only for a push the user didn't hear: Notify only,
@@ -670,7 +670,10 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   - **A tap on the face opens the floating chat's drawer**, a swipe up puts the pill away, a new voice of theirs makes it
     the live pill again (a Push held then goes on).
   - **Hands-free and video**: their video's tile, or their hands-free pill, moves into the ended pill in the call's one
-    300 ms move. It comes once the call is over, not in a gap between two of their pushes, and not after a Hang up.
+    300 ms move. It comes as they stop, or once the call is over, not in a gap between two of their pushes, and not after a Hang up.
+  - **A push that played late** (it reached the phone asleep, so it plays after they stopped) has the same pill while it
+    plays, and the 10 s start when its sound ends (`CallOfLive.withPlaying`; before, the old row's capsule, which went
+    and the ended pill came elsewhere). When its time is over the pill leaves grey, as it was.
   - One at a time, the newest; none while the drawer is open, while another chat's voice floats, or in the app itself.
 - **The call's pill opens the drawer too** (2026-12-20, hen, on the S25 with only the hands-free pill at the top: "i
   thought that no bar is with option to expand the pill into floating window with hangout and chat"; shared

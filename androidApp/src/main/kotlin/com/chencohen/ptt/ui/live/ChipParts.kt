@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
@@ -51,6 +52,9 @@ import kotlinx.coroutines.delay
 
 private val light: Boolean @Composable get() = LibraryColors.Background.luminance() > 0.5f
 
+/** Fading without a layer of its own, which would cut the badge square where it is past the face's edge. */
+private fun Modifier.fade(a: Float): Modifier = graphicsLayer { alpha = a; compositingStrategy = CompositingStrategy.ModulateAlpha }
+
 /** The ended pill's ring, still and whole: a grey that is nobody's bubble colour, and never teal. */
 @Composable
 internal fun chipTrack(): Color = if (light) Color(0xFFC4C8C6) else Color(0xFF4A5250)
@@ -70,7 +74,7 @@ internal fun ChipBadge(chip: ChipItem, look: CallLook) {
         }
     }
     val sent = chip.sentShown(now)
-    Box(Modifier.at(look).graphicsLayer { alpha = look.alpha }.testTag(if (sent) "call-chip-sent" else "call-chip-stopped")) {
+    Box(Modifier.at(look).fade(look.alpha).testTag(if (sent) "call-chip-sent" else "call-chip-stopped")) {
         Box(
             Modifier.align(AbsoluteAlignment.BottomRight).absoluteOffset(4.dp, 4.dp).size(18.dp)
                 .background(if (light) Color.White else Color(0xFF14181A), CircleShape).padding(1.5.dp)

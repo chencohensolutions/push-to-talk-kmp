@@ -17,7 +17,8 @@ data class HeardPush(
  * "i want to be able to see notification like it was text, if i replied from the pill the notification dismissed"; before,
  * since 2026-11-25, only a missed push left one). Follows what is heard ([step], at every change of the talk state): a
  * push that ends is listed, unless its chat was on screen or I was talking there meanwhile (a call, an answer). My push
- * there, the chat opened, or the chat read ([clear]) takes its list away. Heard pushes stay read: no badge, no sound.
+ * there (longer than a quick tap, which sends nothing: [ANSWER_MS]), the chat opened, or the chat read ([clear]) takes
+ * its list away. Heard pushes stay read: no badge, no sound.
  * Not thread-safe; HeardPushesTest.
  */
 class HeardPushes {
@@ -34,6 +35,8 @@ class HeardPushes {
     private val lists = HashMap<String, List<HeardPush>>()
     /** The last hands-free one listed by chat, and when it ended: its renewal goes on in the same line. */
     private val runs = HashMap<String, Pair<String, Long>>()
+    /** Since when I push in each chat I push in now. */
+    private val pushing = HashMap<String, Long>()
     private val words = LinkedHashMap<String, String>()
     private val listed = LinkedHashSet<String>()
 
@@ -47,7 +50,11 @@ class HeardPushes {
      */
     fun step(heard: Now?, mine: Set<String>, open: String?, floating: String?, at: Long): Set<String> {
         val changed = LinkedHashSet<String>()
-        fun seen() = current?.let { if (it.now.chat in mine || it.now.chat == open || it.now.chat == floating) it.answered = true }
+        for (chat in mine) if (chat !in pushing) pushing[chat] = at
+        // Going on, or just let go: an answer once it is longer than a tap.
+        val answering = pushing.filterValues { at - it >= ANSWER_MS }.keys.toSet()
+        pushing.keys.retainAll(mine)
+        fun seen() = current?.let { if (it.now.chat in answering || it.now.chat == open || it.now.chat == floating) it.answered = true }
         seen()
         val was = current
         if (was?.now?.clip != heard?.clip) {
@@ -58,7 +65,7 @@ class HeardPushes {
             was.video = was.video || heard.video
             was.handsFree = was.handsFree || heard.handsFree
         }
-        for (chat in mine + listOfNotNull(open)) if (clear(chat)) changed += chat
+        for (chat in answering + listOfNotNull(open)) if (clear(chat)) changed += chat
         return changed
     }
 
@@ -99,6 +106,8 @@ class HeardPushes {
     companion object {
         /** As many lines as a text notification has. */
         const val LINES = 7
+        /** My push there is an answer from this long on; shorter it is a quick tap, which sends nothing (PushRuns.TAP_MS and the way to here). */
+        const val ANSWER_MS = 400L
         /** A hands-free push's renewal comes within this. */
         const val RUN_GAP_MS = 8_000L
         private const val KEEP = 50

@@ -118,6 +118,16 @@ internal object FloatingCall {
     private val shrink = Runnable { target?.let { fit(shifted(it)) } }
     private val again = Runnable { window?.context?.let { sync(it) } }
 
+    /**
+     * [chat]'s live side as this pill draws it: without the bar, their push still playing after they stopped counts too
+     * (CallOfLive.withPlaying). Not on the lock view, nor for the drawer's own chat: those draw it themselves.
+     */
+    fun heardLive(live: com.chencohen.ptt.talk.live.LiveView, chat: String): com.chencohen.ptt.talk.live.ChatLive {
+        val c = live.chat(chat)
+        val asIs = com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN || FloatingWindows.lockHost != null || FloatingWindows.frontNow.floatingChat == chat
+        return if (asIs) c else CallOfLive.withPlaying(c)
+    }
+
     /** What the floating window will show in a moment ([next], main thread): the pill drawn now takes its chip from it already. */
     fun ahead(next: com.chencohen.ptt.talk.live.FloatingView) {
         if (window != null) floatingNow = next
@@ -148,7 +158,7 @@ internal object FloatingCall {
         val called = if (!shows) null else
             CallOfLive.shown(live)?.takeIf { it in chats }
                 ?: chats.firstOrNull { CallOfLive.plan(live.chat(it)).kind != CallCard.Kind.NONE }
-                ?: chats.firstOrNull { CallOfLive.onTop(live.chat(it)) }
+                ?: chats.firstOrNull { CallOfLive.onTop(heardLive(live, it)) }
                 // Without the bar: their push in a chat I silenced keeps its pill, and their voice that ended its chip.
                 ?: view.row.firstOrNull { it.silenced && it.chat in chats }?.chat
                 ?: view.chip?.chat
@@ -225,7 +235,7 @@ internal object FloatingCall {
                         ) {
                             com.chencohen.ptt.ui.live.CallTop(
                                 chat = c,
-                                live = liveView(context, state).chat(c),
+                                live = heardLive(liveView(context, state), c),
                                 title = com.chencohen.ptt.messaging.ChatNames.chat(state, c, c),
                                 nameOf = { u -> com.chencohen.ptt.messaging.ChatNames.user(state, u) },
                                 line = underBar ?: statusLine,

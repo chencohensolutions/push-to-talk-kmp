@@ -455,6 +455,17 @@ class FloatingViewTest {
     }
 
     @Test
+    fun theirHandsFreeStoppedIsTheChipAtOnce() {
+        // The emulator check of 2026-12-22: the pill went for the call's 5 s of grace, then came back as the chip.
+        val since = mapOf("testbot" to 1_000L)
+        val store = FloatingStore()
+        store.update(view(TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = since), 2_000), Front(), 2_000)
+        val said = TalkUiState(callSince = since, stoppedAt = mapOf("testbot" to mapOf("testbot" to 3_000L)))
+        assertEquals(3_000L, store.update(view(said, 3_000), Front(), 3_000).chip?.since)
+        assertEquals(3_000L, store.update(view(TalkUiState(), 8_000), Front(), 8_000).chip?.since, "the call's end after it starts nothing anew")
+    }
+
+    @Test
     fun noChipAfterAHangUp() {
         val store = FloatingStore()
         store.update(view(theyTalk, 2_000), Front(), 2_000)

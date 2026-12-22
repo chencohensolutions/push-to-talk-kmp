@@ -28,8 +28,26 @@ class HeardPushesTest {
         val h = HeardPushes()
         h.at(1_000, push("a"))
         h.at(2_000)
-        assertEquals(setOf("dana"), h.at(3_000, mine = setOf("dana")))
+        assertTrue(h.at(3_000, mine = setOf("dana")).isEmpty(), "maybe only a tap")
+        assertEquals(setOf("dana"), h.at(5_000), "let go: answered")
         assertTrue(h.of("dana").isEmpty())
+        h.at(6_000, push("b"))
+        h.at(7_000)
+        h.at(8_000, mine = setOf("dana"))
+        assertEquals(setOf("dana"), h.at(8_500, mine = setOf("dana")), "or while it goes on")
+    }
+
+    @Test
+    fun aQuickTapOnPushAnswersNothing() {
+        // The emulator check of 2026-12-22: a tap on the pill's Push sent nothing, yet its notification went.
+        val h = HeardPushes()
+        h.at(1_000, push("a"))
+        h.at(2_000)
+        h.at(3_000, mine = setOf("dana"))
+        assertTrue(h.at(3_100).isEmpty())
+        h.at(9_000, mine = setOf("dana"))
+        assertTrue(h.at(9_100).isEmpty(), "a second tap later neither")
+        assertEquals(1, h.of("dana").size)
     }
 
     @Test

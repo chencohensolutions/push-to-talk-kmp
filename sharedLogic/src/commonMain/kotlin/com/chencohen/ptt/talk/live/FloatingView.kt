@@ -383,7 +383,11 @@ class FloatingStore(private val barShown: Boolean) {
         // Not after a hang up there (mine, or theirs with its call-ended pill): there is nobody to answer.
         val chip = if (!noBar) null else chips.update(
             row, now, drawer = floatingChat != null,
-            inCall = { c -> live.chat(c).callSince != null || CallOfLive.plan(live.chat(c)).kind != CallCard.Kind.NONE },
+            inCall = { c ->
+                // Someone still hands-free, or maybe only a renewal's gap; once they said they stopped it is over at once.
+                val chat = live.chat(c)
+                CallOfLive.plan(chat).kind != CallCard.Kind.NONE || (chat.callSince != null && !CallChatKeep.over(chat, now))
+            },
         ) { c ->
             covered || front.onScreen(c) || c in awayBefore || c in away || live.chat(c).hungUp?.let { now - it.at < FloatChip.SHOW_MS } == true
         }
