@@ -310,7 +310,7 @@ suspend fun disconnectSaving(context: Context, chat: String) {
 }
 
 /**
- * The run on the charger (SaverCheck): true once this phone no longer saves its battery, and the server was told on a
+ * The look at the battery with the app closed (SaverCheck): true once this phone no longer saves its battery, and the server was told on a
  * short connection. Its level comes from the receiver above, read as the app started.
  */
 suspend fun savingEnded(context: Context): Boolean {

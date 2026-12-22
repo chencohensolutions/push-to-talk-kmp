@@ -188,8 +188,8 @@ files `battery-saver/` (hen chose "A: note above the text box"); drawn in `ui/ta
 - **On the phone that saves**: one silent notification as it begins and a card on home, both with **Don't save this
   time**; "Sharon connected your phone", a heads-up with **Disconnect** (`SaverNotices.kt`).
 - **Settings › Talk › Battery**: Save battery when it's low, and under it Let contacts connect me anyway, both on.
-- **Charged with the app closed**: `SaverCheck` (WorkManager, only while charging) looks every 5 minutes, and tells the
-  server once the saving ended. A server from before this is told nothing; the phone still saves.
+- **Charged with the app closed**: `SaverCheck` (WorkManager) looks at the battery every 15 minutes while the phone saves,
+  every 5 on a charger, and tells the server once the saving ended. A server from before this is told nothing; the phone still saves.
 
 ## Home and driving (2026-12-05, hen: "i want to be able to see if the other recipient is at home or driving")
 

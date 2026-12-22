@@ -7,8 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -111,25 +109,38 @@ object SaverNotices {
         if (chat == null) manager(context).cancel(SAVING) else manager(context).cancel(TAG_CONNECTED, chat.hashCode())
 
     /**
-     * Once on a charger, with the app closed too: its saving ends above 15%, and the contacts may connect it again
-     * (2026-12-22, hen: "the user should update the server also when charging").
+     * Its saving ends on a charger above 15%, with the app closed too, and the contacts may connect it again (2026-12-22,
+     * hen: "the user should update the server also when charging"). Looked at every [AWAY] minutes, and every
+     * [PLUGGED] on a charger, not by WorkManager's own charging constraint: that waits 15 minutes on the charger, and
+     * until Android's low battery warning ends (20% on the S25; seen 2026-12-22).
      */
-    private fun schedule(context: Context) {
-        val request = OneTimeWorkRequestBuilder<SaverCheck>()
-            .setConstraints(Constraints.Builder().setRequiresCharging(true).build())
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 5, TimeUnit.MINUTES)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request)
+    fun schedule(context: Context, minutes: Long = AWAY, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+        val request = OneTimeWorkRequestBuilder<SaverCheck>().setInitialDelay(minutes, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, policy, request)
     }
+
+    const val AWAY = 15L
+    const val PLUGGED = 5L
 }
 
-/** On the charger: again every few minutes until the battery is above 15% and the server was told. */
+/** The look at the battery while this phone saves it ([SaverNotices.schedule]): again later, or the server is told. */
 class SaverCheck(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = try {
-        if (savingEnded(applicationContext)) Result.success() else Result.retry()
-    } catch (e: Exception) {
-        Log.w("Saver", "charger check", e)
-        Result.retry()
+    override suspend fun doWork(): Result {
+        val ended = try {
+            savingEnded(applicationContext)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Saver", "battery check", e)
+            false
+        }
+        if (!ended) {
+            val plugged = applicationContext.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                ?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+            // After this one, not in its place: replacing it would cancel it as it runs.
+            SaverNotices.schedule(applicationContext, if (plugged) SaverNotices.PLUGGED else SaverNotices.AWAY, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        }
+        return Result.success()
     }
 }
 
