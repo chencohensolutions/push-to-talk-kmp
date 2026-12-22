@@ -1066,7 +1066,7 @@ internal fun ChatButtons(
  * nudge at rest, the camera switched through [camera] while I send hands-free.
  */
 @Composable
-private fun TwoHalves(
+internal fun TwoHalves(
     big: Dp,
     look: com.chencohen.ptt.talk.live.PushHalves.Look,
     leftNear: Float,
@@ -1078,6 +1078,8 @@ private fun TwoHalves(
     moved: (px: Float) -> Unit,
     push: @Composable () -> Unit,
     camera: (on: Boolean) -> Unit,
+    /** The hint shows under the capsule, not over it (their pill at the screen's top). */
+    hintUnder: Boolean = false,
 ) {
     val H = com.chencohen.ptt.talk.live.PushHalves
     val half = H.HALF_DP.dp
@@ -1232,8 +1234,8 @@ private fun TwoHalves(
         ) { push() }
         hint?.let { left ->
             androidx.compose.ui.window.Popup(
-                alignment = if (left) Alignment.TopStart else Alignment.TopEnd,
-                offset = androidx.compose.ui.unit.IntOffset(0, with(density) { -(40.dp).roundToPx() }),
+                alignment = if (hintUnder) (if (left) Alignment.BottomStart else Alignment.BottomEnd) else if (left) Alignment.TopStart else Alignment.TopEnd,
+                offset = androidx.compose.ui.unit.IntOffset(0, with(density) { (if (hintUnder) 40.dp else -(40.dp)).roundToPx() }),
                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),
             ) {
                 Text(

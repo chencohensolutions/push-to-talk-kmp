@@ -662,10 +662,18 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   - **They stopped**: the face stays where it is (44 dp). Its ring stops moving and goes from their colour to grey,
     and a grey ■ sits on the face's lower right. Nothing shows how much of the 10 s (`FloatChip.SHOW_MS`) is left
     (2026-12-22, hen: "i don't want the countdown Indication"; the mock's emptying arc is gone) (`call-chip`, `call-chip-stopped`; the chat's unread count above it, `call-chip-unread`). Never teal, never red.
-  - **Push in Silence's place** (48 dp, coral, round the same centre; `call-chip-push`): held it talks to them, let go
-    it sends; a tap sends nothing. While held it glows with my voice, my time is under it (`call-chip-time`), the 10 s
-    stand still, and no pill of mine comes beside theirs. No slides on it: hands-free is in the drawer. In a
-    chat I silenced the lit Silence stays there instead, so it can be undone.
+  - **The app's Push in Silence's place** (2026-12-22, hen: "we need to think about the push button"; B of
+    docs/screens/mocks/pill-push; the shared `PillPush`, `PillPushTest`; drawn by the chat's own `TwoHalves`): a 48 dp
+    coral Push (`call-chip-push`) with the camera on its left and the lock on its right, in either language, the
+    capsule after their face (its left in Hebrew). Held it talks to them, let go it sends; a tap sends nothing, a tap on
+    a half only says how ("Hold the microphone and slide here", under it). While held it glows with my voice, my time is
+    under it (`call-chip-time`), the 10 s stand still, and no pill of mine comes beside theirs. In a chat I silenced the
+    lit Silence stays there instead, so it can be undone. (First, the same day, a Push alone with no slides.)
+  - **Let go on a half: hands-free from the pill** (`PillRun`): on the lock hands-free voice (urgent on the bell, while
+    someone can't hear), on the camera hands-free video. The capsule stays under the thumb as the chat's does: the teal
+    microphone, a tap stops, the camera half turns my camera on or off. My call's pill stands before it in the same row;
+    a videos' card, or a pill too wide for the row, under it. Once I stop, all of it leaves: no fresh 10 s. Hands-free
+    started elsewhere has only the call's pill, as before.
   - **After my answer** a coral ✓ takes the ■'s place for 1.5 s (`call-chip-sent`) and a fresh 10 s starts.
   - **A tap on the face opens the floating chat's drawer**, a swipe up puts the pill away, a new voice of theirs makes it
     the live pill again (a Push held then goes on).

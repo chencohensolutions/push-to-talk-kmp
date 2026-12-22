@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,9 +15,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -29,6 +35,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -36,11 +46,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.talk.live.ChipItem
 import com.chencohen.ptt.talk.live.FloatChip
+import com.chencohen.ptt.talk.live.MuteGesture
+import com.chencohen.ptt.talk.live.PillPush
 import com.chencohen.ptt.talk.live.PushGesture
+import com.chencohen.ptt.talk.live.PushHalves
+import com.chencohen.ptt.ui.contacts.StopSending
+import com.chencohen.ptt.ui.contacts.TwoHalves
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryType
@@ -48,7 +64,7 @@ import com.chencohen.ptt.ui.talk.pushGesture
 import kotlinx.coroutines.delay
 
 // Their pill for the 10 s after their voice ended, over other apps (2026-12-22, hen:
-// docs/screens/mocks/pill-reply, A; the shared FloatChip).
+// docs/screens/mocks/pill-reply, then B of pill-push for its Push; the shared FloatChip, PillPush).
 
 private val light: Boolean @Composable get() = LibraryColors.Background.luminance() > 0.5f
 
@@ -87,35 +103,156 @@ internal fun ChipBadge(chip: ChipItem, look: CallLook) {
     }
 }
 
+/** How the capsule is drawn for the finger now: how near and on which half it is, and where Push's circle goes (dp). */
+private data class PillDrag(
+    val leftNear: Float = 0f, val rightNear: Float = 0f, val leftOn: Boolean = false, val rightOn: Boolean = false,
+    val travel: Float = 0f, val sliding: Boolean = false, val urgent: Boolean = false,
+)
+
 /**
- * Push beside their pill once they stopped: held it talks to them, let go it sends; a tap sends nothing (PushGesture.TAP_MS).
- * [since]: since when my answer goes out (null: not yet), its time under Push; [voice] my voice's level, its glow.
- * [onHold]: the finger went down (true), or lifted (false; its `send` false: a tap).
+ * Push beside their pill once they stopped (2026-12-22, hen chose B of docs/screens/mocks/pill-push): the chat's own Push
+ * with its camera and lock halves (TwoHalves; the shared PushHalves, PushGesture, MuteGesture), smaller. Held it talks to
+ * them, let go it sends, a tap sends nothing; let go on a half, hands-free voice or video goes on from here
+ * ([FloatingPush.run]): the teal microphone, a tap stops, the camera half switches my camera. [holding]: a finger holds
+ * it, [since]: since when my answer goes out (null: not yet), its time under Push; [voice] my voice's level, its glow.
  */
 @Composable
-internal fun ChipPush(look: CallLook, holding: Boolean, since: Long?, voice: Float, onHold: (on: Boolean, send: Boolean) -> Unit) {
-    val hold by rememberUpdatedState(onHold)
-    val downAt = remember { longArrayOf(0L) }
+internal fun ChipPush(chat: String, look: CallLook, floating: FloatingPush, holding: Boolean, since: Long?, voice: Float, onHolding: (Boolean) -> Unit) {
+    val at by rememberUpdatedState(floating)
+    val tellHolding by rememberUpdatedState(onHolding)
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val gesture = remember { PushGesture(PushHalves.PUSH) }
+    val mute = remember { PushHalves.mute() }
+    val dx = remember { floatArrayOf(0f) }
+    var drag by remember { mutableStateOf(PillDrag()) }
+    var travelPx by remember { mutableFloatStateOf(0f) }
+    val run = floating.run
+    fun cameraAllowed() = context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    fun drawn() {
+        val held = gesture.phase == PushGesture.Phase.HELD
+        val muting = mute.held && mute.target != null
+        if (!held && !muting) { dx[0] = 0f; drag = PillDrag(); return }
+        val leftOn = if (held) gesture.onLock else mute.onTarget
+        val rightOn = held && gesture.onTarget
+        drag = PillDrag(
+            leftNear = PushHalves.near(if (held) gesture.lift else (-dx[0]).coerceAtLeast(0f), leftOn),
+            rightNear = if (held) PushHalves.near(gesture.side, rightOn) else 0f,
+            leftOn = leftOn, rightOn = rightOn,
+            travel = PushHalves.travel(dx[0], PushHalves.centre(PillPush.PUSH_DP), left = true, right = held, docked = leftOn || rightOn),
+            sliding = true, urgent = held && gesture.urgent,
+        )
+    }
+    fun follow(steps: List<PushGesture.Step>) {
+        for (step in steps) when (step) {
+            PushGesture.Step.Down -> { tellHolding(true); at.onHold(chat, true, false) }
+            PushGesture.Step.Target, PushGesture.Step.LockTarget -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            PushGesture.Step.Leave -> haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            is PushGesture.Step.Warm -> at.onWarm(chat, step.on)
+            PushGesture.Step.AskCamera -> {
+                gesture.reset()
+                tellHolding(false)
+                at.onHold(chat, false, true)
+                at.onAskCamera(chat)
+            }
+            is PushGesture.Step.Lock -> { tellHolding(false); at.onLock(chat, step.kind) }
+            is PushGesture.Step.Up -> { tellHolding(false); at.onHold(chat, false, !step.tap) }
+            // Only on a floating bar's edge.
+            is PushGesture.Step.Swipe, is PushGesture.Step.SwipeEnd -> Unit
+        }
+        drawn()
+    }
+    fun followMute(steps: List<MuteGesture.Step>) {
+        for (step in steps) when (step) {
+            MuteGesture.Step.Stop -> at.onStop(chat)
+            MuteGesture.Step.Light -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            MuteGesture.Step.Leave -> haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            is MuteGesture.Step.Camera -> at.onCamera(chat, step.on)
+            is MuteGesture.Step.Warm -> at.onWarm(chat, step.on)
+            MuteGesture.Step.AskCamera -> { mute.reset(); at.onWarm(chat, false); at.onAskCamera(chat) }
+        }
+        drawn()
+    }
+    LaunchedEffect(floating.cantHear) { follow(gesture.hearing(floating.cantHear)) }
+    LaunchedEffect(floating.mute) { followMute(mute.offers(floating.mute)) }
+    // The screen goes off under the finger: a held press is let go, never hands-free; a slide changes nothing.
+    if (holding || drag.sliding) DisposableEffect(Unit) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                follow(gesture.lost())
+                followMute(mute.lost())
+            }
+        }
+        context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
     val glow by animateFloatAsState(if (holding) 0.35f + 0.65f * voice.coerceIn(0f, 1f) else 0f, tween(120), label = "answer glow")
     val label = stringResource(R.string.talk_button)
+    // The finger is read on Push's own still place; only what is drawn travels with it (as the chat's Push).
+    val moving = Modifier.graphicsLayer { translationX = travelPx }
+    val push: @Composable () -> Unit = {
+        key(run) {
+            if (run) Box(
+                Modifier.size(PillPush.PUSH_DP.dp).pushGesture(
+                    onDown = { _ -> followMute(mute.down(at.mute, cameraAllowed())) },
+                    onMove = { x, y, _ -> mute.camera(cameraAllowed()); dx[0] = x; followMute(mute.move(x, y)) },
+                    onUp = { _ -> followMute(mute.up()) },
+                    onCancel = { _ -> followMute(mute.cancel()) },
+                ),
+            ) { StopSending(PillPush.PUSH_DP.dp, { at.onStop(chat) }, moving) }
+            else {
+                val red = if (drag.urgent) LibraryColors.Error else CORAL
+                Box(
+                    Modifier.size(PillPush.PUSH_DP.dp).testTag("call-chip-push")
+                        .semantics { contentDescription = label; role = Role.Button }
+                        .pushGesture(
+                            onDown = { t -> follow(gesture.down(t, at.cantHear, cameraAllowed())) },
+                            onMove = { x, y, t -> gesture.camera(cameraAllowed()); dx[0] = x; follow(gesture.move(x, y, t)) },
+                            onUp = { t -> follow(gesture.up(t)) },
+                            onCancel = { t -> follow(gesture.cancel(t)) },
+                        ),
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().then(moving).drawBehind {
+                            if (glow > 0f) drawCircle(red.copy(alpha = 0.4f), radius = size.minDimension / 2 + 6.dp.toPx() * glow)
+                        }.shadow(6.dp, CircleShape).background(red, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(if (drag.urgent) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size((PillPush.PUSH_DP * 0.42f).dp)) }
+                }
+            }
+        }
+    }
     Box(
-        Modifier.at(look).graphicsLayer { alpha = look.alpha }.drawBehind {
-            if (glow > 0f) drawCircle(CORAL.copy(alpha = 0.4f), radius = size.minDimension / 2 + 6.dp.toPx() * glow)
-        }.shadow(6.dp, CircleShape).background(CORAL, CircleShape).testTag("call-chip-push")
-            .semantics { contentDescription = label; role = Role.Button }
-            .pushGesture(
-                onDown = { at -> downAt[0] = at; hold(true, false) },
-                onMove = { _, _, _ -> },
-                onUp = { at -> hold(false, at - downAt[0] >= PushGesture.TAP_MS) },
-                onCancel = { at -> hold(false, at - downAt[0] >= PushGesture.TAP_MS) },
-            ),
+        Modifier.at(look).graphicsLayer {
+            alpha = look.alpha
+            val k = look.w / PillPush.WIDTH_DP
+            scaleX = k
+            scaleY = k
+            // Faded without a layer of its own, which would cut its shadow and glow.
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        },
         contentAlignment = Alignment.Center,
-    ) { Icon(LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(look.w.dp * 0.42f)) }
+    ) {
+        // The camera is on the left and the lock on the right in either language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) {
+                TwoHalves(
+                    PillPush.PUSH_DP.dp, PushHalves.of(run, floating.mute, silenced = false, cantHear = floating.cantHear),
+                    drag.leftNear, drag.rightNear, drag.leftOn, drag.rightOn, drag.travel, drag.sliding,
+                    moved = { travelPx = it },
+                    push = push,
+                    camera = { on -> if (on && !cameraAllowed()) at.onAskCamera(chat) else at.onCamera(chat, on) },
+                    // The pill is at the screen's top: no room over it.
+                    hintUnder = true,
+                )
+            }
+        }
+    }
     if (holding && since != null && since > 0L) {
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(since) { while (true) { now = System.currentTimeMillis(); delay(250) } }
         Box(
-            Modifier.offset((look.x - 10f).dp, (look.y + look.h + 5f).dp).size((look.w + 20f).dp, 20.dp)
+            Modifier.offset(look.x.dp, (look.y + look.h + 5f).dp).size(look.w.dp, 20.dp)
                 .wrapContentSize(Alignment.Center, unbounded = true),
         ) {
             Text(

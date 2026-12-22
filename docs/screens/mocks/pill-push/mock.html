@@ -1,0 +1,168 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--coral:#E9504F;--amber:#F2B84B;--sha:#2f7fd1;--shell:#24272B;--teal:#2A8F86}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e8ebe9;font-family:Roboto,"Noto Sans","Noto Sans Hebrew","DejaVu Sans",Arial,sans-serif;padding:36px;width:1470px;color:#17201F}
+h1{font-size:50px;line-height:1.1;margin-bottom:14px}
+.all{font-size:27px;line-height:1.4;color:#2c3634}
+.all b{color:#17201F}
+.opt{margin-top:34px;padding-top:28px;border-top:2px solid #c5ccc9}
+.opt h2{font-size:44px;line-height:1.15}
+.rec{display:inline-block;background:var(--amber);font-size:24px;font-weight:700;padding:4px 14px;border-radius:14px;margin-left:10px;vertical-align:6px}
+.one{font-size:28px;line-height:1.35;margin:8px 0 6px}
+.pm{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.pm span{font-size:24px;font-weight:700;padding:5px 14px;border-radius:14px}
+.pm .g{background:#d3eadb;color:#135c33}.pm .m{background:#f3e3bd;color:#6d4d06}
+.grid{display:grid;grid-template-columns:repeat(3,446px);gap:26px 30px}
+.cap{font-size:30px;font-weight:700;margin:12px 0 2px}
+.capsub{font-size:23px;color:#3b4643;line-height:1.3}
+.frame{width:446px;height:690px;border-radius:38px;border:7px solid #111;overflow:hidden;position:relative;background:#1a1d22}
+.in{width:360px;height:563px;zoom:1.2;position:relative;color:#fff;overflow:hidden}
+.app{position:absolute;inset:0;background:
+ linear-gradient(115deg,transparent 46%,#3b4250 46%,#3b4250 48.5%,transparent 48.5%),
+ linear-gradient(20deg,transparent 60%,#333a46 60%,#333a46 61.5%,transparent 61.5%),
+ linear-gradient(75deg,transparent 28%,#333a46 28%,#333a46 29.2%,transparent 29.2%),
+ linear-gradient(160deg,#20252c,#262c35)}
+.app .water{position:absolute;right:-20px;top:170px;width:120px;height:150px;border-radius:44px;background:#1d3145}
+.app .search{position:absolute;left:14px;right:14px;top:96px;height:42px;border-radius:21px;background:#2d333d;color:#9aa2ad;font-size:14px;display:flex;align-items:center;padding:0 16px}
+.app .sheet{position:absolute;left:0;right:0;bottom:62px;height:74px;border-radius:18px 18px 0 0;background:#262b33;padding:14px 18px;font-size:14px;color:#dfe3e8}
+.app .sheet small{display:block;color:#98a1ac;font-size:12px;margin-top:3px}
+.app .nav{position:absolute;left:0;right:0;bottom:0;height:62px;background:#1c2026;display:flex;justify-content:space-around;padding-top:10px}
+.app .nav i{width:44px;height:24px;border-radius:12px;background:#333a45}
+.app .nav i.on{background:#3d5a80}
+.app .gest{position:absolute;left:130px;right:130px;bottom:7px;height:4px;border-radius:2px;background:#aeb4bb}
+.status{height:28px;display:flex;justify-content:space-between;align-items:center;padding:4px 18px 0;font-size:12px;color:#c8ccd2;position:relative;z-index:2}
+.face{width:48px;height:48px;border-radius:50%;background:var(--shell);box-shadow:0 5px 14px rgba(0,0,0,.55);position:absolute;z-index:6}
+.face svg.av{position:absolute;left:5px;top:5px;width:38px;height:38px}
+.face .ring{position:absolute;inset:1px;border-radius:50%;border:3px solid #8f9a97}
+.face.live{box-shadow:0 0 0 3px rgba(47,127,209,.4),0 0 18px rgba(47,127,209,.95),0 5px 14px rgba(0,0,0,.55)}
+.face.live .ring{border-color:var(--sha)}
+.bd{position:absolute;right:-4px;bottom:-4px;width:20px;height:20px;border-radius:50%;border:2px solid var(--shell);z-index:3;display:flex;align-items:center;justify-content:center}
+.bd.stop{background:#59615f}.bd.stop:after{content:"";width:7px;height:7px;border-radius:1px;background:#fff}
+.bd.sent{background:var(--coral)}.bd.sent svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:3.2}
+.btn{position:absolute;width:48px;height:48px;border-radius:50%;background:var(--shell);box-shadow:0 5px 14px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:6}
+.btn svg{width:22px;height:22px;fill:#dfe6e4}
+.btn.s{width:40px;height:40px;position:static;flex:none;box-shadow:none;background:#2b3035}
+.btn.s svg{width:19px;height:19px}
+/* the app's Push capsule: halves + round Push */
+.caps{position:absolute;display:flex;align-items:center;justify-content:center;z-index:6}
+.caps .body{position:absolute;left:0;right:0;top:4px;bottom:4px;border-radius:40px;background:var(--shell);box-shadow:0 5px 14px rgba(0,0,0,.55);display:flex;justify-content:space-between;align-items:center}
+.caps .body svg{fill:#aab3b0;flex:none}
+.caps .p{position:relative;border-radius:50%;background:var(--coral);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.caps .p svg{fill:#fff}
+.caps.held .p{box-shadow:0 0 0 7px rgba(233,80,79,.35),0 0 26px rgba(233,80,79,.95)}
+.caps.video .body{background:var(--teal)}.caps.video .body svg{fill:#fff}
+.caps.video .p{background:#1f6f68;box-shadow:0 0 0 2px #fff inset}
+.caps.solo .body{display:none}
+.caps.solo .p{box-shadow:0 6px 16px rgba(0,0,0,.6)}
+.who{position:absolute;right:-5px;top:-5px;width:24px;height:24px;border-radius:50%;border:2px solid var(--shell);background:var(--shell);overflow:hidden}
+.who svg{width:20px;height:20px;display:block}
+.time{position:absolute;font-size:12.5px;font-weight:700;color:#fff;background:var(--coral);border-radius:10px;padding:2px 8px;z-index:7}
+.finger{position:absolute;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.2);border:2.5px solid rgba(255,255,255,.9);z-index:9}
+.tile{position:absolute;width:66px;height:90px;border-radius:14px;background:linear-gradient(160deg,#5b4a86,#3a2f5c);border:2px solid #8f7fd0;box-shadow:0 5px 14px rgba(0,0,0,.55);z-index:6;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:#d9d2f3}
+.tile span{position:absolute;left:5px;bottom:5px;font-size:10.5px;background:rgba(0,0,0,.55);border-radius:7px;padding:1px 6px;font-weight:500;color:#fff}
+.tag{position:absolute;background:var(--amber);color:#17201F;font-size:12.5px;font-weight:700;padding:4px 9px;border-radius:9px;white-space:nowrap;z-index:8}
+/* C's drawer */
+.dr{position:absolute;left:8px;right:8px;top:30px;border-radius:26px;background:#14181a;box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:5;padding:10px 10px 16px}
+.dr .hd{height:46px;border-radius:23px;background:#22272b;display:flex;align-items:center;gap:9px;padding:0 8px;font-size:15px;font-weight:700}
+.dr .hd svg.av{width:32px;height:32px;flex:none}
+.dr .hd .x{width:30px;height:30px;border-radius:50%;background:#333a40;display:flex;align-items:center;justify-content:center;flex:none}
+.dr .hd .x svg{width:14px;height:14px;fill:none;stroke:#dfe6e4;stroke-width:2.4}
+.dr .hd em{font-style:normal;font-weight:500;font-size:12.5px;color:#98a19e;margin-inline-start:auto;padding-inline-end:6px}
+.dr .msgs{padding:10px 4px 8px;display:flex;flex-direction:column;gap:6px}
+.bub{align-self:flex-start;background:#2a2f34;border-radius:16px;padding:7px 13px;font-size:13.5px;display:flex;gap:7px;align-items:center}
+.bub.me{align-self:flex-end;background:#163A36;color:#DFF3EF}
+.bub svg{width:14px;height:14px;fill:currentColor}
+.dr .row{display:flex;align-items:center;gap:7px;height:60px}
+.dr .tx{flex:1;height:40px;border-radius:20px;border:1.5px dashed #59615f;color:#98a19e;font-size:13px;display:flex;align-items:center;padding:0 11px;min-width:0}
+.dr .caps{position:relative;flex:none}
+.dr .hl{position:absolute;left:150px;right:150px;bottom:6px;height:3px;border-radius:2px;background:#59615f}
+.foot{margin-top:34px;padding-top:26px;border-top:2px solid #c5ccc9}
+.foot h2{font-size:38px;margin-bottom:12px}
+.gs{display:grid;grid-template-columns:1fr 1fr;gap:14px 26px}
+.gs div{background:#fff;border-radius:18px;padding:16px 20px;font-size:26px;line-height:1.3}
+.gs b{display:block;font-size:28px}
+.gs span{color:#135c33;font-weight:700}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-4.500-5.800V4.500a1.500 1.500 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1z"/><path d="M3 4l18 17" stroke="#dfe6e4" stroke-width="2.200"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11z"/></symbol>
+<symbol id="cam" viewBox="0 0 24 24"><path d="M4 7h10a2 2 0 0 1 2 2v1.500l5-3v9l-5-3V15a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></symbol>
+<symbol id="hang" viewBox="0 0 24 24"><path d="M2.500 13.500c5.500-5 13.500-5 19 0l-2.300 3.200-4.200-1.700v-2.600c-2-.6-4-.6-6 0V15l-4.200 1.700z"/></symbol>
+<symbol id="chk" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+<symbol id="exp" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></symbol>
+<symbol id="sharon" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#2f7fd1"/><path d="M6 34c1-9 6-12 14-12s13 3 14 12a20 20 0 0 1-28 0z" fill="#1d5fa8"/><path d="M8 22C6 9 13 4 20 4s14 5 12 18c-1 4-3 5-3 5H11s-2-1-3-5z" fill="#5a3320"/><circle cx="20" cy="18" r="8.500" fill="#f1c9a5"/><path d="M11.500 16c2-5 6-7 9-7s7 2 8.500 7c-3-1-5-3-6-5-2 3-7 5-11.500 5z" fill="#5a3320"/><circle cx="17" cy="18.500" r="1.100" fill="#3a2a22"/><circle cx="23" cy="18.500" r="1.100" fill="#3a2a22"/><path d="M17 22q3 2.500 6 0" stroke="#a3543f" stroke-width="1.300" fill="none" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<h1>Answering from their pill · no countdown</h1>
+<div class="all">In all three: <b>stopped = her ring goes grey and still, with a small ■</b>. Nothing counts down; after 10 s the pill just leaves. <b>Her face never pushes</b>: a tap on it opens the chat, a swipe up puts it away. ○ = my thumb.</div>
+
+<div id="root"></div>
+
+<div class="foot">
+<h2>What may be wrong with Push · my guesses</h2>
+<div class="gs">
+<div><b>1 · Too high to hold</b>The top of a 6.2″ phone, for seconds. <span>→ A</span></div>
+<div><b>2 · Not the app's Push</b>No lock, no camera: no hands-free or video answer. <span>→ A, B, C</span></div>
+<div><b>3 · It took Silence's place</b>The same spot changes its job. <span>→ A, C</span></div>
+<div><b>4 · Maybe no button at all</b>You asked only for "tap the face". <span>→ C</span></div>
+</div>
+</div>
+
+<script>
+const S=(id,w)=>`<svg style="width:${w}px;height:${w}px"><use href="#${id}"/></svg>`;
+function face(x,y,st){ // st: live | stop | sent
+  return `<div class="face ${st=='live'?'live':''}" style="left:${x}px;top:${y}px"><svg class="av"><use href="#sharon"/></svg><div class="ring"></div>${st=='stop'?'<div class="bd stop"></div>':st=='sent'?'<div class="bd sent"><svg><use href="#chk"/></svg></div>':''}</div>`}
+const sil=(x,y)=>`<div class="btn" style="left:${x}px;top:${y}px">${S('bell',22)}</div>`;
+// capsule: p = Push size, h = half width; mode: rest | held | video | solo
+function caps(x,y,p,h,mode,extra){
+  const w=p+2*h, mid=mode=='video'?'mic':'mic';
+  return `<div class="caps ${mode}" style="${x==null?'':`left:${x}px;top:${y}px;`}width:${w}px;height:${p}px"><div class="body"><span style="width:${h}px;display:flex;justify-content:center;padding-left:4px">${S('cam',p*.36)}</span><span style="width:${h}px;display:flex;justify-content:center;padding-right:4px">${S('lock',p*.34)}</span></div><div class="p" style="width:${p}px;height:${p}px">${S(mid,p*.46)}${extra||''}</div></div>`}
+const who=`<div class="who"><svg><use href="#sharon"/></svg></div>`;
+const finger=(x,y)=>`<div class="finger" style="left:${x}px;top:${y}px"></div>`;
+const time=(x,y,t)=>`<div class="time" style="left:${x}px;top:${y}px">${t}</div>`;
+const tile=(x,y,he)=>`<div class="tile" style="left:${x}px;top:${y}px">${he?'ח':'H'}<span>${he?'אני':'me'}</span></div>`;
+const tag=(x,y,t)=>`<div class="tag" style="left:${x}px;top:${y}px">${t}</div>`;
+function app(he){return `<div class="app" ${he?'dir="rtl"':''}><div class="water"></div><div class="search">${he?'חיפוש כאן':'Search here'}</div><div class="sheet">${he?'הביתה · 14 דק׳':'Home · 14 min'}<small>${he?'תנועה קלה':'Light traffic'}</small></div><div class="nav"><i class="on"></i><i></i><i></i><i></i></div><div class="gest"></div></div><div class="status"><span>23:40</span><span>5G ▮</span></div>`}
+function fr(cap,sub,inner,he){return `<div><div class="frame"><div class="in">${app(he)}${inner}</div></div><div class="cap">${cap}</div><div class="capsub">${sub}</div></div>`}
+const FX=128,FY=36,SX=184;           // the pair while she talks
+const talk=face(FX,FY,'live')+sil(SX,FY);
+
+// A: Push low, at the thumb. Push 60 at x 150, y 372 (centre 402 of 563)
+const AX=150,AY=372;
+const A=[
+ fr('1 · Sharon talks','As today: her face and Silence.',talk),
+ fr('2 · She stopped','Grey ring and ■. Silence goes; Push comes low, with her face on it.',face(FX,FY,'stop')+caps(AX,AY,60,0,'solo',who)),
+ fr('3 · I hold Push','It opens into the app\'s Push: camera · Push · lock.',face(FX,FY,'stop')+caps(AX-36,AY,60,36,'held',who)+time(AX+11,AY-30,'0:03')+finger(AX+16,AY+20)),
+ fr('4 · Sent','✓ on her face for a moment. Push waits for more.',face(FX,FY,'sent')+caps(AX,AY,60,0,'solo',who)),
+ fr('Video answer','Hold, slide left to the camera, let go. A tap on the mic stops.',face(FX,FY,'stop')+tile(SX,FY)+caps(AX-36,AY,60,36,'video')),
+ fr('Hebrew','The same: the camera stays left, the lock right.',face(184,FY,'stop')+caps(AX,AY,60,0,'solo',who),true),
+];
+// B: the app's capsule beside her face at the top. Push 48, halves 30 -> 108 wide
+const B=[
+ fr('1 · Sharon talks','As today.',talk),
+ fr('2 · She stopped','Silence gives way to the app\'s Push, small: camera · Push · lock.',face(FX-30,FY,'stop')+caps(SX-30,FY,48,30,'rest')),
+ fr('3 · I hold Push','It glows, my time under it.',face(FX-30,FY,'stop')+caps(SX-30,FY,48,30,'held')+time(SX+8,FY+66,'0:03')+finger(SX+14,FY+12)),
+ fr('4 · Sent','✓ on her face for a moment.',face(FX-30,FY,'sent')+caps(SX-30,FY,48,30,'rest')),
+ fr('Video answer','Slide left to the camera. My picture hangs under the pill.',face(FX-30,FY,'stop')+caps(SX-30,FY,48,30,'video')+tile(SX-9,FY+58)),
+ fr('Hebrew','Her face on the right; the halves keep their sides.',face(SX+30,FY,'stop')+caps(SX-84,FY,48,30,'rest'),true),
+];
+// C: face only; a tap opens the floating chat, Push is there
+function drawer(mode,sent,he,vid){
+  return `<div class="dr" ${he?'dir="rtl"':''}><div class="hd"><svg class="av"><use href="#sharon"/></svg>${he?'שרון':'Sharon'}<em>${he?'סיימה':'stopped'}</em><span class="x">${S('exp',14)}</span></div>
+  <div class="msgs"><div class="bub">${S('mic',14)}0:06</div>${sent?`<div class="bub me">${S('mic',14)}0:03 ✓</div>`:''}${vid?'<div style="height:96px"></div>':''}</div>
+  <div class="row" dir="ltr"><div class="btn s">${S('bell',19)}</div><div class="tx" ${he?'dir="rtl"':''}>${he?'הודעה':'Message'}</div>${caps(null,null,56,32,mode)}<div class="btn s"><svg style="fill:#e0605f"><use href="#hang"/></svg></div></div><div class="hl"></div></div>`}
+const C=[
+ fr('1 · Sharon talks','As today.',talk),
+ fr('2 · She stopped','Only her face, grey with ■. No button.',face(FX,FY,'stop')),
+ fr('3 · Tap her, hold Push','The floating chat opens with its own Push ready.',drawer('held')+finger(222,152)+time(217,112,'0:03')),
+ fr('4 · Sent','My voice is in the chat. Swipe up to close.',drawer('rest',true)),
+ fr('Video answer','Slide left to the camera, as in the chat.',drawer('video',false,false,true)+tile(26,128)),
+ fr('Hebrew','The chat mirrors; the row and halves keep their sides.',drawer('rest',false,true),true),
+];
+function opt(t,rec,one,pm,frames){return `<div class="opt"><h2>${t}${rec?'<span class="rec">recommended</span>':''}</h2><div class="one">${one}</div><div class="pm">${pm}</div><div class="grid">${frames.join('')}</div></div>`}
+document.getElementById('root').innerHTML=
+ opt('A · Push comes low, at my thumb',true,'The app\'s own Push appears where a thumb rests. The pill stays her face only.','<span class="g">easy to hold</span><span class="g">same Push: lock, camera</span><span class="m">a 60 dp circle sits on the app for 10 s</span>',A)+
+ opt('B · The app\'s Push inside the pill',false,'Everything stays in one small row at the top.','<span class="g">covers least</span><span class="g">same Push, smaller</span><span class="m">still high; small halves</span>',B)+
+ opt('C · Only her face',false,'No button on the pill. A tap opens the floating chat; Push is there.','<span class="g">nothing extra on screen</span><span class="g">no accidental push</span><span class="m">two touches; chat covers the top</span>',C);
+</script></body></html>

@@ -28,7 +28,7 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
   grey pill, `lab-drawer-header-pill`, as the drawer's A of 2026-12-20 (hen chose C, then A): the face and name at
   its start, the contact's face ringed while they are on voice, the time and the other ringed faces at its far end,
   `lab-drawer-call`, and the tiles in it grown into a card, `lab-drawer-call-card`; a tap on either: full screen), and when the push ends the
-  pill stays, ended (`lab-chip`, unread `lab-chip-unread`), for 10 s with Push to answer (`call-chip-push`); a tap opens the drawer, a swipe
+  pill stays, ended (`lab-chip`, unread `lab-chip-unread`), for 10 s with Push and its halves to answer (`call-chip-push`; let go on one, the pretend me goes hands-free); a tap opens the drawer, a swipe
   up puts it away. The bar below is kept for when `FloatingView.BAR_SHOWN` is on (its dock button hides while it is off):
   the floating bar as one round face (FaceBar, notifications.md "The floating bar as one round face": the chat's face
   is Push, the half moon in the capsule's far end (`drawMoon`) opens Silence, Chat, Hang up, which take its place, and a tap outside folds them; a menu opened by hand folds by itself

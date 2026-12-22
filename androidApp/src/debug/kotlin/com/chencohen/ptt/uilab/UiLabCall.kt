@@ -225,7 +225,7 @@ internal fun CallLayer(
             }
             looks[com.chencohen.ptt.ui.live.FloatingPush.PUSH]?.takeIf { it.alpha > 0.001f }?.let { l ->
                 val chip = floating.chip
-                com.chencohen.ptt.ui.live.ChipPush(l, chip?.holding == true, chip?.takeIf { it.holding }?.since, 0.4f) { on, send -> floating.onHold("lab", on, send) }
+                com.chencohen.ptt.ui.live.ChipPush("lab", l, floating, chip?.holding == true, chip?.takeIf { it.holding }?.since, 0.4f) {}
             }
             looks[com.chencohen.ptt.ui.live.FloatingPush.SILENCE]?.takeIf { it.alpha > 0.001f }?.let { l ->
                 Box(Modifier.offset(l.x.dp, l.y.dp).size(l.w.dp, l.h.dp), contentAlignment = Alignment.Center) {

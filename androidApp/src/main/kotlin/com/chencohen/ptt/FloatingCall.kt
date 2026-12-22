@@ -31,6 +31,8 @@ import com.chencohen.ptt.talk.live.CallCard
 import com.chencohen.ptt.talk.live.CallChatKeep
 import com.chencohen.ptt.talk.live.CallEnded
 import com.chencohen.ptt.talk.live.CallOfLive
+import com.chencohen.ptt.talk.live.LockKind
+import com.chencohen.ptt.talk.live.MuteGesture.Target
 
 /**
  * The hands-free call in the floating window, over other apps (2026-12-09, hen: the floating window's top row draws
@@ -184,6 +186,7 @@ internal object FloatingCall {
         // (QuickReplyWindow.callDrawn, DrawerMorph).
         val inChat = keep != null && QuickReplyWindow.callDrawn == keep
         floatingNow = view
+        followRun(app, live, now)
         if (keep == chat && inChat == drawnInChat) return
         val was = chat
         chat = keep
@@ -323,9 +326,11 @@ internal object FloatingCall {
     private fun floatingPush(context: Context, state: com.chencohen.ptt.messaging.MessagingState, c: String): com.chencohen.ptt.ui.live.FloatingPush? {
         if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN || FloatingWindows.lockHost != null) return null
         val view = floatingNow
+        val here = liveView(context, state).chat(c)
+        val run = runChat == c
         return com.chencohen.ptt.ui.live.FloatingPush(
             chip = view.chip?.takeIf { it.chat == c },
-            silenced = liveView(context, state).chat(c).bar.silence == com.chencohen.ptt.talk.live.BarButtons.Silence.ON,
+            silenced = here.bar.silence == com.chencohen.ptt.talk.live.BarButtons.Silence.ON,
             unread = state.unread[c] ?: 0,
             onPill = { chat ->
                 Log.i(TAG, "the drawer from the call's pill: $chat")
@@ -341,6 +346,16 @@ internal object FloatingCall {
                 (context.applicationContext as? TalkApp)?.let { FloatingWindows.refloat(it) }
             },
             onHold = { chat, on, send -> answer(context, chat, on, send) },
+            cantHear = here.cantHear.isNotEmpty(),
+            run = run,
+            // Before the run is in the state, what it will offer.
+            mute = if (!run) null else if (!here.meHandsFree) (if (runVideo) Target.CAMERA_OFF else Target.CAMERA_ON)
+                else com.chencohen.ptt.talk.live.MuteGesture.offerFor(true, here.mine?.state, here.mine?.video == true, state.callStage.going),
+            onLock = { chat, kind -> lock(context, chat, kind) },
+            onCamera = { chat, on -> switchCamera(context, chat, on) },
+            onStop = { chat -> stopRun(context, chat) },
+            onWarm = { chat, on -> warming = on; camera(context, chat) },
+            onAskCamera = { chat -> askCamera(context, chat) },
         )
     }
 
@@ -366,6 +381,95 @@ internal object FloatingCall {
             FloatingWindows.store.chipHold(false, send = false)
         }
         FloatingWindows.refloat(app)
+    }
+
+    // My hands-free started from the pill's Push (the shared PillRun): its capsule stays while it goes on.
+    private val pillRun = com.chencohen.ptt.talk.live.PillRun()
+    private var runChat by mutableStateOf<String?>(null)
+    /** My camera goes with it. */
+    private var runVideo by mutableStateOf(false)
+    /** The finger nears the camera half: it opens now, so the video starts fast. */
+    private var warming = false
+    private var previewOn = false
+
+    /** The run as [live] has it at [now] (main thread). */
+    private fun followRun(app: Context, live: com.chencohen.ptt.talk.live.LiveView, now: Long) {
+        val was = runChat ?: return
+        runChat = pillRun.update(now) { live.chat(it).meHandsFree }
+        if (runChat == null) {
+            Log.i(TAG, "hands-free from the pill is over: $was")
+            runVideo = false
+            warming = false
+            camera(app, was)
+        } else if (pillRun.pending) main.postDelayed(again, com.chencohen.ptt.talk.live.PillRun.WAIT_MS)
+    }
+
+    /** Let go on a half of the pill's Push: the push goes on hands-free (the store's Lock), as in the floating chat. */
+    private fun lock(context: Context, chat: String, kind: LockKind) {
+        val app = context.applicationContext as? TalkApp ?: return
+        Log.i(TAG, "hands-free from the pill: $chat ($kind)")
+        if (kind == LockKind.VIDEO) cameraBusy(context)
+        runVideo = kind == LockKind.VIDEO
+        pillRun.locked(chat, System.currentTimeMillis())
+        runChat = chat
+        lockPush(app, kind)
+        FloatingWindows.store.chipHold(false, send = true)
+        camera(context, chat)
+        FloatingWindows.refloat(app)
+    }
+
+    /** The camera on or off while it goes on. */
+    private fun switchCamera(context: Context, chat: String, on: Boolean) {
+        Log.i(TAG, "camera ${if (on) "on" else "off"} from the pill: $chat")
+        if (on) cameraBusy(context)
+        runVideo = on
+        camera(context, chat)
+        lockPush(context.applicationContext, if (on) LockKind.VIDEO else LockKind.VOICE)
+    }
+
+    /** A tap on the teal microphone: my sending ends. */
+    private fun stopRun(context: Context, chat: String) {
+        val app = context.applicationContext as? TalkApp ?: return
+        Log.i(TAG, "stop from the pill: $chat")
+        pillRun.stopped()
+        runChat = null
+        runVideo = false
+        warming = false
+        stopPush(app, chat)
+        runCatching { app.startService(android.content.Intent(app, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_HAND_BACK)) }
+        camera(app, chat)
+        FloatingWindows.refloat(app)
+    }
+
+    /** The camera is another app's: voice only, and said so, as in the chat. */
+    private fun cameraBusy(context: Context) {
+        if (talkVideoCapture?.cameraBusy?.value == true) android.widget.Toast.makeText(context, R.string.talk_camera_busy, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Talk's service keeps the camera open while the finger nears its half and while my video goes on from here. */
+    private fun camera(context: Context, chat: String) {
+        val on = warming || runVideo
+        if (on == previewOn) return
+        previewOn = on
+        runCatching {
+            context.startForegroundService(
+                android.content.Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_PREVIEW)
+                    .putExtra(TalkReadyService.EXTRA_CHAT, chat).putExtra(TalkReadyService.EXTRA_VIDEO, on),
+            )
+        }.onFailure { Log.w(TAG, "no camera from the pill", it) }
+    }
+
+    /** The camera isn't allowed yet: the chat opens, where Android asks. */
+    private fun askCamera(context: Context, chat: String) {
+        warming = false
+        camera(context, chat)
+        runCatching {
+            context.startActivity(
+                android.content.Intent(context, MainActivity::class.java).setAction(TalkNotifications.ACTION_TALK).putExtra(Notifications.EXTRA_USER, chat)
+                    .putExtra(MainActivity.EXTRA_ASK_CAMERA, true)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }.onFailure { Log.w(TAG, "can't ask for the camera", it) }
     }
 
     /**

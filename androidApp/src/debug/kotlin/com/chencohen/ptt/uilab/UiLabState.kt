@@ -58,6 +58,8 @@ class LabState {
      */
     var chip by mutableStateOf<com.chencohen.ptt.talk.live.ChipItem?>(null)
     var drawer by mutableStateOf<String?>(null)
+    /** My hands-free was started from the ended pill's Push: its capsule stays. */
+    var pillRun by mutableStateOf(false)
     /** Outside the app, not in full screen, with no floating bar: the pill has Silence, the chip follows a voice. */
     val noBar: Boolean get() = screen == LabScreen.OUTSIDE && !full && !com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN
     /** The bar's menu (FaceBar.Menu), and a tick that redraws when it changes or its timer runs out. */
