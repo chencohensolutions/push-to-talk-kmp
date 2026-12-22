@@ -1697,7 +1697,7 @@ least 48 dp. Teal is on or live, amber is the silence, red is urgent, as before.
 **When I send to Dana** (כשאני שולח ל…, the feminine form for a woman user; a small teal **Me** chip, אני, before it):
 - A three-way segment **Normal / Whisper / Quiet** (רגיל / בלחש / בשקט; `chat-options-tone-normal/-whisper/-quiet`; Whisper
   with the small **speaker with one wave** and Quiet with the **moon**, each filled teal when chosen, Normal neutral;
-  Whisper since 2026-12-16, see "Whisper" below) and beside it, apart, a red-outlined **Urgent** button with the bell (דחוף;
+  Whisper since 2026-12-16, see "Whisper" below) and beside it, apart, a red-outlined **Urgent** button, the bell alone since Private is beside it (דחוף;
   `chat-options-tone-urgent`, filled red while on). It is one choice (`ChatTones.set`: Whisper, Quiet and Urgent exclude
   each other); tapping the chosen one again goes back to Normal.
 - Under it, while Quiet, Whisper or Urgent is chosen, one line: its length as one folded pill (`chat-options-len`; the
@@ -1849,6 +1849,38 @@ pill over other apps (the floating row) and a group's member pills don't say "wh
 drawer yet; its shared rules (`Whisper`, `ChatTones`) and the wire are ready. Its Swift side doesn't turn a voice down yet,
 so an iPhone listener plays a whisper as an ordinary push and tells it so, as an older app does (`Talk.playsWhispers`,
 on for Android only); its bubble still shows 🔉.
+
+### Private messages (2026-12-22, hen: "a private message is hidden in chat and will be visible only after fingerprint or pin", "in menu, like silent and urgent"; Fable's mock B, mocks/private-message/)
+
+**Private** (פרטי; `chat-options-private`, a crossed eye) sits at the end of the row of Normal / Whisper / Quiet and Urgent, and is
+a switch of its own: whatever the tone, what I send can be private too. Urgent became its bell alone to make room. While on it is
+filled in the page's ink (never teal, which is live), with one line under it: how long, as one folded pill
+(`chat-options-private-len`: **Next message**, its start, 1 hour, Until I turn it off; `PrivateMessages.lengths`, kept in
+`TalkSettings.privates`), and what it covers. The options button carries a small crossed eye on its start corner
+(`chat-options-private-on`), and the writing box says it: faint stripes, a whole grey line in place of the dashes, the crossed eye
+before its words and "Private message…" as its hint. The floating chat follows the switch too, but doesn't show it.
+
+What goes privately: texts, replies, faces, pictures, videos, files and films. Not pushes, voice messages, a push's words, or calls.
+Nothing of it is typed live, and an edit of it isn't shown live either.
+
+**Covered** (`TextMessage.covered`), it is a bubble of one ordinary line whatever is under it: stripes, the crossed eye and "Private
+message" (`chat-private-covered`), its time and how far it got. It is covered on my phone too, on every phone it is on. A tap asks
+for the phone's own unlock (`askToOpenPrivate`: fingerprint or face, else the PIN, pattern or password; there is no code of Talk's
+own), and all of that chat's private messages open together, each with a small crossed eye by its time. They are covered again
+(`Messaging.coverPrivate`) when the chat is left, the app goes to the back or the screen turns off, a minute passes with no
+touch or writing (`PrivateMessages.OPEN_MS`; looking at a private picture counts), or one of them is tapped. A phone with no
+screen lock can't open them, and says so. While any are open the window can't be captured (`NoCaptures`). A long press still
+selects a covered one (delete, reply, info), but it can't be edited until it is open.
+
+What the screens get is the covered copy (`PrivateMessages.cover`, `PrivateCovers`), with no words, picture or face in it, so home,
+notifications, quotes, the floating chat and a group's rows say only "Private message": the real one stays in the store. Home and
+the notifications say so even while the chat is open. **Read** is told only once it is opened; until then the sender sees that it
+arrived.
+
+On the wire it is `Content.privately` (field 51), the whole content inside it and only a placeholder outside, so a phone with an
+older Talk asks to update it and never shows the words. History given to a linked phone, and a restore, keep it private.
+iOS shows it covered; opening it there isn't built yet. It guards against someone looking at the phone; the messages were
+already encrypted end to end.
 
 ### Tell me when (2026-12-17, hen: "i want to be notified somehow when the recipient read the messages or when the recipient becomes available if it phone was offline ... maybe add the features in the quick menu"; the approved mock `notify-read/` in the project's files, "A + B": A, plus only B's "Tell me" chip)
 

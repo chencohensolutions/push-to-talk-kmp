@@ -11,6 +11,12 @@ import com.chencohen.ptt.relay.SendStatus
 import com.chencohen.ptt.relay.UserDevices
 import com.chencohen.ptt.settings.EnrolledDevice
 
+/** Sealed when it is a private message, or an edit or a restore of one ([secret] knows them by id). */
+internal fun Content.sealedIf(secret: (id: String) -> Boolean): Content {
+    val id = text?.id ?: edit?.id ?: restore?.id ?: return this
+    return if (secret(id)) sealed() else this
+}
+
 /** The server refused a Send: [status] is one of `SendStatus`. */
 class SendRefusedException(val status: Int, detail: String) : Exception(detail.ifEmpty { "Refused ($status)" })
 
@@ -30,9 +36,12 @@ internal class Sender(
     private val send: suspend (Send) -> SendResult,
     private val me: () -> EnrolledDevice?,
     private val attempts: Int = 3,
+    /** Whether message [id] is private here: what it says, and every edit and restore of it, goes sealed ([Content.sealed]). */
+    private val secret: (id: String) -> Boolean = { false },
 ) {
     /** Sends [content] to [to]; [routingToken]: their pairing token, for a pair request. Answers the envelope ids. */
     suspend fun send(to: String, content: Content, routingToken: String? = null, pushKind: Int = PushKind.SYNC, ephemeral: Boolean = false, pushUser: String = "", wakeSaving: Boolean = false): List<String> {
+        @Suppress("NAME_SHADOWING") val content = content.sealedIf(secret)
         val self = me() ?: throw IllegalStateException("This phone isn't registered")
         if (engine.sessionDevices(to).isEmpty()) openSessions(self, to, routingToken, only = null)
         repeat(attempts) {

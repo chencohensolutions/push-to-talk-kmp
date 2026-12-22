@@ -13,6 +13,8 @@
     <!-- Phase 3: notifications for texts that come in. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Private messages open with the phone's own unlock. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Phase 5a: talk and voice messages. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
