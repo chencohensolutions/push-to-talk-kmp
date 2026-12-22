@@ -902,7 +902,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         if (seconds - f.lastNoted >= 10) {
             f.lastNoted = seconds
             Log.i(TAG, "$seconds s: " + numbers.replace('\n', ' '))
-            f.live?.chat?.film?.watching()?.takeIf { it.isNotEmpty() }?.let { all -> Log.i(TAG, "${all.size} watching, behind " + all.joinToString { v -> if (v.paused) "paused" else "${v.behindMs} ms" }) }
+            f.live?.chat?.film?.watching()?.takeIf { it.isNotEmpty() }?.let { all -> Log.i(TAG, "${all.size} watching, behind " + all.joinToString { v -> (if (v.paused) "paused" else "${v.behindMs} ms") + (v.missing?.let { ", ${it / 1000} kB not downloaded" } ?: "") }) }
         }
         val going = f.live?.chat?.film?.state?.value
         if (going != null && going.bitrate != f.liveBitrate) {

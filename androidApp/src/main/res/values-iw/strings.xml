@@ -2001,6 +2001,9 @@
     <string name="film_viewer_far">%1$s פיגור</string>
     <string name="film_viewer_paused">בהשהיה</string>
     <string name="film_viewer_waits">בהמתנה</string>
+    <string name="film_viewer_missing">%1$d MB לא ירדו</string>
+    <string name="film_tap_to_hear">אפשר להקיש כדי לשמוע</string>
+    <string name="film_heard">הקול פועל</string>
     <string name="film_more_watching">ועוד %1$d</string>
     <string name="film_nobody">אין צופים עכשיו</string>
     <string name="film_connecting">מתחבר…</string>

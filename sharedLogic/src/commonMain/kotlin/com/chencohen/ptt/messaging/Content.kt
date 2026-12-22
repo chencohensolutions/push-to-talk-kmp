@@ -192,6 +192,8 @@ internal data class WatchingContent(
     @ProtoNumber(3) val moving: Boolean = false,
     @ProtoNumber(4) val paused: Boolean = false,
     @ProtoNumber(5) val gone: Boolean = false,
+    /** How much of the film's file the sender's phone has downloaded so far, in bytes; null: an app that doesn't say. */
+    @ProtoNumber(6) val got: Long? = null,
 )
 
 /**

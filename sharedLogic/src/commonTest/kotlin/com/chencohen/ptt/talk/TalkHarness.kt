@@ -207,6 +207,12 @@ internal class FakeRoom : TalkTransport {
         silenced += identity
     }
 
+    /** Every voice here is silent (I film; FilmHush). */
+    var hushed = false
+    override fun hush(on: Boolean) {
+        hushed = on
+    }
+
     /** Whose voice is being kept now (recordVoice), and what of it. */
     val recording = mutableSetOf<String>()
     private val recorded = mutableMapOf<String, MutableList<ByteArray>>()

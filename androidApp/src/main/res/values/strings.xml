@@ -1978,6 +1978,9 @@
     <string name="film_viewer_far">%1$s behind</string>
     <string name="film_viewer_paused">Paused</string>
     <string name="film_viewer_waits">Waiting</string>
+    <string name="film_viewer_missing">%1$d MB not downloaded</string>
+    <string name="film_tap_to_hear">Tap to hear</string>
+    <string name="film_heard">Sound on</string>
     <string name="film_more_watching">and %1$d more</string>
     <string name="film_nobody">Nobody is watching now</string>
     <string name="film_connecting">Connecting…</string>

@@ -121,7 +121,7 @@ class LiveFilmsTest {
         hen.clock = look.startedAt + 20_000
         watch.shows(17_000, moving = true, paused = false)
         pass(1)
-        assertEquals(listOf(LiveViewer("dana", film.watching().single().name, 3_000, false)), film.watching())
+        assertEquals(LiveViewer("dana", film.watching().single().name, 3_000, false), film.watching().single().copy(missing = null))
         // Both go on: still 3 s, with nothing more said.
         hen.clock += 8_000
         assertEquals(3_000, film.watching().single().behindMs)
@@ -160,6 +160,22 @@ class LiveFilmsTest {
         report.gone()
         assertEquals(4, said.size)
         assertTrue(said.last().gone)
+    }
+
+    @Test
+    fun whatAViewerMissedIsWhatTheirPhoneDidntDownload() {
+        val got = LiveGot()
+        got.add(4, 1_000)
+        got.add(5, 1_000)
+        got.add(4, 1_000)
+        assertEquals(2_000, got.bytes, "read twice, downloaded once")
+        val said = ArrayList<WatchingContent>()
+        LiveReport("m", { 0 }, { got.bytes }) { said += it }.at(8_000, moving = true, paused = false)
+        val viewers = LiveViewers(0, { 10_000 }) { it }
+        viewers.heard("dana", said.single(), there = 6_000)
+        assertEquals(4_000, viewers.all().single().missing)
+        viewers.heard("old", WatchingContent("m", 8_000, moving = true), there = 6_000)
+        assertEquals(null, viewers.all().last().missing, "an app that doesn't say")
     }
 
     @Test

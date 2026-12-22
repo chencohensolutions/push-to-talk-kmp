@@ -5,8 +5,12 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** Someone watching a live film now: [behindMs] behind the stage, or [paused], when that only grows. */
-data class LiveViewer(val user: String, val name: String, val behindMs: Long, val paused: Boolean)
+/**
+ * Someone watching a live film now: [behindMs] behind the stage, or [paused], when that only grows. [missing]: how much of
+ * the film so far their phone hasn't downloaded, in bytes (hen, 2026-12-22: "how much mb each user missed downloading"):
+ * what was filmed before they came, what they jumped over, and what they are behind. Null: their app doesn't say.
+ */
+data class LiveViewer(val user: String, val name: String, val behindMs: Long, val paused: Boolean, val missing: Long? = null)
 
 /**
  * Who watches a film this phone films, as their phones say ([WatchingContent]), and how far behind the stage each is (hen,
@@ -14,20 +18,21 @@ data class LiveViewer(val user: String, val name: String, val behindMs: Long, va
  * they are, never a time of their own clock, so two phones whose clocks differ still agree.
  */
 internal class LiveViewers(private val startedAt: Long, private val now: () -> Long, private val nameOf: (user: String) -> String) {
-    private class Seen(val atMs: Long, val moving: Boolean, val paused: Boolean, val heardAt: Long)
+    private class Seen(val atMs: Long, val moving: Boolean, val paused: Boolean, val heardAt: Long, val missing: Long?)
 
     // In the order they came: the lines don't jump.
     private val seen = MutableStateFlow<Map<String, Seen>>(emptyMap())
 
-    fun heard(user: String, told: WatchingContent) = seen.update {
-        if (told.gone) it - user else it + (user to Seen(told.atMs.coerceAtLeast(0), told.moving, told.paused, now()))
+    /** [there]: how much of the film the server has now, in bytes; what is missing is of that moment, as both go on. */
+    fun heard(user: String, told: WatchingContent, there: Long = 0) = seen.update {
+        if (told.gone) it - user else it + (user to Seen(told.atMs.coerceAtLeast(0), told.moving, told.paused, now(), told.got?.let { got -> (there - got).coerceAtLeast(0) }))
     }
 
     fun all(): List<LiveViewer> {
         val at = now()
         return seen.value.filterValues { at - it.heardAt < GONE_MS }.map { (user, it) ->
             val place = it.atMs + if (it.moving) at - it.heardAt else 0
-            LiveViewer(user, nameOf(user), (at - startedAt - place).coerceAtLeast(0), it.paused)
+            LiveViewer(user, nameOf(user), (at - startedAt - place).coerceAtLeast(0), it.paused, it.missing)
         }
     }
 
@@ -41,7 +46,7 @@ internal class LiveViewers(private val startedAt: Long, private val now: () -> L
  * What a phone that watches a film says of it: at once when it starts, pauses or jumps, and now and then while it plays on,
  * as who films can work out the rest.
  */
-internal class LiveReport(private val messageId: String, private val now: () -> Long, private val send: (WatchingContent) -> Unit) {
+internal class LiveReport(private val messageId: String, private val now: () -> Long, private val got: () -> Long = { 0 }, private val send: (WatchingContent) -> Unit) {
     private var last: WatchingContent? = null
     private var lastAt = 0L
 
@@ -55,7 +60,7 @@ internal class LiveReport(private val messageId: String, private val now: () -> 
             val expected = was.atMs + if (was.moving) passed else 0
             if (moving == was.moving && paused == was.paused && abs(atMs - expected) < DRIFT_MS && passed < EVERY_MS) return
         }
-        val told = WatchingContent(messageId, atMs, moving, paused)
+        val told = WatchingContent(messageId, atMs, moving, paused, got = got())
         last = told
         lastAt = at
         send(told)

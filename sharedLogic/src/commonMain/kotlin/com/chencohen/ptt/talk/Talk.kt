@@ -217,6 +217,9 @@ data class TalkUiState(
     val dismissedBy: Map<String, Map<String, Long>> = emptyMap(),
     /** Pushes not played here because their chat was dismissed: not shown as someone talking (no notification, no window). */
     val dismissedClips: Set<String> = emptySet(),
+    /** I film with the phone's own speaker: pushes are silent ([FilmHush]), but for the chats in [filmHeard]. */
+    val filmQuiet: Boolean = false,
+    val filmHeard: Set<String> = emptySet(),
     /**
      * Pushes whose words go as a text (mine with Send my pushes as text, or a talker's that said so, ClipContent.words),
      * by clip, not drawn in their chat while they go (2026-12-12, hen: "when pushing voice i see a bubble being visible,
@@ -610,7 +613,8 @@ internal class Talk(
 
     /** [path]'s sound plays now and Android hasn't muted it (HeardRules.audible). */
     private fun audible(path: SoundPath): Boolean =
-        HeardRules.audible(path, awake(), soundRights?.granted() ?: true, soundRights?.mutedNow() == true)
+        // While I film the app is on screen, and a player turned down to nothing ([hush]) reads as muted: not asked then.
+        hush.filming || HeardRules.audible(path, awake(), soundRights?.granted() ?: true, soundRights?.mutedNow() == true)
 
     /** My pushes written out and sent as text; theirs kept to show on the pushes I missed (2026-11-30, hen). */
     internal val texts = PushTexts(scope, store, { id -> clipContents(id)?.audio }, publish)
@@ -635,10 +639,75 @@ internal class Talk(
     private fun applyWhisper(burst: Incoming) {
         if (burst.whisper > 0 && onlyWhispersHeard()) loudness.soften()
         val gain = if (burst.whisper > 0) com.chencohen.ptt.messaging.Whisper.gain(burst.whisper, runCatching { volume?.playingShare() }.getOrNull()) else null
-        burst.playback?.soften(gain)
+        burst.playback?.soften(if (burst.hushed) 0.0 else gain)
         if (burst.device != 0 && live?.inRoom(burst.chat) == true) live?.soften(burst.chat, "${burst.from}.${burst.device}", gain)
     }
 
+
+    private val hush = FilmHush()
+
+    /** I film now ([on]), or stopped: what comes meanwhile is silent, unless I tap it or wear earphones ([FilmHush]). */
+    fun filming(on: Boolean) {
+        if (on == hush.filming) return
+        hush.film(on)
+        followHush()
+    }
+
+    /** The sound goes to earphones now, or to the phone's own speaker again. */
+    fun earphones(on: Boolean) {
+        if (on == hush.earphones) return
+        hush.earphones = on
+        followHush()
+    }
+
+    /** [chat]'s pushes sound while I film ([on]), or are silent again: a tap on them. */
+    fun hearWhileFilming(chat: String, on: Boolean) {
+        hush.hear(chat, on)
+        followHush()
+    }
+
+    private fun showHush() {
+        val chats = hush.chats
+        live?.hush(hush.on, chats)
+        _state.update { it.copy(filmQuiet = hush.on, filmHeard = chats) }
+    }
+
+    /** What plays now sounds, or goes silent, as [hush] says. */
+    private fun followHush() {
+        showHush()
+        for (burst in bursts.values.filter { it.playing || (it.heardLive && !it.ended) }) {
+            val silent = hush.silent(burst.chat)
+            if (silent == burst.hushed) continue
+            burst.hushed = silent
+            host?.log("${burst.id}: ${if (silent) "silent, a film is being made" else "heard"}")
+            applyWhisper(burst)
+            val dim = if (burst.playing) "play:${burst.id}" else "live:${burst.id}"
+            if (silent) {
+                dimmer.quiet(dim)
+                continue
+            }
+            // Heard from here on: no longer one to keep for later.
+            if (burst.unseenSound) burst.keepWhole = false
+            burst.aloud = true
+            dimmer.heard(dim)
+            loudIfUrgent(burst)
+            tell(burst, heardStatus(burst))
+        }
+    }
+
+    /** [burst] is about to be heard here: silent while I film, or aloud. True when silent. */
+    private fun beginHush(burst: Incoming): Boolean {
+        hush.begins(burst.chat, now())
+        showHush()
+        burst.hushed = hush.silent(burst.chat)
+        if (!burst.hushed) burst.aloud = true
+        return burst.hushed
+    }
+
+    /** [burst] ended and its sound was never on: kept to play later, with a silent notice. */
+    private fun missedSound(burst: Incoming) {
+        if (burst.unseenSound) host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, HeardStatus.SAVED_SILENT)
+    }
 
     /** [burst] is heard here now: an urgent one raises the volume talk plays on (TalkLoudness.urgent). */
     private fun loudIfUrgent(burst: Incoming) {
@@ -1637,7 +1706,7 @@ internal class Talk(
         if (talker != null) {
             store.message(burstId)?.let { m ->
                 val c = m.clip
-                val heardLive = bursts[burstId]?.heardLive == true
+                val heardLive = bursts[burstId]?.let { it.heardLive && !it.unseenSound } == true
                 if (c != null && (c.durationMs <= 0 || heardLive && !c.heard)) {
                     val length = c.durationMs.takeIf { it > 0 } ?: (now() - talker.since).coerceAtLeast(TalkAudioFormat.FRAME_MS.toLong())
                     store.putMessage(m.copy(read = m.read || heardLive, readUntold = m.readUntold || (!m.read && heardLive), clip = c.copy(durationMs = length, heard = c.heard || heardLive)))
@@ -1648,6 +1717,9 @@ internal class Talk(
         if (!keepOnRow) listenedOut(chat, burstId)
         bursts[burstId]?.let { burst ->
             if (talker?.handsFree == true || talker == null) burst.handsFree = true
+            hush.ends(chat, now())
+            // By the room its sound is over now; by its clip once that has played ([done]).
+            if (burst.heardLive && !burst.ended) missedSound(burst)
             finishRecording(burst)
             burst.ended = true
             if (burst.words) wordsCome(burst)
@@ -2160,6 +2232,11 @@ internal class Talk(
         var checkAudible = false
         /** Couldn't be played out loud ([cantPlay]): its playback's end doesn't count it heard. */
         var unheard = false
+        /** Silent now, I film ([FilmHush]); and whether any of it was heard aloud. */
+        var hushed = false
+        var aloud = false
+        /** Only its pictures were seen: its sound still waits to be heard. */
+        val unseenSound: Boolean get() = hushed && !aloud
         val splitter = TalkVideo.Splitter()
         val createdAt = now()
         /** When its last segment came here (live or fetched); 0 before any. Beats count through [signs]. */
@@ -2213,6 +2290,12 @@ internal class Talk(
         if (!burst.recording) return
         burst.recording = false
         val packets = live?.takeVoice("${burst.from}.${burst.device}").orEmpty()
+        // Silent while I filmed, and its own clip comes too: that one is kept, its pictures with it.
+        if (burst.unseenSound && burst.keepWhole && burst.segments.isNotEmpty()) {
+            burst.keepWhole = false
+            if (!burst.kept) follow(burst)
+            return
+        }
         if (!burst.keepWhole) return keepHeard(burst, packets)
         burst.keepWhole = false
         saveRecorded(burst, packets)
@@ -2291,6 +2374,8 @@ internal class Talk(
         flush(last = true)
         // Heard in person (Together.kt): nothing missed, no notice.
         if (burst.told == HeardStatus.IN_PERSON) return
+        // Silent while I filmed: told as it ended ([missedSound]).
+        if (burst.unseenSound) return
         host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, if (burst.told == HeardStatus.SAVED_QUIET) HeardStatus.SAVED_QUIET else HeardStatus.SAVED_DISMISSED)
     }
 
@@ -2705,7 +2790,7 @@ internal class Talk(
     internal fun heardHere(id: String): Boolean {
         if (id in _state.value.dismissedClips) return false
         bursts[id]?.let { b ->
-            if (b.unheard) return false
+            if (b.unheard || b.unseenSound) return false
             if (b.heardLive || b.playing || b.play) return true
         }
         val m = store.message(id) ?: return false
@@ -2972,6 +3057,14 @@ internal class Talk(
                     cantPlay(burst)
                     return drain(burst)
                 }
+                if (beginHush(burst)) {
+                    // I film: their pictures only, the voice kept whole to play later unless I turn it on.
+                    burst.keepWhole = true
+                    tell(burst, HeardStatus.SAVED_SILENT)
+                    if (burst.video) videoOut?.begin(burst.id)
+                    ack(burst)
+                    return drain(burst)
+                }
                 // Others' music dims while it's heard (2026-11-25, hen); before telling, so the volume told is the
                 // one it plays at (TalkHeardContent.volume).
                 dimmer.heard("live:${burst.id}")
@@ -3070,10 +3163,13 @@ internal class Talk(
         // Heard while it plays (a played burst's end is its playback's, not its floor's). Playing first, so a whisper
         // raises no Talk volume (onlyWhispersHeard).
         burst.playing = true
-        dimmer.heard("play:${burst.id}")
-        loudIfUrgent(burst)
+        val silent = beginHush(burst)
+        if (!silent) {
+            dimmer.heard("play:${burst.id}")
+            loudIfUrgent(burst)
+        }
         // On screen it sounds; off screen HEARING waits for the first of it played, unmuted ([progress]; 2026-11-30).
-        if (awake()) tell(burst, heardStatus(burst)) else burst.checkAudible = true
+        if (silent) tell(burst, HeardStatus.SAVED_SILENT) else if (awake()) tell(burst, heardStatus(burst)) else burst.checkAudible = true
         burst.beside = beside
         val now = NowPlaying(burst.chat, burst.id, burst.from, live = true, video = burst.video)
         _state.update { if (beside) it.copy(alsoPlaying = it.alsoPlaying + now, queued = it.queued - burst.id) else it.copy(playing = now, queued = it.queued - burst.id) }
@@ -3085,7 +3181,7 @@ internal class Talk(
             onDone = { scope.launch { done(burst.id) } },
         )
         // A whisper plays at its level of this phone's full loudness (Whisper.gain).
-        if (burst.whisper > 0) applyWhisper(burst)
+        if (burst.whisper > 0 || silent) applyWhisper(burst)
         drain(burst)
         watchPlayback(burst)
         // Begun after its floor ended, or woken for it with no floor seen here, with nothing of it here yet: only the
@@ -3191,12 +3287,13 @@ internal class Talk(
         store.message(burst.id)?.let { m ->
             // Neither played nor heard live here: a missed push, shown in the chat as its bubble (docs/design.md, "Fresh
             // pushes only play by themselves").
-            val missed = !burst.play && !burst.heardLive && !burst.playing
+            val silent = burst.unseenSound
+            val missed = silent || !burst.play && !burst.heardLive && !burst.playing
             val duration = burst.frames.toLong() * TalkAudioFormat.FRAME_MS
             // Heard in person (Together.kt): kept to play later, but read: nothing waits here unheard.
             val inPerson = burst.told == HeardStatus.IN_PERSON
-            val heardNow = burst.play || burst.heardLive || inPerson
-            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || heardNow, readUntold = m.readUntold || (!m.read && heardNow)))
+            val heardNow = !silent && (burst.play || burst.heardLive) || inPerson
+            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive && !silent, missed = c.missed || missed) }, read = m.read || heardNow, readUntold = m.readUntold || (!m.read && heardNow)))
             // Its talker's words come as a text: not written out here. Else a missed one, and, as a fallback (2026-12-10,
             // hen: "the local transcribing of incoming voice is as fallback and could be disabled"), one played here
             // that its talker held all along.
@@ -3452,7 +3549,8 @@ internal class Talk(
                 it.checkAudible = false
                 if (audible(SoundPath.CLIP)) tell(it, heardStatus(it)) else cantPlay(it)
             }
-            if (!it.unheard) store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, readUntold = m.readUntold || !m.read, clip = c.copy(heard = true))) } }
+            missedSound(it)
+            if (!it.unheard && !it.unseenSound) store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, readUntold = m.readUntold || !m.read, clip = c.copy(heard = true, missed = false))) } }
             publish()
         }
         if (_state.value.playing?.clip == id) {

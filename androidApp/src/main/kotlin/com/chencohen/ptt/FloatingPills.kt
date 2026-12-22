@@ -465,6 +465,15 @@ internal object FloatingPills {
                 paintSilence()
             }
 
+        /** While I film: they are heard, or silent until a tap; the speaker is in the bell's place. Null: I don't film. */
+        var sound: Boolean? = null
+            set(value) {
+                if (field == value) return
+                field = value
+                silence?.setImageResource(if (value == null) R.drawable.ic_bubble_bell_off else if (value) R.drawable.ic_sound_on else R.drawable.ic_sound_off)
+                silence?.contentDescription = view.context.getString(if (value == null) R.string.talk_silence else if (value) R.string.film_heard else R.string.film_tap_to_hear)
+            }
+
         private fun paintSilence() {
             val s = silence ?: return
             (s.background as GradientDrawable).setColor(if (silenceLit) FloatingLook.MUTED_FILL else if (light) 0x14000000 else FloatingLook.MUTE_FILL)

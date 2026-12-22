@@ -243,8 +243,11 @@ class LiveFilms internal constructor(
 
     /** [user]'s phone says where in a film of [chat]'s it is. */
     internal fun heard(chat: String, user: String, watching: WatchingContent) {
-        going[watching.id]?.takeIf { it.chat == chat }?.viewers?.heard(user, watching)
+        going[watching.id]?.takeIf { it.chat == chat }?.let { it.viewers.heard(user, watching, it.sending.there) }
     }
+
+    /** What of each film watched here was downloaded, by its file, for as long as the app runs. */
+    private val downloaded = HashMap<String, LiveGot>()
 
     /** Film [itemId] of [messageId] to be watched; null: it isn't one, or not known here. */
     fun watch(messageId: String, itemId: String): LiveFilmWatch? {
@@ -252,15 +255,16 @@ class LiveFilms internal constructor(
         val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return null
         val clip = item.clip?.takeIf { MediaSharing.validBlob(it.blob) } ?: return null
         val live = item.live?.takeIf { MediaSharing.validBlob(it.index.blob) } ?: return null
+        val got = downloaded.getOrPut(clip.blob) { LiveGot() }
         return LiveFilmWatch(
             LiveWatch(
                 LiveSend.Blob(clip.blob, media.keyOf(item, clip, MediaCrypto.Part.CLIP)),
                 LiveSend.Blob(live.index.blob, media.keyOf(item, live.index, MediaCrypto.Part.LIVE_INDEX)), blobs, scope,
                 // This phone filmed it: no need to ask the server.
-                kept = files.read(live.index.blob), cut = live.cut,
+                kept = files.read(live.index.blob), cut = live.cut, got = got,
             ),
             // Who films it hears of it; nobody hears of my own, or of one that is over.
-            if (message.outgoing || live.endedAt != 0L) null else LiveReport(messageId, now) { told -> scope.launch { tellWatching(message.user, told) } },
+            if (message.outgoing || live.endedAt != 0L) null else LiveReport(messageId, now, { got.bytes }) { told -> scope.launch { tellWatching(message.user, told) } },
         ) { at -> media.streamClip(messageId, itemId, at) }
     }
 

@@ -19,6 +19,17 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
   Someone who went back shows "4:50 behind", someone who paused "Paused". A phone that watches says where in the film it is when that
   changes and every ten seconds (`WatchingContent`, end to end, live only; `media/live/LiveViewers.kt`), and one not heard of for 25 seconds is gone.
   Who hides being online isn't shown, nor who has an older app.
+  Beside it is **how many MB of the film their phone hasn't downloaded** (hen, 2026-12-22: "i want also to know how much mb each user missed
+  downloading"): what was filmed before they came, what they jumped over and what they are behind. Their phone counts what it read (a piece read
+  twice counts once, for as long as the app runs) and says it with its place; this phone takes it from what the server had then. Under 1 MB nothing is said.
+- **A push while filming** (hen, 2026-12-22: "i want to be able to receive video push while filming and streaming", then "Silent, tap to hear"):
+  it shows in the floating row over the camera, as over any other app, so Talk needs its Display over other apps right. Without earphones
+  its sound is off, because the phone's speaker is beside its microphone and their voice would be in both films: "Tap to hear" with a crossed
+  speaker is on their video, the speaker is in the bell's place on their voice pill. A tap turns it on, and another off (the chat doesn't open over
+  the camera). It stays on through their renewals and for 10 seconds after, then the next push is silent again. With wired or Bluetooth earphones it
+  plays at once (Android says a Bluetooth speaker the same way, so it plays there too). A push never heard stays unheard in its chat, to play later, with a
+  silent notice, and its talker sees what they see for a phone on silent. While the camera is open talk plays as media, not on the call volume, so the
+  phone's sound isn't turned to a call's under the film's microphone. The rules are `talk/FilmHush.kt`.
 - **The live quality** goes between 5, 3 and 1.5 Mbit/s by itself (`LiveSpeed`): down as soon as the server falls behind, up after 20
   seconds with room for more; the card's choice is the most it may be.
 - **A lost connection loses nothing.** The film is sealed into a file here and goes up from there, so the server falls behind and

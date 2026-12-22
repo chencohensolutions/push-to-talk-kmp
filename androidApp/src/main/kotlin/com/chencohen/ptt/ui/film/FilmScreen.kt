@@ -476,16 +476,19 @@ private fun Viewers(state: FilmState, dim: Modifier) = Row(dim.testTag("film-vie
 
 private const val VIEWERS = 4
 
-/** "3 s behind", "4:50 behind", "Paused". [held]: the live is paused, so they all wait for it. */
+/** "3 s behind", "4:50 behind", "Paused", then the megabytes of the film their phone never downloaded. [held]: the live is paused, so they all wait for it. */
 @Composable
 private fun behind(viewer: LiveViewer, held: Boolean): String {
     val seconds = ((viewer.behindMs + 500) / 1000).toInt()
-    return when {
+    val place = when {
         viewer.paused -> stringResource(R.string.film_viewer_paused)
         held -> stringResource(R.string.film_viewer_waits)
         seconds < 60 -> stringResource(R.string.film_viewer_behind, seconds)
         else -> stringResource(R.string.film_viewer_far, FilmRoom.clock(seconds))
     }
+    // Under a megabyte is only what is on its way.
+    val missing = (viewer.missing ?: 0) / 1_000_000
+    return if (missing < 1) place else "$place · " + stringResource(R.string.film_viewer_missing, missing.toInt())
 }
 
 /** "2 h 10 min", "12 min". */
