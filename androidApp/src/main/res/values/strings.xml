@@ -1200,6 +1200,12 @@
     <string name="chat_attach_gallery">Gallery</string>
     <string name="chat_attach_file">File</string>
     <string name="chat_attach_camera">Camera</string>
+    <string name="chat_camera_cant">Couldn’t open the camera. Check that Talk is allowed to use it.</string>
+    <string name="chat_camera_not_saved">A photo couldn’t be saved.</string>
+    <plurals name="chat_camera_more">
+        <item quantity="one">%d photo taken. Take another, or go back to add it.</item>
+        <item quantity="other">%d photos taken. Take another, or go back to add them.</item>
+    </plurals>
     <string name="media_picture">Picture</string>
     <string name="media_video">Video</string>
     <string name="media_clip_unmute">Sound on</string>

@@ -1248,7 +1248,9 @@ pictures edge to edge (taking the whole height when they need it, the caption bo
 2026-11-28, hen: "make it full height if needed so i could view all images before i send"; the box's top stops just under
 the chat's header, measured, 2026-12-06, hen: "the textbox is clipped when too many photos in message") between two half bubbles outlined in the
 writing colour on my side, a bubble's widest (78% of the screen, as the sent ones). The bottom one is the text box: a
-bin (don't send), the caption and Send. The top half already says where and when they were taken. Sent with a caption, the whole box (a picture of it as
+bin (don't send), the caption and Send. What was already written in the chat's box when the pictures came is their
+caption (2026-12-22, hen: "it should be added to the text"), no longer a draft shown live; the bin puts the caption
+back in the box. The top half already says where and when they were taken. Sent with a caption, the whole box (a picture of it as
 drawn) flies into the message's place in the chat, as a sent text does, and the message shows the frame it lands;
 sent first, nothing moves: the message takes the pictures' place above the caption box. Send sends them as one message with the caption, and nothing moves sideways.
 The previews start uploading as soon as they are picked (hen: "start sending the images to server before writing");
@@ -1291,8 +1293,12 @@ A picture in the chat is drawn at its composition's shape, cut around its point 
 
 The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"; "many in
 one go"): the phone's own camera opens. The camera is
-asked for one shot at a time into a gallery entry Talk makes in DCIM/Camera and opens again after each shot; Back ends
-the round and its shots join the draft (no photo permission is asked, 2026-11-30, hen). Every shot is an ordinary photo in the gallery, kept after it is sent
+asked for one shot at a time and opens again after each one, a short message saying how many were taken; Back ends the
+round, and its shots join the draft (no photo permission is asked, 2026-11-30, hen; the camera's is, once, as Android
+won't open the camera app for Talk without it). It writes into a file of Talk's (cache/shots, through the FileProvider),
+and Talk puts the shots in DCIM/Camera at the round's end: handed a gallery entry that was still pending, which only its
+owner may open, Samsung's camera crashed on OK and the photo was lost (2026-12-22, hen: "the camera crashes without
+handling the file"). Every shot is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
 
 ## Replies, under what they answer and in a sheet (2026-11-29, hen: "1 · Lift", then "Under")

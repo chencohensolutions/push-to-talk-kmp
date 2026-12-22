@@ -212,6 +212,24 @@
 			<string>%ld תגובות</string>
 		</dict>
 	</dict>
+	<key>chat_camera_more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>צולמה תמונה אחת. אפשר לצלם עוד, או לחזור אחורה כדי להוסיף אותה.</string>
+			<key>two</key>
+			<string>צולמו %ld תמונות. אפשר לצלם עוד, או לחזור אחורה כדי להוסיף אותן.</string>
+			<key>other</key>
+			<string>צולמו %ld תמונות. אפשר לצלם עוד, או לחזור אחורה כדי להוסיף אותן.</string>
+		</dict>
+	</dict>
 	<key>notify_tell_arrived</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
