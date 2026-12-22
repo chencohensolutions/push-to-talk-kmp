@@ -351,6 +351,7 @@ shared videos and films of Film live, live ones too, are alike in this (`VideoTu
   plays; scrolled away and back, it plays again.
 - Its row says all of it: Pause, the bar, and the speaker, which turns this one's sound on or off. Play by hand is with
   sound. While one plays with its sound none plays by itself; that one stops when it leaves the screen.
+- One whose video isn't on the phone yet, or a push kept with its voice only, doesn't keep the others waiting.
 - Paused by hand it stays paused, and nothing else starts, until it is scrolled away.
 - Not under a full screen, nor with the app left. In silence it leaves other apps' sound alone, and a push seen so doesn't
   count as heard. A film is downloaded only while it plays, from 250 ms after it stands there, so a fling downloads nothing.

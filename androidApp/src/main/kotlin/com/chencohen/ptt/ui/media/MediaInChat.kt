@@ -1076,7 +1076,8 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     }
     // Without turns (a draft) it plays as it is shown.
     val turns = LocalVideoAutoplay.current.takeIf { play.auto }
-    if (turns != null) Watch(turns, play)
+    // One that isn't here yet keeps no other waiting.
+    if (turns != null && (kept || given != null)) Watch(turns, play)
     val turn = play.auto && (turns == null || turns.current === play)
     if (given == null && (!kept || !turn && !play.wanted && play.on == null)) return
     val player = remember(clip, given) {
