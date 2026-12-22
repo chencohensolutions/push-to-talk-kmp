@@ -75,6 +75,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -104,6 +107,9 @@ private const val MOVE = 300
 
 /** A press on a zoom button this long leaves the dial open. */
 private const val HOLD_MS = 500L
+
+/** Stop's hold: a second felt slow (hen, 2026-12-22). */
+private const val STOP_MS = 400
 
 /**
  * Talk's camera (hen chose Fable's design A, 2026-12-22; docs/screens/film-test.md): the picture fills the screen, what a
@@ -516,9 +522,9 @@ private fun SoundLevel(camera: FilmActions, natural: Boolean, dim: Modifier, pre
 private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(FilmColors.Hairline))
 
 @Composable
-private fun SettingRow(name: String, note: String? = null, control: @Composable () -> Unit) {
+private fun SettingRow(name: String, note: String? = null, touch: Modifier = Modifier, control: @Composable () -> Unit) {
     Rule()
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).then(touch), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Words(name, FilmType.Row)
             if (note != null) Words(note, FilmType.Small, color = FilmColors.Muted, lines = 2)
@@ -526,6 +532,11 @@ private fun SettingRow(name: String, note: String? = null, control: @Composable 
         control()
     }
 }
+
+/** On or off, by a tap anywhere on the row (hen, 2026-12-22). */
+@Composable
+private fun SwitchRow(name: String, note: String?, on: Boolean, tag: String, turn: () -> Unit) =
+    SettingRow(name, note, Modifier.testTag(tag).semantics { toggleableState = ToggleableState(on) }.press(press = turn)) { FilmSwitch(on) }
 
 /** What is set before filming, and stays for the whole film. */
 @Composable
@@ -557,23 +568,23 @@ private fun Settings(state: FilmState, camera: FilmActions, grid: Boolean, onGri
         Words(" · ${state.free / 1_000_000_000} GB free", FilmType.Body, color = FilmColors.Muted)
     }
     Spacer(Modifier.height(10.dp))
-    SettingRow("HDR", "Truer stage lights") { FilmSwitch(choice.hdr, Modifier.testTag("film-hdr")) { camera.choose(choice.copy(hdr = !choice.hdr)) } }
-    SettingRow("Pictures a second") {
+    SwitchRow("HDR", "Truer stage lights", choice.hdr, "film-hdr") { camera.choose(choice.copy(hdr = !choice.hdr)) }
+    SettingRow("Pictures a second", touch = Modifier.press { camera.choose(choice.copy(fps = if (choice.fps == 30) 60 else 30)) }) {
         FilmChoiceRow(listOf(30 to "30", 60 to "60"), choice.fps, { Modifier.testTag("film-fps-$it") }) { camera.choose(choice.copy(fps = it)) }
     }
-    if (state.steadies) SettingRow("Stabilizer", "Steadier, a little closer in") { FilmSwitch(choice.steady, Modifier.testTag("film-steady")) { camera.choose(choice.copy(steady = !choice.steady)) } }
+    if (state.steadies) SwitchRow("Stabilizer", "Steadier, a little closer in", choice.steady, "film-steady") { camera.choose(choice.copy(steady = !choice.steady)) }
     SettingRow("Sound quality", "The original's, kbit/s") {
         FilmChoiceRow(state.sounds.map { it to "${it / 1000}" }, choice.soundBitrate, { Modifier.testTag("film-sound-${if (it == state.sounds.last()) "best" else "${it / 1000}"}") }) { camera.choose(choice.copy(soundBitrate = it)) }
     }
     NaturalSound(state, camera)
-    SettingRow("Grid") { FilmSwitch(grid, Modifier.testTag("film-grid"), turn = onGrid) }
-    SettingRow("Test numbers") { FilmSwitch(numbers, Modifier.testTag("film-show-numbers"), turn = onNumbers) }
+    SwitchRow("Grid", null, grid, "film-grid", onGrid)
+    SwitchRow("Test numbers", null, numbers, "film-show-numbers", onNumbers)
 }
 
 /** Before filming and during it. */
 @Composable
-private fun NaturalSound(state: FilmState, camera: FilmActions) = SettingRow("Natural sound", "As the microphone hears it, best for music") {
-    FilmSwitch(state.choice.natural, Modifier.testTag("film-natural")) { camera.choose(state.choice.copy(natural = !state.choice.natural)) }
+private fun NaturalSound(state: FilmState, camera: FilmActions) = SwitchRow("Natural sound", "As the microphone hears it, best for music", state.choice.natural, "film-natural") {
+    camera.choose(state.choice.copy(natural = !state.choice.natural))
 }
 
 /** The live side, from its chip: pausing it, and what the test lets be tried while filming. */
@@ -594,12 +605,12 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
     Spacer(Modifier.height(7.dp))
     Words("You keep filming.", FilmType.Small, color = FilmColors.Muted)
     Spacer(Modifier.height(10.dp))
-    if (state.steadies) SettingRow("Stabilizer", "Turning it stops the film for half a second") { FilmSwitch(choice.steady, Modifier.testTag("film-steady")) { camera.choose(choice.copy(steady = !choice.steady)) } }
+    if (state.steadies) SwitchRow("Stabilizer", "Turning it stops the film for half a second", choice.steady, "film-steady") { camera.choose(choice.copy(steady = !choice.steady)) }
     NaturalSound(state, camera)
     SettingRow("Live quality", "Mbit/s") {
         FilmChoiceRow(listOf(5_000_000 to "5", 3_000_000 to "3", 1_500_000 to "1.5"), choice.liveBitrate, { Modifier.testTag("film-live-$it") }) { camera.choose(choice.copy(liveBitrate = it)) }
     }
-    SettingRow("Test numbers") { FilmSwitch(numbers, Modifier.testTag("film-show-numbers"), turn = onNumbers) }
+    SwitchRow("Test numbers", null, numbers, "film-show-numbers", onNumbers)
 }
 
 // ---- the bottom ----
@@ -897,7 +908,7 @@ private fun Photo(places: FilmPlaces, dim: Modifier, press: () -> Unit) {
 
 /**
  * The slide that starts and the Stop it becomes: one shape. The slide's end past 85% starts the film; the knob turns
- * into Stop's square and the track into its ring. Stop has to be held a second.
+ * into Stop's square and the track into its ring. Stop has to be held a moment, so a finger that brushes it ends nothing.
  */
 @Composable
 private fun GoAndStop(state: FilmState, places: FilmPlaces, least: Modifier, hinted: Boolean, film: () -> Unit) {
@@ -981,7 +992,7 @@ private fun GoAndStop(state: FilmState, places: FilmPlaces, least: Modifier, hin
             awaitEachGesture {
                 awaitFirstDown().consume()
                 val fill = scope.launch {
-                    held.animateTo(1f, tween(1_000, easing = LinearEasing))
+                    held.animateTo(1f, tween(STOP_MS, easing = LinearEasing))
                     touch.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (now.filming) begin()
                 }

@@ -718,6 +718,7 @@ class Filmer(private val context: Context) : FilmActions {
 
     private fun endFilm(why: String?) {
         val f = film ?: return
+        val asked = SystemClock.elapsedRealtime()
         film = null
         _state.update { it.copy(filming = false, ending = true, ready = false) }
         // The camera first stops feeding the original, then each encoder gives what is still inside.
@@ -734,6 +735,7 @@ class Filmer(private val context: Context) : FilmActions {
             "sound distorted ${f.sound.distorted} times, hottest ${HEAT.getOrElse(f.hottest) { "?" }}, battery ${f.batteryAtStart}% to ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%" +
             _state.value.marks.let { if (it.isEmpty()) "" else ", marked at " + it.joinToString { at -> FilmRoom.clock(at) } }
         _state.value.choice.hand.exposure?.let { Log.i(TAG, "light by hand at the end: asked ISO ${it.iso}, ${it.shutter / 1000} us; the camera used ISO ${exposureNow.iso}, ${exposureNow.shutter / 1000} us") }
+        Log.i(TAG, "saving took ${SystemClock.elapsedRealtime() - asked} ms")
         Log.i(TAG, "filmed: ${way?.words}, ${if (_state.value.choice.steady) "on" else "off"} at the end: $summary")
         _state.update {
             it.copy(

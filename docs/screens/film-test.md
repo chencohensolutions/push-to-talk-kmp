@@ -27,7 +27,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 `camera-final/`), with what isn't built yet left out: who it goes to, who is watching, messages, sending a photo.
 
 - **Below**, always in the same place: Focus, Light, Colour, ISO and Shutter, the zoom, and the slide that starts the film and turns
-  into Stop (held for a second). Beside Stop, Mark and Photo. Sideways they are three columns at the right.
+  into Stop (held for 0.4 seconds; a second felt slow). Beside Stop, Mark and Photo. Sideways they are three columns at the right.
 - **The five buttons** are round, close together, with no names (hen, 2026-12-22; first drawn in the project's files,
   `camera-slide/`). Under each icon is the value there is now, also while the camera sets it: focus 0 near to 100 far, light in
   stops, colour -100 cool to +100 warm, ISO, and the shutter's time. White is set by hand; a padlock is locked.
@@ -39,7 +39,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
   holding a zoom button half a second. Auto, or two taps on a white button, gives the control back to the camera.
 - **On the picture**: a tap sets focus and light for that spot; a long press also locks both, until a tap; two fingers zoom.
   While a ruler is open a tap only puts it away and changes nothing (hen, 2026-12-22).
-- **Above**: before filming, the pill with what is set for the whole film, and the room left. While filming, the time
+- **Above**: before filming, the pill with what is set for the whole film (a tap anywhere on a row turns its switch), and the room left. While filming, the time
   (a tap opens the live film's card), the sound's level, left and right (hen, 2026-12-22; orange once it distorts), and the time left when it is under 15
   minutes. After four seconds untouched it all dims; Stop, Photo, Mark and Resume still answer at once.
 - The places are in sharedLogic, `film/FilmPlaces.kt`; the zoom's scale in `ZoomDial.kt`, a touch's place on the sensor

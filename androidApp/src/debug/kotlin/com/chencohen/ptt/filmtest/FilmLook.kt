@@ -142,11 +142,9 @@ internal fun RoundButton(icon: ImageVector, modifier: Modifier = Modifier, press
     Box(Modifier.size(36.dp).background(FilmColors.Scrim, CircleShape), Alignment.Center) { FilmIcon(icon, 20.dp) }
 }
 
-/** On or off. */
+/** On or off; its row takes the tap. */
 @Composable
-internal fun FilmSwitch(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, turn: () -> Unit) = Box(
-    modifier.size(46.dp, 44.dp).press(enabled, turn), Alignment.Center,
-) {
+internal fun FilmSwitch(on: Boolean) = Box(Modifier.size(46.dp, 44.dp), Alignment.Center) {
     Box(Modifier.size(46.dp, 28.dp).background(if (on) Color.White else Color(0x38FFFFFF), CircleShape).padding(4.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(Modifier.size(20.dp).background(if (on) FilmColors.Ink else Color.White, CircleShape))
     }
