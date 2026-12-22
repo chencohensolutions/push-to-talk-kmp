@@ -49,6 +49,10 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 - **Over**: its length takes the chip's place, and it is an ordinary video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
   "Live · started 21:04", then "Dana finished filming".
+- **Push over the live film** (hen, 2026-12-22: "maybe add push button when viewing live?", "i want to be able to see their expressions"): on the
+  full screen the chat's own Push, with its camera and lock halves, is over the controls while someone else's film is live (`ui/contacts/FilmPush.kt`). It comes and goes with them,
+  and stays while I push, with my own picture over it when I send video. The film plays softly here meanwhile. Who films sees and hears it as any push while
+  filming. Only when the film was opened from its chat, which stays under it and keeps the push going.
 - **Marks** are yellow lines on the bar; a finger let go beside one lands on it.
 - **The place** (hen, 2026-12-22) is a line over the controls, naming where the film is at this moment. A tap opens the way it was filmed along,
   north up, with a dot that moves with the film; a tap on the way goes to that moment. It is drawn by Talk (`FilmMap`), without streets: a map
@@ -58,6 +62,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 |---|---|
 | The live chip, the row, Play, the bar, Live | `film-live`, `film-row`, `film-play`, `film-seek`, `film-to-live` |
 | Why it holds | `film-held` |
+| Push on the full screen (its button is `chat-push`), my picture over it | `film-push`, `film-push-me` |
 | The place, the way | `film-place-line`, `film-way` |
 
 **How it goes** (sharedLogic `media/live/`): `LiveMp4`'s fragments are sealed as any clip and sent to an open blob; beside it an index blob of sealed lines

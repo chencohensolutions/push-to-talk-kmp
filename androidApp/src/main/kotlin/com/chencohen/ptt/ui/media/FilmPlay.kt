@@ -170,9 +170,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         position = ms
     }
 
-    var muted: Boolean
-        get() = player.volume == 0f
-        set(value) { player.volume = if (value) 0f else 1f }
+    /** Soft while I push over it: they'd hear the film again through my microphone. */
+    fun soft(on: Boolean) { player.volume = if (on) 0.15f else 1f }
 
     fun draw(view: TextureView) = player.setVideoTextureView(view)
 
@@ -204,6 +203,13 @@ internal object FilmPlays {
     var full by mutableStateOf(false)
         private set
 
+    /** I push over the film: what plays is soft. */
+    var soft = false
+        set(value) {
+            field = value
+            current?.soft(value)
+        }
+
     @Composable
     fun Full() = DisposableEffect(Unit) {
         full = true
@@ -219,7 +225,7 @@ internal object FilmPlays {
         of(key)?.let { return it }
         watch ?: return null
         stop()
-        return FilmPlay(context.applicationContext, key, watch, start).also { current = it }
+        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.soft(soft) }
     }
 
     fun stop() {
