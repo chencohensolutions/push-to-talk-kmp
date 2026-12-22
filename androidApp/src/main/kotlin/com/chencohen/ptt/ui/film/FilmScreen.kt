@@ -478,27 +478,30 @@ private fun Viewers(state: FilmState, dim: Modifier) = Row(dim.testTag("film-vie
     Column {
         // One line more than fits says how many more.
         val shown = if (state.viewers.size <= VIEWERS) state.viewers else state.viewers.take(VIEWERS - 1)
-        shown.forEach { Box(Modifier.height(18.dp), Alignment.CenterStart) { Told("${it.name} · ${behind(it, state.paused)}") } }
+        // Each part by its own direction: Hebrew words would pull the next part's number to them.
+        shown.forEach { Box(Modifier.height(18.dp), Alignment.CenterStart) { Told(listOfNotNull(it.name, behind(it, state.paused), missing(it)).joinToString(" · ") { part -> "\u2068$part\u2069" }) } }
         if (shown.size < state.viewers.size) Box(Modifier.height(18.dp), Alignment.CenterStart) { Told(stringResource(R.string.film_more_watching, state.viewers.size - shown.size)) }
     }
 }
 
 private const val VIEWERS = 4
 
-/** "3 s behind", "4:50 behind", "Paused", then the megabytes of the film their phone never downloaded. [held]: the live is paused, so they all wait for it. */
+/** "3 s behind", "4:50 behind", "Paused". [held]: the live is paused, so they all wait for it. */
 @Composable
 private fun behind(viewer: LiveViewer, held: Boolean): String {
     val seconds = ((viewer.behindMs + 500) / 1000).toInt()
-    val place = when {
+    return when {
         viewer.paused -> stringResource(R.string.film_viewer_paused)
         held -> stringResource(R.string.film_viewer_waits)
         seconds < 60 -> stringResource(R.string.film_viewer_behind, seconds)
         else -> stringResource(R.string.film_viewer_far, FilmRoom.clock(seconds))
     }
-    // Under a megabyte is only what is on its way.
-    val missing = (viewer.missing ?: 0) / 1_000_000
-    return if (missing < 1) place else "$place · " + stringResource(R.string.film_viewer_missing, missing.toInt())
 }
+
+/** The megabytes of the film their phone never downloaded; under one is only what is on its way. */
+@Composable
+private fun missing(viewer: LiveViewer): String? =
+    ((viewer.missing ?: 0) / 1_000_000).toInt().takeIf { it > 0 }?.let { stringResource(R.string.film_viewer_missing, it) }
 
 /** "2 h 10 min", "12 min". */
 @Composable
@@ -776,10 +779,14 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
         Spacer(Modifier.height(8.dp))
         if (state.viewers.isEmpty()) Words(stringResource(R.string.film_nobody), FilmType.Body, color = FilmColors.Second)
         state.viewers.forEach {
-            Row(Modifier.fillMaxWidth().height(26.dp).testTag("film-viewer-${it.user}"), verticalAlignment = Alignment.CenterVertically) {
+            val missing = missing(it)
+            Row(Modifier.fillMaxWidth().height(if (missing == null) 26.dp else 42.dp).testTag("film-viewer-${it.user}"), verticalAlignment = Alignment.CenterVertically) {
                 FilmIcon(FilmIcons.Eye, 15.dp, FilmColors.Second)
                 Spacer(Modifier.width(7.dp))
-                Words(it.name, FilmType.Body, Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Words(it.name, FilmType.Body)
+                    if (missing != null) Words(missing, FilmType.Caption, color = FilmColors.Muted)
+                }
                 Words(behind(it, state.paused), FilmType.Caption, color = FilmColors.Second)
             }
         }
