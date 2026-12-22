@@ -45,10 +45,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -298,6 +303,26 @@ internal fun VideoDeck(
             if (sound != null) Sound(sound, Color.White, 48.dp, Modifier, turnSound)
         }
     }
+}
+
+/**
+ * The shade behind the controls over a video on the whole screen: from a little over them, dark enough where the times and
+ * the bar are for white to be read on a white picture (2026-12-22). [shown]: how much of them there is.
+ */
+internal fun Modifier.deckShade(shown: () -> Float): Modifier = graphicsLayer {
+    alpha = shown()
+    // Drawn over the box's own top, which a layer of its own would cut off.
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}.drawBehind {
+    val over = 32.dp.toPx()
+    val full = (over + 24.dp.toPx()) / (size.height + over)
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.Transparent, full.coerceAtMost(1f) to Color(0x99000000), 1f to Color(0xB8000000),
+            startY = -over, endY = size.height,
+        ),
+        Offset(0f, -over), Size(size.width, size.height + over),
+    )
 }
 
 /** A small picture of the moment under the finger, over the bar, with its time; it stays on the screen as the dot nears its side. */

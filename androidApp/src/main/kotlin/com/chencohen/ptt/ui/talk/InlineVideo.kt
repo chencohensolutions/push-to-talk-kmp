@@ -22,12 +22,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.chencohen.ptt.talk.TalkVideo
 
 /**
- * A video burst playing in its bubble, muted and looping (2026-11-24, hen: the most visible one in the chat plays as
- * you scroll). Its frames come from the clip kept on the phone; one decoder on its own thread draws them into a
- * TextureView at their own times, upright, then starts again.
+ * A video burst playing in its bubble, silent, once, [from] a point in it (2026-11-24, hen: it plays as you scroll; once
+ * since 2026-12-23, as every video). Its frames come from the clip kept on the phone; one decoder on its own thread draws
+ * them into a TextureView at their own times, upright. [at]: where it is, a few times a second; [done]: it ended.
  */
 @Composable
-internal fun InlineVideo(id: String, modifier: Modifier = Modifier) {
+internal fun InlineVideo(id: String, modifier: Modifier = Modifier, from: Long = 0, at: (Long) -> Unit = {}, done: () -> Unit = {}) {
+    val told by androidx.compose.runtime.rememberUpdatedState(at)
+    val ended by androidx.compose.runtime.rememberUpdatedState(done)
     val context = LocalContext.current
     var frames by remember(id) { mutableStateOf(InlineVideoFrames.cached(id)) }
     // Its frames may not be on the phone yet (the burst still coming, or its upload not done): tried again until they are.
@@ -42,6 +44,17 @@ internal fun InlineVideo(id: String, modifier: Modifier = Modifier) {
     if (f.isEmpty()) return
     val loop = remember(id) { arrayOfNulls<VideoLoop>(1) }
     DisposableEffect(id) { onDispose { loop[0]?.stop(); loop[0] = null } }
+    LaunchedEffect(id) {
+        while (true) {
+            val now = loop[0]
+            if (now?.over == true) {
+                ended()
+                return@LaunchedEffect
+            }
+            now?.at?.let { told(it) }
+            kotlinx.coroutines.delay(100)
+        }
+    }
     AndroidView(
         factory = { ctx ->
             TextureView(ctx).apply {
@@ -49,15 +62,16 @@ internal fun InlineVideo(id: String, modifier: Modifier = Modifier) {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                         upright(this@apply, f.first().rotation)
-                        loop[0]?.stop()
-                        loop[0] = VideoLoop(f, Surface(st)).also { it.start() }
+                        val was = loop[0]
+                        was?.stop()
+                        loop[0] = VideoLoop(f, Surface(st), loop[0]?.at ?: from).also { it.start() }
                     }
 
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = upright(this@apply, f.first().rotation)
 
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                        // Kept, stopped: a new surface goes on from where it was.
                         loop[0]?.stop()
-                        loop[0] = null
                         return true
                     }
 
@@ -100,9 +114,20 @@ internal object InlineVideoFrames {
     }
 }
 
-/** Decodes [frames] into [surface] at their times, again and again, until [stop]. */
-private class VideoLoop(private val frames: List<TalkVideo.Frame>, private val surface: Surface) {
+/** Decodes [frames] into [surface] at their times, [from] a point in them to the end, unless [stop]ped. */
+private class VideoLoop(all: List<TalkVideo.Frame>, private val surface: Surface, private val from: Long) {
     @Volatile private var running = true
+
+    /** From the key frame at or before it. */
+    private val frames = all.drop(all.indexOfLast { it.key && it.ptsMs <= from }.coerceAtLeast(0))
+
+    /** Where it is. */
+    @Volatile var at = from
+        private set
+
+    /** Played to its end, or it can't be played. */
+    @Volatile var over = false
+        private set
     private var thread: Thread? = null
 
     fun start() {
@@ -129,45 +154,50 @@ private class VideoLoop(private val frames: List<TalkVideo.Frame>, private val s
             }
         } catch (e: Exception) {
             Log.w("InlineVideo", "no decoder", e)
+            over = true
+            surface.release()
             return
         }
         val info = MediaCodec.BufferInfo()
         val base = first.ptsMs
         try {
-            while (running) {
-                val startNs = System.nanoTime()
-                var next = 0
-                var ended = false
-                while (running && !ended) {
-                    if (next < frames.size) {
-                        val i = dec.dequeueInputBuffer(5_000)
-                        if (i >= 0) {
-                            val f = frames[next++]
-                            dec.getInputBuffer(i)!!.apply { clear(); put(f.data) }
-                            dec.queueInputBuffer(i, 0, f.data.size, (f.ptsMs - base) * 1000, if (f.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                        }
-                    } else if (next == frames.size) {
-                        val i = dec.dequeueInputBuffer(5_000)
-                        if (i >= 0) {
-                            dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            next++
-                        }
+            val start = maxOf(from, base)
+            val startNs = System.nanoTime() - (start - base) * 1_000_000
+            var next = 0
+            var ended = false
+            while (running && !ended) {
+                if (next < frames.size) {
+                    val i = dec.dequeueInputBuffer(5_000)
+                    if (i >= 0) {
+                        val f = frames[next++]
+                        dec.getInputBuffer(i)!!.apply { clear(); put(f.data) }
+                        dec.queueInputBuffer(i, 0, f.data.size, (f.ptsMs - base) * 1000, if (f.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                     }
-                    val o = dec.dequeueOutputBuffer(info, 5_000)
-                    if (o >= 0) {
-                        // Shown at its own time.
-                        val due = startNs + info.presentationTimeUs * 1000
-                        val wait = (due - System.nanoTime()) / 1_000_000
-                        if (wait > 0) Thread.sleep(wait.coerceAtMost(500))
-                        dec.releaseOutputBuffer(o, info.size > 0 && running)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) ended = true
+                } else if (next == frames.size) {
+                    val i = dec.dequeueInputBuffer(5_000)
+                    if (i >= 0) {
+                        dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        next++
                     }
                 }
-                if (running) dec.flush()
+                val o = dec.dequeueOutputBuffer(info, 5_000)
+                if (o >= 0) {
+                    // Shown at its own time.
+                    val due = startNs + info.presentationTimeUs * 1000
+                    val wait = (due - System.nanoTime()) / 1_000_000
+                    if (wait > 0) Thread.sleep(wait.coerceAtMost(500))
+                    // Those before where it begins are only decoded.
+                    val ms = base + info.presentationTimeUs / 1000
+                    dec.releaseOutputBuffer(o, info.size > 0 && running && ms >= start)
+                    if (info.size > 0 && ms >= start) at = ms
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) ended = true
+                }
             }
+            if (running) over = true
         } catch (_: InterruptedException) {
         } catch (e: Exception) {
-            Log.w("InlineVideo", "loop", e)
+            Log.w("InlineVideo", "playing", e)
+            over = true
         } finally {
             runCatching { dec.stop() }
             runCatching { dec.release() }

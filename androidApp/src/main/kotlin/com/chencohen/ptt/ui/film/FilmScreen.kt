@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.film.FilmBox
+import com.chencohen.ptt.film.FilmHeat
 import com.chencohen.ptt.film.FilmPlaces
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
@@ -449,6 +450,7 @@ private fun BoxScope.Top(
     // How it goes to the server, under the time: orange once it falls behind more and more (hen, 2026-12-22).
     ThirdRow(state, camera, places, dim, tell) { state.sending?.takeIf { !state.paused }?.let { Sending(it, if (it.late) Modifier else dim) } }
     Column(line.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.heat?.let { Heat(it, if (it.hot) Modifier else dim) }
         if (state.viewers.isNotEmpty()) Viewers(state, dim)
         if (told != null) Notice(told, "film-notice")
         else if (state.paused) Notice(stringResource(R.string.film_still_filming), "film-notice", icon = true)
@@ -468,6 +470,16 @@ private fun Sending(going: LiveSending, modifier: Modifier) {
     }
     val ink = if (going.late || going.refused != null) FilmColors.Warning else FilmColors.Second
     Told(words, modifier.testTag("film-sending"), ink = ink, lines = 2)
+}
+
+/** "Battery 38.5°C · 72% of the heat limit", orange near it (hen, 2026-12-22). */
+@Composable
+private fun Heat(heat: FilmHeat, modifier: Modifier) {
+    val battery = heat.battery?.let { stringResource(R.string.film_heat_battery, "%.1f".format(it)) }
+    val limit = heat.limit?.let { stringResource(R.string.film_heat_limit, it) }
+    val words = listOfNotNull(battery, limit)
+    if (words.isEmpty()) return
+    Told(words.joinToString(" · ") { "\u2068$it\u2069" }, modifier.testTag("film-heat"), FilmIcons.Heat, if (heat.hot) FilmColors.Warning else FilmColors.Second, lines = 2)
 }
 
 /** Who watches, a line each, with how far behind the stage they are (hen, 2026-12-22); the live card has them all. */

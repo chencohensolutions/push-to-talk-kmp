@@ -3,6 +3,8 @@ package com.chencohen.ptt.ui.film
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.graphics.Rect
@@ -46,6 +48,7 @@ import android.util.Size
 import android.view.Surface
 import androidx.compose.ui.graphics.asImageBitmap
 import com.chencohen.ptt.R
+import com.chencohen.ptt.film.FilmHeat
 import com.chencohen.ptt.film.FilmPath
 import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.FilmRoom
@@ -91,6 +94,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     private val manager = context.getSystemService(CameraManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private val battery = context.getSystemService(BatteryManager::class.java)
+    private var warmAt = 0L
 
     /** One of the phone's two cameras. */
     private inner class Eye(val id: String, val front: Boolean) {
@@ -1088,6 +1092,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         fun rate(bytes: Long) = "%.1f".format(Locale.US, bytes * 8.0 / passed / 1000)
         val heat = power.currentThermalStatus
         f.hottest = maxOf(f.hottest, heat)
+        val warm = warmth(now, heat)
         val charge = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val free = free()
         // How long the free space lasts at the chosen bitrates (the sound's 256 kbit/s is in both files).
@@ -1100,7 +1105,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             "Sound left / right ${f.sound.peak()} at its loudest, distorted ${f.sound.distorted} times, ${f.sound.mic}\n" +
             "Original ${rate(f.originalFile.videoBytes - f.lastOriginal)} Mbit/s · ${f.originalFile.pictures} pictures\n" +
             (f.live?.file?.let { "Live ${rate(it.videoBytes - f.lastLive)} Mbit/s · ${it.pictures} pictures\n" } ?: "") +
-            "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }} · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free" +
+            "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }}, ${warm.limit ?: "?"}% of the limit, battery ${warm.battery ?: "?"} C · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free" +
             if (switchWords.isEmpty()) "" else "\n$switchWords"
         // A loss that nothing else says: the encoder may drop every picture and call it no error.
         val pictures = f.originalFile.pictures
@@ -1125,11 +1130,21 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             f.live.encoder.bitrate(going.bitrate)
             f.liveBitrate = going.bitrate
         }
-        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, sending = going, viewers = f.live?.chat?.film?.watching().orEmpty()) }
+        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, heat = warm, sending = going, viewers = f.live?.chat?.film?.watching().orEmpty()) }
         val why = (f.sound.failed ?: f.files.firstNotNullOfOrNull { it.failed } ?: original?.failed ?: f.live?.encoder?.failed)
             ?.let { context.getString(R.string.film_stopped, it) }
             ?: if (free < FilmRoom.KEPT) context.getString(R.string.film_phone_full) else null
         if (why != null) endFilm(why) else handler.postDelayed(::tick, 1_000)
+    }
+
+    /** How warm the phone is, read every ten seconds: it changes slowly, and Android answers no more often. [level]: its own word for it, always the newest. */
+    private fun warmth(now: Long, level: Int): FilmHeat {
+        val last = _state.value.heat
+        if (last != null && now - warmAt < WARM_MS) return last.copy(level = level)
+        warmAt = now
+        val tenths = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        val headroom = runCatching { power.getThermalHeadroom(0) }.getOrDefault(Float.NaN)
+        return FilmHeat.of(tenths, headroom, level)
     }
 
     /** What the light went by: for a film that came out too bright or too dim. */
@@ -1206,6 +1221,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
         /** The camera is asked anew at most once a picture. */
         const val MOVING_MS = 33L
+        const val WARM_MS = 10_000L
         val HEAT = listOf("none", "light", "moderate", "severe", "critical", "emergency", "shutdown")
     }
 }

@@ -2044,6 +2044,8 @@
     <string name="film_saving">שומר…</string>
     <string name="film_hold">לחיצה ארוכה לסיום</string>
     <string name="film_speed">%1$s Mbit/s · %2$d שנ׳ פיגור</string>
+    <string name="film_heat_battery">סוללה %1$s°C</string>
+    <string name="film_heat_limit">%1$d%% ממגבלת החום</string>
     <string name="film_viewer_behind">%1$d שנ׳ פיגור</string>
     <string name="film_viewer_far">%1$s פיגור</string>
     <string name="film_viewer_paused">בהשהיה</string>
