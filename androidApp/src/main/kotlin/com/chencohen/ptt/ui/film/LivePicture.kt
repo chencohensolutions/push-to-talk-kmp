@@ -23,8 +23,8 @@ import java.util.concurrent.TimeUnit
  * The camera's 1080p output, drawn twice by the GPU: on the screen and into the live encoder. So the camera has two
  * outputs only (this and the original's encoder): three and four stalled the S25's front camera in push-to-video.
  *
- * In HDR ([deep]) the camera's HLG picture goes into the live encoder as it is, 10 bits a colour; the screen gets it
- * turned into an ordinary picture.
+ * In HDR ([deep]) the camera's HLG picture goes into the live encoder as it is, 10 bits a colour, and to a screen that
+ * shows HDR ([vivid]); any other screen gets it turned into an ordinary picture.
  */
 class LivePicture {
     private val thread = HandlerThread("film-live-picture").apply { start() }
@@ -57,6 +57,9 @@ class LivePicture {
     /** The live encoder gets them so too; else they are made ordinary for it. */
     private var deep = false
 
+    /** The phone's screen shows HDR: it gets the picture as the films do (hen, 2026-12-22: "can the video displayed be accurate?"). Set before [setScreen]. */
+    @Volatile var vivid = false
+
     /** How the screen is turned (Surface.ROTATION_*), so both pictures are upright. */
     @Volatile var rotation = Surface.ROTATION_0
 
@@ -76,7 +79,8 @@ class LivePicture {
     @Volatile var encoded = 0
         private set
 
-    private class Target(val surface: EGLSurface, val width: Int, val height: Int)
+    /** [hlg]: it is told that what is drawn is HLG. */
+    private class Target(val surface: EGLSurface, val width: Int, val height: Int, val hlg: Boolean = false)
 
     init {
         await {
@@ -111,7 +115,7 @@ class LivePicture {
         setUp()
         camera.attachToGLContext(texture)
         val surface = screenSurface
-        if (shown != null && surface != null && surface.isValid) screen = Target(window(surface), shown.width, shown.height)
+        if (shown != null && surface != null && surface.isValid) screen = seenOn(surface, shown.width, shown.height)
     }
 
     /** How large the camera's pictures come: 1080p, or 4K while the original is drawn from them too. */
@@ -132,7 +136,13 @@ class LivePicture {
         screen?.let { drop(it) }
         screen = null
         screenSurface = surface
-        screen = surface?.let { Target(window(it), width, height) }
+        screen = surface?.let { seenOn(it, width, height) }
+    }
+
+    private fun seenOn(surface: Surface, width: Int, height: Int): Target {
+        val hlg = deep && vivid && knowsHlg()
+        Log.i(TAG, "the screen gets ${if (hlg) "the HDR picture as it is" else "an ordinary picture"}")
+        return Target(window(surface, hlg), width, height, hlg)
     }
 
     /** From the next picture on, [surface] (the live encoder's) gets at most 30 a second; null: stops. */
@@ -213,10 +223,12 @@ class LivePicture {
 
     private fun current(surface: EGLSurface) = EGL14.eglMakeCurrent(display, surface, surface, context)
 
+    private fun knowsHlg() = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS)?.contains("EGL_EXT_gl_colorspace_bt2020_hlg") == true
+
     /** [hlg]: what is drawn is said to be HLG in BT.2020 colours, so the encoder takes it as it is. */
     private fun window(surface: Surface, hlg: Boolean = false): EGLSurface {
-        val named = hlg && EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS)?.contains("EGL_EXT_gl_colorspace_bt2020_hlg") == true
-        if (hlg) Log.i(TAG, "live encoder in HDR, its colours ${if (named) "named" else "not named: the encoder's own setting is all"}")
+        val named = hlg && knowsHlg()
+        if (hlg) Log.i(TAG, "a surface in HDR, its colours ${if (named) "named" else "not named: the encoder's own setting is all"}")
         val how = if (named) intArrayOf(EGL_GL_COLORSPACE, EGL_GL_COLORSPACE_BT2020_HLG, EGL14.EGL_NONE) else intArrayOf(EGL14.EGL_NONE)
         val made = EGL14.eglCreateWindowSurface(display, config, surface, how, 0)
         check(made != null && made != EGL14.EGL_NO_SURFACE) { "no surface to draw on" }
@@ -244,7 +256,7 @@ class LivePicture {
                     Matrix.translateM(seen, 0, matrix, 0, 1f, 0f, 0f)
                     Matrix.scaleM(seen, 0, -1f, 1f, 1f)
                 }
-                paint(t, ordinary = true, if (front) seen else matrix)
+                paint(t, ordinary = !t.hlg, if (front) seen else matrix)
                 EGL14.eglSwapBuffers(display, t.surface)
             }
         }

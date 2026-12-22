@@ -901,6 +901,29 @@ internal val LocalClips = androidx.compose.runtime.staticCompositionLocalOf { Cl
 /** Whether the clips in the chat play with their sound (one tap on the speaker turns them all on, until the app closes). */
 private val clipSound = mutableStateOf(false)
 
+/** The clips that play in the chat now, so the full screen can go on from where one is (hen, 2026-12-22). */
+internal object ChatClips {
+    private val playing = HashMap<String, androidx.media3.common.Player>()
+
+    fun plays(clip: String, player: androidx.media3.common.Player) { playing[clip] = player }
+
+    fun over(clip: String, player: androidx.media3.common.Player) { playing.remove(clip, player) }
+
+    /** The full screen plays [clip] from where the chat has it ([at]); what is returned lets the chat go on from where that was. */
+    fun takeOver(clip: String, at: PlayAt): () -> Unit {
+        val here = playing[clip] ?: return {}
+        at.position = here.currentPosition
+        here.pause()
+        return {
+            // Released with its row meanwhile: nothing goes on.
+            playing[clip]?.takeIf { it === here }?.let {
+                it.seekTo(at.position)
+                it.playWhenReady = at.playing
+            }
+        }
+    }
+}
+
 /**
  * [item]'s clip playing in place, muted unless the speaker was tapped, from its first frame to its end, once. Over the
  * picture only once its first frame is drawn; [onPlaying] says while it is on.
@@ -930,10 +953,16 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     androidx.compose.runtime.DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() { shown = true }
-            override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_ENDED) ended = true }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state != androidx.media3.common.Player.STATE_ENDED) return
+                ended = true
+                ChatClips.over(clip, player)
+            }
         }
         player.addListener(listener)
+        ChatClips.plays(clip, player)
         onDispose {
+            ChatClips.over(clip, player)
             player.removeListener(listener)
             player.release()
         }

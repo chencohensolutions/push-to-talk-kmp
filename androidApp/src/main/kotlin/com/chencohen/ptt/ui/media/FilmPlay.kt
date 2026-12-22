@@ -157,6 +157,15 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         go((near ?: ms).coerceIn(0, maxOf(0, timeline.lengthMs - 1)), toLive = false)
     }
 
+    /** To exactly [ms], playing or not. */
+    fun on(ms: Long, playing: Boolean) {
+        go(ms.coerceIn(0, maxOf(0, timeline.lengthMs - 1)), toLive = false)
+        if (playing) player.play() else player.pause()
+    }
+
+    /** Where it is now; its start once it ended. */
+    fun place(): Long = if (ended) 0 else player.currentPosition
+
     fun toLive() {
         go(timeline.liveStart(), toLive = !timeline.over)
         player.play()
@@ -234,6 +243,26 @@ internal object FilmPlays {
         was.release()
         // Live, or at its end: next time from the live moment, or the start.
         if (was.live || was.ended || was.failed) left.remove(was.key) else left[was.key] = was.position
+    }
+
+    /**
+     * The film's original plays on the whole screen, by a player of its own: it goes on from where this one was ([at]), and
+     * this one stands still. What is returned puts this one where the original was, once that closed.
+     */
+    fun takeOver(key: String, at: PlayAt): () -> Unit {
+        val was = of(key)
+        if (was != null) {
+            at.position = was.place()
+            at.playing = was.playing || was.ended
+            was.pause()
+        } else {
+            left[key]?.let { at.position = it }
+        }
+        return {
+            val ms = if (at.ended) 0L else at.position
+            if (ms > 0) left[key] = ms else left.remove(key)
+            of(key)?.on(ms, playing = at.playing && !at.ended)
+        }
     }
 
     /** Something on screen shows film [key] while this is composed. */

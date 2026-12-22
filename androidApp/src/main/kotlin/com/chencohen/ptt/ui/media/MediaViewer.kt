@@ -472,6 +472,15 @@ private fun ItemPage(
     var unplayable by remember(item.id, ready?.path) { mutableStateOf(false) }
     // Where the video is, kept as one player hands over to the next (preview clip, then the original).
     val at = remember(item.id) { PlayAt() }
+    // On from where the chat was playing it, and back there on closing (hen, 2026-12-22). A film's own page shares the
+    // chat's player already; its original has another, so it takes over from it.
+    if (active && item.kind == MediaKind.VIDEO && (item.live == null || !clipShown)) {
+        val back = remember(item.id, item.live != null) { if (item.live != null) FilmPlays.takeOver(filmKey(message, item), at) else ChatClips.takeOver("${message.id}/${item.id}", at) }
+        DisposableEffect(back) {
+            // After the player here has said where it was.
+            onDispose { android.os.Handler(android.os.Looper.getMainLooper()).post(back) }
+        }
+    }
     when {
         // A video beside the one shown: its poster only, no player buffering it.
         (item.kind == MediaKind.VIDEO || videoFile) && !active -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -607,6 +616,7 @@ private fun Player(
             onPlayer(null)
             at.position = player.currentPosition
             at.playing = player.playWhenReady
+            at.ended = player.playbackState == androidx.media3.common.Player.STATE_ENDED
             player.removeListener(listener)
             player.release()
         }
@@ -768,7 +778,7 @@ private fun openFile(context: Context, ready: OriginalState.Ready, item: Attachm
 }
 
 /** Where a video is and whether it plays, handed from one player to the next. */
-private class PlayAt(var position: Long = 0L, var playing: Boolean = true)
+internal class PlayAt(var position: Long = 0L, var playing: Boolean = true, var ended: Boolean = false)
 
 /** The quality chip (2026-12-06, hen): grey for the preview, teal outline while the original comes, teal once here. */
 @Composable

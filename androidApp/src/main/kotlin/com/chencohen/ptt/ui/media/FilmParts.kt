@@ -67,6 +67,8 @@ private val LiveInk = Color(0xFFD9F5F1)
 /** Whether film [item] is still filmed, by its message and by what was read of it. */
 private fun going(item: AttachmentContent, play: FilmPlay?) = item.live?.endedAt == 0L && play?.timeline?.over != true
 
+internal fun filmKey(message: TextMessage, item: AttachmentContent) = key(message, item)
+
 private fun key(message: TextMessage, item: AttachmentContent) = "${message.id}/${item.id}/${item.live?.cut == true}"
 
 /**

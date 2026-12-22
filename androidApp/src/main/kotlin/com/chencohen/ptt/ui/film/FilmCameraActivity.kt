@@ -92,6 +92,7 @@ abstract class FilmCameraActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
         filmer = camera()
+        filmer.picture.vivid = display?.isHdr == true
         readTurn()
         getSystemService(DisplayManager::class.java).registerDisplayListener(turned, null)
         allowed = granted()

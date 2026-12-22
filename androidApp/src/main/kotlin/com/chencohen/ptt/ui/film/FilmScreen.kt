@@ -956,9 +956,9 @@ private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val b
     }
 }
 
-/** Back to the camera's own; a lock on the picture holds focus and light together, so either lets both go. */
+/** Back to the camera's own; a tap on the picture sets focus and light together, so either lets both go. */
 private fun FilmChoice.focusFreed() = copy(hand = hand.copy(focus = null), spot = null, held = false)
-private fun FilmChoice.lightFreed() = copy(hand = hand.copy(light = 0f), spot = if (held) null else spot, held = false)
+private fun FilmChoice.lightFreed() = copy(hand = hand.copy(light = 0f), spot = null, held = false)
 private fun FilmChoice.colourFreed() = copy(hand = hand.copy(warmth = 0f), colourLock = false)
 
 /** Focus on its button and ruler: 0 the nearest, 100 the furthest. Phones don't give true metres. */
