@@ -2,6 +2,7 @@ package com.chencohen.ptt.ui.film
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.chencohen.ptt.film.FilmSpot
+import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.media.live.LiveSending
 
 /**
@@ -24,7 +25,7 @@ data class FilmExposure(val iso: Int, val shutter: Long)
 data class FilmChoice(
     val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f,
     val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000,
-    val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: Boolean = true,
+    val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.DIGITAL,
     val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = false, val soundBitrate: Int = 512_000,
     val placed: Boolean = true, val live: Boolean = true,
 ) {
@@ -70,8 +71,10 @@ data class FilmState(
     val picture: ImageBitmap? = null,
     /** The sound qualities this phone's encoder can put in a film, of [FilmChoice.SOUNDS]. */
     val sounds: List<Int> = FilmChoice.SOUNDS,
-    /** The camera has a stabilizer here, so it can be turned on and off, also while filming. */
-    val steadies: Boolean = false,
+    /** What this camera can steady the pictures with, off among them; it can be changed also while filming. */
+    val steadies: List<FilmSteady> = listOf(FilmSteady.OFF),
+    /** The lens in use moves to steady the picture; the S25's widest doesn't. */
+    val lensSteadies: Boolean = true,
     /** What ISO and the shutter's time (nanoseconds) can be set to; null when the camera doesn't let apps. */
     val isos: IntRange? = null,
     val shutters: LongRange? = null,

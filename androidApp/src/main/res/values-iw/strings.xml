@@ -1943,8 +1943,14 @@
     <string name="film_hdr_note">אורות במה טבעיים יותר</string>
     <string name="film_fps">תמונות בשנייה</string>
     <string name="film_steady">מייצב</string>
-    <string name="film_steady_note">יציב יותר, מעט קרוב יותר</string>
-    <string name="film_steady_now">השינוי עוצר את הסרט לחצי שנייה</string>
+    <string name="film_steady_note">הדיגיטלי יציב יותר, ומעט קרוב יותר</string>
+    <string name="film_steady_now">הדיגיטלי עוצר את הסרט לחצי שנייה</string>
+    <string name="film_steady_optical">אופטי</string>
+    <string name="film_steady_digital">דיגיטלי</string>
+    <string name="film_steady_is_off">המייצב כבוי</string>
+    <string name="film_steady_optical_note">אופטי: העדשה זזה, בלי חיתוך</string>
+    <string name="film_steady_digital_note">דיגיטלי: יציב יותר, מעט קרוב יותר</string>
+    <string name="film_steady_no_lens">לעדשה הזאת אין מייצב אופטי</string>
     <string name="film_sound_quality">איכות הקול</string>
     <string name="film_sound_note">של המקור, kbit/s</string>
     <string name="film_grid">קווי עזר</string>

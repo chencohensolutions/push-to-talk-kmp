@@ -46,6 +46,7 @@ import com.chencohen.ptt.film.FilmPath
 import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
+import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.film.PhotoExif
 import com.chencohen.ptt.media.live.LiveFilm
 import com.chencohen.ptt.media.live.LiveFilms
@@ -533,7 +534,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
                 else -> "live 1080p, ordinary from the camera"
-            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no stabilizer" else " · stabilizer") + if (stills != null) " · ${if (stills.heic) "HEIC" else "JPEG"} photos ${(stills.size.width * stills.size.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
+            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no digital stabilizer" else if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION) " · stabilizer for every picture" else " · stabilizer") + if (stills != null) " · ${if (stills.heic) "HEIC" else "JPEG"} photos ${(stills.size.width * stills.size.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
     }
 
     /** What the choice asks for, then each less of it, so it always films something and says what. */
@@ -542,8 +543,9 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         val tenBit = traits.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
             ?.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_DYNAMIC_RANGE_TEN_BIT) == true
         val steadies = traits.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)?.toList().orEmpty()
-        val steady = listOf(CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
-            .filter { it in steadies || it == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF }
+        // The one for every picture first: the other is sure to steady only the original, not the live film and the screen.
+        val steady = listOf(CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+            .filter { it in steadies }
         val ranges = traits.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
         val rates = listOf(choice.fps, 30).distinct().filter { it == 30 || Range(it, it) in ranges }
         val map = traits.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -561,7 +563,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             add(Triple(false, false, false))
         }
         Log.i(TAG, "camera $id: ten bit $tenBit, profiles ${profiles?.supportedProfiles}, steadying $steadies, rates ${ranges.toList()}")
-        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr, deep) -> steady.flatMap { s -> sizes.map { Way(hdr, liveHdr, deep, fps, s, it) } } } }
+        return rates.flatMap { fps -> lights.flatMap { (hdr, liveHdr, deep) -> sizes.flatMap { still -> steady.map { it to still } }.plus(sizes.map { CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF to it }).map { (s, still) -> Way(hdr, liveHdr, deep, fps, s, still) } } }
     }
 
     private fun configure() {
@@ -623,7 +625,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
                     return
                 }
                 Log.i(TAG, "camera: ${way.words}")
-                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills != null, steadies = way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) }
+                _state.update { it.copy(ready = true, camera = way.words, takesPictures = way.stills != null, steadies = FilmSteady.of(lensMoves, way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) }
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) = next("the camera refused")
@@ -642,7 +644,13 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         addTarget(picture.input)
         if (both) original?.let { addTarget(it.surface) }
         set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(way.fps, way.fps))
-        set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (_state.value.choice.steady) way.steady else CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+        val steady = _state.value.choice.steady
+        set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (steady == FilmSteady.DIGITAL) way.steady else CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+        // With the digital one the lens is the camera's to move or hold still. The S25 lists this only for each lens, not for
+        // the camera that joins them, so whether it listens is read from what it answers ([steadied]).
+        if (steady != FilmSteady.DIGITAL && lensMoves) {
+            set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, if (steady == FilmSteady.OPTICAL) CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON else CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)
+        }
         set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
         // The colours as they are now, whatever the stage's lights do.
         set(CaptureRequest.CONTROL_AWB_LOCK, _state.value.choice.colourLock)
@@ -717,6 +725,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         val w = way ?: return
         s.setRepeatingRequest(request(camera, w, both = film != null).build(), object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                steadied(result)
                 result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { gap(it, result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE)) }
                 val nearest = traits.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
                 result.get(CaptureResult.LENS_FOCUS_DISTANCE)?.let { if (nearest > 0f) focusNow = (it / nearest).coerceIn(0f, 1f) }
@@ -745,9 +754,28 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     private fun through(physical: String) {
         if (physical == lens) return
         lens = physical
-        val nearest = runCatching { manager.getCameraCharacteristics(physical).get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) }.getOrNull()
-        Log.i(TAG, "lens $physical, focuses from $nearest")
-        _state.update { it.copy(focuses = nearest != 0f) }
+        val its = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull()
+        val nearest = its?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)
+        val moves = its == null || moves(its)
+        Log.i(TAG, "lens $physical, focuses from $nearest, ${if (moves) "moves" else "doesn't move"} to steady")
+        _state.update { it.copy(focuses = nearest != 0f, lensSteadies = moves) }
+    }
+
+    private fun moves(its: CameraCharacteristics) =
+        its.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)?.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON) == true
+
+    /** This camera, or a lens of it, can move to steady the picture. */
+    private val lensMoves by lazy { moves(traits) || traits.physicalCameraIds.any { one -> runCatching { moves(manager.getCameraCharacteristics(one)) }.getOrDefault(false) } }
+
+    /** What the camera says it steadies with, in words, each time it changes. */
+    private var steadyWords = ""
+
+    private fun steadied(result: TotalCaptureResult) {
+        val lenses = result.physicalCameraTotalResults.map { (one, its) -> "lens $one ${its.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE)}" }
+        val words = "digital ${result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE)}, optical ${result.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE)}" + lenses.joinToString("") { ", $it" }
+        if (words == steadyWords) return
+        steadyWords = words
+        Log.i(TAG, "stabilizer asked ${_state.value.choice.steady}, the camera says: $words")
     }
 
     /** After the stabilizer was turned while filming: how long the pictures stopped for, once two seconds have passed. */
@@ -756,7 +784,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             longestGap = maxOf(longestGap, at - lastPicture)
             if (SystemClock.elapsedRealtime() - switchedAt > 2_000) {
                 switchedAt = 0
-                switchWords = "Stabilizer turned ${if (_state.value.choice.steady) "on" else "off"}: longest gap ${longestGap / 1_000_000} ms, lost ${dropped - droppedAtSwitch}"
+                switchWords = "Stabilizer ${_state.value.choice.steady}: longest gap ${longestGap / 1_000_000} ms, lost ${dropped - droppedAtSwitch}"
                 Log.i(TAG, "$switchWords, the camera says mode $mode")
             }
         }
@@ -907,7 +935,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             _state.value.marks.let { if (it.isEmpty()) "" else ", marked at " + it.joinToString { at -> FilmRoom.clock(at) } }
         _state.value.choice.hand.exposure?.let { Log.i(TAG, "light by hand at the end: asked ISO ${it.iso}, ${it.shutter / 1000} us; the camera used ISO ${exposureNow.iso}, ${exposureNow.shutter / 1000} us") }
         Log.i(TAG, "saving took ${SystemClock.elapsedRealtime() - asked} ms")
-        Log.i(TAG, "filmed: ${way?.words}, ${if (_state.value.choice.steady) "on" else "off"} at the end: $summary")
+        Log.i(TAG, "filmed: ${way?.words}, stabilizer ${_state.value.choice.steady} ($steadyWords) at the end: $summary")
         _state.update {
             it.copy(
                 ending = false, paused = false, sending = null,

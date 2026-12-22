@@ -2,6 +2,7 @@ package com.chencohen.ptt.ui.film
 
 import android.content.Context
 import androidx.core.content.edit
+import com.chencohen.ptt.film.FilmSteady
 
 /**
  * What the camera keeps between films on this phone: how to film (never what was set by hand for one film, and never that
@@ -14,10 +15,14 @@ class FilmKept(context: Context) {
         it.copy(
             hdr = prefs.getBoolean("hdr", it.hdr), liveHdr = prefs.getBoolean("liveHdr", it.liveHdr), fps = prefs.getInt("fps", it.fps),
             liveBitrate = prefs.getInt("liveBitrate", it.liveBitrate), originalBitrate = prefs.getInt("originalBitrate", it.originalBitrate),
-            steady = prefs.getBoolean("steady", it.steady), natural = prefs.getBoolean("natural", it.natural),
+            steady = steady() ?: it.steady, natural = prefs.getBoolean("natural", it.natural),
             soundBitrate = prefs.getInt("soundBitrate", it.soundBitrate), placed = prefs.getBoolean("placed", it.placed),
         )
     }
+
+    /** Before there were two kinds it was on or off (2026-12-22). */
+    private fun steady(): FilmSteady? = FilmSteady.entries.find { it.name == prefs.getString("steadyBy", null) }
+        ?: FilmSteady.OFF.takeIf { !prefs.getBoolean("steady", true) }
 
     fun keep(choice: FilmChoice) = prefs.edit {
         putBoolean("hdr", choice.hdr)
@@ -25,7 +30,7 @@ class FilmKept(context: Context) {
         putInt("fps", choice.fps)
         putInt("liveBitrate", choice.liveBitrate)
         putInt("originalBitrate", choice.originalBitrate)
-        putBoolean("steady", choice.steady)
+        putString("steadyBy", choice.steady.name)
         putBoolean("natural", choice.natural)
         putInt("soundBitrate", choice.soundBitrate)
         putBoolean("placed", choice.placed)

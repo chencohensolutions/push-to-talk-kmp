@@ -98,6 +98,7 @@ internal object FilmIcons {
     val Pause = icon("M8 5v14M16 5v14")
     val Clock = icon(circle(12f, 12f, 8.5f) + "M12 7.5V12l3 2")
     val Place = icon("M12 21c4.2-4.4 6.4-7.9 6.4-11a6.4 6.4 0 0 0-12.8 0c0 3.1 2.2 6.6 6.4 11z" + circle(12f, 10f, 2.3f))
+    val Steady = icon("M9.5 5h5A1.5 1.5 0 0 1 16 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 17.5v-11A1.5 1.5 0 0 1 9.5 5zM5 8.5v7M19 8.5v7M2.2 10.5v3M21.8 10.5v3")
     val NoPlace = icon("M12 21c4.2-4.4 6.4-7.9 6.4-11a6.4 6.4 0 0 0-12.8 0c0 3.1 2.2 6.6 6.4 11zM4 4l16 16")
     val Check = icon("M5 12.5l4.5 4.5L19 7.5")
     val Zoom = icon(circle(10.5f, 10.5f, 6.5f) + "M15.5 15.5L21 21")
@@ -154,11 +155,11 @@ internal fun FilmSwitch(on: Boolean) = Box(Modifier.size(46.dp, 44.dp), Alignmen
 
 /** One of a few: the chosen part white. */
 @Composable
-internal fun <T> FilmChoiceRow(all: List<Pair<T, String>>, chosen: T, tag: (T) -> Modifier, choose: (T) -> Unit) = Row(
+internal fun <T> FilmChoiceRow(all: List<Pair<T, String>>, chosen: T, tag: (T) -> Modifier, wide: Dp = 46.dp, choose: (T) -> Unit) = Row(
     Modifier.background(Color(0x1AFFFFFF), CircleShape).padding(3.dp),
 ) {
     all.forEach { (value, words) ->
-        Box(tag(value).size(46.dp, 30.dp).background(if (value == chosen) FilmColors.Hand else Color.Transparent, CircleShape).press { choose(value) }, Alignment.Center) {
+        Box(tag(value).size(wide, 30.dp).background(if (value == chosen) FilmColors.Hand else Color.Transparent, CircleShape).press { choose(value) }, Alignment.Center) {
             Words(words, FilmType.CaptionStrong, color = if (value == chosen) FilmColors.Ink else FilmColors.Text)
         }
     }

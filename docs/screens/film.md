@@ -85,7 +85,8 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | Colour lock (white balance), on its ruler | `film-warmth-lock` |
 | Photo (Pictures › Talk), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
 | Before filming: the pill, stream live, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-live`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
-| Before filming and during it: stabilizer, natural sound, test numbers | `film-steady`, `film-natural`, `film-show-numbers` |
+| The stabilizer: its button, and in the panels | `film-steady-button`, `film-steady-off` / `-optical` / `-digital` |
+| Before filming and during it: natural sound, test numbers | `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
 | The location: how exact, off or on | `film-place` |
 | Whom it goes to, how it goes up | `film-to`, `film-sending` |
@@ -109,11 +110,16 @@ a summary line at the end.
   asks it for the picture before any compression and gives that to the phone's HEIC encoder; `film/PhotoExif.kt` writes its time, place
   and light. A photo is turned as the phone is held when it is taken, also when the film keeps another turn; that is said in both places a HEIC has for
   it, because the gallery goes by the photo's EXIF (it showed the first ones sideways). If the camera refuses that beside both films, or a photo fails, the camera's own JPEG is taken, as it comes.
-- When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without steadying, without HDR, 30 a second.
+- When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without the digital stabilizer, without HDR, 30 a second.
   The screen says what it got.
-- **The stabilizer** is the camera's own. Turned while filming, the picture jumps (it crops to steady) and may stop for a
-  moment: the numbers and the log say the longest gap between two pictures in the two seconds after. The S25 stops for about 0.6 s
-  each time, in both films (2026-12-22), so it is better chosen before filming.
+- **The stabilizer** (`film/FilmSteady.kt`) is Off, Optical or Digital (hen, 2026-12-22: "i want optical stabilizer also. add toggle
+  button for stabilizer"): the button beside the place takes the next, before filming and during it, and says what it does. The
+  camera is asked 0.6 s after the last tap. Digital asks for the steadying of every picture (`PREVIEW_STABILIZATION`), because the
+  plain one is sure to steady only the original, not the live film and the screen; the plain one where the phone refuses it. It
+  crops. Optical turns digital off and asks the lens to move. The S25 lists that for its main and zoom lenses but not for the
+  camera that joins them, which Talk uses for the zoom, so it may not listen: the log says what the camera answers ("stabilizer
+  asked …, the camera says …"). Its widest lens has none, and the button is grey there. Turning the plain digital one while
+  filming stopped the S25's pictures for about 0.6 s, in both films (2026-12-22); the numbers and the log say the longest gap.
 - **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time
   only (1/30 s), so in a dark hall it has more grain than the phone's own camera app, which merges several.
   hen didn't want shots merged here (2026-12-22: "i think its ok now").

@@ -1920,8 +1920,14 @@
     <string name="film_hdr_note">Truer stage lights</string>
     <string name="film_fps">Pictures a second</string>
     <string name="film_steady">Stabilizer</string>
-    <string name="film_steady_note">Steadier, a little closer in</string>
-    <string name="film_steady_now">Turning it stops the film for half a second</string>
+    <string name="film_steady_note">Digital: steadier, closer in</string>
+    <string name="film_steady_now">Digital: it stops the film for half a second</string>
+    <string name="film_steady_optical">Optical</string>
+    <string name="film_steady_digital">Digital</string>
+    <string name="film_steady_is_off">Stabilizer off</string>
+    <string name="film_steady_optical_note">Optical: the lens moves, nothing is cropped</string>
+    <string name="film_steady_digital_note">Digital: steadier, a little closer in</string>
+    <string name="film_steady_no_lens">This lens has no optical stabilizer</string>
     <string name="film_sound_quality">Sound quality</string>
     <string name="film_sound_note">The original\'s, kbit/s</string>
     <string name="film_grid">Grid</string>

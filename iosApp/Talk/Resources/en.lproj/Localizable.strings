@@ -1803,8 +1803,14 @@
 "film_hdr_note" = "Truer stage lights";
 "film_fps" = "Pictures a second";
 "film_steady" = "Stabilizer";
-"film_steady_note" = "Steadier, a little closer in";
-"film_steady_now" = "Turning it stops the film for half a second";
+"film_steady_note" = "Digital: steadier, closer in";
+"film_steady_now" = "Digital: it stops the film for half a second";
+"film_steady_optical" = "Optical";
+"film_steady_digital" = "Digital";
+"film_steady_is_off" = "Stabilizer off";
+"film_steady_optical_note" = "Optical: the lens moves, nothing is cropped";
+"film_steady_digital_note" = "Digital: steadier, a little closer in";
+"film_steady_no_lens" = "This lens has no optical stabilizer";
 "film_sound_quality" = "Sound quality";
 "film_sound_note" = "The original's, kbit/s";
 "film_grid" = "Grid";
