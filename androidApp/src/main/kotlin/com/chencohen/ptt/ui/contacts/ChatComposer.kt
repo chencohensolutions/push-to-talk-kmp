@@ -25,10 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.lifecycle.compose.currentStateAsState
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.togetherWith
@@ -85,7 +82,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.VideoTurns
 import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.ui.media.Watch
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryShapes
@@ -1311,27 +1310,40 @@ internal fun VideoClipContent(
     // Playing here with sound (the row's Play), and where it was paused (kept while the chat shows it).
     val withSound = player != null && !live && player.playing?.clip == message.id && player.playing.video
     var pausedAt by remember(message.id) { androidx.compose.runtime.mutableStateOf<Long?>(null) }
-    // The most visible video in the chat plays here, muted and looping, while the app is in front (2026-11-24, hen);
-    // not while it plays with sound or stands paused, and never with the player row (2026-12-20, hen: "its playing the
-    // video twice or more and i can't stop it": the muted loop went on after it played, with no way to stop it).
-    val autoplay = LocalVideoAutoplay.current
-    val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
-        .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val playingMuted = autoplay != null && player == null && !live && resumed && autoplay.current == message.id
-    if (autoplay != null) androidx.compose.runtime.DisposableEffect(message.id) { onDispose { autoplay.gone(message.id) } }
+    // As its turn comes it plays here by itself, in silence, once (VideoTurns; 2026-12-23, hen), and its row stops it
+    // or gives it its sound. [place]: where the silent one is; [jump]: moved there by the bar.
+    val autoplay = com.chencohen.ptt.ui.media.LocalVideoAutoplay.current
+    val seat = remember(message.id) { Any() }
+    var place by remember(message.id) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var jump by remember(message.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val playingMuted = autoplay != null && !live && !withSound && player?.full != true && autoplay.current === seat
+    if (autoplay != null && !live) {
+        // What becomes of it once its sound stops: paused, silent from there on, or over.
+        var had by remember(message.id) { androidx.compose.runtime.mutableStateOf(false) }
+        LaunchedEffect(withSound) {
+            if (withSound) {
+                place = 0
+                autoplay.says(seat, VideoTurns.Is.ASKED)
+            } else if (had) autoplay.says(seat, if (pausedAt != null) VideoTurns.Is.HELD else if (place > 0) VideoTurns.Is.FREE else VideoTurns.Is.DONE)
+            had = withSound
+        }
+    }
     val width = if (compact) 132.dp else if (ratio < 1f) 168.dp else 240.dp
     val picture = @Composable {
         Box(
             Modifier.width(width).aspectRatio(ratio)
                 .background(Color.Black, shape)
                 .clip(shape)
-                .then(if (autoplay != null) Modifier.onGloballyPositioned { c -> autoplay.seen(message.id, c.boundsInWindow()) } else Modifier)
                 // With the row: a tap on the picture is full screen (from where it plays, or from the start), a long
                 // press selects. Without a chat around it (playHere null), a tap plays it full screen as before.
                 .then(
                     when {
                         player != null -> Modifier.clickable(role = Role.Button, onClickLabel = label) {
-                            if (withSound) player.showFull(message.id) else {
+                            if (withSound) player.showFull(message.id) else if (playingMuted) {
+                                player.playFrom(message.id, place)
+                                place = 0
+                                player.showFull(message.id)
+                            } else {
                                 pausedAt = null
                                 play(message.id)
                             }
@@ -1347,13 +1359,24 @@ internal fun VideoClipContent(
             }
             // Over its first picture, so it starts with no flash.
             if (withSound && player?.full != true) com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = true)
-            else if (playingMuted) com.chencohen.ptt.ui.talk.InlineVideo(message.id, Modifier.fillMaxSize())
-            if (playingMuted && playHere != null) {
+            else if (playingMuted) androidx.compose.runtime.key(jump) {
+                val from = remember { pausedAt ?: place }
+                LaunchedEffect(Unit) {
+                    place = from
+                    pausedAt = null
+                }
+                com.chencohen.ptt.ui.talk.InlineVideo(message.id, Modifier.fillMaxSize(), from, at = { place = it }) {
+                    place = 0
+                    autoplay?.says(seat, VideoTurns.Is.DONE)
+                }
+            }
+            if (autoplay != null && !live) Watch(autoplay, seat)
+            if (playingMuted && playHere != null && player == null) {
                 val unmute = stringResource(R.string.clip_unmute)
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp)
                         .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = unmute) { player?.playFrom?.invoke(message.id, 0) ?: playHere(message.id) },
+                        .clickable(role = Role.Button, onClickLabel = unmute) { playHere(message.id) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LibraryIcons.SpeakerOff, unmute, tint = Color.White, modifier = Modifier.size(16.dp)) }
             }
@@ -1372,26 +1395,57 @@ internal fun VideoClipContent(
     }
     Column(Modifier.width(width)) {
         picture()
-        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt, narrow = width < 200.dp) { pausedAt = it }
+        val silent = if (!playingMuted) null else SilentPush(
+            place,
+            pause = {
+                pausedAt = place
+                place = 0
+                autoplay?.says(seat, VideoTurns.Is.HELD)
+            },
+            seek = {
+                pausedAt = it
+                place = it
+                jump++
+            },
+            sound = {
+                val from = place
+                place = 0
+                player.playFrom(message.id, from)
+            },
+        )
+        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt, narrow = width < 200.dp, silent, mute = {
+            // On from here in silence, if its turn can be had.
+            place = (player.playing?.playedMs ?: 0L).coerceAtLeast(1)
+            player.stop()
+        }) { pausedAt = it }
     }
 }
+
+/** A push that plays by itself in its bubble, in silence: where it is, and what its row does to it. */
+private class SilentPush(val at: Long, val pause: () -> Unit, val seek: (Long) -> Unit, val sound: () -> Unit)
 
 /**
  * A push's controls in its bubble, as every video's ([com.chencohen.ptt.ui.media.VideoRow]). [pausedAt] is kept by the
  * bubble ([pause]); played to its end it is back at the start.
  */
 @Composable
-private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, narrow: Boolean, pause: (Long?) -> Unit) {
+private fun VideoPlayerRow(
+    id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, narrow: Boolean,
+    silent: SilentPush?, mute: () -> Unit, pause: (Long?) -> Unit,
+) {
     val total = totalMs.coerceAtLeast(0)
     com.chencohen.ptt.ui.media.VideoRow(
-        com.chencohen.ptt.ui.media.VideoNow(on = withSound, at = if (withSound) player.playing?.playedMs ?: 0L else pausedAt ?: 0L, length = total, begun = withSound || pausedAt != null),
+        com.chencohen.ptt.ui.media.VideoNow(
+            on = withSound || silent != null, at = if (withSound) player.playing?.playedMs ?: 0L else silent?.at ?: pausedAt ?: 0L, length = total,
+            begun = withSound || silent != null || pausedAt != null,
+        ),
         com.chencohen.ptt.ui.media.rememberSeeking(id),
         ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs,
         toggle = {
             if (withSound) {
                 pause(player.playing?.playedMs ?: 0L)
                 player.stop()
-            } else {
+            } else if (silent != null) silent.pause() else {
                 val from = pausedAt?.takeIf { total == 0L || it < total - 300 } ?: 0L
                 pause(null)
                 player.playFrom(id, from)
@@ -1399,35 +1453,12 @@ private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSo
         },
         seek = { to ->
             val ms = (to * total).toLong()
-            if (withSound) player.playFrom(id, ms) else pause(ms)
+            if (withSound) player.playFrom(id, ms) else if (silent != null) silent.seek(ms) else pause(ms)
         },
+        sound = if (withSound) true else if (silent != null) false else null, turnSound = { if (withSound) mute() else silent?.sound?.invoke() },
         narrow = narrow, playTag = "video-play-$id", seekTag = "video-seek-$id",
     )
 }
-
-/**
- * Which video bubble plays muted (2026-11-24, hen): the one most on screen, at least 60% of it, of those the chat
- * shows; [viewport] is the chat's list on the screen.
- */
-internal class VideoAutoplay {
-    var viewport by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    private val shares = androidx.compose.runtime.mutableStateMapOf<String, Float>()
-    val current: String? by androidx.compose.runtime.derivedStateOf { shares.filterValues { it >= 0.6f }.maxByOrNull { it.value }?.key }
-
-    fun seen(id: String, bounds: androidx.compose.ui.geometry.Rect) {
-        val view = viewport ?: return
-        val h = bounds.height
-        val share = if (h <= 0f) 0f else ((minOf(bounds.bottom, view.bottom) - maxOf(bounds.top, view.top)).coerceAtLeast(0f) / h)
-        val was = shares[id]
-        if (was == null || kotlin.math.abs(was - share) > 0.04f || (share >= 0.6f) != (was >= 0.6f)) shares[id] = share
-    }
-
-    fun gone(id: String) {
-        shares.remove(id)
-    }
-}
-
-internal val LocalVideoAutoplay = androidx.compose.runtime.staticCompositionLocalOf<VideoAutoplay?> { null }
 
 /**
  * A push-to-video burst live in the chat (2026-11-23, hen): mine, the camera as it sends, at the end of the chat in an

@@ -43,7 +43,7 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 
 ## In the chat
 
-A message with a video, sent once there is something to play. It never plays by itself, so nothing is downloaded before Play, and it stops when it
+A message with a video, sent once there is something to play. It plays by itself in silence while it is looked at, as every video in the chat (conversation.md, "Videos play by themselves"; until 2026-12-23 it waited for Play), with the same speaker in its row; nothing is downloaded but while it plays, and it stops when it
 is scrolled away, when the chat is left and when the app is (hen: "when user exit the app he stopped downloading").
 
 - **While it is filmed**: a teal "LIVE 12:40" in the bottom corner of its first picture (the top of an upright one is scrolled away as the chat opens), and the row every video has inside the bubble under it (`FilmRow` over `VideoRow`): Play, where it is, a bar whose right end is now, and Live.

@@ -117,6 +117,7 @@ internal fun MediaViewer(
     /** Push over someone's film while it is live (FilmPush), with the controls or without them; null: none. */
     push: (@Composable (shown: Boolean) -> Unit)? = null,
 ) {
+    VideoAutoplay.Covered()
     val media = message.media ?: return back()
     val items = media.items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO || it.id == startItem }
     val pager = rememberPagerState(initialPage = items.indexOfFirst { it.id == startItem }.coerceAtLeast(0)) { items.size }

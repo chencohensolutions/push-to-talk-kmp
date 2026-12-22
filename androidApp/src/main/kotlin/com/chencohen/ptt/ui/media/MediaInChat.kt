@@ -921,11 +921,10 @@ internal class ClipPlay(val auto: Boolean = true) {
     /** It can't be had now. */
     var missing by mutableStateOf(false)
 
-    /** Its own sound; null: as all the clips here. */
-    var loud by mutableStateOf<Boolean?>(null)
-    val sound: Boolean get() = loud ?: clipSound.value
+    /** It has its sound: Play was tapped, or the speaker. By itself it plays in silence. */
+    var sound by mutableStateOf(false)
 
-    fun turnSound() { if (loud != null) loud = !sound else clipSound.value = !sound }
+    fun turnSound() { sound = !sound }
 
     class On(val player: androidx.media3.exoplayer.ExoPlayer, given: Boolean) {
         /** Its first picture is drawn. */
@@ -934,6 +933,9 @@ internal class ClipPlay(val auto: Boolean = true) {
 
         /** Paused, here or on the full screen. */
         var stands by mutableStateOf(!player.playWhenReady)
+
+        /** It stands because it was scrolled away, not by anyone's hand. */
+        var resting by mutableStateOf(false)
 
         /** After its end its view was taken away. */
         var away = false
@@ -966,14 +968,16 @@ private fun ClipRow(item: AttachmentContent, clip: ClipPlay, ink: Color, open: (
     fun want(from: Long, on: Boolean = true) {
         clip.wanted = on
         clip.from = from
-        clip.loud = if (on) true else null
+        clip.sound = on
     }
     fun play(from: Long?) {
         if (on == null) return
         // Asked for by hand, it has its sound; the others with sound make room.
+        clip.sound = true
+        on.player.volume = 1f
+        on.resting = false
         if (from != null) {
             on.again()
-            clip.loud = true
             on.player.seekTo(from)
         }
         ChatClips.alone(on.player)
@@ -1003,9 +1007,6 @@ private fun ClipRow(item: AttachmentContent, clip: ClipPlay, ink: Color, open: (
         playTag = "video-play-${item.id}", seekTag = "video-seek-${item.id}",
     )
 }
-
-/** Whether the clips in the chat play with their sound (one tap on the speaker turns them all on, until the app closes). */
-private val clipSound = mutableStateOf(false)
 
 /** The clips that play in the chat now, so the full screen can go on from where one is (hen, 2026-12-22). */
 internal object ChatClips {
@@ -1048,7 +1049,8 @@ internal object ChatClips {
 }
 
 /**
- * [item]'s clip playing in place, muted unless the speaker was tapped, from its first frame to its end, once. Over the
+ * [item]'s clip playing in place: by itself in silence as its turn comes ([VideoAutoplay]), from its first frame to its
+ * end, once, and standing while it is scrolled away; with its sound once Play or the speaker was tapped. Over the
  * picture only once its first frame is drawn. Closing the full screen gives it that
  * one's player, which plays on here with the sound it had. [play]: what the row under it shows and does.
  */
@@ -1066,13 +1068,17 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     androidx.compose.runtime.DisposableEffect(clip) {
         val take = { player: androidx.media3.exoplayer.ExoPlayer, last: Bitmap? ->
             lastPicture = last
-            play.loud = player.volume > 0f
+            play.sound = player.volume > 0f
             given = player
         }
         VideoHandOver.bubble(clip, take)
         onDispose { VideoHandOver.gone(clip, take) }
     }
-    if (given == null && (!kept || !play.auto && !play.wanted && play.on == null)) return
+    // Without turns (a draft) it plays as it is shown.
+    val turns = LocalVideoAutoplay.current.takeIf { play.auto }
+    if (turns != null) Watch(turns, play)
+    val turn = play.auto && (turns == null || turns.current === play)
+    if (given == null && (!kept || !turn && !play.wanted && play.on == null)) return
     val player = remember(clip, given) {
         given ?: androidx.media3.exoplayer.ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build().apply {
             val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(StreamDataSource.Factory { position -> clips.stream(messageId, item.id, position) })
@@ -1113,9 +1119,33 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
         }
     }
     // Ended, the full screen starts it from its beginning; played again, it goes on from here once more.
-    androidx.compose.runtime.LaunchedEffect(player, on.ended) { if (!on.ended) ChatClips.plays(clip, player, view) { on.stands = true } }
+    androidx.compose.runtime.LaunchedEffect(player, on.ended) { if (!on.ended) ChatClips.plays(clip, player, view) { on.resting = false; on.stands = true } }
     val sound = play.sound
     androidx.compose.runtime.LaunchedEffect(player, sound) { player.volume = if (sound) 1f else 0f }
+    if (turns != null) {
+        val now = when {
+            on.ended -> com.chencohen.ptt.media.VideoTurns.Is.DONE
+            on.stands -> if (on.resting) com.chencohen.ptt.media.VideoTurns.Is.FREE else com.chencohen.ptt.media.VideoTurns.Is.HELD
+            sound -> com.chencohen.ptt.media.VideoTurns.Is.ASKED
+            else -> com.chencohen.ptt.media.VideoTurns.Is.FREE
+        }
+        androidx.compose.runtime.LaunchedEffect(turns, now) { turns.says(play, now) }
+        androidx.compose.runtime.LaunchedEffect(player, turn) {
+            when {
+                turn && (on.ended || !player.playWhenReady) -> {
+                    play.sound = false
+                    player.volume = 0f
+                    on.resting = false
+                    if (on.ended) { on.again(); player.seekTo(0) }
+                    player.play()
+                }
+                !turn && !play.sound && player.playWhenReady && !on.ended -> {
+                    on.resting = true
+                    player.pause()
+                }
+            }
+        }
+    }
     // Its last picture fades into the first one, which waits under it; one that ended on the full screen, once that is gone.
     val last = remember(player) { androidx.compose.animation.core.Animatable(1f) }
     androidx.compose.runtime.LaunchedEffect(player, on.ended) {

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.VideoTurns
 import com.chencohen.ptt.media.live.FilmMap
 import com.chencohen.ptt.media.live.LiveFilmWatch
 import com.chencohen.ptt.media.live.LivePlace
@@ -71,7 +72,7 @@ private fun key(message: TextMessage, item: AttachmentContent) = "${message.id}/
 
 /**
  * What a film of Film live has over its picture in the chat (docs/screens/film.md): the film itself once Play was
- * tapped, "LIVE 12:40" while it is filmed, "Streamed live" once it is over, and why nothing moves. It never plays by itself.
+ * tapped or its turn came ([VideoAutoplay], in silence), "LIVE 12:40" while it is filmed, "Streamed live" once it is over, and why nothing moves.
  * [place]: where this is, as the controls under it know it ([FilmRow]): the film may be in the chat twice, and one has its picture.
  */
 @Composable
@@ -79,6 +80,11 @@ internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentCont
     val live = item.live ?: return
     val play = FilmPlays.of(key(message, item))
     FilmPlays.Shows(key(message, item))
+    val turns = LocalVideoAutoplay.current.takeIf { (place as? ClipPlay)?.auto == true && top == null }
+    if (turns != null) {
+        Watch(turns, place)
+        FilmTurn(turns, place, message, item, play)
+    }
     if (play != null) {
         FilmPlays.Seated(place, top)
         Box(Modifier.matchParentSize().onGloballyPositioned { at -> FilmPlays.seen(place, if (at.isAttached) at.boundsInWindow().let { maxOf(0f, it.width) * maxOf(0f, it.height) } else 0f) })
@@ -90,6 +96,39 @@ internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentCont
     // Over: that it was live, where LIVE was, out of the way while it plays.
     else if (!going(item, play) && (play == null || !play.playing || play.ended)) WasLiveChip(Modifier.align(Alignment.BottomStart).padding(8.dp))
 }
+
+/** The film plays by itself while it is its turn, and nothing of it is downloaded once it isn't. */
+@Composable
+private fun FilmTurn(turns: VideoAutoplay, place: Any, message: TextMessage, item: AttachmentContent, play: FilmPlay?) {
+    val clips = LocalClips.current
+    val context = LocalContext.current
+    val key = key(message, item)
+    val now = when {
+        play == null -> VideoTurns.Is.FREE
+        play.ended || play.failed -> VideoTurns.Is.DONE
+        !play.playing -> VideoTurns.Is.HELD
+        !FilmPlays.off -> VideoTurns.Is.ASKED
+        else -> VideoTurns.Is.FREE
+    }
+    LaunchedEffect(turns, now) { turns.says(place, now) }
+    val turn = turns.current === place
+    var had by remember(place) { mutableStateOf(false) }
+    LaunchedEffect(turn, key) {
+        if (turn) {
+            // Not each one a fling passes: a film is downloaded.
+            delay(SETTLED_MS)
+            had = true
+            FilmPlays.byItself(context, key) { clips.film(message.id, item.id) }
+        } else if (had) {
+            // The full screen may be taking it over.
+            delay(SETTLED_MS)
+            had = false
+            if (FilmPlays.of(key)?.let { it.playing && !it.ended } == true) FilmPlays.rest(key)
+        }
+    }
+}
+
+private const val SETTLED_MS = 250L
 
 /** Over a film that stands still: whose connection it waits for, that its live is paused, or that it can't be played. */
 @Composable
@@ -153,11 +192,17 @@ private class FilmHands(private val context: android.content.Context, private va
     private fun play() = FilmPlays.of(key)?.takeIf { !it.failed }
 
     private fun begin(start: FilmPlay.Start?) {
+        FilmPlays.asked()
         FilmPlays.of(key)?.let { if (it.failed) FilmPlays.stop() }
         if (start == null) FilmPlays.play(context, key, watch()) else FilmPlays.play(context, key, watch(), start)
     }
 
-    fun toggle() = play()?.toggle() ?: begin(null)
+    fun toggle() {
+        val play = play()
+        // Played by hand, with its sound; paused while it played by itself, it stays silent.
+        if (play == null || !play.playing || play.ended) FilmPlays.asked()
+        if (play != null) play.toggle() else begin(null)
+    }
 
     fun toLive() = play()?.toLive() ?: begin(FilmPlay.Start())
 
@@ -185,8 +230,7 @@ internal fun FilmRow(message: TextMessage, item: AttachmentContent, place: Any, 
     VideoRow(
         now, rememberSeeking(play), ink, toggle = { FilmPlays.claim(place); hands.toggle() }, seek = { FilmPlays.claim(place); hands.seek(it, now.length, going) },
         Modifier.testTag("film-row"), toLive = { FilmPlays.claim(place); hands.toLive() },
-        // Only to turn it on again: off, the row says so.
-        sound = if (play != null && FilmPlays.muted) false else null, turnSound = { FilmPlays.mute(false) },
+        sound = if (play != null) !FilmPlays.off else null, turnSound = { FilmPlays.claim(place); if (FilmPlays.off) FilmPlays.mute(false) else FilmPlays.hush() },
         playTag = "film-play", seekTag = "film-seek",
     )
 }
@@ -201,7 +245,10 @@ internal fun FilmPage(message: TextMessage, item: AttachmentContent, poster: @Co
     val key = key(message, item)
     FilmPlays.Shows(key)
     FilmPlays.over()
-    LaunchedEffect(key) { FilmPlays.play(context, key, clips.film(message.id, item.id)) }
+    LaunchedEffect(key) {
+        FilmPlays.asked()
+        FilmPlays.play(context, key, clips.film(message.id, item.id))
+    }
     val play = FilmPlays.of(key)
     // What the bubble showed, under it until the picture has come over.
     val still = remember(play) { play?.still() }
@@ -262,7 +309,7 @@ internal fun FilmBar(message: TextMessage, item: AttachmentContent, original: an
             VideoDeck(
                 shown, seeking, toggle = { touched(); hands.toggle() }, seek = { touched(); hands.seek(it, shown.length, going) },
                 skip = { touched(); hands.skip(it) }, toLive = { touched(); hands.toLive() },
-                sound = !FilmPlays.muted, turnSound = { touched(); FilmPlays.mute(!FilmPlays.muted) },
+                sound = !FilmPlays.off, turnSound = { touched(); FilmPlays.mute(!FilmPlays.off) },
                 frames = frames, shape = shape, playTag = "film-play", seekTag = "film-seek",
             )
         }

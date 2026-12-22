@@ -1411,7 +1411,9 @@ private fun ConversationScreenIn(
                 com.chencohen.ptt.messaging.ReplyBoxMotion.openRise((boxUi.keyboardFrom - nav).coerceAtLeast(0), (maxOf(keyboardRoom.target(), boxUi.keyboardFrom) - nav).coerceAtLeast(0), boxUi.composerSeatHeight, stripHeight)
             }
         }
-        val autoplay = remember(user) { VideoAutoplay() }
+        val autoplay = remember(user) { com.chencohen.ptt.ui.media.VideoAutoplay() }
+        autoplay.Watched()
+        androidx.compose.runtime.SideEffect { autoplay.under = floatingPx }
         // A video playing here with sound stops when it leaves the screen (2026-11-24, hen). Not for another more of which is
         // seen: Play on the smaller part of two did nothing, stopped as it began (2026-12-23).
         val withSound = talk.playing?.takeIf { it.video && fullVideo == null }?.clip
@@ -1886,7 +1888,7 @@ private fun ConversationScreenIn(
               LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE, topMore = { if (split == null && stage == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp }) { 11.dp + with(density) { floatingPx().toDp() } }
           }
           val chatRoomPx: () -> Float = { with(density) { chatRoom.last.toPx() } }
-          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
+          androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().roomBelow(floatingPx)) { stage(videoPanel || myPanel) { liveOverlay() } } else

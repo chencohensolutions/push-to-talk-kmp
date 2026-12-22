@@ -57,6 +57,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun PushFullScreen(id: String, lengthMs: Long, playing: NowPlaying?, playFrom: (String, Long) -> Unit, stop: () -> Unit, close: () -> Unit) {
+    com.chencohen.ptt.ui.media.VideoAutoplay.Covered()
     val context = LocalContext.current
     val now = playing?.takeIf { it.clip == id }
     // Where it was paused; what plays is gone from Talk meanwhile.
