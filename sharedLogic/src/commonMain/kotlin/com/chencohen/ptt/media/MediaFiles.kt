@@ -34,6 +34,9 @@ interface MediaFiles {
 
     fun dropGrowing(name: String)
 
+    /** [length] bytes of [name] still being written, from [offset] (fewer at its end so far); null: there is none. */
+    fun readGrowing(name: String, offset: Long, length: Int): ByteArray? = null
+
     /** The bytes kept: the ones this phone sent ([sent]) or the ones it got. */
     fun size(sent: Boolean): Long
 
@@ -137,6 +140,10 @@ class MemoryMediaFiles : MediaFiles {
 
     override fun appendGrowing(name: String, bytes: ByteArray) {
         growing[name] = (growing[name] ?: ByteArray(0)) + bytes
+    }
+
+    override fun readGrowing(name: String, offset: Long, length: Int): ByteArray? = growing[name]?.let {
+        if (offset >= it.size) ByteArray(0) else it.copyOfRange(offset.toInt(), minOf(it.size.toLong(), offset + length).toInt())
     }
 
     override fun finishGrowing(name: String, sent: Boolean) {

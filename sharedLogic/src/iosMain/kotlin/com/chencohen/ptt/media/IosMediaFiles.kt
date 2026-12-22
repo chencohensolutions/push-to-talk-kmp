@@ -147,6 +147,22 @@ class IosMediaFiles : MediaFiles {
         }.onFailure { runCatching { fs.delete(partial) } }
     }
 
+    override fun readGrowing(name: String, offset: Long, length: Int): ByteArray? {
+        val file = growing(name)?.takeIf { fs.exists(it) } ?: return null
+        return runCatching {
+            fs.openReadOnly(file).use { f ->
+                val out = ByteArray(minOf(length.toLong(), (f.size() - offset).coerceAtLeast(0)).toInt())
+                var at = 0
+                while (at < out.size) {
+                    val n = f.read(offset + at, out, at, out.size - at)
+                    if (n <= 0) break
+                    at += n
+                }
+                if (at == out.size) out else out.copyOf(at)
+            }
+        }.getOrNull()
+    }
+
     override fun dropGrowing(name: String) {
         growing(name)?.let { runCatching { fs.delete(it) } }
     }
