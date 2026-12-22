@@ -939,6 +939,8 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     val clip = "$messageId/${item.id}"
     var shown by remember(clip) { mutableStateOf(false) }
     var ended by remember(clip) { mutableStateOf(false) }
+    // Paused on the full screen, it stands still here too, with the play mark over it.
+    var stands by remember(clip) { mutableStateOf(false) }
     val player = remember(clip) {
         androidx.media3.exoplayer.ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build().apply {
             val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(StreamDataSource.Factory { position -> clips.stream(messageId, item.id, position) })
@@ -953,6 +955,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     androidx.compose.runtime.DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() { shown = true }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { stands = !playWhenReady }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state != androidx.media3.common.Player.STATE_ENDED) return
                 ended = true
@@ -969,7 +972,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     }
     val sound by clipSound
     androidx.compose.runtime.LaunchedEffect(sound) { player.volume = if (sound) 1f else 0f }
-    val on = shown && !ended
+    val on = shown && !ended && !stands
     androidx.compose.runtime.LaunchedEffect(on) { onPlaying(on) }
     if (ended) return
     androidx.compose.ui.viewinterop.AndroidView(
