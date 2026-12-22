@@ -622,6 +622,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_COLORS_SYNCED)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_COLORS_SYNCED, json.encodeToString(value))
 
+    /** What each contact and group was last told of how our chat looks (Messaging.shareColors), as a digest. */
+    var colorsToldTo: Map<String, String>
+        get() = store.getString(KEY_COLORS_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_COLORS_TOLD, json.encodeToString(value))
+
     /** The contacts whose Respect synced colours is off (TalkSettings.ignoreSyncedFrom); on for everyone else. */
     var ignoreSyncedFrom: Set<String>
         get() = store.getString(KEY_IGNORE_SYNCED)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -682,6 +687,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_DIRECTION_FOR = "chat_direction_for"
         private const val KEY_COLORS_FOR = "chat_colors_for"
         private const val KEY_COLORS_AT = "chat_colors_at"
+        private const val KEY_COLORS_TOLD = "chat_colors_told"
         private const val KEY_COLORS_SYNCED = "chat_colors_synced"
         private const val KEY_IGNORE_SYNCED = "chat_colors_ignore_synced"
         private const val KEY_CONTACT_VERSIONS = "contact_versions"

@@ -1149,6 +1149,15 @@ theme on screen (each theme keeps its own): its track goes from white through th
 is in the middle (the default). The hue stays; the text on a bubble (and its time and name) turns white or black,
 whichever reads; thin outlines stay the deep shade so they're seen on the page. The preview above follows it.
 
+**The same on every phone** (2026-12-22, hen: "i want it to be default and also to sync the background brightness of the
+bubble, so every chat screen of every user will look the same"): on by default, everything on these cards goes to
+whoever is in the chat, end to end: the chat's own colours and brightness, and what Settings has for every chat. Each
+is stamped when chosen, and every phone works out the same look: the newest choice made for this chat, by anyone in it;
+what that leaves as Like everyone, the newest in anyone's Settings; else the default look. Colours and brightness are
+separate, and so are the light and the dark theme's brightness: a phone in the dark theme shows the dark one's. Told
+once after the update, then when something changes, and again to a group whose members changed
+(`Messaging.shareColors`, `TalkSettings.colorsSaid`). With nothing chosen by anyone, my bubbles stay green on my phone.
+
 **Synced with them** (2026-11-27, hen: "when choosing colors on contact screen sync it with other person phone so same
 person will be as the same color on both phone"): colours chosen on a contact's page go to that contact end to end
 (`ColorsContent` in the content the phones already exchange, PUSH_NONE; older apps skip it), "Like everyone" too (as
@@ -1164,7 +1173,7 @@ app, only colours what no member is known for. Its Respect synced colours switch
 dealt to them on this phone only, which other phones may not share. The page's note says so
 for a contact: "Shared with them, so each of you shows in the same colour on both phones".
 
-**Respect synced colours** (hen: "add option to respect synced colors, enabled by default"; Hebrew "כבד צבעים
+**Same look for everyone** ("Respect synced colours" until 2026-12-22; hen: "add option to respect synced colors, enabled by default"; Hebrew "כבד צבעים
 מסונכרנים"; then "i thought the respect colors is per contact setting"): a switch on each contact's colour card, on by
 default (`TalkSettings.ignoreSyncedFrom` keeps the ones turned off), and on each group's. Off for a contact, the
 colours they synced with me don't show here and my own choices for them stay; off for a group, what its members
@@ -1173,7 +1182,7 @@ synced there doesn't; mine still go. On again, theirs show again where they chos
 **A chat's own brightness** (hen: "add the slider for brightness also in the contact settings screen"): the same
 "Bubble brightness" slider on a contact's and a group's colour card, for the theme on screen, with **Like everyone**
 beside its title, chosen by default (Settings' brightness). Moving it gives the chat its own; the preview follows; Like
-everyone goes back. It stays on this phone (not synced: each phone and theme differs).
+everyone goes back. It goes to the others in the chat (above; until 2026-12-22 it stayed on this phone).
 
 In a group the sender's name is inside their bubble, at its top, and only on the first of their messages in a row,
 until someone else's comes; the bubble's time is in the same colour as the name (2026-11-27, hen). The name is the one this

@@ -697,7 +697,7 @@
     <string name="chat_colors_darkness">כהות הבועות (מצב בהיר)</string>
     <string name="chat_colors_brightness">בהירות הבועות</string>
     <string name="chat_colors_like_everyone">כמו כולם</string>
-    <string name="chat_colors_global_body">לכל ההתכתבויות בטלפון הזה. הצבעים של איש קשר או קבוצה, בדף שלהם, קודמים להם.</string>
+    <string name="chat_colors_global_body">לכל ההתכתבויות, גם בטלפונים של שאר החברים; הבחירה האחרונה קובעת. צבעים או בהירות שנבחרו בדף של איש קשר או קבוצה קודמים להם.</string>
     <string name="chat_colors">צבעי ההתכתבות</string>
     <string name="chat_colors_mine">ההודעות שלי</string>
     <string name="chat_colors_theirs">ההודעות שלהם</string>
@@ -705,11 +705,11 @@
     <string name="chat_colors_sample_theirs">אני בדרך</string>
     <string name="chat_colors_sample_mine">מצוין, נתראה</string>
     <string name="chat_colors_body">רק בטלפון הזה. ההודעות שלך, המסגרת שלהן בזמן השליחה ותיבת הכתיבה בצבע שלך; ההודעות שלהם והכתיבה החיה שלהם בצבע שלהם.</string>
-    <string name="chat_colors_body_contact">משותף איתם, כך שכל אחד מכם מופיע באותו צבע בשני הטלפונים: הצבע של ההודעות שלך הוא הצבע שלך גם אצלם. הבהירות נשארת בטלפון הזה.</string>
-    <string name="chat_colors_body_group">משותף עם הקבוצה: הצבע של ההודעות שלך הוא הצבע שלך אצל כל החברים. לכל חבר צבע אחר, זהה בכל הטלפונים: הצבע שבחר, או צבע שנבחר עבורו. הבהירות נשארת בטלפון הזה.</string>
-    <string name="chat_colors_respect_synced">כבד צבעים מסונכרנים</string>
-    <string name="chat_colors_respect_synced_body">הצבעים שהם בחרו להתכתבות שלכם יופיעו כאן אם הם בחרו אחרונים. כבוי: הבחירות שלך נשארות, והן עדיין נשלחות אליהם.</string>
-    <string name="chat_colors_respect_synced_body_group">הצבעים שחברים בחרו להודעות שלהם כאן יופיעו בטלפון הזה. כבוי: כל אחד יקבל כאן צבע שנבחר עבורו, שאולי לא יהיה זהה בטלפונים אחרים.</string>
+    <string name="chat_colors_body_contact">משותף איתם, כולל הבהירות, כך שההתכתבות שלכם נראית אותו דבר בשני הטלפונים: כל אחד מכם באותו צבע. הבחירה האחרונה קובעת.</string>
+    <string name="chat_colors_body_group">משותף עם הקבוצה, כולל הבהירות: הצבע של ההודעות שלך הוא הצבע שלך אצל כל החברים. לכל חבר צבע אחר, זהה בכל הטלפונים: הצבע שבחר, או צבע שנבחר עבורו.</string>
+    <string name="chat_colors_respect_synced">אותו מראה לכולם</string>
+    <string name="chat_colors_respect_synced_body">הצבעים והבהירות שהם בחרו יופיעו כאן אם הם בחרו אחרונים. כבוי: הבחירות שלך נשארות, והן עדיין נשלחות אליהם.</string>
+    <string name="chat_colors_respect_synced_body_group">הצבעים והבהירות שחברים בחרו יופיעו בטלפון הזה. כבוי: כל אחד יקבל כאן צבע שנבחר עבורו, שאולי לא יהיה זהה בטלפונים אחרים.</string>
     <string name="contact_version">היישומון שלהם</string>
     <string name="contact_version_line">Talk %1$s</string>
     <string name="contact_version_phone">טלפון %1$d</string>

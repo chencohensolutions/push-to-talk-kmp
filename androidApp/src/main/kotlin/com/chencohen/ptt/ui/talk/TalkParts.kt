@@ -560,7 +560,7 @@ internal fun Here(chat: String, setHere: (String?) -> Unit) {
 /**
  * A chat's two colours (2026-11-27, hen: "customize the two colors of a chat screen messages, from the contact settings
  * screen"): my bubbles and theirs, each Default or one of ChatSwatches, with two bubbles showing them as the chat will.
- * Kept on this phone only. My bubble's outline stays the green line (sent, on the server), only its fill and theirs
+ * Shared with whoever is in the chat, the brightness too (2026-12-22, hen). My bubble's outline stays the green line (sent, on the server), only its fill and theirs
  * change; their text is light or dark by the colour.
  */
 @Composable
@@ -571,13 +571,14 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
     val (shownMine, shownTheirs) = talk.colorsOf(chat)
     // The bubbles' brightness, for this theme (2026-11-27, hen: "from white to black slider, the brightness, default at
     // center"; and "add the slider for brightness also in the contact settings screen"): Settings' for every chat, or
-    // this chat's own over it ("like everyone" until moved). Kept on this phone only.
+    // this chat's own over it ("like everyone" until moved).
     val light = LibraryColors.Background.luminance() > 0.5f
     val side = if (light) 0 else 1
-    val everyone = if (light) com.chencohen.ptt.ui.style.ChatShade.light else com.chencohen.ptt.ui.style.ChatShade.dark
-    val ownBright = if (global) null else talk.brightOf(chat)
+    val everyone = if (global) (if (light) com.chencohen.ptt.ui.style.ChatShade.light else com.chencohen.ptt.ui.style.ChatShade.dark)
+    else com.chencohen.ptt.ui.style.shadeOf(light, talk.everyBrightOf(chat))
+    val ownBright = if (global) null else talk.ownBrightOf(chat)
     val ownNow = ownBright?.getOrNull(side)?.takeIf { it >= 0 }
-    var value by androidx.compose.runtime.remember(light, chat, if (global) talk.colorsFor[com.chencohen.ptt.messaging.brightKey(chat)] else ownBright) {
+    var value by androidx.compose.runtime.remember(light, chat, if (global) talk.colorsFor[com.chencohen.ptt.messaging.brightKey(chat)] else talk.brightOf(chat)) {
         androidx.compose.runtime.mutableFloatStateOf(ownNow?.let { it / 100f } ?: everyone)
     }
     // While its own slider moves, the preview follows it.
@@ -586,7 +587,7 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
         val other = ownBright?.getOrNull(1 - side) ?: -1
         return if (light) listOf(v, other) else listOf(other, v)
     }
-    val previewBright = if (global) null else if (moving) withThisTheme((value * 100).toInt()) else ownBright
+    val previewBright = if (global) null else if (moving) withThisTheme((value * 100).toInt()) else talk.brightOf(chat)
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.chat_colors))
     com.chencohen.ptt.ui.style.SettingsCard {
         // The preview: theirs at the start side, mine at the end, as in the chat.
@@ -666,8 +667,7 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
                     ),
                     onValueChangeFinished = {
                         if (global) {
-                            val now = listOf((com.chencohen.ptt.ui.style.ChatShade.light * 100).toInt(), (com.chencohen.ptt.ui.style.ChatShade.dark * 100).toInt())
-                            set(talk.copy(colorsFor = talk.colorsFor + (com.chencohen.ptt.messaging.brightKey(chat) to now)))
+                            set(talk.withBright(chat, (com.chencohen.ptt.ui.style.ChatShade.light * 100).toInt(), (com.chencohen.ptt.ui.style.ChatShade.dark * 100).toInt()))
                         } else {
                             val both = withThisTheme((value * 100).toInt())
                             set(talk.withBright(chat, both[0], both[1]))
@@ -686,7 +686,7 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
             }
         }
     }
-    // A contact's colours go to them, a group's to its members (synced); Settings' stay on this phone.
+    // A contact's look goes to them, a group's to its members, Settings' to everyone (2026-12-22, hen).
     val note = when {
         global -> R.string.chat_colors_global_body
         com.chencohen.ptt.messaging.Group.idOf(chat) == null -> R.string.chat_colors_body_contact

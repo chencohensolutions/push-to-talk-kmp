@@ -595,12 +595,26 @@ object MediaReplyStatus {
     const val DECLINED = 5
 }
 
-/** Chat colours as the sender chose them: swatch indexes, -1 "like everyone", and when (ms) they chose. */
+/**
+ * How a chat looks as the sender chose it: the chat's own colours (swatch indexes, -1 "like everyone") and its own
+ * bubble brightness ([light], [dark] theme's, in hundredths, -1 "like everyone"), and what their Settings has for every
+ * chat ([all]…, -1 nothing chosen); each with when (ms) they chose it, 0 for never. The brightness and Settings' came
+ * 2026-12-22 (hen: "every chat screen of every user will look the same"); an older app says and takes only the first three.
+ */
 @Serializable
 internal data class ColorsContent(
     @ProtoNumber(1) val mine: Int = -1,
     @ProtoNumber(2) val theirs: Int = -1,
     @ProtoNumber(3) val at: Long = 0,
+    @ProtoNumber(4) val light: Int = -1,
+    @ProtoNumber(5) val dark: Int = -1,
+    @ProtoNumber(6) val brightAt: Long = 0,
+    @ProtoNumber(7) val allMine: Int = -1,
+    @ProtoNumber(8) val allTheirs: Int = -1,
+    @ProtoNumber(9) val allAt: Long = 0,
+    @ProtoNumber(10) val allLight: Int = -1,
+    @ProtoNumber(11) val allDark: Int = -1,
+    @ProtoNumber(12) val allBrightAt: Long = 0,
 )
 
 /**

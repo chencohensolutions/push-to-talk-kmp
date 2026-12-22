@@ -207,7 +207,7 @@ internal fun ChatPageGroups(
         }
         RowDivider()
         // Chat colours (2026-11-27, hen): its own page, the card with its preview.
-        val likeEveryone = talk.ownColorsOf(chat) == (-1 to -1) && talk.brightOf(chat) == null
+        val likeEveryone = talk.ownColorsOf(chat) == (-1 to -1) && talk.ownBrightOf(chat) == null
         InfoRow(
             stringResource(R.string.chat_colors),
             stringResource(if (likeEveryone) R.string.chat_colors_like_everyone else R.string.chat_colors_own),

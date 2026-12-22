@@ -634,7 +634,7 @@
 "chat_colors_darkness" = "Bubble darkness (light theme)";
 "chat_colors_brightness" = "Bubble brightness";
 "chat_colors_like_everyone" = "Like everyone";
-"chat_colors_global_body" = "For every chat on this phone. A contact's or group's own colours, on its page, come first.";
+"chat_colors_global_body" = "For every chat, on the other members' phones too; the newest choice counts. Colours or brightness chosen on a contact's or group's own page come first.";
 "chat_colors" = "Chat colours";
 "chat_colors_mine" = "My messages";
 "chat_colors_theirs" = "Their messages";
@@ -642,11 +642,11 @@
 "chat_colors_sample_theirs" = "On my way";
 "chat_colors_sample_mine" = "Great, see you soon";
 "chat_colors_body" = "Only on this phone. Your messages, their outline while sending and the writing box take your colour; their messages and their live writing take theirs.";
-"chat_colors_body_contact" = "Shared with them, so each of you shows in the same colour on both phones: your messages' colour is yours there too. The brightness stays on this phone.";
-"chat_colors_body_group" = "Shared with the group: the colour of your messages is yours on every member's phone. Every member has a different colour, the same on every phone: the one they chose, or one picked for them. The brightness stays on this phone.";
-"chat_colors_respect_synced" = "Respect synced colours";
-"chat_colors_respect_synced_body" = "The colours they chose for your chat show here when they chose last. Off, your own choices stay; they still go to them.";
-"chat_colors_respect_synced_body_group" = "The colours members chose for their own messages here show on this phone. Off, everyone gets a picked colour here, which other phones may not share.";
+"chat_colors_body_contact" = "Shared with them, the brightness too, so your chat looks the same on both phones: each of you in the same colour. The newest choice counts.";
+"chat_colors_body_group" = "Shared with the group, the brightness too: the colour of your messages is yours on every member's phone. Every member has a different colour, the same on every phone: the one they chose, or one picked for them.";
+"chat_colors_respect_synced" = "Same look for everyone";
+"chat_colors_respect_synced_body" = "The colours and brightness they chose show here when they chose last. Off, your own choices stay; they still go to them.";
+"chat_colors_respect_synced_body_group" = "The colours and brightness members chose show on this phone. Off, everyone gets a picked colour here, which other phones may not share.";
 "contact_version" = "Their app";
 "contact_version_line" = "Talk %1$@";
 "contact_version_phone" = "Phone %1$ld";
