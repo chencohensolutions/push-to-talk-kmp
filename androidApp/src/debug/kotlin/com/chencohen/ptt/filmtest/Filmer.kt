@@ -41,6 +41,8 @@ import android.util.Range
 import android.util.Size
 import android.view.Surface
 import androidx.compose.ui.graphics.asImageBitmap
+import com.chencohen.ptt.film.FilmPath
+import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.PhotoExif
@@ -70,7 +72,7 @@ class Filmer(private val context: Context) : FilmActions {
     private val thread = HandlerThread("film-camera").apply { start() }
     private val handler = Handler(thread.looper)
     private val executor = Executor { handler.post(it) }
-    private val site = FilmSite(context, executor)
+    private val site = FilmSite(context, executor, ::moved)
     private val manager = context.getSystemService(CameraManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private val battery = context.getSystemService(BatteryManager::class.java)
@@ -132,6 +134,14 @@ class Filmer(private val context: Context) : FilmActions {
     @Volatile private var noHeic = false
     private val photos = Executors.newSingleThreadExecutor()
 
+    /** How the phone is held, in degrees clockwise from upright: the film keeps the turn it began with, a photo has its own. */
+    @Volatile var held = 0
+
+    private fun photoTurn() = (sensor + held) % 360
+
+    /** The turn of each photo on its way, as it was when it was taken, by the picture's own time. */
+    private val turns = HashMap<Long, Int>()
+
     private fun reader(still: Still) = stills.getOrPut(still) {
         ImageReader.newInstance(still.size.width, still.size.height, if (still.heic) ImageFormat.YUV_420_888 else ImageFormat.JPEG, 2).apply {
             setOnImageAvailableListener({ r -> post { r.acquireNextImage()?.use { savePicture(it) } } }, handler)
@@ -146,6 +156,7 @@ class Filmer(private val context: Context) : FilmActions {
         val live: PictureEncoder, val sound: FilmSound,
         val startedAt: Long, val batteryAtStart: Int,
     ) {
+        val path = FilmPath()
         var lastAt = startedAt
         var lastOriginal = 0L
         var lastLive = 0L
@@ -154,7 +165,8 @@ class Filmer(private val context: Context) : FilmActions {
     }
 
     fun start() = post {
-        site.follow()
+        if (_state.value.choice.placed) site.follow(film != null)
+        tellPlace()
         if (open) return@post
         open = true
         val range = traits.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
@@ -224,6 +236,7 @@ class Filmer(private val context: Context) : FilmActions {
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
         film?.sound?.natural = choice.natural
+        if (choice.placed != was.placed) placing(choice.placed)
         if (choice.natural && !filming) SoundProbe.once()
         if (filming && turned) {
             switchedAt = SystemClock.elapsedRealtime()
@@ -260,6 +273,31 @@ class Filmer(private val context: Context) : FilmActions {
         s.capture(request(camera, w, both = film != null).apply { set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL) }.build(), null, handler)
     }
 
+    /** The place goes into the films and photos, or no longer does; a film's own starting place, once written, stays. */
+    private fun placing(on: Boolean) {
+        Log.i(TAG, "the place is ${if (on) "kept" else "left out"}")
+        if (on) site.follow(film != null) else site.leave()
+        if (!on) film?.let { f -> listOf(f.originalFile, f.liveFile).forEach { it.place(null, System.nanoTime() / 1000) } }
+        tellPlace()
+    }
+
+    /** The phone's place, each time it is known anew; on [handler]'s thread. */
+    private fun moved(place: FilmPlace) {
+        tellPlace()
+        val f = film ?: return
+        if (f.path.keeps(place, SystemClock.elapsedRealtime() - f.startedAt)) listOf(f.originalFile, f.liveFile).forEach { it.place(place, System.nanoTime() / 1000) }
+    }
+
+    private fun tellPlace() {
+        val within = site.now?.takeIf { it.hasAccuracy() }?.accuracy?.roundToInt()
+        _state.update { it.copy(placeAllowed = FilmSite.allowed(context), placeWithin = within) }
+    }
+
+    /** Set by the screen, which can ask. */
+    var onAskPlace: () -> Unit = {}
+
+    override fun askPlace() = onAskPlace()
+
     /** The live film stops getting pictures and sound, or gets them again; the original goes on whole. */
     override fun pause(on: Boolean) = post {
         val f = film ?: return@post
@@ -290,10 +328,11 @@ class Filmer(private val context: Context) : FilmActions {
         val still = w.stills
         if (film == null || still == null) return@post
         val before = dropped
+        val turn = photoTurn()
         s.capture(
             request(camera, w, both = true, CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
                 addTarget(reader(still).surface)
-                set(CaptureRequest.JPEG_ORIENTATION, (sensor - picture.rotation * 90 + 360) % 360)
+                set(CaptureRequest.JPEG_ORIENTATION, turn)
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 site.now?.let { set(CaptureRequest.JPEG_GPS_LOCATION, it) }
                 // The camera's slow, best cleaning: a film's picture is lit for one film picture's time only, so it is grainy.
@@ -302,6 +341,10 @@ class Filmer(private val context: Context) : FilmActions {
                 best(CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES, CaptureRequest.HOT_PIXEL_MODE, CameraMetadata.HOT_PIXEL_MODE_HIGH_QUALITY)
             }.build(),
             object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
+                    turns[timestamp] = turn
+                }
+
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     Log.i(
                         TAG,
@@ -341,13 +384,13 @@ class Filmer(private val context: Context) : FilmActions {
         }
         // Copied out at once, so the camera has its room back; compressed aside, so it never waits for it.
         val photo = HeicPhoto(image)
-        val turn = (sensor - picture.rotation * 90 + 360) % 360
+        val turn = turns.remove(image.timestamp) ?: photoTurn()
         val place = site.now
         val now = ZonedDateTime.now()
         val light = exposureNow
         val exif = PhotoExif(
             Build.MANUFACTURER, Build.MODEL, now.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.US)), now.format(DateTimeFormatter.ofPattern("xxx", Locale.US)),
-            light.iso, light.shutter, aperture, focal, place?.latitude, place?.longitude,
+            light.iso, light.shutter, aperture, focal, place?.latitude, place?.longitude, turn,
         ).bytes()
         photos.execute { keepPicture("HEIC", words) { photo.write(it, turn, exif) } }
     }
@@ -695,8 +738,13 @@ class Filmer(private val context: Context) : FilmActions {
             // Both films say where they were filmed (hen, 2026-12-22).
             val place = site.now
             Log.i(TAG, if (place == null) "no place for this film" else "the place is in both films, to within ${place.accuracy.toInt()} m")
-            val originalFile = FilmFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360, place)
-            val liveFile = FilmFile(opened[1].second.fileDescriptor, 0, place)
+            val here = place?.let(FilmSite::place)
+            // The track is there whenever a place may still come, or be asked for, while filming.
+            val placed = FilmSite.allowed(context)
+            val originalFile = OriginalFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360, here, placed)
+            val liveFile = LiveFile(opened[1].second.fileDescriptor, w, h, way?.deep == true, choice.liveSound, here, placed)
+            listOf(originalFile, liveFile).forEach { it.place(here, 0) }
+            if (choice.placed) site.follow(filming = true)
             encoder.into(originalFile)
             live.into(liveFile)
             dropped = 0
@@ -719,6 +767,7 @@ class Filmer(private val context: Context) : FilmActions {
             endFilm("Filming couldn't start: ${e.message}")
             return
         }
+        turns.clear()
         _state.update { it.copy(filming = true, seconds = 0, pictures = 0, picture = null, marks = emptyList(), paused = false, numbers = "", message = "") }
         handler.postDelayed(::tick, 1_000)
     }
@@ -785,10 +834,11 @@ class Filmer(private val context: Context) : FilmActions {
         original?.finish()
         original = null
         f.sound.finish()
+        if (_state.value.choice.placed) site.follow()
         val good = keep(f.originalFile.close(), f.originalFd, f.originalUri) and keep(f.liveFile.close(), f.liveFd, f.liveUri)
         val seconds = ((SystemClock.elapsedRealtime() - f.startedAt) / 1000).toInt()
         val summary = "$seconds s, original ${f.originalFile.videoBytes / 1_000_000} MB with ${f.originalFile.pictures} pictures, " +
-            "live ${f.liveFile.videoBytes / 1_000_000} MB with ${f.liveFile.pictures}, lost $dropped, " +
+            "live ${f.liveFile.videoBytes / 1_000_000} MB with ${f.liveFile.pictures}, lost $dropped, places ${f.originalFile.places} and ${f.liveFile.places}, " +
             "sound distorted ${f.sound.distorted} times, hottest ${HEAT.getOrElse(f.hottest) { "?" }}, battery ${f.batteryAtStart}% to ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%" +
             _state.value.marks.let { if (it.isEmpty()) "" else ", marked at " + it.joinToString { at -> FilmRoom.clock(at) } }
         _state.value.choice.hand.exposure?.let { Log.i(TAG, "light by hand at the end: asked ISO ${it.iso}, ${it.shutter / 1000} us; the camera used ISO ${exposureNow.iso}, ${exposureNow.shutter / 1000} us") }

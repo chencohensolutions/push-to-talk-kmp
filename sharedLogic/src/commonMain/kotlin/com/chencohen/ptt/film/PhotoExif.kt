@@ -6,12 +6,13 @@ import kotlin.math.roundToLong
 /**
  * What a photo says about itself (EXIF), for the HEIC files Talk makes: the camera only writes it into its own JPEGs.
  * [taken] is "2026:12:22 02:40:00", [offset] "+02:00", [shutter] nanoseconds, [aperture] the f-number, [focal]
- * millimetres. The place is left out when it isn't known.
+ * millimetres. The place is left out when it isn't known. [turn]: how many degrees clockwise it is turned to be upright; HEIC says it
+ * in a field of its own too, but Android's gallery goes by this one (hen, 2026-12-22: "the image rotation is wrong").
  */
 class PhotoExif(
     val make: String, val model: String, val taken: String, val offset: String,
     val iso: Int, val shutter: Long, val aperture: Float?, val focal: Float?,
-    val latitude: Double?, val longitude: Double?,
+    val latitude: Double?, val longitude: Double?, val turn: Int = 0,
 ) {
     private class Entry(val tag: Int, val type: Int, val count: Int, val data: ByteArray)
 
@@ -30,8 +31,7 @@ class PhotoExif(
             ascii(1, if (latitude < 0) "S" else "N"), rational(2, degrees(latitude)),
             ascii(3, if (longitude < 0) "W" else "E"), rational(4, degrees(longitude)),
         )
-        // The picture's turn is in HEIC's own field, so here it is upright.
-        val fixed = listOf(ascii(0x010F, make), ascii(0x0110, model), short(0x0112, 1), ascii(0x0132, taken))
+        val fixed = listOf(ascii(0x010F, make), ascii(0x0110, model), short(0x0112, when (turn) { 90 -> 6; 180 -> 3; 270 -> 8; else -> 1 }), ascii(0x0132, taken))
         val firstSize = size(fixed) + 12 * (if (place == null) 1 else 2)
         val shotAt = 8 + firstSize
         val placeAt = shotAt + size(shot)

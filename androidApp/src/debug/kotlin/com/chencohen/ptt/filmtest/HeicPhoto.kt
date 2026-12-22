@@ -2,6 +2,8 @@ package com.chencohen.ptt.filmtest
 
 import android.graphics.ImageFormat
 import android.media.Image
+import android.os.SystemClock
+import android.util.Log
 import androidx.heifwriter.HeifWriter
 import java.io.FileDescriptor
 
@@ -40,10 +42,13 @@ class HeicPhoto(image: Image) {
     /** Compresses it into [file], turned by [turn] degrees when shown. */
     fun write(file: FileDescriptor, turn: Int, exif: ByteArray) {
         HeifWriter.Builder(file, width, height, HeifWriter.INPUT_MODE_BUFFER).setQuality(QUALITY).setRotation(turn).build().use {
+            val began = SystemClock.elapsedRealtime()
             it.start()
             it.addYuvBuffer(ImageFormat.YUV_420_888, picture)
             it.addExifData(0, exif, 0, exif.size)
+            val given = SystemClock.elapsedRealtime()
             it.stop(10_000)
+            Log.i("FilmTest", "HEIC: ${given - began} ms to hand it in, ${SystemClock.elapsedRealtime() - given} ms to compress and write")
         }
     }
 

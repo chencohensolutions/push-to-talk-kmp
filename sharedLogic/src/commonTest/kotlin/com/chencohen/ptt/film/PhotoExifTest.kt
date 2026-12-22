@@ -6,8 +6,8 @@ import kotlin.test.assertTrue
 
 class PhotoExifTest {
     // A made-up place: the Eiffel Tower, and one south and west of zero.
-    private fun exif(latitude: Double?, longitude: Double?) =
-        PhotoExif("samsung", "SM-S931B", "2026:12:22 02:40:00", "+02:00", 800, 16_666_667, 1.8f, 5.4f, latitude, longitude).bytes()
+    private fun exif(latitude: Double?, longitude: Double?, turn: Int = 0) =
+        PhotoExif("samsung", "SM-S931B", "2026:12:22 02:40:00", "+02:00", 800, 16_666_667, 1.8f, 5.4f, latitude, longitude, turn).bytes()
 
     private fun ByteArray.at(tag: Int, table: Int): Int {
         val t = 6
@@ -31,6 +31,11 @@ class PhotoExifTest {
         // 48 degrees, 51 minutes, 30.24 seconds.
         assertEquals(listOf(48, 51), listOf(0, 8).map { e[6 + latitude + it + 3].toInt() })
         assertTrue(e.at(2, place) + 24 <= e.size - 6)
+    }
+
+    @Test
+    fun itSaysWhichWayIsUp() {
+        assertEquals(listOf(1, 6, 3, 8), listOf(0, 90, 180, 270).map { exif(null, null, it).at(0x0112, 8) })
     }
 
     @Test

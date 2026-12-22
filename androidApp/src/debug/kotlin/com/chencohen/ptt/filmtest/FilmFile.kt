@@ -2,7 +2,6 @@ package com.chencohen.ptt.filmtest
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.location.Location
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -19,7 +18,11 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import com.chencohen.ptt.film.FilmPlace
+import com.chencohen.ptt.film.FilmPlaceTrack
+import com.chencohen.ptt.film.LiveMp4
 import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -29,19 +32,22 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
-/** One MP4 being written: a picture and a sound track, both starting at the first picture. [site]: where it is filmed, said in the file. */
-class FilmFile(fd: FileDescriptor, turnDegrees: Int, site: Location? = null) {
-    private val muxer = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
-        setOrientationHint(turnDegrees)
-        site?.let { setLocation(it.latitude.toFloat(), it.longitude.toFloat()) }
-    }
-    private var video = -1
-    private var audio = -1
+/**
+ * One MP4 being written: a picture and a sound track, both starting at the first picture, and beside them where it was
+ * filmed as that changes ([place]). How it is written is [OriginalFile]'s or [LiveFile]'s.
+ */
+abstract class FilmFile {
+    protected enum class Kind { PICTURE, SOUND, PLACE }
+
+    private var video: MediaFormat? = null
+    private var audio: MediaFormat? = null
     private var started = false
     private var closed = false
     private var baseUs = -1L
-    private var lastVideoUs = -1L
-    private var lastAudioUs = -1L
+    private val lastUs = LongArray(Kind.entries.size) { -1L }
+
+    // Known before the first picture: it is the film's first place.
+    private var firstPlace: FilmPlace? = null
 
     private class Sample(val video: Boolean, val data: ByteBuffer, val info: MediaCodec.BufferInfo)
 
@@ -53,27 +59,39 @@ class FilmFile(fd: FileDescriptor, turnDegrees: Int, site: Location? = null) {
         private set
     @Volatile var pictures = 0
         private set
+    @Volatile var places = 0
+        private set
     @Volatile var failed: String? = null
         private set
 
     /** What comes is left out while this is on: the live film is paused. */
     @Volatile var hushed = false
 
+    protected abstract fun start(video: MediaFormat, audio: MediaFormat)
+
+    /** One sample, timed from the film's start. */
+    protected abstract fun add(kind: Kind, data: ByteBuffer, info: MediaCodec.BufferInfo)
+
+    /** The end of a file with something in it. */
+    protected abstract fun finish()
+
+    protected open fun release() {}
+
     @Synchronized
     fun videoFormat(format: MediaFormat) {
-        if (video < 0 && !closed) video = muxer.addTrack(format)
+        if (video == null) video = format
         begin()
     }
 
     @Synchronized
     fun audioFormat(format: MediaFormat) {
-        if (audio < 0 && !closed) audio = muxer.addTrack(format)
+        if (audio == null) audio = format
         begin()
     }
 
     private fun begin() {
-        if (started || closed || video < 0 || audio < 0) return
-        muxer.start()
+        if (started || closed) return
+        start(video ?: return, audio ?: return)
         started = true
         waiting.forEach { put(it.video, it.data, it.info) }
         waiting.clear()
@@ -92,29 +110,44 @@ class FilmFile(fd: FileDescriptor, turnDegrees: Int, site: Location? = null) {
         waiting += Sample(isVideo, copy, MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) })
     }
 
+    /** From [atUs] (the pictures' clock) on the film is at [place]; null: not known, or not to be told. */
+    @Synchronized
+    fun place(place: FilmPlace?, atUs: Long) {
+        if (closed || hushed) return
+        if (baseUs < 0) firstPlace = place else addPlace(place, atUs - baseUs)
+    }
+
+    private fun addPlace(place: FilmPlace?, atUs: Long) {
+        val bytes = FilmPlaceTrack.sample(place)
+        if (to(Kind.PLACE, ByteBuffer.wrap(bytes), MediaCodec.BufferInfo().apply { set(0, bytes.size, atUs, MediaCodec.BUFFER_FLAG_KEY_FRAME) }) && place != null) places++
+    }
+
     private fun put(isVideo: Boolean, data: ByteBuffer, info: MediaCodec.BufferInfo) {
         if (baseUs < 0) {
             // The sound from before the first picture is left out.
             if (!isVideo || info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME == 0) return
             baseUs = info.presentationTimeUs
+            addPlace(firstPlace, 0)
         }
-        val at = info.presentationTimeUs - baseUs
-        if (at < 0 || at <= (if (isVideo) lastVideoUs else lastAudioUs)) return
-        val timed = MediaCodec.BufferInfo().apply { set(info.offset, info.size, at, info.flags) }
+        val timed = MediaCodec.BufferInfo().apply { set(info.offset, info.size, info.presentationTimeUs - baseUs, info.flags) }
+        if (to(if (isVideo) Kind.PICTURE else Kind.SOUND, data, timed) && isVideo) {
+            videoBytes += info.size
+            pictures++
+        }
+    }
+
+    private fun to(kind: Kind, data: ByteBuffer, info: MediaCodec.BufferInfo): Boolean {
+        val at = info.presentationTimeUs
+        if (at < 0 || at <= lastUs[kind.ordinal]) return false
         try {
-            muxer.writeSampleData(if (isVideo) video else audio, data, timed)
+            add(kind, data, info)
         } catch (e: Exception) {
             if (failed == null) Log.w("FilmTest", "the file can't be written", e)
             failed = e.message ?: e.javaClass.simpleName
-            return
+            return false
         }
-        if (isVideo) {
-            lastVideoUs = at
-            videoBytes += info.size
-            pictures++
-        } else {
-            lastAudioUs = at
-        }
+        lastUs[kind.ordinal] = at
+        return true
     }
 
     /** Ends the file; false when nothing playable is in it. */
@@ -122,10 +155,83 @@ class FilmFile(fd: FileDescriptor, turnDegrees: Int, site: Location? = null) {
     fun close(): Boolean {
         if (closed) return false
         closed = true
-        val good = started && pictures > 0 && runCatching { muxer.stop() }.onFailure { Log.w("FilmTest", "ending the file", it) }.isSuccess
-        runCatching { muxer.release() }
+        val good = started && pictures > 0 && runCatching { finish() }.onFailure { Log.w("FilmTest", "ending the file", it) }.isSuccess
+        runCatching { release() }
         return good
     }
+}
+
+/**
+ * The original, by Android's own MP4 writer. [site]: where filming started, which the gallery shows. [placed]: with the
+ * track of places.
+ */
+class OriginalFile(fd: FileDescriptor, turnDegrees: Int, site: FilmPlace?, private val placed: Boolean) : FilmFile() {
+    private val muxer = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
+        setOrientationHint(turnDegrees)
+        site?.let { setLocation(it.latitude.toFloat(), it.longitude.toFloat()) }
+    }
+    private val tracks = IntArray(Kind.entries.size) { -1 }
+
+    override fun start(video: MediaFormat, audio: MediaFormat) {
+        tracks[Kind.PICTURE.ordinal] = muxer.addTrack(video)
+        tracks[Kind.SOUND.ordinal] = muxer.addTrack(audio)
+        if (placed) {
+            runCatching { muxer.addTrack(MediaFormat().apply { setString(MediaFormat.KEY_MIME, FilmPlaceTrack.MIME) }) }
+                .onSuccess { tracks[Kind.PLACE.ordinal] = it }.onFailure { Log.w("FilmTest", "no track of places in the original", it) }
+        }
+        muxer.start()
+    }
+
+    override fun add(kind: Kind, data: ByteBuffer, info: MediaCodec.BufferInfo) {
+        val track = tracks[kind.ordinal]
+        if (track >= 0) muxer.writeSampleData(track, data, info)
+    }
+
+    override fun finish() = muxer.stop()
+
+    override fun release() = muxer.release()
+}
+
+/**
+ * The live film, by Talk's own writer ([LiveMp4]): the very bytes Film live will send, a fragment about each second. Here
+ * they go to a file, whose length is written into its beginning at the end.
+ */
+class LiveFile(fd: FileDescriptor, private val width: Int, private val height: Int, private val hdr: Boolean, private val soundBitrate: Int, private val site: FilmPlace?, private val placed: Boolean) : FilmFile() {
+    private val out = FileOutputStream(fd)
+    private var film: LiveMp4? = null
+    private var endMs = 0L
+    private val startedMs = System.currentTimeMillis()
+
+    override fun start(video: MediaFormat, audio: MediaFormat) {
+        val said = LiveMp4.Sound(audio.getInteger(MediaFormat.KEY_SAMPLE_RATE), audio.getInteger(MediaFormat.KEY_CHANNEL_COUNT), soundBitrate, bytes(audio, "csd-0"))
+        film = LiveMp4(LiveMp4.Picture(width, height, bytes(video, "csd-0"), hdr), said, placed, site, startedMs).also { out.write(it.header()) }
+    }
+
+    override fun add(kind: Kind, data: ByteBuffer, info: MediaCodec.BufferInfo) {
+        val film = film ?: return
+        val bytes = ByteArray(info.size).also { data.duplicate().apply { position(info.offset) }.get(it) }
+        when (kind) {
+            Kind.PICTURE -> keep(film.picture(bytes, info.presentationTimeUs, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0))
+            Kind.SOUND -> film.sound(bytes, info.presentationTimeUs)
+            Kind.PLACE -> film.place(bytes, info.presentationTimeUs)
+        }
+    }
+
+    private fun keep(part: LiveMp4.Fragment?) {
+        if (part == null) return
+        out.write(part.bytes)
+        endMs = part.atMs + part.lastsMs
+    }
+
+    override fun finish() {
+        val film = film ?: return
+        keep(film.end())
+        // The same length as it was without the film's.
+        out.channel.position(0)
+        out.write(film.header(endMs))
+    }
+
+    private fun bytes(format: MediaFormat, key: String) = checkNotNull(format.getByteBuffer(key)) { "the encoder didn't say what it makes" }.duplicate().let { b -> ByteArray(b.remaining()).also { b.get(it) } }
 }
 
 /**

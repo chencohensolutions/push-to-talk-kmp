@@ -57,6 +57,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | Before filming: the pill, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
 | Before filming and during it: stabilizer, natural sound, test numbers | `film-steady`, `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
+| The location: how exact, off or on | `film-place` |
 | What is told: the camera, what was saved, the room, the time left, the sound | `film-camera`, `film-message`, `film-room`, `film-time-left`, `film-sound` |
 
 The log (`adb logcat -s FilmTest`) has what the camera offers, each way it refused, the numbers every 10 seconds, and
@@ -75,7 +76,8 @@ a summary line at the end.
   from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
 - **A photo is HEIC, compressed once** (hen, 2026-12-22: "but do not reencode"). The S25's camera gives apps no HEIC, so `HeicPhoto`
   asks it for the picture before any compression and gives that to the phone's HEIC encoder; `film/PhotoExif.kt` writes its time, place
-  and light. If the camera refuses that beside both films, or a photo fails, the camera's own JPEG is taken, as it comes.
+  and light. A photo is turned as the phone is held when it is taken, also when the film keeps another turn; that is said in both places a HEIC has for
+  it, because the gallery goes by the photo's EXIF (it showed the first ones sideways). If the camera refuses that beside both films, or a photo fails, the camera's own JPEG is taken, as it comes.
 - When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without steadying, without HDR, 30 a second.
   The screen says what it got.
 - **The stabilizer** is the camera's own. Turned while filming, the picture jumps (it crops to steady) and may stop for a
@@ -104,8 +106,18 @@ a summary line at the end.
   phone has none (the S25) the voice recognition one, which should have no automatic level. A source can't be changed while it records, so
   the other one is opened beside it and takes over; what is missing between them is silence, and the log says how long.
 - **The place** (hen, 2026-12-22) is written in both films and in the photos, where the gallery reads it; hen wants the
-  live film to have it too, so the people it goes to can see where it was filmed. It is followed only while the camera is open, and has to be known when filming
-  starts; without the permission or a place from the last five minutes the films simply have none.
+  live film to have it too, so the people it goes to can see where it was filmed. It is followed only while the camera is open. The one
+  starting place, which the gallery shows, has to be known when filming starts (from the last five minutes); without the permission there is none.
+- **The place as it changes** (hen, 2026-12-22: "suggest a way to store the location changing with time") is a third track in both films, beside
+  the pictures and the sound: a point each second on the move, one in ten seconds standing still (`film/FilmPlace.kt`, `FilmPath`), under 1 MB an hour.
+  Each has the time, the place, height, speed and accuracy, in Google's open camera motion format (CAMM, kind 6), so other programs can read it.
+  A film begins with a point that says "not known" when there is none yet. The map that follows the film comes with Film live.
+- **The pin at the top** (hen, 2026-12-22: "i want to see the location accuracy on screen and toggle") says to within how many metres the place is
+  known; a tap turns the location off or on for both films and the photos, also while filming. Off while filming, the track says "not known"
+  from there on; the starting place already written stays.
+- **The live film's file is Talk's own writing** (`film/LiveMp4.kt`): an MP4 in fragments of about a second, each starting with a key picture and
+  saying for itself what is in it, so it can be sent and watched while it grows. The test writes those same bytes to its live file.
+- **Natural's two sides**:
   The S25's natural source seems to give the same sound left and right, so turning Natural on before filming listens to each source for half
   a second (`SoundProbe`, kept nowhere, told in the log) and takes the unprocessed one when it has two true sides.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** are only

@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
@@ -381,8 +382,9 @@ private fun BoxScope.Top(
     if (!state.filming) {
         RoundButton(FilmIcons.Close, Modifier.at(FilmBox.around(places.rowStart + 18, places.row1, 44f)).testTag("film-close"), close)
         if (!settings) SettingsPill(state, false, Modifier.align(Alignment.TopStart), places, onSettings)
-        Row(line.absoluteOffset(y = (places.row2 - 14).dp), verticalAlignment = Alignment.CenterVertically) {
-            TopPill { Words("Nothing is sent", FilmType.Caption) }
+        Row(line.absoluteOffset(y = (places.row2 - 22).dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            TopPill { Words("Not sent", FilmType.Caption) }
+            PlacePill(state, camera, Modifier)
             Spacer(Modifier.weight(1f))
             if (state.free > 0) {
                 val short = room < FilmRoom.SHORT
@@ -430,8 +432,8 @@ private fun BoxScope.Top(
             Words(quality(state, bitrate = false), FilmType.Tiny, dim.border(1.2.dp, Color(0xBFFFFFFF), RoundedCornerShape(5.dp)).padding(6.dp, 2.dp))
         }
     }
-    Row(line.absoluteOffset(y = (places.row2 - 14).dp), verticalAlignment = Alignment.CenterVertically) {
-        TopPill(dim) { Words("Nothing is sent", FilmType.Caption) }
+    Row(line.absoluteOffset(y = (places.row2 - 22).dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        PlacePill(state, camera, dim)
         Spacer(Modifier.weight(1f))
         SoundLevel(camera, choice.natural, dim, onCard)
     }
@@ -476,6 +478,29 @@ private fun SettingsPill(state: FilmState, open: Boolean, modifier: Modifier, pl
     ) {
         Words(quality(state, bitrate = true), FilmType.CaptionStrong, color = ink)
         FilmIcon(FilmIcons.Down, 15.dp, ink)
+    }
+}
+
+/** Whether the place goes into the films, and to within how many metres it is known; a tap turns it (hen, 2026-12-22). */
+@Composable
+private fun PlacePill(state: FilmState, camera: FilmActions, dim: Modifier) {
+    val on = state.choice.placed && state.placeAllowed
+    val words = when {
+        !on -> "Off"
+        state.placeWithin == null -> "Looking"
+        else -> "±${state.placeWithin} m"
+    }
+    Box(
+        dim.height(44.dp).testTag("film-place").semantics { contentDescription = "Location"; toggleableState = ToggleableState(on) }
+            .press { if (state.placeAllowed) camera.choose(state.choice.copy(placed = !state.choice.placed)) else camera.askPlace() }.padding(start = if (state.filming) 0.dp else 6.dp, end = 6.dp),
+        Alignment.Center,
+    ) {
+        TopPill {
+            val ink = if (on) FilmColors.Text else FilmColors.Second
+            FilmIcon(if (on) FilmIcons.Place else FilmIcons.NoPlace, 15.dp, ink)
+            Spacer(Modifier.width(5.dp))
+            Words(words, FilmType.SmallStrong, color = ink)
+        }
     }
 }
 

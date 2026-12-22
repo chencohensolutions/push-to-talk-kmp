@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.view.OrientationEventListener
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -45,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlin.math.abs
 
 /**
  * "Talk camera test" (debug builds only; docs/screens/film-test.md): films 4K HDR and a 1080p live preview at the same
@@ -59,6 +61,18 @@ class FilmTestActivity : ComponentActivity() {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
         override fun onDisplayChanged(displayId: Int) = readTurn()
+    }
+
+    /** How the phone is held, whatever way the screen is turned: photos go by it. */
+    private val holding by lazy {
+        object : OrientationEventListener(this) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                val from = abs((orientation - filmer.held + 540) % 360 - 180)
+                // Past the middle between two by a little, so it doesn't go back and forth there.
+                if (from > 55) filmer.held = (orientation + 45) / 90 % 4 * 90
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +93,7 @@ class FilmTestActivity : ComponentActivity() {
                 allowed = granted()
                 if (allowed && shown) filmer.start()
             }
+            filmer.onAskPlace = { runOnUiThread { ask.launch(FilmSite.PERMISSIONS) } }
             LaunchedEffect(Unit) { if ((!allowed || !FilmSite.allowed(this@FilmTestActivity)) && savedInstanceState == null) ask.launch(WANTED + FilmSite.PERMISSIONS) }
             @OptIn(ExperimentalComposeUiApi::class)
             Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
@@ -98,11 +113,13 @@ class FilmTestActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         shown = true
+        holding.enable()
         if (allowed) filmer.start()
     }
 
     override fun onStop() {
         shown = false
+        holding.disable()
         filmer.stop()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         super.onStop()
@@ -146,7 +163,9 @@ class FilmTestActivity : ComponentActivity() {
     private fun granted() = WANTED.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     private fun readTurn() {
-        if (!filmer.state.value.filming) filmer.picture.rotation = display?.rotation ?: 0
+        if (filmer.state.value.filming) return
+        filmer.picture.rotation = display?.rotation ?: 0
+        filmer.held = (360 - filmer.picture.rotation * 90) % 360
     }
 
     /** Starts or ends the film; the screen keeps its turn while filming, as the films do. */

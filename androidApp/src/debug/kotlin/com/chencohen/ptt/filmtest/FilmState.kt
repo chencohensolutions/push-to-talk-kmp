@@ -17,13 +17,14 @@ data class FilmExposure(val iso: Int, val shutter: Long)
  * What to film with: [hdr], [liveHdr], [fps] and [originalBitrate] are what is asked; [FilmState.camera] says what the
  * phone gave. [spot]: where on the picture focus and light are measured, [held]: and kept as they were found. [natural]: the
  * microphone's sound with as little of the phone's own work on it as it offers;
- * [soundBitrate]: the original's sound.
+ * [soundBitrate]: the original's sound. [placed]: where it is filmed goes into both films and the photos.
  */
 data class FilmChoice(
     val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f,
     val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000,
     val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: Boolean = true,
     val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = false, val soundBitrate: Int = 512_000,
+    val placed: Boolean = true,
 ) {
     /** Everything written while filming, in bits a second: both films (the test keeps the live one too) and their sound. */
     val written: Long get() = 0L + originalBitrate + liveBitrate + soundBitrate + liveSound
@@ -74,6 +75,9 @@ data class FilmState(
     val shutters: LongRange? = null,
     /** The lens in use can focus; the S25's widest can't. */
     val focuses: Boolean = true,
+    /** The phone lets Talk know where it is, and to within how many metres it knows now; null while it is looked for. */
+    val placeAllowed: Boolean = true,
+    val placeWithin: Int? = null,
     /** The last thing to say: where the films are, or what went wrong. */
     val message: String = "",
 )
@@ -95,6 +99,8 @@ interface FilmActions {
     fun pause(on: Boolean)
     fun mark()
     fun unmark()
+    /** Asks the phone's user to let Talk know where it is. */
+    fun askPlace()
     /** Left and right; null when nothing is recorded. */
     fun level(): List<FilmLevel>?
 }
