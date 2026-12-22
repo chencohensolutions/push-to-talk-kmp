@@ -1899,11 +1899,15 @@ NOT_FOUND counts as done) before the end-to-end delete. A frame without a burst 
 possible that the recipient will get this?", picked "Yes, send my copy after"). The talker's phone records a video push
 from the camera into its own clip (640×480, 30 fps) beside the room's stream, voice from the start and pictures from the
 switch when a voice push turns video. When such a push ends and is kept as a message (this phone's chat keeps videos, or
-the server kept it for someone away: `TalkKept`, even when told after the end), that copy goes up once to a blob of its own
+the server kept it for someone away: `TalkKept`, even when told after the end; or a listener asked for it), that copy goes up once to a blob of its own
 for the chat (`Talk.sendWhole`; not /blob/<burst id>, which is the server's clip of the push and takes no upload: the
 first try got a 400 there), in the background, and a `ClipContent` with `wholeBlob` (its id) tells the listeners. Their phones
 fetch it and keep it in place of what came through the room (`fetchWhole`; `Clip.whole`, and a copy they make later
-never overwrites it); the bubble's first picture is read again from it. A push nobody keeps sends nothing; not
+never overwrites it); the bubble's first picture is read again from it. A listener who silenced the talker (or it was
+sent quietly, or was heard in person, or Android wouldn't let it sound) while still in the room keeps the push from the
+room, which leaves only its voice, and the server keeps none for them: at its end their phone asks for the talker's copy
+(`TalkHeardContent.wantsWhole` with status 0, 2026-12-23; before, such a push stayed black). The ask gives no reason and
+the talker is shown nothing, so "mute without telling" stays so. A push nobody keeps sends nothing; not
 connected or refused, it stays as it was (no retry). Each push is its own: in a two-way hands-free video call each phone
 sends its own pushes, one per renewal (55 s).
 

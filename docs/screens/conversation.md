@@ -172,9 +172,7 @@ the picture, inside the bubble, the row every video has (`VideoRow`; `VideoClipC
 paused (`Talk.play(id, fromMs)`: the voice from there, the pictures from the key frame at or before it); Pause stops it
 and keeps the place (the first picture shows meanwhile); letting go of the bar plays from there while it plays, else
 moves the paused place. Played to its end it is back at the start. A tap on the picture opens full screen, going on
-from where it is when it plays with sound. A bubble with the row never plays muted by itself (2026-12-20, hen: "its
-playing the video twice or more and i can't stop it": the muted loop went on after it played): its first picture
-shows until Play. The floating chat's small bubbles (`compact`) have no row. A voice push turned video
+from where it is when it plays. The floating chat's small bubbles (`compact`) have no row. A voice push turned video
 on the way (Mute's slide, or the slide up to the camera while hands-free) is kept on the talker's phone with the
 camera's pictures from the switch and its voice from the start (`Talk.upgradeVideo`, `Captured.VideoOn`; 2026-12-20,
 hen: before, its copy here was the voice only, marked video, and the bubble stayed black).
@@ -344,14 +342,21 @@ in both (no jump), anchored on my side at 38.2% of the row. A tap anywhere on it
 has no label to fold either.
 
 
-**Video bubbles play by themselves** (2026-11-24, hen; 1.4.20): no play mark. The video most on screen (at least 60%
-of it) plays in its bubble, muted and looping, one at a time (side-by-side videos count each); it stops as it leaves
-the screen and while the app isn't in front. Its frames come from the clip kept on the phone, decoded on their own
-thread into the bubble at their own times (`InlineVideo`, `VideoAutoplay`). A speaker-off mark in its corner (the end
-side, a single tap) or a double tap on it plays it here with sound from the start (a single tap on it does nothing,
-so scrolling can't start one); a tap while it plays opens it full screen; a long press selects it, as any message
-(Save as file is in the selection's header now, for a burst or voice message); another video
-becoming the most visible one, or scrolling it away, stops the sound. The same in the quick-reply window.
+**Videos play by themselves, in silence** (2026-11-24, hen; for every kind of video since 2026-12-23, hen: "videos will
+auto play with silent when scrolling in to and stop when scrolling out of the video", "and a mute toggle button"). Pushes,
+shared videos and films of Film live, live ones too, are alike in this (`VideoTurns` in the shared logic, `VideoAutoplay`):
+- One at a time. A video plays once 60% of it is on the screen (of one taller than the chat, of what fits), and keeps its
+  turn until less is; of two that come together the upper one is first.
+- Once, from its start or from where it was scrolled away. At its end its first picture is back and the next one there
+  plays; scrolled away and back, it plays again.
+- Its row says all of it: Pause, the bar, and the speaker, which turns this one's sound on or off. Play by hand is with
+  sound. While one plays with its sound none plays by itself; that one stops when it leaves the screen.
+- Paused by hand it stays paused, and nothing else starts, until it is scrolled away.
+- Not under a full screen, nor with the app left. In silence it leaves other apps' sound alone, and a push seen so doesn't
+  count as heard. A film is downloaded only while it plays, from 250 ms after it stands there, so a fling downloads nothing.
+- The floating chat's small bubbles have no row: a speaker-off mark in the corner, or a double tap, plays with sound.
+
+While one is on the whole screen its bubble shows only its first picture: the one moving picture is there.
 
 
 **Chat direction** (2026-11-24, hen; 1.4.22): each contact's and group's page has Chat direction: Follow the phone
@@ -1166,8 +1171,8 @@ on by default since 2026-12-04, hen), when a video's preview comes as the chat i
 its picture but a live film's label, and has one row of controls inside the bubble right under it (hen, 2026-12-22: "one row one deck but keep the
 video width full screen width with the shadow"; project files `video-player/`, A; `ClipRow` over `VideoRow`, 44 dp): Play or Pause, where it is, the
 bar, its length, and its sound while it plays. The row is a strip of the bubble, so the picture's shadow falls on it. A tap on the picture opens the
-full screen. A video with a clip (its 1080p HEVC preview) plays in place while it is in the chat's layout, muted, once from start to end (no loop),
-over its first frame from the clip's first drawn frame; the speaker turns the sound on for the chat's clips (until the app closes). Once it ended its
+full screen. A video with a clip (its 1080p HEVC preview) plays in place by itself as its turn comes ("Videos play by themselves, in silence"), once from start to end (no loop),
+over its first frame from the clip's first drawn frame; the speaker turns its own sound on or off. Once it ended its
 last picture fades into the first frame and the row is back at the start (2026-11-28, hen: "autoplay muted when on screen, no loop, unmute button";
 `ClipInChat`). Play then plays it again, with its sound; another video with its sound on stops. The same where the video stands over its
 comments (hen, 2026-12-22: "i want the controls to be also when it as comment, use the bubble background behind the controls, below the video as all

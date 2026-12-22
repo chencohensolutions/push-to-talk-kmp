@@ -1,6 +1,7 @@
 package com.chencohen.ptt.ui.film
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.chencohen.ptt.film.FilmHeat
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.media.live.LiveSending
@@ -71,6 +72,8 @@ data class FilmState(
     val numbers: String = "",
     /** Bytes the phone has left. */
     val free: Long = 0,
+    /** How warm the phone is, while filming; null: not read yet. */
+    val heat: FilmHeat? = null,
     /** A picture can be taken while filming, how many were saved in this film, and the last one, small. */
     val takesPictures: Boolean = false,
     val pictures: Int = 0,

@@ -2334,6 +2334,8 @@ internal class Talk(
     private fun saveRecorded(burst: Incoming, packets: List<ByteArray>) {
         if (packets.isEmpty()) return
         val voice = packets.map { if (burst.video) TalkVideo.audio(it) else it }
+        // Its pictures aren't in what the room left here: they come with its talker's own copy.
+        if (burst.video) askWhole(burst)
         val key = burst.key ?: run {
             store.putLateKey(burst.id, com.chencohen.ptt.messaging.LateHeld(burst.chat, burst.from, burst.video, now(), voice.map { Base64.encode(it) }, voice.map { true }))
             return
@@ -2945,6 +2947,7 @@ internal class Talk(
      * (the bubble's "Saved: Do Not Disturb") and in [TalkUiState.heard] (the chips while pushing).
      */
     internal fun takeHeard(from: String, heard: TalkHeardContent) {
+        if (heard.wantsWhole) return wholeWanted(heard.burstId)
         if (!validId(heard.burstId) || heard.status !in HeardStatus.HEARING..HeardStatus.LAST) return
         val message = store.message(heard.burstId)?.takeIf { it.outgoing } ?: return
         val clip = message.clip ?: return
@@ -3395,8 +3398,37 @@ internal class Talk(
     /** Video pushes of mine whose whole copy is going up now. */
     private val wholeGoing = HashSet<String>()
 
+    /** Video pushes of mine a listener kept without their pictures and asked my copy of ([TalkHeardContent.wantsWhole]). */
+    private val wholeAsked = HashSet<String>()
+
     /**
-     * My video push [id], kept as a message (in a chat that keeps videos, or kept by the server for someone away):
+     * [burst], a video push, is kept here with its voice only (silenced while in its room, so the server kept none for
+     * this phone): its talker's phone is asked for its whole copy, quietly. The talker isn't told it was saved by this,
+     * so "Mute without telling them" stays so.
+     */
+    private fun askWhole(burst: Incoming) {
+        scope.launch {
+            try {
+                sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, wantsWhole = true)), PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                runCatching { host?.log("push ${burst.id.takeLast(6)}: its whole copy not asked for: ${e.message}") }
+            }
+        }
+    }
+
+    /** A listener asked for my push [id]'s whole copy: sent now, or as the push ends. Nothing here shows it. */
+    private fun wholeWanted(id: String) {
+        if (!validId(id) || store.message(id)?.outgoing != true) return
+        if (wholeAsked.size > 50) wholeAsked.clear()
+        wholeAsked += id
+        sendWhole(id)
+    }
+
+    /**
+     * My video push [id], kept as a message (in a chat that keeps videos, or kept by the server for someone away, or by
+     * a listener who asked for it, [wholeWanted]):
      * this phone's own copy, recorded from the camera before the room, goes up to a blob of its own for the chat (the
      * push's id is the server's clip of it, which takes no upload), and its listeners are told ([ClipContent.wholeBlob])
      * to take it in place of theirs (2026-12-20, hen picked "Yes, send my
@@ -3406,7 +3438,7 @@ internal class Talk(
         val message = store.message(id) ?: return
         val clip = message.clip ?: return
         if (!message.outgoing || clip.kind != ClipKind.BURST || !clip.video || !clip.kept || clip.whole) return
-        if (clip.keptBlobs.isEmpty() && !keepsVideo(message.user)) return
+        if (clip.keptBlobs.isEmpty() && id !in wholeAsked && !keepsVideo(message.user)) return
         if (!wholeGoing.add(id)) return
         scope.launch {
             try {

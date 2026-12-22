@@ -1903,6 +1903,8 @@
 "film_saving" = "Saving…";
 "film_hold" = "Hold to end";
 "film_speed" = "%1$@ Mbit/s · %2$ld s behind";
+"film_heat_battery" = "Battery %1$@°C";
+"film_heat_limit" = "%1$ld%% of the heat limit";
 "film_viewer_behind" = "%1$ld s behind";
 "film_viewer_far" = "%1$@ behind";
 "film_viewer_paused" = "Paused";
