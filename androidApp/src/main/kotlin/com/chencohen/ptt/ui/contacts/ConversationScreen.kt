@@ -5127,6 +5127,27 @@ private fun DraftAttach(actions: ConversationActions, draft: ChatDraft) {
     ) { PlusIcon(draft.trayOpen, plus, 16.dp) }
 }
 
+/** The chat's room beside its rows, on each side. */
+private val ROW_EDGE = 12.dp
+
+/**
+ * The options button beside the wide pill, which gets the rest of the row: exactly a full bubble's width ([bubble]), so its edge
+ * is the bubbles' (2026-12-22, hen: "the textbox width to be exact like a bubble full width, the menu button should be centered in the
+ * available space"): the middle of what is left up to the screen's edge. With words in it (Tell me when) it may need more;
+ * then the pill gives way, 8 dp from it.
+ */
+private fun Modifier.besideFullBubble(bubble: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
+    val button = measurable.measure(constraints.copy(minWidth = 0))
+    val gap = 8.dp.roundToPx()
+    val edge = ROW_EDGE.roundToPx()
+    val left = constraints.maxWidth - bubble.roundToPx()
+    val fits = button.width + 2 * gap <= left + edge
+    layout(if (fits) left else button.width + gap, button.height) {
+        // On a narrow screen the middle is a little past the row's own edge.
+        button.placeRelative(if (fits) (left + edge - button.width) / 2 - edge else 0, 0)
+    }
+}
+
 /** The pinned draft: the empty bubble or the one being written; typing and live typing told from here. */
 @Composable
 private fun PinnedDraft(
@@ -5269,7 +5290,7 @@ private fun PinnedDraft(
     // One bar: they fade with the bar as the keyboard comes, and aren't there to touch once it is up.
     val sidesHere = !bar || draft.barFade > 0.01f
     LocalChatOptions.current?.takeIf { sidesHere }?.let { ui ->
-        Box(Modifier.graphicsLayer { alpha = draft.sideShown() * (if (bar) draft.barFade else 1f) }) {
+        Box((if (wide) Modifier.besideFullBubble(bubbleMaxWidth()) else Modifier).graphicsLayer { alpha = draft.sideShown() * (if (bar) draft.barFade else 1f) }) {
             OptionsButton(48.dp, ui, androidx.compose.ui.platform.LocalLayoutDirection.current)
         }
     }
@@ -5335,7 +5356,7 @@ private fun PinnedDraft(
         val half = if (draft.pushHalf > 0f) draft.pushHalf else BAR_PUSH_HALF.toPx()
         (draft.rowWidth / 2f - half - BAR_PILL_GAP.toPx()).coerceAtLeast(BAR_PILL_MIN.toPx()).toDp()
     }
-    Box(if (bar) Modifier.width(pillWidth).testTag("chat-write-pill") else Modifier.weight(1f).padding(start = if (wide && LocalChatOptions.current != null) 8.dp else 0.dp)) {
+    Box(if (bar) Modifier.width(pillWidth).testTag("chat-write-pill") else Modifier.weight(1f)) {
     // On one bar the field is never seen while it has the focus (my draft's bubble shows it), so neither are its handles.
     val selection = androidx.compose.foundation.text.selection.LocalTextSelectionColors.current
     androidx.compose.runtime.CompositionLocalProvider(

@@ -772,7 +772,7 @@ message's own row for good (ChatRows drops it from `landedKey`), with the tray w
 
 hen: "make it togglable. the old way we used the textbox, like in main. and the new way." and "togglable in menu".
 The chat's options › This phone › **Bubble** (`chat-options-draft-bubble`), one switch for the whole app (PttSettings
-`draftBubble`, on by default), taking effect at once in the chat screen and the floating chat (`WritingWay.of`):
+`draftBubble`, off by default: hen, 2026-12-22), taking effect at once in the chat screen and the floating chat (`WritingWay.of`):
 
 - **On, the new way**: one bar (below) and my draft as a bubble at the chat's end while I write (the draft section
   below), the keyboard staying up after a send with the next empty draft under it.
@@ -813,7 +813,7 @@ the writing bubble's from before.
   (`WRITE_PILL_CORNER`), 48 dp tall with one line. Its colours are the writing bubble's: filled with the page's
   background (`Background`; a message passing behind it doesn't show through), a dashed outline in my bubble's colour
   while resting (a muted one with the default coral), and while writing the solid outline with the light tint (8%) of my colour.
-  It fills the line from my side's edge to 8 dp from the options button. It is the field I type in and grows upward by
+  It is exactly as wide as a full bubble (`bubbleMaxWidth`; 2026-12-22, hen), so its edges are the bubbles'. It is the field I type in and grows upward by
   lines, up to 6, then scrolls inside. It is the same width empty or written in.
 - **+ is inside it at its start** (`chat-attach`; the left in English, the right in Hebrew), a plain icon, 48 dp to
   touch. As the pill grows, +, new line and the options button stay at its bottom.
@@ -821,8 +821,9 @@ the writing bubble's from before.
   Camera does. **With words it turns into the new-line button** (`chat-newline`, 180 ms; since 2026-12-22, the section
   above; it was Send). Only spaces keep the camera. While my push's words fill the pill neither shows, unless
   something typed is waiting. Rule: `MessageBar.end`, tests in `MessageBarTest`.
-- **The options button stays where it is** in every chat, outside the pill at the line's start (`chat-options`, 48 dp),
-  its badges as they were. Push's row under it isn't touched.
+- **The options button stays where it is** in every chat, outside the pill at the line's start (`chat-options`, 48 dp), in the
+  middle between the pill and the screen's edge (2026-12-22, hen: "centered in the available space"; `besideFullBubble`),
+  its badges as they were; with words in it, the pill gives way. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
   with **Gallery, Camera, Film live, File and Send one of your faces** in one row, each a round coloured button with its word under
   it (`chat-attach-gallery`, `-camera`, `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md)). The colours are the chat colours' violet,
@@ -1148,6 +1149,15 @@ theme on screen (each theme keeps its own): its track goes from white through th
 is in the middle (the default). The hue stays; the text on a bubble (and its time and name) turns white or black,
 whichever reads; thin outlines stay the deep shade so they're seen on the page. The preview above follows it.
 
+**The same on every phone** (2026-12-22, hen: "i want it to be default and also to sync the background brightness of the
+bubble, so every chat screen of every user will look the same"): on by default, everything on these cards goes to
+whoever is in the chat, end to end: the chat's own colours and brightness, and what Settings has for every chat. Each
+is stamped when chosen, and every phone works out the same look: the newest choice made for this chat, by anyone in it;
+what that leaves as Like everyone, the newest in anyone's Settings; else the default look. Colours and brightness are
+separate, and so are the light and the dark theme's brightness: a phone in the dark theme shows the dark one's. Told
+once after the update, then when something changes, and again to a group whose members changed
+(`Messaging.shareColors`, `TalkSettings.colorsSaid`). With nothing chosen by anyone, my bubbles stay green on my phone.
+
 **Synced with them** (2026-11-27, hen: "when choosing colors on contact screen sync it with other person phone so same
 person will be as the same color on both phone"): colours chosen on a contact's page go to that contact end to end
 (`ColorsContent` in the content the phones already exchange, PUSH_NONE; older apps skip it), "Like everyone" too (as
@@ -1163,7 +1173,7 @@ app, only colours what no member is known for. Its Respect synced colours switch
 dealt to them on this phone only, which other phones may not share. The page's note says so
 for a contact: "Shared with them, so each of you shows in the same colour on both phones".
 
-**Respect synced colours** (hen: "add option to respect synced colors, enabled by default"; Hebrew "כבד צבעים
+**Same look for everyone** ("Respect synced colours" until 2026-12-22; hen: "add option to respect synced colors, enabled by default"; Hebrew "כבד צבעים
 מסונכרנים"; then "i thought the respect colors is per contact setting"): a switch on each contact's colour card, on by
 default (`TalkSettings.ignoreSyncedFrom` keeps the ones turned off), and on each group's. Off for a contact, the
 colours they synced with me don't show here and my own choices for them stay; off for a group, what its members
@@ -1172,7 +1182,7 @@ synced there doesn't; mine still go. On again, theirs show again where they chos
 **A chat's own brightness** (hen: "add the slider for brightness also in the contact settings screen"): the same
 "Bubble brightness" slider on a contact's and a group's colour card, for the theme on screen, with **Like everyone**
 beside its title, chosen by default (Settings' brightness). Moving it gives the chat its own; the preview follows; Like
-everyone goes back. It stays on this phone (not synced: each phone and theme differs).
+everyone goes back. It goes to the others in the chat (above; until 2026-12-22 it stayed on this phone).
 
 In a group the sender's name is inside their bubble, at its top, and only on the first of their messages in a row,
 until someone else's comes; the bubble's time is in the same colour as the name (2026-11-27, hen). The name is the one this
@@ -1226,7 +1236,7 @@ previews are on it, and its videos' previews too, unless the chat has Download v
 on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
 plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from
 the clip's first drawn frame; a speaker button in its top end corner turns the sound on for the chat's clips (until
-the app closes); once it ended, the first frame and ▶ show again (2026-11-28, hen: "autoplay muted when on screen, no
+the app closes); once it ended, its last picture fades into the first frame with ▶ (2026-11-28, hen: "autoplay muted when on screen, no
 loop, unmute button"; `ClipInChat`). A file is a row with its name and size in the same frame. A long press
 selects it, as any message; a tap opens the viewer (docs/screens/viewer.md). Until the preview is there
 (downloading, or fetched again after the cache was cleared), the picture's shape is held in the Raised colour, so

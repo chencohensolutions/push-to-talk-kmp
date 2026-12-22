@@ -53,6 +53,11 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   original button into the info details"); the original comes only on that button, unless Settings › Storage › Get original videos at once (or the chat's own Original videos) is on (off
   by default). Mine opens its original as before. When the original arrives (or starts streaming) it takes over at the
   same second, playing or paused as the preview was.
+  A video that plays in the chat goes on from there on the full screen (hen, 2026-12-22); one that had ended starts again. Until a
+  player's first picture is there, the last one of the chat's or of the player before it shows, never black. Closed, the
+  chat gets the full screen's own player, so sound and picture never stop (hen: "seamlessly like it was the same player",
+  `ui/media/VideoHandOver.kt`): the full screen, shrunk onto the bubble, goes once the bubble has drawn a picture. It keeps the sound it had
+  there. Paused, it stands in the chat with ▶ over it, which opens it again.
 - **Playing, as Journal plays** (2026-12-11, hen: "play the video the same way journal app is playing ... also with
   the ui, take the player ui"; reading a whole clip into memory first ran the app out of it): the preview clip plays
   as it is read, from the server with a Range or from the sealed copy kept here, opened chunk by chunk

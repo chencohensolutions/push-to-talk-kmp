@@ -42,10 +42,10 @@ import kotlinx.coroutines.launch
 /**
  * A film of Film live as it plays, while it is filmed or after (hen, 2026-12-21): from the live moment, or from anywhere
  * since its start. One at a time in the app ([FilmPlays]), so the chat's bubble and the full screen show the same one, and
- * nothing is downloaded but what plays.
+ * nothing is downloaded but what plays. [given]: the player of the film's original, from the full screen: it plays on here.
  */
 @OptIn(UnstableApi::class)
-internal class FilmPlay(context: Context, val key: String, private val watch: LiveFilmWatch, start: Start) {
+internal class FilmPlay(context: Context, val key: String, private val watch: LiveFilmWatch, start: Start, private val given: ExoPlayer? = null) {
     /** Where to begin: at [ms]; null: live, or a film that is over from its start. [playing]: at once. */
     class Start(val ms: Long? = null, val playing: Boolean = true)
 
@@ -63,14 +63,17 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     /** Nothing more arrived: the picture holds. */
     var waiting by mutableStateOf(false)
         private set
-    var ended by mutableStateOf(false)
+    var ended by mutableStateOf(given?.playbackState == Player.STATE_ENDED)
         private set
     var failed by mutableStateOf(false)
         private set
 
     /** Its first picture is drawn. */
-    var shown by mutableStateOf(false)
+    var shown by mutableStateOf(given != null)
         private set
+
+    /** Who draws it now. */
+    private var view: TextureView? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -78,10 +81,10 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     private var wantsLive = false
     private var waitingSince = 0L
 
-    private val player: ExoPlayer = ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build().apply {
-        // The film gives way to a talk that comes in, and goes on after it.
-        setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        playWhenReady = start.playing
+    private val player: ExoPlayer = (given ?: ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build()).apply {
+        // The film gives way to a talk that comes in, and goes on after it. A given one keeps its own kind of sound, or it would break off.
+        setAudioAttributes(given?.audioAttributes ?: AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        if (given == null) playWhenReady = start.playing
         addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { shown = true }
             override fun onPlaybackStateChanged(state: Int) { ended = state == Player.STATE_ENDED }
@@ -107,7 +110,12 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
                 if (watch.timeline.value.lengthMs == 0L) failed = true
             }
         }
-        scope.launch {
+        if (given != null) scope.launch {
+            while (true) {
+                position = player.currentPosition
+                delay(TICK_MS)
+            }
+        } else scope.launch {
             val known = watch.timeline.first { it.lengthMs > 0 }
             wantsLive = start.ms == null && !known.over
             val from = start.ms?.coerceIn(0, known.lengthMs) ?: if (known.over) 0L else known.liveStart()
@@ -153,9 +161,26 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
 
     /** To [ms] of the film; beside a marked moment, to it. */
     fun seek(ms: Long) {
-        val near = timeline.marks.minByOrNull { kotlin.math.abs(it - ms) }?.takeIf { kotlin.math.abs(it - ms) < timeline.lengthMs / 50 }
-        go((near ?: ms).coerceIn(0, maxOf(0, timeline.lengthMs - 1)), toLive = false)
+        val near = timeline.marks.minByOrNull { kotlin.math.abs(it - ms) }?.takeIf { kotlin.math.abs(it - ms) < length() / 50 }
+        go((near ?: ms).coerceIn(0, maxOf(0, length() - 1)), toLive = false)
     }
+
+    private fun length() = if (given != null) player.duration.coerceAtLeast(0) else timeline.lengthMs
+
+    /** To exactly [ms], standing still. */
+    fun standAt(ms: Long) {
+        go(ms.coerceIn(0, maxOf(0, length() - 1)), toLive = false)
+        player.pause()
+    }
+
+    /** The picture it shows now, as large as it is shown. */
+    fun still(): android.graphics.Bitmap? = view?.takeIf { it.isAvailable }?.bitmap
+
+    /** Moves to another view by [move]; back once its picture is seen there. */
+    suspend fun moves(move: () -> Unit) = VideoHandOver.seen(player, move)
+
+    /** Where it is now; its start once it ended. */
+    fun place(): Long = if (ended) 0 else player.currentPosition
 
     fun toLive() {
         go(timeline.liveStart(), toLive = !timeline.over)
@@ -173,7 +198,10 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     /** Soft while I push over it: they'd hear the film again through my microphone. */
     fun soft(on: Boolean) { player.volume = if (on) 0.15f else 1f }
 
-    fun draw(view: TextureView) = player.setVideoTextureView(view)
+    fun draw(view: TextureView) {
+        this.view = view
+        player.setVideoTextureView(view)
+    }
 
     fun release() {
         position = player.currentPosition
@@ -236,6 +264,44 @@ internal object FilmPlays {
         if (was.live || was.ended || was.failed) left.remove(was.key) else left[was.key] = was.position
     }
 
+    /**
+     * The film's original plays on the whole screen, by a player of its own: it goes on from where this one was ([at]), and
+     * this one stands still. What is returned stands this one where the original was, unless the original's player came here ([goOn]).
+     */
+    fun takeOver(key: String, at: PlayAt): () -> Unit {
+        val was = of(key)
+        if (was != null) {
+            at.position = was.place()
+            at.playing = was.playing || was.ended
+            at.still = was.still()
+            was.pause()
+        } else {
+            left[key]?.let { at.position = it }
+        }
+        return {
+            if (!at.given) {
+                val ms = if (at.ended) 0L else at.position
+                if (ms > 0) left[key] = ms else left.remove(key)
+                of(key)?.standAt(ms)
+            }
+        }
+    }
+
+    /** The full screen closes over the bubble: the film's original goes on there by the same [player], if the bubble is shown. */
+    suspend fun goOn(context: Context, key: String, watch: LiveFilmWatch?, player: ExoPlayer) {
+        if (shows == 0 || watch == null) return
+        VideoHandOver.give(player) {
+            stop()
+            current = FilmPlay(context.applicationContext, key, watch, FilmPlay.Start(player.currentPosition, player.playWhenReady), given = player)
+        }
+    }
+
+    /** The full screen closes over the bubble, which gets the picture of the player they share; the full screen's last one stays until then. */
+    suspend fun toBubble(key: String) {
+        val play = of(key) ?: return
+        if (shows > 1) play.moves { full = false }
+    }
+
     /** Something on screen shows film [key] while this is composed. */
     @Composable
     fun Shows(key: String) {
@@ -255,14 +321,14 @@ internal object FilmPlays {
 /** [play]'s picture; the one composed last has it, and it comes back to the one under it. */
 @Composable
 internal fun FilmPicture(play: FilmPlay, onTop: Boolean, modifier: Modifier) {
-    AndroidView(
-        factory = { TextureView(it) },
-        modifier = modifier,
-        update = { view ->
-            view.keepScreenOn = play.playing && !play.ended
-            if (onTop) play.draw(view)
-        },
-    )
+    // A view of its own each time the picture comes to it: the old one's last picture would flash.
+    androidx.compose.runtime.key(play, onTop) {
+        AndroidView(
+            factory = { TextureView(it).also { view -> if (onTop) play.draw(view) } },
+            modifier = modifier,
+            update = { view -> view.keepScreenOn = play.playing && !play.ended },
+        )
+    }
 }
 
 /**

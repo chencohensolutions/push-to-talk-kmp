@@ -6,6 +6,10 @@ import android.content.Context
 import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.graphics.Rect
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -48,6 +52,7 @@ import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.film.FilmTurn
+import com.chencohen.ptt.film.LookAway
 import com.chencohen.ptt.film.PhotoExif
 import com.chencohen.ptt.media.live.LiveFilm
 import com.chencohen.ptt.media.live.LiveFilms
@@ -161,6 +166,36 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
     // Focus and light are held where they are (a long press on the picture), until a tap frees them.
     private var locked = false
+
+    /** Listens to the phone's turn while a tap decides focus and light: pointed elsewhere, the tap is over. */
+    private val looking = object : SensorEventListener {
+        private val sensors = context.getSystemService(SensorManager::class.java)
+        private var look: LookAway? = null
+
+        fun from(zoom: Float) {
+            stop()
+            val turn = sensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: return
+            look = LookAway(zoom)
+            sensors.registerListener(this, turn, LOOK_US, handler)
+        }
+
+        fun stop() {
+            if (look != null) sensors.unregisterListener(this)
+            look = null
+        }
+
+        override fun onSensorChanged(event: SensorEvent) {
+            val at = look ?: return
+            if (!at.turned(event.values[0], event.values[1], event.values[2], event.timestamp / 1_000_000)) return
+            stop()
+            val choice = _state.value.choice
+            if (choice.spot == null || choice.held) return
+            Log.i(TAG, "pointed elsewhere: focus and light by the whole picture again")
+            set(choice.copy(spot = null))
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+    }
 
     /**
      * Pictures taken while filming: a third output, used only by the one request that takes one. One reader for each kind
@@ -337,6 +372,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     fun stop() = post {
         endFilm(context.getString(R.string.film_left_screen))
         open = false
+        looking.stop()
         site.leave()
         closeCamera()
     }
@@ -387,7 +423,10 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         if (filming && again) return
         _state.update { it.copy(choice = choice) }
         kept.keep(choice)
-        if (choice.spot == null && was.spot != null) free(device, session)
+        if (choice.spot == null && was.spot != null) {
+            looking.stop()
+            free(device, session)
+        }
         if (choice.liveBitrate != was.liveBitrate) {
             film?.live?.let { live ->
                 // One that is sent goes by how the connection does too, at the next tick.
@@ -410,6 +449,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         if (locked) free(device, session)
         _state.update { it.copy(choice = it.choice.copy(spot = spot, held = hold, hand = it.choice.hand.copy(focus = null))) }
         repeat()
+        if (hold) looking.stop() else looking.from(_state.value.choice.zoom)
         // Held at once, focus would stay wherever the lens was.
         if (hold) handler.postDelayed({ if (_state.value.choice.let { it.held && it.spot === spot }) post(::lock) }, SETTLE_MS)
     }
@@ -824,9 +864,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         // The colours as they are now, whatever the stage's lights do.
         set(CaptureRequest.CONTROL_AWB_LOCK, _state.value.choice.colourLock)
         _state.value.choice.spot?.let { spot ->
-            val area = arrayOf(area(spot))
-            if ((traits.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) set(CaptureRequest.CONTROL_AF_REGIONS, area)
-            if ((traits.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) set(CaptureRequest.CONTROL_AE_REGIONS, area)
+            if ((traits.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(area(spot, LookAway.FOCUS_SHARE)))
+            if ((traits.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(area(spot, LookAway.LIGHT_SHARE)))
         }
         set(CaptureRequest.CONTROL_AE_LOCK, locked)
         val hand = _state.value.choice.hand
@@ -865,13 +904,13 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         set(CaptureRequest.CONTROL_ZOOM_RATIO, _state.value.choice.zoom)
     }
 
-    /** [spot]'s surroundings on the sensor, whose 16:9 middle is the picture (zoomed, it still counts as the whole). */
-    private fun area(spot: FilmSpot): MeteringRectangle {
+    /** [spot]'s surroundings, [share] of the picture's width, on the sensor, whose 16:9 middle is the picture (zoomed, it still counts as the whole). */
+    private fun area(spot: FilmSpot, share: Float): MeteringRectangle {
         val all = traits.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: Rect(0, 0, WIDTH, HEIGHT)
         // The front camera is seen as in a mirror.
         val at = (if (eye.front) FilmSpot(1 - spot.x, spot.y) else spot).onSensor(eye.turn())
         val high = minOf(all.height(), all.width() * HEIGHT / WIDTH)
-        val side = all.width() / 10
+        val side = (all.width() * share).roundToInt()
         val x = (at.x * all.width()).roundToInt() - side / 2
         val y = (all.height() - high) / 2 + (at.y * high).roundToInt() - side / 2
         return MeteringRectangle(x.coerceIn(0, all.width() - side), y.coerceIn(0, all.height() - side), side, side, MeteringRectangle.METERING_WEIGHT_MAX)
@@ -1077,6 +1116,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         if (seconds - f.lastNoted >= 10) {
             f.lastNoted = seconds
             Log.i(TAG, "$seconds s: " + numbers.replace('\n', ' '))
+            Log.i(TAG, "light: " + lightWords())
             f.live?.chat?.film?.watching()?.takeIf { it.isNotEmpty() }?.let { all -> Log.i(TAG, "${all.size} watching, behind " + all.joinToString { v -> (if (v.paused) "paused" else "${v.behindMs} ms") + (v.missing?.let { ", ${it / 1000} kB not downloaded" } ?: "") }) }
         }
         val going = f.live?.chat?.film?.state?.value
@@ -1090,6 +1130,12 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             ?.let { context.getString(R.string.film_stopped, it) }
             ?: if (free < FilmRoom.KEPT) context.getString(R.string.film_phone_full) else null
         if (why != null) endFilm(why) else handler.postDelayed(::tick, 1_000)
+    }
+
+    /** What the light went by: for a film that came out too bright or too dim. */
+    private fun lightWords() = _state.value.choice.let { c ->
+        "ISO ${exposureNow.iso}, 1/${1_000_000_000L / exposureNow.shutter.coerceAtLeast(1)} s, slider ${c.hand.light}, " +
+            (if (c.hand.exposure != null) "by hand" else if (c.held) "locked" else if (c.spot != null) "by a tap" else "the whole picture")
     }
 
     private fun endFilm(why: String?) {
@@ -1154,6 +1200,9 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
         /** Undo beside a mark is there for three seconds. */
         const val UNDO_MS = 3_500L
+
+        /** The phone's turn, five times a second. */
+        private const val LOOK_US = 200_000
 
         /** The camera is asked anew at most once a picture. */
         const val MOVING_MS = 33L
