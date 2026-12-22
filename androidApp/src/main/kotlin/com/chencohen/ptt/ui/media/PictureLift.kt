@@ -24,28 +24,29 @@ import com.chencohen.ptt.ui.style.LibraryColors
  * both edges of the screen, so only those two show. In the chat a message's parts are rows of the list, each drawn in
  * its own place and some over others (the read faces' rows), so the shadow isn't the picture's to draw there: the part
  * over it and the part under it draw what falls on them ([pictureShade]). Where the parts are one column the picture
- * casts it itself ([castShade]).
+ * casts it itself ([castShade]). On the dark page it is white, a soft glow (2026-12-22, hen: "the shadow behind images
+ * should be white in dark mode"): a black one hardly showed there.
  */
 
 private val UNDER = 16.dp
 private val OVER = 8.dp
 
-/** How dark the shadow is where it meets the picture: more on the dark page, where less of it shows. */
-private class ShadeDepth(val under: Float, val over: Float)
+/** The shadow's [color], and how strong it is where it meets the picture. */
+private class ShadeDepth(val color: Color, val under: Float, val over: Float)
 
 @Composable
-private fun shadeDepth() = if (LibraryColors.Background.luminance() < 0.5f) ShadeDepth(under = 0.55f, over = 0.35f) else ShadeDepth(under = 0.32f, over = 0.18f)
+private fun shadeDepth() = if (LibraryColors.Background.luminance() < 0.5f) ShadeDepth(Color.White, under = 0.32f, over = 0.18f) else ShadeDepth(Color.Black, under = 0.32f, over = 0.18f)
 
-/** Black at [depth] at [edge], easing to nothing [length] further ([down] or up), from [left] over [width]. */
-private fun DrawScope.shade(edge: Float, length: Float, down: Boolean, depth: Float, left: Float, width: Float) {
+/** [color] at [depth] at [edge], easing to nothing [length] further ([down] or up), from [left] over [width]. */
+private fun DrawScope.shade(color: Color, edge: Float, length: Float, down: Boolean, depth: Float, left: Float, width: Float) {
     if (depth <= 0f || length <= 0f) return
     val far = if (down) edge + length else edge - length
     val brush = Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = depth),
-        0.25f to Color.Black.copy(alpha = depth * 0.56f),
-        0.5f to Color.Black.copy(alpha = depth * 0.25f),
-        0.75f to Color.Black.copy(alpha = depth * 0.06f),
-        1f to Color.Transparent,
+        0f to color.copy(alpha = depth),
+        0.25f to color.copy(alpha = depth * 0.56f),
+        0.5f to color.copy(alpha = depth * 0.25f),
+        0.75f to color.copy(alpha = depth * 0.06f),
+        1f to color.copy(alpha = 0f),
         startY = edge, endY = far,
     )
     drawRect(brush, Offset(left, minOf(edge, far)), Size(width, length))
@@ -66,8 +67,8 @@ internal fun Modifier.pictureShade(under: Boolean = false, over: Boolean = false
         // The bubble is narrower than the screen and at one side of it: a screen's width to both sides reaches the edges.
         val left = -size.width
         val width = size.width * 3
-        shade(0f, minOf(UNDER.toPx(), size.height), down = true, below, left, width)
-        shade(size.height, minOf(OVER.toPx(), size.height), down = false, above, left, width)
+        shade(depth.color, 0f, minOf(UNDER.toPx(), size.height), down = true, below, left, width)
+        shade(depth.color, size.height, minOf(OVER.toPx(), size.height), down = false, above, left, width)
     }
     return if (onTop) drawWithContent { drawContent(); draw() } else drawBehind(draw)
 }
@@ -78,7 +79,7 @@ internal fun Modifier.castShade(over: Dp = OVER, shown: () -> Float = { 1f }): M
     val depth = shadeDepth()
     return drawBehind {
         val s = shown()
-        shade(size.height, UNDER.toPx(), down = true, depth.under * s, 0f, size.width)
-        shade(0f, over.toPx(), down = false, depth.over * s, 0f, size.width)
+        shade(depth.color, size.height, UNDER.toPx(), down = true, depth.under * s, 0f, size.width)
+        shade(depth.color, 0f, over.toPx(), down = false, depth.over * s, 0f, size.width)
     }
 }
