@@ -350,8 +350,9 @@ the screen and while the app isn't in front. Its frames come from the clip kept 
 thread into the bubble at their own times (`InlineVideo`, `VideoAutoplay`). A speaker-off mark in its corner (the end
 side, a single tap) or a double tap on it plays it here with sound from the start (a single tap on it does nothing,
 so scrolling can't start one); a tap while it plays opens it full screen; a long press selects it, as any message
-(Save as file is in the selection's header now, for a burst or voice message); another video
-becoming the most visible one, or scrolling it away, stops the sound. The same in the quick-reply window.
+(Save as file is in the selection's header now, for a burst or voice message); scrolling it away stops the sound (another
+video becoming the most visible one did too until 2026-12-23, which stopped Play on the less visible of two as it began). The same in the
+quick-reply window. While one is on the whole screen its bubble shows only its first picture: the one moving picture is there.
 
 
 **Chat direction** (2026-11-24, hen; 1.4.22): each contact's and group's page has Chat direction: Follow the phone

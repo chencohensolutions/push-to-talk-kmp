@@ -1265,6 +1265,8 @@ internal class VideoPlayer(
     val playFrom: (String, Long) -> Unit,
     val stop: () -> Unit,
     val showFull: (String) -> Unit,
+    /** This one is on the whole screen: there is one moving picture, and it is there (both took it, and the last one had it). */
+    val full: Boolean = false,
 )
 
 /**
@@ -1344,7 +1346,7 @@ internal fun VideoClipContent(
                 thumb?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
             // Over its first picture, so it starts with no flash.
-            if (withSound) com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = true)
+            if (withSound && player?.full != true) com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = true)
             else if (playingMuted) com.chencohen.ptt.ui.talk.InlineVideo(message.id, Modifier.fillMaxSize())
             if (playingMuted && playHere != null) {
                 val unmute = stringResource(R.string.clip_unmute)
