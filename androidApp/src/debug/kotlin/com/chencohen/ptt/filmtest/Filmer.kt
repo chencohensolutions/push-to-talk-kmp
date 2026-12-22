@@ -691,11 +691,11 @@ class Filmer(private val context: Context) : FilmActions {
             val w = if (upright) LivePicture.HEIGHT else LivePicture.WIDTH
             val h = if (upright) LivePicture.WIDTH else LivePicture.HEIGHT
             live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true, even = true)
-            // Only the original says where it was filmed: the live film goes to other people.
+            // Both films say where they were filmed (hen, 2026-12-22).
             val place = site.now
-            Log.i(TAG, if (place == null) "no place for this film" else "the place is in the original, to within ${place.accuracy.toInt()} m")
+            Log.i(TAG, if (place == null) "no place for this film" else "the place is in both films, to within ${place.accuracy.toInt()} m")
             val originalFile = FilmFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360, place)
-            val liveFile = FilmFile(opened[1].second.fileDescriptor, 0)
+            val liveFile = FilmFile(opened[1].second.fileDescriptor, 0, place)
             encoder.into(originalFile)
             live.into(liveFile)
             dropped = 0

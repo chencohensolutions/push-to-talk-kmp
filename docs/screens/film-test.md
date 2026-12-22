@@ -103,9 +103,9 @@ a summary line at the end.
 - **Natural sound** (hen, 2026-12-22, before and during filming) takes Android's unprocessed microphone source, or where a
   phone has none (the S25) the voice recognition one, which should have no automatic level. A source can't be changed while it records, so
   the other one is opened beside it and takes over; what is missing between them is silence, and the log says how long.
-- **The place** (hen, 2026-12-22) is written in the original film and in the photos, where the gallery reads it, and never in
-  the live film, which goes to other people. It is followed only while the camera is open, and has to be known when filming
-  starts; without the permission or a place from the last five minutes the film simply has none.
+- **The place** (hen, 2026-12-22) is written in both films and in the photos, where the gallery reads it; hen wants the
+  live film to have it too, so the people it goes to can see where it was filmed. It is followed only while the camera is open, and has to be known when filming
+  starts; without the permission or a place from the last five minutes the films simply have none.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** are only
   listed in the film's summary for now.
 - The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to

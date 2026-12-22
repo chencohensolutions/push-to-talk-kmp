@@ -13,7 +13,7 @@ import android.util.Log
 import java.util.concurrent.Executor
 
 /**
- * Where the phone is, for the original film and the photos: followed only while the camera is open, because a film's place
+ * Where the phone is, for both films and the photos: followed only while the camera is open, because a film's place
  * has to be known before its first picture is written. Without the permission, or before a place is found, there is none.
  */
 class FilmSite(private val context: Context, private val executor: Executor) : LocationListener {
