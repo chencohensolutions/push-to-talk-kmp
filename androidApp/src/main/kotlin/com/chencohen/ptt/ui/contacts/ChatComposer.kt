@@ -141,23 +141,6 @@ internal fun ComposeBubble(
      */
     said: String? = null,
     /**
-     * Up in the chat as my draft's bubble (MyDraft, 2026-12-21, hen: "the textbox should be placed in chat only when
-     * typing a message"): this box keeps its field, its focus and the keyboard, unseen and its resting size, so nothing
-     * beside it moves; the bubble in the chat shows what it holds and where its caret is.
-     */
-    lifted: Boolean = false,
-    /** A caret place asked for (a tap on the bubble in the chat), and that it was taken. */
-    caretAsk: Int? = null,
-    caretDone: () -> Unit = {},
-    /** Its field took or lost the focus. */
-    focusChanged: (Boolean) -> Unit = {},
-    /**
-     * Going up or coming back at once, not in its 150 ms fade: its drawing travels instead (the draft's travel between
-     * the row and the chat, 2026-12-21, hen: "it should transition from the textbox to the live typing bubble"); the fade
-     * is for coming back after a Send.
-     */
-    snapAway: Boolean = false,
-    /**
      * How much its frame is the pill (2026-12-21, hen: "i want to redesign the textbox and plus and menu buttons"): 1,
      * rounded ends; 0, the box's 16 dp corners, as in a thread and in the floating chat. Between them while the box
      * travels into a thread and back. Only its shape: its colours are the box's in both (hen the same day, after a solid
@@ -171,20 +154,12 @@ internal fun ComposeBubble(
     camera: (() -> Unit)? = null,
     /** How far the words just sent have left the wide pill (MessageBar.flown): while it is empty under them, its caret and its hint wait. */
     flown: () -> Float = { 1f },
-    /** Given its line break at the caret, for a new-line button elsewhere (beside my draft's bubble in the chat). */
-    lineBreaker: ((() -> Unit) -> Unit)? = null,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
     // itself changed there (emptied after Send).
     var field by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
     if (field.text != text) field = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
-    LaunchedEffect(caretAsk) {
-        val at = caretAsk ?: return@LaunchedEffect
-        field = field.copy(selection = androidx.compose.ui.text.TextRange(at.coerceIn(0, field.text.length)))
-        caret(field.text, field.selection)
-        caretDone()
-    }
     // A line break at the caret, over what is selected (MessageBar.newLine), the focus and the keyboard kept: the new-line
     // button and a hardware Shift+Enter. None in a blank box, nor past the most a message holds.
     val breakLine: () -> Unit = {
@@ -196,10 +171,6 @@ internal fun ComposeBubble(
             runCatching { focus.requestFocus() }
         }
     }
-    lineBreaker?.let { told -> androidx.compose.runtime.SideEffect { told(breakLine) } }
-    // Lifted into the chat, it fades out of the row (and back as it is emptied: Sent, or deleted to nothing), 150 ms.
-    val away by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1f else 0f, if (snapAway) androidx.compose.animation.core.snap() else tween(150), label = "lifted")
-    var restHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Coral, or the chat's own colour for my messages (ChatColors).
     val coral = LibraryColors.Writing
     // One element, resting ("Write a message…", dashed) or writing (coral outline), morphing both ways in 250 ms on the
@@ -216,7 +187,7 @@ internal fun ComposeBubble(
     // From 38.2% of the row (1 − 0.618, the golden ratio) growing with the text, at once, up to 85%, then wrapping;
     // past 6 lines it scrolls inside with the caret in view.
     // Never narrower than its resting words (2026-11-24: "Write a message…" was cut to "Write a" in English).
-    val width = maxOf(draftWidth(if (lifted) "" else said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
+    val width = maxOf(draftWidth(said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
     val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
     val line = LocalDraftBorder.current ?: coral
@@ -236,10 +207,6 @@ internal fun ComposeBubble(
         beside?.invoke()
         Row(
             bubbleModifier.then(if (wide || LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
-                .then(
-                    if (lifted && restHeight > 0) Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { restHeight.toDp() })
-                    else Modifier.layoutSize { if (!lifted) restHeight = it },
-                )
                 // Emptied by Send, the wide pill is as tall as its words left it and comes down to one line as they leave
                 // (it came down at once, the words hanging out over its top).
                 .then(
@@ -250,8 +217,7 @@ internal fun ComposeBubble(
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     } else Modifier,
                 )
-                .graphicsLayer { alpha = 1f - away }
-                .testTag(if (lifted) "chat-box-lifted" else "chat-box")
+                .testTag("chat-box")
                 .shadow((6.dp + 2.dp * open) * lift, frame)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, frame)
@@ -335,7 +301,6 @@ internal fun ComposeBubble(
                     .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
-                        focusChanged(it.isFocused)
                         if (it.isFocused) {
                             focused()
                             if (!editing) startEditing()
@@ -419,9 +384,6 @@ internal fun NewLineButton(size: Dp, icon: Dp, modifier: Modifier = Modifier, to
 
 /** How much further in the wide pill's words start than the outlined box's (its + is 48 dp, the box's side 14 dp). */
 internal val WRITE_PILL_LEAD = 34.dp
-
-/** Told its height as laid out. */
-private fun Modifier.layoutSize(height: (Int) -> Unit): Modifier = this.onSizeChanged { height(it.height) }
 
 /** The writing bubble's outline instead of the chat's colour for mine (the floating chat's grey, 2026-11-29, hen). */
 internal val LocalDraftBorder = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
@@ -594,17 +556,6 @@ internal fun ChatButtons(
      * lock (hands-free voice) right of it, in the chat's screen and the floating chat. No targets above Push then.
      */
     half: Boolean = false,
-    /**
-     * One bar (2026-12-21, hen: "make all controls at the same bar, preferably the push button is centered"): the row
-     * is the whole width, Push in its very middle, the side of my bubbles left empty for the writing pill (laid over it
-     * by the writing line, DraftLine), Silence and the Hang up on the other side beside Push. Without [oneLine] it sits
-     * over the navigation bar as the Push row does.
-     */
-    bar: Boolean = false,
-    /** Push's place (its capsule with the halves), for the writing line to centre the pill on it. */
-    pushAt: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
-    /** The chat's Show talk button is off: Push's place is kept, empty, so nothing else moves. */
-    pushHidden: Boolean = false,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
     // Push's one size everywhere (PushRing.SIZE_DP, 60 dp: the Mute button's, which stands in its place while I send
@@ -626,8 +577,7 @@ internal fun ChatButtons(
             // area, i think its too far"; on the S25 the gesture area is 90 px, its navigation bar 42 px, and a touch
             // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
             // BOTTOM_GAP_DP above it, nothing else under Push.
-            (if (bar) Modifier.fillMaxWidth().padding(start = BAR_EDGE, end = BAR_EDGE, top = BAR_PAD, bottom = if (oneLine) BAR_PAD else com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp)
-            else if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
+            (if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
                 // Not on one line (the floating chat): its window reaches the screen's bottom (QuickReplyWindow's drawer
                 // is drawn its own height at its top), so the navigation bar's inset came under the buttons and the
                 // writing box beside them sat that half lower (2026-12-21, hen: "the bottom row is not aligned, the
@@ -687,27 +637,7 @@ internal fun ChatButtons(
                 }
             }
             }
-            // One bar: Silence and the Hang up on the side that isn't my bubbles' (the left in English, the right in
-            // Hebrew), beside Push; the Hang up comes in on the outside of Silence, so nothing beside Push moves.
-            val otherLeft = reading == androidx.compose.ui.unit.LayoutDirection.Ltr
-            val barHang: @Composable (left: Boolean) -> Unit = { left ->
-                androidx.compose.animation.AnimatedVisibility(
-                    hangUps.isNotEmpty(),
-                    enter = androidx.compose.animation.fadeIn(tween(HANG_UP_MS)) + androidx.compose.animation.scaleIn(tween(HANG_UP_MS), initialScale = 0.6f) +
-                        androidx.compose.animation.expandHorizontally(tween(HANG_UP_MS), expandFrom = if (left) Alignment.End else Alignment.Start, clip = false),
-                    exit = androidx.compose.animation.fadeOut(tween(HANG_UP_MS)) + androidx.compose.animation.scaleOut(tween(HANG_UP_MS), targetScale = 0.6f) +
-                        androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = if (left) Alignment.End else Alignment.Start, clip = false),
-                ) {
-                    Box(Modifier.padding(start = if (left) 0.dp else BESIDE_PUSH, end = if (left) BESIDE_PUSH else 0.dp)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
-                }
-            }
-            if (bar) {
-                if (otherLeft) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    barHang(true)
-                    silenceSlot()
-                    Spacer(Modifier.width(BESIDE_PUSH))
-                } else Spacer(Modifier.weight(1f))
-            } else if (oneLine) {
+            if (oneLine) {
                 leftSide()
                 silenceSlot()
                 if (silence != null) Spacer(Modifier.width(BESIDE_PUSH))
@@ -984,14 +914,7 @@ internal fun ChatButtons(
                     }
                 }
             } } }
-            Box(
-                Modifier.onGloballyPositioned { pushAt?.invoke(it) }
-                    // Hidden (Show talk button off): its place kept, nothing drawn, no touch.
-                    .then(if (pushHidden) Modifier.graphicsLayer { alpha = 0f }.pointerInput(Unit) {
-                        awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
-                    } else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(contentAlignment = Alignment.Center) {
             if (half) {
                 val look = com.chencohen.ptt.talk.live.PushHalves.of(handsFree, muteTarget, silenced && silence != null && !handsFree, cantHear || urgentNow)
                 val held = lifting >= 0f && !handsFree
@@ -1034,13 +957,7 @@ internal fun ChatButtons(
                     Box(Modifier.padding(start = BESIDE_PUSH)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
                 }
             }
-            if (bar) {
-                if (!otherLeft) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width(BESIDE_PUSH))
-                    silenceSlot()
-                    barHang(false)
-                } else Spacer(Modifier.weight(1f))
-            } else if (oneLine) {
+            if (oneLine) {
                 hang()
             } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 hang()
@@ -1304,10 +1221,6 @@ private fun SilencedPush(size: Dp, unsilence: () -> Unit) {
 /** The Hang up's come and go; the room between Push and the button on either side of it. */
 private const val HANG_UP_MS = 300
 private val BESIDE_PUSH = 12.dp
-
-/** One bar's sizes (ChatButtons' [bar]; 2026-12-21, hen): its edges' room, and above and under Push (60 dp), so the row is 76 dp. */
-internal val BAR_EDGE = 12.dp
-internal val BAR_PAD = 8.dp
 
 /** A Mute target's fill: faint as the thumb nears it, the full colour only while on it ([near] 1). */
 @Composable

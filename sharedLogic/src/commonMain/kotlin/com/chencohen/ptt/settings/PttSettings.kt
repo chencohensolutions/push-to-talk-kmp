@@ -114,11 +114,6 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_CATCH_UP) ?: store.getString(KEY_CATCH_UP_OLD)?.takeIf { it != "SHORTEN_PAUSES_AND_SPEED_UP" }
         set(value) = store.putString(KEY_CATCH_UP, value)
 
-    /** The chat's options › This phone › Bubble ([com.chencohen.ptt.messaging.WritingWay]): off unless turned on (hen, 2026-12-22). */
-    var draftBubble: Boolean
-        get() = store.getString(KEY_DRAFT_BUBBLE) == "true"
-        set(value) = store.putString(KEY_DRAFT_BUBBLE, value.toString())
-
     /** Settings › Talk › Stay connected: a foreground service keeps /ws open. */
     var stayConnected: Boolean
         get() = store.getString(KEY_STAY_CONNECTED) == "true"
@@ -762,7 +757,6 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_CATCH_UP = "talk_catch_up_v2"
         private const val KEY_CATCH_UP_OLD = "talk_catch_up"
         private const val KEY_STAY_CONNECTED = "talk_stay_connected"
-        private const val KEY_DRAFT_BUBBLE = "chat_draft_bubble"
         private const val KEY_DEFAULT_TALK = "talk_default_chat"
         private const val KEY_HARDWARE_BUTTONS = "talk_hardware_buttons"
         private const val KEY_NOTIFY_ONLY = "talk_notify_only"

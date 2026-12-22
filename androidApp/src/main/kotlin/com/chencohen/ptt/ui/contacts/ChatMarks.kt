@@ -128,14 +128,13 @@ internal fun Modifier.morphRing(ring: Int, color: Color, width: Dp = 2.dp, dash:
 // --- My bubble: dashed until the server has it, whole on the server, filled once everyone's phone has it --------------
 
 /** How a bubble of mine looks now: [line] how much of its outline's dashes is drawn, [fill] 0 an outline, 1 whole green. */
-internal class BubbleLook(reach: ReadMarks.Reach, floor: Float = 0f) {
+internal class BubbleLook(reach: ReadMarks.Reach) {
     val line = Animatable(lineOf(reach))
-    val fill = Animatable(fillOf(reach, floor))
+    val fill = Animatable(fillOf(reach))
 
     companion object {
         fun lineOf(reach: ReadMarks.Reach) = if (reach == ReadMarks.Reach.SENDING || reach == ReadMarks.Reach.FAILED) LINE_DASHED else 1f
-        /** [floor]: a faint fill kept until it is filled whole. */
-        fun fillOf(reach: ReadMarks.Reach, floor: Float = 0f) = if (reach == ReadMarks.Reach.RECEIVED) 1f else floor
+        fun fillOf(reach: ReadMarks.Reach) = if (reach == ReadMarks.Reach.RECEIVED) 1f else 0f
     }
 }
 
@@ -146,11 +145,11 @@ internal class BubbleLook(reach: ReadMarks.Reach, floor: Float = 0f) {
  * even when the receipts come together).
  */
 @Composable
-internal fun rememberBubbleLook(reach: ReadMarks.Reach, floor: Float = 0f): BubbleLook {
-    val look = remember { BubbleLook(reach, floor) }
-    LaunchedEffect(reach, floor) {
+internal fun rememberBubbleLook(reach: ReadMarks.Reach): BubbleLook {
+    val look = remember { BubbleLook(reach) }
+    LaunchedEffect(reach) {
         val line = BubbleLook.lineOf(reach)
-        val fill = BubbleLook.fillOf(reach, floor)
+        val fill = BubbleLook.fillOf(reach)
         if (fill < look.fill.value) look.fill.animateTo(fill, lineMove())
         if (line != look.line.value) look.line.animateTo(line, lineMove())
         if (fill != look.fill.value) look.fill.animateTo(fill, tween(LINE_MS, easing = FastOutSlowInEasing))
@@ -171,12 +170,7 @@ internal fun BubbleLook.ink(): Color {
  * end) at [RUN_CORNER] there, where it meets the bubble above or below in a run (ChatRuns).
  */
 @Composable
-/**
- * [live]: how much it has my draft's live-typing look (0 to 1, read as it is drawn): a light whole outline and a half
- * fill in my colour, as the other side's live typing shows ([LIVE_LINE], [LIVE_FILL]); the message's own look under it
- * fades as it goes.
- */
-internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: Boolean = false, squareBottom: Boolean = false, live: () -> Float = { 0f }): Modifier {
+internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: Boolean = false, squareBottom: Boolean = false): Modifier {
     val lineColor = LibraryColors.MineLine
     val fillColor = LibraryColors.Mine
     val even = !squareTop && !squareBottom
@@ -203,27 +197,8 @@ internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: 
         onDrawBehind {
             val f = look.fill.value
             fun fill(color: Color) = if (whole == null) drawRoundRect(color, cornerRadius = CornerRadius(r)) else drawPath(whole, color)
-            val l = live().coerceIn(0f, 1f)
-            // The live-typing look over the message's: a half fill and a light whole outline in my colour.
-            fun drawLive(a: Float) {
-                fill(fillColor.copy(alpha = fillColor.alpha * LIVE_FILL * a))
-                val lw = 1.dp.toPx()
-                val c = lineColor.copy(alpha = lineColor.alpha * LIVE_LINE * a)
-                if (whole == null) drawRoundRect(c, topLeft = Offset(lw / 2f, lw / 2f), size = Size(size.width - lw, size.height - lw), cornerRadius = CornerRadius((r - lw / 2f).coerceAtLeast(0f)), style = Stroke(lw))
-                else drawPath(line, c, style = Stroke(lw))
-            }
-            if (l >= 0.999f) {
-                drawLive(1f)
-                return@onDrawBehind
-            }
-            if (l > 0.001f) {
-                drawLive(l)
-                // The message's own look comes in as the live one goes.
-                drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint().apply { alpha = 1f - l })
-            }
             if (f >= 1f) {
                 fill(fillColor)
-                if (l > 0.001f) drawContext.canvas.restore()
                 return@onDrawBehind
             }
             if (f > 0f) {
@@ -238,7 +213,6 @@ internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: 
                 if (whole == null) drawRoundRect(color, topLeft = Offset(w / 2f, w / 2f), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
                 else drawPath(line, color, style = Stroke(w))
             } else drawMorphLine(line, length, color, w, drawn, 9.dp.toPx())
-            if (l > 0.001f) drawContext.canvas.restore()
         }
     }
 }
@@ -255,10 +229,6 @@ internal fun rememberFaceRoom(reserved: Boolean): Animatable<Float, androidx.com
     LaunchedEffect(reserved) { room.animateTo(if (reserved) 1f else 0f, lineMove()) }
     return room
 }
-
-/** The live-typing look's fill and outline, of the bubble's own colours (LiveBubble's half; my green is stronger than their grey, so lighter). */
-internal const val LIVE_FILL = 0.3f
-internal const val LIVE_LINE = 0.5f
 
 /** A bubble's corner where it meets the next of its run (ChatRuns): the writer's side, squared to this. */
 internal val RUN_CORNER = 5.dp
@@ -429,7 +399,7 @@ internal class MarkHomes {
  * The gap under a message of mine ([host]): no room at all without faces, [MARK_ROOM] with; the room opens and closes
  * in the same move as the faces glide, so one gap gives its room as the other takes it. Under my last message ([keep])
  * the room was always there, faces or not (2026-12-02, hen: "could you always keep space there for the last avatars?");
- * with my draft under it that read as a hole (2026-12-21, hen's S25), so it has room only with a face or the "Tell me"
+ * empty, it read as a hole (2026-12-21, hen's S25), so it has room only with a face or the "Tell me"
  * chip in it ([tellShown]), as any gap: a face's first arrival there opens it, when it comes. The faces stand side by side
  * from my side inward, never over one another; with more than [most], the rest as "+N". A tap lists who and when.
  */
@@ -445,7 +415,7 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
 ) {
     val shown = marks.count { !it.under }
     // Its room (FaceRows): there only while a face or the "Tell me" chip is in it, never an empty hole (2026-12-21, hen's
-    // S25: gaps above and under my draft with no face in them).
+    // S25).
     val room = rememberFaceRoom(com.chencohen.ptt.messaging.FaceRows.reserved(shown, tellShown))
     DisposableEffect(host) {
         homes.present[host] = true

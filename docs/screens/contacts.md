@@ -186,8 +186,8 @@ files `battery-saver/` (hen chose "A: note above the text box"); drawn in `ui/ta
   phone?"), then wakes the phone into the talk room until I leave the chat; the header says "Connected · you asked".
   If she disconnects: "Dana stayed on saving", and no more asking until her saving ends. No button when her setting
   doesn't let contacts connect her.
-- **On the phone that saves**: one silent notification as it begins and a card on home, both with **Don't save this
-  time**; "Sharon connected your phone", a heads-up with **Disconnect** (`SaverNotices.kt`).
+- **On the phone that saves**: a card on home with **Don't save this time**, no notification (hen, 2026-12-22: "it is
+  annoying"); "Sharon connected your phone", a heads-up with **Disconnect** (`SaverNotices.kt`).
 - **Settings › Talk › Battery**: Save battery when it's low, and under it Let contacts connect me anyway, both on.
 - **Charged with the app closed**: an alarm (`SaverNotices.look`) looks at the battery every 15 minutes while the phone
   saves, every 5 on a charger, and tells the server once the saving ended. A server from before this is told nothing; the phone still saves.

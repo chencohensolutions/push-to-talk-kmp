@@ -826,7 +826,6 @@
 "live_typing_contact" = "Live typing to them";
 "settings_live_typing_per_contact" = "Each contact's page has its own switch; turning this on doesn't switch on the contacts you have now.";
 "chat_write_hint" = "Write a message…";
-"chat_write_short" = "Write…";
 "voice_discard" = "Discard the voice message";
 "voice_send" = "Send the voice message";
 "voice_message" = "Voice message";
@@ -1550,8 +1549,6 @@
 "chat_sees_label" = "%1$@ sees";
 "chat_this_phone_label" = "This phone";
 "chat_option_talk_button" = "Talk button";
-"chat_option_draft_bubble" = "Bubble";
-"chat_option_draft_bubble_hint" = "Write in a bubble in the chat, with the talk button in the middle of one bar. Off: the writing box under the chat, as before.";
 "chat_option_floating_short" = "Floating";
 "chat_switch_on" = "%1$@ · on";
 "chat_switch_off" = "%1$@ · off";
