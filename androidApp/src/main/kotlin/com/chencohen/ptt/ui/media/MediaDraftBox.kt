@@ -90,6 +90,14 @@ internal fun MediaDraftBox(
     draft: MediaDraft,
     preview: suspend (messageId: String, itemId: String) -> ByteArray?,
     modifier: Modifier = Modifier,
+    /**
+     * What was written in the chat's box before the pictures came: it is their caption now (2026-12-22, hen: "the image
+     * added to empty message, it should be added to the text"). [wordsTaken] lets go of it there; [wordsBack] gets the
+     * caption back when the pictures are dropped.
+     */
+    words: String = "",
+    wordsTaken: () -> Unit = {},
+    wordsBack: (String) -> Unit = {},
     /** Send: a picture of the box as drawn and where it is, so it flies into the chat as its message (2026-11-28, hen). */
     fly: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
 ) {
@@ -106,7 +114,14 @@ internal fun MediaDraftBox(
             action()
         }
     }
-    var caption by rememberSaveable(draft.messages.firstOrNull()?.id) { mutableStateOf("") }
+    var caption by rememberSaveable(draft.messages.firstOrNull()?.id, stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) {
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(words, androidx.compose.ui.text.TextRange(words.length)))
+    }
+    LaunchedEffect(draft.messages.firstOrNull()?.id) { if (words.isNotEmpty()) wordsTaken() }
+    fun drop() {
+        if (caption.text.isNotBlank()) wordsBack(caption.text)
+        draft.drop()
+    }
     var removed by remember(draft.messages.firstOrNull()?.id) { mutableStateOf(emptySet<String>()) }
     // Words above a picture (2026-11-28, hen: "add text above any image"), by item id, and the one being written.
     var texts by remember(draft.messages.firstOrNull()?.id) { mutableStateOf(emptyMap<String, String>()) }
@@ -116,7 +131,7 @@ internal fun MediaDraftBox(
     val coral = LibraryColors.Writing
     val items = draft.messages.flatMap { m -> m.media?.items.orEmpty().map { m to it } }.filter { it.second.id !in removed }
     if (items.isEmpty()) {
-        LaunchedEffect(Unit) { draft.drop() }
+        LaunchedEffect(Unit) { drop() }
         return
     }
     // The pictures take all the height they need, up to the whole screen less the header and the caption box (and the
@@ -240,11 +255,11 @@ internal fun MediaDraftBox(
             Modifier.padding(horizontal = 12.dp).width(width).writingHalf(coral, top = false).padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = draft.drop), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = { drop() }), contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Trash, stringResource(R.string.media_draft_drop), tint = LibraryColors.Muted, modifier = Modifier.size(20.dp))
             }
             Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                if (caption.isEmpty()) Text(stringResource(R.string.media_caption_hint), color = LibraryColors.Muted, style = LibraryType.Message)
+                if (caption.text.isEmpty()) Text(stringResource(R.string.media_caption_hint), color = LibraryColors.Muted, style = LibraryType.Message)
                 BasicTextField(
                     caption, { caption = it }, Modifier.fillMaxWidth().focusRequester(focus),
                     textStyle = LibraryType.Message.copy(color = LibraryColors.OnBackground),
@@ -253,7 +268,7 @@ internal fun MediaDraftBox(
                 )
             }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true) { draft.send(caption, removed, texts) } },
+                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true) { draft.send(caption.text, removed, texts) } },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, stringResource(R.string.media_draft_send), tint = Color.White, modifier = Modifier.size(20.dp))

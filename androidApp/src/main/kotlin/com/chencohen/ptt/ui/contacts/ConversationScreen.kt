@@ -5208,7 +5208,19 @@ private fun PinnedDraft(
     // Pictures picked here: the writing bubble holds them, the caption written under them (2026-11-28, hen).
     actions.mediaDraft?.let { mediaDraft ->
         androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
-            com.chencohen.ptt.ui.media.MediaDraftBox(mediaDraft, actions.mediaPreview, fly = { shot, bounds -> flyMedia(shot, bounds) })
+            com.chencohen.ptt.ui.media.MediaDraftBox(
+                mediaDraft, actions.mediaPreview,
+                words = draft.text,
+                wordsTaken = {
+                    // The words are the pictures' caption now, no longer a draft of their own (nor live on their phones).
+                    draft.text = ""
+                    actions.draft("", -1, -1)
+                    if (draft.lastTyping != 0L) actions.typing(false)
+                    draft.lastTyping = 0L
+                },
+                wordsBack = { draft.text = it },
+                fly = { shot, bounds -> flyMedia(shot, bounds) },
+            )
         }
         return
     }

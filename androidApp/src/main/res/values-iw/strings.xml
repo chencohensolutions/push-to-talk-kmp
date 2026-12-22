@@ -1215,6 +1215,8 @@
     <string name="chat_attach_gallery">תמונות</string>
     <string name="chat_attach_file">קובץ</string>
     <string name="chat_attach_camera">מצלמה</string>
+    <string name="chat_camera_cant">אי אפשר לפתוח את המצלמה. צריך לבדוק שיש ל-Talk הרשאה להשתמש בה.</string>
+    <string name="chat_camera_not_saved">התמונה לא נשמרה.</string>
     <string name="media_picture">תמונה</string>
     <string name="media_video">סרטון</string>
     <string name="media_clip_unmute">הפעלת צליל</string>
