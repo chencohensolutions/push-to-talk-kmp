@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,6 +43,7 @@ import com.chencohen.ptt.ui.media.PushFrames
 import com.chencohen.ptt.ui.media.VideoDeck
 import com.chencohen.ptt.ui.media.VideoFrames
 import com.chencohen.ptt.ui.media.VideoNow
+import com.chencohen.ptt.ui.media.deckShade
 import com.chencohen.ptt.ui.media.rememberSeeking
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.talk.InlineVideoFrames
@@ -105,8 +105,7 @@ internal fun PushFullScreen(id: String, lengthMs: Long, playing: NowPlaying?, pl
             if (stands != null) stands = ms else playFrom(id, ms)
         }
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { alpha = shown }
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().deckShade { shown }
                 .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
         ) {
             VideoDeck(

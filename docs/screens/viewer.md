@@ -72,9 +72,10 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   large Play, 15 seconds back and on (`TurnBack`, `TurnOn`), Live when a film still filmed is watched from before, and the sound (for every video in
   the viewer). On its side it is one row. They run from left to right in every language, here and in the chat (hen: "the seeker should be left to
   right always even in Hebrew"). A tap on the video hides and shows the bars; after 3 s of playing they hide by themselves, never while it stands,
-  waits, a finger is on the bar, the film's way is open or TalkBack is on. No double tap to skip: it zooms.
+  waits, a finger is on the bar, the film's way is open or TalkBack is on. No double tap to skip: it zooms. The shade behind them starts a little
+  over them and is dark enough at the times and the bar for a white video too (`deckShade`).
 - **A small picture while seeking** (hen, 2026-12-22: "in full screen i want to see a small thumbnail when seeking above the ticker"): while a finger
-  is on the bar, the dot grows, the top bar goes, the buttons dim, and a picture of that moment rides over the finger with its time
+  is on the bar, the dot grows, the top bar goes (and Push, on a live film, unless I talk), the buttons dim, and a picture of that moment rides over the finger with its time
   (`SeekPicture`, shared: which moments, its size, how it stays on the screen; `ui/media/VideoFrames.kt`: where it is read). From the original when
   it is on this phone, else from the preview clip through the video cache, so only the bytes of those pictures are read; of a live film one second
   of it, made a file of its own with the film's beginning. It is the nearest picture that stands by itself in the video, so it can be a second off.
