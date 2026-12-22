@@ -1902,6 +1902,8 @@
 "film_saving" = "שומר…";
 "film_hold" = "לחיצה ארוכה לסיום";
 "film_speed" = "%1$@ Mbit/s · %2$ld שנ׳ פיגור";
+"film_heat_battery" = "סוללה %1$@°C";
+"film_heat_limit" = "%1$ld%% ממגבלת החום";
 "film_viewer_behind" = "%1$ld שנ׳ פיגור";
 "film_viewer_far" = "%1$@ פיגור";
 "film_viewer_paused" = "בהשהיה";

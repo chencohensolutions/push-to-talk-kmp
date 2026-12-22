@@ -100,6 +100,7 @@ internal object FilmIcons {
     val Flag = icon("M6 21V4M6 5h11l-2.5 4 2.5 4H6")
     val Mic = icon("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3")
     val Pause = icon("M8 5v14M16 5v14")
+    val Heat = icon("M14.5 14.2V5.5a2.5 2.5 0 0 0-5 0v8.7a4.3 4.3 0 1 0 5 0zM12 9v7.6")
     val Clock = icon(circle(12f, 12f, 8.5f) + "M12 7.5V12l3 2")
     val Place = icon("M12 21c4.2-4.4 6.4-7.9 6.4-11a6.4 6.4 0 0 0-12.8 0c0 3.1 2.2 6.6 6.4 11z" + circle(12f, 10f, 2.3f))
     val Steady = icon("M9.5 5h5A1.5 1.5 0 0 1 16 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 17.5v-11A1.5 1.5 0 0 1 9.5 5zM5 8.5v7M19 8.5v7M2.2 10.5v3M21.8 10.5v3")
