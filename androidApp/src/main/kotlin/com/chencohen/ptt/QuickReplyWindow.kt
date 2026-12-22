@@ -13,6 +13,8 @@ import com.chencohen.ptt.OverlayTime.stopGlide
 import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.messaging.DrawerResize
 import com.chencohen.ptt.messaging.FloatingBubbles
+import com.chencohen.ptt.messaging.FloatingPicture
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
@@ -599,6 +601,7 @@ object QuickReplyWindow {
             setWindowChat(context, null)
             forgetRevealed(context)
             opened.value = false
+            FloatingPictures.drop("another chat", keepReady = view != null)
         }
         typed.value = ""
         chat.value = which
@@ -676,12 +679,25 @@ object QuickReplyWindow {
                 frame.glideTo(y = 0f, ms = OverlayArrival.ENTER_MS, ease = android.view.animation.DecelerateInterpolator(1.5f))
             }
             watchScreenOff(app)
+            FloatingPictures.drawerArrives(app)
             Log.i(TAG, "shown for $which (asked)")
             return
         }
         morphFrom.value = null
         morphBack.value = null
         morphT.floatValue = 1f
+        // The message it comes for, if it is a picture of theirs: it waits for the drawer and comes on its clock
+        // (FloatingPictures), not a moment later when the drawer's list has been composed.
+        run {
+            val newest = (messagingState(app).value.conversations[which].orEmpty() + debugMessages.value.filter { it.user == which })
+                .lastOrNull { !it.deleted && it.call == null }
+            // A new drawer: nothing of an earlier one's pictures is left waiting or showing.
+            FloatingPictures.drop("a new drawer")
+            // Words left in the box: I'm writing here, the picture is a bubble only.
+            if (newest != null && FloatingBubbles.fresh(newest, System.currentTimeMillis()) && FloatingPicture.centres(newest, busy = typed.value.isNotBlank())) {
+                FloatingPictures.offer(app, newest)
+            }
+        }
         frame.translationY = -screenHeight.toFloat()
         var arrived = false
         val arrive = {
@@ -691,6 +707,8 @@ object QuickReplyWindow {
                 if (probeChat == which) probeFree(app)
                 firstFit = null
                 OverlayArrival.arrive(wm, frame, params, frame, -(drawnHeight(frame) + params.y).toFloat()) { a -> seeThrough.floatValue = a }
+                // A picture that came with it comes on the same clock (FloatingPictures).
+                FloatingPictures.drawerArrives(app)
             }
         }
         firstFit = { main.post(arrive) }
@@ -793,6 +811,8 @@ object QuickReplyWindow {
             setCanPlayMoveAnimation(false)
             windowAnimations = R.style.NoWindowAnimation
             title = "Talk quick reply outside"
+            // Clear while it takes no touches ([syncCatcher]).
+            alpha = 0f
         }
         runCatching { wm.addView(v, params) }.onSuccess { catcher = v; catcherLayout = params }
             .onFailure { Log.w(TAG, "can't add the outside catcher", it) }
@@ -803,11 +823,16 @@ object QuickReplyWindow {
         val c = catcher ?: return
         val p = catcherLayout ?: return
         if (view == null) return dropCatcher(context)
-        val eats = phase == Phase.Floating && !morphing.value && closingView == null &&
+        val eats = phase == Phase.Floating && !morphing.value && closingView == null && !FloatingPictures.active &&
             QuickReply.outsideEats(typed.value, talking.value || (inMerged.value && FloatingBar.heldHere()))
         val flags = if (eats) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        if (flags == p.flags) return
+        // Not taking touches it is wholly clear (alpha 0): Android 12 and later drop a touch that passes through another
+        // app's window that is seen, and this one covers the whole screen (an incoming picture's app beside it,
+        // FloatingPictures; something written in the drawer and a tap on the app below).
+        val alpha = if (eats) 1f else 0f
+        if (flags == p.flags && alpha == p.alpha) return
         p.flags = flags
+        p.alpha = alpha
         runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(c, p) }
     }
 
@@ -840,7 +865,13 @@ object QuickReplyWindow {
                     com.chencohen.ptt.ui.style.LibraryTheme(dark = true) {
                         Box(Modifier.semantics { testTagsAsResourceId = true }) { Drawer(context) }
                     }
-                } else TalkTheme { Drawer(context) }
+                } else TalkTheme {
+                    // An incoming picture's move home is drawn over the drawer, in its window (FloatingPictures).
+                    Box(Modifier.fillMaxSize()) {
+                        Drawer(context)
+                        FloatingPictures.Flyer()
+                    }
+                }
             }
         }
         val frame = object : FrameLayout(context) {
@@ -865,6 +896,8 @@ object QuickReplyWindow {
                 touchRawY = event.rawY
                 val handled = super.dispatchTouchEvent(event)
                 if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) post { takeKeys(context) }
+                // A touch on the drawer while a picture rests (the box tapped, before its keyboard is up): it goes home now.
+                if (event.actionMasked == android.view.MotionEvent.ACTION_UP && FloatingPictures.active) FloatingPictures.busy("a touch on the drawer")
                 return handled
             }
 
@@ -884,6 +917,7 @@ object QuickReplyWindow {
         pulled = 0f
         drawerSized = false
         sizedInside.value = false
+        pictureShort = false
         touchHeight = -1
         hadFocus = false
         val params = WindowManager.LayoutParams(
@@ -1044,6 +1078,8 @@ object QuickReplyWindow {
      */
     private fun outside(context: Context) {
         if (phase != Phase.Floating || morphing.value) return
+        // A picture shows over the app or goes home (FloatingPictures): a touch outside is the app's, the drawer stays.
+        if (FloatingPictures.active) return
         val v = view ?: return
         val at = android.os.SystemClock.uptimeMillis()
         main.postDelayed({
@@ -1051,6 +1087,7 @@ object QuickReplyWindow {
             if (ownDownAt != 0L && kotlin.math.abs(ownDownAt - at) < OUTSIDE_TOGETHER_MS) return@postDelayed
             if (v.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true) return@postDelayed
             if (!QuickReply.closesOnBlur(typed.value, talking.value || (inMerged.value && FloatingBar.heldHere()))) return@postDelayed
+            if (FloatingPictures.active) return@postDelayed
             Log.i(TAG, "a touch outside: sent away")
             dismiss(context)
         }, OUTSIDE_WAIT_MS)
@@ -1195,6 +1232,8 @@ object QuickReplyWindow {
     /** What closing the chat says and keeps, before its window goes. */
     private fun leaving(app: Context) {
         dropCatcher(app)
+        // A picture over it leaves with it.
+        FloatingPictures.drop("the drawer goes")
         val which = chat.value
         setWindowChat(app, null)
         forgetRevealed(app)
@@ -1211,6 +1250,7 @@ object QuickReplyWindow {
     /** [v], the window, leaves the screen for good; the next conversation waiting shows. */
     private fun gone(app: Context, v: android.view.View) {
         askedFor = null
+        FloatingPictures.drop("the drawer went")
         runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
         if (view === v) view = null
         dropCatcher(app)
@@ -1394,7 +1434,10 @@ object QuickReplyWindow {
             return
         }
         val wm = context.getSystemService(WindowManager::class.java)
+        // Cut short under a resting picture: whole again before it grows or shrinks.
+        if (pictureShort) pictureRests(context, false)
         cardTop.intValue = drawerTop
+        wantedPx = wanted
         val tall = (screenHeight - drawerTop).coerceAtLeast(wanted)
         if (!drawerSized || phase != Phase.Floating || !sizedInside.value) {
             // First (or back from the chat): the window takes its whole height once; the drawer comes in at its own.
@@ -1403,6 +1446,8 @@ object QuickReplyWindow {
             drawerSized = true
             sizedInside.value = true
             p.height = tall
+            tallPx = tall
+            pictureShort = false
             cardHeight.intValue = if (first) wanted else from
             touchOnly(v, if (first) wanted else maxOf(from, wanted))
             runCatching { wm.updateViewLayout(v, p) }
@@ -1430,6 +1475,57 @@ object QuickReplyWindow {
             })
             startKept()
         }
+    }
+
+    /** The height the drawer goes to (its content's), as last laid out: where an incoming picture's room starts. */
+    private var wantedPx = 0
+
+    /**
+     * Where an incoming picture may be shown (FloatingPictures): under the drawer once it has arrived, over the
+     * navigation bar. Null when the drawer isn't floating on its own (gone, in the card, growing into the chat).
+     */
+    internal fun pictureRoom(context: Context): FloatingPictures.Room? {
+        if (view == null || phase != Phase.Floating || inMerged.value || closingView != null || morphing.value) return null
+        val wm = context.getSystemService(WindowManager::class.java)
+        val metrics = wm.currentWindowMetrics
+        val navBar = metrics.windowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+        val height = wantedPx.takeIf { it > 0 } ?: cardHeight.intValue
+        return FloatingPictures.Room(metrics.bounds.width(), drawerTop + height, metrics.bounds.height() - navBar, context.resources.displayMetrics.density)
+    }
+
+    /** The window's whole height (to the screen's bottom), as fitDrawer gave it. */
+    private var tallPx = 0
+    private var pictureShort = false
+
+    /**
+     * While a picture rests under the drawer ([rests]), the drawer's window is cut to the drawer and its shadow, and
+     * whole again for the picture's move home (drawn in it) or the drawer's next fit. Android 12 and later drops a touch
+     * under another app's opaque window by the window's frame, not its touchable part: screen-tall, it would block a
+     * tap on the app beside the picture, which the catcher lets through then.
+     */
+    internal fun pictureRests(context: Context, rests: Boolean) {
+        val v = view ?: return
+        val p = layout ?: return
+        if (rests == pictureShort) return
+        if (rests && (phase != Phase.Floating || inMerged.value || !sizedInside.value || drawerAnim != null || closingView != null || morphing.value)) return
+        val d = context.resources.displayMetrics.density
+        val h = if (rests) (maxOf(cardHeight.intValue, wantedPx) + (PICTURE_SHADOW_ROOM_DP * d).toInt()).coerceAtMost(tallPx) else tallPx
+        if (h <= 0 || (rests && h >= p.height)) return
+        pictureShort = rests
+        p.height = h
+        runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(v, p) }
+        Log.i(TAG, "drawer window ${if (rests) "cut to the drawer" else "whole again"} ($h px)")
+    }
+
+    /** Under the drawer's drawn height, what its shadow and handle may still take while the window is cut short. */
+    private const val PICTURE_SHADOW_ROOM_DP = 24
+
+    /** The drawer's window, which draws an incoming picture's move home. */
+    internal fun drawerView(): android.view.View? = view?.takeIf { phase == Phase.Floating && !inMerged.value }
+
+    /** An incoming picture landed in its bubble: the drawer's 20 s start now. */
+    internal fun pictureLanded() {
+        touchedAt.longValue = System.currentTimeMillis()
     }
 
     /** How tall the drawer is drawn: its own height when sized inside its window, else the window's. */
@@ -1540,6 +1636,7 @@ object QuickReplyWindow {
         val v = view ?: return
         val p = layout ?: return
         if (phase != Phase.Floating) return
+        FloatingPictures.drop("into the chat")
         phase = Phase.Growing
         sizedInside.value = false
         touchHeight = -1
@@ -1862,6 +1959,24 @@ object QuickReplyWindow {
         val direction = com.chencohen.ptt.ui.talk.chatLayout(state.talkSettings.directionOf(current), phone)
         val colors = state.talkSettings.colorsOf(current)
         val all = drawerMessages.value
+        // An incoming picture (2026-12-22, hen chose A of docs/screens/mocks/floating-image; FloatingPictures): what came
+        // in just now gets the centre, unless something of mine goes on here (words, the keyboard, Push, hands-free, a
+        // call); if one begins, the picture goes home at once.
+        val pictureBusy = FloatingPicture.busy(typed.value, imeMost > 0, talking.value, state.talk.own != null, callDrawn == current)
+        val busyNow by androidx.compose.runtime.rememberUpdatedState(pictureBusy)
+        var listedBefore by remember(current) { mutableStateOf<Set<String>?>(null) }
+        val askedHere = remember(current) { askedFor == current }
+        LaunchedEffect(current, all.map { it.id }) {
+            if (all.isEmpty()) return@LaunchedEffect
+            val came = FloatingPicture.arrivals(listedBefore, all, askedHere)
+            listedBefore = all.mapTo(HashSet()) { it.id }
+            if (merged) return@LaunchedEffect
+            for (m in came) {
+                if (FloatingPicture.centres(m, busyNow)) FloatingPictures.offer(context, m)
+                else if (FloatingPicture.item(m) != null) Log.i(FloatingPictures.TAG, "${m.id.takeLast(6)}: a bubble only (${if (busyNow) "busy here" else "not a picture to show"})")
+            }
+        }
+        LaunchedEffect(pictureBusy) { if (pictureBusy) FloatingPictures.busy("something of mine began") }
         val hand = handSized.value && !merged
         val isOpen = opened.value || hand
         // The window over other apps is given no insets of its own: the screen's navigation bar, from its metrics.
@@ -2153,7 +2268,9 @@ object QuickReplyWindow {
                 val info = list.layoutInfo
                 info.visibleItemsInfo
                     .filter { com.chencohen.ptt.messaging.FloatingReads.shows(it.offset, it.offset + it.size, info.viewportStartOffset, info.viewportEndOffset) }
-                    .mapNotNull { it.key as? String }.toSet()
+                    .mapNotNull { it.key as? String }
+                    // A picture's bubble still waiting for it (FloatingPictures) isn't seen yet.
+                    .filter { it !in FloatingPictures.held.value }.toSet()
             }.collectLatest { ids ->
                 if (ids.isEmpty()) return@collectLatest
                 delay(com.chencohen.ptt.messaging.FloatingReads.MS)
@@ -2252,8 +2369,11 @@ object QuickReplyWindow {
         )
         val calls = com.chencohen.ptt.ui.contacts.BubbleCalls(playVideo = { openChat(context, current) }, removeItem = { _, _ -> }, playing = { state.talk.playing })
         val open = stringResource(R.string.quick_reply_open)
+        // A picture or a video is itself (2026-12-22, A; until then the word "Picture"): FloatingPictures.
+        val picture = if (message.deleted) null else FloatingPicture.item(message)
         Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth()) {
+        if (picture != null) PictureBubble(context, current, message, picture, author, group, lines, actions, calls, reach, open)
+        else Box(Modifier.fillMaxWidth()) {
             Box(
                 Modifier.align(if (message.outgoing) Alignment.BottomEnd else Alignment.BottomStart)
                     .clip(LibraryShapes.Card)
@@ -2274,6 +2394,51 @@ object QuickReplyWindow {
                 Modifier.testTag("quick-faces-${message.id}"),
             )
         }
+        }
+    }
+
+    /**
+     * A picture or a video in the drawer (2026-12-22, hen chose A of docs/screens/mocks/floating-image): the picture
+     * itself, whole, fitted in 176 x 104 dp with 14 dp corners, on its sender's side (a video's first frame with its play
+     * mark, "+N" for more); its place empty while it is in the middle or waiting ([FloatingPictures.held]). Its caption
+     * an ordinary bubble 2 dp under it. A tap opens the chat; in a group who sent it is over it.
+     */
+    @Composable
+    private fun PictureBubble(
+        context: Context, current: String, message: TextMessage, item: com.chencohen.ptt.messaging.AttachmentContent, author: String?, group: Boolean,
+        lines: Int, actions: ConversationActions, calls: com.chencohen.ptt.ui.contacts.BubbleCalls, reach: com.chencohen.ptt.messaging.ReadMarks.Reach?, open: String,
+    ) {
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val px = FloatingPicture.pixels(item) ?: (4 to 3)
+        val size = FloatingPicture.bubble(px.first, px.second, density)
+        val held = message.id in FloatingPictures.held.value
+        val shape = RoundedCornerShape(FloatingPicture.BUBBLE_CORNER.dp)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start) {
+            if (group && !message.outgoing && author != null) {
+                Text(author, color = LibraryColors.Accent, style = LibraryType.Small, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+            }
+            Box(
+                Modifier.size(size.w.dp, size.h.dp)
+                    .onGloballyPositioned { c ->
+                        val at = c.positionInWindow()
+                        FloatingPictures.bubbles[message.id] = floatArrayOf(at.x, at.y, c.size.width.toFloat(), c.size.height.toFloat())
+                    }
+                    .clip(shape)
+                    .clickable(onClickLabel = open) { openChat(context, current) }
+                    .testTag(if (held) "quick-picture-place-${message.id}" else "quick-picture-${message.id}"),
+            ) {
+                // Its place, in the received bubble's grey, while the picture is over the drawer.
+                if (held) Box(Modifier.fillMaxSize().background(LibraryColors.Theirs))
+                else FloatingPictures.Card(message, item, FloatingPicture.more(message), FloatingPicture.BUBBLE_CORNER, 0f, 0f, small = true)
+            }
+            FloatingPicture.caption(message)?.let { words ->
+                Spacer(Modifier.height(FloatingPicture.CAPTION_GAP.dp))
+                Box(Modifier.clip(LibraryShapes.Card).clickable(onClickLabel = open) { openChat(context, current) }) {
+                    com.chencohen.ptt.ui.contacts.Bubble(
+                        message.copy(media = null, body = words), actions, calls, group = group, reach = reach, fit = true, maxLines = lines, dense = true,
+                    )
+                }
+            }
         }
     }
 

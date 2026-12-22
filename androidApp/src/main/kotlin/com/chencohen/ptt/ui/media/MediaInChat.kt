@@ -132,6 +132,13 @@ private class PictureSpot(private val key: String) {
 /** The picture drawn in the chat, if it is kept (the viewer shows it at once). */
 internal fun drawnPicture(messageId: String, item: AttachmentContent): Bitmap? = drawn.get(drawnKey(messageId, item))
 
+/**
+ * The picture of [item] in [messageId] for the floating chat (its centre and its bubble, FloatingPictures): decoded once,
+ * kept with the chat's, so the chat and the drawer draw the same bitmap.
+ */
+internal suspend fun floatingPicture(messageId: String, item: AttachmentContent, preview: suspend (String, String) -> ByteArray?): Bitmap? =
+    loadPicture(messageId, item, preview)
+
 /** A drawn picture's key: its message, item and preview (a new composition makes new previews, 2026-11-28). */
 private fun drawnKey(messageId: String, item: AttachmentContent) = "$messageId/${item.id}/${item.previews.firstOrNull()?.blob.orEmpty()}"
 
