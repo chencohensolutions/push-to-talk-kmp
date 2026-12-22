@@ -1930,6 +1930,11 @@
 "live_chip" = "LIVE %1$@";
 "live_word" = "Live";
 "live_was" = "Streamed live";
+"notify_live" = "🔴 %1$@ is live";
+"notify_live_text" = "Filming now. Tap to watch.";
+"notify_live_watch" = "Watch";
+"notify_channel_live" = "Live films";
+"notify_channel_live_description" = "Someone is filming live for you.";
 "live_back" = "Back to live";
 "live_waiting_for" = "Waiting for %1$@'s connection. The film goes on by itself.";
 "live_paused" = "Paused by %1$@";

@@ -192,6 +192,8 @@ fun HomeApp(
     onPairLinkTaken: () -> Unit = {},
     /** A conversation a notification opened (MainActivity), until home showed it. */
     openedChat: String? = null,
+    /** With [openedChat]: a live film's notification opened it ("message/item"): on the whole screen, over the chat. */
+    openedFilm: String? = null,
     /** Back from this chat goes back to the floating chat it was opened from (MainActivity); false: Back as always. */
     leaveToWindow: (String) -> Boolean = { false },
     onChatTaken: () -> Unit = {},
@@ -268,7 +270,7 @@ fun HomeApp(
         if (openedChat != null) {
             // From outside the app (a notification, the floating chat growing into it): the chat is there at once.
             chatMove.snapNext = true
-            saved = "chat/$openedChat"
+            saved = "chat/$openedChat" + (openedFilm?.let { "\nview/$it" } ?: "")
             onChatTaken()
         }
     }

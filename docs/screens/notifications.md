@@ -14,6 +14,14 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - The app asks for the notifications permission at first start (after the local network one); the answer goes to
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
+- **Live film** (2026-12-22, hen: "when someone streaming live to me show me a special notification, not just a video
+  icon"; `LiveNotices.kt`; [film.md](film.md)): **🔴 Dana is live**, "Filming now. Tap to watch." (or its caption), the
+  film's first picture, how long it has been going, counting, and an icon of its own; a group's name in the top line. A
+  tap or **Watch** opens the film live on the whole screen, over its chat; **Reply** and **Mark as read** as above. It is
+  apart from the chat's messages, on a channel of its own (**Live films**, Talk's sound), always sounds (unless the chat
+  is silenced: quietly) and never waits for the floating chat. When the film ends or is deleted it goes, and the film is
+  listed silently with the chat's messages as "Streamed live" (`filmOver`; swiped away, it doesn't come back). A phone
+  that gets the film only after its end is told of a finished one, as of any message (`liveFilmNotice`).
 - **"<name> joined Talk"** (2026-12-06, onboarding; the messages channel): when someone joins with this phone's
   invite and the pairing is confirmed. "Joined with your invite as <user>.", **Say hi** (opens their chat) and **Not
   them? Remove** (`removeInvitedUser`; a message says it was done or why not). See [invite.md](invite.md).

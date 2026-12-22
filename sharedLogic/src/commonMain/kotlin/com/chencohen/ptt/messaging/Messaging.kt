@@ -727,6 +727,12 @@ interface MessageNotifier {
     fun incomingGroup(group: Group, unread: List<TextMessage>) {}
 
     /**
+     * A film someone streamed to this user is over, or deleted, before it was seen: its live notification goes, and
+     * [unread], what is unread in that chat of [contact] or [group], lists it as any other message, without a sound.
+     */
+    fun filmOver(contact: Contact?, group: Group?, unread: List<TextMessage>) {}
+
+    /**
      * [contact]'s safety number changed (a new install of theirs): shown until accepted, so nobody misses it
      * (2026-12-04, hen: "the approval step in chat with a notification so no one misses it").
      */
@@ -5481,6 +5487,13 @@ internal class Messaging(
         if (mine || message.media?.quiet == true) store.removeMessage(message) else store.putMessage(message.copy(body = "", clip = null, media = null, deleted = true, editedAt = null))
         _state.update { it.copy(liveEdits = it.liveEdits - delete.id) }
         publish()
+        if (!mine && message.filmedNow) filmOver(chat)
+    }
+
+    private fun filmOver(chat: String) {
+        val group = Group.idOf(chat)?.let { store.group(it) ?: return }
+        val contact = if (group == null) store.contact(chat) ?: return else null
+        notifier?.filmOver(contact, group, store.messagesWith(chat).filter { !it.outgoing && !it.read && !it.deleted })
     }
 
     private val editWanted = HashMap<String, LiveText?>()
@@ -5616,6 +5629,7 @@ internal class Messaging(
                 // A picture's new composition, or the words above a picture or video (2026-11-28, hen).
                 if (edit.item != null) {
                     media.takeRecrop(message, edit.item, edit.editedAt)
+                    if (!mine && message.filmedNow && store.message(message.id)?.filmedNow == false) filmOver(chat)
                     return
                 }
                 if (edit.notify && message.media != null) return takeCaption(chat, mine, message, edit)

@@ -41,6 +41,8 @@ class MainActivity : ComponentActivity() {
 
     /** A conversation to open: a notification was tapped. */
     private var openedChat by mutableStateOf<String?>(null)
+    /** With [openedChat]: the live film to open over it ("message/item"). */
+    private var openedFilm by mutableStateOf<String?>(null)
     /** Pictures, videos or files shared to Talk (2026-11-28, hen), until Send to took them. */
     private var openedShare by mutableStateOf<List<String>?>(null)
 
@@ -277,7 +279,11 @@ class MainActivity : ComponentActivity() {
                         openedPairLink = openedPairLink,
                         onPairLinkTaken = { openedPairLink = null },
                         openedChat = openedChat,
-                        onChatTaken = { openedChat = null },
+                        openedFilm = openedFilm,
+                        onChatTaken = {
+                            openedChat = null
+                            openedFilm = null
+                        },
                         openedShare = openedShare,
                         onShareTaken = { openedShare = null },
                         openedCall = openedCall,
@@ -667,6 +673,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        openedFilm = null
         if (intent?.action == Notifications.ACTION_OPEN) {
             val chat = intent.getStringExtra(Notifications.EXTRA_USER)
             openedChat = chat
@@ -679,6 +686,13 @@ class MainActivity : ComponentActivity() {
                 fromWindow = if (overAnother) chat else null
                 landSoon()
             }
+            return
+        }
+        // A live film's notification (LiveNotices): the film, over its chat.
+        if (intent?.action == Notifications.ACTION_WATCH) {
+            val chat = intent.getStringExtra(Notifications.EXTRA_USER) ?: return
+            openedFilm = intent.getStringExtra(Notifications.EXTRA_FILM)
+            openedChat = chat
             return
         }
         // A talk notification: Play plays the burst in its chat; Reply opens Talk mode there.

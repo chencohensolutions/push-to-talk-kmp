@@ -1929,6 +1929,11 @@
 "live_chip" = "חי %1$@";
 "live_word" = "חי";
 "live_was" = "שודר בשידור חי";
+"notify_live" = "🔴 %1$@ בשידור חי";
+"notify_live_text" = "מצלמים עכשיו. הקישו כדי לצפות.";
+"notify_live_watch" = "צפייה";
+"notify_channel_live" = "שידורים חיים";
+"notify_channel_live_description" = "כשמישהו משדר לך בשידור חי.";
 "live_back" = "חזרה לשידור החי";
 "live_waiting_for" = "ממתין לחיבור של %1$@. הסרט ימשיך לבד.";
 "live_paused" = "הושהה על ידי %1$@";
