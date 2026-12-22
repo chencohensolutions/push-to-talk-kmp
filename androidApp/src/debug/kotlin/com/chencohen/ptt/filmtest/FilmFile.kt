@@ -287,7 +287,7 @@ class FilmSound(context: Context, private val films: List<Track>, @Volatile var 
     /** One microphone source, recording. */
     @SuppressLint("MissingPermission") // The screen asks before filming.
     private inner class Mic(val natural: Boolean) {
-        private val raw = manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        private val raw = manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true" || SoundProbe.rawIsStereo
         private val source = when {
             !natural -> MediaRecorder.AudioSource.CAMCORDER
             raw -> MediaRecorder.AudioSource.UNPROCESSED

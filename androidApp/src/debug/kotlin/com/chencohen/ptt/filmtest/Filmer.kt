@@ -224,6 +224,7 @@ class Filmer(private val context: Context) : FilmActions {
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
         film?.sound?.natural = choice.natural
+        if (choice.natural && !filming) SoundProbe.once()
         if (filming && turned) {
             switchedAt = SystemClock.elapsedRealtime()
             droppedAtSwitch = dropped

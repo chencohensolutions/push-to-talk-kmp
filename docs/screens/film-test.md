@@ -106,6 +106,8 @@ a summary line at the end.
 - **The place** (hen, 2026-12-22) is written in both films and in the photos, where the gallery reads it; hen wants the
   live film to have it too, so the people it goes to can see where it was filmed. It is followed only while the camera is open, and has to be known when filming
   starts; without the permission or a place from the last five minutes the films simply have none.
+  The S25's natural source seems to give the same sound left and right, so turning Natural on before filming listens to each source for half
+  a second (`SoundProbe`, kept nowhere, told in the log) and takes the unprocessed one when it has two true sides.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** are only
   listed in the film's summary for now.
 - The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
