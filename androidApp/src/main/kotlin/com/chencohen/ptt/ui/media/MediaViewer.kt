@@ -117,6 +117,7 @@ internal fun MediaViewer(
     /** Push over someone's film while it is live (FilmPush), with the controls or without them; null: none. */
     push: (@Composable (shown: Boolean) -> Unit)? = null,
 ) {
+    VideoAutoplay.Covered()
     val media = message.media ?: return back()
     val items = media.items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO || it.id == startItem }
     val pager = rememberPagerState(initialPage = items.indexOfFirst { it.id == startItem }.coerceAtLeast(0)) { items.size }
@@ -412,13 +413,12 @@ internal fun MediaViewer(
         val controls = (videoPlayer != null || film != null) && bar > 0f && !info
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             if (push != null && film != null && !message.outgoing) {
-                // Live, or over while I still talk: Push stays until I stop.
-                Box(Modifier.graphicsLayer { alpha = p }) { push(film.live?.endedAt == 0L && chrome && !info) }
+                // Live, or over while I still talk: Push stays until I stop. A finger on the bar has its picture there.
+                Box(Modifier.graphicsLayer { alpha = p }) { push(film.live?.endedAt == 0L && chrome && !info && !seeking.held) }
                 if (!controls) Box(Modifier.navigationBarsPadding())
             }
             if (controls) Box(
-                Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar }
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+                Modifier.fillMaxWidth().deckShade { p * bar }
                     .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
             ) {
                 val state = originals["${message.id}/${item.id}"]

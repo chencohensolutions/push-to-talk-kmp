@@ -14,6 +14,10 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 - **"4.8 Mbit/s · 2 s behind"** under the time (hen: "i want to be able to see the streaming speed, and how much seconds the server
   behind"): what goes up now, and how long ago the newest second the server has was filmed. A second is sent once it is whole, so
   about two is usual. Orange when it keeps falling behind.
+- **"Battery 38.5°C · 72% of the heat limit"** under that, also when nothing is streamed (hen, 2026-12-22: "while recording live stream i want
+  to see the temperature values"): Android lets an app read the battery's temperature only; for the rest of the phone it says how near it is
+  to the heat where it slows the phone down hard (100%). Read every ten seconds, orange from 90% or once Android itself warns. What a phone
+  doesn't say is left out. The rule is `film/FilmHeat.kt`, tested; the tag `film-heat`.
 - **Who watches, and how far behind the stage** (hen, 2026-12-22: "i want to be able to see each user that viewing with the delay he watch"):
   under that, a line each, "Dana · 3 s behind", in plain words; four at most, the rest are counted, and the card under the time has them all.
   Someone who went back shows "4:50 behind", someone who paused "Paused". A phone that watches says where in the film it is when that
@@ -39,7 +43,7 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 
 ## In the chat
 
-A message with a video, sent once there is something to play. It never plays by itself, so nothing is downloaded before Play, and it stops when it
+A message with a video, sent once there is something to play. It plays by itself in silence while it is looked at, as every video in the chat (conversation.md, "Videos play by themselves"; until 2026-12-23 it waited for Play), with the same speaker in its row; nothing is downloaded but while it plays, and it stops when it
 is scrolled away, when the chat is left and when the app is (hen: "when user exit the app he stopped downloading").
 
 - **While it is filmed**: a teal "LIVE 12:40" in the bottom corner of its first picture (the top of an upright one is scrolled away as the chat opens), and the row every video has inside the bubble under it (`FilmRow` over `VideoRow`): Play, where it is, a bar whose right end is now, and Live.

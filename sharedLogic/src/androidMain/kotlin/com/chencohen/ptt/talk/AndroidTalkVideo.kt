@@ -629,6 +629,15 @@ object AndroidTalkVideoOut : TalkVideoOut {
     private val inputs = ArrayDeque<Int>()
 
     /**
+     * The decoder is emptied for each burst, and what it had already told of its buffers may still be waiting on
+     * [handler]: those numbers mean nothing any more, and a burst's key frame given to one was lost, its pictures
+     * decoded from nothing (2026-12-23, hen: a kept video push black, its sound playing). [flushes] counts the
+     * emptyings; what comes before [handler] has reached the last one ([flushed]) is left alone.
+     */
+    private var flushes = 0
+    private var flushed = 0
+
+    /**
      * The clip's frames since its last key frame: a view that comes after the clip began (the Talk screen's or the
      * bubble's, which show only once a video burst plays) starts from them at once, instead of waiting for the next key
      * frame or, on a short burst, showing nothing (2026-11-22: later bursts showed no video).
@@ -731,7 +740,13 @@ object AndroidTalkVideoOut : TalkVideoOut {
             if (dec != null) {
                 // Warm from the last burst: emptied, ready for this one's key frame.
                 inputs.clear()
-                if (runCatching { dec.flush(); dec.start() }.isFailure) releaseDecoder() else onStep?.invoke("decoder kept from the last burst")
+                val emptied = runCatching {
+                    dec.flush()
+                    val now = ++flushes
+                    handler?.post { synchronized(lock) { flushed = maxOf(flushed, now) } }
+                    dec.start()
+                }
+                if (emptied.isFailure) releaseDecoder() else onStep?.invoke("decoder kept from the last burst")
             } else if (lastCodec >= 0) {
                 // Set up now, before the first frame comes, for the codec the last burst had.
                 target()?.let { startDecoder(lastCodec, it) }
@@ -793,7 +808,7 @@ object AndroidTalkVideoOut : TalkVideoOut {
             dec.setCallback(object : MediaCodec.Callback() {
                 override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
                     synchronized(lock) {
-                        if (decoder !== codec) return
+                        if (decoder !== codec || flushed != flushes) return
                         inputs.addLast(index)
                         feed()
                     }
@@ -806,10 +821,15 @@ object AndroidTalkVideoOut : TalkVideoOut {
                     // came, racing ahead of the voice, then standing still).
                     val h = handler ?: return
                     val pts = info.presentationTimeUs / 1000
+                    val of = synchronized(lock) {
+                        if (decoder !== codec || flushed != flushes) return
+                        flushes
+                    }
                     val render = object : Runnable {
                         override fun run() {
                             synchronized(lock) {
-                                if (decoder !== codec) return
+                                // Emptied since: this buffer went back then, and its number may be a new frame's.
+                                if (decoder !== codec || flushes != of) return
                                 val waitMs = pts - (playedMs + SystemClock.elapsedRealtime() - playedAt)
                                 if (waitMs > 0) {
                                     h.postDelayed(this, minOf(waitMs, MAX_WAIT_MS))
@@ -858,7 +878,13 @@ object AndroidTalkVideoOut : TalkVideoOut {
             val frame = waiting.removeFirst()
             val index = inputs.removeFirst()
             try {
-                val buffer = dec.getInputBuffer(index) ?: continue
+                val buffer = dec.getInputBuffer(index)
+                if (buffer == null) {
+                    // Not a buffer of ours: the frame waits for the next one, never lost (those after it need it).
+                    Log.w(TAG, "input buffer $index isn't there")
+                    waiting.addFirst(frame)
+                    continue
+                }
                 buffer.clear()
                 buffer.put(frame.data)
                 dec.queueInputBuffer(index, 0, frame.data.size, frame.ptsMs * 1000, if (frame.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)

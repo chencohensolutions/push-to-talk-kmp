@@ -411,6 +411,7 @@ private fun ConversationScreenIn(
             removeItem = { id, item -> removeItemSoon[0](id, item) },
             playing = { (playing ?: talkPlaying).value },
             showFull = { id -> fullVideo = id },
+            isFull = { id -> fullVideo == id },
         )
     }
     // A push sent as words (2026-12-10, hen's B): its voice chip plays the push it came from, in a bubble or a live one.
@@ -1417,16 +1418,16 @@ private fun ConversationScreenIn(
                 com.chencohen.ptt.messaging.ReplyBoxMotion.openRise((boxUi.keyboardFrom - nav).coerceAtLeast(0), (maxOf(keyboardRoom.target(), boxUi.keyboardFrom) - nav).coerceAtLeast(0), boxUi.composerSeatHeight, stripHeight)
             }
         }
-        val autoplay = remember(user) { VideoAutoplay() }
-        // A video playing here with sound stops (muted autoplay takes over) when another is the most visible one, or
-        // it leaves the screen (2026-11-24, hen).
+        val autoplay = remember(user) { com.chencohen.ptt.ui.media.VideoAutoplay() }
+        autoplay.Watched()
+        androidx.compose.runtime.SideEffect { autoplay.under = floatingPx }
+        // A video playing here with sound stops when it leaves the screen (2026-11-24, hen). Not for another more of which is
+        // seen: Play on the smaller part of two did nothing, stopped as it began (2026-12-23).
         val withSound = talk.playing?.takeIf { it.video && fullVideo == null }?.clip
         LaunchedEffect(withSound) {
             if (withSound == null) return@LaunchedEffect
             androidx.compose.runtime.snapshotFlow {
-                val shown = list.layoutInfo.visibleItemsInfo.any { (it.key as? String)?.let { k -> k == withSound || k == "pair@$withSound" || k.endsWith(withSound) } == true }
-                val other = autoplay.current?.takeIf { it != withSound }
-                !shown || other != null
+                list.layoutInfo.visibleItemsInfo.none { (it.key as? String)?.let { k -> k == withSound || k == "pair@$withSound" || k.endsWith(withSound) } == true }
             }.collect { leave -> if (leave) actions.stopClip() }
         }
         Isolated {
@@ -1894,7 +1895,7 @@ private fun ConversationScreenIn(
               LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE, topMore = { if (split == null && stage == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp }) { 11.dp + with(density) { floatingPx().toDp() } }
           }
           val chatRoomPx: () -> Float = { with(density) { chatRoom.last.toPx() } }
-          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
+          androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().roomBelow(floatingPx)) { stage(videoPanel || myPanel) { liveOverlay() } } else
@@ -3107,6 +3108,8 @@ internal class BubbleCalls(
     val playing: () -> NowPlaying?,
     /** Full screen for a video already playing with sound here, going on from where it is (no new start). */
     val showFull: (String) -> Unit = playVideo,
+    /** It is on the whole screen now, which has its picture. */
+    val isFull: (String) -> Boolean = { false },
 )
 
 /** How long their pill stays after their burst ends, so a video right after grows out of it. */
@@ -3813,7 +3816,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                         // Playing with sound here: a tap opens it full screen.
                         Box(Modifier.clickable(role = Role.Button) { calls.playVideo(message.id) }) { LiveVideoBubble(mine, liveSince ?: message.at, framed = false) }
                     } else {
-                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip, player = if (compact) null else VideoPlayer(calls.playing(), actions.playClipFrom, actions.stopClip, calls.showFull))
+                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip, player = if (compact) null else VideoPlayer(calls.playing(), actions.playClipFrom, actions.stopClip, calls.showFull, calls.isFull(message.id)))
                     }
                 }
             } else if (message.clip != null) {

@@ -693,6 +693,12 @@ internal data class TalkHeardContent(
      * it played at after that. The talker's label reads "✓ Heard as a whisper at 20%"; an older app never says it.
      */
     @ProtoNumber(4) val whisper: Boolean = false,
+    /**
+     * Asks the talker's phone for its whole copy of a video push ([ClipContent.wholeBlob]), [status] being 0
+     * (2026-12-23, hen: "fix the push video issue"): this phone kept only its voice from the room. It says nothing of
+     * why, and the talker is shown nothing. Older apps ignore a status of 0, and with it the ask.
+     */
+    @ProtoNumber(5) val wantsWhole: Boolean = false,
 ) {
     companion object {
         /** [share] as the 1 to 100 told; 0 when not known. A volume at 0 that still sounded is told as 1. */

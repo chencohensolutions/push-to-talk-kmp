@@ -152,7 +152,9 @@ or H.265, not re-encoded) in Matroska (`BurstFile`, .mkv, the picture turned upr
 
 **Faster push-to-video start** (2026-11-23, hen: "the delay is big"): the first segment of a burst goes after 60 ms of
 voice instead of 200 ms; the video decoder stays set up between bursts (drawing to a hidden surface until a view
-shows, then moved onto it), and is let go after a minute without a burst.
+shows, then moved onto it), and is let go after a minute without a burst. It is
+emptied for each burst, and what it had told of its buffers before that is ignored (2026-12-23: a burst's key frame given
+to such a buffer was lost, and its pictures could stay black).
 
 **The floor is never stuck** (2026-11-23, hen: "something is blocking calling and sending"): a burst's segments
 always go out in order, one sender at a time (a race once sent a new one ahead of those recorded before the grant;

@@ -1458,6 +1458,41 @@ class TalkTest {
     }
 
     @Test
+    fun aVideoPushSavedBySomeoneWhoSilencedMeComesToThemWithItsPictures() = runTest {
+        // 2026-12-23, hen: "yes fix the push video issue": it was kept with its voice only, a black picture.
+        val (server, hen, bot) = paired("testbot")
+        val mine = room(server, hen)
+        val theirs = room(server, bot)
+        hen.talk.keepsVideo = { false }
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(100)
+        theirs.listener!!.joined("hen.1")
+        hen.work.launch { hen.talk.press("testbot", video = true) }
+        advanceTimeBy(500)
+        val id = hen.state.talk.own!!.clip
+        theirs.heard += "hen.1"
+        advanceTimeBy(200)
+        assertTrue("hen.1" in theirs.recording)
+        hen.camera.film(0, 4_000)
+        mine.mic.say(0, 10)
+        theirs.says("hen.1", packets(0, 10))
+        bot.talk.tellsMuted = { false }
+        bot.talk.dismiss("hen")
+        runCurrent()
+        for (i in 1..4) hen.camera.film(i, 800)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(5_000)
+        val saved = bot.chat("hen").single { it.id == id }
+        assertEquals(5, bot.talk.clipContents(id)!!.frames.size, "with its pictures")
+        assertTrue(saved.clip!!.whole)
+        assertEquals(false, saved.clip!!.heard)
+        assertFalse(saved.read, "still not played")
+        assertTrue(hen.chat("testbot").single { it.id == id }.clip!!.heardBy.values.none { it == HeardStatus.SAVED_DISMISSED }, "I'm not told")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aVideoPushNobodyKeepsSendsNoCopy() = runTest {
         val (server, hen, bot) = paired("testbot")
         val room = room(server, hen)

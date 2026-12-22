@@ -89,12 +89,15 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     // Who watches wants to be live; not once they went back or paused.
     private var wantsLive = false
     private var waitingSince = 0L
+    private var focus = true
 
     private val player: ExoPlayer = (given ?: ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build()).apply {
         // The film gives way to a talk that comes in, and goes on after it. A given one keeps its own kind of sound, or it would break off.
-        setAudioAttributes(given?.audioAttributes ?: AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        // In silence it leaves alone what else plays on the phone.
+        focus = given != null || !FilmPlays.off
+        setAudioAttributes(given?.audioAttributes ?: AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), focus)
         if (given == null) playWhenReady = start.playing
-        if (given == null && FilmPlays.muted) volume = 0f
+        if (given == null && FilmPlays.off) volume = 0f
         addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { shown = true }
             override fun onPlaybackStateChanged(state: Int) { ended = state == Player.STATE_ENDED }
@@ -219,7 +222,13 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     }
 
     /** Soft while I push over it: they'd hear the film again through my microphone. */
-    fun loud(soft: Boolean, muted: Boolean) { player.volume = if (muted) 0f else if (soft) 0.15f else 1f }
+    fun loud(soft: Boolean, muted: Boolean) {
+        player.volume = if (muted) 0f else if (soft) 0.15f else 1f
+        if (given == null && focus == muted) {
+            focus = !muted
+            player.setAudioAttributes(player.audioAttributes, focus)
+        }
+    }
 
     fun draw(view: TextureView) {
         this.view = view
@@ -260,16 +269,51 @@ internal object FilmPlays {
     var soft = false
         set(value) {
             field = value
-            current?.loud(value, muted)
+            current?.loud(value, off)
         }
 
     /** The films' sound is off, until it is turned on or the app closes. */
     var muted by mutableStateOf(false)
         private set
 
+    /** What plays began by itself, in silence ([byItself]), and nobody asked for its sound yet. */
+    var quiet by mutableStateOf(false)
+        private set
+    val off: Boolean get() = muted || quiet
+
     fun mute(on: Boolean) {
         muted = on
+        quiet = false
         current?.loud(soft, on)
+    }
+
+    /** It is watched now, by hand: with its sound, unless the films' is off. */
+    fun asked() {
+        if (!quiet) return
+        quiet = false
+        current?.loud(soft, muted)
+    }
+
+    /** Film [key] plays as its turn in the chat comes, in silence. */
+    fun byItself(context: Context, key: String, watch: () -> LiveFilmWatch?) {
+        val was = of(key)
+        if (was?.failed == true) return
+        quiet = true
+        if (was == null) {
+            play(context, key, watch())
+            return
+        }
+        was.loud(soft, true)
+        if (!was.playing || was.ended) was.toggle()
+    }
+
+    /** Scrolled away while it played by itself: nothing more is downloaded, and it goes on from here the next time. */
+    fun rest(key: String) { if (quiet && top == null && of(key) != null) stop() }
+
+    /** Its sound off in the chat: it goes on as one that plays by itself. */
+    fun hush() {
+        quiet = true
+        current?.loud(soft, true)
     }
 
     /** What this is composed in is over the chat, and has the picture of the films in it; what is returned is its [top]. */
@@ -334,7 +378,7 @@ internal object FilmPlays {
         of(key)?.let { return it }
         watch ?: return null
         stop()
-        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(soft, muted) }
+        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(soft, off) }
     }
 
     fun stop() {
@@ -374,6 +418,7 @@ internal object FilmPlays {
         VideoHandOver.give(player) {
             stop()
             muted = player.volume == 0f
+            quiet = false
             current = FilmPlay(context.applicationContext, key, watch, FilmPlay.Start(player.currentPosition, player.playWhenReady), given = player)
         }
     }
