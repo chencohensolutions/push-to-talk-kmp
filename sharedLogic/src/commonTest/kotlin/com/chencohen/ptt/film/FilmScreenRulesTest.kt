@@ -73,12 +73,18 @@ class FilmScreenRulesTest {
 
     @Test
     fun roomForFilming() {
-        assertEquals(listOf(5, 14, 23, 36), listOf(10L, 30L, 50L, 80L).map { FilmRoom.gbAnHour(it * 1_000_000) })
+        assertEquals(listOf(5, 9, 18, 36), FilmRoom.ORIGINALS.map { FilmRoom.gbAnHour(it * 1_000_000L) })
         assertEquals(0, FilmRoom.seconds(2_000_000_000, 50_000_000))
         assertEquals(8000, FilmRoom.seconds(53_000_000_000, 50_000_000))
         assertEquals("2 h 13 min", FilmRoom.words(8000))
         assertEquals("12 min", FilmRoom.words(12 * 60 + 40))
         assertEquals(listOf("0:07", "12:40", "1:02:05"), listOf(7, 760, 3725).map(FilmRoom::clock))
+    }
+
+    @Test
+    fun aKeptBitrateBecomesOneOfTheChoices() {
+        // 30 and 50 were choices until 2026-12-22.
+        assertEquals(listOf(10, 20, 40, 40, 40, 80), listOf(10, 20, 30, 40, 50, 80).map { FilmRoom.original(it * 1_000_000) / 1_000_000 })
     }
 
     @Test

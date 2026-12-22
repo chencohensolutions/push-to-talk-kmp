@@ -2,6 +2,7 @@ package com.chencohen.ptt.ui.film
 
 import android.content.Context
 import androidx.core.content.edit
+import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSteady
 
 /**
@@ -14,7 +15,7 @@ class FilmKept(context: Context) {
     fun choice(): FilmChoice = FilmChoice().let {
         it.copy(
             hdr = prefs.getBoolean("hdr", it.hdr), liveHdr = prefs.getBoolean("liveHdr", it.liveHdr), fps = prefs.getInt("fps", it.fps),
-            liveBitrate = prefs.getInt("liveBitrate", it.liveBitrate), originalBitrate = prefs.getInt("originalBitrate", it.originalBitrate),
+            liveBitrate = prefs.getInt("liveBitrate", it.liveBitrate), originalBitrate = FilmRoom.original(prefs.getInt("originalBitrate", it.originalBitrate)),
             steady = steady() ?: it.steady, natural = natural(it.natural),
             soundBitrate = prefs.getInt("soundBitrate", it.soundBitrate), placed = prefs.getBoolean("placed", it.placed),
             whole = prefs.getBoolean("whole", it.whole),

@@ -719,7 +719,7 @@ private fun Settings(state: FilmState, camera: FilmActions, grid: Boolean, onGri
     Words(stringResource(R.string.film_quality_note), FilmType.Small, color = FilmColors.Muted)
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(10, 30, 50, 80).forEach { rate ->
+        FilmRoom.ORIGINALS.forEach { rate ->
             val on = choice.originalBitrate == rate * 1_000_000
             val ink = if (on) FilmColors.Ink else FilmColors.Text
             Column(
