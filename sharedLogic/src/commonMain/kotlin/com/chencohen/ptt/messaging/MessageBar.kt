@@ -1,0 +1,58 @@
+package com.chencohen.ptt.messaging
+
+/**
+ * The writing pill's parts (2026-12-21, hen: "i want to redesign the textbox and plus and menu buttons", picked "A. One
+ * pill, menu stays put"): what stands at its end, and what +'s tray over it holds.
+ */
+object MessageBar {
+    /** What the pill's end shows. */
+    enum class End { CAMERA, NEW_LINE, NOTHING }
+
+    /**
+     * [text], what is written: with words, the new-line button (2026-12-22, hen: "the keyboard enter key will send the
+     * message and to replace the send button with break line button"; it was Send); without, the camera, where there is one ([camera]). [saying]: my push's
+     * words stand in the pill while I hold Push, so it isn't empty though nothing is typed, and no camera comes.
+     */
+    fun end(text: String, camera: Boolean, saying: Boolean): End = when {
+        text.isNotBlank() -> End.NEW_LINE
+        camera && !saying -> End.CAMERA
+        else -> End.NOTHING
+    }
+
+    /** What is written, and where the caret is in it. */
+    data class Written(val text: String, val caret: Int)
+
+    /**
+     * [text] with a line break where the caret is, in place of what is selected ([start] to [end], either way round), and
+     * the caret after it.
+     */
+    fun newLine(text: String, start: Int, end: Int): Written {
+        val from = minOf(start, end).coerceIn(0, text.length)
+        val to = maxOf(start, end).coerceIn(0, text.length)
+        return Written(text.substring(0, from) + "\n" + text.substring(to), from + 1)
+    }
+
+    /**
+     * How much of itself the sent words' copy shows as it leaves the pill, which stays under it: at [progress] 0 only its
+     * words are drawn, over the pill as it stands; its page and its outline are whole a quarter of the way out.
+     */
+    fun flown(progress: Float): Float = (progress / 0.25f).coerceIn(0f, 1f)
+
+    /** An entry of +'s tray. */
+    enum class Entry { GALLERY, CAMERA, FILM, FILE, FACE }
+
+    /**
+     * +'s tray, in its order: [attach], files can be sent here (none of it without); [camera], the phone's camera can be
+     * opened; [film], Talk's own can (Film live); [faces], I have faces to send.
+     */
+    fun tray(attach: Boolean, camera: Boolean, film: Boolean, faces: Boolean): List<Entry> =
+        if (!attach) emptyList()
+        else Entry.entries.filter {
+            when (it) {
+                Entry.GALLERY, Entry.FILE -> true
+                Entry.CAMERA -> camera
+                Entry.FILM -> film
+                Entry.FACE -> faces
+            }
+        }
+}

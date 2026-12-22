@@ -41,7 +41,10 @@ sealed interface ViewerQuality {
                 null -> {
                     val shown = if (item.kind == MediaKind.VIDEO) item.clip ?: item.poster else item.previews.firstOrNull()
                     val video = item.kind == MediaKind.VIDEO && item.clip != null
-                    Preview(shown?.let { label(it.width, it.height) }.orEmpty(), offer = video && !outgoing && offerVideos, ask = !outgoing && !onServer)
+                    Preview(shown?.let { label(it.width, it.height) }.orEmpty(), offer = video && !outgoing && offerVideos, ask = !outgoing && !onServer).let {
+                        // A live film's original can be asked for once filming ended and it is whole.
+                        if (item.live != null && item.sha256.isEmpty()) it.copy(offer = false, ask = false) else it
+                    }
                 }
                 else -> null
             }

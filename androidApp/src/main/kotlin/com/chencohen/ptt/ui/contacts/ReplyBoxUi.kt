@@ -89,6 +89,9 @@ internal class ReplyBoxUi {
 
     /** The main writing bubble, the box's seat in its tray, the box's bubble there, and its reply's chip. */
     var composer: LayoutCoordinates? = null
+    /** The main writing box is the pill (ComposeBubble's `pill`), its words starting [homeLead] further in: how the travelling box looks at home. */
+    var homePill = false
+    var homeLead = 0.dp
     var seat: LayoutCoordinates? = null
     var bubble: LayoutCoordinates? = null
     var chip: LayoutCoordinates? = null
@@ -471,7 +474,7 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
             // going back it lost the outline in one frame (hen's recording of 19:05). With words in it, it is written in all along.
             val t = ui.p.coerceIn(0f, 1f)
             // Its shadow goes as it comes into the thread (the box in a thread has none) and is back as it comes home.
-            ComposeBubble(text = words, editing = false, focus = remember { FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize(), lift = 1f - t, openBy = if (words.isEmpty()) t else null)
+            ComposeBubble(text = words, editing = false, focus = remember { FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize(), lift = 1f - t, openBy = if (words.isEmpty()) t else null, pill = if (ui.homePill) 1f - t else 0f, lead = ui.homeLead * (1f - t))
         } else {
             // The box's look (the page's fill, the writing outline) into the look of my words on their way (the chip
             // before its reply lands: a faint fill, a thin line), which the chip then has.
@@ -551,10 +554,8 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                         clock?.placeRelative(words.width + gap, h - clock.height)
                     }
                 }
-                // The box's Send button, where the box has it, fading with the same progress (it used to vanish at the tap,
-                // before anything moved: hen's recording of 16:26).
-                val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
-                val urgent = tone == com.chencohen.ptt.messaging.Tone.URGENT
+                // The box's new-line button, where the box has it, fading with the same progress (it used to vanish at the
+                // Send, before anything moved: hen's recording of 16:26).
                 Box(
                     Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(36.dp)
                         .graphicsLayer {
@@ -562,11 +563,10 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                             alpha = 1f - m
                             scaleX = 1f - 0.3f * m
                             scaleY = 1f - 0.3f * m
-                        }
-                        .background(if (urgent) LibraryColors.Error else LibraryColors.Writing, androidx.compose.foundation.shape.CircleShape),
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.ArrowUp, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+                    androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.NewLine, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp))
                 }
             }
         }

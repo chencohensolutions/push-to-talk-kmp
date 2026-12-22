@@ -279,7 +279,7 @@ internal fun ChatRoute(
             undoDelete = { ids, item -> messaging.undoDelete(ids, item) },
             deleteNow = { ids, item -> messaging.deleteNow(ids, item) },
             mediaPreview = { id, item -> messaging.mediaPreview(id, item) },
-            mediaClip = com.chencohen.ptt.ui.media.ClipAccess(fetch = { id, item -> messaging.fetchClip(id, item) }, stream = messaging::streamClip),
+            mediaClip = com.chencohen.ptt.ui.media.ClipAccess(fetch = { id, item -> messaging.fetchClip(id, item) }, stream = messaging::streamClip, film = messaging::watchFilm, name = { com.chencohen.ptt.messaging.ChatNames.user(messaging.currentState, it) }),
             mediaText = { id, item, text -> messaging.setMediaText(id, item, text) },
             mediaRemove = { id, item -> messaging.removeMediaItem(id, item) },
             openMedia = { id, item -> host.now.push("view/$id/$item") },
@@ -291,6 +291,10 @@ internal fun ChatRoute(
             encoding = host.encoding,
             attach = if (writable) attachPicker else null,
             camera = if (writable) camera else null,
+            film = if (!writable) null else ({
+                val now = messaging.currentState
+                com.chencohen.ptt.ui.film.FilmActivity.open(context, chat, Group.idOf(chat)?.let { id -> now.groups.firstOrNull { it.id == id }?.name } ?: com.chencohen.ptt.messaging.ChatNames.user(now, chat))
+            }),
         )
     }
     // Who can hear in this chat, from its own people (the slice: the shared MessagingState.hearOf, a mute of theirs on

@@ -32,6 +32,9 @@ import com.chencohen.ptt.FloatingLook.MUTE_FILL
 import com.chencohen.ptt.FloatingLook.PENDING_BACK_MS
 import com.chencohen.ptt.FloatingLook.PINK
 import com.chencohen.ptt.FloatingLook.PUSH_DP
+import com.chencohen.ptt.FloatingLook.LOCK_GAP_DP
+import com.chencohen.ptt.FloatingLook.LOCK_HINT_DP
+import com.chencohen.ptt.FloatingLook.LOCK_WORDS_DP
 import com.chencohen.ptt.FloatingLook.RIM
 import com.chencohen.ptt.FloatingLook.TAG
 import com.chencohen.ptt.FloatingLook.TEAL
@@ -578,6 +581,12 @@ internal object FloatingBar {
                 arrayOf(GradientDrawable().apply { cornerRadius = dp(44).toFloat(); setColor(0xA6000000.toInt()) }, face),
             ).apply { setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
             elevation = dp(12).toFloat()
+            // On the lock view the buttons stand on the black alone, each with its word under it, as a call screen's
+            // (2026-12-21, hen chose Fable's B of lock-screen-call): no card round them.
+            if (lockHost != null) {
+                background = null
+                elevation = 0f
+            }
         }
         fun round(icon: Int, label: Int, size: Int, color: Int, onClick: () -> Unit) = ImageView(context).apply {
             setImageResource(icon)
@@ -707,6 +716,7 @@ internal object FloatingBar {
         row.addView(closeButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         row.addView(muteButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         row.addView(hangButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        if (lockHost != null) addLockWords(context, row) else lockWords = null
         // Beside the target (the window's own room around the bar).
         row.addView(sideLabel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, corner))
         // The lock, on the screen's inside of the push button while it is held (above it at the bottom). Its room is
@@ -751,6 +761,8 @@ internal object FloatingBar {
         FloatingHangMenu.close()
         FloatingMerged.forget()
         hangButton = null
+        lockWords = null
+        pocketPress = false
         hangBadge = null
         pillHang = 0f
         pillBadge = 0f
@@ -930,6 +942,15 @@ internal object FloatingBar {
             if (e.actionMasked == MotionEvent.ACTION_CANCEL) unsilencing = false
             return true
         }
+        // The lock view's guard against talking by accident (2026-12-21, hen: "dangerous that the push button in lock
+        // screen is without some gesture"): Push shows only after a slide to answer (LockPushScreen), and a press while
+        // the phone is in a pocket (the proximity sensor covered) is nothing at all, to its lift.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) pocketPress = lockHost != null && !talking && (pocket || FloatingWindows.pushHeldBack())
+        if (pocketPress) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) Log.i(TAG, "lock view: Push pressed covered or before answering, ignored")
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) pocketPress = false
+            return true
+        }
         val gesture = pushGesture ?: return true
         val density = context.resources.displayMetrics.density
         fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
@@ -1083,6 +1104,12 @@ internal object FloatingBar {
         }
         return true
     }
+
+    /** The phone's proximity sensor is covered (a pocket, a face) while the lock view is up: Push does nothing. */
+    @Volatile internal var pocket = false
+
+    /** This press on Push began with the phone covered on the lock view: nothing of it counts. */
+    private var pocketPress = false
 
     /**
      * This press turned urgent (slid onto the bell; or on the microphone as someone stopped hearing: the target turns
@@ -1446,7 +1473,7 @@ internal object FloatingBar {
         val c = holder.context
         if (lock.parent === pill) {
             // On the hold level just above the buttons, over Push; the level is a hold's height ([BarCard.HOLD_DP]) tall.
-            val down = pill?.let { (it.height - dp(c, BAR_DP)).coerceAtLeast(0) } ?: 0
+            val down = pill?.let { (it.height - dp(c, BAR_DP) - (if (lockWords != null) dp(c, LOCK_WORDS_DP) else 0)).coerceAtLeast(0) } ?: 0
             lock.translationX = push.translationX + push.width / 2f - lock.width.coerceAtLeast(dp(c, 42)) / 2f
             lock.translationY = down - dp(c, com.chencohen.ptt.talk.live.BarCard.HOLD_DP.toInt()) + (dp(c, com.chencohen.ptt.talk.live.BarCard.HOLD_DP.toInt()) - dp(c, 58)) / 2f
             return
@@ -1550,7 +1577,7 @@ internal object FloatingBar {
         FloatingFace.leave(context)
         val upright = dock.edge.upright
         val pad = dp(context, 8)
-        val gap = dp(context, 12)
+        val gap = barGap(context)
         val side = dp(context, 48)
         val bar = dp(context, BAR_DP)
         val stopLength = dp(context, PUSH_DP)
@@ -1562,16 +1589,19 @@ internal object FloatingBar {
         // Docked with the pills' card (the top, or the bottom with the pills there): its levels beside the buttons, as wide
         // as they need. The row is as tall as the bar and the card; the buttons are [down] in it.
         val card = if (upright) 0f else pillCard
+        // The lock view's words: the slide's hint over the buttons, each one's word under it.
+        val wordsAbove = if (lockWords != null && !upright) dp(context, LOCK_HINT_DP) else 0
+        val wordsUnder = if (lockWords != null && !upright) dp(context, LOCK_WORDS_DP) else 0
         val length = maxOf(barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang), if (upright) 0 else (cardWidth.toInt() / 2) * 2)
         fitBar(context, length)
         // During a move the window keeps one size: the row goes where the bar is now in it, Push staying put.
         placeRow(context, length)
         val lp = row.layoutParams
-        val (w, h) = if (upright) bar to length else length to (bar + card.toInt())
+        val (w, h) = if (upright) bar to length else length to (bar + card.toInt() + wordsAbove + wordsUnder)
         // At the top the card grows downward under the buttons ([pillDown] is how far down they are); at the bottom the
         // buttons are always the lowest level, and the bar's window grows upward from them: they stay at the row's own
         // bottom as the row is laid out (a frame behind this one), so Push never moves.
-        val down = if (upright) 0f else if (dock.edge == DockEdge.BOTTOM) (row.height - bar).coerceAtLeast(0).toFloat() else pillDown
+        val down = if (upright) 0f else if (dock.edge == DockEdge.BOTTOM) (row.height - bar - wordsUnder).coerceAtLeast(0).toFloat() else pillDown + wordsAbove
         hintsRoom?.translationY = if (dock.edge == DockEdge.TOP) pillDown - pillCard else 0f
         if (lp.width != w || lp.height != h) {
             lp.width = w
@@ -1638,7 +1668,8 @@ internal object FloatingBar {
         pushBox?.let {
             put(it, centre - dp(context, PUSH_DP) / 2f, dp(context, PUSH_DP))
             it.alpha = barShown
-            it.visibility = if (pillStop < 1f) View.VISIBLE else View.INVISIBLE
+            // Not before the lock view's slide to answer (FloatingWindows.lockAnswered).
+            it.visibility = if (pillStop < 1f && !FloatingWindows.pushHeldBack()) View.VISIBLE else View.INVISIBLE
         }
         stopPill?.let {
             put(it, centre - stopLength / 2f, dp(context, PUSH_DP))
@@ -1667,6 +1698,7 @@ internal object FloatingBar {
             it.visibility = if (pillHang > 0f) View.VISIBLE else View.INVISIBLE
             hangBadge?.alpha = pillBadge
         }
+        lockWords?.let { placeLockWords(context, it, down + (bar + dp(context, PUSH_DP)) / 2f) }
         // The side target, its label and the lock keep Chat's and Push's place as the card moves.
         if (hintsOn) {
             placeSide()
@@ -1713,7 +1745,7 @@ internal object FloatingBar {
     internal fun barSizes(context: Context): com.chencohen.ptt.talk.live.BarSizes {
         val density = context.resources.displayMetrics.density
         val pad = dp(context, 8)
-        val gap = dp(context, 12)
+        val gap = barGap(context)
         val side = dp(context, 48)
         val faceGap = dp(context, 6)
         val len = barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang).toFloat()
@@ -1733,7 +1765,7 @@ internal object FloatingBar {
      */
     private fun sideSlotAt(context: Context): Float {
         val side = dp(context, 48)
-        val gap = dp(context, 12)
+        val gap = barGap(context)
         val faces = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
         val chat = (side + gap) * pillChat + faces
         return dp(context, 8) + chat - (side + gap) * (1f - pillMute).coerceAtMost(pillChat)
@@ -2124,10 +2156,78 @@ internal object FloatingBar {
     internal var fitLocked = false
 
     /** The bar's length along its edge for these shares of its parts (shapePill's sum). */
+    /** The room between the bar's buttons: wider on the lock view, where each has its word under it. */
+    internal fun barGap(context: Context): Int = dp(context, if (lockHost != null) LOCK_GAP_DP else 12)
+
+    /** The lock view's words on the bar (2026-12-21, hen chose Fable's B of lock-screen-call). */
+    internal class LockWords(val hint: TextView, val quiet: TextView, val push: TextView, val hang: TextView)
+
+    internal var lockWords: LockWords? = null
+
+    /** The lock view's words, added to the bar's [row]: the slide's hint over Push, and a word under each button. */
+    private fun addLockWords(context: Context, row: FrameLayout) {
+        fun word(text: Int, size: Float, color: Int) = TextView(context).apply {
+            setText(text)
+            textSize = size
+            setTextColor(color)
+            maxLines = 1
+            gravity = Gravity.CENTER
+            // The buttons say the same to TalkBack.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val words = LockWords(
+            hint = word(R.string.lock_slide_up, 12f, 0xB3FFFFFF.toInt()).apply {
+                setPadding(dp(context, 10), dp(context, 3), dp(context, 10), dp(context, 3))
+                background = GradientDrawable().apply { cornerRadius = dp(context, 12).toFloat(); setStroke(dp(context, 1), 0x4DFFFFFF) }
+            },
+            quiet = word(R.string.lock_quiet, 13f, Color.WHITE),
+            push = word(R.string.talk_button, 13f, Color.WHITE),
+            hang = word(R.string.call_hang_up, 13f, Color.WHITE),
+        )
+        val wrap = FrameLayout.LayoutParams.WRAP_CONTENT
+        listOf(words.hint, words.quiet, words.push, words.hang).forEach { row.addView(it, FrameLayout.LayoutParams(wrap, wrap, Gravity.LEFT or Gravity.TOP)) }
+        lockWords = words
+    }
+
+    /** The lock view's words where their buttons are now, [under] being Push's bottom in the row. */
+    private fun placeLockWords(context: Context, words: LockWords, under: Float) {
+        fun centreUnder(word: TextView, button: View?, text: Int? = null) {
+            if (text != null && word.tag != text) {
+                word.setText(text)
+                word.tag = text
+            }
+            if (button == null || button.visibility != View.VISIBLE || button.alpha < 0.05f) {
+                word.visibility = View.INVISIBLE
+                return
+            }
+            word.visibility = View.VISIBLE
+            word.alpha = button.alpha
+            word.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            word.translationX = button.translationX + button.width.coerceAtLeast(button.layoutParams.width) / 2f - word.measuredWidth / 2f
+            word.translationY = under + dp(context, 6)
+        }
+        centreUnder(words.quiet, chatButton)
+        // Push's word, or Stop's while I send hands-free (my microphone in its place).
+        val stopping = pillStop > 0.5f
+        centreUnder(words.push, if (stopping) stopPill else pushBox, if (stopping) R.string.lock_stop_mic else R.string.talk_button)
+        centreUnder(words.hang, hangButton)
+        // The slide's hint over Push, while it isn't held and I'm not sending.
+        val hint = words.hint
+        val push = pushBox
+        if (push == null || talking || stopping || hintsShown > 0f || push.visibility != View.VISIBLE) {
+            hint.visibility = View.INVISIBLE
+            return
+        }
+        hint.visibility = View.VISIBLE
+        hint.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        hint.translationX = push.translationX + dp(context, PUSH_DP) / 2f - hint.measuredWidth / 2f
+        hint.translationY = under - dp(context, PUSH_DP) - hint.measuredHeight - dp(context, 10)
+    }
+
     internal fun barLength(context: Context, stop: Float, chatShown: Float, decline: Float, mute: Float, faces: Float, hang: Float): Int {
         if (FloatingFace.shape()) return FloatingFace.length(context, chatShown)
         val pad = dp(context, 8)
-        val gap = dp(context, 12)
+        val gap = barGap(context)
         val side = dp(context, 48)
         val stopLength = dp(context, PUSH_DP)
         val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * stop
@@ -2140,7 +2240,7 @@ internal object FloatingBar {
     internal fun pushFromCentre(context: Context, stop: Float, chatShown: Float, decline: Float, mute: Float, faces: Float, hang: Float): Float {
         if (FloatingFace.shape()) return FloatingFace.pushFromCentre(context, chatShown)
         val pad = dp(context, 8)
-        val gap = dp(context, 12)
+        val gap = barGap(context)
         val side = dp(context, 48)
         val stopLength = dp(context, PUSH_DP)
         val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * stop

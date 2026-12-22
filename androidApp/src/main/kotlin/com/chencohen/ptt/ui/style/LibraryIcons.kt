@@ -42,6 +42,8 @@ internal object LibraryIcons {
     val MicOff: ImageVector @Composable @ReadOnlyComposable get() = icon("MicOff")
     val Video: ImageVector @Composable @ReadOnlyComposable get() = icon("Video")
     val VideoOff: ImageVector @Composable @ReadOnlyComposable get() = icon("VideoOff")
+    /** The phone's camera, for pictures (the writing pill, +'s tray; 2026-12-21); [Video] is the live one. */
+    val Camera: ImageVector @Composable @ReadOnlyComposable get() = icon("Camera")
     val Call: ImageVector @Composable @ReadOnlyComposable get() = icon("Call")
     /** The Talk button: a walkie-talkie. */
     val Talk: ImageVector @Composable @ReadOnlyComposable get() = icon("Talk")
@@ -98,7 +100,8 @@ internal object LibraryIcons {
     val ArrowUp: ImageVector @Composable @ReadOnlyComposable get() = icon("ArrowUp")
     /** Reply: a curved arrow back toward the start (a swipe to reply, the Reply action, the reply bar). */
     val Reply: ImageVector @Composable @ReadOnlyComposable get() = icon("Reply")
-    /** New line: the return key's arrow, down then back toward the start (the floating chat's text box). */
+    /** New line: the return key's arrow, down then back toward the start (the chat's writing box, where Send was). */
+    val NewLine: ImageVector @Composable @ReadOnlyComposable get() = icon("NewLine")
     val ChevronRight: ImageVector @Composable @ReadOnlyComposable get() = icon("ChevronRight")
     val ChevronDown: ImageVector @Composable @ReadOnlyComposable get() = icon("ChevronDown")
     val CloudUp: ImageVector @Composable @ReadOnlyComposable get() = icon("CloudUp")
@@ -158,6 +161,7 @@ internal object LibraryIcons {
         spec("MicOff", S("M12 2.25a3.25 3.25 0 0 1 3.25 3.25v5.5a3.25 3.25 0 0 1-6.5 0V5.5A3.25 3.25 0 0 1 12 2.25z"), L("M12 2.25a3.25 3.25 0 0 1 3.25 3.25v5.5a3.25 3.25 0 0 1-6.5 0V5.5A3.25 3.25 0 0 1 12 2.25z"), L("M5.5 11.25a6.5 6.5 0 0 0 13 0"), L("M12 17.75v3.25"), L("M9 21h6"), Slash(4f, 4f, 20f, 20f)),
         spec("Video", S("M5 6h8.5a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-8.5a2.5 2.5 0 0 1-2.5-2.5v-7a2.5 2.5 0 0 1 2.5-2.5z"), L("M5 6h8.5a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-8.5a2.5 2.5 0 0 1-2.5-2.5v-7a2.5 2.5 0 0 1 2.5-2.5z"), H("M4.5 10.6V9.4A1.4 1.4 0 0 1 5.9 8h2.5"), K("M17.9 10.5l3.2-2.1a.6.6 0 0 1 .9.5v6.2a.6.6 0 0 1-.9.5l-3.2-2.1z", round = true)),
         spec("VideoOff", S("M5 6h8.5a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-8.5a2.5 2.5 0 0 1-2.5-2.5v-7a2.5 2.5 0 0 1 2.5-2.5z"), L("M5 6h8.5a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-8.5a2.5 2.5 0 0 1-2.5-2.5v-7a2.5 2.5 0 0 1 2.5-2.5z"), L("M17.9 10.5l3.2-2.1a.6.6 0 0 1 .9.5v6.2a.6.6 0 0 1-.9.5l-3.2-2.1z"), Slash(3.5f, 3.5f, 20.5f, 20.5f)),
+        spec("Camera", S("M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2z"), L("M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2z"), H("M4.6 12v-1.2a1.2 1.2 0 0 1 1.2-1.2h1.6"), F(circ(12f, 13.4f, 3.1f))),
         spec("Call", S("M5 4h3.5l1.5 4.5-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"), L("M5 4h3.5l1.5 4.5-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"), KL("M14.6 3.6a5.8 5.8 0 0 1 5.8 5.8"), KL("M14.6 7.1a2.3 2.3 0 0 1 2.3 2.3")),
         spec("Talk", S("M8.5 7.5h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z"), L("M8.5 7.5h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z"), L("M9.25 2.5v5"), K("M9.7 10.1h4.6a1.2 1.2 0 0 1 1.2 1.2v1.2a1.2 1.2 0 0 1-1.2 1.2h-4.6a1.2 1.2 0 0 1-1.2-1.2v-1.2a1.2 1.2 0 0 1 1.2-1.2z"), l("M9.2 16.5h5.6"), l("M9.2 18.8h3.2")),
         spec("Speaker", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M15.6 8.9a4.6 4.6 0 0 1 0 6.2"), L("M18.6 6a8.6 8.6 0 0 1 0 12")),
@@ -197,6 +201,7 @@ internal object LibraryIcons {
         spec("ArrowBack", L("M19 12H5"), L("M11 6l-6 6 6 6"), mirrored = true),
         spec("ArrowUp", L("M12 19V5"), L("M6 11l6-6 6 6")),
         spec("Reply", L("M9 8L4 13l5 5"), L("M4 13h10a6 6 0 0 1 6 6"), mirrored = true),
+        spec("NewLine", L("M19 5v7a3 3 0 0 1-3 3H5"), L("M9 11l-4 4 4 4"), mirrored = true),
         spec("ChevronRight", L("M9 6l6 6-6 6"), mirrored = true),
         spec("ChevronDown", L("M6 9l6 6 6-6")),
 

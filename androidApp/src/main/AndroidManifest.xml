@@ -260,6 +260,14 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/talk_widget_info" />
         </receiver>
+        <!-- Film live (docs/screens/film.md): Talk's camera, in the app's own process. Turning the phone must not begin it
+             again: a film may be going on. -->
+        <activity
+            android:name=".ui.film.FilmActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Talk"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection|density|fontScale"
+            android:screenOrientation="fullSensor" />
         <activity
             android:name=".TalkWidgetConfigureActivity"
             android:exported="true"

@@ -56,6 +56,25 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
         item
     }
 
+    override suspend fun still(film: ByteArray, widths: (originalWidth: Int) -> List<Int>): List<PreparedPreview> = withContext(Dispatchers.IO) {
+        val file = java.io.File(app.cacheDir, "film-${System.nanoTime()}.mp4")
+        val retriever = MediaMetadataRetriever()
+        try {
+            file.writeBytes(film)
+            retriever.setDataSource(file.path)
+            val frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return@withContext emptyList()
+            previews(frame, widths(frame.width)).also { frame.recycle() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "no picture for the live film", e)
+            emptyList()
+        } finally {
+            runCatching { retriever.release() }
+            file.delete()
+        }
+    }
+
     override suspend fun open(source: String): OriginalReader? = withContext(Dispatchers.IO) {
         val uri = Uri.parse(source)
         val input = runCatching { resolver.openInputStream(uri) }.getOrNull() ?: return@withContext null

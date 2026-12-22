@@ -329,15 +329,23 @@ data class AttachmentContent(
      * from them meanwhile. Null: the previews are [crop]'s.
      */
     @ProtoNumber(23) val previewCrop: CropContent? = null,
+    /**
+     * A film sent while it is filmed (Film live; hen, 2026-12-21): [clip] is then the live film, [PartContent.growing] while
+     * it is filmed, and this says how to watch it from anywhere. When it ends an [EditContent.item] says so.
+     */
+    @ProtoNumber(24) val live: LiveContent? = null,
 ) {
     /** The composition the previews on this phone show (null: the whole picture). */
     val drawnCrop: CropContent? get() = if (previewCrop != null) previewCrop.clean() else crop
 
     /** Every sealed file of it that a message names: the previews, the poster and the video's clip. */
-    val parts: List<PartContent> get() = previews + listOfNotNull(poster, clip)
+    val parts: List<PartContent> get() = previews + listOfNotNull(poster, clip, live?.index)
 
-    /** What goes up with the message: the previews and the video's clip. */
-    val uploaded: List<PartContent> get() = previews + listOfNotNull(clip)
+    /** What goes up with the message: the previews and the video's clip. A live film goes up by itself, until it is whole. */
+    val uploaded: List<PartContent> get() = previews + if (clip?.growing == true) emptyList() else listOfNotNull(clip, live?.index)
+
+    /** It is being filmed now, as far as this phone knows. */
+    val filmedNow: Boolean get() = live != null && live.endedAt == 0L
 
     /** The height of what the chat shows of it: the original's, less what [crop] trims. */
     val shownHeight: Int get() = crop?.let { (height.toLong() * it.kept / CropContent.WHOLE).toInt().coerceAtLeast(1) } ?: height
@@ -351,9 +359,22 @@ data class AttachmentContent(
         takenAt == other.takenAt && takenOffsetMin == other.takenOffsetMin && latE7 == other.latE7 &&
         lonE7 == other.lonE7 && hasPlace == other.hasPlace && previews == other.previews && poster == other.poster &&
         originDevice == other.originDevice && thumb.contentEquals(other.thumb) && text == other.text &&
-        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop
+        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live
     override fun hashCode(): Int = id.hashCode()
 }
+
+/**
+ * What makes a video a live film: [index], the small file that says where each second of it is (LiveIndex); when filming
+ * began and ended, on the filming phone's clock (0: it goes on). [cut]: it ended before all of it was sent, so there is
+ * only what [index] tells of.
+ */
+@Serializable
+data class LiveContent(
+    @ProtoNumber(1) val index: PartContent = PartContent(),
+    @ProtoNumber(2) val startedAt: Long = 0,
+    @ProtoNumber(3) val endedAt: Long = 0,
+    @ProtoNumber(4) val cut: Boolean = false,
+)
 
 /**
  * The part of a picture its previews show, and its point of interest (2026-11-28, hen: "by default its the full width

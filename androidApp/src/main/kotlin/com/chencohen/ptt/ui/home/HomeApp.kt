@@ -448,13 +448,18 @@ fun HomeApp(
         Box(Modifier.fillMaxSize()) {
             @Composable
             fun Viewer(name: String) {
+                    val viewerClips = remember(messaging) { com.chencohen.ptt.ui.media.ClipAccess(film = messaging::watchFilm, name = { com.chencohen.ptt.messaging.ChatNames.user(messaging.currentState, it) }) }
                     val (id, item) = name.removePrefix("view/").split('/').let { it[0] to it.getOrElse(1) { "" } }
-                    val message = remember(id, recropped) { messaging.mediaMessage(id) }
+                    // A film of Film live changes while it is watched: it ends, and then its original can be asked for.
+                    var filmed by remember(id) { mutableStateOf(0) }
+                    val message = remember(id, recropped, filmed) { messaging.mediaMessage(id) }
+                    val growing = message?.media?.items?.any { it.live != null && it.sha256.isEmpty() } == true
+                    LaunchedEffect(id, growing) { while (growing) { kotlinx.coroutines.delay(2_000); filmed++ } }
                     val originals by messaging.originals.collectAsStateWithLifecycle()
                     if (message == null) {
                         LaunchedEffect(Unit) { pop() }
                     } else {
-                        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalNames provides { u -> if (u == state.device?.user) resources.getString(R.string.group_you) else nameOf(u) }) {
+                        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalNames provides { u -> if (u == state.device?.user) resources.getString(R.string.group_you) else nameOf(u) }, com.chencohen.ptt.ui.media.LocalClips provides viewerClips) {
                         com.chencohen.ptt.ui.media.MediaViewer(
                             message = message,
                             startItem = item,

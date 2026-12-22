@@ -1246,6 +1246,7 @@ internal class Messaging(
                 sendUnsentWatches()
                 finishCaptions()
             }
+            scope.launch { films.finishLeft() }
             scope.launch { refreshPresence() }
             // Not awaited either: the request's SendResult comes through the same read loop.
             if (store.linkJoin != null) scope.launch { sendLinkRequest() }
@@ -1445,6 +1446,18 @@ internal class Messaging(
         },
         myFiles = { api.myFiles() },
     )
+
+    /** Film live (hen, 2026-12-21): the films sent while they are filmed, and watching them. */
+    val films: com.chencohen.ptt.media.live.LiveFilms = com.chencohen.ptt.media.live.LiveFilms(
+        store = store, media = media, files = mediaFiles, blobs = blobs, random = random, now = now, newId = ::newId, scope = scope,
+        screens = ::screensIn, publish = ::publish, deliver = { deliver(it) },
+        send = { chat, content ->
+            val group = Group.idOf(chat)
+            if (group != null) groups.send(group, content, PushKind.SYNC) else sender.send(chat, content, pushKind = PushKind.SYNC)
+        },
+        // What is left to send after filming goes on in the back, with the sending notification.
+        onLeft = { id, left -> _mediaSends.update { if (left) it + id else it - id } },
+    ).also { films -> media.onRevoked = films::dropped }
 
     /** Originals of mine wait for Wi-Fi or a charger (the platform runs [uploadOriginalsNow] when both are there). */
     var scheduleOriginalUploads: () -> Unit = {}
@@ -2464,8 +2477,16 @@ internal class Messaging(
      * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, no floating
      * bar whose Push shows ([pushShowing]), and no original on its way. Only then is the connection closed.
      */
-    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals &&
+    private fun idleInBack() = !foreground && !filmOpen && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals &&
         _mediaSends.value.isEmpty()
+
+    private var filmOpen = false
+
+    /** Film live's camera is open ([on]), a screen of its own over the app's: /ws stays open for its messages. */
+    suspend fun filmCamera(on: Boolean) {
+        filmOpen = on
+        if (on) open() else if (idleInBack() && waking == 0) socket.stop()
+    }
 
     /**
      * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
@@ -2538,7 +2559,7 @@ internal class Messaging(
         if (waking > 1) return
         host?.warm(null, false)
         // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
-        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
+        if (!foreground && !filmOpen && !stayConnected && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -2825,7 +2846,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
+        if (on) open() else if (!foreground && !filmOpen && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */
@@ -4489,6 +4510,8 @@ internal class Messaging(
         publish()
         // "Tell me when" is on in the chat: told again behind this message, naming it.
         if (status == MessageStatus.SENT) tellAfterSend(updated.user)
+        // A film that ended while its message waited to go.
+        if (status == MessageStatus.SENT && updated.media != null) films.tell(updated.id)
         // A face made for them went: its bytes needn't be kept for another try.
         if (status == MessageStatus.SENT && updated.faceGift == FaceGift.SENT) {
             store.putFaceGift(updated.user, null)
@@ -4534,6 +4557,7 @@ internal class Messaging(
      */
     fun stopMediaSends() {
         for (id in mediaSendJobs.keys.toList()) stopMediaSend(id)
+        scope.launch { films.stopLeft() }
     }
 
     private fun stopMediaSend(id: String) {
@@ -4545,7 +4569,7 @@ internal class Messaging(
 
     /** Sends what waits in the outbox, oldest first; once connected. */
     suspend fun flushOutbox() {
-        for (message in store.messages().filter { it.outgoing && it.status == MessageStatus.PENDING }) {
+        for (message in store.messages().filter { it.outgoing && it.status == MessageStatus.PENDING && !films.waits(it.id) }) {
             if (deliver(message).status == MessageStatus.PENDING) return
         }
     }

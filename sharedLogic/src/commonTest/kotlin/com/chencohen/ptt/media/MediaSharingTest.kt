@@ -36,7 +36,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class MediaPrefs : KeyValueStore {
+internal class MediaPrefs : KeyValueStore {
     val values = mutableMapOf<String, String>()
     override fun getString(key: String) = values[key]
     override fun putString(key: String, value: String?) {
@@ -50,7 +50,7 @@ private fun originalOf(source: String): ByteArray = ByteArray(3 * MediaCrypto.CH
 private fun sha256(bytes: ByteArray): ByteArray = okio.ByteString.of(*bytes).sha256().toByteArray()
 
 /** A picture 4000 wide whose previews are bytes naming their width; its original is [originalOf] until changed. */
-private class FakePreparer : MediaPreparer {
+internal class FakePreparer : MediaPreparer {
     val asked = mutableListOf<List<Int>>()
     /** What is at each source now (gone: absent); starts as [originalOf]. */
     val files = mutableMapOf<String, ByteArray>()
@@ -81,6 +81,9 @@ private class FakePreparer : MediaPreparer {
         val height = 3000 * crop.kept / com.chencohen.ptt.messaging.CropContent.WHOLE
         return PreparedCrop(widths(4000).map { PreparedPreview(it, PreviewSpec.heightAt(4000, height, it), "crop $source ${crop.top} ${crop.bottom} $it".encodeToByteArray()) })
     }
+
+    override suspend fun still(film: ByteArray, widths: (originalWidth: Int) -> List<Int>): List<PreparedPreview> =
+        widths(1080).map { PreparedPreview(it, it * 16 / 9, "still of ${film.size} at $it".encodeToByteArray()) }
 
     /** Clips made, and a gate a test can hold them at. */
     var clips = 0
@@ -157,7 +160,7 @@ private class FakePreparer : MediaPreparer {
  * A phone in these tests. [was]: the same phone's app started again (killed, then opened): its settings, store, keys
  * and files are the ones it kept, its app (Messaging) a new one.
  */
-private class MediaPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, screen: Int, was: MediaPhone? = null) {
+internal class MediaPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, screen: Int, was: MediaPhone? = null) {
     /** The phone's clock (ms since 1970): still unless a test moves it. */
     var clock: Long = was?.clock ?: 1_000_000L
     val settings: PttSettings = was?.settings ?: PttSettings(MediaPrefs()).apply {

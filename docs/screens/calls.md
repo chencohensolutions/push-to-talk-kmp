@@ -231,9 +231,9 @@ is in it (`CallOfLiveTest`).
   the row's call-ended pill (`Joined`, `VideoPill.joined`, `JoinedPill`, `UnionShell`, `EndedPillRow`, `FloatingRow`'s
   join and ended code, the `talk_hands_free_mark` string). What stays of the old row: push-to-video's box with a voice
   pill beside it, the other chats' pills, a group's row of pushes, and the merged card's videos; those are pushes, not calls.
-- **On the lock view** (LockWake) the call is the same pill or card at the top centre under the status bar, as over
-  other apps (FloatingCall, in a window inside the lock view's); a tap on it is only a touch there, as the old row's
-  was (nothing opens the app on the lock view). The lock view's coming or going takes it down to come again in the
+- **On the lock view** (LockWake) no call pill: since 2026-12-21 (hen chose Fable's B of lock-screen-call) the view's
+  own middle is a call screen with the faces big (talk.md, "The lock view"). From 2026-12-09 it was the same pill or
+  card at the top centre as over other apps. The lock view's coming or going takes the pill down to come again in the
   right window.
 - **Turning my camera on in the chat and the floating chat** (2026-12-21, hen; shared `PushHalves`): the camera half
   left of my teal microphone, a tap or a slide left onto it; the whole capsule is teal while my camera is on
