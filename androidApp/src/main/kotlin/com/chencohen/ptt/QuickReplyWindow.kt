@@ -1747,6 +1747,7 @@ object QuickReplyWindow {
         setWindowChat(context, chat)
         answer.answer()
         notifications?.answered(chat)
+        HeardNotices.clear(context, chat)
         CoroutineScope(Dispatchers.Default).launch { runCatching { readFromWindow(context, chat) } }
     }
 

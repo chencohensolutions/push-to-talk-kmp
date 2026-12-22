@@ -55,6 +55,17 @@ object CallOfLive {
     }
 
     /**
+     * [live] with their push still playing here though nobody talks any more (it reached this phone late, asleep, and is
+     * played from behind) as someone talking: over other apps without the bar it gets the same pill as one heard live,
+     * which then stays in its place for my answer ([FloatChip]). [live] itself with anyone talking, or nothing of theirs heard.
+     */
+    fun withPlaying(live: ChatLive): ChatLive {
+        val p = live.playing
+        if (p == null || live.talkers.isNotEmpty() || !HangUps.liveToMe(live)) return live
+        return live.copy(talkers = listOf(LiveTalker(p.from, 0, p.clip, 0L, handsFree = false, handsFreeSince = 0L, urgent = false, video = p.video)))
+    }
+
+    /**
      * The chat whose call the app draws over its other screens: the one where I am hands-free, else one where two or
      * more are (the earliest call), else one where someone alone is hands-free to me, else (with [pushes]) a voice push
      * alone, mine first. Null: none.
