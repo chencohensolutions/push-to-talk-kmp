@@ -66,6 +66,11 @@ class ReplyFoldTest {
         assertEquals(fold.jump, card.later)
         assertEquals(listOf("r2"), card.parts.map { it.first })
         assertNull(items.getValue("a").card)
+        // Their shadows fall on what touches them: a folded card has none.
+        assertTrue(items.getValue("a").pictureAtTop)
+        assertTrue(items.getValue("a").pictureAtEnd)
+        assertFalse(items.getValue("b").pictureAtTop)
+        assertFalse(items.getValue("b").pictureAtEnd)
     }
 
     @Test
@@ -173,6 +178,9 @@ class ReplyFoldTest {
         val rows = ChatRows.build(opened, words, null)
         val item = rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }
         assertTrue(assertNotNull(item.fold).open)
+        // Opened, the card starts with the picture and ends with its replies.
+        assertTrue(item.pictureAtTop)
+        assertFalse(item.pictureAtEnd)
         // Opened, the picture and the whole thread in time, a divider going down to the later part (2026-12-02, hen: "when
         // expanding it should show the image with all thread").
         // Its card has it all either way (G, 2026-12-07: opening is one move in place, no new rows).
