@@ -239,7 +239,7 @@ internal fun FilmBar(message: TextMessage, item: AttachmentContent, original: an
     val play = FilmPlays.of(key)
     // The original's own places aren't read: the live film's say the same.
     val watch = remember(key) { clips.film(message.id, item.id) }
-    var timeline by remember(key) { mutableStateOf(LiveTimeline()) }
+    var timeline by remember(key) { mutableStateOf<LiveTimeline?>(null) }
     LaunchedEffect(watch, original != null) {
         if (original == null || watch == null) return@LaunchedEffect
         launch { watch.timeline.collect { timeline = it } }
@@ -253,7 +253,7 @@ internal fun FilmBar(message: TextMessage, item: AttachmentContent, original: an
     }
     var at by remember(original) { mutableStateOf(0L) }
     LaunchedEffect(original) { while (original != null) { at = original.currentPosition; delay(250) } }
-    val places = if (original != null) timeline.places else play?.timeline?.places.orEmpty()
+    val places = if (original != null) timeline?.places.orEmpty() else play?.timeline?.places.orEmpty()
     val now = if (original != null) at else play?.position ?: 0L
 
     val going = going(item, play)
