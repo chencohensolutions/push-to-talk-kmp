@@ -15,7 +15,7 @@ class FilmKept(context: Context) {
         it.copy(
             hdr = prefs.getBoolean("hdr", it.hdr), liveHdr = prefs.getBoolean("liveHdr", it.liveHdr), fps = prefs.getInt("fps", it.fps),
             liveBitrate = prefs.getInt("liveBitrate", it.liveBitrate), originalBitrate = prefs.getInt("originalBitrate", it.originalBitrate),
-            steady = steady() ?: it.steady, natural = prefs.getBoolean("natural", it.natural),
+            steady = steady() ?: it.steady, natural = natural(it.natural),
             soundBitrate = prefs.getInt("soundBitrate", it.soundBitrate), placed = prefs.getBoolean("placed", it.placed),
         )
     }
@@ -24,6 +24,11 @@ class FilmKept(context: Context) {
     private fun steady(): FilmSteady? = FilmSteady.entries.find { it.name == prefs.getString("steadyBy", null) }
         ?: FilmSteady.OFF.takeIf { !prefs.getBoolean("steady", true) }
 
+    /** Whether Natural was chosen here: until then it is on only where it doesn't cost the sound its two sides. */
+    val naturalChosen get() = prefs.contains("natural")
+
+    private fun natural(usual: Boolean) = if (naturalChosen) prefs.getBoolean("natural", usual) else usual && rawIsStereo != false
+
     fun keep(choice: FilmChoice) = prefs.edit {
         putBoolean("hdr", choice.hdr)
         putBoolean("liveHdr", choice.liveHdr)
@@ -31,7 +36,7 @@ class FilmKept(context: Context) {
         putInt("liveBitrate", choice.liveBitrate)
         putInt("originalBitrate", choice.originalBitrate)
         putString("steadyBy", choice.steady.name)
-        putBoolean("natural", choice.natural)
+        if (naturalChosen || choice.natural != natural(FilmChoice().natural)) putBoolean("natural", choice.natural)
         putInt("soundBitrate", choice.soundBitrate)
         putBoolean("placed", choice.placed)
     }

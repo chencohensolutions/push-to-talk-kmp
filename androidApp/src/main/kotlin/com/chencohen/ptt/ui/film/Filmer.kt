@@ -207,6 +207,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             )
         }
         openCamera()
+        if (_state.value.choice.natural) listen()
     }
 
     /** The screen went: what is being filmed is ended and kept, and the camera let go. */
@@ -245,6 +246,14 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
     private val moving = AtomicBoolean()
 
+    /** Natural unasked for is taken back on a phone where it gives one sound on both sides. */
+    private fun listen() = SoundProbe.once(context) { stereo ->
+        post { if (!stereo && film == null && !kept.naturalChosen) _state.update { it.copy(choice = it.choice.copy(natural = false)) } }
+    }
+
+    /** What steadies now: what is chosen, where the camera has it. */
+    private fun steady(way: Way?) = _state.value.choice.steady.within(FilmSteady.of(lensMoves, way != null && way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF))
+
     private fun set(choice: FilmChoice) {
         val was = _state.value.choice
         val filming = film != null
@@ -266,7 +275,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         }
         film?.sound?.natural = choice.natural
         if (choice.placed != was.placed) placing(choice.placed)
-        if (choice.natural && !filming) SoundProbe.once(context)
+        if (choice.natural && !filming) listen()
         if (filming && turned) {
             switchedAt = SystemClock.elapsedRealtime()
             droppedAtSwitch = dropped
@@ -644,9 +653,9 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         addTarget(picture.input)
         if (both) original?.let { addTarget(it.surface) }
         set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(way.fps, way.fps))
-        val steady = _state.value.choice.steady
+        val steady = steady(way)
         set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (steady == FilmSteady.DIGITAL) way.steady else CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
-        // With the digital one the lens is the camera's to move or hold still. The S25 lists this only for each lens, not for
+        // With the digital one the lens is the camera's to move or hold still (the S25 moves it). The S25 lists this only for each lens, not for
         // the camera that joins them, so whether it listens is read from what it answers ([steadied]).
         if (steady != FilmSteady.DIGITAL && lensMoves) {
             set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, if (steady == FilmSteady.OPTICAL) CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON else CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)
@@ -775,7 +784,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         val words = "digital ${result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE)}, optical ${result.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE)}" + lenses.joinToString("") { ", $it" }
         if (words == steadyWords) return
         steadyWords = words
-        Log.i(TAG, "stabilizer asked ${_state.value.choice.steady}, the camera says: $words")
+        Log.i(TAG, "stabilizer asked ${steady(way)}, the camera says: $words")
     }
 
     /** After the stabilizer was turned while filming: how long the pictures stopped for, once two seconds have passed. */
@@ -784,7 +793,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             longestGap = maxOf(longestGap, at - lastPicture)
             if (SystemClock.elapsedRealtime() - switchedAt > 2_000) {
                 switchedAt = 0
-                switchWords = "Stabilizer ${_state.value.choice.steady}: longest gap ${longestGap / 1_000_000} ms, lost ${dropped - droppedAtSwitch}"
+                switchWords = "Stabilizer ${steady(way)}: longest gap ${longestGap / 1_000_000} ms, lost ${dropped - droppedAtSwitch}"
                 Log.i(TAG, "$switchWords, the camera says mode $mode")
             }
         }
@@ -935,7 +944,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             _state.value.marks.let { if (it.isEmpty()) "" else ", marked at " + it.joinToString { at -> FilmRoom.clock(at) } }
         _state.value.choice.hand.exposure?.let { Log.i(TAG, "light by hand at the end: asked ISO ${it.iso}, ${it.shutter / 1000} us; the camera used ISO ${exposureNow.iso}, ${exposureNow.shutter / 1000} us") }
         Log.i(TAG, "saving took ${SystemClock.elapsedRealtime() - asked} ms")
-        Log.i(TAG, "filmed: ${way?.words}, stabilizer ${_state.value.choice.steady} ($steadyWords) at the end: $summary")
+        Log.i(TAG, "filmed: ${way?.words}, stabilizer ${steady(way)} ($steadyWords) at the end: $summary")
         _state.update {
             it.copy(
                 ending = false, paused = false, sending = null,

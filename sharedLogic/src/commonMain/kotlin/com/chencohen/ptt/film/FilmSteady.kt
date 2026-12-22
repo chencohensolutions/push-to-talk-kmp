@@ -8,11 +8,16 @@ package com.chencohen.ptt.film
 enum class FilmSteady {
     OFF, OPTICAL, DIGITAL;
 
-    /** What a tap on the button takes, of what this camera has ([all]); one it doesn't have counts as off. */
+    /** What a tap on the button takes, of what this camera has ([all]). */
     fun next(all: List<FilmSteady>): FilmSteady = if (all.isEmpty()) OFF else all[(all.indexOf(within(all)) + 1) % all.size]
 
-    /** This one where the camera has it, else off. */
-    fun within(all: List<FilmSteady>): FilmSteady = if (this in all) this else OFF
+    /** This one where the camera has it, else the other kind, so a film isn't left unsteadied by the camera's lack of one. */
+    fun within(all: List<FilmSteady>): FilmSteady = when {
+        this in all -> this
+        this == OPTICAL && DIGITAL in all -> DIGITAL
+        this == DIGITAL && OPTICAL in all -> OPTICAL
+        else -> OFF
+    }
 
     companion object {
         /** The camera's own: [optical], a lens of it moves; [digital], it crops. */

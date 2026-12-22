@@ -117,9 +117,10 @@ a summary line at the end.
   camera is asked 0.6 s after the last tap. Digital asks for the steadying of every picture (`PREVIEW_STABILIZATION`), because the
   plain one is sure to steady only the original, not the live film and the screen; the plain one where the phone refuses it. It
   crops. Optical turns digital off and asks the lens to move. The S25 lists that for its main and zoom lenses but not for the
-  camera that joins them, which Talk uses for the zoom, so it may not listen: the log says what the camera answers ("stabilizer
-  asked …, the camera says …"). Its widest lens has none, and the button is grey there. Turning the plain digital one while
-  filming stopped the S25's pictures for about 0.6 s, in both films (2026-12-22); the numbers and the log say the longest gap.
+  camera that joins them, which Talk uses for the zoom, so the log says what the camera answers ("stabilizer
+  asked …, the camera says …"). Its widest lens has none, and the button is grey there. On the S25 (2026-12-22) the lens listens: Off is neither, Optical the lens
+  alone, Digital both together. Going to Digital stops the pictures for 0.7 s, Off to Optical for none; the numbers and
+  the log say the longest gap. A camera without the one chosen uses the other.
 - **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time
   only (1/30 s), so in a dark hall it has more grain than the phone's own camera app, which merges several.
   hen didn't want shots merged here (2026-12-22: "i think its ok now").
@@ -156,13 +157,16 @@ a summary line at the end.
 - **The live film's file is Talk's own writing** (`film/LiveMp4.kt`): an MP4 in fragments of about a second, each starting with a key picture and
   saying for itself what is in it, so it can be sent and watched while it grows. The camera test writes those same bytes to a file.
 - **Natural's two sides**: the S25's recognition source gives the same sound left and right, and its unprocessed one, which it doesn't
-  offer, two true sides (2026-12-22). So the first time Natural is turned on before filming, half a second of each source is listened to (`SoundProbe`);
+  offer, two true sides (2026-12-22). So the first time the camera opens with Natural on, or it is turned on before filming, half a second of each source is listened to (`SoundProbe`);
   only the answer is kept (`FilmKept`), and the unprocessed one is taken where it has two sides.
 - **Without a live film** (hen, 2026-12-22: "i want to be able to record video without streaming"): Stream live, the first switch before
   filming, off. Then only the original is encoded and written.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** go to those
   who watch once Undo is gone (3.5 seconds).
-- The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
+- **What it starts with** is what hen had set (2026-12-22: "make optical as default, make all current camera as default"): 10 Mbit/s, HDR
+  in both films, 30 a second, the live film at 5 Mbit/s, Optical, Natural sound, the best sound quality, the place on. A phone
+  keeps what was changed on it (`FilmKept`). Natural that nobody asked for goes off where it gives one sound on both sides.
+- The original is 10, 30, 50 or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
   `max_blob_mb`, 20 GB by default, so a long original needs that raised.
 - The numbers also say how long the free space lasts at the chosen bitrates (and the battery, once a film has used 2%),
   and the sound's loudest moment in the last second, left and right, with how often it hit full level. Android gives apps no volume

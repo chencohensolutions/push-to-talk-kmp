@@ -20,13 +20,14 @@ data class FilmExposure(val iso: Int, val shutter: Long)
  * phone gave. [spot]: where on the picture focus and light are measured, [held]: and kept as they were found. [natural]: the
  * microphone's sound with as little of the phone's own work on it as it offers;
  * [soundBitrate]: the original's sound. [placed]: where it is filmed goes into both films and the photos.
+ * What each starts as is what hen had set on their own phone (2026-12-22: "make all current camera as default").
  * [live]: the live film is made too; off, only the original is filmed (hen, 2026-12-22: "record video without streaming").
  */
 data class FilmChoice(
     val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f,
-    val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000,
-    val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.DIGITAL,
-    val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = false, val soundBitrate: Int = 512_000,
+    val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 10_000_000,
+    val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.OPTICAL,
+    val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = true, val soundBitrate: Int = 512_000,
     val placed: Boolean = true, val live: Boolean = true,
 ) {
     /** Everything written while filming, in bits a second: both films (the test keeps the live one too) and their sound. */
