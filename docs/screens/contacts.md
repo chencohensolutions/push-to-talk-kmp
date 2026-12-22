@@ -177,7 +177,8 @@ files `battery-saver/` (hen chose "A: note above the text box"); drawn in `ui/ta
   with Play and not out loud (`HeardStatus.SAVED_LOW_BATTERY`), live typing stops both ways, and an asked original waits
   for the charger (one asked to be sent now goes). The server sends it no push for a warm-up, quiet syncing, an app
   update or a missed push's second wake. Messages, calls, urgent talk, the server's new address and
-  **Tell me when** (both the asking phone and the one asked) work as always. Its own open chat joins as always.
+  **Tell me when** (both the asking phone and the one asked) work as always. Its own open chat joins as always;
+  whom home shows at its top doesn't.
 - **In a chat with someone who saves**: the header's line says "Saving battery" in amber (a group: "2 of 4 saving
   battery", and an amber battery on those members' faces), and a note sits over the writing box: "Dana is saving
   battery. Your talk will wait for her as a message." with **Connect anyway**. It asks once in a sheet ("Connect Dana's

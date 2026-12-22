@@ -1232,6 +1232,12 @@ internal class Messaging(
     private fun chatShown(): String? = openChat ?: hereFrom[HERE_SCREEN]
 
     /**
+     * Whose room is joined for being shown: the open chat, or home's chosen one, but not that while this phone saves its
+     * battery: home chooses someone by itself, and only a chat the user opens connects a phone that saves (2026-12-22).
+     */
+    private fun chatJoined(): String? = openChat ?: hereFrom[HERE_SCREEN]?.takeUnless { savesOwn(it) }
+
+    /**
      * The conversation open on the app's screen while the app is in front; null otherwise (QuickReply). The Talk tab's
      * chosen chat counts too (2026-11-26: its row shows them live, so the floating window doesn't). Worked out on
      * Messaging's thread as what it comes from changes, and read from any (2026-11-30, refactor step 0: it was read
@@ -2014,7 +2020,7 @@ internal class Messaging(
         updateViewing()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
-        chatShown()?.let { chat ->
+        chatJoined()?.let { chat ->
             if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) live.show(chat)
             if (warmSent != chat) sendWarm(chat, true)
         }
@@ -2260,6 +2266,8 @@ internal class Messaging(
             live.cool(chat)
             host?.warm(chat, false)
         }
+        // Home's chosen chat: its room is left, or joined again now that it no longer saves.
+        if (foreground && openChat == null && hereFrom[HERE_SCREEN] != null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chatJoined())
         tellSaving()
         scope.launch { runCatching { media.conditionsChanged() } }
     }
@@ -5014,7 +5022,7 @@ internal class Messaging(
         publishFront()
         // The Talk tab's chosen chat (2026-11-27): its room is the one on screen, as a chat's is (joined, as media when
         // the app is in front, the microphone ready), unless a chat itself is open.
-        if (from == HERE_SCREEN && openChat == null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chat)
+        if (from == HERE_SCREEN && openChat == null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chatJoined())
         val target = (hereFrom[HERE_SCREEN] ?: hereFrom[HERE_BUBBLE])?.takeIf { Group.idOf(it) == null }
         if (target == hereChat) return
         val old = hereChat

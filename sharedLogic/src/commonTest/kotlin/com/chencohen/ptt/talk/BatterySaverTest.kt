@@ -210,6 +210,31 @@ class BatterySaverTest {
     }
 
     @Test
+    fun homeDoesntJoinTheRoomOfWhomItShowsWhileThePhoneSaves() = phonesTest {
+        val (_, hen, bot) = phones(percent = 40)
+        bot.messaging.setHere("hen")
+        advanceTimeBy(1_000)
+        assertTrue(bot.messaging.live.inRoom("hen"), "home's chosen chat is joined as always")
+        bot.messaging.setBattery(15, false)
+        advanceTimeBy(1_000)
+        bot.clock += 120_000
+        advanceTimeBy(120_000)
+        assertFalse(bot.messaging.live.inRoom("hen"))
+        push(hen)
+        assertFalse(bot.messaging.live.inRoom("hen"))
+        assertEquals(listOf(HeardStatus.SAVED_LOW_BATTERY), bot.host.notifiedWhy)
+        bot.messaging.setHere(null)
+        bot.messaging.setHere("hen")
+        bot.messaging.start()
+        advanceTimeBy(1_000)
+        assertFalse(bot.messaging.live.inRoom("hen"), "nor on opening the app")
+        bot.messaging.setBattery(16, true)
+        advanceTimeBy(1_000)
+        assertTrue(bot.messaging.live.inRoom("hen"))
+        bot.messaging.setHere(null)
+    }
+
+    @Test
     fun anOlderServerIsToldNothing() = phonesTest {
         val (server, hen, bot) = pairedPhones("testbot")
         started += listOf(hen, bot)
