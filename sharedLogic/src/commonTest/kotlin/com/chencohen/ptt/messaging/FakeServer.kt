@@ -795,6 +795,22 @@ internal class FakeServer {
                 if (only) onlyCopies += id
             }
 
+        override suspend fun putLive(id: String, peer: String?, group: String?, offset: Long, bytes: ByteArray, last: Boolean): Long {
+            if (peer != null && setOf(device.user, peer) !in pairs) throw com.chencohen.ptt.talk.BlobException(403, "not paired")
+            if (liveDown) throw IllegalStateException("no network")
+            val have = files[id] ?: ByteArray(0)
+            if (offset != have.size.toLong() || id in wholeFilms) return have.size.toLong()
+            files[id] = have + bytes
+            if (last) wholeFilms += id
+            shares.getOrPut(id) { mutableSetOf() } += (group ?: peer.orEmpty())
+            return offset + bytes.size
+        }
+
+        override suspend fun state(id: String): com.chencohen.ptt.talk.BlobState? {
+            if (liveDown) return null
+            return files[id]?.let { com.chencohen.ptt.talk.BlobState(it.size.toLong(), id in wholeFilms) } ?: throw com.chencohen.ptt.talk.BlobException(404, "no such blob")
+        }
+
         override suspend fun delete(id: String) {
             files.remove(id)
             shares.remove(id)
@@ -817,6 +833,10 @@ internal class FakeServer {
             if (left.isEmpty()) delete(id)
         }
     }
+
+    /** The live films (and their indexes) that ended, and whether none can be sent now. */
+    val wholeFilms = mutableSetOf<String>()
+    var liveDown = false
 
     /** Uploads break off once a blob would pass this many bytes (a test's broken network). */
     var breakUploadsAt: Long = Long.MAX_VALUE

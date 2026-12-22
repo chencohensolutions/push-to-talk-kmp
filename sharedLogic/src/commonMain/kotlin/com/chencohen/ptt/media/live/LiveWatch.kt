@@ -17,11 +17,22 @@ import kotlinx.coroutines.launch
  * A live film being watched: its [timeline], which grows while it is filmed, and its bytes from anywhere ([open]). Both are
  * read only while someone watches: [follow] runs as long as its caller does.
  */
-internal class LiveWatch(private val film: LiveSend.Blob, private val index: LiveSend.Blob, private val blobs: BlobApi, private val scope: CoroutineScope) {
+internal class LiveWatch(
+    private val film: LiveSend.Blob,
+    private val index: LiveSend.Blob,
+    private val blobs: BlobApi,
+    private val scope: CoroutineScope,
+    /** The whole index, when this phone has it. */
+    kept: ByteArray? = null,
+) {
     private val _timeline = MutableStateFlow(LiveTimeline())
     val timeline: StateFlow<LiveTimeline> = _timeline.asStateFlow()
 
     private val reader = LiveIndexCrypto.Reader(index.key, index.id)
+
+    init {
+        if (kept != null) runCatching { reader.feed(kept) }.onSuccess { _timeline.value = _timeline.value.with(it) }
+    }
 
     /** Reads the index as it grows, until the film ends; again after a lost connection. Throws when it is gone (404). */
     suspend fun follow() {

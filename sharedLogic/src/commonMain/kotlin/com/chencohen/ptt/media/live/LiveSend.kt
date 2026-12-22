@@ -26,6 +26,8 @@ data class LiveSending(
     val late: Boolean = false,
     /** The quality to film the live in now, in bits a second. */
     val bitrate: Int = LiveSpeed.LEVELS.first(),
+    /** The server has a part of it and its index says where: it can be watched. */
+    val playable: Boolean = false,
     /** Everything is on the server. */
     val done: Boolean = false,
     /** The server won't take it (no longer allowed, or it is full); filming goes on. */
@@ -166,6 +168,9 @@ internal class LiveSend(
     private var lines = 0L
     private var indexSent = 0L
 
+    /** All of the index, which this phone keeps, to watch its own film by. */
+    private var indexAll = ByteArray(0)
+
     /** Lines sealed and not yet on the server: sealed once only, as their number is the nonce. */
     private var indexWaiting = ByteArray(0)
     private var indexWhole = false
@@ -192,6 +197,7 @@ internal class LiveSend(
             }
         }
         files.finishGrowing(film.id, sent = true)
+        files.write(index.id, indexAll, sent = true)
         _state.update { it.copy(done = true, behindMs = 0, late = false) }
         onDone(plain, filmedMs)
     }
@@ -220,7 +226,9 @@ internal class LiveSend(
             val entry = due.removeFirst().entry
             if (entry.kind == LiveEntry.PART) sentMs = entry.atMs + entry.lastsMs
             if (entry.kind == LiveEntry.END) indexWhole = true
-            indexWaiting += LiveIndexCrypto.seal(index.key, index.id, lines++, entry)
+            val sealed = LiveIndexCrypto.seal(index.key, index.id, lines++, entry)
+            indexWaiting += sealed
+            indexAll += sealed
         }
         if (indexWaiting.isEmpty()) return false
         val has = blobs.putLive(index.id, peer, group, indexSent, indexWaiting, indexWhole)
@@ -228,6 +236,7 @@ internal class LiveSend(
         if (took !in 0..indexWaiting.size) throw BlobException(409, "The index didn't fit what the server has")
         indexWaiting = indexWaiting.copyOfRange(took.toInt(), indexWaiting.size)
         indexSent = has
+        if (sentMs > 0 && !_state.value.playable) _state.update { it.copy(playable = true) }
         if (indexWhole && indexWaiting.isEmpty()) indexDone = true
         return true
     }
