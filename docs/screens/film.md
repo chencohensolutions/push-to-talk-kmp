@@ -42,7 +42,7 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 A message with a video, sent once there is something to play. It never plays by itself, so nothing is downloaded before Play, and it stops when it
 is scrolled away, when the chat is left and when the app is (hen: "when user exit the app he stopped downloading").
 
-- **While it is filmed**: a teal "LIVE 12:40" on its first picture, and a row under it (`FilmRow`): Play, a bar whose right end is now, and Live.
+- **While it is filmed**: a teal "LIVE 12:40" in the bottom corner of its first picture (the top of an upright one is scrolled away as the chat opens), and a row under it (`FilmRow`): Play, a bar whose right end is now, and Live.
   Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is then white, and goes back to now.
 - **Nothing new came**: the picture holds and says whose connection it waits for, or that they paused the live. It goes on by itself.
   After waits a live viewer is a little further behind, so it plays 5% faster until it is close again.

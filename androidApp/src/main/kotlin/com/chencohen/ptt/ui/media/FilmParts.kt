@@ -85,9 +85,10 @@ internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentCont
         FilmPicture(play, onTop = !FilmPlays.full, Modifier.fillMaxSize().then(if (play.shown) Modifier else Modifier.size(1.dp)))
         Held(play, message)
     }
-    if (going(item, play) && play?.waiting != true) LiveChip(stringResource(R.string.live_chip, ticking(live.startedAt)), Modifier.align(Alignment.TopStart).padding(8.dp))
+    // At the bottom: the top of an upright film is scrolled away when the chat opens on it.
+    if (going(item, play) && play?.waiting != true) LiveChip(stringResource(R.string.live_chip, ticking(live.startedAt)), Modifier.align(Alignment.BottomStart).padding(8.dp))
     // Over: that it was live, where LIVE was, out of the way while it plays.
-    else if (!going(item, play) && (play == null || !play.playing || play.ended)) WasLiveChip(Modifier.align(Alignment.TopStart).padding(8.dp))
+    else if (!going(item, play) && (play == null || !play.playing || play.ended)) WasLiveChip(Modifier.align(Alignment.BottomStart).padding(8.dp))
 }
 
 /** Over a film that stands still: whose connection it waits for, that its live is paused, or that it can't be played. */
