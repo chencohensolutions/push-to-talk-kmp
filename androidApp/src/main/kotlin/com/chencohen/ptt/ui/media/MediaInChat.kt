@@ -1003,7 +1003,14 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     androidx.compose.runtime.LaunchedEffect(player, sound) { player.volume = if (sound) 1f else 0f }
     val on = shown && !ended && !stands
     androidx.compose.runtime.LaunchedEffect(on) { onPlaying(on) }
-    if (ended) return
+    // Its last picture fades into the first one, which waits under it with ▶; one that ended on the full screen, once that is gone.
+    val last = remember(player) { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(ended) {
+        if (!ended) return@LaunchedEffect
+        if (given != null) kotlinx.coroutines.delay(350)
+        last.animateTo(0f, androidx.compose.animation.core.tween(250))
+    }
+    if (ended && last.value == 0f) return
     // A view of its own for each player: the last one's old picture would flash.
     androidx.compose.runtime.key(player) {
         androidx.compose.ui.viewinterop.AndroidView(
@@ -1013,7 +1020,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
                     ChatClips.seen(clip, player, view)
                 }
             },
-            modifier = Modifier.fillMaxSize().alpha(if (shown) 1f else 0f),
+            modifier = Modifier.fillMaxSize().alpha(if (shown) last.value else 0f),
         )
     }
     if (on) {

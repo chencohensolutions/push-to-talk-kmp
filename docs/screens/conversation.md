@@ -1236,7 +1236,7 @@ previews are on it, and its videos' previews too, unless the chat has Download v
 on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
 plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from
 the clip's first drawn frame; a speaker button in its top end corner turns the sound on for the chat's clips (until
-the app closes); once it ended, the first frame and ▶ show again (2026-11-28, hen: "autoplay muted when on screen, no
+the app closes); once it ended, its last picture fades into the first frame with ▶ (2026-11-28, hen: "autoplay muted when on screen, no
 loop, unmute button"; `ClipInChat`). A file is a row with its name and size in the same frame. A long press
 selects it, as any message; a tap opens the viewer (docs/screens/viewer.md). Until the preview is there
 (downloading, or fetched again after the cache was cleared), the picture's shape is held in the Raised colour, so
