@@ -263,6 +263,8 @@ internal fun ComposeBubble(
                 value = field,
                 onValueChange = changed@{ v ->
                     if (com.chencohen.ptt.messaging.MessageBar.sentAgain(v.text, gone[0] as String, android.os.SystemClock.uptimeMillis() - gone[1] as Long)) return@changed
+                    // New words begin: the same ones may be written again at once, letter by letter.
+                    if (v.text.isNotEmpty()) gone[0] = ""
                     val before = field
                     val next = if (v.text.length > 4_000) v.copy(text = v.text.take(4_000)) else v
                     field = next
