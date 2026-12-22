@@ -49,6 +49,8 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 - **Over**: a dark "○ Streamed live" stands where LIVE was, so it is told from an ordinary video (hen, 2026-12-22: "i want some indication in
   the bubble that it was a live stream"); it is away while the film plays. Its length is in the row under it, and it plays as any video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
+  In the chat a film can stand twice, in its bubble and over its thread's latest part: the one tapped has the moving picture, or the one
+  more on the screen once it shows over twice as much (`FilmSeats`; 2026-12-22, hen: "the video freezes i can hear audio"). The other shows its still picture.
   My own film opens as its original, by a player of its own: it goes on from where the bubble was, and closed, the bubble gets that player and plays on (hen, 2026-12-22; `VideoHandOver`).
   "Live · started 21:04", then "Dana finished filming".
 - **Push over the live film** (hen, 2026-12-22: "maybe add push button when viewing live?", "i want to be able to see their expressions"): on the

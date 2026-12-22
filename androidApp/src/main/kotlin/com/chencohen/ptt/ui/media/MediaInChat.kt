@@ -768,7 +768,7 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
         // are in the row under it ([ClipRow]), and nothing is over the picture.
         val own = remember(key) { ClipPlay() }
         val play = clip ?: own
-        if (item.live != null) FilmOverPicture(message, item) else if (item.kind == MediaKind.VIDEO && item.clip != null) ClipInChat(message.id, item, play)
+        if (item.live != null) FilmOverPicture(message, item, play) else if (item.kind == MediaKind.VIDEO && item.clip != null) ClipInChat(message.id, item, play)
         // While its clip is made here (mine, in a draft or waiting to go) its progress is in the end corner, beside the
         // upload's cloud (2026-12-06, hen: "the encoding progress should be where the cloud progress is"), so ▶ stays plain.
         val encodings = LocalEncoding.current
@@ -951,7 +951,7 @@ internal class ClipPlay(val auto: Boolean = true) {
 /** The one row of controls under video [item] in its bubble, whichever kind it is; [open]: the full screen. */
 @Composable
 internal fun VideoStrip(message: TextMessage, item: AttachmentContent, clip: ClipPlay, ink: Color, open: () -> Unit) =
-    if (item.live != null) FilmRow(message, item, ink) else ClipRow(item, clip, ink, open)
+    if (item.live != null) FilmRow(message, item, clip, ink) else ClipRow(item, clip, ink, open)
 
 /** The controls under a video in the chat. What isn't here to be played opens the full screen ([open]). */
 @Composable
@@ -1237,7 +1237,7 @@ internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemI
             .clickable(role = androidx.compose.ui.semantics.Role.Image) { spot.claim(); open() },
     ) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
-        if (playing && item.live != null) FilmOverPicture(message, item)
+        if (playing && clip != null && item.live != null) FilmOverPicture(message, item, clip)
         else if (playing && clip != null && item.clip != null) ClipInChat(message.id, item, clip)
         if (item.kind == MediaKind.VIDEO && !playing) Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
             Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -1271,7 +1271,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
             .clickable { spot.claim(); open() },
     ) {
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
-        if (clip != null && item.live != null) FilmOverPicture(message, item, top)
+        if (clip != null && item.live != null) FilmOverPicture(message, item, clip, top)
         else if (clip != null && item.clip != null) ClipInChat(message.id, item, clip)
         if (item.kind == MediaKind.VIDEO && clip == null) Box(Modifier.align(Alignment.Center).size(56.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
             Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))

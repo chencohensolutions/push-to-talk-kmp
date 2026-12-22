@@ -283,6 +283,48 @@ internal object FilmPlays {
         return me
     }
 
+    // The places in the chat, or in the page over it, that show the film that plays (FilmSeats): which is over the chat, and how much of each is seen.
+    private class Seat(val top: Any?, var seen: Float = 0f)
+    private val seats = LinkedHashMap<Any, Seat>()
+
+    /** Which of them has the picture, in the chat (null) and in each page over it. */
+    private val holders = androidx.compose.runtime.mutableStateMapOf<Any?, Any>()
+    private var tapped: Any? = null
+
+    /** Whether [place] has the film's picture. */
+    fun has(place: Any, on: Any?): Boolean = top === on && holders[on] === place
+
+    /** The film was played or moved by the controls of [place]: its picture goes there. */
+    fun claim(place: Any) {
+        tapped = place
+        seats[place]?.let { holders[it.top] = place }
+    }
+
+    /** [seen] of [place] is on the screen. */
+    fun seen(place: Any, seen: Float) {
+        val seat = seats[place] ?: return
+        if (seat.seen == seen) return
+        seat.seen = seen
+        choose(seat.top)
+    }
+
+    private fun choose(on: Any?) {
+        val there = seats.filterValues { it.top === on }.mapValues { it.value.seen }
+        val now = com.chencohen.ptt.media.live.FilmSeats.pick(there, holders[on] ?: tapped?.takeIf { it in there })
+        if (now == null) holders.remove(on) else if (holders[on] !== now) holders[on] = now
+    }
+
+    /** [place], in what is [on] top (null: the chat), shows the film that plays while this is composed. */
+    @Composable
+    fun Seated(place: Any, on: Any?) = DisposableEffect(place, on) {
+        seats[place] = Seat(on)
+        choose(on)
+        onDispose {
+            seats.remove(place)
+            choose(on)
+        }
+    }
+
     private val left = HashMap<String, Long>()
     private var shows = 0
 

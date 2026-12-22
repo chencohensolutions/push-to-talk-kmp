@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,14 +72,17 @@ private fun key(message: TextMessage, item: AttachmentContent) = "${message.id}/
 /**
  * What a film of Film live has over its picture in the chat (docs/screens/film.md): the film itself once Play was
  * tapped, "LIVE 12:40" while it is filmed, "Streamed live" once it is over, and why nothing moves. It never plays by itself.
+ * [place]: where this is, as the controls under it know it ([FilmRow]): the film may be in the chat twice, and one has its picture.
  */
 @Composable
-internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentContent, top: Any? = null) {
+internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentContent, place: Any, top: Any? = null) {
     val live = item.live ?: return
     val play = FilmPlays.of(key(message, item))
     FilmPlays.Shows(key(message, item))
     if (play != null) {
-        FilmPicture(play, onTop = FilmPlays.top === top, Modifier.fillMaxSize().then(if (play.shown) Modifier else Modifier.size(1.dp)))
+        FilmPlays.Seated(place, top)
+        Box(Modifier.matchParentSize().onGloballyPositioned { at -> FilmPlays.seen(place, if (at.isAttached) at.boundsInWindow().let { maxOf(0f, it.width) * maxOf(0f, it.height) } else 0f) })
+        FilmPicture(play, onTop = FilmPlays.has(place, top), Modifier.fillMaxSize().then(if (play.shown) Modifier else Modifier.size(1.dp)))
         Held(play, message)
     }
     // At the bottom: the top of an upright film is scrolled away when the chat opens on it.
@@ -167,7 +172,7 @@ private class FilmHands(private val context: android.content.Context, private va
 
 /** Under a film's picture in the chat: play or pause, the bar whose right end is now, and Live or how long it is. */
 @Composable
-internal fun FilmRow(message: TextMessage, item: AttachmentContent, ink: Color) {
+internal fun FilmRow(message: TextMessage, item: AttachmentContent, place: Any, ink: Color) {
     val clips = LocalClips.current
     val context = LocalContext.current
     val key = key(message, item)
@@ -178,7 +183,8 @@ internal fun FilmRow(message: TextMessage, item: AttachmentContent, ink: Color) 
     if (going && play == null) ticking(item.live?.startedAt ?: 0)
     val now = filmNow(item, play, going)
     VideoRow(
-        now, rememberSeeking(play), ink, hands::toggle, seek = { hands.seek(it, now.length, going) }, Modifier.testTag("film-row"), toLive = hands::toLive,
+        now, rememberSeeking(play), ink, toggle = { FilmPlays.claim(place); hands.toggle() }, seek = { FilmPlays.claim(place); hands.seek(it, now.length, going) },
+        Modifier.testTag("film-row"), toLive = { FilmPlays.claim(place); hands.toLive() },
         // Only to turn it on again: off, the row says so.
         sound = if (play != null && FilmPlays.muted) false else null, turnSound = { FilmPlays.mute(false) },
         playTag = "film-play", seekTag = "film-seek",
