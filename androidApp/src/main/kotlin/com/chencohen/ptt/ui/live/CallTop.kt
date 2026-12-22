@@ -73,6 +73,7 @@ import com.chencohen.ptt.talk.live.CallOfLive
 import com.chencohen.ptt.talk.live.ChatLive
 import com.chencohen.ptt.talk.live.FullScreen
 import com.chencohen.ptt.talk.live.LiveRect
+import com.chencohen.ptt.talk.live.PillPush
 import com.chencohen.ptt.talk.live.VideoView
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.contacts.HangUpDisc
@@ -160,19 +161,36 @@ internal fun CallTop(
     // Without the bar, their push in a chat I silenced keeps its pill (Silence lit on it: RowItem.silenced), and their
     // voice that ended is the chip in its place (FloatChip).
     val shownLive = if (floating != null && live.muted && live.silenced.isNotEmpty()) live.copy(talkers = live.everyone) else live
-    val chip = floating?.chip?.takeIf { it.chat == chat }
-    val people = CallOfLive.people(shownLive).ifEmpty {
-        chip?.let { listOf(CallCard.Person(it.user, CallCard.Way.PUSH, it.since)) }.orEmpty()
-    }
+    // Its Push is held by a finger here (FloatingPush.onHold): the pill and its Push stay under it whatever else changes.
+    var holding by remember(chat) { mutableStateOf(false) }
+    val chipKept = remember(chat) { arrayOfNulls<com.chencohen.ptt.talk.live.ChipItem>(1) }
+    val chipNow = floating?.chip?.takeIf { it.chat == chat }?.also { chipKept[0] = it }
+        ?: chipKept[0]?.takeIf { floating != null && holding }?.copy(holding = true)
+    val livePeople = CallOfLive.people(shownLive)
+    if (!holding && livePeople.any { !it.mine }) chipKept[0] = null
+    // My held answer is said on its Push (its glow and time), not by a pill of mine beside theirs.
+    val answering = chipNow != null && livePeople.none { it.handsFree }
+    val chip = chipNow?.takeIf { answering && livePeople.none { !it.mine } }
+    val people = if (chip != null) listOf(CallCard.Person(chip.user, CallCard.Way.PUSH, chip.since))
+        else if (answering && holding) livePeople.filter { !it.mine } else livePeople
     @Suppress("UNUSED_EXPRESSION") holdTick
     // Not someone who hung up (by them, or by me: "" is mine) or said they stopped: as in the UI lab, they leave at once.
     val held = hold.people(people, System.currentTimeMillis()) { u -> com.chencohen.ptt.talk.live.CallChatKeep.leftAt(live, u) }
+    // Its time over, swiped up, or my hands-free started from it: it leaves as it was, grey with its ■, not as if they
+    // talked again.
+    val chipDrawn = chip ?: chipKept[0]?.takeIf { floating != null && livePeople.all { it.mine } }
+    // My hands-free from their pill was stopped: what still leaves of it stays where it stood, its capsule with it
+    // (its tile hopped up to the call's usual place as it faded).
+    val runWas = remember(chat) { booleanArrayOf(false) }
+    if (floating?.run == true) runWas[0] = true else if (held.isEmpty() || held.any { !it.mine }) runWas[0] = false
+    val runGoing = floating != null && !floating.run && runWas[0]
     val plan = CallCard.plan(held)
     // Looked at again once what is held would be let go.
     LaunchedEffect(held.size != people.size, holdTick) { if (held.size != people.size) { kotlinx.coroutines.delay(CallHold.HOLD_MS + 100); holdTick++ } }
-    // The call's time; kept through the moment its end clears it (no 0:00 flash before the call-ended pill).
+    // The call's time; kept once its end clears it (no 0:00 flash before the call-ended pill, or as the pill
+    // leaves).
     val sinceKept = remember(chat) { longArrayOf(0L) }
-    val since = CallOfLive.since(live)?.also { sinceKept[0] = it } ?: sinceKept[0].takeIf { it > 0L && held.isNotEmpty() } ?: System.currentTimeMillis()
+    val since = CallOfLive.since(live)?.also { sinceKept[0] = it } ?: sinceKept[0].takeIf { it > 0L } ?: System.currentTimeMillis()
     // They ended the call I was in (CallEnded; 2026-12-09, hen: the call-ended pill on the new pill, every screen): the
     // call narrows to my face with a crossed microphone where the time was, the others leaving sideways, then it leaves
     // up past the top after CallEnded.SHOW_MS or at a tap.
@@ -209,7 +227,7 @@ internal fun CallTop(
             else CallCard.place(plan, screen, full, ui, CallTopRoom.mineAt, allowAlone = true)
         if (end == null && CallOfLive.ME in placed.tiles) lastWithMe[0] = placed
         val ending = end?.takeIf { !endGone }?.let { lastWithMe[0] }?.let { CallCard.ended(it, CallOfLive.ME, screen) }?.let { if (endAway) it.away() else it }
-        val target = FloatingPush.targets(CallMotion.targets(placed, ending, CallOfLive.ME), plan, floating, chip?.user, rtl)
+        val target = FloatingPush.targets(CallMotion.targets(placed, ending, CallOfLive.ME), plan, floating, floating?.run == true || runGoing, chip?.user, holding, screen)
         if (startFrom != null && motion.from.isEmpty() && motion.to.isEmpty()) {
             motion.from = startFrom
             motion.to = startFrom
@@ -241,9 +259,16 @@ internal fun CallTop(
         } else {
             // What the window must hold: the call where it rests now and where it goes, a margin for the shadow.
             val all = if (ending != null) listOf(ending.shell, ending.copy().away().shell)
-                else listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray(), target[FloatingPush.SILENCE]?.rect())
+                // My hands-free started from their pill: the call stands around the capsule (PillPush.shift).
+                else if (floating?.run == true || runGoing) target.values.map { it.rect().let { r -> r.copy(h = r.h + 6f) } }
+                else listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray(), target[FloatingPush.SILENCE]?.rect(),
+                    // Push's glow and my time under it: the window keeps their room, so it never changes under the finger.
+                    target[FloatingPush.PUSH]?.rect()?.let { it.copy(x = it.x - 6f, y = it.y - 6f, w = it.w + 12f, h = it.h + 12f + FloatingPush.TIME_DP) })
             if (all.isNotEmpty()) SideEffect {
-                inWindow(all.minOf { it.x } - 12f, all.minOf { it.y } - 12f, all.maxOf { it.x + it.w } + 12f, all.maxOf { it.bottom } + 12f)
+                // In Hebrew the frames are drawn mirrored (Modifier.at): the window's sides are the screen's own.
+                val from = all.minOf { it.x } - 12f
+                val to = all.maxOf { it.x + it.w } + 12f
+                inWindow(if (rtl) screen.width - to else from, all.minOf { it.y } - 12f, if (rtl) screen.width - from else to, all.maxOf { it.bottom } + 12f)
             }
         }
 
@@ -312,7 +337,9 @@ internal fun CallTop(
                     val theirs = identity?.let { arriving[it] }
                     CallPerson(
                         user = user, mine = mine, name = if (mine) me else nameOf(user), look = look,
-                        ring = rings(mine, user.takeIf { !mine }), level = if (mine) mic else if (look.ring > 0.5f || live.talkers.size <= 1) heard else heard * 0.6f,
+                        // They stopped: grey and still, with ChipBadge's ■ over it.
+                        ring = if (user == chipDrawn?.user) chipTrack() else rings(mine, user.takeIf { !mine }),
+                        level = if (mine) mic else if (user == chipDrawn?.user) 0f else if (look.ring > 0.5f || live.talkers.size <= 1) heard else heard * 0.6f,
                         dragged = mine && dragAt != null,
                     ) { box ->
                         if (mine) {
@@ -354,6 +381,7 @@ internal fun CallTop(
                     }
                     // Without the bar: a tap on a push pill (or the chip) opens the floating chat's drawer, a swipe up puts it away.
                     if (floating != null && look.ring > 0.5f && look.video < 0.01f) {
+                        if (chipDrawn != null && user == chipDrawn.user) ChipBadge(chipDrawn, look)
                         Box(
                             Modifier.at(look).testTag(if (user == chip?.user) "call-chip" else "call-pill-tap-${user.ifEmpty { "me" }}")
                                 .pointerInput(chat) { detectTapGestures { floating.onPill(chat) } }
@@ -386,6 +414,10 @@ internal fun CallTop(
             Box(Modifier.at(l).graphicsLayer { alpha = l.alpha }, contentAlignment = Alignment.Center) {
                 com.chencohen.ptt.ui.contacts.SilenceButton(l.w.dp, floating.silenced, "call-pill-silence") { floating.onSilence(chat, !floating.silenced) }
             }
+        }
+        // They stopped: the app's Push with its halves in Silence's place (2026-12-22, hen; docs/screens/mocks/pill-push, B).
+        if (floating != null) looks[FloatingPush.PUSH]?.takeIf { it.alpha > 0.001f }?.let { l ->
+            ChipPush(chat, l, floating, runGoing || FloatingPush.PUSH !in target, holding, live.mine?.takeIf { it.live && !it.handsFree }?.since, mic) { holding = it }
         }
         // My window tapped: grown in place, each one's line in their colour with their name, who sees it all said under.
         // A tap, or 6 s, puts it back.
@@ -516,8 +548,12 @@ internal fun callRings(chat: String): (mine: Boolean, user: String?) -> androidx
  * The call's pill over other apps without the floating bar (2026-12-19, hen chose "C, no bar" of
  * docs/screens/mocks/floating-bar-rethink; FloatingCall): their push alone gets Silence at its end ([SILENCE]) ([silenced]: lit,
  * the chat's 5-minute mute, BarButtons.Silence), a tap on a push pill opens the floating chat's drawer ([onPill]), a
- * swipe up puts it away ([onAway]), and their voice that ended is the chip ([chip]: their face only, smaller, with
- * the chat's [unread] count on its corner) in the same place, in the call's one move.
+ * swipe up puts it away ([onAway]). Their voice that ended is the [chip]: the same pill in the same place for 10 s, its
+ * ring grey, a ■ on it and the chat's [unread] count on its corner, with the app's Push and its halves ([PUSH], PillPush)
+ * in Silence's place: [onHold] as a finger goes down on it and lifts (send false: a tap, nothing is sent), [onLock] let go
+ * on a half (hands-free voice, urgent while someone can't hear, or video), [onWarm] the camera as the finger nears it. A
+ * chat I silenced keeps its lit Silence there instead, so it can be undone. [run]: my hands-free started there goes on, so
+ * the capsule stays with its teal microphone: [onStop], and [onCamera] for what [mute] offers.
  */
 internal class FloatingPush(
     val chip: com.chencohen.ptt.talk.live.ChipItem?,
@@ -526,35 +562,47 @@ internal class FloatingPush(
     val onPill: (chat: String) -> Unit,
     val onSilence: (chat: String, on: Boolean) -> Unit,
     val onAway: (chat: String, chip: Boolean) -> Unit,
+    val onHold: (chat: String, on: Boolean, send: Boolean) -> Unit,
+    val cantHear: Boolean,
+    val run: Boolean,
+    val mute: com.chencohen.ptt.talk.live.MuteGesture.Target?,
+    val onLock: (chat: String, kind: com.chencohen.ptt.talk.live.LockKind) -> Unit,
+    val onCamera: (chat: String, on: Boolean) -> Unit,
+    val onStop: (chat: String) -> Unit,
+    val onWarm: (chat: String, on: Boolean) -> Unit,
+    val onAskCamera: (chat: String) -> Unit,
 ) {
     companion object {
         /** Silence's key among the call's items: it moves with them. */
         const val SILENCE = "silence"
         /** Silence's size beside the 44 dp push pill, and its gap. */
         const val SILENCE_DP = 40f
-        const val GAP_DP = 6f
-        /** The chip's frame: their face 28 dp in its ring. */
-        const val CHIP_DP = 36f
+        const val GAP_DP = 10f
+        /** The key of Push with its halves (PillPush). */
+        const val PUSH = "answer"
+        /** The room my time takes under Push while I hold it. */
+        const val TIME_DP = 26f
 
         /**
-         * [target] with the chip and Silence (no change in the app, [floating] null): the chip's person shrunk round its
-         * pill's centre; Silence just after their one push pill while nobody is hands-free (a call has its own buttons).
+         * [target] with Silence, or once they stopped Push, just after their one push pill while nobody is hands-free (a
+         * call has its own buttons, but for my hands-free started from that Push: the capsule stays where it was and the
+         * call stands clear of it). The frames are drawn mirrored in Hebrew, so "after" is the left there. No change in
+         * the app ([floating] null).
          */
-        fun targets(target: Map<String, CallLook>, plan: CallCard.Plan, floating: FloatingPush?, chipUser: String?, rtl: Boolean): Map<String, CallLook> {
-            if (floating == null) return target
+        fun targets(target: Map<String, CallLook>, plan: CallCard.Plan, floating: FloatingPush?, run: Boolean, chipUser: String?, holding: Boolean, screen: CallCard.Screen): Map<String, CallLook> {
+            if (floating == null || CallMotion.ENDED in target) return target
+            fun capsule(r: com.chencohen.ptt.talk.live.LiveRect) = CallLook(r.x, r.y, r.w, r.h, r.h / 2)
             val out = LinkedHashMap(target)
-            if (chipUser != null) {
-                val key = CallMotion.person(chipUser)
-                out[key]?.let { l -> out[key] = l.copy(x = l.x + (l.w - CHIP_DP) / 2, y = l.y + (l.h - CHIP_DP) / 2, w = CHIP_DP, h = CHIP_DP, corner = CHIP_DP / 2) }
-                return out
-            }
             val theirs = plan.pushers.lastOrNull { it != CallOfLive.ME }
             if (plan.kind == CallCard.Kind.NONE && theirs != null) {
-                val pills = plan.pushers.mapNotNull { out[CallMotion.person(it)] }
-                // At the end in the language's order: the right in English, the left in Hebrew.
-                val end = (if (rtl) pills.minByOrNull { it.x } else pills.maxByOrNull { it.x + it.w }) ?: return out
-                val x = if (rtl) end.x - GAP_DP - SILENCE_DP else end.x + end.w + GAP_DP
-                out[SILENCE] = CallLook(x, end.y + (end.h - SILENCE_DP) / 2, SILENCE_DP, SILENCE_DP, SILENCE_DP / 2)
+                val end = plan.pushers.mapNotNull { out[CallMotion.person(it)] }.maxByOrNull { it.x + it.w } ?: return out
+                if (holding || run || (chipUser != null && !floating.silenced)) out[PUSH] = capsule(PillPush.beside(end.rect()))
+                else out[SILENCE] = CallLook(end.x + end.w + GAP_DP, end.y + (end.h - SILENCE_DP) / 2, SILENCE_DP, SILENCE_DP, SILENCE_DP / 2)
+            } else if (run) {
+                val at = PillPush.standing(screen)
+                val (dx, dy) = PillPush.shift(target[CallMotion.SHELL]?.rect(), plan.pushers.isNotEmpty(), at)
+                for ((k, l) in target) out[k] = l.copy(x = l.x + dx, y = l.y + dy)
+                out[PUSH] = capsule(at)
             }
             return out
         }

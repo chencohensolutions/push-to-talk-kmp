@@ -830,7 +830,7 @@ internal object FloatingRow {
         // Only what the floating view's row holds (nothing with the app in front), and never a chat the call draws.
         val floating = com.chencohen.ptt.FloatingWindows.floating.row.map { it.chat }
         return com.chencohen.ptt.talk.live.OtherChatPills.of(view.live.keys, own, shownAsTheirs, floating) {
-            com.chencohen.ptt.talk.live.CallOfLive.onTop(view.chat(it))
+            com.chencohen.ptt.talk.live.CallOfLive.onTop(FloatingCall.heardLive(view, it))
         }.mapNotNull { c ->
             view.chat(c).newest?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since) }
         }
@@ -848,7 +848,7 @@ internal object FloatingRow {
         // Nor for a chat in a call, ever (2026-12-09, hen: the old row goes): only the call draws hands-free, and the
         // call-ended pill is the call's too (CallEnded).
         val callDrawn = FloatingCall.chat != null ||
-            rowChat()?.let { com.chencohen.ptt.talk.live.CallOfLive.onTop(view(context).chat(it)) } == true
+            rowChat()?.let { com.chencohen.ptt.talk.live.CallOfLive.onTop(FloatingCall.heardLive(view(context), it)) } == true
         val out = outside.takeIf { !callDrawn }
         // Their video shows once its picture's shape is known: until then their pill stays, so the pill grows once,
         // straight to the right size (2026-11-25, hen: "the video size aspect ratio that comes in delay").

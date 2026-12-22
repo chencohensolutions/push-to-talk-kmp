@@ -131,9 +131,17 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   with a duration, `MuteLength`; talk.md, "Dismiss a push"): their plain pushes are saved as silent missed pushes,
   they are told, the countdown "<name> muted for 1 h" has Undo, the floating bar's Silence shows lit for the
   hour, and urgent pushes still come through. Before, it was an Android preference of its own the rest of the app
-  didn't know. A tap opens that conversation's Talk screen. When it ends it goes at once (2026-11-25, hen: "show
-  notification only if i missed the stream"): a push that was heard, played or live in the room, leaves nothing in
-  the shade.
+  didn't know. A tap opens that conversation's Talk screen. When it ends it goes at once, and the push stays as a
+  **Heard push**.
+- **Heard push** (2026-12-22, hen: "i want to be able to see notification like it was text, if i replied from the pill the
+  notification dismissed"; it replaces 2026-11-25's "show notification only if i missed the stream"; shared
+  `HeardPushes`, `HeardPushesTest`; `HeardNotices`): a push heard outside its chat stays in the shade as a text would, on
+  the Messages channel but **silent** (its voice was the sound) and with no badge in the app (it was heard). One per
+  chat, up to 7 lines: each push's words once they came, else "Talk · 0:06" or "Video · 0:06"; a hands-free push's
+  renewals are one line. **Reply**, **Play** (the newest) and **Mark as read**; a tap opens the chat. It goes when I
+  answer (Push from the pill or anywhere, once let go; a quick tap sends nothing and leaves it, a text from the floating chat, a typed reply), when the chat is opened or
+  read, here or on another phone of mine, or with a swipe. None for a push heard with its chat or its floating chat
+  open, or while I was talking there too (a call).
 - **Missed push** (the Talk channel, high importance, the chosen Notification sound): only for a push the user didn't hear: Notify only,
   muted for an hour, the phone couldn't play it, or it reached the phone too late to play (over 30 s old, the app
   not on screen). "Missed push from Sharon" ("Missed video push from Sharon", "… in Family" in a group), "Tap to open
@@ -646,13 +654,36 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
 - **The drawer's bottom row** stays Silence · text box · Push · Hang up, with **Push at its full 60 dp** (it was
   0.8 of it). Its Push now holds its chat's room while it shows (`Messaging.pushShowing`), as the bar's did, so a press
   goes live at once.
-- **The chip** (shared `FloatChip`, `FloatChipTest`): when their voice ends, the pill shrinks into a chip in the same
-  place, in one 300 ms move: their face at 28 dp in their ring colour (a 36 dp frame) with the chat's unread count on
-  its corner (`call-chip`, `call-chip-unread`; `float_chip`, `float_chip_unread`). It stays **30 s**
-  (`FloatChip.SHOW_MS`), then leaves through the top. A tap opens the drawer, a swipe up dismisses it, a new voice
-  grows it back into the pill. One chip, the newest; none while the drawer is open, while anything else floats, or
-  while the chat is in a call the call's pill draws. It replaces the bar staying after a voice (`FloatingView.barStays`,
-  now the bar's only).
+- **Their pill stays 10 s after they stop, with Push to answer** (2026-12-22, hen: "when someone sends me audio or
+  video, i want that his pill will stay for 10 seconds after it end so i can reply to his easily", "some indication that
+  he stopped transmitting", "tapping on his face will open the floating window"; Fable's A of
+  docs/screens/mocks/pill-reply; shared `FloatChip`, `FloatChipTest`; `ui/live/ChipParts.kt`). Before (2026-12-19) it
+  shrank at once to a 28 dp face for 30 s that only opened the drawer.
+  - **They stopped**: the face stays where it is (44 dp). Its ring stops moving and goes from their colour to grey,
+    and a grey ■ sits on the face's lower right. Nothing shows how much of the 10 s (`FloatChip.SHOW_MS`) is left
+    (2026-12-22, hen: "i don't want the countdown Indication"; the mock's emptying arc is gone) (`call-chip`, `call-chip-stopped`; the chat's unread count above it, `call-chip-unread`). Never teal, never red.
+  - **The app's Push in Silence's place** (2026-12-22, hen: "we need to think about the push button"; B of
+    docs/screens/mocks/pill-push; the shared `PillPush`, `PillPushTest`; drawn by the chat's own `TwoHalves`): a 48 dp
+    coral Push (`call-chip-push`) with the camera on its left and the lock on its right, in either language, the
+    capsule after their face (its left in Hebrew). Held it talks to them, let go it sends; a tap sends nothing, a tap on
+    a half only says how ("Hold the microphone and slide here", under it, at the capsule's end away from the
+    face in both languages, clear of the screen's edge). While held it glows with my voice, my time is
+    under it (`call-chip-time`), the 10 s stand still, and no pill of mine comes beside theirs. In a chat I silenced the
+    lit Silence stays there instead, so it can be undone. (First, the same day, a Push alone with no slides.)
+  - **Let go on a half: hands-free from the pill** (`PillRun`): on the lock hands-free voice (urgent on the bell, while
+    someone can't hear), on the camera hands-free video. The capsule stays under the thumb as the chat's does: the teal
+    microphone, a tap stops, the camera half turns my camera on or off. My call's pill stands before it in the same row;
+    a videos' card, or a pill too wide for the row, under it. Once I stop, all of it leaves: no fresh 10 s. Hands-free
+    started elsewhere has only the call's pill, as before.
+  - **After my answer** a coral ✓ takes the ■'s place for 1.5 s (`call-chip-sent`) and a fresh 10 s starts.
+  - **A tap on the face opens the floating chat's drawer**, a swipe up puts the pill away, a new voice of theirs makes it
+    the live pill again (a Push held then goes on).
+  - **Hands-free and video**: their video's tile, or their hands-free pill, moves into the ended pill in the call's one
+    300 ms move. It comes as they stop, or once the call is over, not in a gap between two of their pushes, and not after a Hang up.
+  - **A push that played late** (it reached the phone asleep, so it plays after they stopped) has the same pill while it
+    plays, and the 10 s start when its sound ends (`CallOfLive.withPlaying`; before, the old row's capsule, which went
+    and the ended pill came elsewhere). When its time is over the pill leaves grey, as it was.
+  - One at a time, the newest; none while the drawer is open, while another chat's voice floats, or in the app itself.
 - **The call's pill opens the drawer too** (2026-12-20, hen, on the S25 with only the hands-free pill at the top: "i
   thought that no bar is with option to expand the pill into floating window with hangout and chat"; shared
   `FloatingView.callTap`, calls.md "The call at the top"): a tap on the hands-free call's pill or card over other apps
