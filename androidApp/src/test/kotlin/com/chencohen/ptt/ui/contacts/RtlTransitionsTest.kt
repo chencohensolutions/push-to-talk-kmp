@@ -69,8 +69,8 @@ class RtlTransitionsTest {
 
     @Test
     fun facesStandSideBySideAcrossTheRow() {
-        // 22 dp faces 4 dp apart: 13 fit in 336 dp, and "+N" comes only past that.
-        assertEquals(13, marksAcross(androidx.compose.ui.unit.Dp(336f)))
+        // 30 dp faces (2026-12-15, hen; they were 22) 4 dp apart: 10 fit in 336 dp, and "+N" comes only past that.
+        assertEquals(10, marksAcross(androidx.compose.ui.unit.Dp(336f)))
         assertEquals(2, marksAcross(androidx.compose.ui.unit.Dp(10f)))
     }
 
