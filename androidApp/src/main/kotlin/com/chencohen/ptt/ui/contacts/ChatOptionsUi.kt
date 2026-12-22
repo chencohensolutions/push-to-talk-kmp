@@ -667,12 +667,6 @@ private fun ThisPhoneRow(ui: ChatOptionsUi) {
             stringResource(R.string.chat_option_talk_button), LibraryIcons.Talk, view.showPush, LibraryColors.Accent, "chat-options-show-push",
             description = stringResource(R.string.chat_option_show_push),
         ) { ui.set(ChatOption.SHOW_PUSH, !view.showPush) }
-        // The new way of writing or the old one (DraftLook), for every chat on this phone.
-        val context = androidx.compose.ui.platform.LocalContext.current
-        ChipButton(
-            stringResource(R.string.chat_option_draft_bubble), LibraryIcons.Edit, DraftLook.bubble, LibraryColors.Accent, "chat-options-draft-bubble",
-            description = stringResource(R.string.chat_option_draft_bubble_hint),
-        ) { DraftLook.set(context, !DraftLook.bubble) }
         val choice = when {
             !view.floatingOwn -> stringResource(if (view.floatingInSettings) R.string.chat_option_floating_settings_on else R.string.chat_option_floating_settings_off)
             else -> stringResource(if (view.floatingInSettings) R.string.chat_option_floating_off_here else R.string.chat_option_floating_on_here)

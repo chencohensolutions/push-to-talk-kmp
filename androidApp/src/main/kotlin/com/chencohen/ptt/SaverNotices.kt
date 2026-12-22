@@ -17,30 +17,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * This phone saves its battery (2026-12-22, hen; sharedLogic's BatterySaver.kt): one silent notification as it begins,
- * a heads-up when someone connects it all the same, with Disconnect, and the look that tells the server once it was
- * charged ([look]).
+ * This phone saves its battery (2026-12-22, hen; sharedLogic's BatterySaver.kt): a heads-up when
+ * someone connects it all the same, with Disconnect, and the look that tells the server once it was charged ([look]).
+ * No notification as the saving begins (hen, the same day: "it is annoying"); home's card says it.
  */
 object SaverNotices {
-    private const val SAVING = 9_200_001
     private const val TAG_CONNECTED = "saver-connected"
 
     fun watch(app: TalkApp) {
         app.scope.launch {
             messagingState(app).map { it.saver.own }.distinctUntilChanged().collect { own ->
-                if (own) {
-                    // Begun before the app was started again: told already.
-                    val told = app.getSharedPreferences("saver", Context.MODE_PRIVATE)
-                    if (!told.getBoolean("told", false)) {
-                        told.edit().putBoolean("told", true).apply()
-                        saving(app)
-                    }
-                    lookAgain(app, plugged = false)
-                } else {
-                    app.getSharedPreferences("saver", Context.MODE_PRIVATE).edit().remove("told").apply()
-                    manager(app).cancel(SAVING)
-                    app.getSystemService(AlarmManager::class.java).cancel(action(app, SaverActionReceiver.LOOK, ""))
-                }
+                if (own) lookAgain(app, plugged = false)
+                else app.getSystemService(AlarmManager::class.java).cancel(action(app, SaverActionReceiver.LOOK, ""))
             }
         }
         app.scope.launch {
@@ -55,21 +43,6 @@ object SaverNotices {
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
-    private fun saving(context: Context) {
-        val percent = messagingState(context).value.saver.percent
-        val open = PendingIntent.getActivity(context, SAVING, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val body = context.getString(R.string.saver_own_body, percent)
-        post(context, null, SAVING, NotificationCompat.Builder(context, Notifications.QUIET_CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.saver_own_title))
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .setSilent(true)
-            .addAction(0, context.getString(R.string.saver_own_skip), action(context, SaverActionReceiver.SKIP, "")))
-    }
-
     /** "Sharon connected your phone", on the messages' channel: a heads-up with its sound. */
     private fun connected(context: Context, chat: String, who: String) {
         val state = messagingState(context).value
@@ -82,7 +55,7 @@ object SaverNotices {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        post(context, TAG_CONNECTED, chat.hashCode(), NotificationCompat.Builder(context, Notifications.SOFT_CHANNEL)
+        post(context, chat.hashCode(), NotificationCompat.Builder(context, Notifications.SOFT_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(Gendered.string(context, R.string.saver_connected_you, who, name))
             .setContentText(body)
@@ -93,8 +66,8 @@ object SaverNotices {
             .addAction(0, context.getString(R.string.saver_disconnect), action(context, SaverActionReceiver.DISCONNECT, chat)))
     }
 
-    private fun post(context: Context, tag: String?, id: Int, notification: NotificationCompat.Builder) {
-        runCatching { manager(context).notify(tag, id, notification.build()) }.onFailure { Log.w("Saver", "notification", it) }
+    private fun post(context: Context, id: Int, notification: NotificationCompat.Builder) {
+        runCatching { manager(context).notify(TAG_CONNECTED, id, notification.build()) }.onFailure { Log.w("Saver", "notification", it) }
     }
 
     private fun action(context: Context, action: String, chat: String) = PendingIntent.getBroadcast(
@@ -103,8 +76,7 @@ object SaverNotices {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    fun dismiss(context: Context, chat: String?) =
-        if (chat == null) manager(context).cancel(SAVING) else manager(context).cancel(TAG_CONNECTED, chat.hashCode())
+    fun dismiss(context: Context, chat: String) = manager(context).cancel(TAG_CONNECTED, chat.hashCode())
 
     /**
      * Its saving ends on a charger above 15%, with the app closed too, and the contacts may connect it again (2026-12-22,
@@ -132,7 +104,7 @@ object SaverNotices {
     private const val PLUGGED = 5 * 60_000L
 }
 
-/** Disconnect and Don't save this time, from the notifications, and the alarm's look at the battery. */
+/** Disconnect, from the notification, and the alarm's look at the battery. */
 class SaverActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as TalkApp
@@ -147,10 +119,6 @@ class SaverActionReceiver : BroadcastReceiver() {
                         pending.finish()
                     }
                 }
-            }
-            SKIP -> {
-                skipSaving(app)
-                SaverNotices.dismiss(app, null)
             }
             DISCONNECT -> {
                 SaverNotices.dismiss(app, chat)
@@ -171,7 +139,6 @@ class SaverActionReceiver : BroadcastReceiver() {
     companion object {
         /** The alarm's look at the battery ([SaverNotices.look]). */
         const val LOOK = "com.chencohen.ptt.SAVER_LOOK"
-        const val SKIP = "com.chencohen.ptt.SAVER_SKIP"
         const val DISCONNECT = "com.chencohen.ptt.SAVER_DISCONNECT"
     }
 }

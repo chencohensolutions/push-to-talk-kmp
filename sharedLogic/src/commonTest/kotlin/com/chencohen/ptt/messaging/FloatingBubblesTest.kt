@@ -101,17 +101,6 @@ class FloatingBubblesTest {
     }
 
     @Test
-    fun closedWithMyDraftItIsOneOfTheThree() {
-        val shown = (1..6).map { message("m$it", ago = (10 - it) * 1_000L) }
-        assertEquals(listOf("m5", "m6"), FloatingBubbles.listed(shown, opened = false, drafting = true).map { it.id })
-        assertEquals(4, FloatingBubbles.hidden(shown, opened = false, drafting = true))
-        // Sent, the message is one of the three and the draft gone: still three, nothing moves.
-        assertEquals(listOf("m4", "m5", "m6"), FloatingBubbles.listed(shown, opened = false, drafting = false).map { it.id })
-        assertEquals(shown, FloatingBubbles.listed(shown, opened = true, drafting = true))
-        assertEquals(0, FloatingBubbles.hidden(shown, opened = true, drafting = true))
-    }
-
-    @Test
     fun threeOrFewerHideNothing() {
         val shown = (1..2).map { message("m$it") }
         assertEquals(shown, FloatingBubbles.listed(shown, opened = false))
