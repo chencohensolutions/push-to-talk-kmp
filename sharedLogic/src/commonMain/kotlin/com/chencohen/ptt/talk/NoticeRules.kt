@@ -1,5 +1,8 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.filmedNow
+
 /** What a missed push's notification is titled by ([NoticeRules.missed]); a group's says the group too. */
 enum class MissedKind { VOICE, VIDEO, URGENT, PUSHED, QUIET }
 
@@ -16,6 +19,15 @@ object NoticeRules {
      * and its missed push share it (under different tags), so reading the chat takes both away.
      */
     fun chatId(chat: String): Int = (chat.hashCode() and 0x3fffffff) * 2
+
+    /**
+     * A film being filmed now that just came in ([unread]'s newest): it is told by a notification of its own
+     * (2026-12-22, hen: "when someone streaming live to me show me a special notification, not just a video icon").
+     */
+    fun liveFilm(unread: List<TextMessage>): TextMessage? = unread.lastOrNull()?.takeIf { it.filmedNow }
+
+    /** What the chat's own notification lists: a film has its own while it is live, and is listed once it is over. */
+    fun listed(unread: List<TextMessage>): List<TextMessage> = unread.filter { !it.filmedNow }
 
     /** A missed push saved with [status] (HeardStatus): urgent when its urgency wasn't let through, else video or voice. */
     fun missed(status: Int, video: Boolean): MissedKind = when {

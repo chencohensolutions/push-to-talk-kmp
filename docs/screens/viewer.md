@@ -57,18 +57,28 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   player's first picture is there, the last one of the chat's or of the player before it shows, never black. Closed, the
   chat gets the full screen's own player, so sound and picture never stop (hen: "seamlessly like it was the same player",
   `ui/media/VideoHandOver.kt`): the full screen, shrunk onto the bubble, goes once the bubble has drawn a picture. It keeps the sound it had
-  there. Paused, it stands in the chat with ▶ over it, which opens it again.
+  there. Paused, it stands in the chat; the row under it plays it on.
 - **Playing, as Journal plays** (2026-12-11, hen: "play the video the same way journal app is playing ... also with
   the ui, take the player ui"; reading a whole clip into memory first ran the app out of it): the preview clip plays
   as it is read, from the server with a Range or from the sealed copy kept here, opened chunk by chunk
   (`MediaSharing.streamClip`, `StreamDataSource`), through a Media3 cache of what was played or buffered
   (`ui/media/ViewerVideos.kt`, cache/viewer-videos, 512 MB, least recently used first), so it starts at once and a
   seek back reads from the phone. When streaming fails (the clip gone from the server) it is kept here first (`fetchClip`, a chunk at a time),
-  which asks the sharer again, and plays from the kept file. Journal's controls at the bottom, part of the bars (`ui/media/VideoControls.kt`): play
-  or pause, where it is, a thin bar to move it, its length, and sound on or off for every video in the viewer. A tap on
-  the video hides and shows them with the bars, as on a picture. Only the page shown has a player (the ones beside it
+  which asks the sharer again, and plays from the kept file. Only the page shown has a player (the ones beside it
   show their poster), and a player reads at most 15 s or 16 MB ahead in memory (Media3's default, up to about 130 MB a
   video, ran the app out of its 256 MB with two players alive).
+- **A video's controls** (hen, 2026-12-22, project files `video-player/`, A "one row, one deck"; `ui/media/VideoControls.kt`): the same for a
+  shared video, a push and a live film. At the bottom, part of the bars, the deck (`VideoDeck`): where it is, the bar and its length; under them a
+  large Play, 15 seconds back and on (`TurnBack`, `TurnOn`), Live when a film still filmed is watched from before, and the sound (for every video in
+  the viewer). On its side it is one row. They run from left to right in every language, here and in the chat (hen: "the seeker should be left to
+  right always even in Hebrew"). A tap on the video hides and shows the bars; after 3 s of playing they hide by themselves, never while it stands,
+  waits, a finger is on the bar, the film's way is open or TalkBack is on. No double tap to skip: it zooms.
+- **A small picture while seeking** (hen, 2026-12-22: "in full screen i want to see a small thumbnail when seeking above the ticker"): while a finger
+  is on the bar, the dot grows, the top bar goes, the buttons dim, and a picture of that moment rides over the finger with its time
+  (`SeekPicture`, shared: which moments, its size, how it stays on the screen; `ui/media/VideoFrames.kt`: where it is read). From the original when
+  it is on this phone, else from the preview clip through the video cache, so only the bytes of those pictures are read; of a live film one second
+  of it, made a file of its own with the film's beginning. It is the nearest picture that stands by itself in the video, so it can be a second off.
+  Until there is one, the time alone.
 - **Not on the server yet** (2026-12-06, hen: "there should a way to see that the original is not on server and a way
   to request it"): when this phone doesn't know the original to be on the server (`MediaSharing.onServer`: a READY
   reply named its blob), Info says "The original is only on Sharon's phone for now" over the button, which reads
@@ -78,7 +88,7 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   them first") with Cancel request, which tells their phone. "The original won't be sent from Sharon's phone" when
   they choose Don't send. Pictures ask by themselves as they open, as before (hen: "the picture logic keep as is").
 - **The quality chip** (2026-12-06, hen), under the sender and time on every picture and video
-  (`media/ViewerQuality.kt`): grey "Preview" while the preview shows, teal outline "Original coming · 38%" while the
+  (`media/ViewerQuality.kt`): a square label, not a button: grey "Preview" while the preview shows, teal outline "Original coming · 38%" while the
   original comes, solid teal "Original" once it plays or is drawn. No resolution (2026-12-07, hen: "don't mention the
   4k ... i just want to know thats the original"): Info has the size. It is part of the bars, so a tap hides it with
   them.

@@ -181,6 +181,10 @@ internal fun MediaViewer(
         onDispose { bars?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
     }
     val bar by androidx.compose.animation.core.animateFloatAsState(if (chrome) 1f else 0f, androidx.compose.animation.core.tween(200), label = "viewer bars")
+    // A finger on the video's bar, and what the bars wait for before they hide.
+    val seeking = rememberSeeking(items.getOrNull(pager.currentPage)?.id)
+    var wayOpen by remember(pager.currentPage) { mutableStateOf(false) }
+    var touches by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val zoomedNow = items.getOrNull(pager.currentPage)?.let { zooms[it.id]?.isZoomed } == true
     val p = shown.value
     Box(Modifier.fillMaxSize().onGloballyPositioned { box = it.boundsInWindow() }.background(Color.Black.copy(alpha = p))) {
@@ -307,12 +311,28 @@ internal fun MediaViewer(
             }
         }
         val item = items.getOrNull(pager.currentPage)
+        // The bars leave a playing video alone after 3 s (hen, 2026-12-22, the player's design A); not while a finger is on
+        // the bar, it waits or stands, or something is open over it, and never for who hears the screen read out.
+        val shownPlayer = item?.let { players[it.id] }
+        val shownFilm = item?.takeIf { it.live != null && shownPlayer == null }?.let { FilmPlays.of(filmKey(message, it)) }
+        LaunchedEffect(chrome, item?.id, shownPlayer, shownFilm, seeking.held, wayOpen, info, touches) {
+            if (!chrome || seeking.held || wayOpen || info || shownPlayer == null && shownFilm == null) return@LaunchedEffect
+            if (context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) return@LaunchedEffect
+            var still = 0L
+            while (still < BARS_MS) {
+                kotlinx.coroutines.delay(250)
+                val plays = shownPlayer?.isPlaying ?: (shownFilm?.let { it.playing && !it.ended && !it.loading && it.shown && !it.waiting } == true)
+                still = if (plays) still + 250 else 0
+            }
+            chrome = false
+        }
         // Preview or original, always said (2026-12-06, hen: "its not clear if i am viewing the preview or the original
         // file, how to download the original file").
         val quality = item?.let { ViewerQuality.of(it, originals["${message.id}/${it.id}"], message.outgoing, offerVideos = true, onServer = onServer(message.id, it.id)) }
         val getOriginal = { item?.let { open(message.id, it.id) }; Unit }
+        val top by androidx.compose.animation.core.animateFloatAsState(if (seeking.held) 0f else 1f, androidx.compose.animation.core.tween(120), label = "viewer top")
         if (bar > 0f) Row(
-            Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent)))
+            Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar * top }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent)))
                 .statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -399,14 +419,29 @@ internal fun MediaViewer(
             if (controls) Box(
                 Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar }
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
-                    .navigationBarsPadding().padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+                    .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
             ) {
-                if (film != null) FilmBar(message, film, videoPlayer) { videoPlayer?.let { VideoControls(it, muted, { muted = !muted }) } }
-                else videoPlayer?.let { VideoControls(it, muted, { muted = !muted }) }
+                val state = originals["${message.id}/${item.id}"]
+                val frames = rememberFrames(listOf(message.id, item.id, (state as? OriginalState.Ready)?.path, shownFilm)) { framesOf(context, message.id, item, state, shownFilm, streamClip) }
+                val shape = shapeOf(item)
+                val deck: @Composable (List<Long>) -> Unit = { marks ->
+                    videoPlayer?.let { player ->
+                        val now = videoNow(player, marks)
+                        VideoDeck(
+                            now, seeking,
+                            toggle = { touches++; toggleVideo(player) },
+                            seek = { touches++; player.seekTo((it * now.length).toLong()) },
+                            skip = { by -> touches++; com.chencohen.ptt.media.SeekPicture.skip(player.currentPosition, by, now.length, going = false)?.let(player::seekTo) },
+                            sound = !muted, turnSound = { touches++; muted = !muted }, frames = frames, shape = shape,
+                        )
+                    }
+                }
+                if (film != null) FilmBar(message, film, videoPlayer, seeking, frames, shape, opened = { wayOpen = it }, touched = { touches++ }, controls = deck)
+                else deck(emptyList())
             }
         }
         if (item != null && (bar > 0f || waiting) && !info && film?.live?.endedAt != 0L) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (film != null) 104.dp else if (videoPlayer != null) 64.dp else 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (film != null) 180.dp else if (videoPlayer != null) 140.dp else 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
                 OriginalPill(item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) }, sender = sender)
             }
         }
@@ -683,6 +718,24 @@ internal fun viewerLoadControl(): androidx.media3.exoplayer.LoadControl =
 /** A viewer player's read-ahead in memory. */
 private const val VIEWER_BUFFER_BYTES = 16 shl 20
 
+/** How long a video plays before the bars leave it alone. */
+private const val BARS_MS = 3_000L
+
+/** Where the small pictures of [item]'s moments come from: what is on this phone, the live film as it grows, or the preview clip as it is read. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun framesOf(context: Context, message: String, item: AttachmentContent, state: OriginalState?, film: FilmPlay?, streamClip: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?): VideoFrames? {
+    val clip = item.clip
+    return when {
+        state is OriginalState.Ready -> FileFrames(context, uriOf(state.path))
+        item.live != null -> film?.frames(context)
+        clip != null -> SourceFrames(
+            context, ViewerVideos.source(context) { position -> streamClip(message, item.id, position) },
+            androidx.media3.datasource.DataSpec.Builder().setUri("talk://clip/${clip.blob}").setKey("clip:${clip.blob}").build(),
+        )
+        else -> null
+    }
+}
+
 /** [item]'s shape, width over height, upright (0: not known). */
 private fun shapeOf(item: AttachmentContent): Float = if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else 0f
 
@@ -773,7 +826,7 @@ private fun OriginalPill(
 
 private fun mb(bytes: Long): String = com.chencohen.ptt.util.ByteSizes.mb(bytes)
 
-private fun uriOf(path: String): Uri = if (path.startsWith("content:") || path.startsWith("file:")) Uri.parse(path) else Uri.fromFile(File(path))
+internal fun uriOf(path: String): Uri = if (path.startsWith("content:") || path.startsWith("file:")) Uri.parse(path) else Uri.fromFile(File(path))
 
 /** The original picture, upright, no bigger than 4096 on its long side (a 200 MP photo would not fit in memory). */
 /** The original, its longer side at most [side], in graphics memory (drawn without a copy). */
@@ -839,7 +892,7 @@ internal class PlayAt(
     }
 }
 
-/** The quality chip (2026-12-06, hen): grey for the preview, teal outline while the original comes, teal once here. */
+/** The quality tag (2026-12-06, hen; square since 2026-12-22, as it isn't a button): grey for the preview, teal outline while the original comes, teal once here. */
 @Composable
 internal fun QualityChip(quality: ViewerQuality, modifier: Modifier = Modifier) {
     val text = qualityText(quality)
@@ -850,8 +903,8 @@ internal fun QualityChip(quality: ViewerQuality, modifier: Modifier = Modifier) 
     }
     Text(
         text, color = ink, style = LibraryType.Tiny,
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(fill)
-            .border(1.dp, edge, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 3.dp)
+        modifier = modifier.clip(TagShape).background(fill)
+            .border(1.dp, edge, TagShape).padding(horizontal = 8.dp, vertical = 3.dp)
             .testTag("viewer_quality"),
     )
 }

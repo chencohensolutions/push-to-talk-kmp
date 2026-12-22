@@ -76,7 +76,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -160,6 +159,13 @@ internal fun ComposeBubble(
     // itself changed there (emptied after Send).
     var field by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
     if (field.text != text) field = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
+    // What was sent last, and when: the keyboard may still give it back.
+    val gone = remember { arrayOf<Any>("", 0L) }
+    val sendNow: () -> Unit = {
+        gone[0] = text
+        gone[1] = android.os.SystemClock.uptimeMillis()
+        send()
+    }
     // A line break at the caret, over what is selected (MessageBar.newLine), the focus and the keyboard kept: the new-line
     // button and a hardware Shift+Enter. None in a blank box, nor past the most a message holds.
     val breakLine: () -> Unit = {
@@ -255,7 +261,10 @@ internal fun ComposeBubble(
                 )
             } else BasicTextField(
                 value = field,
-                onValueChange = { v ->
+                onValueChange = changed@{ v ->
+                    if (com.chencohen.ptt.messaging.MessageBar.sentAgain(v.text, gone[0] as String, android.os.SystemClock.uptimeMillis() - gone[1] as Long)) return@changed
+                    // New words begin: the same ones may be written again at once, letter by letter.
+                    if (v.text.isNotEmpty()) gone[0] = ""
                     val before = field
                     val next = if (v.text.length > 4_000) v.copy(text = v.text.take(4_000)) else v
                     field = next
@@ -271,7 +280,7 @@ internal fun ComposeBubble(
                 // will send the message") and in the app's own chat (2026-12-22, hen: "i want that the keyboard enter key
                 // will send the message"): the keyboard's Send key, and a hardware Enter; a blank box sends nothing.
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) sendNow() }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         // The resting words fade and slide a little as the caret comes.
@@ -294,7 +303,7 @@ internal fun ComposeBubble(
                         val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
                         if (enter && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
                             // Shift+Enter breaks the line.
-                            if (e.isShiftPressed) breakLine() else if (text.isNotBlank()) send()
+                            if (e.isShiftPressed) breakLine() else if (text.isNotBlank()) sendNow()
                         }
                         enter
                     }
@@ -333,7 +342,7 @@ internal fun ComposeBubble(
                     .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
                     .testTag("chat-send")
                     .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgentSend) "urgent" else "quiet" }
-                    .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
+                    .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = sendNow),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -1361,69 +1370,37 @@ internal fun VideoClipContent(
     }
     Column(Modifier.width(width)) {
         picture()
-        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt) { pausedAt = it }
+        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt, narrow = width < 200.dp) { pausedAt = it }
     }
 }
 
 /**
- * A video bubble's row (hen's B): Play or Pause in the voice bubble's circle, the seek bar in the bubble's ink, and the
- * length, or where it is while it plays, stands paused or is dragged. [pausedAt] is kept by the bubble ([pause]).
+ * A push's controls in its bubble, as every video's ([com.chencohen.ptt.ui.media.VideoRow]). [pausedAt] is kept by the
+ * bubble ([pause]); played to its end it is back at the start.
  */
 @Composable
-private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, pause: (Long?) -> Unit) {
-    val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
-    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
-    val white = onInverse && ink.luminance() > 0.5f
-    val total = totalMs.takeIf { it > 0 }
-    var dragging by remember(id) { androidx.compose.runtime.mutableStateOf<Float?>(null) }
-    val at = when {
-        withSound -> player.playing?.playedMs ?: 0L
-        else -> pausedAt ?: 0L
-    }
-    // Played to its end: back at the start, as before it played.
-    androidx.compose.runtime.LaunchedEffect(withSound) { if (!withSound && pausedAt == null) dragging = null }
-    val fraction = dragging ?: if (total != null && (withSound || pausedAt != null)) (at.toFloat() / total).coerceIn(0f, 1f) else 0f
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val playLabel = stringResource(if (withSound) R.string.clip_stop else R.string.clip_play)
-        Box(
-            Modifier.size(32.dp).clip(CircleShape)
-                .background(if (white) Color.Black.copy(alpha = 0.25f) else ink.copy(alpha = 0.15f), CircleShape)
-                .testTag("video-play-$id")
-                .clickable(role = Role.Button, onClickLabel = playLabel) {
-                    if (withSound) {
-                        pause(player.playing?.playedMs ?: 0L)
-                        player.stop()
-                    } else {
-                        val from = pausedAt?.takeIf { total == null || it < total - 300 } ?: 0L
-                        pause(null)
-                        player.playFrom(id, from)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (withSound) LibraryIcons.Pause else LibraryIcons.Play, playLabel, tint = if (white) Color.White else ink, modifier = Modifier.size(16.dp)) }
-        com.chencohen.ptt.ui.media.SlimSeekBar(
-            fraction,
-            onDrag = { if (total != null) dragging = it },
-            onDone = {
-                val f = dragging
-                dragging = null
-                if (f != null && total != null) {
-                    val ms = (f * total).toLong()
-                    if (withSound) player.playFrom(id, ms) else pause(ms)
-                }
-            },
-            modifier = Modifier.weight(1f).height(28.dp).padding(horizontal = 8.dp),
-            color = ink,
-            tag = "video-seek-$id",
-        )
-        val shown = when {
-            dragging != null && total != null -> clipLength((dragging!! * total).toLong())
-            withSound || pausedAt != null -> clipLength(at)
-            total != null -> clipLength(total)
-            else -> null
-        }
-        if (shown != null) Text(shown, color = muted, style = LibraryType.Tiny)
-    }
+private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, narrow: Boolean, pause: (Long?) -> Unit) {
+    val total = totalMs.coerceAtLeast(0)
+    com.chencohen.ptt.ui.media.VideoRow(
+        com.chencohen.ptt.ui.media.VideoNow(on = withSound, at = if (withSound) player.playing?.playedMs ?: 0L else pausedAt ?: 0L, length = total, begun = withSound || pausedAt != null),
+        com.chencohen.ptt.ui.media.rememberSeeking(id),
+        ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs,
+        toggle = {
+            if (withSound) {
+                pause(player.playing?.playedMs ?: 0L)
+                player.stop()
+            } else {
+                val from = pausedAt?.takeIf { total == 0L || it < total - 300 } ?: 0L
+                pause(null)
+                player.playFrom(id, from)
+            }
+        },
+        seek = { to ->
+            val ms = (to * total).toLong()
+            if (withSound) player.playFrom(id, ms) else pause(ms)
+        },
+        narrow = narrow, playTag = "video-play-$id", seekTag = "video-seek-$id",
+    )
 }
 
 /**

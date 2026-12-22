@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.chencohen.ptt.OverlayTime.keepsTime
 import com.chencohen.ptt.FloatingWindows.dock
 import com.chencohen.ptt.FloatingWindows.onHost
 import com.chencohen.ptt.FloatingBar.pill
@@ -95,6 +96,7 @@ internal object FloatingHangMenu {
             DockEdge.LEFT, DockEdge.RIGHT -> Alignment.Center
         }
         val compose = ComposeView(context).apply {
+            keepsTime(owner)
             setContent {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     com.chencohen.ptt.ui.TalkTheme {

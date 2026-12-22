@@ -166,11 +166,9 @@ keyboard. The chat itself opens and leaves in one move over the page under it (2
 **Video bursts in the chat** (2026-11-23, hen: "every video a person sends will be in the chat"): a push-to-video burst,
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
 memory only), its length ("live" while it is said), a play mark; a tap plays it full screen over the chat (Follow face
-as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles. **Its player row** (2026-12-20, hen: "i want
+as set) with the controls every video has there ([viewer.md](viewer.md), "A video's controls"; `PushFullScreen`), Back or ✕ closes it; a long press saves it as a file. Voice bursts stay voice bubbles. **Its player row** (2026-12-20, hen: "i want
 to see controls, like play and stop and seek", picked B of the mocks in project files `video-bubble-controls/`): under
-the picture, inside the bubble, the voice bubble's row: Play or Pause (32 dp circle), the viewer's slim seek bar in the
-bubble's ink, and the length, or where it is while it plays, stands paused or is dragged (`VideoClipContent`,
-`VideoPlayerRow`; tags `video-play-<id>`, `video-seek-<id>`). Play plays it in the bubble with sound from where it was
+the picture, inside the bubble, the row every video has (`VideoRow`; `VideoClipContent`, `VideoPlayerRow`; tags `video-play-<id>`, `video-seek-<id>`). Play plays it in the bubble with sound from where it was
 paused (`Talk.play(id, fromMs)`: the voice from there, the pictures from the key frame at or before it); Pause stops it
 and keeps the place (the first picture shows meanwhile); letting go of the bar plays from there while it plays, else
 moves the paused place. Played to its end it is back at the start. A tap on the picture opens full screen, going on
@@ -789,6 +787,7 @@ same `ComposeBubble`).
 - **Enter sends**: the keyboard's own key is Send (`ImeAction.Send`), and a hardware Enter sends too. It does exactly what
   ↑ did (the words leave for their message; the keyboard stays). With only spaces, or
   nothing, it does nothing. Shift+Enter on a hardware keyboard breaks the line.
+  What the keyboard still says about the sent words just after (the space at their end taken away) doesn't bring them back (`MessageBar.sentAgain`).
 - **A new-line button where Send was**, ↵ (`LibraryIcons.NewLine`, turned over in Hebrew; "New line" / "שורה חדשה"), there
   when Send was: in the box (`chat-newline`). A tap puts a line break at
   the caret, over what is selected, the caret after it, the focus and the keyboard kept (`MessageBar.newLine`, tests in
@@ -1129,7 +1128,8 @@ page (hen tried white, dark gray and a light in the picture's colours there, and
 dark background (#0A1014, `LibraryPalette.onChatPage`, in the chat and the floating chat; 2026-12-22, hen). The parts of the
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
-(`castShade`). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
+(`castShade`). The line of a picture opened in place, a video's controls and
+the replies have it too where a picture follows them (2026-12-22, hen: "i don't see shadow above the video here"). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are
@@ -1162,11 +1162,17 @@ by side"; `EncodeBadge`); one waiting its turn shows 0%, and ▶ stays plain. Se
 is in the chat at once, dashed, and the rest goes on with the app closed (docs/screens/notifications.md, "Sending").
 Their phone fetches a message's pictures as it comes, and says it got the message (my received face) only once their
 previews are on it, and its videos' previews too, unless the chat has Download videos at once turned off (its page;
-on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
-plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from
-the clip's first drawn frame; a speaker button in its top end corner turns the sound on for the chat's clips (until
-the app closes); once it ended, its last picture fades into the first frame with ▶ (2026-11-28, hen: "autoplay muted when on screen, no
-loop, unmute button"; `ClipInChat`). A file is a row with its name and size in the same frame. A long press
+on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). **A video** keeps the screen's width and its shadow, with nothing over
+its picture but a live film's label, and has one row of controls inside the bubble right under it (hen, 2026-12-22: "one row one deck but keep the
+video width full screen width with the shadow"; project files `video-player/`, A; `ClipRow` over `VideoRow`, 44 dp): Play or Pause, where it is, the
+bar, its length, and its sound while it plays. The row is a strip of the bubble, so the picture's shadow falls on it. A tap on the picture opens the
+full screen. A video with a clip (its 1080p HEVC preview) plays in place while it is in the chat's layout, muted, once from start to end (no loop),
+over its first frame from the clip's first drawn frame; the speaker turns the sound on for the chat's clips (until the app closes). Once it ended its
+last picture fades into the first frame and the row is back at the start (2026-11-28, hen: "autoplay muted when on screen, no loop, unmute button";
+`ClipInChat`). Play then plays it again, with its sound; another video with its sound on stops. The same where the video stands over its
+comments (hen, 2026-12-22: "i want the controls to be also when it as comment, use the bubble background behind the controls, below the video as all
+other cases"): a thread's latest part (`ThreadPiece`), a card opened in place (`FoldCard.controls`, coming in as the picture grows; folded, its 72 dp
+picture only has ▶), and the message's page, where it plays only once asked to, as the chat under it has its own. A file is a row with its name and size in the same frame. A long press
 selects it, as any message; a tap opens the viewer (docs/screens/viewer.md). Until the preview is there
 (downloading, or fetched again after the cache was cleared), the picture's shape is held in the Raised colour, so
 nothing moves when it comes. In a message of several, the same long press puts a bin in each one's top end corner (2026-11-28, hen:

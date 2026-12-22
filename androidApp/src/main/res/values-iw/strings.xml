@@ -1222,6 +1222,8 @@
     <string name="media_clip_mute">השתקה</string>
     <string name="media_video_play">הפעלה</string>
     <string name="media_video_pause">השהיה</string>
+    <string name="media_video_back">15 שניות אחורה</string>
+    <string name="media_video_on">15 שניות קדימה</string>
     <string name="media_file">קובץ</string>
     <string name="media_loading">התמונה נטענת</string>
     <string name="media_back">חזרה</string>
@@ -2070,6 +2072,12 @@
     <string name="film_phone_full">הצילום נעצר: הטלפון כמעט מלא.</string>
     <string name="live_chip">חי %1$s</string>
     <string name="live_word">חי</string>
+    <string name="live_was">שודר בשידור חי</string>
+    <string name="notify_live">🔴 %1$s בשידור חי</string>
+    <string name="notify_live_text">מצלמים עכשיו. הקישו כדי לצפות.</string>
+    <string name="notify_live_watch">צפייה</string>
+    <string name="notify_channel_live">שידורים חיים</string>
+    <string name="notify_channel_live_description">כשמישהו משדר לך בשידור חי.</string>
     <string name="live_back">חזרה לשידור החי</string>
     <string name="live_waiting_for">ממתין לחיבור של %1$s. הסרט ימשיך לבד.</string>
     <string name="live_paused">הושהה על ידי %1$s</string>

@@ -48,6 +48,16 @@ class MessageBarTest {
     }
 
     @Test
+    fun theSentWordsDontComeBackFromTheKeyboard() {
+        assertEquals(true, MessageBar.sentAgain("hi", "hi ", 20))
+        assertEquals(true, MessageBar.sentAgain("hi ", "hi ", 20))
+        // The box emptied, other words, and the same words written once more later are taken.
+        assertEquals(false, MessageBar.sentAgain("", "hi ", 20))
+        assertEquals(false, MessageBar.sentAgain("h", "hi ", 20))
+        assertEquals(false, MessageBar.sentAgain("hi", "hi ", 900))
+    }
+
+    @Test
     fun theSentCopyIsUnseenOnThePillAndWholeOnceItIsOnItsWay() {
         assertEquals(0f, MessageBar.flown(0f))
         assertEquals(0.5f, MessageBar.flown(0.125f))

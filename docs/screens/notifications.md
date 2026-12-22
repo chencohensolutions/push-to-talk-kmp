@@ -14,6 +14,14 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - The app asks for the notifications permission at first start (after the local network one); the answer goes to
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
+- **Live film** (2026-12-22, hen: "when someone streaming live to me show me a special notification, not just a video
+  icon"; `LiveNotices.kt`; [film.md](film.md)): **🔴 Dana is live**, "Filming now. Tap to watch." (or its caption), the
+  film's first picture, how long it has been going, counting, and an icon of its own; a group's name in the top line. A
+  tap or **Watch** opens the film live on the whole screen, over its chat; **Reply** and **Mark as read** as above. It is
+  apart from the chat's messages, on a channel of its own (**Live films**, Talk's sound), always sounds (unless the chat
+  is silenced: quietly) and never waits for the floating chat. When the film ends or is deleted it goes, and the film is
+  listed silently with the chat's messages as "Streamed live" (`filmOver`; swiped away, it doesn't come back). A phone
+  that gets the film only after its end is told of a finished one, as of any message (`liveFilmNotice`).
 - **"<name> joined Talk"** (2026-12-06, onboarding; the messages channel): when someone joins with this phone's
   invite and the pairing is confirmed. "Joined with your invite as <user>.", **Say hi** (opens their chat) and **Not
   them? Remove** (`removeInvitedUser`; a message says it was done or why not). See [invite.md](invite.md).
@@ -1044,6 +1052,13 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   close in the middle of the move starts from where it is. A drawer that comes by itself with a message keeps the
   short see-through arrival (`OverlayArrival`). No window animations: the move is drawn inside the drawer's window
   (a clip of its surface), with "Remove animations" its time is 0, so it is there at once.
+- **Its own time** (2026-12-22, hen heard Sharon push with Talk in the background and saw no pill): Samsung stops an
+  app's display frames about 4 s after its last screen is left (the S25's log: "stop animation in background states"),
+  though its windows over other apps still show, so the pill stood still on its entrance's first frame. Everything that
+  moves there (the pill, the floating chat, the live row) takes its frames from `OverlayTime` (shared `OwnTime`, tested
+  in `OwnTimeTest`): the display's while they come, our own once none came for 40 ms, the display's again when they are
+  back. With the screen off they wait. A new window over other apps calls `keepsTime` on its ComposeView, and an animator
+  there `startKept`, never plain `start`. Only a Samsung shows the problem: the emulators' frames never stop.
 - **Into the chat** (the sender, a bubble, or the floating bar's Chat button): the conversation screen shows and grows out
   of the drawer's place in one move, its top to the screen's top, its corners away, its bottom down to the screen's, as the
   drawer fades away; the chat has its own writing line and Push at the bottom then, and any keyboard goes down. Then the

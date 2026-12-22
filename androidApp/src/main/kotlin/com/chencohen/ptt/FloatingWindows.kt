@@ -19,6 +19,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import com.chencohen.ptt.OverlayTime.stopGlide
 import com.chencohen.ptt.FloatingBar.Shown
 import com.chencohen.ptt.FloatingBar.app
 import com.chencohen.ptt.FloatingBar.barLength
@@ -187,6 +188,7 @@ internal object FloatingWindows {
      */
     fun follow(app: TalkApp) {
         watchUnlock(app)
+        OverlayTime.begin(app)
         if (following?.isActive == true) return
         following = app.scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -761,7 +763,7 @@ internal object FloatingWindows {
                     firstPaint()
                     val off = foldReach() + dp(16)
                     OverlayArrival.arrive(wm, holder, params, row, 0f) { a -> row.alpha = a }
-                    row.animate().cancel()
+                    row.stopGlide()
                     val (ax, ay) = awayDir()
                     row.translationX = ax * off
                     row.translationY = ay * off
@@ -1110,6 +1112,7 @@ internal object FloatingWindows {
     ) {
         poseMove?.cancel()
         row.animate().cancel()
+        row.stopGlide()
         val fromX = row.translationX
         val fromY = row.translationY
         poseMove = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {

@@ -80,6 +80,7 @@ import com.chencohen.ptt.messaging.ReplyRef
 import com.chencohen.ptt.messaging.Replies
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.media.castShade
+import com.chencohen.ptt.ui.media.pictureShade
 import com.chencohen.ptt.ui.style.LibraryColors
 import androidx.compose.ui.zIndex
 import com.chencohen.ptt.ui.style.LibraryIcons
@@ -859,7 +860,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                 // The picture as the message shows it: its kept part, its shape, cut around its point of interest, the
                 // same drawn picture the chat keeps (2026-11-29, hen: "the image aspect ratio and cropped should be
                 // respected as the original image in the message"). A tap opens the viewer.
-                com.chencohen.ptt.ui.media.ThreadPicture(root, picture!!.id, preview, open = { look(picture.id) }, modifier = Modifier.zIndex(1f).bleed(LIST_SIDE, 0.dp).castShade())
+                val clip = remember(root.id, picture!!.id) { com.chencohen.ptt.ui.media.ClipPlay() }
+                com.chencohen.ptt.ui.media.ThreadPicture(root, picture.id, preview, open = { look(picture.id) }, modifier = Modifier.zIndex(1f).bleed(LIST_SIDE, 0.dp).castShade(), clip = clip)
+                // A video's controls under it, in the bubble's colour, as in the message itself (hen, 2026-12-22).
+                if (picture.kind == com.chencohen.ptt.messaging.MediaKind.VIDEO) Box(Modifier.width(bubbleMaxWidth()).background(colour).padding(horizontal = 6.dp)) {
+                    com.chencohen.ptt.ui.media.VideoStrip(root, picture, clip, ink, open = { look(picture.id) })
+                }
                 // Filled in its shape, not cut to it (2026-11-29, hen: "the scroll is still janky"): the window in it is
                 // cut to its own corners, inside this one's.
                 Box(Modifier.width(bubbleMaxWidth()).background(colour, if (more) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS))) { tray() }
@@ -1119,6 +1125,8 @@ internal fun CollapsedPicture(
     animate: Boolean = false,
     /** Opened in place: the picture shows under this same line, which stays where it is, ⌃ for ⌄ (2026-12-02, hen). */
     open: Boolean = false,
+    /** A picture is right below it, whose shadow falls on it (hen, 2026-12-22: "i don't see shadow above the video here"). */
+    over: Boolean = false,
 ) {
     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -1133,7 +1141,7 @@ internal fun CollapsedPicture(
     val thumbs = if (fold.whole) fold.items.take(3) else listOf(fold.item)
     val side = if (fold.whole) 24.dp else 32.dp
     Row(
-        modifier.fillMaxWidth().background(colour).testTag("fold-${fold.root}-${fold.item}")
+        modifier.fillMaxWidth().background(colour).pictureShade(over = over).testTag("fold-${fold.root}-${fold.item}")
             .semantics { contentDescription = said }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = toggle)
             .padding(horizontal = 14.dp, vertical = 6.dp),

@@ -2,6 +2,7 @@ package com.chencohen.ptt.ui.film
 
 import android.content.Context
 import androidx.core.content.edit
+import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSteady
 
 /**
@@ -14,12 +15,16 @@ class FilmKept(context: Context) {
     fun choice(): FilmChoice = FilmChoice().let {
         it.copy(
             hdr = prefs.getBoolean("hdr", it.hdr), liveHdr = prefs.getBoolean("liveHdr", it.liveHdr), fps = prefs.getInt("fps", it.fps),
-            liveBitrate = prefs.getInt("liveBitrate", it.liveBitrate), originalBitrate = prefs.getInt("originalBitrate", it.originalBitrate),
+            liveBitrate = prefs.getInt("liveBitrate", it.liveBitrate), originalBitrate = original(),
             steady = steady() ?: it.steady, natural = natural(it.natural),
             soundBitrate = prefs.getInt("soundBitrate", it.soundBitrate), placed = prefs.getBoolean("placed", it.placed),
             whole = prefs.getBoolean("whole", it.whole),
         )
     }
+
+    /** Kept under a new name since the choices and the default changed (2026-12-22, FilmRoom.original). */
+    private fun original(): Int = if (prefs.contains("original")) prefs.getInt("original", FilmRoom.ORIGINAL)
+        else FilmRoom.original(prefs.getInt("originalBitrate", 0).takeIf { it > 0 })
 
     /** Before there were two kinds it was on or off (2026-12-22). */
     private fun steady(): FilmSteady? = FilmSteady.entries.find { it.name == prefs.getString("steadyBy", null) }
@@ -35,7 +40,7 @@ class FilmKept(context: Context) {
         putBoolean("liveHdr", choice.liveHdr)
         putInt("fps", choice.fps)
         putInt("liveBitrate", choice.liveBitrate)
-        putInt("originalBitrate", choice.originalBitrate)
+        putInt("original", choice.originalBitrate)
         putString("steadyBy", choice.steady.name)
         if (naturalChosen || choice.natural != natural(FilmChoice().natural)) putBoolean("natural", choice.natural)
         putInt("soundBitrate", choice.soundBitrate)

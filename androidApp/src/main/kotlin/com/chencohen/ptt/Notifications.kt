@@ -28,12 +28,35 @@ import kotlinx.coroutines.launch
  */
 class Notifications(private val context: Context) : MessageNotifier {
     override fun incoming(contact: Contact, unread: List<TextMessage>) {
-        val name = contact.name
-        val sender = Person.Builder().setName(name).setKey(contact.user).build()
+        if (live(contact.user, contact.name, null, contact.user, unread) { contactListed(contact, unread) }) return
+        contactListed(contact, com.chencohen.ptt.talk.NoticeRules.listed(unread))
+    }
+
+    private fun contactListed(contact: Contact, unread: List<TextMessage>) =
+        showOrHold(contact.user, styleOf(contact, unread), unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, contact.user))
+
+    private fun styleOf(contact: Contact, unread: List<TextMessage>): NotificationCompat.MessagingStyle {
+        val sender = Person.Builder().setName(contact.name).setKey(contact.user).build()
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
         unread.takeLast(MAX_LINES).forEach { style.addMessage(lineOf(it), it.at, sender) }
-        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, contact.user))
+        return style
+    }
+
+    /** The newest of [unread] is a film being filmed now: it has a notification of its own (LiveNotices), else [listed]. */
+    private fun live(chat: String, name: String, group: String?, from: String, unread: List<TextMessage>, listed: () -> Unit): Boolean {
+        val film = com.chencohen.ptt.talk.NoticeRules.liveFilm(unread) ?: return false
+        LiveNotices.arrive(context, chat, name, group, film, toneOf(unread, chat, from), listed)
+        return true
+    }
+
+    override fun filmOver(contact: Contact?, group: Group?, unread: List<TextMessage>) {
+        val chat = group?.chat ?: contact?.user ?: return
+        // Only in place of its live one: swiped away, it doesn't come back.
+        if (!LiveNotices.over(context, chat)) return
+        val listed = com.chencohen.ptt.talk.NoticeRules.listed(unread)
+        val style = if (group != null) styleOf(group, listed) else styleOf(contact!!, listed)
+        show(chat, style, listed.size, silent = true, tone = toneOf(listed, chat, listed.lastOrNull()?.author ?: chat))
     }
 
     /**
@@ -130,6 +153,19 @@ class Notifications(private val context: Context) : MessageNotifier {
 
     /** A group's: the group's name on top, each line with who wrote it (their contact's name, ChatNames.user). */
     override fun incomingGroup(group: Group, unread: List<TextMessage>) {
+        val author = unread.lastOrNull()?.author.orEmpty()
+        val name = com.chencohen.ptt.messaging.ChatNames.user(messagingState(context).value, author)
+        if (live(group.chat, name, group.name.ifBlank { context.getString(R.string.group_unnamed) }, author, unread) { groupListed(group, unread) }) return
+        groupListed(group, com.chencohen.ptt.talk.NoticeRules.listed(unread))
+    }
+
+    private fun groupListed(group: Group, unread: List<TextMessage>) {
+        val author = unread.lastOrNull()?.author.orEmpty()
+        // One beep for a busy chat (2026-12-15, hen; one-to-one too, 2026-12-16): silent while its last message came within five minutes (ChatBeeps).
+        showOrHold(group.chat, styleOf(group, unread), unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, group.chat))
+    }
+
+    private fun styleOf(group: Group, unread: List<TextMessage>): NotificationCompat.MessagingStyle {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
             .setConversationTitle(group.name.ifBlank { context.getString(R.string.group_unnamed) })
@@ -139,9 +175,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             val author = m.author.orEmpty()
             style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
-        val author = unread.lastOrNull()?.author.orEmpty()
-        // One beep for a busy chat (2026-12-15, hen; one-to-one too, 2026-12-16): silent while its last message came within five minutes (ChatBeeps).
-        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, group.chat))
+        return style
     }
 
     /** [user]: the conversation's key (a contact, or a group's chat). */
@@ -195,7 +229,8 @@ class Notifications(private val context: Context) : MessageNotifier {
 
     /** A text's line, or "Voice message" / "Talk" for a clip. */
     private fun lineOf(message: TextMessage): String = when (message.clip?.kind) {
-        null -> message.body
+        // A film that was live and is over (its words, when it has some).
+        null -> if (message.media?.caption.isNullOrBlank() && message.media?.items?.any { it.live != null } == true) context.getString(R.string.live_was) else message.body
         com.chencohen.ptt.messaging.ClipKind.VOICE -> context.getString(R.string.chats_voice)
         com.chencohen.ptt.messaging.ClipKind.BURST -> context.getString(R.string.chats_burst)
     }
@@ -533,6 +568,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         NotificationManagerCompat.from(context).cancel(TAG, idOf(user))
         // A missed push's notification (TalkNotifications) goes with the chat's texts.
         NotificationManagerCompat.from(context).cancel("talk", idOf(user))
+        // A live film's too.
+        LiveNotices.over(context, user)
         // And the pushes heard there.
         HeardNotices.clear(context, user)
     }
@@ -579,6 +616,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val SOFT_CHANNEL = "messages_chime"
         /** Texts sent quietly (2026-12-01, hen): in the shade only, no sound, no vibration, no heads-up. */
         const val QUIET_CHANNEL = "messages_quiet"
+        /** Someone streams live to this user (2026-12-22, hen; LiveNotices): a channel of its own, so it can be set apart. */
+        const val LIVE_CHANNEL = "live_films"
         /**
          * Urgent texts of a contact the user lets through Do Not Disturb (2026-12-01, hen): Talk's message sound, and it
          * breaks through Do Not Disturb (the app has been given the policy access it asks for there).
@@ -590,6 +629,9 @@ class Notifications(private val context: Context) : MessageNotifier {
         /** Earlier channels whose sound can't change: their settings carry over, then they go. */
         private val OLD_SOFT_CHANNELS = listOf("messages_tone", "messages_calm", "messages_soft")
         const val ACTION_OPEN = "com.chencohen.ptt.OPEN_CHAT"
+        /** A live film's notification: its chat, with the film ([EXTRA_FILM], "message/item") on the whole screen over it. */
+        const val ACTION_WATCH = "com.chencohen.ptt.WATCH_LIVE"
+        const val EXTRA_FILM = "film"
         const val ACTION_REPLY = "com.chencohen.ptt.REPLY"
         const val ACTION_READ = "com.chencohen.ptt.MARK_READ"
         /** The heard pushes' notification was swiped away (HeardNotices). */
@@ -667,6 +709,12 @@ class Notifications(private val context: Context) : MessageNotifier {
                     description = context.getString(R.string.notify_channel_quiet_description)
                     setSound(null, null)
                     enableVibration(false)
+                },
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(LIVE_CHANNEL, context.getString(R.string.notify_channel_live), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = context.getString(R.string.notify_channel_live_description)
+                    useTalkTone(context, null)
                 },
             )
             // With Do Not Disturb access the one in use was the _dnd channel where there was one: its settings carry over.

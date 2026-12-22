@@ -2041,7 +2041,7 @@ private fun ConversationScreenIn(
                                     }
                                 }
                                 MemberHue(if (root.outgoing) null else root.author) {
-                                    ThreadPiece(
+                                    androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip) { ThreadPiece(
                                         root, row.item, row.replies, latest = row.latest, more = row.more,
                                         before = row.before,
                                         after = row.after, nextAt = row.nextAt,
@@ -2062,7 +2062,7 @@ private fun ConversationScreenIn(
                                         fullText = row.fullText,
                                         big = row.wide,
                                         faces = pieceFaces,
-                                    )
+                                    ) }
                                 }
                                 row.foot?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = lastMine != null && row.replies.any { r -> r.id == lastMine }, shownBy = facesLine, box = boxUi) }
                               }
@@ -2129,6 +2129,8 @@ private fun ConversationScreenIn(
                                                 val several = (media?.items?.size ?: 0) > 1
                                                 // The message's picture [id], as its row shows it now: whose shadow falls on this row.
                                                 val pictureOf = { id: String? -> id?.let { rows.row(ChatRow.itemKey(message.id, it)) } as? ChatRow.MediaItem }
+                                                // The picture after [id] stands right at the end of what is under [id].
+                                                val pictureAfter = { id: String -> media?.items?.let { all -> all.getOrNull(all.indexOfFirst { it.id == id } + 1) }?.let { pictureOf(it.id)?.pictureAtTop } == true }
                                                 // Where the row and the picture in it lie: a swipe that starts on the picture answers that picture.
                                                 val places = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
                                                 val onPicture = { at: androidx.compose.ui.geometry.Offset ->
@@ -2173,6 +2175,9 @@ private fun ConversationScreenIn(
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
                                                                     trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
                                                                     under = !row.trayBefore && pictureOf(before)?.pictureAtEnd == true,
+                                                                    over = pictureAfter(row.item.id),
+                                                                    // My last one while its caption is still written, with no replies under it.
+                                                                    closes = message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item.id && rows.row(ChatRow.trayKey(message.id, row.item.id, 0)) == null,
                                                                     // Folded: the slim line in the picture's place; opened: the same line, the picture under it.
                                                                     // A picture's own fold is its card (G), the picture and its whole thread in it either way.
                                                                     foldOpen = row.card == null && row.fold?.open == true,
@@ -2189,12 +2194,16 @@ private fun ConversationScreenIn(
                                                                         val dayWord = dayLabel(dayOf(message.at))
                                                                         val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
                                                                         val tag = "fold-${f.root}-${f.item}"
-                                                                        MediaTrayPart(look, end, under = false) {
+                                                                        val clip = remember(message.id, itemId) { com.chencohen.ptt.ui.media.ClipPlay() }
+                                                                        MediaTrayPart(look, end, under = false, over = !end && pictureAfter(itemId)) {
                                                                             FoldCard(
                                                                                 com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), tag, f.open,
                                                                                 toggle = { open -> toggleCard(f, row.key, open) },
                                                                                 mine = message.outgoing,
-                                                                                picture = { m -> com.chencohen.ptt.ui.media.FoldPicture(message, itemId, actions.mediaPreview, open = { actions.openMedia(message.id, itemId) }, modifier = m) },
+                                                                                picture = { m, settled -> com.chencohen.ptt.ui.media.FoldPicture(message, itemId, actions.mediaPreview, open = { actions.openMedia(message.id, itemId) }, modifier = m, clip = clip, playing = settled) },
+                                                                                controls = if (row.item.kind == com.chencohen.ptt.messaging.MediaKind.VIDEO) ({
+                                                                                    com.chencohen.ptt.ui.media.VideoStrip(message, row.item, clip, look.ink, open = { actions.openMedia(message.id, itemId) })
+                                                                                }) else null,
                                                                                 title = title, time = time,
                                                                                 first = if (card.first.isNotEmpty()) ({ cardTray(message, itemId, card.first, emptyList(), true) }) else null,
                                                                                 rest = if (card.rest.isNotEmpty()) ({ cardTray(message, itemId, card.rest, card.parts, card.first.isEmpty()) }) else null,
@@ -2208,7 +2217,7 @@ private fun ConversationScreenIn(
                                                                     }) else row.fold?.let { f ->
                                                                         {
                                                                             Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
-                                                                                CollapsedPicture(f, message, actions.mediaPreview, toggle = { toggleFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open)
+                                                                                CollapsedPicture(f, message, actions.mediaPreview, toggle = { toggleFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open, over = f.open)
                                                                             }
                                                                         }
                                                                     },
@@ -2222,13 +2231,13 @@ private fun ConversationScreenIn(
                                                             is ChatRow.MediaFolded -> {
                                                                 // The message's pictures collapsed to one slim line (ReplyFold); its words and tray stay.
                                                                 Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
-                                                                    CollapsedPicture(row.fold, message, actions.mediaPreview, toggle = { toggleFold(row.fold, row.key) }, open = row.fold.open)
+                                                                    CollapsedPicture(row.fold, message, actions.mediaPreview, toggle = { toggleFold(row.fold, row.key) }, open = row.fold.open, over = pictureOf(media?.items?.firstOrNull()?.id)?.pictureAtTop == true)
                                                                 }
                                                             }
                                                             is ChatRow.MediaTray -> {
                                                                 // The bubble's end only where nothing of it follows: under my last picture while its caption is still written.
                                                                 val end = row.closes && message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item
-                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true) { trayRow(row, end) }
+                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true, over = row.closes && !end && pictureAfter(row.item)) { trayRow(row, end) }
                                                             }
                                                             is ChatRow.MediaBottom -> {
                                                                 val edit = edits.of(message.id)
@@ -2254,7 +2263,7 @@ private fun ConversationScreenIn(
                                                                             // The row above the message's top half holds: its pictures open above the card.
                                                                             toggle = { open -> toggleCard(wholeFold, ChatRow.topKey(message.id), open) },
                                                                             mine = message.outgoing,
-                                                                            picture = firstId?.let { id -> { m -> com.chencohen.ptt.ui.media.FoldPicture(message, id, actions.mediaPreview, open = { actions.openMedia(message.id, id) }, modifier = m) } },
+                                                                            picture = firstId?.let { id -> { m, _ -> com.chencohen.ptt.ui.media.FoldPicture(message, id, actions.mediaPreview, open = { actions.openMedia(message.id, id) }, modifier = m) } },
                                                                             title = title, time = time,
                                                                             first = if (wholeCard.first.isNotEmpty()) ({ cardTray(message, "", wholeCard.first, emptyList(), true) }) else null,
                                                                             rest = if (wholeCard.rest.isNotEmpty()) ({ cardTray(message, "", wholeCard.rest, wholeCard.parts, wholeCard.first.isEmpty()) }) else null,
@@ -2545,14 +2554,25 @@ private fun ConversationScreenIn(
                 val (page, ref) = shown
                 if (page != null && ref != null) {
                     val root = page.root
-                    androidx.compose.runtime.CompositionLocalProvider(LocalReplyBox provides boxUi) {
+                    val filmTop = com.chencohen.ptt.ui.media.FilmPlays.over()
+                    androidx.compose.runtime.CompositionLocalProvider(LocalReplyBox provides boxUi, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip) {
                     MessagePageView(
                         page, ref.item, pageBox, closeBox = { boxUi.cancel() }, close = closePage, Modifier.fillMaxSize(), bottomRoom = floatingPx,
                         entry = { e ->
                             when (e) {
-                                is com.chencohen.ptt.messaging.MessagePage.Picture -> Box(Modifier.fillMaxWidth()) {
-                                    com.chencohen.ptt.ui.media.ThreadPicture(root, e.item, actions.mediaPreview, { actions.openMedia(root.id, e.item) })
-                                    if (e.hasReplies) ExpandThreadButton(e.item, { threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, e.item) }, Modifier.align(Alignment.TopEnd).padding(8.dp))
+                                is com.chencohen.ptt.messaging.MessagePage.Picture -> Column {
+                                    val video = root.media?.items?.firstOrNull { it.id == e.item && it.kind == com.chencohen.ptt.messaging.MediaKind.VIDEO }
+                                    // The chat's own is under the page: here it plays when asked to.
+                                    val clip = remember(root.id, e.item) { com.chencohen.ptt.ui.media.ClipPlay(auto = false) }
+                                    Box(Modifier.fillMaxWidth()) {
+                                        com.chencohen.ptt.ui.media.ThreadPicture(root, e.item, actions.mediaPreview, { actions.openMedia(root.id, e.item) }, clip = clip, top = filmTop)
+                                        if (e.hasReplies) ExpandThreadButton(e.item, { threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, e.item) }, Modifier.align(Alignment.TopEnd).padding(8.dp))
+                                    }
+                                    if (video != null) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (root.outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight) {
+                                        Box(Modifier.width(bubbleMaxWidth()).background(if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs, RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)).padding(horizontal = 6.dp)) {
+                                            com.chencohen.ptt.ui.media.VideoStrip(root, video, clip, if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs, open = { actions.openMedia(root.id, video.id) })
+                                        }
+                                    }
                                 }
                                 is com.chencohen.ptt.messaging.MessagePage.Run -> Column(
                                     Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(interactionSource = null, indication = null, enabled = canWrite) { openReplyBox(root.id, e.item) },
@@ -2984,8 +3004,6 @@ private fun ConversationScreenIn(
     }
     ChatSheetView(sheet, allMessages, group?.members, close = { sheet = null }, delete = { ids, everyone -> deleteSoon(ids, everyone) })
     fullVideo?.let { id ->
-        val playingIt = talk.playing?.clip == id
-        LaunchedEffect(playingIt) { if (!playingIt) { delay(400); if (talk.playing?.clip != id) fullVideo = null } }
         // In the quick-reply window Back closes the window (no activity to ask).
         if (androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
             androidx.activity.compose.BackHandler {
@@ -2998,13 +3016,10 @@ private fun ConversationScreenIn(
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black).clickable(role = Role.Button) {
-                    actions.stopClip()
-                    fullVideo = null
-                },
-                contentAlignment = Alignment.Center,
-            ) { com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = false) }
+            PushFullScreen(
+                id, lengthMs = allMessages.lastOrNull { it.id == id }?.clip?.durationMs ?: 0L, playing = bubbleCalls.playing(),
+                playFrom = actions.playClipFrom, stop = actions.stopClip, close = { fullVideo = null },
+            )
         }
     }
     }

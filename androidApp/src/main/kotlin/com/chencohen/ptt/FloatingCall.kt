@@ -28,6 +28,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.chencohen.ptt.calls.callStage
 import com.chencohen.ptt.FloatingWindows.onHost
+import com.chencohen.ptt.OverlayTime.keepsTime
 import com.chencohen.ptt.talk.live.CallCard
 import com.chencohen.ptt.talk.live.CallChatKeep
 import com.chencohen.ptt.talk.live.CallEnded
@@ -225,6 +226,8 @@ internal object FloatingCall {
         }
         val statusLine = FloatingLook.statusBarHeight(context) / density
         val compose = ComposeView(context).apply {
+            // Samsung stops the display's frames behind other apps: the pill stood still on its first (OverlayTime).
+            keepsTime(o)
             setContent {
                 com.chencohen.ptt.ui.TalkTheme {
                     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl

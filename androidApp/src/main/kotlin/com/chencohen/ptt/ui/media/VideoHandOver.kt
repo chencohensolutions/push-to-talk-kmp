@@ -14,7 +14,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * onto the bubble, holds its last picture over it until the bubble has drawn its own first one, and only then goes.
  */
 internal object VideoHandOver {
-    private val bubbles = HashMap<String, (ExoPlayer, Bitmap?) -> Unit>()
+    // The chat's and, over it, its message's page: the last one is seen.
+    private val bubbles = HashMap<String, MutableList<(ExoPlayer, Bitmap?) -> Unit>>()
 
     // Players that are a bubble's now: the full screen that made them must not release them.
     private val given = HashSet<Player>()
@@ -26,16 +27,16 @@ internal object VideoHandOver {
     fun drawnOn(player: Player, view: TextureView?) { if (view == null) views.remove(player) else views[player] = view }
 
     /** The chat shows video [key]: [take] makes a player its own; one that ended comes with its last picture. */
-    fun bubble(key: String, take: (ExoPlayer, Bitmap?) -> Unit) { bubbles[key] = take }
+    fun bubble(key: String, take: (ExoPlayer, Bitmap?) -> Unit) { bubbles.getOrPut(key) { mutableListOf() } += take }
 
-    fun gone(key: String, take: (ExoPlayer, Bitmap?) -> Unit) { bubbles.remove(key, take) }
+    fun gone(key: String, take: (ExoPlayer, Bitmap?) -> Unit) { if (bubbles[key]?.let { it -= take; it.isEmpty() } == true) bubbles.remove(key) }
 
     /** Whether [player] was given away; asked once, by who made it. */
     fun away(player: Player): Boolean = given.remove(player)
 
     /** Gives [player] to the bubble of [key], if the chat shows it, and waits until it is seen there. */
     suspend fun toBubble(key: String, player: ExoPlayer) {
-        val take = bubbles[key] ?: return
+        val take = bubbles[key]?.lastOrNull() ?: return
         if (player.playbackState == Player.STATE_ENDED) {
             // Ended, it draws nothing on a new view: the chat gets its last picture to go on from.
             given += player

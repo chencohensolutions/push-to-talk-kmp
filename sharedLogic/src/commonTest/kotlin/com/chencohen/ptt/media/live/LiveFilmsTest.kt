@@ -2,9 +2,14 @@ package com.chencohen.ptt.media.live
 
 import com.chencohen.ptt.film.LiveMp4
 import com.chencohen.ptt.media.MediaPhone
+import com.chencohen.ptt.messaging.Contact
 import com.chencohen.ptt.messaging.FakeServer
+import com.chencohen.ptt.messaging.Group
+import com.chencohen.ptt.messaging.MessageNotifier
 import com.chencohen.ptt.messaging.MessageStatus
+import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messaging.WatchingContent
+import com.chencohen.ptt.talk.NoticeRules
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -105,6 +110,42 @@ class LiveFilmsTest {
         assertTrue(item.sha256.isNotEmpty() && item.size > 0)
         assertEquals(6_000, item.durationMs)
         assertFalse(server.files.isEmpty())
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aLiveFilmHasItsOwnNotificationUntilItEnds() = runTest {
+        val (_, hen, dana) = paired()
+        val told = mutableListOf<String>()
+        dana.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {
+                told += "came: live ${NoticeRules.liveFilm(unread) != null}, listed ${NoticeRules.listed(unread).size}"
+            }
+            override fun read(user: String) {}
+            override fun filmOver(contact: Contact?, group: Group?, unread: List<TextMessage>) {
+                told += "over with ${contact?.user}: live ${NoticeRules.liveFilm(unread) != null}, listed ${NoticeRules.listed(unread).size}"
+            }
+        }
+        val film = hen.messaging.films.begin("dana", look, header)
+        parts.take(3).forEach(film::add)
+        pass()
+        assertEquals(listOf("came: live true, listed 0"), told)
+        hen.work.async { hen.messaging.sendText("dana", "look") }.also { pass() }.await()
+        assertEquals("came: live false, listed 1", told.last(), "a text while it is live is listed without it")
+        film.end()
+        pass()
+        assertEquals(listOf("over with hen: live false, listed 2"), told.drop(2))
+
+        // Its original being ready tells nothing more.
+        hen.work.async { hen.messaging.films.original(film, "video film") }.also { pass() }.await()
+        assertEquals(3, told.size)
+
+        val second = hen.messaging.films.begin("dana", look, header)
+        parts.take(3).forEach(second::add)
+        pass()
+        hen.work.async { hen.messaging.deleteMessage(second.messageId) }.also { pass() }.await()
+        assertEquals(listOf("came: live true, listed 2", "over with hen: live false, listed 2"), told.drop(3), "deleted while live: gone, and not listed")
         hen.stop()
         dana.stop()
     }
