@@ -199,6 +199,7 @@ internal class LiveSend(
             } catch (e: Exception) {
                 // Refused for good: no longer allowed here (403, 404), too big (413) or the server is full (507).
                 (e as? BlobException)?.status?.takeIf { it in listOf(403, 404, 413, 507) }?.let { status ->
+                    println("TalkFilm: the server refused the live film ($status) at $sent bytes")
                     _state.update { it.copy(refused = status, late = true) }
                     return
                 }
@@ -209,6 +210,7 @@ internal class LiveSend(
         files.finishGrowing(film.id, sent = true)
         files.write(index.id, indexAll, sent = true)
         _state.update { it.copy(done = true, behindMs = 0, late = false) }
+        println("TalkFilm: the live film is whole on the server: $plain bytes, $filmedMs ms, ${now() - filmedAt - filmedMs} ms after filming")
         onDone(plain, filmedMs)
     }
 

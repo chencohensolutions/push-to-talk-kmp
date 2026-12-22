@@ -1859,12 +1859,10 @@
 "live_chip" = "חי %1$@";
 "live_word" = "חי";
 "live_back" = "חזרה לשידור החי";
-"live_waiting" = "חי · ממתין";
 "live_waiting_for" = "ממתין לחיבור של %1$@. הסרט ימשיך לבד.";
 "live_paused" = "הושהה על ידי %1$@";
 "live_finished" = "הצילום של %1$@ הסתיים";
 "live_started" = "חי · התחיל ב־%1$@";
-"live_mine" = "השידור שלך פעיל";
 "live_failed" = "אי אפשר לנגן את הסרט עכשיו";
 "live_place" = "איפה צולם, על המפה";
 "live_open_maps" = "פתיחה במפות";

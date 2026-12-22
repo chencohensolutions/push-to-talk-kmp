@@ -2000,12 +2000,10 @@
     <string name="live_chip">חי %1$s</string>
     <string name="live_word">חי</string>
     <string name="live_back">חזרה לשידור החי</string>
-    <string name="live_waiting">חי · ממתין</string>
     <string name="live_waiting_for">ממתין לחיבור של %1$s. הסרט ימשיך לבד.</string>
     <string name="live_paused">הושהה על ידי %1$s</string>
     <string name="live_finished">הצילום של %1$s הסתיים</string>
     <string name="live_started">חי · התחיל ב־%1$s</string>
-    <string name="live_mine">השידור שלך פעיל</string>
     <string name="live_failed">אי אפשר לנגן את הסרט עכשיו</string>
     <string name="live_place">איפה צולם, על המפה</string>
     <string name="live_open_maps">פתיחה במפות</string>

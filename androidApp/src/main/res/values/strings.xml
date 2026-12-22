@@ -1977,12 +1977,10 @@
     <string name="live_chip">LIVE %1$s</string>
     <string name="live_word">Live</string>
     <string name="live_back">Back to live</string>
-    <string name="live_waiting">Live · waiting</string>
     <string name="live_waiting_for">Waiting for %1$s\'s connection. The film goes on by itself.</string>
     <string name="live_paused">Paused by %1$s</string>
     <string name="live_finished">%1$s finished filming</string>
     <string name="live_started">Live · started %1$s</string>
-    <string name="live_mine">You are live</string>
     <string name="live_failed">The film can\'t be played now</string>
     <string name="live_place">Where it was filmed, on a map</string>
     <string name="live_open_maps">Open in Maps</string>

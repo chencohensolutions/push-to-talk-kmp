@@ -22,8 +22,8 @@ object SoundProbe {
     private const val RATE = 48_000
     private var asked = false
 
-    /** [MediaRecorder.AudioSource.UNPROCESSED] gives two different sides here, although the phone may not offer it. */
-    @Volatile var rawIsStereo = false
+    /** [MediaRecorder.AudioSource.UNPROCESSED] gives two different sides here, although the phone may not offer it; null: not listened yet. */
+    @Volatile var rawIsStereo: Boolean? = null
         private set
 
     /** What was found before; asked as the camera opens. */

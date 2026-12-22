@@ -1860,12 +1860,10 @@
 "live_chip" = "LIVE %1$@";
 "live_word" = "Live";
 "live_back" = "Back to live";
-"live_waiting" = "Live · waiting";
 "live_waiting_for" = "Waiting for %1$@'s connection. The film goes on by itself.";
 "live_paused" = "Paused by %1$@";
 "live_finished" = "%1$@ finished filming";
 "live_started" = "Live · started %1$@";
-"live_mine" = "You are live";
 "live_failed" = "The film can't be played now";
 "live_place" = "Where it was filmed, on a map";
 "live_open_maps" = "Open in Maps";
