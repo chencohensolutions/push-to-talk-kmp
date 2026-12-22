@@ -27,7 +27,7 @@ data class FilmExposure(val iso: Int, val shutter: Long)
  */
 data class FilmChoice(
     val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f,
-    val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 10_000_000,
+    val liveBitrate: Int = 5_000_000, val originalBitrate: Int = com.chencohen.ptt.film.FilmRoom.ORIGINAL,
     val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.OPTICAL,
     val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = true, val soundBitrate: Int = 512_000,
     val placed: Boolean = true, val live: Boolean = true, val whole: Boolean = false,

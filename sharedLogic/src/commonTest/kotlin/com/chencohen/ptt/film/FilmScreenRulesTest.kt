@@ -83,8 +83,9 @@ class FilmScreenRulesTest {
 
     @Test
     fun aKeptBitrateBecomesOneOfTheChoices() {
-        // 30 and 50 were choices until 2026-12-22.
-        assertEquals(listOf(10, 20, 40, 40, 40, 80), listOf(10, 20, 30, 40, 50, 80).map { FilmRoom.original(it * 1_000_000) / 1_000_000 })
+        // 10, 30, 50 and 80 were the choices until 2026-12-22, 10 the default.
+        assertEquals(listOf(20, 40, 40, 80), listOf(10, 30, 50, 80).map { FilmRoom.original(it * 1_000_000) / 1_000_000 })
+        assertEquals(FilmRoom.ORIGINAL, FilmRoom.original(null))
     }
 
     @Test

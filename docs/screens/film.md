@@ -214,11 +214,11 @@ a summary line at the end.
   filming, off. Then only the original is encoded and written.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** go to those
   who watch once Undo is gone (3.5 seconds).
-- **What it starts with** is what hen had set (2026-12-22: "make optical as default, make all current camera as default"): 10 Mbit/s, HDR
+- **What it starts with** is what hen had set (2026-12-22: "make optical as default, make all current camera as default"): 20 Mbit/s (10 until later that day, hen: "20 as default"), HDR
   in both films, 30 a second, the live film at 5 Mbit/s, Optical, Natural sound, the best sound quality, the place on. A phone
   keeps what was changed on it (`FilmKept`). Natural that nobody asked for goes off where it gives one sound on both sides.
 - The original is 10, 20, 40 or 80 Mbit/s (hen, 2026-12-22; `FilmRoom.ORIGINALS`): about 5, 9, 18 and 36 GB an hour. A phone that
-  kept 30 or 50 from before films at 40. The server takes files up to
+  kept 30 or 50 from before films at 40, one that kept 10, the default then, at 20. The server takes files up to
   `max_blob_mb`, 20 GB by default, so a long original needs that raised.
 - The numbers also say how long the free space lasts at the chosen bitrates (and the battery, once a film has used 2%),
   and the sound's loudest moment in the last second, left and right, with how often it hit full level. Android gives apps no volume
