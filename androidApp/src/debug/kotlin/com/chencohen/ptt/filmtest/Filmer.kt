@@ -150,12 +150,14 @@ class Filmer(private val context: Context) : FilmActions {
 
     /** One filming: both files, the live encoder and the sound. */
     private class Film(
-        val originalUri: Uri, val liveUri: Uri,
-        val originalFd: ParcelFileDescriptor, val liveFd: ParcelFileDescriptor,
-        val originalFile: FilmFile, val liveFile: FilmFile,
-        val live: PictureEncoder, val sound: FilmSound,
+        val originalUri: Uri, val originalFd: ParcelFileDescriptor, val originalFile: FilmFile,
+        /** Null when only the original is filmed. */
+        val live: Live?, val sound: FilmSound,
         val startedAt: Long, val batteryAtStart: Int,
     ) {
+        class Live(val uri: Uri, val fd: ParcelFileDescriptor, val file: FilmFile, val encoder: PictureEncoder)
+
+        val files = listOfNotNull(originalFile, live?.file)
         val path = FilmPath()
         var lastAt = startedAt
         var lastOriginal = 0L
@@ -226,13 +228,13 @@ class Filmer(private val context: Context) : FilmActions {
         val filming = film != null
         val again = choice.hdr != was.hdr || choice.liveHdr != was.liveHdr || choice.fps != was.fps || choice.originalBitrate != was.originalBitrate
         // The sound's quality is for the whole film too, but the camera needn't be set up again for it.
-        if (filming && choice.soundBitrate != was.soundBitrate) return
+        if (filming && (choice.soundBitrate != was.soundBitrate || choice.live != was.live)) return
         val turned = choice.steady != was.steady
         if (filming && again) return
         _state.update { it.copy(choice = choice) }
         if (choice.spot == null && was.spot != null) free(device, session)
         if (choice.liveBitrate != was.liveBitrate) {
-            film?.live?.bitrate(choice.liveBitrate)
+            film?.live?.encoder?.bitrate(choice.liveBitrate)
             if (filming) Log.i(TAG, "live bitrate asked: ${choice.liveBitrate}")
         }
         film?.sound?.natural = choice.natural
@@ -277,7 +279,7 @@ class Filmer(private val context: Context) : FilmActions {
     private fun placing(on: Boolean) {
         Log.i(TAG, "the place is ${if (on) "kept" else "left out"}")
         if (on) site.follow(film != null) else site.leave()
-        if (!on) film?.let { f -> listOf(f.originalFile, f.liveFile).forEach { it.place(null, System.nanoTime() / 1000) } }
+        if (!on) film?.let { f -> f.files.forEach { it.place(null, System.nanoTime() / 1000) } }
         tellPlace()
     }
 
@@ -285,7 +287,7 @@ class Filmer(private val context: Context) : FilmActions {
     private fun moved(place: FilmPlace) {
         tellPlace()
         val f = film ?: return
-        if (f.path.keeps(place, SystemClock.elapsedRealtime() - f.startedAt)) listOf(f.originalFile, f.liveFile).forEach { it.place(place, System.nanoTime() / 1000) }
+        if (f.path.keeps(place, SystemClock.elapsedRealtime() - f.startedAt)) f.files.forEach { it.place(place, System.nanoTime() / 1000) }
     }
 
     private fun tellPlace() {
@@ -302,9 +304,10 @@ class Filmer(private val context: Context) : FilmActions {
     override fun pause(on: Boolean) = post {
         val f = film ?: return@post
         if (on == _state.value.paused) return@post
-        f.liveFile.hushed = on
+        val live = f.live ?: return@post
+        live.file.hushed = on
         picture.hushed = on
-        if (!on) f.live.keyPicture()
+        if (!on) live.encoder.keyPicture()
         Log.i(TAG, if (on) "the live film is paused" else "the live film goes on")
         _state.update { it.copy(paused = on) }
     }
@@ -730,11 +733,11 @@ class Filmer(private val context: Context) : FilmActions {
         var live: PictureEncoder? = null
         try {
             opened += newFilm("$name original 4K${if (way?.hdr == true) " HDR" else ""}.mp4")
-            opened += newFilm("$name live 1080p${if (way?.deep == true) " HDR" else ""}.mp4")
+            if (choice.live) opened += newFilm("$name live 1080p${if (way?.deep == true) " HDR" else ""}.mp4")
             // The live picture is drawn upright by LivePicture; the original as the sensor lies, its turn said in the file.
             val w = if (upright) LivePicture.HEIGHT else LivePicture.WIDTH
             val h = if (upright) LivePicture.WIDTH else LivePicture.HEIGHT
-            live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true, even = true)
+            if (choice.live) live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true, even = true)
             // Both films say where they were filmed (hen, 2026-12-22).
             val place = site.now
             Log.i(TAG, if (place == null) "no place for this film" else "the place is in both films, to within ${place.accuracy.toInt()} m")
@@ -742,21 +745,22 @@ class Filmer(private val context: Context) : FilmActions {
             // The track is there whenever a place may still come, or be asked for, while filming.
             val placed = FilmSite.allowed(context)
             val originalFile = OriginalFile(opened[0].second.fileDescriptor, (sensor - shown + 360) % 360, here, placed)
-            val liveFile = LiveFile(opened[1].second.fileDescriptor, w, h, way?.deep == true, choice.liveSound, here, placed)
-            listOf(originalFile, liveFile).forEach { it.place(here, 0) }
+            val liveFile = opened.getOrNull(1)?.second?.let { LiveFile(it.fileDescriptor, w, h, way?.deep == true, choice.liveSound, here, placed) }
+            listOfNotNull(originalFile, liveFile).forEach { it.place(here, 0) }
             if (choice.placed) site.follow(filming = true)
             encoder.into(originalFile)
-            live.into(liveFile)
+            if (liveFile != null) live?.into(liveFile)
             dropped = 0
             switchedAt = 0
             switchWords = ""
             val now = SystemClock.elapsedRealtime()
             film = Film(
-                opened[0].first, opened[1].first, opened[0].second, opened[1].second, originalFile, liveFile, live,
-                FilmSound(context, listOf(FilmSound.Track(originalFile, choice.soundBitrate), FilmSound.Track(liveFile, choice.liveSound)), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+                opened[0].first, opened[0].second, originalFile,
+                if (live != null && liveFile != null) Film.Live(opened[1].first, opened[1].second, liveFile, live) else null,
+                FilmSound(context, listOfNotNull(FilmSound.Track(originalFile, choice.soundBitrate), liveFile?.let { FilmSound.Track(it, choice.liveSound) }), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
             )
             picture.hushed = false
-            picture.setEncoder(live.surface, w, h)
+            picture.setEncoder(live?.surface, w, h)
             repeat()
         } catch (e: Exception) {
             if (film == null) {
@@ -804,20 +808,20 @@ class Filmer(private val context: Context) : FilmActions {
         val numbers = "Room for ${FilmRoom.words(left)}$batteryLeft\n" +
             "Sound left / right ${f.sound.peak()} at its loudest, distorted ${f.sound.distorted} times, ${f.sound.mic}\n" +
             "Original ${rate(f.originalFile.videoBytes - f.lastOriginal)} Mbit/s · ${f.originalFile.pictures} pictures\n" +
-            "Live ${rate(f.liveFile.videoBytes - f.lastLive)} Mbit/s · ${f.liveFile.pictures} pictures\n" +
+            (f.live?.file?.let { "Live ${rate(it.videoBytes - f.lastLive)} Mbit/s · ${it.pictures} pictures\n" } ?: "") +
             "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }} · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free" +
             if (switchWords.isEmpty()) "" else "\n$switchWords"
         f.lastAt = now
         f.lastOriginal = f.originalFile.videoBytes
-        f.lastLive = f.liveFile.videoBytes
+        f.lastLive = f.live?.file?.videoBytes ?: 0
         if (seconds - f.lastNoted >= 10) {
             f.lastNoted = seconds
             Log.i(TAG, "$seconds s: " + numbers.replace('\n', ' '))
         }
         _state.update { it.copy(seconds = seconds, numbers = numbers, free = free) }
         val why = f.sound.failed?.let { "Stopped: the sound failed ($it)." }
-            ?: (f.originalFile.failed ?: f.liveFile.failed)?.let { "Stopped: a file can't be written ($it)." }
-            ?: (original?.failed ?: f.live.failed)?.let { "Stopped: an encoder failed ($it)." }
+            ?: f.files.firstNotNullOfOrNull { it.failed }?.let { "Stopped: a file can't be written ($it)." }
+            ?: (original?.failed ?: f.live?.encoder?.failed)?.let { "Stopped: an encoder failed ($it)." }
             ?: if (free < FilmRoom.KEPT) "Stopped: the phone is almost full." else null
         if (why != null) endFilm(why) else handler.postDelayed(::tick, 1_000)
     }
@@ -830,15 +834,15 @@ class Filmer(private val context: Context) : FilmActions {
         // The camera first stops feeding the original, then each encoder gives what is still inside.
         runCatching { session?.stopRepeating() }
         runCatching { picture.setEncoder(null, 0, 0) }
-        f.live.finish()
+        f.live?.encoder?.finish()
         original?.finish()
         original = null
         f.sound.finish()
         if (_state.value.choice.placed) site.follow()
-        val good = keep(f.originalFile.close(), f.originalFd, f.originalUri) and keep(f.liveFile.close(), f.liveFd, f.liveUri)
+        val good = keep(f.originalFile.close(), f.originalFd, f.originalUri) and (f.live?.let { keep(it.file.close(), it.fd, it.uri) } ?: true)
         val seconds = ((SystemClock.elapsedRealtime() - f.startedAt) / 1000).toInt()
         val summary = "$seconds s, original ${f.originalFile.videoBytes / 1_000_000} MB with ${f.originalFile.pictures} pictures, " +
-            "live ${f.liveFile.videoBytes / 1_000_000} MB with ${f.liveFile.pictures}, lost $dropped, places ${f.originalFile.places} and ${f.liveFile.places}, " +
+            (f.live?.file?.let { "live ${it.videoBytes / 1_000_000} MB with ${it.pictures}" } ?: "no live") + ", lost $dropped, places ${f.files.joinToString(" and ") { "${it.places}" }}, " +
             "sound distorted ${f.sound.distorted} times, hottest ${HEAT.getOrElse(f.hottest) { "?" }}, battery ${f.batteryAtStart}% to ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%" +
             _state.value.marks.let { if (it.isEmpty()) "" else ", marked at " + it.joinToString { at -> FilmRoom.clock(at) } }
         _state.value.choice.hand.exposure?.let { Log.i(TAG, "light by hand at the end: asked ISO ${it.iso}, ${it.shutter / 1000} us; the camera used ISO ${exposureNow.iso}, ${exposureNow.shutter / 1000} us") }

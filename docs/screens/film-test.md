@@ -54,7 +54,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | Focus, light (-2 to +2), colour, ISO, shutter: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, `film-iso`, `film-shutter`, and `…-scale`, `…-auto` |
 | Colour lock (white balance), on its ruler | `film-warmth-lock` |
 | Photo (Pictures › Talk camera test), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
-| Before filming: the pill, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
+| Before filming: the pill, stream live, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-live`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
 | Before filming and during it: stabilizer, natural sound, test numbers | `film-steady`, `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
 | The location: how exact, off or on | `film-place` |
@@ -120,6 +120,8 @@ a summary line at the end.
 - **Natural's two sides**:
   The S25's natural source seems to give the same sound left and right, so turning Natural on before filming listens to each source for half
   a second (`SoundProbe`, kept nowhere, told in the log) and takes the unprocessed one when it has two true sides.
+- **Without a live film** (hen, 2026-12-22: "i want to be able to record video without streaming"): Stream live, the first switch before
+  filming, off. Then only the original is encoded and written.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** are only
   listed in the film's summary for now.
 - The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to

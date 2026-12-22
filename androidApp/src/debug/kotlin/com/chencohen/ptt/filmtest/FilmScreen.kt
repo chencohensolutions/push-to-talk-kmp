@@ -383,7 +383,7 @@ private fun BoxScope.Top(
         RoundButton(FilmIcons.Close, Modifier.at(FilmBox.around(places.rowStart + 18, places.row1, 44f)).testTag("film-close"), close)
         if (!settings) SettingsPill(state, false, Modifier.align(Alignment.TopStart), places, onSettings)
         Row(line.absoluteOffset(y = (places.row2 - 22).dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            TopPill { Words("Not sent", FilmType.Caption) }
+            TopPill { Words(if (state.choice.live) "Not sent" else "No live", FilmType.Caption) }
             PlacePill(state, camera, Modifier)
             Spacer(Modifier.weight(1f))
             if (state.free > 0) {
@@ -569,6 +569,9 @@ private fun Settings(state: FilmState, camera: FilmActions, grid: Boolean, onGri
     val choice = state.choice
     Words("Before filming", FilmType.Caption, color = FilmColors.Muted)
     Spacer(Modifier.height(12.dp))
+    SwitchRow("Stream live", if (choice.live) "In this test it is saved, not sent" else "Only the original is filmed", choice.live, "film-live") { camera.choose(choice.copy(live = !choice.live)) }
+    Rule()
+    Spacer(Modifier.height(12.dp))
     Words("The original's quality", FilmType.Row)
     Words("The 4K film kept on this phone. Mbit/s.", FilmType.Small, color = FilmColors.Muted)
     Spacer(Modifier.height(8.dp))
@@ -616,10 +619,10 @@ private fun NaturalSound(state: FilmState, camera: FilmActions) = SwitchRow("Nat
 @Composable
 private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, onNumbers: () -> Unit, close: () -> Unit) {
     val choice = state.choice
-    Words("The live film", FilmType.Row)
-    Words("In this test it is saved beside the original", FilmType.Caption, color = FilmColors.Muted, lines = 2)
+    Words(if (choice.live) "The live film" else "Only the original", FilmType.Row)
+    Words(if (choice.live) "In this test it is saved beside the original" else "Nothing is streamed", FilmType.Caption, color = FilmColors.Muted, lines = 2)
     Spacer(Modifier.height(12.dp))
-    Row(
+    if (choice.live) Row(
         Modifier.fillMaxWidth().height(48.dp).border(1.5.dp, Color(0xCCFFFFFF), CircleShape).testTag("film-live-pause").press { camera.pause(true); close() },
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -627,12 +630,14 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
         Spacer(Modifier.width(8.dp))
         Words("Pause the live", FilmType.Row)
     }
-    Spacer(Modifier.height(7.dp))
-    Words("You keep filming.", FilmType.Small, color = FilmColors.Muted)
-    Spacer(Modifier.height(10.dp))
+    if (choice.live) {
+        Spacer(Modifier.height(7.dp))
+        Words("You keep filming.", FilmType.Small, color = FilmColors.Muted)
+        Spacer(Modifier.height(10.dp))
+    }
     if (state.steadies) SwitchRow("Stabilizer", "Turning it stops the film for half a second", choice.steady, "film-steady") { camera.choose(choice.copy(steady = !choice.steady)) }
     NaturalSound(state, camera)
-    SettingRow("Live quality", "Mbit/s") {
+    if (choice.live) SettingRow("Live quality", "Mbit/s") {
         FilmChoiceRow(listOf(5_000_000 to "5", 3_000_000 to "3", 1_500_000 to "1.5"), choice.liveBitrate, { Modifier.testTag("film-live-$it") }) { camera.choose(choice.copy(liveBitrate = it)) }
     }
     SwitchRow("Test numbers", null, numbers, "film-show-numbers", onNumbers)
@@ -986,7 +991,7 @@ private fun GoAndStop(state: FilmState, places: FilmPlaces, least: Modifier, hin
         Box(Modifier.at(FilmBox(box.x + 46, box.y, box.width - 56, box.height)), Alignment.Center) {
             if (!places.wide) Words(words, FilmType.Row, Modifier.graphicsLayer { alpha = 1 - slid.value })
         }
-        val hint = "Both films stay on this phone"
+        val hint = if (state.choice.live) "Both films stay on this phone" else "Only the original is filmed"
         val hintAt = if (places.wide) FilmBox(places.rowStart, places.hint, places.rowEnd - places.rowStart, 18f) else FilmBox(places.rowStart, places.hint, places.width - 2 * places.rowStart, 18f)
         if (hinted) Box(Modifier.at(hintAt), if (places.wide) Alignment.TopEnd else Alignment.TopCenter) {
             Words(if (places.wide) "${if (state.ready) "Slide up to film" else "Opening the camera…"} · $hint" else hint, FilmType.Caption.copy(shadow = FilmType.Shade))
