@@ -6,6 +6,7 @@ import com.chencohen.ptt.media.MediaCrypto
 import com.chencohen.ptt.media.MediaFiles
 import com.chencohen.ptt.talk.BlobApi
 import com.chencohen.ptt.talk.BlobException
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -81,6 +82,10 @@ internal class LiveSend(
     private val due = ArrayDeque<Due>()
 
     private var sent = 0L
+
+    /** How much of the film the server has, in bytes of its file. */
+    @Volatile var there = 0L
+        private set
     private var sentMs = 0L
     private val lately = ArrayDeque<Pair<Long, Int>>()
     private var line = 0L
@@ -229,6 +234,7 @@ internal class LiveSend(
             if (bytes.size >= PIECE / 4) (bytes.size * 8_000L / took).let { line = if (line == 0L) it else (line * 3 + it) / 4 }
         }
         sent = has
+        there = has / MediaCrypto.SEALED * MediaCrypto.CHUNK
         return true
     }
 

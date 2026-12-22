@@ -14,6 +14,22 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 - **"4.8 Mbit/s · 2 s behind"** under the time (hen: "i want to be able to see the streaming speed, and how much seconds the server
   behind"): what goes up now, and how long ago the newest second the server has was filmed. A second is sent once it is whole, so
   about two is usual. Orange when it keeps falling behind.
+- **Who watches, and how far behind the stage** (hen, 2026-12-22: "i want to be able to see each user that viewing with the delay he watch"):
+  under that, a line each, "Dana · 3 s behind", in plain words; four at most, the rest are counted, and the card under the time has them all.
+  Someone who went back shows "4:50 behind", someone who paused "Paused". A phone that watches says where in the film it is when that
+  changes and every ten seconds (`WatchingContent`, end to end, live only; `media/live/LiveViewers.kt`), and one not heard of for 25 seconds is gone.
+  Who hides being online isn't shown, nor who has an older app.
+  Beside it is **how many MB of the film their phone hasn't downloaded** (hen, 2026-12-22: "i want also to know how much mb each user missed
+  downloading"): what was filmed before they came, what they jumped over and what they are behind. Their phone counts what it read (a piece read
+  twice counts once, for as long as the app runs) and says it with its place; this phone takes it from what the server had then. Under 1 MB nothing is said.
+- **A push while filming** (hen, 2026-12-22: "i want to be able to receive video push while filming and streaming", then "Silent, tap to hear"):
+  it shows in the floating row over the camera, as over any other app, so Talk needs its Display over other apps right. Without earphones
+  its sound is off, because the phone's speaker is beside its microphone and their voice would be in both films: "Tap to hear" with a crossed
+  speaker is on their video, the speaker is in the bell's place on their voice pill. A tap turns it on, and another off (the chat doesn't open over
+  the camera). It stays on through their renewals and for 10 seconds after, then the next push is silent again. With wired or Bluetooth earphones it
+  plays at once (Android says a Bluetooth speaker the same way, so it plays there too). A push never heard stays unheard in its chat, to play later, with a
+  silent notice, and its talker sees what they see for a phone on silent. While the camera is open talk plays as media, not on the call volume, so the
+  phone's sound isn't turned to a call's under the film's microphone. The rules are `talk/FilmHush.kt`.
 - **The live quality** goes between 5, 3 and 1.5 Mbit/s by itself (`LiveSpeed`): down as soon as the server falls behind, up after 20
   seconds with room for more; the card's choice is the most it may be.
 - **A lost connection loses nothing.** The film is sealed into a file here and goes up from there, so the server falls behind and
@@ -33,6 +49,10 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 - **Over**: its length takes the chip's place, and it is an ordinary video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
   "Live · started 21:04", then "Dana finished filming".
+- **Push over the live film** (hen, 2026-12-22: "maybe add push button when viewing live?", "i want to be able to see their expressions"): on the
+  full screen the chat's own Push, with its camera and lock halves, is over the controls while someone else's film is live (`ui/contacts/FilmPush.kt`). It comes and goes with them,
+  and stays while I push, with my own picture over it when I send video. The film plays softly here meanwhile. Who films sees and hears it as any push while
+  filming. Only when the film was opened from its chat, which stays under it and keeps the push going.
 - **Marks** are yellow lines on the bar; a finger let go beside one lands on it.
 - **The place** (hen, 2026-12-22) is a line over the controls, naming where the film is at this moment. A tap opens the way it was filmed along,
   north up, with a dot that moves with the film; a tap on the way goes to that moment. It is drawn by Talk (`FilmMap`), without streets: a map
@@ -42,6 +62,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 |---|---|
 | The live chip, the row, Play, the bar, Live | `film-live`, `film-row`, `film-play`, `film-seek`, `film-to-live` |
 | Why it holds | `film-held` |
+| Push on the full screen (its button is `chat-push`), my picture over it | `film-push`, `film-push-me` |
 | The place, the way | `film-place-line`, `film-way` |
 
 **How it goes** (sharedLogic `media/live/`): `LiveMp4`'s fragments are sealed as any clip and sent to an open blob; beside it an index blob of sealed lines
@@ -49,16 +70,16 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 item says when it ended, and later the original's hash. The server sees only two growing files. `LiveSend` sends, `LiveWatch` reads, `LiveFilms` is the
 chat's side. The film has no table to seek by inside, so `FilmPlay` gives Media3 the index instead (`FilmExtractor`).
 
-Not built: who is watching, the chat's messages while filming, a film exported with its way as GPX, and iOS (neither the camera nor watching; what it shows of such a message is untried).
+Not built: the chat's messages while filming, a film exported with its way as GPX, and iOS (neither the camera nor watching; what it shows of such a message is untried).
 
 ## The camera
 
 The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawing and spec in the project's files,
-`camera-final/`), with what isn't built yet left out: who is watching, the chat's messages, sending a photo.
+`camera-final/`), with what isn't built yet left out: the chat's messages, sending a photo.
 
-- **Below**, always in the same place: Focus, Light, Colour, ISO and Shutter, the zoom, and the slide that starts the film and turns
+- **Below**, always in the same place: Focus, Light, Colour, ISO, Shutter and the stabilizer, the zoom, and the slide that starts the film and turns
   into Stop (held for 0.4 seconds; a second felt slow). Beside Stop, Mark and Photo. Sideways they are three columns at the right.
-- **The five buttons** are round, close together, with no names (hen, 2026-12-22; first drawn in the project's files,
+- **The buttons** are round, close together, with no names (hen, 2026-12-22; first drawn in the project's files,
   `camera-slide/`). Under each icon is the value there is now, also while the camera sets it: focus 0 near to 100 far, light in
   stops, colour -100 cool to +100 warm, ISO, and the shutter's time. White is set by hand; a padlock is locked.
 - **Press a button and slide on** with the same finger: its slider opens and the value moves from where it was, 160 dp for the whole
@@ -69,9 +90,20 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
   holding a zoom button half a second. Auto, or two taps on a white button, gives the control back to the camera.
 - **On the picture**: a tap sets focus and light for that spot; a long press also locks both, until a tap; two fingers zoom.
   While a ruler is open a tap only puts it away and changes nothing (hen, 2026-12-22).
-- **Above**: before filming, the pill with what is set for the whole film (a tap anywhere on a row turns its switch), and the room left. While filming, the time
+- **Above**: before filming, the pill with what is set for the whole film (a tap anywhere on a row turns its switch), the room left, and whom it goes to: a
+  tap there turns Stream live off and on. While filming, the time
   (a tap opens the live film's card), the sound's level, left and right (hen, 2026-12-22; orange once it distorts), and the time left when it is under 15
   minutes. After four seconds untouched it all dims; Stop, Photo, Mark and Resume still answer at once.
+- **A pill with an edge is a button; words with nothing round them only tell** (hen, 2026-12-22: "its misleading that the time and chat
+  name is not clickable, it looks like other clickable pills"; Fable's A, the project's files, `camera-pills/`, with C's stabilizer by the thumb). Off, a button is grey
+  on a thinner ground with its sign crossed. The room, the quality while filming and how it goes up are plain words, orange when they warn.
+- **All of the film on the screen, or the screen filled** (hen, 2026-12-22: "add a way to toggle and show the full video"): the film is 16:9 and the
+  phone longer, so a filled screen hides about 9% at each side (sideways above and below). The pill "Cropped" / "Full video" changes it, also while
+  filming; the films never change. It is kept, and isn't there on a 16:9 screen.
+- **Front or back camera** (hen, 2026-12-22: "is it possible to switch front and back camera while recording?"): the round button with two arrows at the
+  end of the zoom's row, sideways under it, before filming and during it. The film goes on in the same files, and its sound without a break. The
+  front camera is seen as in a mirror; the films and photos are not mirrored. Focus, light and the rest go back to Auto, and the zoom to 1.
+- **The grid** is at the golden ratio (hen, 2026-12-22), 38.2% and 61.8% of the film's picture, not of the screen.
 - The places are in sharedLogic, `film/FilmPlaces.kt`; the zoom's scale in `ZoomDial.kt`, a touch's place on the sensor
   in `FilmSpot.kt`, the room for filming in `FilmRoom.kt`, all tested. The screen (`FilmScreen.kt`, `FilmRuler.kt`,
   `FilmLook.kt`) knows nothing of Android's camera, only `FilmState` and `FilmActions`. It lies left to right in every language, as cameras do.
@@ -81,14 +113,18 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | The slide, Stop | `film-start`, `film-stop` |
 | The picture | `film-view` |
 | Zoom (.6, 1, 2, 3, those the phone has), its dial | `film-zoom-<n>`, `film-zoom-scale` |
+| Front or back camera | `film-flip` |
 | Focus, light (-2 to +2), colour, ISO, shutter: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, `film-iso`, `film-shutter`, and `…-scale`, `…-auto` |
 | Colour lock (white balance), on its ruler | `film-warmth-lock` |
 | Photo (Pictures › Talk), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
 | Before filming: the pill, stream live, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-live`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
-| Before filming and during it: stabilizer, natural sound, test numbers | `film-steady`, `film-natural`, `film-show-numbers` |
+| The stabilizer: its button, and in the panels | `film-steady-button`, `film-steady-off` / `-optical` / `-digital` |
+| Before filming and during it: natural sound, test numbers | `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
 | The location: how exact, off or on | `film-place` |
-| Whom it goes to, how it goes up | `film-to`, `film-sending` |
+| Whom it goes to (turns the live film), how it goes up | `film-to`, `film-sending` |
+| Who watches: on the picture, and in the live card | `film-viewers`, `film-viewer-<user>` |
+| All of the film or a filled screen | `film-whole` |
 | What is told: the camera (in the test), what was saved, the room, the time left, the sound | `film-camera`, `film-message`, `film-room`, `film-time-left`, `film-sound` |
 
 The log (`adb logcat -s FilmTest`) has what the camera offers, each way it refused, the numbers every 10 seconds, and
@@ -109,11 +145,27 @@ a summary line at the end.
   asks it for the picture before any compression and gives that to the phone's HEIC encoder; `film/PhotoExif.kt` writes its time, place
   and light. A photo is turned as the phone is held when it is taken, also when the film keeps another turn; that is said in both places a HEIC has for
   it, because the gallery goes by the photo's EXIF (it showed the first ones sideways). If the camera refuses that beside both films, or a photo fails, the camera's own JPEG is taken, as it comes.
-- When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without steadying, without HDR, 30 a second.
+- When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without the digital stabilizer, without HDR, 30 a second.
   The screen says what it got.
-- **The stabilizer** is the camera's own. Turned while filming, the picture jumps (it crops to steady) and may stop for a
-  moment: the numbers and the log say the longest gap between two pictures in the two seconds after. The S25 stops for about 0.6 s
-  each time, in both films (2026-12-22), so it is better chosen before filming.
+- **The stabilizer** (`film/FilmSteady.kt`) is Off, Optical or Digital (hen, 2026-12-22: "i want optical stabilizer also. add toggle
+  button for stabilizer"). A tap on the round button after Shutter goes between Optical and off, before filming and during it (hen: "always toggle between
+  optical and off, digital i can switch from menu"), also after Digital, and says what it did. Digital is chosen in the panels, which holding the button opens too. Digital asks for the steadying of every picture (`PREVIEW_STABILIZATION`), because the
+  plain one is sure to steady only the original, not the live film and the screen; the plain one where the phone refuses it. It
+  crops. Optical turns digital off and asks the lens to move. The S25 lists that for its main and zoom lenses but not for the
+  camera that joins them, which Talk uses for the zoom, so the log says what the camera answers ("stabilizer
+  asked …, the camera says …"). Its widest lens has none: the button is grey there and says None, and Optical is back with the next lens. On the S25 (2026-12-22) the lens listens: Off is neither, Optical the lens
+  alone, Digital both together. Going to Digital stops the pictures for 0.7 s, Off to Optical for none; the numbers and
+  the log say the longest gap. A camera without the one chosen uses the other.
+- **From one camera to the other while filming** (`Filmer.flip`): one camera closes, then the other opens into the same films. A film's file
+  has one turn for all its pictures, and the front camera lies otherwise than the back (on the S25 half a turn, held upright; none held sideways;
+  `film/FilmTurn.kt`). Where they differ the original can't come straight from the camera: the one picture comes in 4K, and
+  `LivePicture` draws it turned into the original's encoder, in 10 bits when the live film is HDR. An encoder takes only one kind of
+  picture, the camera's own or drawn ones (the S25's dropped all the drawn ones that came after the camera's, and called it no error; 11 seconds of hen's second
+  test film are missing in the original), so a new encoder goes on where the last one ended, in the same track, and when its heads differ it says them with each key picture.
+  The encoder of drawn pictures says full range whatever it is asked, the camera's limited, so they are drawn squeezed into the limited range and the first heads stay true.
+  When the original gets no pictures for 3 seconds the screen says so. With an HDR original and an ordinary live
+  film it can't, and the button isn't there while filming. A camera that doesn't start gives the film back to the one before; when that fails
+  too the film ends and what was filmed is kept. The log says the longest gap: 0.6 to 0.7 s on the S25, before the new encoder.
 - **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time
   only (1/30 s), so in a dark hall it has more grain than the phone's own camera app, which merges several.
   hen didn't want shots merged here (2026-12-22: "i think its ok now").
@@ -150,13 +202,16 @@ a summary line at the end.
 - **The live film's file is Talk's own writing** (`film/LiveMp4.kt`): an MP4 in fragments of about a second, each starting with a key picture and
   saying for itself what is in it, so it can be sent and watched while it grows. The camera test writes those same bytes to a file.
 - **Natural's two sides**: the S25's recognition source gives the same sound left and right, and its unprocessed one, which it doesn't
-  offer, two true sides (2026-12-22). So the first time Natural is turned on before filming, half a second of each source is listened to (`SoundProbe`);
+  offer, two true sides (2026-12-22). So the first time the camera opens with Natural on, or it is turned on before filming, half a second of each source is listened to (`SoundProbe`);
   only the answer is kept (`FilmKept`), and the unprocessed one is taken where it has two sides.
 - **Without a live film** (hen, 2026-12-22: "i want to be able to record video without streaming"): Stream live, the first switch before
   filming, off. Then only the original is encoded and written.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** go to those
   who watch once Undo is gone (3.5 seconds).
-- The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
+- **What it starts with** is what hen had set (2026-12-22: "make optical as default, make all current camera as default"): 10 Mbit/s, HDR
+  in both films, 30 a second, the live film at 5 Mbit/s, Optical, Natural sound, the best sound quality, the place on. A phone
+  keeps what was changed on it (`FilmKept`). Natural that nobody asked for goes off where it gives one sound on both sides.
+- The original is 10, 30, 50 or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
   `max_blob_mb`, 20 GB by default, so a long original needs that raised.
 - The numbers also say how long the free space lasts at the chosen bitrates (and the battery, once a film has used 2%),
   and the sound's loudest moment in the last second, left and right, with how often it hit full level. Android gives apps no volume

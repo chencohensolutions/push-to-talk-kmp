@@ -4,6 +4,7 @@ import com.chencohen.ptt.media.MediaCrypto
 import com.chencohen.ptt.media.OriginalStream
 import com.chencohen.ptt.talk.BlobApi
 import com.chencohen.ptt.talk.BlobException
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -12,6 +13,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** How much of a film was downloaded here: a piece read twice counts once. Added to on one thread, read from any. */
+internal class LiveGot {
+    private val chunks = HashSet<Long>()
+    @Volatile var bytes = 0L
+        private set
+
+    fun add(chunk: Long, size: Int) {
+        if (chunks.add(chunk)) bytes += size
+    }
+}
 
 /**
  * A live film being watched: its [timeline], which grows while it is filmed, and its bytes from anywhere ([open]). Both are
@@ -26,6 +38,7 @@ internal class LiveWatch(
     kept: ByteArray? = null,
     /** Its message says it was cut off: nothing more comes, also where nobody told the server so. */
     private val cut: Boolean = false,
+    private val got: LiveGot = LiveGot(),
 ) {
     private val _timeline = MutableStateFlow(LiveTimeline())
     val timeline: StateFlow<LiveTimeline> = _timeline.asStateFlow()
@@ -70,6 +83,7 @@ internal class LiveWatch(
             suspend fun give(sealed: ByteArray): Boolean {
                 val more = if (sealed.size == MediaCrypto.SEALED) MediaCrypto.openChunk(film.key, film.id, chunk, false, sealed) else null
                 val plain = more ?: MediaCrypto.openChunk(film.key, film.id, chunk, true, sealed) ?: throw BlobException(0, "A piece of the film didn't open")
+                got.add(chunk, plain.size)
                 chunk++
                 val out = if (skip > 0) plain.copyOfRange(minOf(skip, plain.size), plain.size) else plain
                 skip = 0

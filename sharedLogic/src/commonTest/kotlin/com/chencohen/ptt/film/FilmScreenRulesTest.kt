@@ -19,13 +19,38 @@ class FilmScreenRulesTest {
     }
 
     @Test
+    fun theFrontCameraTurnsTheOtherWay() {
+        // The S25's sensors: the back at 90, the front at 270. Upright they are half a turn apart, sideways they agree.
+        assertEquals(listOf(90, 0, 180), listOf(0, 90, 270).map { FilmTurn.film(90, it, front = false) })
+        assertEquals(listOf(270, 0, 180), listOf(0, 90, 270).map { FilmTurn.film(270, it, front = true) })
+        // Held a quarter clockwise is the screen turned 270.
+        for (front in listOf(false, true)) for (screen in listOf(0, 90, 180, 270)) {
+            assertEquals(FilmTurn.film(90, screen, front), FilmTurn.photo(90, (360 - screen) % 360, front))
+        }
+    }
+
+    @Test
     fun aTouchCountsThePictureTheScreenCuts() {
         // 9:16 on a taller screen: its sides are cut, so the screen's edge is inside the picture.
-        val left = checkNotNull(FilmSpot.touched(0f, 390f, 360f, 780f, 9f, 16f))
+        val places = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
+        assertTrue(places.cuts)
+        val filling = places.picture(whole = false)
+        val left = checkNotNull(FilmSpot.touched(0f, 390f, filling))
         assertEquals(0.09f, left.x, 0.005f)
         assertEquals(0.5f, left.y, 0.001f)
-        assertEquals(FilmSpot(0.5f, 0.5f), FilmSpot.touched(180f, 390f, 360f, 780f, 9f, 16f))
-        assertNull(FilmSpot.touched(1f, 1f, 0f, 0f, 9f, 16f))
+        assertEquals(FilmSpot(0.5f, 0.5f), FilmSpot.touched(180f, 390f, filling))
+        assertNull(FilmSpot.touched(1f, 1f, FilmBox(0f, 0f, 0f, 0f)))
+    }
+
+    @Test
+    fun allOfThePictureFitsTheScreen() {
+        val whole = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4).picture(whole = true)
+        assertEquals(FilmBox(0f, 70f, 360f, 640f), whole)
+        assertEquals(FilmSpot(0f, 0.5f), FilmSpot.touched(0f, 390f, whole))
+        // The black over it is no place on the picture.
+        assertNull(FilmSpot.touched(180f, 40f, whole))
+        assertEquals(FilmBox(70f, 0f, 640f, 360f), FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4).picture(whole = true))
+        assertFalse(FilmPlaces(360f, 640f, 0f, 0f, 0f, 0f, zooms = 4).cuts)
     }
 
     @Test
@@ -59,9 +84,11 @@ class FilmScreenRulesTest {
     @Test
     fun theUprightScreenIsTheDesigns() {
         val p = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
-        assertEquals(listOf(80f, 130f, 180f, 230f, 280f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands)
+        assertEquals(listOf(55f, 105f, 155f, 205f, 255f, 305f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands + p.steady)
         assertEquals(listOf(86f, 134f, 182f, 230f), p.zoom.map { it.x })
         assertEquals(604f, p.zoom[0].y)
+        assertEquals(FilmBox(304f, 604f, 44f, 44f), p.flip)
+        assertTrue(p.zoom.last().right <= p.flip.x && p.flip.bottom <= p.photo.y)
         assertEquals(FilmBox(48f, 678f, 264f, 56f), p.slide)
         assertEquals(FilmBox(8f, 436f, 344f, 104f), p.ruler)
         assertEquals(listOf(64f, 180f, 296f), listOf(p.mark, p.stop, p.photo).map { it.centreX })
@@ -73,8 +100,8 @@ class FilmScreenRulesTest {
     @Test
     fun theSidewaysScreenIsTheDesigns() {
         val p = FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4)
-        assertEquals(listOf(256f, 206f, 156f, 106f, 56f), p.hands.map { it.y })
-        assertEquals(FilmBox(576f, 256f, 48f, 48f), p.hands[0])
+        assertEquals(listOf(281f, 231f, 181f, 131f, 81f, 31f), (p.hands + p.steady).map { it.y })
+        assertEquals(FilmBox(576f, 281f, 48f, 48f), p.hands[0])
         assertEquals(listOf(224f, 180f, 136f, 92f), p.zoom.map { it.y })
         assertEquals(FilmBox(468f, 16f, 96f, 328f), p.ruler)
         assertEquals(456f, p.rowEnd)
@@ -86,7 +113,7 @@ class FilmScreenRulesTest {
     fun sidewaysNothingOverlaps() {
         for ((w, h) in listOf(780f to 360f, 830f to 384f, 780f to 344f)) {
             val p = FilmPlaces(w, h, 24f, 0f, 24f, 0f, zooms = 4)
-            val all = p.hands + p.zoom + p.stop + p.photo + p.mark
+            val all = p.hands + p.steady + p.zoom + p.stop + p.photo + p.mark + p.flip
             for (a in all) {
                 assertTrue(a.y >= 0 && a.bottom <= h && a.right <= w - 24, "$a on $w by $h")
                 for (b in all) if (a !== b) assertFalse(a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom, "$a over $b")

@@ -114,6 +114,8 @@ internal fun MediaViewer(
     videosAtOnce: Boolean = true,
     /** Whether an item's original is on the server, as this phone knows: else its button asks the sharer (2026-12-06). */
     onServer: (messageId: String, itemId: String) -> Boolean = { _, _ -> true },
+    /** Push over someone's film while it is live (FilmPush), with the controls or without them; null: none. */
+    push: (@Composable (shown: Boolean) -> Unit)? = null,
 ) {
     val media = message.media ?: return back()
     val items = media.items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO || it.id == startItem }
@@ -375,9 +377,15 @@ internal fun MediaViewer(
         // A video's controls at the bottom, part of the bars: a tap on the video hides and shows them (Journal's).
         val videoPlayer = item?.let { players[it.id] }
         val film = item?.takeIf { it.live != null }
-        if ((videoPlayer != null || film != null) && bar > 0f && !info) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { alpha = p * bar }
+        val controls = (videoPlayer != null || film != null) && bar > 0f && !info
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            if (push != null && film != null && !message.outgoing) {
+                // Live, or over while I still talk: Push stays until I stop.
+                Box(Modifier.graphicsLayer { alpha = p }) { push(film.live?.endedAt == 0L && chrome && !info) }
+                if (!controls) Box(Modifier.navigationBarsPadding())
+            }
+            if (controls) Box(
+                Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar }
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
                     .navigationBarsPadding().padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
             ) {
@@ -385,7 +393,7 @@ internal fun MediaViewer(
                 else videoPlayer?.let { VideoControls(it, muted, { muted = !muted }) }
             }
         }
-        if (item != null && (bar > 0f || waiting) && !info) {
+        if (item != null && (bar > 0f || waiting) && !info && film?.live?.endedAt != 0L) {
             Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (film != null) 104.dp else if (videoPlayer != null) 64.dp else 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
                 OriginalPill(item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) }, sender = sender)
             }

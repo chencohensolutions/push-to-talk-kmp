@@ -4,6 +4,7 @@ import com.chencohen.ptt.film.LiveMp4
 import com.chencohen.ptt.media.MediaPhone
 import com.chencohen.ptt.messaging.FakeServer
 import com.chencohen.ptt.messaging.MessageStatus
+import com.chencohen.ptt.messaging.WatchingContent
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -106,6 +107,87 @@ class LiveFilmsTest {
         assertFalse(server.files.isEmpty())
         hen.stop()
         dana.stop()
+    }
+
+    @Test
+    fun whoFilmsSeesWhoWatchesAndHowFarBehind() = runTest {
+        val (_, hen, dana) = paired()
+        val film = hen.messaging.films.begin("dana", look, header)
+        parts.forEach(film::add)
+        pass()
+        val watch = assertNotNull(dana.messaging.films.watch(film.messageId, film.itemId))
+        assertEquals(emptyList(), film.watching())
+        // 20 s into the film she is at its 17th.
+        hen.clock = look.startedAt + 20_000
+        watch.shows(17_000, moving = true, paused = false)
+        pass(1)
+        assertEquals(LiveViewer("dana", film.watching().single().name, 3_000, false), film.watching().single().copy(missing = null))
+        // Both go on: still 3 s, with nothing more said.
+        hen.clock += 8_000
+        assertEquals(3_000, film.watching().single().behindMs)
+        dana.clock += 8_000
+        watch.shows(5_000, moving = false, paused = true)
+        pass(1)
+        assertEquals(23_000, film.watching().single().behindMs)
+        assertTrue(film.watching().single().paused)
+        watch.left()
+        pass(1)
+        assertEquals(emptyList(), film.watching())
+        // Hiding being online hides this too.
+        dana.settings.presenceVisible = false
+        dana.clock += 8_000
+        watch.shows(5_000, moving = true, paused = false)
+        pass(1)
+        assertEquals(emptyList(), film.watching())
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aViewerSaysOnlyWhatChanged() {
+        var clock = 0L
+        val said = ArrayList<WatchingContent>()
+        val report = LiveReport("m", { clock }) { said += it }
+        // Four times a second for 9 s of playing on: once.
+        for (i in 0 until 36) { report.at(1_000 + clock, moving = true, paused = false); clock += 250 }
+        assertEquals(1, said.size)
+        report.at(40_000, moving = true, paused = false)
+        assertEquals(40_000, said.last().atMs)
+        clock += LiveReport.EVERY_MS
+        report.at(50_000, moving = true, paused = false)
+        assertEquals(3, said.size)
+        report.gone()
+        report.gone()
+        assertEquals(4, said.size)
+        assertTrue(said.last().gone)
+    }
+
+    @Test
+    fun whatAViewerMissedIsWhatTheirPhoneDidntDownload() {
+        val got = LiveGot()
+        got.add(4, 1_000)
+        got.add(5, 1_000)
+        got.add(4, 1_000)
+        assertEquals(2_000, got.bytes, "read twice, downloaded once")
+        val said = ArrayList<WatchingContent>()
+        LiveReport("m", { 0 }, { got.bytes }) { said += it }.at(8_000, moving = true, paused = false)
+        val viewers = LiveViewers(0, { 10_000 }) { it }
+        viewers.heard("dana", said.single(), there = 6_000)
+        assertEquals(4_000, viewers.all().single().missing)
+        viewers.heard("old", WatchingContent("m", 8_000, moving = true), there = 6_000)
+        assertEquals(null, viewers.all().last().missing, "an app that doesn't say")
+    }
+
+    @Test
+    fun aViewerNotHeardOfIsGone() {
+        var clock = 100_000L
+        val viewers = LiveViewers(100_000, { clock }) { it }
+        clock += 10_000
+        viewers.heard("dana", WatchingContent("m", 8_000, moving = true))
+        clock += 20_000
+        assertEquals(2_000, viewers.all().single().behindMs)
+        clock += 6_000
+        assertEquals(emptyList(), viewers.all())
     }
 
     @Test

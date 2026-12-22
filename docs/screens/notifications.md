@@ -994,6 +994,8 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   16 dp lower than Silence, Push and Hang up on the emulator (about 15 dp on the S25). Since the drawer's window reaches
   the screen's bottom (above, "No flicker when it is pulled open"), the navigation bar's inset was added under the
   buttons, and the line centres the box on the taller buttons. The floating chat's buttons take no such inset now.
+- **While I film** (2026-12-22) the row's pushes are silent, and a tap on them turns their sound on instead of opening the chat
+  ([film.md](film.md)).
 - **Not over a full-screen app** (2026-12-12, hen: "if the user is playing a game or something full screen then the
   floating chat should fallback to normal notification"): while a game, a video or any app hiding the status bar has the
   screen, a message is a normal notification (heads-up, its sound, Reply) and the floating chat doesn't come. With the

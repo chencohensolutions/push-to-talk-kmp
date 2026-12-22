@@ -909,7 +909,24 @@ class LiveKitTalkTransport(
     private val softened = java.util.concurrent.ConcurrentHashMap<String, Double>()
 
     /** [who]'s gain here when heard (not silenced or held): a whisper's, else the room's (the boost or 1). */
-    private fun heardGain(who: String): Double = softened[who] ?: roomGain()
+    private fun heardGain(who: String): Double = if (hushed) 0.0 else softened[who] ?: roomGain()
+
+    /** I film: every voice here at 0 (FilmHush). */
+    @Volatile private var hushed = false
+
+    override fun hush(on: Boolean) {
+        if (on == hushed) return
+        hushed = on
+        val room = room ?: return
+        room.remoteParticipants.values.forEach { p ->
+            val who = p.identity?.value ?: return@forEach
+            if (who in silenced || userOf(who) in heldUsers) return@forEach
+            val gain = heardGain(who)
+            p.audioTrackPublications.forEach { (_, track) -> (track as? RemoteAudioTrack)?.setVolume(gain) }
+            volumes[who] = gain
+        }
+        Log.i(TAG, if (on) "silent: a film is being made" else "heard again")
+    }
 
     override fun soften(identity: String, gain: Double?) {
         val before = softened[identity]

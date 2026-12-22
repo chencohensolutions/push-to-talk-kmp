@@ -15,15 +15,10 @@ data class FilmSpot(val x: Float, val y: Float) {
 
     companion object {
         /**
-         * The place under a touch at [px], [py] on a screen of [width] by [height] that the picture ([pictureWidth] by
-         * [pictureHeight], any unit) fills, its sides or its top and bottom cut; null when the sizes aren't known yet.
+         * The place under a touch at [px], [py] on a screen that shows the picture in [picture] (the same unit), which may
+         * be larger than the screen; null beside the picture, and when the sizes aren't known yet.
          */
-        fun touched(px: Float, py: Float, width: Float, height: Float, pictureWidth: Float, pictureHeight: Float): FilmSpot? {
-            if (width <= 0 || height <= 0 || pictureWidth <= 0 || pictureHeight <= 0) return null
-            val scale = maxOf(width / pictureWidth, height / pictureHeight)
-            val wide = pictureWidth * scale
-            val high = pictureHeight * scale
-            return FilmSpot(((px + (wide - width) / 2) / wide).coerceIn(0f, 1f), ((py + (high - height) / 2) / high).coerceIn(0f, 1f))
-        }
+        fun touched(px: Float, py: Float, picture: FilmBox): FilmSpot? =
+            if (picture.width <= 0 || picture.height <= 0 || !picture.holds(px, py)) null else FilmSpot((px - picture.x) / picture.width, (py - picture.y) / picture.height)
     }
 }

@@ -2,7 +2,9 @@ package com.chencohen.ptt.ui.film
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.chencohen.ptt.film.FilmSpot
+import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.media.live.LiveSending
+import com.chencohen.ptt.media.live.LiveViewer
 
 /**
  * What can be set by hand, also while filming. [focus]: 0 far to 1 near; [light]: -1 to 1 over the brightness the phone
@@ -19,14 +21,16 @@ data class FilmExposure(val iso: Int, val shutter: Long)
  * phone gave. [spot]: where on the picture focus and light are measured, [held]: and kept as they were found. [natural]: the
  * microphone's sound with as little of the phone's own work on it as it offers;
  * [soundBitrate]: the original's sound. [placed]: where it is filmed goes into both films and the photos.
+ * What each starts as is what hen had set on their own phone (2026-12-22: "make all current camera as default").
+ * [whole]: the screen shows all of the picture, not filled by it.
  * [live]: the live film is made too; off, only the original is filmed (hen, 2026-12-22: "record video without streaming").
  */
 data class FilmChoice(
     val hdr: Boolean = true, val liveHdr: Boolean = true, val fps: Int = 30, val zoom: Float = 1f,
-    val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 50_000_000,
-    val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: Boolean = true,
-    val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = false, val soundBitrate: Int = 512_000,
-    val placed: Boolean = true, val live: Boolean = true,
+    val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 10_000_000,
+    val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.OPTICAL,
+    val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = true, val soundBitrate: Int = 512_000,
+    val placed: Boolean = true, val live: Boolean = true, val whole: Boolean = false,
 ) {
     /** Everything written while filming, in bits a second: both films (the test keeps the live one too) and their sound. */
     val written: Long get() = 0L + originalBitrate + soundBitrate + if (live) liveBitrate + liveSound else 0
@@ -54,6 +58,9 @@ data class FilmState(
     val paused: Boolean = false,
     /** What the camera agreed to, in words. */
     val camera: String = "",
+    /** The front camera films now; [flips]: the other one can be turned to, also while filming. */
+    val front: Boolean = false,
+    val flips: Boolean = false,
     val zooms: List<Float> = listOf(1f),
     /** The zoom's ends. */
     val least: Float = 1f,
@@ -70,8 +77,10 @@ data class FilmState(
     val picture: ImageBitmap? = null,
     /** The sound qualities this phone's encoder can put in a film, of [FilmChoice.SOUNDS]. */
     val sounds: List<Int> = FilmChoice.SOUNDS,
-    /** The camera has a stabilizer here, so it can be turned on and off, also while filming. */
-    val steadies: Boolean = false,
+    /** What this camera can steady the pictures with, off among them; it can be changed also while filming. */
+    val steadies: List<FilmSteady> = listOf(FilmSteady.OFF),
+    /** The lens in use moves to steady the picture; the S25's widest doesn't. */
+    val lensSteadies: Boolean = true,
     /** What ISO and the shutter's time (nanoseconds) can be set to; null when the camera doesn't let apps. */
     val isos: IntRange? = null,
     val shutters: LongRange? = null,
@@ -88,6 +97,8 @@ data class FilmState(
     val to: String = "",
     /** How the live film is going up; null: nothing is. */
     val sending: LiveSending? = null,
+    /** Who watches the live film now. */
+    val viewers: List<LiveViewer> = emptyList(),
 )
 
 /** How loud one side is: [share] from 0 (48 dB under full) to 1 (full); [hot]: it distorted in the last two seconds. */
@@ -102,6 +113,8 @@ interface FilmActions {
     fun choose(choice: FilmChoice)
     fun touch(spot: FilmSpot, hold: Boolean)
     fun film()
+    /** To the front camera, or back; a film goes on in the same file. */
+    fun flip()
     fun end()
     fun takePicture()
     fun pause(on: Boolean)

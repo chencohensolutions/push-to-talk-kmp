@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 
 /**
  * Which of the phone's microphone sources gives a true left and right (2026-12-22: the S25's natural one seems to give the
- * same sound on both). Half a second of each is listened to, once, when Natural sound is turned on before filming;
+ * same sound on both). Half a second of each is listened to, once, before a film with Natural sound;
  * of it only the answer is kept ([FilmKept]), and the log says what each gave.
  */
 object SoundProbe {
@@ -34,7 +34,8 @@ object SoundProbe {
         }
     }
 
-    fun once(context: Context) {
+    /** Listens, the first time here; [found]: whether Natural has two sides, on another thread. */
+    fun once(context: Context, found: (Boolean) -> Unit) {
         if (asked) return
         asked = true
         thread(name = "film-sound-probe") {
@@ -48,6 +49,7 @@ object SoundProbe {
                 if (source == MediaRecorder.AudioSource.UNPROCESSED) {
                     rawIsStereo = stereo
                     FilmKept(context).rawIsStereo = stereo
+                    found(stereo)
                 }
             }
         }
