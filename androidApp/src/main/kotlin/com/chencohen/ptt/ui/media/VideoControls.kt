@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -120,6 +121,10 @@ internal class Seeking {
     var held by mutableStateOf(false)
         private set
 
+    /** How many times it let go: a quick tap is over before anything saw it [held]. */
+    var letGoes by mutableIntStateOf(0)
+        private set
+
     fun drag(to: Float) {
         this.to = to
         held = true
@@ -127,6 +132,7 @@ internal class Seeking {
 
     fun letGo(seek: (Float) -> Unit) {
         held = false
+        letGoes++
         to?.let(seek)
     }
 
@@ -136,7 +142,7 @@ internal class Seeking {
 @Composable
 internal fun rememberSeeking(key: Any?): Seeking {
     val seeking = remember(key) { Seeking() }
-    LaunchedEffect(seeking, seeking.held) {
+    LaunchedEffect(seeking, seeking.held, seeking.letGoes) {
         if (seeking.held) return@LaunchedEffect
         delay(SETTLE_MS)
         seeking.over()

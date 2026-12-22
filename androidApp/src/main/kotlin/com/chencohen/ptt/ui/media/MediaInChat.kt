@@ -1041,7 +1041,7 @@ internal object ChatClips {
 
 /**
  * [item]'s clip playing in place, muted unless the speaker was tapped, from its first frame to its end, once. Over the
- * picture only once its first frame is drawn; [onPlaying] says while it is on. Closing the full screen gives it that
+ * picture only once its first frame is drawn. Closing the full screen gives it that
  * one's player, which plays on here with the sound it had. [play]: what the row under it shows and does.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
