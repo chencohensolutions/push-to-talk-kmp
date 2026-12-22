@@ -159,6 +159,13 @@ internal fun ComposeBubble(
     // itself changed there (emptied after Send).
     var field by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
     if (field.text != text) field = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
+    // What was sent last, and when: the keyboard may still give it back.
+    val gone = remember { arrayOf<Any>("", 0L) }
+    val sendNow: () -> Unit = {
+        gone[0] = text
+        gone[1] = android.os.SystemClock.uptimeMillis()
+        send()
+    }
     // A line break at the caret, over what is selected (MessageBar.newLine), the focus and the keyboard kept: the new-line
     // button and a hardware Shift+Enter. None in a blank box, nor past the most a message holds.
     val breakLine: () -> Unit = {
@@ -254,7 +261,8 @@ internal fun ComposeBubble(
                 )
             } else BasicTextField(
                 value = field,
-                onValueChange = { v ->
+                onValueChange = changed@{ v ->
+                    if (com.chencohen.ptt.messaging.MessageBar.sentAgain(v.text, gone[0] as String, android.os.SystemClock.uptimeMillis() - gone[1] as Long)) return@changed
                     val before = field
                     val next = if (v.text.length > 4_000) v.copy(text = v.text.take(4_000)) else v
                     field = next
@@ -270,7 +278,7 @@ internal fun ComposeBubble(
                 // will send the message") and in the app's own chat (2026-12-22, hen: "i want that the keyboard enter key
                 // will send the message"): the keyboard's Send key, and a hardware Enter; a blank box sends nothing.
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) sendNow() }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         // The resting words fade and slide a little as the caret comes.
@@ -293,7 +301,7 @@ internal fun ComposeBubble(
                         val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
                         if (enter && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
                             // Shift+Enter breaks the line.
-                            if (e.isShiftPressed) breakLine() else if (text.isNotBlank()) send()
+                            if (e.isShiftPressed) breakLine() else if (text.isNotBlank()) sendNow()
                         }
                         enter
                     }
@@ -332,7 +340,7 @@ internal fun ComposeBubble(
                     .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
                     .testTag("chat-send")
                     .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgentSend) "urgent" else "quiet" }
-                    .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
+                    .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = sendNow),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp))

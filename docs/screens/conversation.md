@@ -787,6 +787,7 @@ same `ComposeBubble`).
 - **Enter sends**: the keyboard's own key is Send (`ImeAction.Send`), and a hardware Enter sends too. It does exactly what
   ↑ did (the words leave for their message; the keyboard stays). With only spaces, or
   nothing, it does nothing. Shift+Enter on a hardware keyboard breaks the line.
+  What the keyboard still says about the sent words just after (the space at their end taken away) doesn't bring them back (`MessageBar.sentAgain`).
 - **A new-line button where Send was**, ↵ (`LibraryIcons.NewLine`, turned over in Hebrew; "New line" / "שורה חדשה"), there
   when Send was: in the box (`chat-newline`). A tap puts a line break at
   the caret, over what is selected, the caret after it, the focus and the keyboard kept (`MessageBar.newLine`, tests in
