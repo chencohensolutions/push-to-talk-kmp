@@ -104,6 +104,9 @@ enum class MessageStatus {
     FAILED,
 }
 
+/** It brings a film of Film live that is still being filmed. */
+val TextMessage.filmedNow: Boolean get() = media?.items?.any { it.filmedNow } == true
+
 /**
  * A text in a conversation with [user]: [id] is the text's own, the same on every phone. [status] is for one this
  * phone's user sent ([outgoing]), from any of their phones; [read] for one they got.

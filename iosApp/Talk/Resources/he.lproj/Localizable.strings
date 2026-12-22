@@ -825,7 +825,6 @@
 "live_typing_contact" = "הקלדה חיה אליהם";
 "settings_live_typing_per_contact" = "בדף של כל איש קשר יש מתג משלו; הפעלה כאן לא מפעילה את אנשי הקשר הקיימים.";
 "chat_write_hint" = "כתיבת הודעה…";
-"chat_write_short" = "כתיבה…";
 "voice_discard" = "מחיקת ההודעה הקולית";
 "voice_send" = "שליחת ההודעה הקולית";
 "voice_message" = "הודעה קולית";
@@ -1132,6 +1131,8 @@
 "media_clip_mute" = "השתקה";
 "media_video_play" = "הפעלה";
 "media_video_pause" = "השהיה";
+"media_video_back" = "15 שניות אחורה";
+"media_video_on" = "15 שניות קדימה";
 "media_file" = "קובץ";
 "media_loading" = "התמונה נטענת";
 "media_back" = "חזרה";
@@ -1288,6 +1289,8 @@
 "storage_upload_wifi_charging" = "רק ברשת אלחוטית ובזמן טעינה";
 "storage_upload_wifi_charging_body" = "ההעלאה נעצרת כשיוצאים מהרשת האלחוטית או מנתקים מהמטען, וממשיכה מאותה נקודה.";
 "storage_requests" = "כשמישהו מבקש מקור";
+"storage_requests_either" = "ברשת אלחוטית או בזמן טעינה";
+"storage_requests_either_body" = "עולה מעצמו, בלי לשאול. בטעינה בלי רשת אלחוטית הוא עולה בנתונים סלולריים.";
 "storage_requests_wifi_charging" = "ברשת אלחוטית ובזמן טעינה";
 "storage_requests_wifi_charging_body" = "עולה מעצמו, בלי לשאול.";
 "storage_requests_at_once" = "מיד";
@@ -1306,12 +1309,15 @@
 "waiting_note" = "העלאה עכשיו שולחת בכל רשת, גם בנתונים סלולריים.";
 "waiting_going" = "עולה עכשיו";
 "waiting_answer" = "ממתין לתשובה שלך";
+"waiting_either" = "ממתין לרשת אלחוטית או לטעינה";
 "waiting_wifi_charging" = "ממתין לרשת אלחוטית ולטעינה";
 "waiting_wifi" = "ממתין לרשת אלחוטית";
 "waiting_charging" = "ממתין לטעינה";
 "waiting_soon" = "יעלה בקרוב";
 "originals_asked_one" = "בקשה למקור מ־%1$@";
 "originals_asked_many" = "בקשה ל־%2$ld מקורות מ־%1$@";
+"originals_asked_either" = "%1$@ MB · יעלה כשהטלפון ברשת אלחוטית או בטעינה";
+"originals_asked_charging" = "%1$@ MB · הטלפון חוסך בסוללה. יעלה כשיהיה בטעינה";
 "originals_asked_later" = "%1$@ MB · יעלה כשהטלפון ברשת אלחוטית ובטעינה";
 "originals_asked_ask" = "%1$@ MB · לשלוח?";
 "originals_wifi_charging" = "ברשת אלחוטית ובטעינה";
@@ -1323,6 +1329,8 @@
 "media_original_cancel_ask" = "ביטול הבקשה";
 "media_original_declined" = "המקור לא יישלח מהטלפון של %1$@";
 "media_original_waits_answer" = "הטלפון של %1$@ שואל קודם · %2$@ MB";
+"media_original_waits_either" = "הטלפון של %1$@ ישלח אותו ברשת אלחוטית או בזמן טעינה · %2$@ MB";
+"media_original_waits_charging" = "הטלפון של %1$@ ישלח אותו כשיהיה בטעינה · %2$@ MB";
 "media_original_waits_wifi" = "הטלפון של %1$@ ישלח אותו ברשת אלחוטית ובזמן טעינה · %2$@ MB";
 "media_original_waits_soon" = "הטלפון של %1$@ ישלח אותו בקרוב · %2$@ MB";
 "media_quality_asked" = "מקור מבוקש";
@@ -1542,8 +1550,6 @@
 "chat_sees_label" = "%1$@ רואה";
 "chat_this_phone_label" = "בטלפון הזה";
 "chat_option_talk_button" = "כפתור דיבור";
-"chat_option_draft_bubble" = "בועה";
-"chat_option_draft_bubble_hint" = "כתיבה בבועה בתוך הצ׳אט, עם כפתור הדיבור באמצע שורה אחת. כבוי: תיבת הכתיבה מתחת לצ׳אט, כמו קודם.";
 "chat_option_floating_short" = "צפה";
 "chat_switch_on" = "%1$@ · פועל";
 "chat_switch_off" = "%1$@ · כבוי";
@@ -1896,6 +1902,8 @@
 "film_saving" = "שומר…";
 "film_hold" = "לחיצה ארוכה לסיום";
 "film_speed" = "%1$@ Mbit/s · %2$ld שנ׳ פיגור";
+"film_heat_battery" = "סוללה %1$@°C";
+"film_heat_limit" = "%1$ld%% ממגבלת החום";
 "film_viewer_behind" = "%1$ld שנ׳ פיגור";
 "film_viewer_far" = "%1$@ פיגור";
 "film_viewer_paused" = "בהשהיה";
@@ -1924,6 +1932,12 @@
 "film_phone_full" = "הצילום נעצר: הטלפון כמעט מלא.";
 "live_chip" = "חי %1$@";
 "live_word" = "חי";
+"live_was" = "שודר בשידור חי";
+"notify_live" = "🔴 %1$@ בשידור חי";
+"notify_live_text" = "מצלמים עכשיו. הקישו כדי לצפות.";
+"notify_live_watch" = "צפייה";
+"notify_channel_live" = "שידורים חיים";
+"notify_channel_live_description" = "כשמישהו משדר לך בשידור חי.";
 "live_back" = "חזרה לשידור החי";
 "live_waiting_for" = "ממתין לחיבור של %1$@. הסרט ימשיך לבד.";
 "live_paused" = "הושהה על ידי %1$@";

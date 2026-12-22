@@ -37,7 +37,6 @@ class TalkApp : Application() {
         super.onCreate()
         // The debug build's UI lab runs in a process of its own and uses none of this (docs/screens/ui-lab.md).
         if (getProcessName().endsWith(":uilab")) return
-        com.chencohen.ptt.ui.contacts.DraftLook.load(this)
         // Test builds: receipts and the faces they move, in the log (ReceiptTrace; docs/emulator-driving.md).
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             com.chencohen.ptt.messaging.ReceiptTrace.sink = { android.util.Log.i("TalkReceipt", it) }
@@ -48,7 +47,7 @@ class TalkApp : Application() {
         val notifications = Notifications(this)
         setMessageNotifier(this, notifications)
         SaverNotices.watch(this)
-        setOriginalUploadsScheduler(this) { OriginalUploads.schedule(this) }
+        setOriginalUploadsScheduler(this) { either -> OriginalUploads.schedule(this, either) }
         QuickReplyWindow.notifications = notifications
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }
         com.chencohen.ptt.talk.AndroidTalkVideoOut.onStep = { WakeTimeline.mark(it) }

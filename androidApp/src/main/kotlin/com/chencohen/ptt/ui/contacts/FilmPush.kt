@@ -66,30 +66,33 @@ internal fun FilmPush(chat: String, messaging: MessagingController, shown: Boole
             if (mine?.video == true && mine.live && room != null) Box(
                 Modifier.padding(bottom = 4.dp).size(84.dp, 112.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, Color.White, RoundedCornerShape(16.dp)).testTag("film-push-me"),
             ) { PushVideoPreview(Modifier.fillMaxSize(), cover = true) }
-            ChatButtons(
-                compact = false, talking = mine != null, recording = false, actions = actions, handsFree = here.meHandsFree,
-                oneLine = true, bar = true, half = true,
-                urgent = mine?.urgent == true, cantHear = here.cantHear.isNotEmpty(), ring = here.pushRing,
-                sliding = { messaging.warmCamera(if (it) chat else null) },
-                lock = {
-                    cameraBusy()
-                    messaging.lockTalk(LockKind.VIDEO)
-                },
-                muteTarget = MuteGesture.offerFor(here.meHandsFree, mine?.state, mine?.video == true, call),
-                switchCamera = { on ->
-                    if (on) cameraBusy()
-                    messaging.lockTalk(if (on) LockKind.VIDEO else LockKind.VOICE)
-                },
-                stopLive = { messaging.stopTalk(chat) },
-                press = press,
-                release = { lock ->
-                    when (lock) {
-                        PushLock.VOICE -> messaging.lockTalk(LockKind.VOICE)
-                        PushLock.URGENT -> messaging.lockTalk(LockKind.URGENT)
-                        PushLock.NONE -> messaging.releaseTalk(true)
-                    }
-                },
-            )
+            // Only Push, as narrow as it is, in the screen's middle.
+            Box(Modifier.padding(vertical = 4.dp)) {
+                ChatButtons(
+                    compact = false, talking = mine != null, recording = false, actions = actions, handsFree = here.meHandsFree,
+                    oneLine = true, half = true,
+                    urgent = mine?.urgent == true, cantHear = here.cantHear.isNotEmpty(), ring = here.pushRing,
+                    sliding = { messaging.warmCamera(if (it) chat else null) },
+                    lock = {
+                        cameraBusy()
+                        messaging.lockTalk(LockKind.VIDEO)
+                    },
+                    muteTarget = MuteGesture.offerFor(here.meHandsFree, mine?.state, mine?.video == true, call),
+                    switchCamera = { on ->
+                        if (on) cameraBusy()
+                        messaging.lockTalk(if (on) LockKind.VIDEO else LockKind.VOICE)
+                    },
+                    stopLive = { messaging.stopTalk(chat) },
+                    press = press,
+                    release = { lock ->
+                        when (lock) {
+                            PushLock.VOICE -> messaging.lockTalk(LockKind.VOICE)
+                            PushLock.URGENT -> messaging.lockTalk(LockKind.URGENT)
+                            PushLock.NONE -> messaging.releaseTalk(true)
+                        }
+                    },
+                )
+            }
         }
     }
 }

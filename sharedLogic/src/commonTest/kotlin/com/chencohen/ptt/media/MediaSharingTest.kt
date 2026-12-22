@@ -1424,7 +1424,7 @@ class MediaOriginalTest {
     }
 
     /**
-     * By default an original someone asks for goes up on Wi-Fi while charging, without asking its sharer (2026-12-06,
+     * With On Wi-Fi while charging an original someone asks for goes up with both, without asking its sharer (2026-12-06,
      * hen): the asker hears it waits, and gets it once the sharer's phone is on Wi-Fi and charging.
      */
     @Test
@@ -1464,6 +1464,51 @@ class MediaOriginalTest {
         assertTrue(dana.messaging.media.onServer(message, item))
         hen.stop()
         dana.stop()
+    }
+
+    /**
+     * By default Wi-Fi or a charger is enough, without asking the sharer (2026-12-22, hen); a phone saving its battery
+     * waits for the charger even on Wi-Fi.
+     */
+    @Test
+    fun aRequestedOriginalGoesOnWifiOrChargingByDefault() = runTest {
+        for (case in listOf("wifi", "charger", "saving")) {
+            val (_, hen, dana) = paired()
+            hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(requestedOriginals = RequestedOriginals.WIFI_OR_CHARGING))
+            hen.messaging.unmetered = { false }
+            hen.messaging.setBattery(if (case == "saving") 10 else 50, false)
+            advanceUntilIdle()
+            val scheduled = mutableListOf<Boolean>()
+            hen.messaging.scheduleOriginalUploads = { either -> scheduled += either }
+            val (message, item) = shared(hen)
+            val preparer = hen.messaging.media.preparer as FakePreparer
+            dana.messaging.media.openOriginal(message, item)
+            advanceUntilIdle()
+            assertEquals(OriginalState.Waiting(EITHER_WAITS), dana.messaging.media.originals.value["$message/$item"], case)
+            assertEquals(setOf(true), scheduled.toSet(), "$case: the runs for one of the two wait")
+            assertTrue(hen.messaging.media.leftFor(either = true))
+            assertFalse(hen.messaging.media.leftFor(either = false))
+            assertEquals(0, preparer.opened)
+
+            if (case == "charger") hen.messaging.setBattery(50, true)
+            else {
+                hen.messaging.unmetered = { true }
+                hen.messaging.media.conditionsChanged()
+            }
+            advanceUntilIdle()
+            if (case == "saving") {
+                assertEquals(0, preparer.opened, "on Wi-Fi, saving battery")
+                assertEquals(WaitFor.CHARGING or WaitFor.EITHER, hen.messaging.media.waiting().single().waitFor)
+                assertTrue(hen.messaging.media.leftFor(either = true))
+                hen.messaging.setBattery(16, true)
+                advanceUntilIdle()
+            }
+            assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Ready, case)
+            assertEquals(1, preparer.opened)
+            assertFalse(hen.messaging.media.leftFor(either = true))
+            hen.stop()
+            dana.stop()
+        }
     }
 
     /** "Ask me each time": the sharer chooses; Don't send tells the asker, and Cancel stops asking. */
@@ -1538,7 +1583,15 @@ class MediaOriginalTest {
         val on = default.copy(ahead = true)
         assertEquals(WaitFor.CHARGING, OriginalUploads.ahead(on, picture = false, unmetered = true, charging = false))
         assertEquals(0, OriginalUploads.ahead(on.copy(wifiCharging = false), picture = false, unmetered = false, charging = false))
-        assertEquals(WaitFor.WIFI, OriginalUploads.requested(default, unmetered = false, charging = true, answered = false, now = false))
+        val both = default.copy(requests = RequestedOriginals.WIFI_CHARGING)
+        assertEquals(WaitFor.WIFI, OriginalUploads.requested(both, unmetered = false, charging = true, answered = false, now = false))
+        // By default Wi-Fi or a charger is enough (2026-12-22, hen).
+        assertEquals(RequestedOriginals.WIFI_OR_CHARGING, com.chencohen.ptt.messaging.TalkSettings().requestedOriginals)
+        assertEquals(RequestedOriginals.WIFI_OR_CHARGING, PttSettings(MediaPrefs()).requestedOriginals)
+        assertEquals(0, OriginalUploads.requested(default, unmetered = true, charging = false, answered = false, now = false))
+        assertEquals(0, OriginalUploads.requested(default, unmetered = false, charging = true, answered = false, now = false))
+        assertEquals(EITHER_WAITS, OriginalUploads.requested(default, unmetered = false, charging = false, answered = false, now = false))
+        assertEquals(EITHER_WAITS, OriginalUploads.requested(default, false, true, answered = false, now = false, plugged = false), "a phone that doesn't tell its battery waits for Wi-Fi")
         assertEquals(0, OriginalUploads.requested(default.copy(requests = RequestedOriginals.AT_ONCE), false, false, answered = false, now = false))
         assertEquals(WaitFor.ANSWER, OriginalUploads.requested(default.copy(requests = RequestedOriginals.ASK), true, true, answered = false, now = false))
         assertEquals(WaitFor.WIFI, OriginalUploads.requested(default.copy(requests = RequestedOriginals.ASK), false, true, answered = true, now = false))
@@ -1852,3 +1905,6 @@ class PreviewSpecTest {
         assertEquals(1_000 + 29 * day, MediaSharing.onServerUntil(1_000, 0))
     }
 }
+
+/** Neither Wi-Fi nor a charger, one being enough. */
+private const val EITHER_WAITS = WaitFor.WIFI or WaitFor.CHARGING or WaitFor.EITHER

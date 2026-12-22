@@ -6,6 +6,7 @@ import android.os.Build
 import com.chencohen.ptt.connection.ConnectionController
 import com.chencohen.ptt.crypto.DeviceAddress
 import com.chencohen.ptt.crypto.LibsignalCryptoEngine
+import com.chencohen.ptt.messaging.filmedNow
 import com.chencohen.ptt.messaging.ApolloMessagingApi
 import com.chencohen.ptt.messaging.Messaging
 import com.chencohen.ptt.messaging.MessagingController
@@ -281,19 +282,12 @@ private fun hub(context: Context): Messaging {
 // --- For the push service and the notifications (androidApp), which run without a screen -----------------------
 
 /** Who shows notifications for texts that come in, and takes them down when read. */
-/** How I write in a chat (WritingWay): the switch, true for my draft as a bubble (off by default). */
-fun draftBubble(context: Context): Boolean = settings(context).draftBubble
-
-fun setDraftBubble(context: Context, on: Boolean) {
-    settings(context).draftBubble = on
-}
-
 fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
     hub(context).notifier = notifier
 }
 
-/** Who runs the originals that wait for Wi-Fi and a charger when both are there (WorkManager, OriginalUploads.kt). */
-fun setOriginalUploadsScheduler(context: Context, schedule: () -> Unit) {
+/** Who runs the originals that wait for Wi-Fi and a charger when both are there, or (either) one (WorkManager, OriginalUploads.kt). */
+fun setOriginalUploadsScheduler(context: Context, schedule: (either: Boolean) -> Unit) {
     hub(context).scheduleOriginalUploads = schedule
 }
 
@@ -328,10 +322,10 @@ suspend fun uploadOriginalsFromWorker(context: Context) {
     withContext(messagingWork) { messaging.uploadOriginalsNow() }
 }
 
-/** Whether originals of mine still wait to go up (the background run tries again while they do). */
-suspend fun originalsWaiting(context: Context): Boolean {
+/** Whether originals of mine still wait for this background run, [either] or both (it tries again while they do). */
+suspend fun originalsWaiting(context: Context, either: Boolean): Boolean {
     val messaging = hub(context)
-    return withContext(messagingWork) { messaging.media.waiting().isNotEmpty() }
+    return withContext(messagingWork) { messaging.media.leftFor(either) }
 }
 
 /**
@@ -894,6 +888,31 @@ suspend fun undoAddedFromNotification(context: Context, user: String) {
 suspend fun leaveGroupFromNotification(context: Context, group: String) {
     val messaging = hub(context)
     withContext(messagingWork) { messaging.groups.leave(group) }
+}
+
+/** What became of a film between its message and its notification ([liveFilmNotice]). */
+enum class LiveFilmNow { LIVE, OVER, SEEN }
+
+/**
+ * Before the notification of live film [messageId]: its first picture (given up on after a few seconds, null then), and
+ * whether it is still filmed and not seen. Messages that waited for this phone come right after each other, so a film
+ * whose end waited too isn't told as live. [post] runs before anything else of the chat's is taken.
+ */
+suspend fun liveFilmNotice(context: Context, messageId: String, post: (LiveFilmNow, ByteArray?) -> Unit) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        val item = messaging.media.message(messageId)?.media?.items?.firstOrNull { it.live != null }
+        val picture = item?.let { kotlinx.coroutines.withTimeoutOrNull(4_000) { runCatching { messaging.media.preview(messageId, it.id) }.getOrNull() } }
+        val message = messaging.media.message(messageId)
+        post(
+            when {
+                message == null || message.deleted || message.read -> LiveFilmNow.SEEN
+                message.filmedNow -> LiveFilmNow.LIVE
+                else -> LiveFilmNow.OVER
+            },
+            picture,
+        )
+    }
 }
 
 /** Mark as read, from a notification: all of the chat, whatever the floating chat revealed. */

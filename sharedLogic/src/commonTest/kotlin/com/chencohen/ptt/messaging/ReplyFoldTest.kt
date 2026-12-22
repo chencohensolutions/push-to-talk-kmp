@@ -74,6 +74,14 @@ class ReplyFoldTest {
     }
 
     @Test
+    fun aVideosRowEndsWithItsControls() {
+        val message = TextMessage("m", "dana", outgoing = true, body = "", at = 0, media = MediaContent(id = "m", items = listOf(pic("v").copy(kind = MediaKind.VIDEO))))
+        val row = ChatRow.MediaItem(ChatRow.Bubble(message, showAuthor = false, reach = null, live = false, liveSince = null, time = ""), 0, trayBefore = false)
+        assertTrue(row.pictureAtTop)
+        assertFalse(row.pictureAtEnd)
+    }
+
+    @Test
     fun aFarLaterPartFoldsTheOriginalToo() {
         // Always minimized where the thread goes on, however far below (2026-12-02, hen 20:25): thirty long messages between.
         val rows = build(chat(between = 30, long = true))

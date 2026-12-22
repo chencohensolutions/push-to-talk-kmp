@@ -49,7 +49,7 @@ object ClipThumbs {
      * no surface, so nothing a hardware buffer could make unreadable (2026-11-23: an ImageReader surface's planes
      * aborted the app on the S25).
      */
-    private fun decode(frame: TalkVideo.Frame): Bitmap? {
+    internal fun decode(frame: TalkVideo.Frame): Bitmap? {
         val mime = when (frame.codec) {
             TalkVideo.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
             TalkVideo.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC

@@ -25,10 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.lifecycle.compose.currentStateAsState
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.togetherWith
@@ -76,7 +73,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,7 +82,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.VideoTurns
 import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.ui.media.Watch
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryShapes
@@ -141,23 +139,6 @@ internal fun ComposeBubble(
      */
     said: String? = null,
     /**
-     * Up in the chat as my draft's bubble (MyDraft, 2026-12-21, hen: "the textbox should be placed in chat only when
-     * typing a message"): this box keeps its field, its focus and the keyboard, unseen and its resting size, so nothing
-     * beside it moves; the bubble in the chat shows what it holds and where its caret is.
-     */
-    lifted: Boolean = false,
-    /** A caret place asked for (a tap on the bubble in the chat), and that it was taken. */
-    caretAsk: Int? = null,
-    caretDone: () -> Unit = {},
-    /** Its field took or lost the focus. */
-    focusChanged: (Boolean) -> Unit = {},
-    /**
-     * Going up or coming back at once, not in its 150 ms fade: its drawing travels instead (the draft's travel between
-     * the row and the chat, 2026-12-21, hen: "it should transition from the textbox to the live typing bubble"); the fade
-     * is for coming back after a Send.
-     */
-    snapAway: Boolean = false,
-    /**
      * How much its frame is the pill (2026-12-21, hen: "i want to redesign the textbox and plus and menu buttons"): 1,
      * rounded ends; 0, the box's 16 dp corners, as in a thread and in the floating chat. Between them while the box
      * travels into a thread and back. Only its shape: its colours are the box's in both (hen the same day, after a solid
@@ -171,19 +152,18 @@ internal fun ComposeBubble(
     camera: (() -> Unit)? = null,
     /** How far the words just sent have left the wide pill (MessageBar.flown): while it is empty under them, its caret and its hint wait. */
     flown: () -> Float = { 1f },
-    /** Given its line break at the caret, for a new-line button elsewhere (beside my draft's bubble in the chat). */
-    lineBreaker: ((() -> Unit) -> Unit)? = null,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
     // itself changed there (emptied after Send).
     var field by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
     if (field.text != text) field = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
-    LaunchedEffect(caretAsk) {
-        val at = caretAsk ?: return@LaunchedEffect
-        field = field.copy(selection = androidx.compose.ui.text.TextRange(at.coerceIn(0, field.text.length)))
-        caret(field.text, field.selection)
-        caretDone()
+    // What was sent last, and when: the keyboard may still give it back.
+    val gone = remember { arrayOf<Any>("", 0L) }
+    val sendNow: () -> Unit = {
+        gone[0] = text
+        gone[1] = android.os.SystemClock.uptimeMillis()
+        send()
     }
     // A line break at the caret, over what is selected (MessageBar.newLine), the focus and the keyboard kept: the new-line
     // button and a hardware Shift+Enter. None in a blank box, nor past the most a message holds.
@@ -196,10 +176,6 @@ internal fun ComposeBubble(
             runCatching { focus.requestFocus() }
         }
     }
-    lineBreaker?.let { told -> androidx.compose.runtime.SideEffect { told(breakLine) } }
-    // Lifted into the chat, it fades out of the row (and back as it is emptied: Sent, or deleted to nothing), 150 ms.
-    val away by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1f else 0f, if (snapAway) androidx.compose.animation.core.snap() else tween(150), label = "lifted")
-    var restHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Coral, or the chat's own colour for my messages (ChatColors).
     val coral = LibraryColors.Writing
     // One element, resting ("Write a message…", dashed) or writing (coral outline), morphing both ways in 250 ms on the
@@ -216,7 +192,7 @@ internal fun ComposeBubble(
     // From 38.2% of the row (1 − 0.618, the golden ratio) growing with the text, at once, up to 85%, then wrapping;
     // past 6 lines it scrolls inside with the caret in view.
     // Never narrower than its resting words (2026-11-24: "Write a message…" was cut to "Write a" in English).
-    val width = maxOf(draftWidth(if (lifted) "" else said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
+    val width = maxOf(draftWidth(said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
     val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
     val line = LocalDraftBorder.current ?: coral
@@ -236,10 +212,6 @@ internal fun ComposeBubble(
         beside?.invoke()
         Row(
             bubbleModifier.then(if (wide || LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
-                .then(
-                    if (lifted && restHeight > 0) Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { restHeight.toDp() })
-                    else Modifier.layoutSize { if (!lifted) restHeight = it },
-                )
                 // Emptied by Send, the wide pill is as tall as its words left it and comes down to one line as they leave
                 // (it came down at once, the words hanging out over its top).
                 .then(
@@ -250,8 +222,7 @@ internal fun ComposeBubble(
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     } else Modifier,
                 )
-                .graphicsLayer { alpha = 1f - away }
-                .testTag(if (lifted) "chat-box-lifted" else "chat-box")
+                .testTag("chat-box")
                 .shadow((6.dp + 2.dp * open) * lift, frame)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, frame)
@@ -289,7 +260,10 @@ internal fun ComposeBubble(
                 )
             } else BasicTextField(
                 value = field,
-                onValueChange = { v ->
+                onValueChange = changed@{ v ->
+                    if (com.chencohen.ptt.messaging.MessageBar.sentAgain(v.text, gone[0] as String, android.os.SystemClock.uptimeMillis() - gone[1] as Long)) return@changed
+                    // New words begin: the same ones may be written again at once, letter by letter.
+                    if (v.text.isNotEmpty()) gone[0] = ""
                     val before = field
                     val next = if (v.text.length > 4_000) v.copy(text = v.text.take(4_000)) else v
                     field = next
@@ -305,7 +279,7 @@ internal fun ComposeBubble(
                 // will send the message") and in the app's own chat (2026-12-22, hen: "i want that the keyboard enter key
                 // will send the message"): the keyboard's Send key, and a hardware Enter; a blank box sends nothing.
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) sendNow() }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         // The resting words fade and slide a little as the caret comes.
@@ -328,14 +302,13 @@ internal fun ComposeBubble(
                         val enter = e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
                         if (enter && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
                             // Shift+Enter breaks the line.
-                            if (e.isShiftPressed) breakLine() else if (text.isNotBlank()) send()
+                            if (e.isShiftPressed) breakLine() else if (text.isNotBlank()) sendNow()
                         }
                         enter
                     }
                     .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
-                        focusChanged(it.isFocused)
                         if (it.isFocused) {
                             focused()
                             if (!editing) startEditing()
@@ -368,7 +341,7 @@ internal fun ComposeBubble(
                     .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
                     .testTag("chat-send")
                     .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgentSend) "urgent" else "quiet" }
-                    .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
+                    .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = sendNow),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -419,9 +392,6 @@ internal fun NewLineButton(size: Dp, icon: Dp, modifier: Modifier = Modifier, to
 
 /** How much further in the wide pill's words start than the outlined box's (its + is 48 dp, the box's side 14 dp). */
 internal val WRITE_PILL_LEAD = 34.dp
-
-/** Told its height as laid out. */
-private fun Modifier.layoutSize(height: (Int) -> Unit): Modifier = this.onSizeChanged { height(it.height) }
 
 /** The writing bubble's outline instead of the chat's colour for mine (the floating chat's grey, 2026-11-29, hen). */
 internal val LocalDraftBorder = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
@@ -594,17 +564,6 @@ internal fun ChatButtons(
      * lock (hands-free voice) right of it, in the chat's screen and the floating chat. No targets above Push then.
      */
     half: Boolean = false,
-    /**
-     * One bar (2026-12-21, hen: "make all controls at the same bar, preferably the push button is centered"): the row
-     * is the whole width, Push in its very middle, the side of my bubbles left empty for the writing pill (laid over it
-     * by the writing line, DraftLine), Silence and the Hang up on the other side beside Push. Without [oneLine] it sits
-     * over the navigation bar as the Push row does.
-     */
-    bar: Boolean = false,
-    /** Push's place (its capsule with the halves), for the writing line to centre the pill on it. */
-    pushAt: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null,
-    /** The chat's Show talk button is off: Push's place is kept, empty, so nothing else moves. */
-    pushHidden: Boolean = false,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
     // Push's one size everywhere (PushRing.SIZE_DP, 60 dp: the Mute button's, which stands in its place while I send
@@ -626,8 +585,7 @@ internal fun ChatButtons(
             // area, i think its too far"; on the S25 the gesture area is 90 px, its navigation bar 42 px, and a touch
             // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
             // BOTTOM_GAP_DP above it, nothing else under Push.
-            (if (bar) Modifier.fillMaxWidth().padding(start = BAR_EDGE, end = BAR_EDGE, top = BAR_PAD, bottom = if (oneLine) BAR_PAD else com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp)
-            else if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
+            (if (oneLine) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
                 // Not on one line (the floating chat): its window reaches the screen's bottom (QuickReplyWindow's drawer
                 // is drawn its own height at its top), so the navigation bar's inset came under the buttons and the
                 // writing box beside them sat that half lower (2026-12-21, hen: "the bottom row is not aligned, the
@@ -687,27 +645,7 @@ internal fun ChatButtons(
                 }
             }
             }
-            // One bar: Silence and the Hang up on the side that isn't my bubbles' (the left in English, the right in
-            // Hebrew), beside Push; the Hang up comes in on the outside of Silence, so nothing beside Push moves.
-            val otherLeft = reading == androidx.compose.ui.unit.LayoutDirection.Ltr
-            val barHang: @Composable (left: Boolean) -> Unit = { left ->
-                androidx.compose.animation.AnimatedVisibility(
-                    hangUps.isNotEmpty(),
-                    enter = androidx.compose.animation.fadeIn(tween(HANG_UP_MS)) + androidx.compose.animation.scaleIn(tween(HANG_UP_MS), initialScale = 0.6f) +
-                        androidx.compose.animation.expandHorizontally(tween(HANG_UP_MS), expandFrom = if (left) Alignment.End else Alignment.Start, clip = false),
-                    exit = androidx.compose.animation.fadeOut(tween(HANG_UP_MS)) + androidx.compose.animation.scaleOut(tween(HANG_UP_MS), targetScale = 0.6f) +
-                        androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = if (left) Alignment.End else Alignment.Start, clip = false),
-                ) {
-                    Box(Modifier.padding(start = if (left) 0.dp else BESIDE_PUSH, end = if (left) BESIDE_PUSH else 0.dp)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
-                }
-            }
-            if (bar) {
-                if (otherLeft) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    barHang(true)
-                    silenceSlot()
-                    Spacer(Modifier.width(BESIDE_PUSH))
-                } else Spacer(Modifier.weight(1f))
-            } else if (oneLine) {
+            if (oneLine) {
                 leftSide()
                 silenceSlot()
                 if (silence != null) Spacer(Modifier.width(BESIDE_PUSH))
@@ -984,14 +922,7 @@ internal fun ChatButtons(
                     }
                 }
             } } }
-            Box(
-                Modifier.onGloballyPositioned { pushAt?.invoke(it) }
-                    // Hidden (Show talk button off): its place kept, nothing drawn, no touch.
-                    .then(if (pushHidden) Modifier.graphicsLayer { alpha = 0f }.pointerInput(Unit) {
-                        awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
-                    } else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(contentAlignment = Alignment.Center) {
             if (half) {
                 val look = com.chencohen.ptt.talk.live.PushHalves.of(handsFree, muteTarget, silenced && silence != null && !handsFree, cantHear || urgentNow)
                 val held = lifting >= 0f && !handsFree
@@ -1034,13 +965,7 @@ internal fun ChatButtons(
                     Box(Modifier.padding(start = BESIDE_PUSH)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
                 }
             }
-            if (bar) {
-                if (!otherLeft) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width(BESIDE_PUSH))
-                    silenceSlot()
-                    barHang(false)
-                } else Spacer(Modifier.weight(1f))
-            } else if (oneLine) {
+            if (oneLine) {
                 hang()
             } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 hang()
@@ -1305,10 +1230,6 @@ private fun SilencedPush(size: Dp, unsilence: () -> Unit) {
 private const val HANG_UP_MS = 300
 private val BESIDE_PUSH = 12.dp
 
-/** One bar's sizes (ChatButtons' [bar]; 2026-12-21, hen): its edges' room, and above and under Push (60 dp), so the row is 76 dp. */
-internal val BAR_EDGE = 12.dp
-internal val BAR_PAD = 8.dp
-
 /** A Mute target's fill: faint as the thumb nears it, the full colour only while on it ([near] 1). */
 @Composable
 private fun muteFill(near: Float): Color =
@@ -1343,6 +1264,8 @@ internal class VideoPlayer(
     val playFrom: (String, Long) -> Unit,
     val stop: () -> Unit,
     val showFull: (String) -> Unit,
+    /** This one is on the whole screen: there is one moving picture, and it is there (both took it, and the last one had it). */
+    val full: Boolean = false,
 )
 
 /**
@@ -1387,27 +1310,40 @@ internal fun VideoClipContent(
     // Playing here with sound (the row's Play), and where it was paused (kept while the chat shows it).
     val withSound = player != null && !live && player.playing?.clip == message.id && player.playing.video
     var pausedAt by remember(message.id) { androidx.compose.runtime.mutableStateOf<Long?>(null) }
-    // The most visible video in the chat plays here, muted and looping, while the app is in front (2026-11-24, hen);
-    // not while it plays with sound or stands paused, and never with the player row (2026-12-20, hen: "its playing the
-    // video twice or more and i can't stop it": the muted loop went on after it played, with no way to stop it).
-    val autoplay = LocalVideoAutoplay.current
-    val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
-        .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val playingMuted = autoplay != null && player == null && !live && resumed && autoplay.current == message.id
-    if (autoplay != null) androidx.compose.runtime.DisposableEffect(message.id) { onDispose { autoplay.gone(message.id) } }
+    // As its turn comes it plays here by itself, in silence, once (VideoTurns; 2026-12-23, hen), and its row stops it
+    // or gives it its sound. [place]: where the silent one is; [jump]: moved there by the bar.
+    val autoplay = com.chencohen.ptt.ui.media.LocalVideoAutoplay.current
+    val seat = remember(message.id) { Any() }
+    var place by remember(message.id) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var jump by remember(message.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val playingMuted = autoplay != null && !live && !withSound && player?.full != true && autoplay.current === seat
+    if (autoplay != null && !live) {
+        // What becomes of it once its sound stops: paused, silent from there on, or over.
+        var had by remember(message.id) { androidx.compose.runtime.mutableStateOf(false) }
+        LaunchedEffect(withSound) {
+            if (withSound) {
+                place = 0
+                autoplay.says(seat, VideoTurns.Is.ASKED)
+            } else if (had) autoplay.says(seat, if (pausedAt != null) VideoTurns.Is.HELD else if (place > 0) VideoTurns.Is.FREE else VideoTurns.Is.DONE)
+            had = withSound
+        }
+    }
     val width = if (compact) 132.dp else if (ratio < 1f) 168.dp else 240.dp
     val picture = @Composable {
         Box(
             Modifier.width(width).aspectRatio(ratio)
                 .background(Color.Black, shape)
                 .clip(shape)
-                .then(if (autoplay != null) Modifier.onGloballyPositioned { c -> autoplay.seen(message.id, c.boundsInWindow()) } else Modifier)
                 // With the row: a tap on the picture is full screen (from where it plays, or from the start), a long
                 // press selects. Without a chat around it (playHere null), a tap plays it full screen as before.
                 .then(
                     when {
                         player != null -> Modifier.clickable(role = Role.Button, onClickLabel = label) {
-                            if (withSound) player.showFull(message.id) else {
+                            if (withSound) player.showFull(message.id) else if (playingMuted) {
+                                player.playFrom(message.id, place)
+                                place = 0
+                                player.showFull(message.id)
+                            } else {
                                 pausedAt = null
                                 play(message.id)
                             }
@@ -1422,14 +1358,25 @@ internal fun VideoClipContent(
                 thumb?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
             // Over its first picture, so it starts with no flash.
-            if (withSound) com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = true)
-            else if (playingMuted) com.chencohen.ptt.ui.talk.InlineVideo(message.id, Modifier.fillMaxSize())
-            if (playingMuted && playHere != null) {
+            if (withSound && player?.full != true) com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = true)
+            else if (playingMuted) androidx.compose.runtime.key(jump) {
+                val from = remember { pausedAt ?: place }
+                LaunchedEffect(Unit) {
+                    place = from
+                    pausedAt = null
+                }
+                com.chencohen.ptt.ui.talk.InlineVideo(message.id, Modifier.fillMaxSize(), from, at = { place = it }) {
+                    place = 0
+                    autoplay?.says(seat, VideoTurns.Is.DONE)
+                }
+            }
+            if (autoplay != null && !live) Watch(autoplay, seat)
+            if (playingMuted && playHere != null && player == null) {
                 val unmute = stringResource(R.string.clip_unmute)
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp)
                         .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = unmute) { player?.playFrom?.invoke(message.id, 0) ?: playHere(message.id) },
+                        .clickable(role = Role.Button, onClickLabel = unmute) { playHere(message.id) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LibraryIcons.SpeakerOff, unmute, tint = Color.White, modifier = Modifier.size(16.dp)) }
             }
@@ -1448,94 +1395,70 @@ internal fun VideoClipContent(
     }
     Column(Modifier.width(width)) {
         picture()
-        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt) { pausedAt = it }
+        val silent = if (!playingMuted) null else SilentPush(
+            place,
+            pause = {
+                pausedAt = place
+                place = 0
+                autoplay?.says(seat, VideoTurns.Is.HELD)
+            },
+            seek = {
+                pausedAt = it
+                place = it
+                jump++
+            },
+            sound = {
+                val from = place
+                place = 0
+                player.playFrom(message.id, from)
+            },
+        )
+        VideoPlayerRow(message.id, clip.durationMs, onInverse, withSound, player, pausedAt, narrow = width < 200.dp, silent, mute = {
+            // On from here in silence, if its turn can be had.
+            place = (player.playing?.playedMs ?: 0L).coerceAtLeast(1)
+            player.stop()
+        }) { pausedAt = it }
     }
 }
 
+/** A push that plays by itself in its bubble, in silence: where it is, and what its row does to it. */
+private class SilentPush(val at: Long, val pause: () -> Unit, val seek: (Long) -> Unit, val sound: () -> Unit)
+
 /**
- * A video bubble's row (hen's B): Play or Pause in the voice bubble's circle, the seek bar in the bubble's ink, and the
- * length, or where it is while it plays, stands paused or is dragged. [pausedAt] is kept by the bubble ([pause]).
+ * A push's controls in its bubble, as every video's ([com.chencohen.ptt.ui.media.VideoRow]). [pausedAt] is kept by the
+ * bubble ([pause]); played to its end it is back at the start.
  */
 @Composable
-private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, pause: (Long?) -> Unit) {
-    val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
-    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
-    val white = onInverse && ink.luminance() > 0.5f
-    val total = totalMs.takeIf { it > 0 }
-    var dragging by remember(id) { androidx.compose.runtime.mutableStateOf<Float?>(null) }
-    val at = when {
-        withSound -> player.playing?.playedMs ?: 0L
-        else -> pausedAt ?: 0L
-    }
-    // Played to its end: back at the start, as before it played.
-    androidx.compose.runtime.LaunchedEffect(withSound) { if (!withSound && pausedAt == null) dragging = null }
-    val fraction = dragging ?: if (total != null && (withSound || pausedAt != null)) (at.toFloat() / total).coerceIn(0f, 1f) else 0f
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val playLabel = stringResource(if (withSound) R.string.clip_stop else R.string.clip_play)
-        Box(
-            Modifier.size(32.dp).clip(CircleShape)
-                .background(if (white) Color.Black.copy(alpha = 0.25f) else ink.copy(alpha = 0.15f), CircleShape)
-                .testTag("video-play-$id")
-                .clickable(role = Role.Button, onClickLabel = playLabel) {
-                    if (withSound) {
-                        pause(player.playing?.playedMs ?: 0L)
-                        player.stop()
-                    } else {
-                        val from = pausedAt?.takeIf { total == null || it < total - 300 } ?: 0L
-                        pause(null)
-                        player.playFrom(id, from)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (withSound) LibraryIcons.Pause else LibraryIcons.Play, playLabel, tint = if (white) Color.White else ink, modifier = Modifier.size(16.dp)) }
-        com.chencohen.ptt.ui.media.SlimSeekBar(
-            fraction,
-            onDrag = { if (total != null) dragging = it },
-            onDone = {
-                val f = dragging
-                dragging = null
-                if (f != null && total != null) {
-                    val ms = (f * total).toLong()
-                    if (withSound) player.playFrom(id, ms) else pause(ms)
-                }
-            },
-            modifier = Modifier.weight(1f).height(28.dp).padding(horizontal = 8.dp),
-            color = ink,
-            tag = "video-seek-$id",
-        )
-        val shown = when {
-            dragging != null && total != null -> clipLength((dragging!! * total).toLong())
-            withSound || pausedAt != null -> clipLength(at)
-            total != null -> clipLength(total)
-            else -> null
-        }
-        if (shown != null) Text(shown, color = muted, style = LibraryType.Tiny)
-    }
+private fun VideoPlayerRow(
+    id: String, totalMs: Long, onInverse: Boolean, withSound: Boolean, player: VideoPlayer, pausedAt: Long?, narrow: Boolean,
+    silent: SilentPush?, mute: () -> Unit, pause: (Long?) -> Unit,
+) {
+    val total = totalMs.coerceAtLeast(0)
+    com.chencohen.ptt.ui.media.VideoRow(
+        com.chencohen.ptt.ui.media.VideoNow(
+            on = withSound || silent != null, at = if (withSound) player.playing?.playedMs ?: 0L else silent?.at ?: pausedAt ?: 0L, length = total,
+            begun = withSound || silent != null || pausedAt != null,
+        ),
+        com.chencohen.ptt.ui.media.rememberSeeking(id),
+        ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs,
+        toggle = {
+            if (withSound) {
+                pause(player.playing?.playedMs ?: 0L)
+                player.stop()
+            } else if (silent != null) silent.pause() else {
+                val from = pausedAt?.takeIf { total == 0L || it < total - 300 } ?: 0L
+                pause(null)
+                player.playFrom(id, from)
+            }
+        },
+        seek = { to ->
+            val ms = (to * total).toLong()
+            if (withSound) player.playFrom(id, ms) else if (silent != null) silent.seek(ms) else pause(ms)
+        },
+        sound = if (withSound) true else if (silent != null) false else null, turnSound = { if (withSound) mute() else silent?.sound?.invoke() },
+        narrow = narrow, playTag = "video-play-$id", seekTag = "video-seek-$id",
+    )
 }
-
-/**
- * Which video bubble plays muted (2026-11-24, hen): the one most on screen, at least 60% of it, of those the chat
- * shows; [viewport] is the chat's list on the screen.
- */
-internal class VideoAutoplay {
-    var viewport by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    private val shares = androidx.compose.runtime.mutableStateMapOf<String, Float>()
-    val current: String? by androidx.compose.runtime.derivedStateOf { shares.filterValues { it >= 0.6f }.maxByOrNull { it.value }?.key }
-
-    fun seen(id: String, bounds: androidx.compose.ui.geometry.Rect) {
-        val view = viewport ?: return
-        val h = bounds.height
-        val share = if (h <= 0f) 0f else ((minOf(bounds.bottom, view.bottom) - maxOf(bounds.top, view.top)).coerceAtLeast(0f) / h)
-        val was = shares[id]
-        if (was == null || kotlin.math.abs(was - share) > 0.04f || (share >= 0.6f) != (was >= 0.6f)) shares[id] = share
-    }
-
-    fun gone(id: String) {
-        shares.remove(id)
-    }
-}
-
-internal val LocalVideoAutoplay = androidx.compose.runtime.staticCompositionLocalOf<VideoAutoplay?> { null }
 
 /**
  * A push-to-video burst live in the chat (2026-11-23, hen): mine, the camera as it sends, at the end of the chat in an

@@ -33,6 +33,13 @@ object MessageBar {
     }
 
     /**
+     * Whether [text], given by the keyboard [sinceMs] after Send, is only the words that were [sent]: a keyboard takes the
+     * space at their end away as its Send key is tapped, and says so after they went, which wrote them into the box again
+     * (2026-12-22, hen: "when i send a text with space at the end ... the textbox keep the text, it shouldn't").
+     */
+    fun sentAgain(text: String, sent: String, sinceMs: Long): Boolean = sinceMs < 500 && text.isNotBlank() && text.trim() == sent.trim()
+
+    /**
      * How much of itself the sent words' copy shows as it leaves the pill, which stays under it: at [progress] 0 only its
      * words are drawn, over the pill as it stands; its page and its outline are whole a quarter of the way out.
      */

@@ -326,7 +326,7 @@ data class TalkSettings(
     /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default); off, at once on any network. */
     val uploadWifiCharging: Boolean = true,
     /** Settings › Storage › When someone asks for an original (2026-12-06, hen): one of [com.chencohen.ptt.media.RequestedOriginals]. */
-    val requestedOriginals: Int = com.chencohen.ptt.media.RequestedOriginals.WIFI_CHARGING,
+    val requestedOriginals: Int = com.chencohen.ptt.media.RequestedOriginals.WIFI_OR_CHARGING,
     /**
      * Settings › Storage › Get original videos at once (2026-11-28, hen: "download the original video is disabled by
      * default, add option in settings to request the original video automatically"): off, a video opened full screen
@@ -725,6 +725,12 @@ interface MessageNotifier {
 
     /** A group message came in; [unread] are the group chat's unread ones. */
     fun incomingGroup(group: Group, unread: List<TextMessage>) {}
+
+    /**
+     * A film someone streamed to this user is over, or deleted, before it was seen: its live notification goes, and
+     * [unread], what is unread in that chat of [contact] or [group], lists it as any other message, without a sound.
+     */
+    fun filmOver(contact: Contact?, group: Group?, unread: List<TextMessage>) {}
 
     /**
      * [contact]'s safety number changed (a new install of theirs): shown until accepted, so nobody misses it
@@ -1590,6 +1596,7 @@ internal class Messaging(
         streamVideos = { _state.value.talkSettings.streamVideos },
         unmetered = { unmetered() },
         charging = { charging() },
+        pluggedIn = { if (ownPercent < 0) false else charging() },
         saving = { _state.value.saver.own },
         uploadPolicy = {
             _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals, it.uploadPictures) }
@@ -1611,8 +1618,8 @@ internal class Messaging(
         nameOf = { user -> store.contact(user)?.name?.ifBlank { null } ?: user },
     ).also { films -> media.onRevoked = films::dropped }
 
-    /** Originals of mine wait for Wi-Fi or a charger (the platform runs [uploadOriginalsNow] when both are there). */
-    var scheduleOriginalUploads: () -> Unit = {}
+    /** Originals of mine wait for Wi-Fi and a charger: the platform runs [uploadOriginalsNow] when both are there, or ([either]) one. */
+    var scheduleOriginalUploads: (either: Boolean) -> Unit = {}
 
     init {
         media.onAsks = { chat ->
@@ -1620,7 +1627,7 @@ internal class Messaging(
             val name = Group.idOf(chat)?.let { store.group(it)?.name } ?: store.contact(chat)?.name ?: chat
             notifier?.originalsAsked(chat, name, waiting, talkSettings().requestedOriginals == com.chencohen.ptt.media.RequestedOriginals.ASK)
         }
-        media.onWaitingForConditions = { scheduleOriginalUploads() }
+        media.onWaitingForConditions = { either -> scheduleOriginalUploads(either) }
     }
 
     /**
@@ -5480,6 +5487,13 @@ internal class Messaging(
         if (mine || message.media?.quiet == true) store.removeMessage(message) else store.putMessage(message.copy(body = "", clip = null, media = null, deleted = true, editedAt = null))
         _state.update { it.copy(liveEdits = it.liveEdits - delete.id) }
         publish()
+        if (!mine && message.filmedNow) filmOver(chat)
+    }
+
+    private fun filmOver(chat: String) {
+        val group = Group.idOf(chat)?.let { store.group(it) ?: return }
+        val contact = if (group == null) store.contact(chat) ?: return else null
+        notifier?.filmOver(contact, group, store.messagesWith(chat).filter { !it.outgoing && !it.read && !it.deleted })
     }
 
     private val editWanted = HashMap<String, LiveText?>()
@@ -5615,6 +5629,7 @@ internal class Messaging(
                 // A picture's new composition, or the words above a picture or video (2026-11-28, hen).
                 if (edit.item != null) {
                     media.takeRecrop(message, edit.item, edit.editedAt)
+                    if (!mine && message.filmedNow && store.message(message.id)?.filmedNow == false) filmOver(chat)
                     return
                 }
                 if (edit.notify && message.media != null) return takeCaption(chat, mine, message, edit)

@@ -14,6 +14,14 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - The app asks for the notifications permission at first start (after the local network one); the answer goes to
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
+- **Live film** (2026-12-22, hen: "when someone streaming live to me show me a special notification, not just a video
+  icon"; `LiveNotices.kt`; [film.md](film.md)): **🔴 Dana is live**, "Filming now. Tap to watch." (or its caption), the
+  film's first picture, how long it has been going, counting, and an icon of its own; a group's name in the top line. A
+  tap or **Watch** opens the film live on the whole screen, over its chat; **Reply** and **Mark as read** as above. It is
+  apart from the chat's messages, on a channel of its own (**Live films**, Talk's sound), always sounds (unless the chat
+  is silenced: quietly) and never waits for the floating chat. When the film ends or is deleted it goes, and the film is
+  listed silently with the chat's messages as "Streamed live" (`filmOver`; swiped away, it doesn't come back). A phone
+  that gets the film only after its end is told of a finished one, as of any message (`liveFilmNotice`).
 - **"<name> joined Talk"** (2026-12-06, onboarding; the messages channel): when someone joins with this phone's
   invite and the pairing is confirmed. "Joined with your invite as <user>.", **Say hi** (opens their chat) and **Not
   them? Remove** (`removeInvitedUser`; a message says it was done or why not). See [invite.md](invite.md).
@@ -90,7 +98,8 @@ and the Talk playing channels are as before.
 
 Someone asked for originals of mine that wait (2026-12-06, hen; `Notifications.originalsAsked`), one notification per
 chat, replaced as requests come and go: "Dana asked for an original" (or "for 3 originals"), "280 MB · It goes up when
-your phone is on Wi-Fi and charging", quietly (the quiet channel) with Send now (any network) and Don't send. With
+your phone is on Wi-Fi or charging" ("and charging" with that choice; "Your phone is saving battery. It goes up when it
+charges"), quietly (the quiet channel) with Send now (any network) and Don't send. With
 Settings › Storage › When someone asks for an original › Ask me each time it is on the messages channel and asks:
 "280 MB · Send it?" with On Wi-Fi + charging, Send now and Don't send. It goes once they are sent, cancelled or answered.
 
@@ -120,8 +129,8 @@ when the last message has gone.
 
 ## Saving battery (2026-12-22, hen)
 
-`SaverNotices.kt`: "Saving battery" once as this phone begins to save it, silent (messages_quiet), with **Don't save this
-time**; and "Sharon connected your phone" on the messages' channel, a heads-up with **Disconnect**, gone when she leaves
+`SaverNotices.kt`: no notification as this phone begins to save its battery (hen, the same day: "there should not be battery
+saving notification, it is annoying"; there was a silent one), only home's card. "Sharon connected your phone" on the messages' channel, a heads-up with **Disconnect**, gone when she leaves
 the chat ([contacts.md](contacts.md), "Saving battery").
 
 ## Talk (background)
@@ -648,12 +657,6 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat does
   the same since 2026-12-22 (conversation.md, "Enter sends, and a new-line button in Send's place").
-- **One bar** (2026-12-21, hen): the writing line and the buttons are one row, Push in its middle, the Write pill on
-  my bubbles' side, Silence (and the Hang up while a chat is live) on the other; it stays with the keyboard up.
-  docs/screens/conversation.md, "One bar".
-- **My draft as a bubble** (2026-12-21, hen): the box travels from the writing line into my draft's bubble at the
-  list's end as it takes the focus, and back down left empty; on Enter the bubble becomes the message in place and the
-  box fades back in the line, focused. docs/screens/conversation.md, "My draft is a bubble in the chat while I type".
 - **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
   (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
   breaks, and Shift+Enter on a hardware keyboard still breaks the line. (The app's own chat has one since 2026-12-22.)
@@ -975,7 +978,7 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
 - **Their faces under my messages** (2026-12-21, hen: "i don't see the face", "i don't see the dashed face", "and no
   animation"): the drawer draws the chat's own faces rows (`MarkGap`, `ChatRows.marks`): ringed who read up to there,
   dashed whose phone has it, gliding between rows, a row taking room only while a face is in it (`FaceRows`),
-  `quick-faces-<id>`; my draft is on my run of bubbles as the next message would be.
+  `quick-faces-<id>`.
 - **Resized by its grabber** (2026-12-21, hen: "in floating chat window i want to be able to resize the window with the
   grabber"): a pull on the handle or the sender row now sizes the drawer, 1:1 with the finger by the screen's own
   coordinates (the slop behind it, so it doesn't jump), with no snapping. Down it grows, up it shrinks, between its
@@ -1049,6 +1052,13 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   close in the middle of the move starts from where it is. A drawer that comes by itself with a message keeps the
   short see-through arrival (`OverlayArrival`). No window animations: the move is drawn inside the drawer's window
   (a clip of its surface), with "Remove animations" its time is 0, so it is there at once.
+- **Its own time** (2026-12-22, hen heard Sharon push with Talk in the background and saw no pill): Samsung stops an
+  app's display frames about 4 s after its last screen is left (the S25's log: "stop animation in background states"),
+  though its windows over other apps still show, so the pill stood still on its entrance's first frame. Everything that
+  moves there (the pill, the floating chat, the live row) takes its frames from `OverlayTime` (shared `OwnTime`, tested
+  in `OwnTimeTest`): the display's while they come, our own once none came for 40 ms, the display's again when they are
+  back. With the screen off they wait. A new window over other apps calls `keepsTime` on its ComposeView, and an animator
+  there `startKept`, never plain `start`. Only a Samsung shows the problem: the emulators' frames never stop.
 - **Into the chat** (the sender, a bubble, or the floating bar's Chat button): the conversation screen shows and grows out
   of the drawer's place in one move, its top to the screen's top, its corners away, its bottom down to the screen's, as the
   drawer fades away; the chat has its own writing line and Push at the bottom then, and any keyboard goes down. Then the

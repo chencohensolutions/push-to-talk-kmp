@@ -1151,14 +1151,16 @@ apps means 30 days), so a phone that got it lets its previews go from the cache,
   2026-12-11, hen: "don't upload the original video by default"): every such original goes up after its message, with Only on
   Wi-Fi while charging (`uploadWifiCharging`, on) holding it until the phone is on an unmetered network and charging.
   The chat is told with a READY reply as if someone had asked: it then opens for anyone straight from the server.
-- When someone asks for an original (`requestedOriginals`): On Wi-Fi while charging (default, no approval), At once
-  (any network), or Ask me each time (a notification with Send now, Later and Don't send). A waiting asker is kept in
+- When someone asks for an original (`requestedOriginals`): On Wi-Fi or while charging (default since 2026-12-22, no approval;
+  hen: "when charging or on wifi"; `WaitFor.EITHER`; charging off Wi-Fi it uses mobile data), On Wi-Fi while charging
+  (both, the default before), At once (any network), or Ask me each time (a notification with Send now, Later and Don't send). A waiting asker is kept in
   `#asked` beside the source; Send now on the notification, or the Waiting to upload page, sends it at once.
 An upload keeps its blob id (`#part`) and sealed chunks are deterministic, so a broken upload goes on from what the
 server holds (`BlobApi.uploaded`, a HEAD's `Blob-Offset`). `Messaging.setWifi` and `setBattery` call
 `MediaSharing.conditionsChanged`, which starts what may go now and stops what must wait; on Android a WorkManager job
-(`OriginalUploads.kt`, unmetered and charging) wakes the app for what waits. Charging that the phone doesn't report
-(iOS for now) counts as charging. Pictures still ask for their original when opened full screen (hen: "the picture
+(`OriginalUploads.kt`, unmetered and charging; two jobs, one for each, where either is enough) wakes the app for what
+waits. Charging that the phone doesn't report (iOS for now) counts as charging where both are needed, and as not
+charging where either is enough. A phone saving its battery holds a requested original until it charges. Pictures still ask for their original when opened full screen (hen: "the picture
 logic keep as is").
 
 **Video clips** (2026-11-28, hen: 1080p HEVC at 3 Mbit/s flat, 5 Mbit/s and any length since 2026-12-11 (hen: "5mb
@@ -1897,11 +1899,15 @@ NOT_FOUND counts as done) before the end-to-end delete. A frame without a burst 
 possible that the recipient will get this?", picked "Yes, send my copy after"). The talker's phone records a video push
 from the camera into its own clip (640×480, 30 fps) beside the room's stream, voice from the start and pictures from the
 switch when a voice push turns video. When such a push ends and is kept as a message (this phone's chat keeps videos, or
-the server kept it for someone away: `TalkKept`, even when told after the end), that copy goes up once to a blob of its own
+the server kept it for someone away: `TalkKept`, even when told after the end; or a listener asked for it), that copy goes up once to a blob of its own
 for the chat (`Talk.sendWhole`; not /blob/<burst id>, which is the server's clip of the push and takes no upload: the
 first try got a 400 there), in the background, and a `ClipContent` with `wholeBlob` (its id) tells the listeners. Their phones
 fetch it and keep it in place of what came through the room (`fetchWhole`; `Clip.whole`, and a copy they make later
-never overwrites it); the bubble's first picture is read again from it. A push nobody keeps sends nothing; not
+never overwrites it); the bubble's first picture is read again from it. A listener who silenced the talker (or it was
+sent quietly, or was heard in person, or Android wouldn't let it sound) while still in the room keeps the push from the
+room, which leaves only its voice, and the server keeps none for them: at its end their phone asks for the talker's copy
+(`TalkHeardContent.wantsWhole` with status 0, 2026-12-23; before, such a push stayed black). The ask gives no reason and
+the talker is shown nothing, so "mute without telling" stays so. A push nobody keeps sends nothing; not
 connected or refused, it stays as it was (no retry). Each push is its own: in a two-way hands-free video call each phone
 sends its own pushes, one per renewal (55 s).
 

@@ -826,7 +826,6 @@
 "live_typing_contact" = "Live typing to them";
 "settings_live_typing_per_contact" = "Each contact's page has its own switch; turning this on doesn't switch on the contacts you have now.";
 "chat_write_hint" = "Write a message…";
-"chat_write_short" = "Write…";
 "voice_discard" = "Discard the voice message";
 "voice_send" = "Send the voice message";
 "voice_message" = "Voice message";
@@ -1133,6 +1132,8 @@
 "media_clip_mute" = "Mute";
 "media_video_play" = "Play";
 "media_video_pause" = "Pause";
+"media_video_back" = "15 seconds back";
+"media_video_on" = "15 seconds on";
 "media_file" = "File";
 "media_loading" = "Loading picture";
 "media_back" = "Back";
@@ -1289,6 +1290,8 @@
 "storage_upload_wifi_charging" = "Only on Wi-Fi while charging";
 "storage_upload_wifi_charging_body" = "An upload stops when the phone leaves Wi-Fi or the charger, and goes on from the same point.";
 "storage_requests" = "When someone asks for an original";
+"storage_requests_either" = "On Wi-Fi or while charging";
+"storage_requests_either_body" = "It goes up by itself, without asking you. Charging away from Wi-Fi, it uses mobile data.";
 "storage_requests_wifi_charging" = "On Wi-Fi while charging";
 "storage_requests_wifi_charging_body" = "It goes up by itself, without asking you.";
 "storage_requests_at_once" = "At once";
@@ -1307,12 +1310,15 @@
 "waiting_note" = "Upload now sends it on any network, mobile data too.";
 "waiting_going" = "Going up now";
 "waiting_answer" = "Waits for your answer";
+"waiting_either" = "Waits for Wi-Fi or charging";
 "waiting_wifi_charging" = "Waits for Wi-Fi and charging";
 "waiting_wifi" = "Waits for Wi-Fi";
 "waiting_charging" = "Waits for charging";
 "waiting_soon" = "Goes up soon";
 "originals_asked_one" = "%1$@ asked for an original";
 "originals_asked_many" = "%1$@ asked for %2$ld originals";
+"originals_asked_either" = "%1$@ MB · It goes up when your phone is on Wi-Fi or charging";
+"originals_asked_charging" = "%1$@ MB · Your phone is saving battery. It goes up when it charges";
 "originals_asked_later" = "%1$@ MB · It goes up when your phone is on Wi-Fi and charging";
 "originals_asked_ask" = "%1$@ MB · Send it?";
 "originals_wifi_charging" = "On Wi-Fi + charging";
@@ -1324,6 +1330,8 @@
 "media_original_cancel_ask" = "Cancel request";
 "media_original_declined" = "The original won't be sent from %1$@'s phone";
 "media_original_waits_answer" = "%1$@'s phone asks them first · %2$@ MB";
+"media_original_waits_either" = "%1$@'s phone sends it on Wi-Fi or while charging · %2$@ MB";
+"media_original_waits_charging" = "%1$@'s phone sends it when it charges · %2$@ MB";
 "media_original_waits_wifi" = "%1$@'s phone sends it on Wi-Fi while charging · %2$@ MB";
 "media_original_waits_soon" = "%1$@'s phone sends it soon · %2$@ MB";
 "media_quality_asked" = "Original asked";
@@ -1543,8 +1551,6 @@
 "chat_sees_label" = "%1$@ sees";
 "chat_this_phone_label" = "This phone";
 "chat_option_talk_button" = "Talk button";
-"chat_option_draft_bubble" = "Bubble";
-"chat_option_draft_bubble_hint" = "Write in a bubble in the chat, with the talk button in the middle of one bar. Off: the writing box under the chat, as before.";
 "chat_option_floating_short" = "Floating";
 "chat_switch_on" = "%1$@ · on";
 "chat_switch_off" = "%1$@ · off";
@@ -1897,6 +1903,8 @@
 "film_saving" = "Saving…";
 "film_hold" = "Hold to end";
 "film_speed" = "%1$@ Mbit/s · %2$ld s behind";
+"film_heat_battery" = "Battery %1$@°C";
+"film_heat_limit" = "%1$ld%% of the heat limit";
 "film_viewer_behind" = "%1$ld s behind";
 "film_viewer_far" = "%1$@ behind";
 "film_viewer_paused" = "Paused";
@@ -1925,6 +1933,12 @@
 "film_phone_full" = "Filming stopped: the phone is almost full.";
 "live_chip" = "LIVE %1$@";
 "live_word" = "Live";
+"live_was" = "Streamed live";
+"notify_live" = "🔴 %1$@ is live";
+"notify_live_text" = "Filming now. Tap to watch.";
+"notify_live_watch" = "Watch";
+"notify_channel_live" = "Live films";
+"notify_channel_live_description" = "Someone is filming live for you.";
 "live_back" = "Back to live";
 "live_waiting_for" = "Waiting for %1$@'s connection. The film goes on by itself.";
 "live_paused" = "Paused by %1$@";

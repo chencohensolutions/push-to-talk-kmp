@@ -166,17 +166,13 @@ keyboard. The chat itself opens and leaves in one move over the page under it (2
 **Video bursts in the chat** (2026-11-23, hen: "every video a person sends will be in the chat"): a push-to-video burst,
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
 memory only), its length ("live" while it is said), a play mark; a tap plays it full screen over the chat (Follow face
-as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles. **Its player row** (2026-12-20, hen: "i want
+as set) with the controls every video has there ([viewer.md](viewer.md), "A video's controls"; `PushFullScreen`), Back or ✕ closes it; a long press saves it as a file. Voice bursts stay voice bubbles. **Its player row** (2026-12-20, hen: "i want
 to see controls, like play and stop and seek", picked B of the mocks in project files `video-bubble-controls/`): under
-the picture, inside the bubble, the voice bubble's row: Play or Pause (32 dp circle), the viewer's slim seek bar in the
-bubble's ink, and the length, or where it is while it plays, stands paused or is dragged (`VideoClipContent`,
-`VideoPlayerRow`; tags `video-play-<id>`, `video-seek-<id>`). Play plays it in the bubble with sound from where it was
+the picture, inside the bubble, the row every video has (`VideoRow`; `VideoClipContent`, `VideoPlayerRow`; tags `video-play-<id>`, `video-seek-<id>`). Play plays it in the bubble with sound from where it was
 paused (`Talk.play(id, fromMs)`: the voice from there, the pictures from the key frame at or before it); Pause stops it
 and keeps the place (the first picture shows meanwhile); letting go of the bar plays from there while it plays, else
 moves the paused place. Played to its end it is back at the start. A tap on the picture opens full screen, going on
-from where it is when it plays with sound. A bubble with the row never plays muted by itself (2026-12-20, hen: "its
-playing the video twice or more and i can't stop it": the muted loop went on after it played): its first picture
-shows until Play. The floating chat's small bubbles (`compact`) have no row. A voice push turned video
+from where it is when it plays. The floating chat's small bubbles (`compact`) have no row. A voice push turned video
 on the way (Mute's slide, or the slide up to the camera while hands-free) is kept on the talker's phone with the
 camera's pictures from the switch and its voice from the start (`Talk.upgradeVideo`, `Captured.VideoOn`; 2026-12-20,
 hen: before, its copy here was the voice only, marked video, and the bubble stayed black).
@@ -346,14 +342,21 @@ in both (no jump), anchored on my side at 38.2% of the row. A tap anywhere on it
 has no label to fold either.
 
 
-**Video bubbles play by themselves** (2026-11-24, hen; 1.4.20): no play mark. The video most on screen (at least 60%
-of it) plays in its bubble, muted and looping, one at a time (side-by-side videos count each); it stops as it leaves
-the screen and while the app isn't in front. Its frames come from the clip kept on the phone, decoded on their own
-thread into the bubble at their own times (`InlineVideo`, `VideoAutoplay`). A speaker-off mark in its corner (the end
-side, a single tap) or a double tap on it plays it here with sound from the start (a single tap on it does nothing,
-so scrolling can't start one); a tap while it plays opens it full screen; a long press selects it, as any message
-(Save as file is in the selection's header now, for a burst or voice message); another video
-becoming the most visible one, or scrolling it away, stops the sound. The same in the quick-reply window.
+**Videos play by themselves, in silence** (2026-11-24, hen; for every kind of video since 2026-12-23, hen: "videos will
+auto play with silent when scrolling in to and stop when scrolling out of the video", "and a mute toggle button"). Pushes,
+shared videos and films of Film live, live ones too, are alike in this (`VideoTurns` in the shared logic, `VideoAutoplay`):
+- One at a time. A video plays once 60% of it is on the screen (of one taller than the chat, of what fits), and keeps its
+  turn until less is; of two that come together the upper one is first.
+- Once, from its start or from where it was scrolled away. At its end its first picture is back and the next one there
+  plays; scrolled away and back, it plays again.
+- Its row says all of it: Pause, the bar, and the speaker, which turns this one's sound on or off. Play by hand is with
+  sound. While one plays with its sound none plays by itself; that one stops when it leaves the screen.
+- Paused by hand it stays paused, and nothing else starts, until it is scrolled away.
+- Not under a full screen, nor with the app left. In silence it leaves other apps' sound alone, and a push seen so doesn't
+  count as heard. A film is downloaded only while it plays, from 250 ms after it stands there, so a fling downloads nothing.
+- The floating chat's small bubbles have no row: a speaker-off mark in the corner, or a double tap, plays with sound.
+
+While one is on the whole screen its bubble shows only its first picture: the one moving picture is there.
 
 
 **Chat direction** (2026-11-24, hen; 1.4.22): each contact's and group's page has Chat direction: Follow the phone
@@ -771,43 +774,39 @@ couldn't be answered until the chat was left and opened again.
 Once a thread grows under it (a reply, the writing box opened on it, a draft written in its thread) it becomes a
 message's own row for good (ChatRows drops it from `landedKey`), with the tray where the box and the replies stand.
 
-## The new way of writing or the old one: a switch (2026-12-21, hen)
+## One way of writing (2026-12-22, hen)
 
-hen: "make it togglable. the old way we used the textbox, like in main. and the new way." and "togglable in menu".
-The chat's options › This phone › **Bubble** (`chat-options-draft-bubble`), one switch for the whole app (PttSettings
-`draftBubble`, off by default: hen, 2026-12-22), taking effect at once in the chat screen and the floating chat (`WritingWay.of`):
-
-- **On, the new way**: one bar (below) and my draft as a bubble at the chat's end while I write (the draft section
-  below), the keyboard staying up after a send with the next empty draft under it.
-- **Off, the old way**: as before them: the writing box under the chat is the field I type in, the Push row under it. In
-  the chat screen it is the wide pill with +, the camera and the new-line button inside it (next section); the floating
-  chat keeps its faint dashed box, Silence and Push in its one row. Enter sends in both (since 2026-12-22, below). Push's two halves, the floating chat's grabber
-  and its faces stay in both.
-- What I wrote and haven't sent stays across the switch (it is the same draft).
+hen: "there a bubble style in menu. i want to remove it, i don't want the alternative design, keep the normal style." The
+writing box under the chat is the field I type in, the Push row under it: in the chat screen the wide pill with +, the
+camera and the new-line button inside it (below); the floating chat keeps its faint dashed box, Silence and Push in its
+one row. For a day (2026-12-21) the chat's options had **Bubble**, which put everything on one bar and my draft as a
+bubble at the chat's end while I wrote; it and its code are gone (mocks kept in docs/screens/mocks/one-bar/ and
+typing-less-movement/), and a phone that had it on is back to the box, what was written there kept.
 
 ## Enter sends, and a new-line button in Send's place (2026-12-22, hen)
 
 hen: "i want that the keyboard enter key will send the message and to replace the send button with break line button".
-The chat screen's writing, in both ways (Bubble on and off), and a reply's box in a thread or on the message page (the
+The chat screen's writing box and a reply's box in a thread or on the message page (the
 same `ComposeBubble`).
 
 - **Enter sends**: the keyboard's own key is Send (`ImeAction.Send`), and a hardware Enter sends too. It does exactly what
-  ↑ did (the words leave for their message, or my draft's bubble becomes it; the keyboard stays). With only spaces, or
+  ↑ did (the words leave for their message; the keyboard stays). With only spaces, or
   nothing, it does nothing. Shift+Enter on a hardware keyboard breaks the line.
+  What the keyboard still says about the sent words just after (the space at their end taken away) doesn't bring them back (`MessageBar.sentAgain`).
 - **A new-line button where Send was**, ↵ (`LibraryIcons.NewLine`, turned over in Hebrew; "New line" / "שורה חדשה"), there
-  when Send was: in the box (`chat-newline`) and beside my draft's bubble (`my-draft-newline`). A tap puts a line break at
+  when Send was: in the box (`chat-newline`). A tap puts a line break at
   the caret, over what is selected, the caret after it, the focus and the keyboard kept (`MessageBar.newLine`, tests in
   `MessageBarTest`). It is a plain icon like the camera, not a filled circle: it isn't the main action.
 - **The chat's tone** (Quiet, Urgent), which Send wore: the wide pill's button shows none, the options button beside it
-  does. Beside my draft's bubble, and in a reply's box, the options button is away, so a small `ToneBadge` is on ↵'s corner.
+  does. In a reply's box the options button is away, so a small `ToneBadge` is on ↵'s corner.
 - **Not changed**: the floating chat (Enter already sent there; it keeps its ↑, and hen took a new-line button off it on
   2026-12-21), editing a sent message (Enter is a new line, ✓ saves) and captions.
 
 ## The writing pill and +'s tray (2026-12-21, hen)
 
 hen: "i want to redesign the textbox and plus and menu buttons. suggest new ux, take reference from WhatsApp", then
-picked "A. One pill, menu stays put" (mock: docs/screens/mocks/message-bar/, row A, drawn in Hebrew). The chat screen in
-the old way of writing (Bubble off); the new way takes the pill's look and the tray, its layout unchanged.
+picked "A. One pill, menu stays put" (mock: docs/screens/mocks/message-bar/, row A, drawn in Hebrew). The chat
+screen only.
 After trying it on the phone, a solid pill in the round buttons' surface with no outline, hen said the same day: "i want
 the textbox to look like a bubble as before", "the colors". So the pill is now only its shape and layout; its colours are
 the writing bubble's from before.
@@ -841,95 +840,24 @@ the writing bubble's from before.
   lines to one and its caret or hint come back (2026-12-21, hen's recording: a second box, cut
   short of the +, stood inside the first). A reply's box still
   travels from it into the thread, its corners turning into the thread's box's corners on the way, and back.
-- **The new way** (Bubble on): the short Write pill has the same corners and colours and turns into my draft's bubble as it
-  travels; the + on the bar and the one beside my draft (`my-draft-attach`) open the same tray.
 - **Not changed**: the floating chat's box, a reply's box in a thread, editing a message, and the box with picked
   pictures or their caption.
 
-## One bar: the writing pill, Push and the buttons in one row (2026-12-21, hen)
+## Fewer movements as I send (2026-12-21, hen)
 
-hen: "now that the textbox is not actually for typing in, suggest a new ux to make all controls at the same bar,
-preferably the push button is centered", then, on hiding the bar while the keyboard is up, "yes" (mock:
-docs/screens/mocks/one-bar/, A). The chat screen and the floating chat; not the Talk tab, nor the floating bar's merged
-card.
+hen: "i want less movements between editing and sending". The chat screen and the floating chat.
 
-- **One row** (`ChatButtons`' `bar`, `DraftLine`'s `bar`), about 76 dp (Push 60 dp, `BAR_PAD` above and under it),
-  over the navigation bar as the Push row was: **Push with its halves in the row's very middle**, in every state. On
-  the side my bubbles are on (the right in English, the left in Hebrew) **the Write pill** (`chat-write-pill`): the
-  writing box shrunk to a short pill, its hint "Write…" / "כתיבה…" (`chat_write_short`), ending `BAR_PILL_GAP` short of
-  Push (`BAR_PUSH_HALF` until Push is measured, never narrower than `BAR_PILL_MIN`); it is what travels into my draft's
-  bubble on focus (the draft section below). On the other side: the options button at the edge and + beside it; in the
-  floating chat, Silence beside Push. The separate Push row under the writing line is gone.
-- **Hang up**, while a chat is live to me, comes in beside Push on the other side: in the chat screen in +'s place (+
-  steps aside and comes back as the call ends; + is also beside my draft), in the floating chat outside Silence.
-  Nothing beside Push moves for it; Push never moves.
-- **Show talk button off** for the chat: Push's place is kept, empty; the pill and the buttons stay where they are.
-- **Keyboard up** (chat screen): the bar slides away as the Push row did and the chat takes its room; my draft's bubble
-  has its ↵, new line (with words; it was ↑ until 2026-12-22), and a small + (`my-draft-attach`, the same tray) beside it. Keyboard down: the bar is back, an
-  empty draft landing in the pill as it comes. **While I'm hands-free or a call is live here** a slim bar stays over the
-  keyboard: Push (the microphone) and the Hang up only.
-- **Floating chat**: the bar always stays (Silence and Hang up are only there); Enter sends.
-- The pill is centred on Push's middle (ChatDraft's `pushCentre`, `rowCentre`), so it stays on the row whatever its
-  size. Its field's handles aren't drawn (the field is never seen while focused; my draft's bubble shows it).
-- Pictures being picked, a caption, a voice message being recorded: the writing line shows them over the row as before
-  (no bar then).
-
-## My draft is a bubble in the chat while I type (2026-12-21, hen)
-
-hen: "on textbox focus the text box will move to act as a bubble live typing and enter will send the message and
-transition it as a message", "the textbox should be automatically sized as if the message was already sent so when
-sending the less movements there is", "it should looks like live typing", "it should transition from the textbox to the
-live typing bubble", then "i want less movements between editing and sending" and "the textbox should move from bar
-into a new bubble when focusing". The chat screen and the floating chat (not the Talk tab, whose box opens the chat, nor
-the floating bar's merged card), in chats I can write in.
-
-- **Resting, the box is in the bar**: the Write pill on the one bar (above).
-- **On focus it travels into the chat** (`ChatDraft.travel`, `DraftTravelOverlay`, `TRAVEL_MS` 220 ms, eased): one
-  drawing over the list and the bar moves and reshapes from the box's frame to my draft's bubble at the chat's end,
-  the box's look (solid page, coral outline; the floating chat's faint outline) cross-fading into the bubble's, its hint
-  or words riding with it. Neither the box nor the bubble is drawn while it moves; the one it reaches shows in the same
-  frame. The list makes room for the bubble as it travels (its row grows in over the same time): **this one-line rise
-  is the only move the chat makes for a message, and it comes when I start writing, not when I send.** The move goes by
-  frames, not by the clock, so a slow frame (the keyboard starting up, the row being made) skips none of it.
-- **The bubble** is drawn by the same composable as my sent text (`Bubble`, `drafting`), so it is laid out exactly as
-  the message will be (paddings, wrapping, width, corners, runs, the time's line, faint), in the **live-typing look**
-  the other side sees my live typing in: a light whole outline and a light fill in my colour (`LIVE_LINE`, `LIVE_FILL`),
-  the words a little faint, my caret where the field's is; empty, the hint, faint, the caret before it. It grows by
-  lines like a message. With nothing between, it is on my run of bubbles as the next message would be (2 dp, the
-  corners joined); no empty room above or under it.
-- **One field.** The box stays in the bar with its field, focus and keyboard, unseen at its resting size; the bubble
-  shows what it holds. A tap on the bubble focuses the field with its caret at that character. (Selection handles are
-  the field's own, in the bar.)
-- **Send** (Enter, in the floating chat and, since 2026-12-22, in the chat screen; there the small ↑ beside the bubble is
-  now ↵, a new line, `my-draft-newline`; the floating chat keeps its ↑, `my-draft-send`): the bubble stays where it is with the words (`MyDraft.sending`) until the message is in the chat,
-  which then takes the draft's very row (`ChatRow.Message.keyAs`), its look turning into the message's (outline, then
-  fill as it gets there, the time). **The keyboard stays open, and a new empty bubble opens under it** as my next draft,
-  the chat moving up by its height (2026-12-21, hen on the S25: "when sending a message, the keyboard stays on and the
-  textbox disappeared below, it not good. lets keep the keyboard open and all messages move up to create a space for new
-  draft bubble"). Empty, it shows the other side nothing (live typing sends no empty draft).
-- **The keyboard dismissed**, the empty bubble goes back down into the pill on the bar ("when dismissing the keyboard
-  the textbox will return to the bottom bar").
-- **Losing the focus**, and the keyboard closed (Back, its own button: taken as losing it): an empty bubble travels back
-  down into the bar; one with words stays in the chat as the draft, and a tap on it writes on.
-- **My push's words** while I hold Push fill it as typed text (the box goes up with the first ones) and land in place
-  on release as the message, nothing flying.
-- **Remove animations** (the system's): no travel; the bubble and the box just are where they go.
-- **Faces rows** (`FaceRows`, shared; 2026-12-21, hen's S25: empty room above and under the draft): a row under a
+- **Faces rows** (`FaceRows`, shared; 2026-12-21, hen's S25: empty room under my last message): a row under a
   message has room only while a face or the "Tell me" chip is in it, never an empty hole (no more room kept under my
-  newest message before anything is there, none under the draft). A face moving from one row to another closes the one
+  newest message before anything is there). A face moving from one row to another closes the one
   it leaves on the same frames, with the same curve, as it opens the other, so only what is between them moves; a first
   face where there was no row opens it (250 ms) when it arrives, never as I send.
 - **"Tell me"** (`TellWhen.chipOn`): a new message leaves the chip, and its row, under the one before while that one is
   still on its way, until the new one has waited its minute; then the chip moves in that one swap (measured: the new
   message rises 34 dp, everything above stays). A first message's chip comes after its minute, also with It arrives on.
 - **The floating chat** draws the same faces rows as the chat screen (`MarkGap`, its own `MarkHomes`), dashed and
-  ringed, gliding between rows as they do there; its compact three count my draft as one of them
-  (`FloatingBubbles.listed(…, drafting)`).
-- **Not changed**: what live typing sends the other side; a reply's box in a thread; editing a sent message; + and the
-  options button stay in the bar.
-- Rule and tests: `MyDraft`, `ChatRows` (the draft's row, the message that takes it, `keyOf`), `FaceRows`, tests in
-  `MyDraftTest`, `FaceRowsTest` and `TellWhenTest`. Tags: `my-draft-caret` (its words), `my-draft-newline` (the floating chat: `my-draft-send`), `floating-draft-bubble`,
-  `chat-box-lifted`, `quick-faces-<id>`.
+  ringed, gliding between rows as they do there (`quick-faces-<id>`).
+- Rules and tests: `FaceRows`, `TellWhen`; `FaceRowsTest`, `TellWhenTest`.
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
 
@@ -1205,7 +1133,8 @@ page (hen tried white, dark gray and a light in the picture's colours there, and
 dark background (#0A1014, `LibraryPalette.onChatPage`, in the chat and the floating chat; 2026-12-22, hen). The parts of the
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
-(`castShade`). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
+(`castShade`). The line of a picture opened in place, a video's controls and
+the replies have it too where a picture follows them (2026-12-22, hen: "i don't see shadow above the video here"). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are
@@ -1238,11 +1167,17 @@ by side"; `EncodeBadge`); one waiting its turn shows 0%, and ▶ stays plain. Se
 is in the chat at once, dashed, and the rest goes on with the app closed (docs/screens/notifications.md, "Sending").
 Their phone fetches a message's pictures as it comes, and says it got the message (my received face) only once their
 previews are on it, and its videos' previews too, unless the chat has Download videos at once turned off (its page;
-on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
-plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from
-the clip's first drawn frame; a speaker button in its top end corner turns the sound on for the chat's clips (until
-the app closes); once it ended, its last picture fades into the first frame with ▶ (2026-11-28, hen: "autoplay muted when on screen, no
-loop, unmute button"; `ClipInChat`). A file is a row with its name and size in the same frame. A long press
+on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). **A video** keeps the screen's width and its shadow, with nothing over
+its picture but a live film's label, and has one row of controls inside the bubble right under it (hen, 2026-12-22: "one row one deck but keep the
+video width full screen width with the shadow"; project files `video-player/`, A; `ClipRow` over `VideoRow`, 44 dp): Play or Pause, where it is, the
+bar, its length, and its sound while it plays. The row is a strip of the bubble, so the picture's shadow falls on it. A tap on the picture opens the
+full screen. A video with a clip (its 1080p HEVC preview) plays in place by itself as its turn comes ("Videos play by themselves, in silence"), once from start to end (no loop),
+over its first frame from the clip's first drawn frame; the speaker turns its own sound on or off. Once it ended its
+last picture fades into the first frame and the row is back at the start (2026-11-28, hen: "autoplay muted when on screen, no loop, unmute button";
+`ClipInChat`). Play then plays it again, with its sound; another video with its sound on stops. The same where the video stands over its
+comments (hen, 2026-12-22: "i want the controls to be also when it as comment, use the bubble background behind the controls, below the video as all
+other cases"): a thread's latest part (`ThreadPiece`), a card opened in place (`FoldCard.controls`, coming in as the picture grows; folded, its 72 dp
+picture only has ▶), and the message's page, where it plays only once asked to, as the chat under it has its own. A file is a row with its name and size in the same frame. A long press
 selects it, as any message; a tap opens the viewer (docs/screens/viewer.md). Until the preview is there
 (downloading, or fetched again after the cache was cleared), the picture's shape is held in the Raised colour, so
 nothing moves when it comes. In a message of several, the same long press puts a bin in each one's top end corner (2026-11-28, hen:

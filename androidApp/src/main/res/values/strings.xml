@@ -882,7 +882,6 @@
     <string name="live_typing_contact">Live typing to them</string>
     <string name="settings_live_typing_per_contact">Each contact\'s page has its own switch; turning this on doesn\'t switch on the contacts you have now.</string>
     <string name="chat_write_hint">Write a message…</string>
-    <string name="chat_write_short">Write…</string>
     <string name="voice_discard">Discard the voice message</string>
     <string name="voice_send">Send the voice message</string>
     <string name="voice_message">Voice message</string>
@@ -1208,6 +1207,8 @@
     <string name="media_clip_mute">Mute</string>
     <string name="media_video_play">Play</string>
     <string name="media_video_pause">Pause</string>
+    <string name="media_video_back">15 seconds back</string>
+    <string name="media_video_on">15 seconds on</string>
     <string name="media_file">File</string>
     <string name="media_loading">Loading picture</string>
     <string name="media_back">Back</string>
@@ -1365,6 +1366,8 @@
     <string name="storage_upload_wifi_charging">Only on Wi-Fi while charging</string>
     <string name="storage_upload_wifi_charging_body">An upload stops when the phone leaves Wi-Fi or the charger, and goes on from the same point.</string>
     <string name="storage_requests">When someone asks for an original</string>
+    <string name="storage_requests_either">On Wi-Fi or while charging</string>
+    <string name="storage_requests_either_body">It goes up by itself, without asking you. Charging away from Wi-Fi, it uses mobile data.</string>
     <string name="storage_requests_wifi_charging">On Wi-Fi while charging</string>
     <string name="storage_requests_wifi_charging_body">It goes up by itself, without asking you.</string>
     <string name="storage_requests_at_once">At once</string>
@@ -1383,12 +1386,15 @@
     <string name="waiting_note">Upload now sends it on any network, mobile data too.</string>
     <string name="waiting_going">Going up now</string>
     <string name="waiting_answer">Waits for your answer</string>
+    <string name="waiting_either">Waits for Wi-Fi or charging</string>
     <string name="waiting_wifi_charging">Waits for Wi-Fi and charging</string>
     <string name="waiting_wifi">Waits for Wi-Fi</string>
     <string name="waiting_charging">Waits for charging</string>
     <string name="waiting_soon">Goes up soon</string>
     <string name="originals_asked_one">%1$s asked for an original</string>
     <string name="originals_asked_many">%1$s asked for %2$d originals</string>
+    <string name="originals_asked_either">%1$s MB · It goes up when your phone is on Wi-Fi or charging</string>
+    <string name="originals_asked_charging">%1$s MB · Your phone is saving battery. It goes up when it charges</string>
     <string name="originals_asked_later">%1$s MB · It goes up when your phone is on Wi-Fi and charging</string>
     <string name="originals_asked_ask">%1$s MB · Send it?</string>
     <string name="originals_wifi_charging">On Wi-Fi + charging</string>
@@ -1400,6 +1406,8 @@
     <string name="media_original_cancel_ask">Cancel request</string>
     <string name="media_original_declined">The original won\'t be sent from %1$s\'s phone</string>
     <string name="media_original_waits_answer">%1$s\'s phone asks them first · %2$s MB</string>
+    <string name="media_original_waits_either">%1$s\'s phone sends it on Wi-Fi or while charging · %2$s MB</string>
+    <string name="media_original_waits_charging">%1$s\'s phone sends it when it charges · %2$s MB</string>
     <string name="media_original_waits_wifi">%1$s\'s phone sends it on Wi-Fi while charging · %2$s MB</string>
     <string name="media_original_waits_soon">%1$s\'s phone sends it soon · %2$s MB</string>
     <string name="media_quality_asked">Original asked</string>
@@ -1632,8 +1640,6 @@
     <string name="chat_sees_label">%1$s sees</string>
     <string name="chat_this_phone_label">This phone</string>
     <string name="chat_option_talk_button">Talk button</string>
-    <string name="chat_option_draft_bubble">Bubble</string>
-    <string name="chat_option_draft_bubble_hint">Write in a bubble in the chat, with the talk button in the middle of one bar. Off: the writing box under the chat, as before.</string>
     <string name="chat_option_floating_short">Floating</string>
     <string name="chat_switch_on">%1$s · on</string>
     <string name="chat_switch_off">%1$s · off</string>
@@ -2015,6 +2021,8 @@
     <string name="film_saving">Saving…</string>
     <string name="film_hold">Hold to end</string>
     <string name="film_speed">%1$s Mbit/s · %2$d s behind</string>
+    <string name="film_heat_battery">Battery %1$s°C</string>
+    <string name="film_heat_limit">%1$d%% of the heat limit</string>
     <string name="film_viewer_behind">%1$d s behind</string>
     <string name="film_viewer_far">%1$s behind</string>
     <string name="film_viewer_paused">Paused</string>
@@ -2043,6 +2051,12 @@
     <string name="film_phone_full">Filming stopped: the phone is almost full.</string>
     <string name="live_chip">LIVE %1$s</string>
     <string name="live_word">Live</string>
+    <string name="live_was">Streamed live</string>
+    <string name="notify_live">🔴 %1$s is live</string>
+    <string name="notify_live_text">Filming now. Tap to watch.</string>
+    <string name="notify_live_watch">Watch</string>
+    <string name="notify_channel_live">Live films</string>
+    <string name="notify_channel_live_description">Someone is filming live for you.</string>
     <string name="live_back">Back to live</string>
     <string name="live_waiting_for">Waiting for %1$s\'s connection. The film goes on by itself.</string>
     <string name="live_paused">Paused by %1$s</string>

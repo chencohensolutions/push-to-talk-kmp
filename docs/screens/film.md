@@ -14,6 +14,10 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 - **"4.8 Mbit/s · 2 s behind"** under the time (hen: "i want to be able to see the streaming speed, and how much seconds the server
   behind"): what goes up now, and how long ago the newest second the server has was filmed. A second is sent once it is whole, so
   about two is usual. Orange when it keeps falling behind.
+- **"Battery 38.5°C · 72% of the heat limit"** under that, also when nothing is streamed (hen, 2026-12-22: "while recording live stream i want
+  to see the temperature values"): Android lets an app read the battery's temperature only; for the rest of the phone it says how near it is
+  to the heat where it slows the phone down hard (100%). Read every ten seconds, orange from 90% or once Android itself warns. What a phone
+  doesn't say is left out. The rule is `film/FilmHeat.kt`, tested; the tag `film-heat`.
 - **Who watches, and how far behind the stage** (hen, 2026-12-22: "i want to be able to see each user that viewing with the delay he watch"):
   under that, a line each, "Dana · 3 s behind", in plain words; four at most, the rest are counted, and the card under the time has them all.
   Someone who went back shows "4:50 behind", someone who paused "Paused". A phone that watches says where in the film it is when that
@@ -39,15 +43,18 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 
 ## In the chat
 
-A message with a video, sent once there is something to play. It never plays by itself, so nothing is downloaded before Play, and it stops when it
+A message with a video, sent once there is something to play. It plays by itself in silence while it is looked at, as every video in the chat (conversation.md, "Videos play by themselves"; until 2026-12-23 it waited for Play), with the same speaker in its row; nothing is downloaded but while it plays, and it stops when it
 is scrolled away, when the chat is left and when the app is (hen: "when user exit the app he stopped downloading").
 
-- **While it is filmed**: a teal "LIVE 12:40" on its first picture, and a row under it (`FilmRow`): Play, a bar whose right end is now, and Live.
-  Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is then white, and goes back to now.
+- **While it is filmed**: a teal "LIVE 12:40" in the bottom corner of its first picture (the top of an upright one is scrolled away as the chat opens), and the row every video has inside the bubble under it (`FilmRow` over `VideoRow`): Play, where it is, a bar whose right end is now, and Live.
+  Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is teal words while it is now, and a white button back to now once it isn't. On the full screen it stands in the deck ([viewer.md](viewer.md), "A video's controls").
 - **Nothing new came**: the picture holds and says whose connection it waits for, or that they paused the live. It goes on by itself.
   After waits a live viewer is a little further behind, so it plays 5% faster until it is close again.
-- **Over**: its length takes the chip's place, and it is an ordinary video. Its original can be asked for (Info) once it is whole.
+- **Over**: a dark "○ Streamed live" stands where LIVE was, so it is told from an ordinary video (hen, 2026-12-22: "i want some indication in
+  the bubble that it was a live stream"); it is away while the film plays. Its length is in the row under it, and it plays as any video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
+  In the chat a film can stand twice, in its bubble and over its thread's latest part: the one tapped has the moving picture, or the one
+  more on the screen once it shows over twice as much (`FilmSeats`; 2026-12-22, hen: "the video freezes i can hear audio"). The other shows its still picture.
   My own film opens as its original, by a player of its own: it goes on from where the bubble was, and closed, the bubble gets that player and plays on (hen, 2026-12-22; `VideoHandOver`).
   "Live · started 21:04", then "Dana finished filming".
 - **Push over the live film** (hen, 2026-12-22: "maybe add push button when viewing live?", "i want to be able to see their expressions"): on the
@@ -61,7 +68,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 
 | Control | Tag |
 |---|---|
-| The live chip, the row, Play, the bar, Live | `film-live`, `film-row`, `film-play`, `film-seek`, `film-to-live` |
+| The live label, the row, Play, the bar, "Live", back to live | `film-live`, `film-row`, `film-play`, `film-seek`, `film-now`, `film-to-live` |
 | Why it holds | `film-held` |
 | Push on the full screen (its button is `chat-push`), my picture over it | `film-push`, `film-push-me` |
 | The place, the way | `film-place-line`, `film-way` |
@@ -121,7 +128,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | Focus, light (-2 to +2), colour, ISO, shutter: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, `film-iso`, `film-shutter`, and `…-scale`, `…-auto` |
 | Colour lock (white balance), on its ruler | `film-warmth-lock` |
 | Photo (Pictures › Talk), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
-| Before filming: the pill, stream live, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-live`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
+| Before filming: the pill, stream live, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-live`, `film-original-10` / `-20` / `-40` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
 | The stabilizer: its button, and in the panels | `film-steady-button`, `film-steady-off` / `-optical` / `-digital` |
 | Before filming and during it: natural sound, test numbers | `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
@@ -213,10 +220,11 @@ a summary line at the end.
   filming, off. Then only the original is encoded and written.
 - **Pausing the live** keeps its pictures and sound out of the live film; the original goes on whole. **Marks** go to those
   who watch once Undo is gone (3.5 seconds).
-- **What it starts with** is what hen had set (2026-12-22: "make optical as default, make all current camera as default"): 10 Mbit/s, HDR
+- **What it starts with** is what hen had set (2026-12-22: "make optical as default, make all current camera as default"): 20 Mbit/s (10 until later that day, hen: "20 as default"), HDR
   in both films, 30 a second, the live film at 5 Mbit/s, Optical, Natural sound, the best sound quality, the place on. A phone
   keeps what was changed on it (`FilmKept`). Natural that nobody asked for goes off where it gives one sound on both sides.
-- The original is 10, 30, 50 or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
+- The original is 10, 20, 40 or 80 Mbit/s (hen, 2026-12-22; `FilmRoom.ORIGINALS`): about 5, 9, 18 and 36 GB an hour. A phone that
+  kept 30 or 50 from before films at 40, one that kept 10, the default then, at 20. The server takes files up to
   `max_blob_mb`, 20 GB by default, so a long original needs that raised.
 - The numbers also say how long the free space lasts at the chosen bitrates (and the battery, once a film has used 2%),
   and the sound's loudest moment in the last second, left and right, with how often it hit full level. Android gives apps no volume

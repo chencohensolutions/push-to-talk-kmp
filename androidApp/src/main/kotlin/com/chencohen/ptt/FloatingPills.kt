@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.asAndroidBitmap
+import com.chencohen.ptt.OverlayTime.startKept
 import com.chencohen.ptt.FloatingBar.app
 import com.chencohen.ptt.FloatingBar.pill
 import com.chencohen.ptt.FloatingBar.title
@@ -498,7 +499,7 @@ internal object FloatingPills {
                     duration = 300
                     interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
                     addUpdateListener { face.scale = it.animatedValue as Float }
-                    start()
+                    startKept()
                 }
                 unreadShown()
             }

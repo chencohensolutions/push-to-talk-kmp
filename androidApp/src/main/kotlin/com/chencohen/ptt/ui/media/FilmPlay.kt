@@ -28,6 +28,7 @@ import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
+import com.chencohen.ptt.media.SeekPicture
 import com.chencohen.ptt.media.live.LiveFilmWatch
 import com.chencohen.ptt.media.live.LiveTimeline
 import kotlinx.coroutines.CancellationException
@@ -68,6 +69,14 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     var failed by mutableStateOf(false)
         private set
 
+    /** It waits for what it plays. */
+    var loading by mutableStateOf(false)
+        private set
+
+    /** How far it is read ahead. */
+    var loaded by mutableLongStateOf(0L)
+        private set
+
     /** Its first picture is drawn. */
     var shown by mutableStateOf(given != null)
         private set
@@ -80,11 +89,15 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     // Who watches wants to be live; not once they went back or paused.
     private var wantsLive = false
     private var waitingSince = 0L
+    private var focus = true
 
     private val player: ExoPlayer = (given ?: ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build()).apply {
         // The film gives way to a talk that comes in, and goes on after it. A given one keeps its own kind of sound, or it would break off.
-        setAudioAttributes(given?.audioAttributes ?: AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        // In silence it leaves alone what else plays on the phone.
+        focus = given != null || !FilmPlays.off
+        setAudioAttributes(given?.audioAttributes ?: AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), focus)
         if (given == null) playWhenReady = start.playing
+        if (given == null && FilmPlays.off) volume = 0f
         addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { shown = true }
             override fun onPlaybackStateChanged(state: Int) { ended = state == Player.STATE_ENDED }
@@ -113,6 +126,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         if (given != null) scope.launch {
             while (true) {
                 position = player.currentPosition
+                loaded = player.bufferedPosition
+                loading = playing && player.playbackState == Player.STATE_BUFFERING
                 delay(TICK_MS)
             }
         } else scope.launch {
@@ -138,6 +153,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         live = !ended && playing && timeline.live(position)
         val holds = player.playbackState == Player.STATE_BUFFERING && playing
         if (!holds) waitingSince = 0 else if (waitingSince == 0L) waitingSince = System.currentTimeMillis()
+        loaded = player.bufferedPosition
+        loading = holds
         waiting = holds && System.currentTimeMillis() - waitingSince > WAITING_MS && behind < LiveTimeline.LIVE_WITHIN_MS
         // Each wait leaves a live viewer further behind: a little faster, which isn't heard, until they are close again.
         val hurry = wantsLive && playing && !timeline.over && behind > FAR_MS && player.totalBufferedDuration > ROOM_MS
@@ -165,6 +182,12 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         go((near ?: ms).coerceIn(0, maxOf(0, length() - 1)), toLive = false)
     }
 
+    /** [by] back or on, from where it is; on past what there is yet: live. */
+    fun skip(by: Long) {
+        val to = SeekPicture.skip(place(), by, length(), going = given == null && !timeline.over) ?: return toLive()
+        go(to, toLive = false)
+    }
+
     private fun length() = if (given != null) player.duration.coerceAtLeast(0) else timeline.lengthMs
 
     /** To exactly [ms], standing still. */
@@ -172,6 +195,9 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         go(ms.coerceIn(0, maxOf(0, length() - 1)), toLive = false)
         player.pause()
     }
+
+    /** Small pictures of its moments, for a finger on the bar. */
+    fun frames(context: Context): VideoFrames = FilmFrames(context, watch)
 
     /** The picture it shows now, as large as it is shown. */
     fun still(): android.graphics.Bitmap? = view?.takeIf { it.isAvailable }?.bitmap
@@ -196,7 +222,13 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     }
 
     /** Soft while I push over it: they'd hear the film again through my microphone. */
-    fun soft(on: Boolean) { player.volume = if (on) 0.15f else 1f }
+    fun loud(soft: Boolean, muted: Boolean) {
+        player.volume = if (muted) 0f else if (soft) 0.15f else 1f
+        if (given == null && focus == muted) {
+            focus = !muted
+            player.setAudioAttributes(player.audioAttributes, focus)
+        }
+    }
 
     fun draw(view: TextureView) {
         this.view = view
@@ -227,21 +259,114 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
 internal object FilmPlays {
     var current by mutableStateOf<FilmPlay?>(null)
         private set
-    /** The full screen has the picture, over the chat's bubble. */
-    var full by mutableStateOf(false)
-        private set
+    /** What is over the chat and shows its films, the last on top: a message's page, the full screen. */
+    private val tops = androidx.compose.runtime.mutableStateListOf<Any>()
+
+    /** Who has the picture now; null: the chat's bubble. */
+    val top: Any? get() = tops.lastOrNull()
 
     /** I push over the film: what plays is soft. */
     var soft = false
         set(value) {
             field = value
-            current?.soft(value)
+            current?.loud(value, off)
         }
 
+    /** The films' sound is off, until it is turned on or the app closes. */
+    var muted by mutableStateOf(false)
+        private set
+
+    /** What plays began by itself, in silence ([byItself]), and nobody asked for its sound yet. */
+    var quiet by mutableStateOf(false)
+        private set
+    val off: Boolean get() = muted || quiet
+
+    fun mute(on: Boolean) {
+        muted = on
+        quiet = false
+        current?.loud(soft, on)
+    }
+
+    /** It is watched now, by hand: with its sound, unless the films' is off. */
+    fun asked() {
+        if (!quiet) return
+        quiet = false
+        current?.loud(soft, muted)
+    }
+
+    /** Film [key] plays as its turn in the chat comes, in silence. */
+    fun byItself(context: Context, key: String, watch: () -> LiveFilmWatch?) {
+        val was = of(key)
+        if (was?.failed == true) return
+        quiet = true
+        if (was == null) {
+            play(context, key, watch())
+            return
+        }
+        was.loud(soft, true)
+        if (!was.playing || was.ended) was.toggle()
+    }
+
+    /** Scrolled away while it played by itself: nothing more is downloaded, and it goes on from here the next time. */
+    fun rest(key: String) { if (quiet && top == null && of(key) != null) stop() }
+
+    /** Its sound off in the chat: it goes on as one that plays by itself. */
+    fun hush() {
+        quiet = true
+        current?.loud(soft, true)
+    }
+
+    /** What this is composed in is over the chat, and has the picture of the films in it; what is returned is its [top]. */
     @Composable
-    fun Full() = DisposableEffect(Unit) {
-        full = true
-        onDispose { full = false }
+    fun over(): Any {
+        val me = androidx.compose.runtime.remember { Any() }
+        DisposableEffect(me) {
+            tops += me
+            onDispose { tops -= me }
+        }
+        return me
+    }
+
+    // The places in the chat, or in the page over it, that show the film that plays (FilmSeats): which is over the chat, and how much of each is seen.
+    private class Seat(val top: Any?, var seen: Float = 0f)
+    private val seats = LinkedHashMap<Any, Seat>()
+
+    /** Which of them has the picture, in the chat (null) and in each page over it. */
+    private val holders = androidx.compose.runtime.mutableStateMapOf<Any?, Any>()
+    private var tapped: Any? = null
+
+    /** Whether [place] has the film's picture. */
+    fun has(place: Any, on: Any?): Boolean = top === on && holders[on] === place
+
+    /** The film was played or moved by the controls of [place]: its picture goes there. */
+    fun claim(place: Any) {
+        tapped = place
+        seats[place]?.let { holders[it.top] = place }
+    }
+
+    /** [seen] of [place] is on the screen. */
+    fun seen(place: Any, seen: Float) {
+        val seat = seats[place] ?: return
+        if (seat.seen == seen) return
+        seat.seen = seen
+        choose(seat.top)
+    }
+
+    private fun choose(on: Any?) {
+        val there = seats.filterValues { it.top === on }.mapValues { it.value.seen }
+        val now = com.chencohen.ptt.media.live.FilmSeats.pick(there, holders[on] ?: tapped?.takeIf { it in there })
+        if (now == null) holders.remove(on) else if (holders[on] !== now) holders[on] = now
+    }
+
+    /** [place], in what is [on] top (null: the chat), shows the film that plays while this is composed. */
+    @Composable
+    fun Seated(place: Any, on: Any?) = DisposableEffect(place, on) {
+        seats[place] = Seat(on)
+        choose(on)
+        onDispose {
+            seats.remove(place)
+            choose(on)
+        }
     }
 
     private val left = HashMap<String, Long>()
@@ -253,7 +378,7 @@ internal object FilmPlays {
         of(key)?.let { return it }
         watch ?: return null
         stop()
-        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.soft(soft) }
+        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(soft, off) }
     }
 
     fun stop() {
@@ -292,6 +417,8 @@ internal object FilmPlays {
         if (shows == 0 || watch == null) return
         VideoHandOver.give(player) {
             stop()
+            muted = player.volume == 0f
+            quiet = false
             current = FilmPlay(context.applicationContext, key, watch, FilmPlay.Start(player.currentPosition, player.playWhenReady), given = player)
         }
     }
@@ -299,7 +426,7 @@ internal object FilmPlays {
     /** The full screen closes over the bubble, which gets the picture of the player they share; the full screen's last one stays until then. */
     suspend fun toBubble(key: String) {
         val play = of(key) ?: return
-        if (shows > 1) play.moves { full = false }
+        if (shows > 1) play.moves { tops.removeLastOrNull() }
     }
 
     /** Something on screen shows film [key] while this is composed. */
