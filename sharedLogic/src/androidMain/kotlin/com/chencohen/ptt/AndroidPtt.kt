@@ -297,6 +297,31 @@ fun setOriginalUploadsScheduler(context: Context, schedule: () -> Unit) {
     hub(context).scheduleOriginalUploads = schedule
 }
 
+/** Don't save this time, on home's card and the notification (BatterySaver; 2026-12-22, hen). */
+fun skipSaving(context: Context) {
+    val messaging = hub(context)
+    kotlinx.coroutines.CoroutineScope(messagingWork).launch { messaging.skipSaving() }
+}
+
+/** Disconnect on "Sharon connected your phone": this phone leaves [chat]'s room and goes on saving its battery. */
+suspend fun disconnectSaving(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.disconnectSaving(chat) }
+}
+
+/**
+ * The run on the charger (SaverCheck): true once this phone no longer saves its battery, and the server was told on a
+ * short connection. Its level comes from the receiver above, read as the app started.
+ */
+suspend fun savingEnded(context: Context): Boolean {
+    val messaging = hub(context)
+    // The level's first news is taken on Messaging's own thread.
+    withContext(messagingWork) { kotlinx.coroutines.delay(500) }
+    if (messaging.state.value.saver.own) return false
+    withContext(messagingWork) { messaging.wake(15_000) }
+    return true
+}
+
 /** The background run for originals that waited for Wi-Fi and a charger: they go up, the connection kept for them. */
 suspend fun uploadOriginalsFromWorker(context: Context) {
     val messaging = hub(context)

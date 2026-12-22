@@ -765,7 +765,13 @@ internal data class EditContent(
  * the read circle). Said again every 20 s; false when they leave it. Only from those who show when they're online.
  */
 @Serializable
-internal data class ViewingContent(@ProtoNumber(1) val open: Boolean = false)
+internal data class ViewingContent(
+    @ProtoNumber(1) val open: Boolean = false,
+    /** In [Content.warm]: they want this phone connected though it saves its battery (Connect anyway; [BatterySaver]). */
+    @ProtoNumber(2) val anyway: Boolean = false,
+    /** In [Content.warm], with [open] false: this phone was connected anyway and its user disconnected it again. */
+    @ProtoNumber(3) val refused: Boolean = false,
+)
 
 /** Message [id] deleted by its author, for everyone. */
 @Serializable
@@ -903,12 +909,7 @@ internal data class ClipContent(
     @ProtoNumber(6) val video: Boolean = false,
     /** An urgent push (2026-11-25, hen): may play through Do Not Disturb where the listener allows it. */
     @ProtoNumber(7) val urgent: Boolean = false,
-    /**
-     * Save the listener's battery (2026-11-30, hen: "stop inviting her to room to save her battery"): the talker's
-     * phone saw the listener's shared battery at 10% or less, so this push isn't to bring them into the room; it is
-     * kept for them as a saved push (HeardStatus.SAVED_LOW_BATTERY), unless urgent or they are in the room already.
-     */
-    @ProtoNumber(8) val saveBattery: Boolean = false,
+    // 8 was saveBattery (2026-11-30 to 2026-12-22): the talker's phone chose it; a phone saves its own now (BatterySaver).
     /**
      * A quiet push (2026-12-01, hen: Send quietly): never played out loud: kept for them as a saved push with a silent
      * notice (HeardStatus.SAVED_QUIET), written out, to play later; since 2026-12-08 also where the chat is open there.
@@ -943,7 +944,7 @@ internal data class ClipContent(
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
-        urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet && seen == other.seen &&
+        urgent == other.urgent && quiet == other.quiet && seen == other.seen &&
         handsFree == other.handsFree && words == other.words && whisper == other.whisper && wholeBlob == other.wholeBlob
 
     override fun hashCode(): Int = id.hashCode()

@@ -141,10 +141,6 @@ internal fun ChatPageGroups(
             SwitchRow(com.chencohen.ptt.genderedString(R.string.battery_header, user), stringResource(R.string.battery_header_body), user in talk.batteryHeader) { on ->
                 set(talk.copy(batteryHeader = if (on) talk.batteryHeader + user else talk.batteryHeader - user))
             }
-            RowDivider()
-            SwitchRow(com.chencohen.ptt.genderedString(R.string.battery_save, user), stringResource(R.string.battery_save_body), talk.savesBatteryOf(user)) { on ->
-                set(talk.copy(saveBatteryOff = if (on) talk.saveBatteryOff - user else talk.saveBatteryOff + user))
-            }
         }
     }
 

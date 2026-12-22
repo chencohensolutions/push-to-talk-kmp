@@ -118,6 +118,7 @@ internal class RelaySocket(
     private val onRevoked: () -> Unit = {},
     private val onLive: suspend () -> Unit = {},
     private val onPresence: (Presence) -> Unit = {},
+    private val onSavers: (Savers) -> Unit = {},
     /** Talk's frames (TalkState, ClipSegment), live only: never acknowledged. */
     private val onTalk: suspend (FrameKind) -> Unit = {},
     private val backoff: List<Duration> = listOf(1.seconds, 2.seconds, 5.seconds, 10.seconds, 30.seconds),
@@ -271,13 +272,14 @@ internal class RelaySocket(
                 is SendResultFrame -> pending[kind.sendResult.clientId]?.complete(kind.sendResult)
                 is PingFrame -> sendMutex.withLock { open.send(Frames.encode(Frame(PongFrame(Pong(kind.ping.id))))) }
                 is PresenceFrame -> onPresence(kind.presence)
+                is SaversFrame -> onSavers(kind.savers)
                 is TalkStateFrame, is ClipSegmentFrame, is BufferedTalkFrame, is TalkKeptFrame -> try {
                     onTalk(kind)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                 }
-                is PongFrame, is AckFrame, is SendFrame, is TalkStartFrame, is TalkEndFrame, is TalkAckFrame, is HearStateFrame, null -> Unit
+                is PongFrame, is AckFrame, is SendFrame, is TalkStartFrame, is TalkEndFrame, is TalkAckFrame, is HearStateFrame, is SavingBatteryFrame, null -> Unit
             }
         }
     }

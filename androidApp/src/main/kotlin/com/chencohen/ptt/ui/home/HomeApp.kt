@@ -1542,6 +1542,9 @@ private fun HomeCards(state: HomeState, actions: HomeActions) {
             )
         }
         state.update?.let { release -> UpdateCard(release, actions.update) }
+        // This phone saves its battery (2026-12-22, hen; BatterySaver).
+        val saverContext = androidx.compose.ui.platform.LocalContext.current
+        com.chencohen.ptt.ui.talk.OwnSaverCard(chats.saver) { com.chencohen.ptt.skipSaving(saverContext) }
         PlayUpdateCard(state.playUpdate, actions.playUpdate)
         // Once, for those who never said how the app should refer to them (2026-11-23, hen; docs/screens/settings.md).
         val homeContext = androidx.compose.ui.platform.LocalContext.current

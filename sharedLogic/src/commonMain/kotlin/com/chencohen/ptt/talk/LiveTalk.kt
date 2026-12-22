@@ -908,6 +908,9 @@ internal class LiveTalk(
         return true
     }
 
+    /** The chat someone else's open chat keeps this phone warm in, or null. */
+    fun warmIn(): String? = warmChat
+
     /** [chat]'s warm-up is over (they left the chat): its room goes as usual (60 s after the last burst). */
     fun cool(chat: String) {
         if (warmChat != chat) return

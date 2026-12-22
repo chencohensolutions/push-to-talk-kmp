@@ -310,6 +310,10 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/call_files" />
         </provider>
+        <!-- Disconnect and Don't save this time, from the battery saver's notifications. -->
+        <receiver
+            android:name=".SaverActionReceiver"
+            android:exported="false" />
         <!-- Reply and Mark as read from a notification. -->
         <receiver
             android:name=".NotificationActions"

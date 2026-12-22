@@ -525,6 +525,15 @@ class MessagingController internal constructor(
     }
 
     /** Calls [chat] (a user, or a group's chat); [video] with the camera on (phase 6). */
+    /** Connect anyway, over the writing box of a chat whose people save battery (BatterySaver; 2026-12-22, hen). */
+    fun connectAnyway(chat: String) = onWork { messaging.connectAnyway(chat) }
+
+    /** Don't save this time: this phone's own saving, until it was charged. */
+    fun skipSaving() = onWork { messaging.skipSaving() }
+
+    /** Disconnect: this phone leaves the room someone connected it to while it saves its battery. */
+    fun disconnectSaving(chat: String) = onWork { messaging.disconnectSaving(chat) }
+
     fun startCall(chat: String, video: Boolean) = onWork { messaging.calls.start(chat, video) }
 
     fun acceptCall() = onWork { messaging.calls.accept() }

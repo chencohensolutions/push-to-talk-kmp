@@ -118,6 +118,12 @@ sends it again, going on from what is already on the server and making any clip 
 notification opens the chat. Android shows it only after about 10 seconds, so a quick send never shows one. It goes
 when the last message has gone.
 
+## Saving battery (2026-12-22, hen)
+
+`SaverNotices.kt`: "Saving battery" once as this phone begins to save it, silent (messages_quiet), with **Don't save this
+time**; and "Sharon connected your phone" on the messages' channel, a heads-up with **Disconnect**, gone when she leaves
+the chat ([contacts.md](contacts.md), "Saving battery").
+
 ## Talk (background)
 
 Three channels, so each can be tuned or hidden on its own in Android's settings:

@@ -97,6 +97,15 @@ class FramesTest {
     }
 
     @Test
+    fun savingBatteryIsWrittenAndReadAsTheServerDoes() {
+        assertEquals("8a010408011001", Frames.encode(Frame(SavingBatteryFrame(SavingBattery(saving = true, connect = true)))).toHex())
+        assertEquals("1a060a0263334001", Frames.encode(Frame(SendFrame(Send(clientId = "c3", wakeSaving = true)))).toHex())
+        val savers = assertIs<SaversFrame>(Frames.decode(hex("9201110a080a0464616e6110010a050a0368656e"))?.kind).savers
+        assertEquals(listOf(Saver("dana", connect = true), Saver("hen")), savers.users)
+        assertEquals(emptyList(), assertIs<SaversFrame>(Frames.decode(hex("920100"))?.kind).savers.users)
+    }
+
+    @Test
     fun skipsWhatItDoesNotKnow() {
         // An envelope with a field 15 added by a newer server: the field is skipped.
         val frame = Frames.decode(hex("0a080a0261627a026869"))

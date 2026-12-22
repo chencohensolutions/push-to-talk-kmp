@@ -97,7 +97,8 @@ Status) and **On this phone** (Show in Android Contacts, below).
 
 Settings › Talk (`TalkSettingsScreen.kt`) is grouped by the moment since 2026-12-06 (hen): **When someone talks to me**
 (Catch up to live, Play voice on, Talk volume (only on the media volume), Boost voice, Lower other audio, Follow face in video talk), **When I talk** (Keep the
-microphone ready, Talk with a button, Buttons talk in, Stay connected) and **Voice as text** (Send my pushes as text, Write out voice bubbles,
+microphone ready, Talk with a button, Buttons talk in, Stay connected), **Battery** (Save battery when it's low, Let contacts connect me
+anyway; 2026-12-22, [contacts.md](contacts.md), "Saving battery") and **Voice as text** (Send my pushes as text, Write out voice bubbles,
 Speech language, Speech models). Catch up to live, Buttons talk in, Speech language and Speech models are one row
 each, showing the choice. What follows describes each; a few now live on other pages, as said at each.
 

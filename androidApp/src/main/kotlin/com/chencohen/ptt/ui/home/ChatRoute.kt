@@ -415,8 +415,13 @@ internal fun ChatRoute(
             setWhisperLevel = { level -> messaging.setWhisperLevel(chat, level) },
         )
     }
+    // Who here saves battery (2026-12-22, hen; BatterySaver): the header's line and the note over the writing box.
+    val chatSaving = remember(slice.saving, slice.memberNames, contact?.name, messaging, chat) {
+        if (writeHint != null) null else com.chencohen.ptt.ui.talk.ChatSavingUi(slice.saving, isGroup, nameOfPerson) { messaging.connectAnyway(chat) }
+    }
     CompositionLocalProvider(
         com.chencohen.ptt.ui.contacts.LocalChatOptions provides chatOptions,
+        com.chencohen.ptt.ui.talk.LocalChatSaving provides chatSaving,
         com.chencohen.ptt.ui.talk.LocalLowBattery provides lowBattery,
         com.chencohen.ptt.ui.talk.LocalHeaderBattery provides headerBattery,
         com.chencohen.ptt.ui.talk.LocalHeaderVolume provides headerVolume,

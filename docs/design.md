@@ -1954,3 +1954,10 @@ crossed speaker on my face (a group: a row of their own small faces below mine) 
 An event filmed in full quality and seen live in a chat: [screens/film.md](screens/film.md). Server: blobs that are open while they grow
 (`/blob`'s Blob-Open, Blob-Last, Blob-Complete, `?follow=1`, `?live=true`). App: `AttachmentContent.live` (field 24), the film and its index
 (`media/live/`), Talk's own camera (`ui/film/`). Android only.
+
+## Saving battery (2026-12-22, hen)
+
+Each phone saves its own battery from 15% and says so to the server (`SavingBattery`, `Savers`, `Send.wake_saving`), and a
+contact may connect it anyway: [screens/contacts.md](screens/contacts.md), "Saving battery". Kept in the store settings
+(`savingBattery`, `savingSkipped`), and told again on each connection. Connect anyway is a `ViewingContent` with
+`anyway`, answered with `refused` by a phone whose user disconnected. The Android screens only: iOS tells no battery yet.

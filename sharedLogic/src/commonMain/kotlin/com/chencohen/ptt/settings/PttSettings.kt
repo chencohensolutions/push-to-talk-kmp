@@ -228,10 +228,23 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_BATTERY_HEADER)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_BATTERY_HEADER, json.encodeToString(value.sorted()))
 
-    /** The contacts whose "Save her battery when it's low" is off (TalkSettings.saveBatteryOff; on unless turned off). */
-    var saveBatteryOffChats: Set<String>
-        get() = store.getString(KEY_SAVE_BATTERY_OFF)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
-        set(value) = store.putString(KEY_SAVE_BATTERY_OFF, json.encodeToString(value.sorted()))
+    /** Settings › Talk › Battery (BatterySaver): Save battery when it's low, and Let contacts connect me anyway; both on. */
+    var saveOwnBattery: Boolean
+        get() = store.getString(KEY_SAVE_OWN_BATTERY) != "false"
+        set(value) = store.putString(KEY_SAVE_OWN_BATTERY, value.toString())
+    var connectAnyway: Boolean
+        get() = store.getString(KEY_CONNECT_ANYWAY) != "false"
+        set(value) = store.putString(KEY_CONNECT_ANYWAY, value.toString())
+
+    /** This phone saves its battery now (kept across a restart: between 15% and 20% it depends on where it came from). */
+    var savingBattery: Boolean
+        get() = store.getString(KEY_SAVING_BATTERY) == "true"
+        set(value) = store.putString(KEY_SAVING_BATTERY, value.toString())
+
+    /** "Don't save this time", until the phone is charged. */
+    var savingSkipped: Boolean
+        get() = store.getString(KEY_SAVING_SKIPPED) == "true"
+        set(value) = store.putString(KEY_SAVING_SKIPPED, value.toString())
 
     /** The groups whose header faces don't show members' battery and status (TalkSettings.groupFacesOff; on unless turned off). */
     var groupFacesOffChats: Set<String>
@@ -761,7 +774,10 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TELL_MUTED_FOR = "talk_tell_muted_for"
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
         private const val KEY_BATTERY_SHARE = "battery_share"
-        private const val KEY_SAVE_BATTERY_OFF = "battery_save_off"
+        private const val KEY_SAVE_OWN_BATTERY = "battery_save_own"
+        private const val KEY_CONNECT_ANYWAY = "battery_connect_anyway"
+        private const val KEY_SAVING_BATTERY = "battery_saving"
+        private const val KEY_SAVING_SKIPPED = "battery_saving_skipped"
         private const val KEY_GROUP_FACES_OFF = "group_faces_off"
         private const val KEY_GROUP_FACES_LOW = "group_faces_low"
         private const val KEY_BATTERY_HEADER = "battery_header"
