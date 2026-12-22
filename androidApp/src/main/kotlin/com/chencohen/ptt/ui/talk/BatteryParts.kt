@@ -95,16 +95,17 @@ internal fun BatteryLine(battery: PeerBattery) {
  * as the header's line inks it (grey, red at 10% or less, green while charging), on a group header's faces.
  */
 @Composable
-internal fun BatteryBadge(battery: PeerBattery?, size: Dp, modifier: Modifier = Modifier, inked: Boolean = false) {
+internal fun BatteryBadge(battery: PeerBattery?, size: Dp, modifier: Modifier = Modifier, inked: Boolean = false, saving: Boolean = false) {
     // The last one shown, kept while it goes.
     val last = androidx.compose.runtime.remember { arrayOf(battery) }
     if (battery != null) last[0] = battery
-    AnimatedVisibility(battery != null, modifier, enter = scaleIn(tween(220)) + fadeIn(tween(220)), exit = scaleOut(tween(220)) + fadeOut(tween(220))) {
+    // [saving]: its member saves battery (BatterySaver): a low one in amber, whether or not they share the percent.
+    AnimatedVisibility(battery != null || saving, modifier, enter = scaleIn(tween(220)) + fadeIn(tween(220)), exit = scaleOut(tween(220)) + fadeOut(tween(220))) {
         val shown = last[0]
         val shape = RoundedCornerShape(size * 0.3f)
-        val ink = if (inked && shown != null) batteryInk(shown) else Color(0xFFD93025)
+        val ink = if (saving) LibraryColors.Warning else if (inked && shown != null) batteryInk(shown) else Color(0xFFD93025)
         Box(Modifier.background(LibraryColors.Background, shape).padding(horizontal = 2.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-            BatteryGlyph(shown?.percent ?: 0, ink, size)
+            BatteryGlyph(if (saving) com.chencohen.ptt.messaging.SaverRules.START else shown?.percent ?: 0, ink, size)
         }
     }
 }

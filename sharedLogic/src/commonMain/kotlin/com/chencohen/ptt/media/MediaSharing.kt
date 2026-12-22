@@ -392,6 +392,8 @@ internal class MediaSharing(
     private val unmetered: () -> Boolean = { true },
     /** Whether the phone is charging. */
     private val charging: () -> Boolean = { true },
+    /** Whether this phone saves its battery now ([com.chencohen.ptt.messaging.BatterySaver]). */
+    private val saving: () -> Boolean = { false },
     /** Settings › Storage › My originals: when they go up (2026-12-06, hen; [OriginalUploads]). */
     private val uploadPolicy: () -> UploadPolicy = { UploadPolicy(requests = RequestedOriginals.AT_ONCE) },
     /** The server's myFiles: what of mine it keeps (Settings › Storage › On the server). */
@@ -1292,7 +1294,9 @@ internal class MediaSharing(
         val ahead = OriginalUploads.ahead(policy, item.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE, wifi, plugged)
         if (ahead == 0) return 0
         val asked = askedOf(message.id, item.id) ?: return ahead
-        return OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW)
+        val waits = OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW)
+        // Saving battery (2026-12-22, hen): what would go at once for them waits for the charger, unless I said now.
+        return if (waits == 0 && asked.mode != ASKED_NOW && saving()) WaitFor.CHARGING else waits
     }
 
     /** Who asked for an item's original and what I said ([ASKED_WAIT], [ASKED_NOW]; [ASKED_OPEN] not yet). */

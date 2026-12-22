@@ -151,6 +151,7 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(stayConnected = it))
             }
         }
+        com.chencohen.ptt.ui.talk.SaverSettings(settings, change)
         SectionTitle(stringResource(R.string.talk_section_text))
         SettingsCard {
             // My pushes sent as words (2026-12-10, hen: "it should be enabled on the sender", "and it on by default"):

@@ -47,6 +47,7 @@ class TalkApp : Application() {
         TalkNotifications.createChannels(this)
         val notifications = Notifications(this)
         setMessageNotifier(this, notifications)
+        SaverNotices.watch(this)
         setOriginalUploadsScheduler(this) { OriginalUploads.schedule(this) }
         QuickReplyWindow.notifications = notifications
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }

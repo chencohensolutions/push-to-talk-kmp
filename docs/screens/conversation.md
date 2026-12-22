@@ -752,6 +752,9 @@ rest, each in a steady order; as many as fit, then "+N"; a tap opens the group's
 state changes, the faces move to their new places together, in one move. The small read faces at the chat's end show
 no presence any more, in groups too (the header does).
 
+While members save battery, the group's line counts them and their faces wear an amber battery; the note over the
+writing box offers Connect anyway, in one-to-one chats too ([contacts.md](contacts.md), "Saving battery"; 2026-12-22).
+
 ## Live typing lands in place (2026-11-26, hen: "it's supposed to stay in place and transition to a message")
 
 Their live draft and the message it becomes are one item (LiveKeys: the same key), so the draft fills into the message

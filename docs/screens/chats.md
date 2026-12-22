@@ -18,6 +18,8 @@ Chats and Calls tabs and their segmented pill at the bottom are gone, and Push s
   - **Register again** (warning mark), when the server refuses this phone's certificate or the phone has no identity
     (`ServerHealth.REJECTED`): **Register again** opens the [enrollment wizard](enrollment.md).
   - **"Talk 1.2.0 is available"** with **Update**, when a newer release is out ([design.md](../design.md), "App updates").
+  - **"Saving battery"** with **Don't save this time**, while this phone saves its battery ([contacts.md](contacts.md),
+    "Saving battery").
   - How the app should refer to me, once ([settings.md](settings.md)).
   - **"Finishing linking"**, no button, while this phone waits for the identity key from the phone whose Link a
     phone code it enrolled with (`KeysState.Linking`).

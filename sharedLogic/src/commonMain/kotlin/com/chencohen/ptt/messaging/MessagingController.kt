@@ -525,6 +525,15 @@ class MessagingController internal constructor(
     }
 
     /** Calls [chat] (a user, or a group's chat); [video] with the camera on (phase 6). */
+    /** Connect anyway, over the writing box of a chat whose people save battery (BatterySaver; 2026-12-22, hen). */
+    fun connectAnyway(chat: String) = onWork { messaging.connectAnyway(chat) }
+
+    /** Don't save this time: this phone's own saving, until it was charged. */
+    fun skipSaving() = onWork { messaging.skipSaving() }
+
+    /** Disconnect: this phone leaves the room someone connected it to while it saves its battery. */
+    fun disconnectSaving(chat: String) = onWork { messaging.disconnectSaving(chat) }
+
     fun startCall(chat: String, video: Boolean) = onWork { messaging.calls.start(chat, video) }
 
     fun acceptCall() = onWork { messaging.calls.accept() }
@@ -608,7 +617,10 @@ class MessagingController internal constructor(
     fun setRoomCallMedia(microphone: Boolean, camera: Boolean) = onWork { messaging.setRoomCallMedia(microphone, camera) }
 
     /** A Talk screen shown ([on]) or left: the microphone open ahead of a press, or closed. */
-    fun warmMicrophone(on: Boolean) = onWork { messaging.talk.warmMicrophone(on) }
+    fun warmMicrophone(on: Boolean) = onWork {
+        // Not while this phone saves its battery (BatterySaver): a press opens it then.
+        messaging.talk.warmMicrophone(on && !messaging.state.value.saver.own)
+    }
 
     /**
      * The Talk screen of [chat] shows (null: it left): with push-to-video on, the camera opens ahead of a press (in

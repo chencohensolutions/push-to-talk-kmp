@@ -53,9 +53,6 @@ class BatteryShareTest {
         assertEquals("5", BatteryRules.step(5, false))
         assertEquals("3", BatteryRules.step(3, false))
         assertEquals("c10", BatteryRules.step(9, true))
-        assertTrue(BatteryRules.ownLow(10, false))
-        assertFalse(BatteryRules.ownLow(10, true))
-        assertFalse(BatteryRules.ownLow(11, false))
     }
 
     @Test
@@ -291,106 +288,6 @@ class BatteryShareTest {
         bot.share("hen", false)
         advanceUntilIdle()
         assertNull(hen.state.battery["testbot"])
-        hen.stop()
-        bot.stop()
-    }
-
-    @Test
-    fun aPushToALowBatteryIsSavedForItsListenerUnlessTheSwitchIsOff() = runTest {
-        val (server, hen, bot) = pairedPhones("testbot")
-        bot.share("hen", true)
-        bot.messaging.setBattery(8, false)
-        advanceUntilIdle()
-        retell(bot, "hen")
-        assertTrue(hen.messaging.savesBattery("testbot"), "on by default")
-
-        // Not brought into the room: a message, not a talk wake-up, and kept on testbot's phone.
-        val saved = push(hen)
-        assertTrue(PushKind.TALK !in server.pushKinds.takeLast(3), "no talk wake-up")
-        assertTrue(bot.speaker.played.isEmpty(), "not out loud")
-        assertEquals(listOf(HeardStatus.SAVED_LOW_BATTERY), bot.host.notifiedWhy)
-        assertEquals(HeardStatus.SAVED_LOW_BATTERY, hen.state.talk.heard[saved]?.get("testbot"))
-
-        // hen turns Save her battery off: pushes are heard as always.
-        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(saveBatteryOff = it.saveBatteryOff + "testbot") })
-        assertFalse(hen.messaging.savesBattery("testbot"))
-        push(hen)
-        assertEquals(1, bot.speaker.played.size)
-        hen.stop()
-        bot.stop()
-    }
-
-    /** Both phones with a talk room, as the app has (the push goes into the room only); testbot low and sharing. */
-    private suspend fun TestScope.lowInRoomMode(): Triple<TalkPhone, TalkPhone, FakeRoom> {
-        val (server, hen, bot) = pairedPhones("testbot")
-        server.liveTalk = true
-        hen.messaging.live.transport = FakeRoom()
-        val room = FakeRoom().also { bot.messaging.live.transport = it }
-        bot.share("hen", true)
-        bot.messaging.setBattery(8, false)
-        advanceUntilIdle()
-        // Their reading is put in as an answer would (asking means opening the chat, which joins the room).
-        hen.messaging.takeBattery("testbot", BatteryContent(8, false))
-        return Triple(hen, bot, room)
-    }
-
-    @Test
-    fun inRoomModeASavedPushDoesntBringTheLowPhoneIntoTheRoomEvenWithTheBarShowing() = runTest {
-        val (hen, bot, _) = lowInRoomMode()
-        hen.work.launch { hen.talk.press("testbot") }
-        advanceTimeBy(3_000)
-        assertEquals(TalkPhase.TALKING, hen.state.talk.own?.phase)
-        assertEquals(listOf(HeardStatus.SAVED_LOW_BATTERY), bot.host.notifiedWhy)
-        assertFalse(bot.messaging.live.inRoom("hen"), "not joined for their push")
-        // The floating bar shows its talker and says so: still not joined while the push goes on.
-        assertTrue(bot.talk.savingFrom("hen"))
-        bot.messaging.live.pushShowing("hen")
-        advanceTimeBy(3_000)
-        assertFalse(bot.messaging.live.inRoom("hen"), "the bar's Push doesn't join for it")
-        hen.work.launch { hen.talk.release() }
-        advanceTimeBy(3_000)
-        assertFalse(bot.talk.savingFrom("hen"), "over: the bar may hold its room again")
-        hen.stop()
-        bot.stop()
-    }
-
-    @Test
-    fun inRoomModeAnUrgentPushStillBringsTheLowPhoneIn() = runTest {
-        val (hen, bot, _) = lowInRoomMode()
-        hen.work.launch { hen.talk.press("testbot", urgent = true) }
-        advanceTimeBy(3_000)
-        assertTrue(bot.messaging.live.inRoom("hen"))
-        assertTrue(HeardStatus.SAVED_LOW_BATTERY !in bot.host.notifiedWhy)
-        hen.work.launch { hen.talk.release() }
-        advanceTimeBy(3_000)
-        hen.stop()
-        bot.stop()
-    }
-
-    @Test
-    fun liveTypingStopsBothWaysWhileTheSharedBatteryIsLow() = runTest {
-        val (_, hen, bot) = pairedPhones("testbot")
-        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(liveTypingFor = it.liveTypingFor + ("testbot" to true)) })
-        bot.messaging.setTalkSettings(bot.messaging.talkSettings().let { it.copy(liveTypingFor = it.liveTypingFor + ("hen" to true)) })
-        bot.share("hen", true)
-        bot.messaging.setBattery(7, false)
-        advanceTimeBy(1_000)
-        retell(bot, "hen")
-
-        hen.messaging.draft("testbot", "Hello")
-        advanceTimeBy(500)
-        assertFalse("hen" in bot.state.drafts, "hen's live typing stops to a low battery")
-        bot.messaging.draft("hen", "Hi")
-        advanceTimeBy(500)
-        assertFalse("testbot" in hen.state.drafts, "and testbot's own stops while it is low")
-
-        // Charging: back.
-        bot.messaging.setBattery(7, true)
-        advanceTimeBy(1_000)
-        hen.messaging.draft("testbot", "Hello")
-        advanceTimeBy(500)
-        assertEquals("Hello", bot.state.drafts["hen"]?.text)
-        hen.messaging.draftDone("testbot")
         hen.stop()
         bot.stop()
     }

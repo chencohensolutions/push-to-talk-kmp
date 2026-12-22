@@ -128,7 +128,7 @@ and what came of it; a count of the refused ones in red.
 
 ## Battery (2026-11-30, hen: "show the other peer what are my battery status")
 
-Their level is under their name on the contact's page, and its switches are rows there (My battery under What <name> sees; the header and Save rows under When <name> sends to me; 2026-12-06), first in its chat settings
+Their level is under their name on the contact's page, and its switches are rows there (My battery under What <name> sees; the header row under When <name> sends to me; 2026-12-06), first in its chat settings
 (`ui/talk/BatteryParts.kt`, mocks in the project's `mockups/battery/`):
 
 - **Their battery**, when they share it with me, right under the paired devices line and centred as the lines above it
@@ -156,18 +156,41 @@ Their level is under their name on the contact's page, and its switches are rows
   Turning it on or off tells their phone (`BatteryWantContent`, queued, no push; again each time this phone connects
   and with a reading that comes by message, at most hourly, so a switch that was on before 1.4.58 or a reinstall on
   their side is covered): that is what lets their phone send it through the room.
-- **Save her battery when it's low** (his, theirs by their gender), on by default: while their shared battery is 10%
-  or less, not charging, and was told in the last 2 hours (`PeerBattery.low`), my phone doesn't bring theirs into the
-  talk room: opening our chat sends no warm-up, and a push goes as a message (no talk wake-up) marked
-  `save_battery`, which their phone keeps as a saved push ("Saved: battery low" under my bubble, a silent Missed push
-  for them) unless it is urgent or they are in the chat's room already. Live typing stops both ways: mine to them,
-  and theirs to every chat they share a low battery with.
+- There is no **Save her battery when it's low** any more (2026-12-22, hen: "each user handles their own battery saving
+  strategy, not me"): each phone saves its own, below.
 
 In the chat, at 10% or less, or always with "Show her battery in the chat header" on (grey above 10%, red at 10% or
 less, green while charging): the battery and its percent in the header's line (beside "Do Not Disturb" if
 that shows; not on the header's face: hen, "without the small icon on the avatar in the header"). Only at 10% or less, a small red
 battery at the bottom of their face in the voice pill (hen: "only on low battery, not faded"). Both come and go in
 one move, a fade with the line's growth or the badge's scale. The floating window's pills don't show it yet. In a group's header, their face shows it too, at any level (groups.md, 2026-12-06).
+
+## Saving battery (2026-12-22, hen: "each user handles their own battery saving strategy, not me")
+
+A phone at 15% or less that isn't charging saves its battery by itself, and tells the server, which tells its contacts
+and the members of its groups (only "saving", never a percent). It ends on a charger above 15% (hen), or at 20%, or with
+**Don't save this time**. The rules are sharedLogic's `messaging/BatterySaver.kt` (`SaverRules`, `BatterySaver`,
+`ChatSaving`); the frames and what the server holds back are its docs/messaging.md, "Saving battery". Mocks: project
+files `battery-saver/` (hen chose "A: note above the text box"); drawn in `ui/talk/SaverParts.kt`.
+
+- **What it does**: an open chat of someone else doesn't bring this phone into the talk room, talk arrives as a message
+  with Play and not out loud (`HeardStatus.SAVED_LOW_BATTERY`), live typing stops both ways, and an asked original waits
+  for the charger (one asked to be sent now goes). The server sends it no push for a warm-up, quiet syncing, an app
+  update or a missed push's second wake. Messages, calls, urgent talk, the server's new address and
+  **Tell me when** (both the asking phone and the one asked) work as always. Its own open chat joins as always;
+  whom home shows at its top doesn't, and
+  home doesn't keep the microphone ready.
+- **In a chat with someone who saves**: the header's line says "Saving battery" in amber (a group: "2 of 4 saving
+  battery", and an amber battery on those members' faces), and a note sits over the writing box: "Dana is saving
+  battery. Your talk will wait for her as a message." with **Connect anyway**. It asks once in a sheet ("Connect Dana's
+  phone?"), then wakes the phone into the talk room until I leave the chat; the header says "Connected · you asked".
+  If she disconnects: "Dana stayed on saving", and no more asking until her saving ends. No button when her setting
+  doesn't let contacts connect her.
+- **On the phone that saves**: one silent notification as it begins and a card on home, both with **Don't save this
+  time**; "Sharon connected your phone", a heads-up with **Disconnect** (`SaverNotices.kt`).
+- **Settings › Talk › Battery**: Save battery when it's low, and under it Let contacts connect me anyway, both on.
+- **Charged with the app closed**: an alarm (`SaverNotices.look`) looks at the battery every 15 minutes while the phone
+  saves, every 5 on a charger, and tells the server once the saving ended. A server from before this is told nothing; the phone still saves.
 
 ## Home and driving (2026-12-05, hen: "i want to be able to see if the other recipient is at home or driving")
 

@@ -11,6 +11,9 @@ import com.chencohen.ptt.relay.EnvelopeType
 import com.chencohen.ptt.relay.FrameConnector
 import com.chencohen.ptt.relay.PushKind
 import com.chencohen.ptt.relay.RelaySocket
+import com.chencohen.ptt.relay.Savers
+import com.chencohen.ptt.relay.SavingBattery
+import com.chencohen.ptt.relay.SavingBatteryFrame
 import com.chencohen.ptt.relay.SocketState
 import com.chencohen.ptt.settings.EnrolledDevice
 import com.chencohen.ptt.settings.PttSettings
@@ -133,6 +136,8 @@ data class MessagingState(
     val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
     /** Each contact's battery as they last shared it (BatteryContent; 2026-11-30, hen), by user. */
     val battery: Map<String, PeerBattery> = emptyMap(),
+    /** Who saves battery now, this phone too (BatterySaver.kt; 2026-12-22, hen). */
+    val saver: BatterySaver = BatterySaver(),
     /** Each contact's Talk volume as they told it on entering their chat (VolumeContent; 2026-12-13, hen), by user. */
     val volume: Map<String, PeerVolume> = emptyMap(),
     /** Each contact's home or driving status as they last shared it (StatusContent; 2026-12-05, hen), by user. */
@@ -386,11 +391,12 @@ data class TalkSettings(
      */
     val batteryShare: Set<String> = emptySet(),
     /**
-     * Save her battery when it's low (2026-11-30, hen: "add settings to stop inviting her to room to save her battery",
-     * on by default): the contacts it is turned off for. On, while their shared battery is 10% or less, my phone
-     * doesn't bring theirs into the talk room (no warm-up, a push kept for them) and live typing stops both ways.
+     * Settings › Talk › Battery (2026-12-22, hen: "each user handles their own battery saving strategy, not me"): at 15%
+     * or less and not charging this phone saves its battery ([SaverRules]), and contacts may connect it all the same.
+     * Both on by default.
      */
-    val saveBatteryOff: Set<String> = emptySet(),
+    val saveOwnBattery: Boolean = true,
+    val connectAnyway: Boolean = true,
     /**
      * Show their battery in the chat header (2026-12-01, hen; off by default): the contacts whose shared battery shows
      * there always, not only at 10% or less.
@@ -412,9 +418,6 @@ data class TalkSettings(
     /** Settings › Status › Home Wi-Fi, by name ("" none): kept on this phone, never sent. */
     val homeWifi: String = "",
 ) {
-    /** Whether [chat]'s "Save her battery when it's low" is on (one to one only). */
-    fun savesBatteryOf(chat: String): Boolean = Group.idOf(chat) == null && chat !in saveBatteryOff
-
     /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
     fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
         battery?.takeIf { chat in batteryHeader || it.low(now) }
@@ -818,7 +821,11 @@ internal class Messaging(
             updateViewing()
             publishFront()
             if (was != value) {
-                was?.let { sendWarm(it, false) }
+                was?.let {
+                    sendWarm(it, false)
+                    // Connected anyway "until you leave this chat".
+                    if (it in _state.value.saver.connected) _state.update { s -> s.copy(saver = s.saver.copy(connected = s.saver.connected - it)) }
+                }
                 value?.let { sendWarm(it, true) }
             }
         }
@@ -855,23 +862,38 @@ internal class Messaging(
     private suspend fun sendWarmNow(chat: String, open: Boolean) {
         try {
             kotlinx.coroutines.withTimeoutOrNull(30_000) { socket.state.first { it is SocketState.Live } } ?: return
-            val content = Content(warm = ViewingContent(open))
+            val anyway = open && chat in _state.value.saver.connected
+            val content = Content(warm = ViewingContent(open, anyway = anyway))
             Group.idOf(chat)?.let { id ->
-                groups.send(id, content, if (open) PushKind.WARM else PushKind.NONE)
+                groups.send(id, content, if (open) PushKind.WARM else PushKind.NONE, wakeSaving = anyway)
                 return
             }
             val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return
-            // Their battery is being saved: their phone isn't brought into the room (2026-11-30, hen).
+            // They save battery: their phone isn't brought into the room, unless I connect it anyway (2026-12-22, hen).
             if (open && savesBattery(chat)) return
-            sender.send(contact.user, content, pushKind = if (open) PushKind.WARM else PushKind.NONE)
+            sender.send(contact.user, content, pushKind = if (open) PushKind.WARM else PushKind.NONE, wakeSaving = anyway)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
         }
     }
 
-    /** Someone opened ([open]) or left [chat] (Content.warm): its room is joined quietly, or let go as usual. */
-    internal fun takeWarm(chat: String, open: Boolean) {
+    /**
+     * [from] opened or left [chat] (Content.warm): its room is joined quietly, or let go as usual. While this phone saves
+     * its battery only for who connects it anyway, where its user allows that and hasn't disconnected them ([BatterySaver]).
+     */
+    internal fun takeWarm(chat: String, from: String, warm: ViewingContent) {
+        if (warm.refused) {
+            val others = Group.idOf(chat)?.let { id -> store.group(id)?.readers?.map { it.user } }.orEmpty().ifEmpty { listOf(from) }
+            _state.update {
+                val saver = it.saver.copy(stayed = it.saver.stayed + from)
+                // Nobody left to connect here: my Connect anyway is over, and isn't said again.
+                it.copy(saver = if (saver.of(chat, others).canConnect) saver else saver.copy(connected = saver.connected - chat))
+            }
+            return
+        }
+        if (_state.value.saver.own && !takesWarmSaving(chat, from, warm)) return
+        val open = warm.open
         if (!LIVE_TALK_VIDEO && !LIVE_TALK_AUDIO) return
         if (open) {
             if (live.warm(chat)) host?.warm(chat, true)
@@ -1210,6 +1232,12 @@ internal class Messaging(
     private fun chatShown(): String? = openChat ?: hereFrom[HERE_SCREEN]
 
     /**
+     * Whose room is joined for being shown: the open chat, or home's chosen one, but not that while this phone saves its
+     * battery: home chooses someone by itself, and only a chat the user opens connects a phone that saves (2026-12-22).
+     */
+    private fun chatJoined(): String? = openChat ?: hereFrom[HERE_SCREEN]?.takeUnless { savesOwn(it) }
+
+    /**
      * The conversation open on the app's screen while the app is in front; null otherwise (QuickReply). The Talk tab's
      * chosen chat counts too (2026-11-26: its row shows them live, so the floating window doesn't). Worked out on
      * Messaging's thread as what it comes from changes, and read from any (2026-11-30, refactor step 0: it was read
@@ -1306,7 +1334,10 @@ internal class Messaging(
         chatInFront = front.chatInFront
         if (_state.value.front != front) _state.update { it.copy(front = front) }
     }
-    private val _state = MutableStateFlow(MessagingState())
+    private val _state = MutableStateFlow(
+        // Saving its battery when the app last ran: until the battery's first news says otherwise.
+        MessagingState(saver = BatterySaver(own = settings.savingBattery)),
+    )
 
     private val _addedInPerson = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
@@ -1334,12 +1365,14 @@ internal class Messaging(
         onEnvelope = ::receive,
         // A phone waiting to be linked has no keys to check: uploading would make an identity of its own.
         beforeConnect = {
+            saversKnown = false
             if (store.linkJoin == null && engine.identityKey() != null) {
                 deviceKey()?.let { keys.check(it) }?.let { count -> _state.update { it.copy(keys = KeysState.Ready(count)) } }
             }
         },
         onRevoked = onRevoked,
         onPresence = { p -> updatePresence(UserPresence(p.user, p.online, p.lastSeen.takeIf { it > 0 }, com.chencohen.ptt.talk.Hear.fromProto(p.hear))) },
+        onSavers = { list -> scope.launch { takeSavers(list) } },
         onTalk = { talk.onFrame(it) },
         onLive = {
             // Whether this user can hear talk, again for this connection (the server forgets it with the last one).
@@ -1462,7 +1495,7 @@ internal class Messaging(
         onViewing = { group, author, open -> if (author != device()?.user) takeViewing(typingKey(group.chat, author), open) },
         onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
-        onWarm = { group, author, open -> if (author != device()?.user) takeWarm(group.chat, open) },
+        onWarm = { group, author, warm -> if (author != device()?.user) takeWarm(group.chat, author, warm) },
         onColors = { group, author, colors -> if (author != device()?.user) takeGroupColors(group.chat, author, colors) },
         onTellAsk = { group, author, ask -> if (store.contact(author)?.blocked != true) takeTellAsk(group.chat, author, ask) },
         onReaction = { group, author, reaction -> takeReaction(group.chat, if (author == device()?.user) null else author, reaction) },
@@ -1500,7 +1533,9 @@ internal class Messaging(
         connected = { socket.state.value is SocketState.Live || socket.state.value is SocketState.Syncing },
         sendContent = { chat, content, pushKind ->
             val group = Group.idOf(chat)
-            if (group != null) groups.send(group, content, pushKind) else sender.send(chat, content, pushKind = pushKind)
+            // An urgent push, and one to a chat I connected anyway, wakes a phone that saves its battery too.
+            val wakes = content.clip?.urgent == true || chat in _state.value.saver.connected
+            if (group != null) groups.send(group, content, pushKind, wakeSaving = wakes) else sender.send(chat, content, pushKind = pushKind, wakeSaving = wakes)
         },
         me = ::device, now = now, random = random, serverNow = { serverClock.serverNow() },
         prefs = object : TalkPrefs {
@@ -1555,6 +1590,7 @@ internal class Messaging(
         streamVideos = { _state.value.talkSettings.streamVideos },
         unmetered = { unmetered() },
         charging = { charging() },
+        saving = { _state.value.saver.own },
         uploadPolicy = {
             _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals, it.uploadPictures) }
         },
@@ -1915,7 +1951,6 @@ internal class Messaging(
         // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
         talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
-        talk.saveBattery = { chat -> savesBattery(chat) }
         talk.pushTone = { chat -> toneOf(chat) }
         // Whisper is my voice's only (2026-12-16, hen): pictures and files go as Normal, and don't use it up.
         talk.whisperLevel = { chat -> Whisper.levelNow(talkSettings(), chat, now()) }
@@ -1924,8 +1959,9 @@ internal class Messaging(
         media.takeSound = { chat -> takeSound(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
-        talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
-        live.savingFor = { chat -> talk.savingFrom(chat) }
+        talk.savesOwn = { chat -> savesOwn(chat) }
+        // While this phone saves its battery, their pill's Push after a saved push doesn't hold the room either: a press joins.
+        live.savingFor = { chat -> savesOwn(chat) || talk.savingFrom(chat) }
         // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
         live.phoneCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, null).carriesMedia }
         scope.launchCollect(calls.state) { c ->
@@ -1985,7 +2021,7 @@ internal class Messaging(
         updateViewing()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
-        chatShown()?.let { chat ->
+        chatJoined()?.let { chat ->
             if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) live.show(chat)
             if (warmSent != chat) sendWarm(chat, true)
         }
@@ -2188,18 +2224,146 @@ internal class Messaging(
             ownPercent = p
             ownCharging = charging
             shareBattery()
+            checkSaving()
             // Plugged in or out: originals that wait for a charger go up, or pause until the next one.
             if (plugged) runCatching { media.conditionsChanged() }
         }
     }
 
-    /** This phone's battery is low and shared with [chat]: its live typing there stops too (2026-11-30, hen). */
-    private fun ownBatteryLowFor(chat: String): Boolean =
-        ownPercent >= 0 && BatteryRules.ownLow(ownPercent, ownCharging) && chat in talkSettings().batteryShare
+    // --- Saving battery (BatterySaver.kt) -------------------------------------------------------------------------
 
-    /** [chat]'s battery is being saved: their shared battery is low and its "Save her battery" is on. */
-    fun savesBattery(chat: String): Boolean =
-        talkSettings().savesBatteryOf(chat) && _state.value.battery[chat]?.low(now()) == true
+    /** The server said who saves battery on this connection, so it takes this phone's word too (an older one doesn't). */
+    private var saversKnown = false
+
+    /** Whom this phone's user disconnected again while it saves (they aren't let in until it is charged). */
+    private val disconnected = mutableSetOf<String>()
+
+    /** Until when each chat stays connected anyway without another word of who connected it (LiveTalk.WARM_FOR). */
+    private val connectedUntil = mutableMapOf<String, Long>()
+
+    /** This phone saves its battery, and nobody connected it in [chat] all the same. */
+    private fun savesOwn(chat: String): Boolean = _state.value.saver.let { it.own && chat !in it.connectedBy }
+
+    /** [chat]'s contact saves battery and I haven't connected them: a push of mine waits for them as a message. */
+    fun savesBattery(chat: String): Boolean = _state.value.saver.of(chat, listOf(chat)).waiting.isNotEmpty()
+
+    /** Works out whether this phone saves its battery now, and does what follows when that changed. */
+    private fun checkSaving() {
+        val before = _state.value.saver
+        if (ownPercent >= 0 && SaverRules.over(ownPercent, ownCharging)) {
+            if (settings.savingSkipped) settings.savingSkipped = false
+            disconnected.clear()
+        }
+        val saves = SaverRules.saves(settings.savingBattery, ownPercent, ownCharging, talkSettings().saveOwnBattery, settings.savingSkipped)
+        if (saves != settings.savingBattery) settings.savingBattery = saves
+        if (saves == before.own) {
+            if (saves && before.percent != ownPercent) _state.update { it.copy(saver = it.saver.copy(percent = ownPercent)) }
+            return
+        }
+        connectedUntil.clear()
+        _state.update { it.copy(saver = it.saver.copy(own = saves, percent = ownPercent, connectedBy = emptyMap())) }
+        // The room someone's open chat keeps this phone in is let go of.
+        if (saves) live.warmIn()?.let { chat ->
+            live.cool(chat)
+            host?.warm(chat, false)
+        }
+        // Home's chosen chat: its room is left, or joined again now that it no longer saves.
+        if (foreground && openChat == null && hereFrom[HERE_SCREEN] != null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chatJoined())
+        tellSaving()
+        scope.launch { runCatching { media.conditionsChanged() } }
+    }
+
+    /**
+     * Tells the server whether this phone saves its battery. In the background with the connection closed it opens for
+     * it (twice a charge at most), since it is while away that the wake-ups matter; [takeSavers] says it then.
+     */
+    private fun tellSaving() {
+        if (saversKnown && socket.state.value.let { it is SocketState.Live || it is SocketState.Syncing }) {
+            val saving = _state.value.saver.own
+            scope.launch { socket.sendFrame(SavingBatteryFrame(SavingBattery(saving, connect = saving && talkSettings().connectAnyway))) }
+        } else if (!foreground && device() != null) {
+            scope.launch { wake(15_000) }
+        }
+    }
+
+    /** Who saves battery, from the server: first on every connection, which is when this phone says its own. */
+    private fun takeSavers(list: Savers) {
+        if (!saversKnown) {
+            saversKnown = true
+            tellSaving()
+        }
+        val before = _state.value.saver
+        val savers = list.users.associate { it.user to it.connect }
+        _state.update { it.copy(saver = it.saver.copy(savers = savers, stayed = it.saver.stayed.filterTo(mutableSetOf()) { u -> u in savers })) }
+        // The open chat's contact stopped saving: warmed now, as when it was opened.
+        openChat?.takeIf { foreground && it in before.savers && it !in savers }?.let { sendWarm(it, true) }
+    }
+
+    /**
+     * Connect anyway (2026-12-22, hen: "the other user can force the user join the server if he thinks its important"):
+     * who saves battery in [chat] is brought into its talk room all the same, until I leave the chat. Their phone says
+     * that I did, and may disconnect.
+     */
+    fun connectAnyway(chat: String) {
+        if (openChat != chat) return
+        _state.update { it.copy(saver = it.saver.copy(connected = it.saver.connected + chat)) }
+        sendWarm(chat, true)
+    }
+
+    /** "Don't save this time": this phone doesn't save its battery until it was charged. */
+    fun skipSaving() {
+        settings.savingSkipped = true
+        checkSaving()
+    }
+
+    /** Someone's Content.warm while this phone saves its battery: whether it is taken. */
+    private fun takesWarmSaving(chat: String, from: String, warm: ViewingContent): Boolean {
+        val by = _state.value.saver.connectedBy[chat]
+        if (!warm.open) {
+            if (by != null && by != from) return false
+            endConnected(chat)
+            return true
+        }
+        if (!warm.anyway) return by != null
+        if (!talkSettings().connectAnyway || from in disconnected) {
+            sendRefused(chat)
+            return false
+        }
+        val until = now() + com.chencohen.ptt.talk.LiveTalk.WARM_FOR
+        connectedUntil[chat] = until
+        _state.update { it.copy(saver = it.saver.copy(connectedBy = it.saver.connectedBy + (chat to (by ?: from)))) }
+        scope.launch {
+            delay(com.chencohen.ptt.talk.LiveTalk.WARM_FOR)
+            if (connectedUntil[chat] == until) endConnected(chat)
+        }
+        return true
+    }
+
+    private fun endConnected(chat: String) {
+        connectedUntil -= chat
+        if (chat in _state.value.saver.connectedBy) _state.update { it.copy(saver = it.saver.copy(connectedBy = it.saver.connectedBy - chat)) }
+    }
+
+    /** Disconnect: this phone, connected in [chat] though it saves its battery, leaves its room, and they are told. */
+    fun disconnectSaving(chat: String) {
+        val by = _state.value.saver.connectedBy[chat] ?: return
+        disconnected += by
+        endConnected(chat)
+        live.cool(chat)
+        if (openChat != chat) live.hangUp(chat)
+        host?.warm(chat, false)
+        sendRefused(chat)
+    }
+
+    private fun sendRefused(chat: String) {
+        scope.launch {
+            runCatching {
+                val content = Content(warm = ViewingContent(open = false, refused = true))
+                val group = Group.idOf(chat)
+                if (group != null) groups.send(group, content, PushKind.NONE) else sender.send(chat, content, pushKind = PushKind.NONE)
+            }.onFailure { if (it is CancellationException) throw it }
+        }
+    }
 
     /**
      * Tells each chat this user shares their battery with, and was already told it, that the phone was plugged in or
@@ -2731,7 +2895,8 @@ internal class Messaging(
         keepVideo = settings.keepVideoChats,
         bothLiveCall = settings.bothLiveCallChats,
         batteryShare = settings.batteryShareChats,
-        saveBatteryOff = settings.saveBatteryOffChats,
+        saveOwnBattery = settings.saveOwnBattery,
+        connectAnyway = settings.connectAnyway,
         batteryHeader = settings.batteryHeaderChats,
         groupFacesOff = settings.groupFacesOffChats,
         groupFacesLow = settings.groupFacesLowChats,
@@ -2831,7 +2996,8 @@ internal class Messaging(
         settings.keepVoiceChats = talk.keepVoice
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
-        if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
+        if (talk.saveOwnBattery != before.saveOwnBattery) settings.saveOwnBattery = talk.saveOwnBattery
+        if (talk.connectAnyway != before.connectAnyway) settings.connectAnyway = talk.connectAnyway
         if (talk.groupFacesOff != before.groupFacesOff) settings.groupFacesOffChats = talk.groupFacesOff
         if (talk.groupFacesLow != before.groupFacesLow) settings.groupFacesLowChats = talk.groupFacesLow
         if (talk.batteryHeader != before.batteryHeader) {
@@ -2889,6 +3055,8 @@ internal class Messaging(
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
         if (stamped != before.colorsAt) shareColors()
+        if (talk.saveOwnBattery != before.saveOwnBattery) checkSaving()
+        else if (talk.connectAnyway != before.connectAnyway && _state.value.saver.own) tellSaving()
         // The rules for my originals changed: what waits may go now, or stop until its conditions come.
         if (talk.uploadOriginals != before.uploadOriginals || talk.uploadPictures != before.uploadPictures || talk.uploadWifiCharging != before.uploadWifiCharging || talk.requestedOriginals != before.requestedOriginals) {
             scope.launch { runCatching { media.conditionsChanged() } }
@@ -4855,7 +5023,7 @@ internal class Messaging(
         publishFront()
         // The Talk tab's chosen chat (2026-11-27): its room is the one on screen, as a chat's is (joined, as media when
         // the app is in front, the microphone ready), unless a chat itself is open.
-        if (from == HERE_SCREEN && openChat == null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chat)
+        if (from == HERE_SCREEN && openChat == null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chatJoined())
         val target = (hereFrom[HERE_SCREEN] ?: hereFrom[HERE_BUBBLE])?.takeIf { Group.idOf(it) == null }
         if (target == hereChat) return
         val old = hereChat
@@ -4986,9 +5154,8 @@ internal class Messaging(
         // An empty draft is mine only (2026-12-21, hen: "when draft is empty the other members will not see live
         // typing"): nothing goes for it, unless words of mine show there now, which it takes away.
         if (text.isEmpty() && user !in draftShownThere && draftWanted[user] == null) return
-        // A battery being saved (2026-11-30, hen: "both stop livetype when she low on battery"): theirs, or mine that
-        // I share with them.
-        if (savesBattery(user) || ownBatteryLowFor(user)) return
+        // A battery being saved (2026-11-30, hen: "both stop livetype when she low on battery"): theirs, or mine.
+        if (savesBattery(user) || savesOwn(user)) return
         // What the composer answers goes with it, so a reply being written shows in its thread over there.
         draftWanted[user] = LiveText(text, selStart, selEnd, _state.value.replying[user])
         if (!draftSending.add(user)) return
@@ -5033,7 +5200,7 @@ internal class Messaging(
      */
     suspend fun sendVoiceDraft(chat: String, text: String, voiceMs: Long) {
         if (!talkSettings().liveTypingTo(chat)) return
-        if (savesBattery(chat) || ownBatteryLowFor(chat)) return
+        if (savesBattery(chat) || savesOwn(chat)) return
         if (socket.state.value !is SocketState.Live) return
         val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, voice = true, voiceMs = voiceMs))
         try {
@@ -5713,7 +5880,7 @@ internal class Messaging(
         content.viewing?.let { takeViewing(contact.user, it.open) }
         content.watching?.let { films.heard(contact.user, contact.user, it) }
         content.liveWaiting?.let { takeLiveWaiting(contact.user, it.open) }
-        if (!contact.blocked) content.warm?.let { takeWarm(contact.user, it.open) }
+        if (!contact.blocked) content.warm?.let { takeWarm(contact.user, contact.user, it) }
         if (!contact.blocked) content.roomCall?.let { takeRoomCall(contact.user, it.open) }
         content.here?.let { here ->
             // From when the server took it: one that waited (this phone was away) is already over.
