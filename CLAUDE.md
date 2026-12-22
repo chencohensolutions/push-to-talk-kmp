@@ -51,8 +51,9 @@ exists there, copy it and adapt it rather than invent a new one, and keep journa
   `res/values/strings.xml`.
   `androidApp/src/debug/.../uilab/`: the UI lab ([docs/screens/ui-lab.md](docs/screens/ui-lab.md)), a debug-only launcher
   entry "Talk UI lab" with a pretend chat to feel new designs' moves; its rules live in sharedLogic (`talk/live/CallCard.kt`).
-  `androidApp/src/debug/.../filmtest/`: "Talk camera test" ([docs/screens/film-test.md](docs/screens/film-test.md)), debug-only: 4K HDR and a 1080p
-  live preview filmed at once, the first step of Film live (its sliders' rules: sharedLogic `film/HandScale.kt`, `LightScale` and `HandSlide`, pressing a button and sliding on; the designed screen's places, zoom dial and room: `FilmPlaces`, `ZoomDial`, `FilmSpot`, `FilmRoom`; the live film as it is sent: `LiveMp4`, `HevcParts`, and its places: `FilmPlace`).
+  `ui/film/`: Film live's camera ([docs/screens/film.md](docs/screens/film.md)): `FilmActivity` over `FilmCameraActivity`, `Filmer` (the camera), `FilmFile` (the original and the live film, `LiveTo`: where it goes), `FilmScreen`;
+  `ui/media/FilmPlay.kt` (the one player of a live film) and `FilmParts.kt` (its bubble's row, its full screen, the way on it). Its rules: sharedLogic `film/` (`HandScale`, `HandSlide`, `FilmPlaces`, `ZoomDial`, `FilmSpot`, `FilmRoom`, `LiveMp4`, `HevcParts`, `FilmPlace`) and `media/live/` (`LiveSend`, `LiveWatch`, `LiveIndex`, `LiveSpeed`, `LiveFilms`, `FilmMap`).
+  `androidApp/src/debug/.../filmtest/`: "Talk camera test" ([docs/screens/film-test.md](docs/screens/film-test.md)), the same camera with nothing sent.
 
 ## Conventions
 

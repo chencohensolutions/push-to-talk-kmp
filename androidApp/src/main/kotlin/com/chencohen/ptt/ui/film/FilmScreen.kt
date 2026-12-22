@@ -523,7 +523,7 @@ private fun PlacePill(state: FilmState, camera: FilmActions, dim: Modifier) {
     val name = stringResource(R.string.film_location)
     Box(
         dim.height(44.dp).testTag("film-place").semantics { contentDescription = name; toggleableState = ToggleableState(on) }
-            .press { if (state.placeAllowed) camera.choose(state.choice.copy(placed = !state.choice.placed)) else camera.askPlace() }.padding(start = if (state.filming) 0.dp else 6.dp, end = 6.dp),
+            .press { if (state.placeAllowed) camera.choose(state.choice.copy(placed = !state.choice.placed)) else camera.askPlace() }.padding(end = 6.dp),
         Alignment.Center,
     ) {
         TopPill {
