@@ -80,6 +80,8 @@ internal class Groups(
     private val onRestore: (group: Group, author: String, device: Int, restore: RestoreContent) -> Unit = { _, _, _, _ -> },
     /** A member has the group's chat in view, or left it (ViewingContent). */
     private val onViewing: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
+    /** A member watches a live film of the group's (WatchingContent). */
+    private val onWatching: (group: Group, author: String, watching: WatchingContent) -> Unit = { _, _, _ -> },
     private val onProfile: (group: Group, author: String, profile: ProfileContent) -> Unit = { _, _, _ -> },
     private val onFullFace: (group: Group, author: String, face: FullFaceContent) -> Unit = { _, _, _ -> },
     private val onReaction: (group: Group, author: String, reaction: ReactionContent) -> Unit = { _, _, _ -> },
@@ -938,6 +940,7 @@ internal class Groups(
         content.delete?.let { onDelete(group, author, it) }
         content.restore?.let { onRestore(group, author, envelope.senderDevice, it) }
         content.viewing?.let { onViewing(group, author, it.open) }
+        content.watching?.let { onWatching(group, author, it) }
         content.profile?.let { onProfile(group, author, it) }
         content.fullFace?.let { onFullFace(group, author, it) }
         content.reaction?.let { onReaction(group, author, it) }

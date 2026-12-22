@@ -96,6 +96,7 @@ import com.chencohen.ptt.film.HandSlide
 import com.chencohen.ptt.film.LightScale
 import com.chencohen.ptt.film.ZoomDial
 import com.chencohen.ptt.media.live.LiveSending
+import com.chencohen.ptt.media.live.LiveViewer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -438,10 +439,12 @@ private fun BoxScope.Top(
     }
     // How it goes to the server, under the time: orange once it falls behind more and more (hen, 2026-12-22).
     ThirdRow(state, camera, places, dim, tell) { state.sending?.takeIf { !state.paused }?.let { Sending(it, if (it.late) Modifier else dim) } }
-    val under = places.notices
-    if (told != null) Box(Modifier.absoluteOffset(places.rowStart.dp, under.dp)) { Notice(told, "film-notice") }
-    else if (state.paused) Box(Modifier.absoluteOffset(places.rowStart.dp, under.dp)) { Notice(stringResource(R.string.film_still_filming), "film-notice", icon = true) }
-    else if (choice.held) Box(Modifier.absoluteOffset(places.rowStart.dp, under.dp)) { Passing(choice.spot) { Notice(stringResource(R.string.film_locked_tap), "film-notice") } }
+    Column(line.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (state.viewers.isNotEmpty()) Viewers(state, dim)
+        if (told != null) Notice(told, "film-notice")
+        else if (state.paused) Notice(stringResource(R.string.film_still_filming), "film-notice", icon = true)
+        else if (choice.held) Passing(choice.spot) { Notice(stringResource(R.string.film_locked_tap), "film-notice") }
+    }
 }
 
 /** "4.8 Mbit/s · 2 s behind". */
@@ -456,6 +459,33 @@ private fun Sending(going: LiveSending, modifier: Modifier) {
     }
     val ink = if (going.late || going.refused != null) FilmColors.Warning else FilmColors.Second
     Told(words, modifier.testTag("film-sending"), ink = ink, lines = 2)
+}
+
+/** Who watches, a line each, with how far behind the stage they are (hen, 2026-12-22); the live card has them all. */
+@Composable
+private fun Viewers(state: FilmState, dim: Modifier) = Row(dim.testTag("film-viewers")) {
+    Box(Modifier.height(18.dp), Alignment.Center) { FilmIcon(FilmIcons.Eye, 15.dp, FilmColors.Second) }
+    Spacer(Modifier.width(6.dp))
+    Column {
+        // One line more than fits says how many more.
+        val shown = if (state.viewers.size <= VIEWERS) state.viewers else state.viewers.take(VIEWERS - 1)
+        shown.forEach { Box(Modifier.height(18.dp), Alignment.CenterStart) { Told("${it.name} · ${behind(it, state.paused)}") } }
+        if (shown.size < state.viewers.size) Box(Modifier.height(18.dp), Alignment.CenterStart) { Told(stringResource(R.string.film_more_watching, state.viewers.size - shown.size)) }
+    }
+}
+
+private const val VIEWERS = 4
+
+/** "3 s behind", "4:50 behind", "Paused". [held]: the live is paused, so they all wait for it. */
+@Composable
+private fun behind(viewer: LiveViewer, held: Boolean): String {
+    val seconds = ((viewer.behindMs + 500) / 1000).toInt()
+    return when {
+        viewer.paused -> stringResource(R.string.film_viewer_paused)
+        held -> stringResource(R.string.film_viewer_waits)
+        seconds < 60 -> stringResource(R.string.film_viewer_behind, seconds)
+        else -> stringResource(R.string.film_viewer_far, FilmRoom.clock(seconds))
+    }
 }
 
 /** "2 h 10 min", "12 min". */
@@ -730,6 +760,18 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
     val choice = state.choice
     Words(if (choice.live) stringResource(R.string.film_the_live) else stringResource(R.string.film_only_original), FilmType.Row)
     Words(if (choice.live) stringResource(R.string.film_goes_to, state.to) else stringResource(R.string.film_nothing_streamed), FilmType.Caption, color = FilmColors.Muted, lines = 2)
+    if (choice.live) {
+        Spacer(Modifier.height(8.dp))
+        if (state.viewers.isEmpty()) Words(stringResource(R.string.film_nobody), FilmType.Body, color = FilmColors.Second)
+        state.viewers.forEach {
+            Row(Modifier.fillMaxWidth().height(26.dp).testTag("film-viewer-${it.user}"), verticalAlignment = Alignment.CenterVertically) {
+                FilmIcon(FilmIcons.Eye, 15.dp, FilmColors.Second)
+                Spacer(Modifier.width(7.dp))
+                Words(it.name, FilmType.Body, Modifier.weight(1f))
+                Words(behind(it, state.paused), FilmType.Caption, color = FilmColors.Second)
+            }
+        }
+    }
     Spacer(Modifier.height(12.dp))
     if (choice.live) Row(
         Modifier.fillMaxWidth().height(48.dp).border(1.5.dp, Color(0xCCFFFFFF), CircleShape).testTag("film-live-pause").press { camera.pause(true); close() },

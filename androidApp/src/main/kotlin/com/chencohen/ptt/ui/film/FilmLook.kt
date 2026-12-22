@@ -110,6 +110,7 @@ internal object FilmIcons {
     val Filled = icon("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5")
     val NoPlace = icon("M12 21c4.2-4.4 6.4-7.9 6.4-11a6.4 6.4 0 0 0-12.8 0c0 3.1 2.2 6.6 6.4 11zM4 4l16 16")
     val Check = icon("M5 12.5l4.5 4.5L19 7.5")
+    val Eye = icon("M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" + circle(12f, 12f, 2.8f))
     val Zoom = icon(circle(10.5f, 10.5f, 6.5f) + "M15.5 15.5L21 21")
 
     private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"

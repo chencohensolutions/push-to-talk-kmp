@@ -1856,6 +1856,12 @@
 "film_saving" = "שומר…";
 "film_hold" = "לחיצה ארוכה לסיום";
 "film_speed" = "%1$@ Mbit/s · %2$ld שנ׳ פיגור";
+"film_viewer_behind" = "%1$ld שנ׳ פיגור";
+"film_viewer_far" = "%1$@ פיגור";
+"film_viewer_paused" = "בהשהיה";
+"film_viewer_waits" = "בהמתנה";
+"film_more_watching" = "ועוד %1$ld";
+"film_nobody" = "אין צופים עכשיו";
 "film_connecting" = "מתחבר…";
 "film_no_connection" = "אין חיבור · %1$ld שנ׳ פיגור";
 "film_refused" = "השרת הפסיק לקבל את השידור. המקור ממשיך.";

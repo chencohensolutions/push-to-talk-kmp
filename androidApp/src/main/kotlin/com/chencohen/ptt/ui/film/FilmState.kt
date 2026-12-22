@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.media.live.LiveSending
+import com.chencohen.ptt.media.live.LiveViewer
 
 /**
  * What can be set by hand, also while filming. [focus]: 0 far to 1 near; [light]: -1 to 1 over the brightness the phone
@@ -93,6 +94,8 @@ data class FilmState(
     val to: String = "",
     /** How the live film is going up; null: nothing is. */
     val sending: LiveSending? = null,
+    /** Who watches the live film now. */
+    val viewers: List<LiveViewer> = emptyList(),
 )
 
 /** How loud one side is: [share] from 0 (48 dB under full) to 1 (full); [hot]: it distorted in the last two seconds. */

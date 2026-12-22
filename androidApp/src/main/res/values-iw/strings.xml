@@ -1997,6 +1997,12 @@
     <string name="film_saving">שומר…</string>
     <string name="film_hold">לחיצה ארוכה לסיום</string>
     <string name="film_speed">%1$s Mbit/s · %2$d שנ׳ פיגור</string>
+    <string name="film_viewer_behind">%1$d שנ׳ פיגור</string>
+    <string name="film_viewer_far">%1$s פיגור</string>
+    <string name="film_viewer_paused">בהשהיה</string>
+    <string name="film_viewer_waits">בהמתנה</string>
+    <string name="film_more_watching">ועוד %1$d</string>
+    <string name="film_nobody">אין צופים עכשיו</string>
     <string name="film_connecting">מתחבר…</string>
     <string name="film_no_connection">אין חיבור · %1$d שנ׳ פיגור</string>
     <string name="film_refused">השרת הפסיק לקבל את השידור. המקור ממשיך.</string>

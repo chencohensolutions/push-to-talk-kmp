@@ -1007,6 +1007,24 @@ internal class Messaging(
         }
     }
 
+    /** Tells [chat] where in its live film this user is; not when they hide being online. */
+    private suspend fun sendWatching(chat: String, watching: WatchingContent) {
+        if (socket.state.value !is SocketState.Live || !settings.presenceVisible) return
+        val content = Content(watching = watching)
+        try {
+            Group.idOf(chat)?.let { id ->
+                groups.send(id, content, PushKind.NONE, ephemeral = true)
+                return
+            }
+            val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return
+            sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Said again in ten seconds.
+        }
+    }
+
     /** Tells [chat] this user is live and waiting for the floor there ([waiting]), or not any more. */
     fun sendLiveWaiting(chat: String, waiting: Boolean) {
         scope.launch {
@@ -1347,6 +1365,7 @@ internal class Messaging(
         onDelete = { group, author, delete -> takeDelete(group.chat, author, mine = author == device()?.user, delete) },
         onRestore = { group, author, device, restore -> takeRestore(group.chat, author, mine = author == device()?.user, device, restore) },
         onViewing = { group, author, open -> if (author != device()?.user) takeViewing(typingKey(group.chat, author), open) },
+        onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
         onWarm = { group, author, open -> if (author != device()?.user) takeWarm(group.chat, open) },
         onColors = { group, author, colors -> if (author != device()?.user) takeGroupColors(group.chat, author, colors) },
@@ -1457,6 +1476,8 @@ internal class Messaging(
         },
         // What is left to send after filming goes on in the back, with the sending notification.
         onLeft = { id, left -> _mediaSends.update { if (left) it + id else it - id } },
+        tellWatching = ::sendWatching,
+        nameOf = { user -> store.contact(user)?.name?.ifBlank { null } ?: user },
     ).also { films -> media.onRevoked = films::dropped }
 
     /** Originals of mine wait for Wi-Fi or a charger (the platform runs [uploadOriginalsNow] when both are there). */
@@ -5594,6 +5615,7 @@ internal class Messaging(
             }
         }
         content.viewing?.let { takeViewing(contact.user, it.open) }
+        content.watching?.let { films.heard(contact.user, contact.user, it) }
         content.liveWaiting?.let { takeLiveWaiting(contact.user, it.open) }
         if (!contact.blocked) content.warm?.let { takeWarm(contact.user, it.open) }
         if (!contact.blocked) content.roomCall?.let { takeRoomCall(contact.user, it.open) }

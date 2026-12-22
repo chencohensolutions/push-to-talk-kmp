@@ -133,6 +133,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         waiting = holds && System.currentTimeMillis() - waitingSince > WAITING_MS && behind < LiveTimeline.LIVE_WITHIN_MS
         // Each wait leaves a live viewer further behind: a little faster, which isn't heard, until they are close again.
         val hurry = wantsLive && playing && !timeline.over && behind > FAR_MS && player.totalBufferedDuration > ROOM_MS
+        // Before its first picture it shows nothing yet.
+        if (shown) watch.shows(position, moving = playing && !ended && player.playbackState == Player.STATE_READY, paused = !playing || ended)
         val easy = !wantsLive || timeline.over || behind < NEAR_MS || player.totalBufferedDuration < ROOM_MS / 2
         if (hurry) player.setPlaybackSpeed(HURRY) else if (easy && player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
     }
@@ -176,6 +178,7 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
 
     fun release() {
         position = player.currentPosition
+        watch.left()
         scope.cancel()
         player.release()
     }

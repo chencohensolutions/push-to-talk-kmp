@@ -1857,6 +1857,12 @@
 "film_saving" = "Saving…";
 "film_hold" = "Hold to end";
 "film_speed" = "%1$@ Mbit/s · %2$ld s behind";
+"film_viewer_behind" = "%1$ld s behind";
+"film_viewer_far" = "%1$@ behind";
+"film_viewer_paused" = "Paused";
+"film_viewer_waits" = "Waiting";
+"film_more_watching" = "and %1$ld more";
+"film_nobody" = "Nobody is watching now";
 "film_connecting" = "Connecting…";
 "film_no_connection" = "No connection · %1$ld s behind";
 "film_refused" = "The server stopped taking the live film. The original goes on.";

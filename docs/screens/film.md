@@ -14,6 +14,11 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 - **"4.8 Mbit/s · 2 s behind"** under the time (hen: "i want to be able to see the streaming speed, and how much seconds the server
   behind"): what goes up now, and how long ago the newest second the server has was filmed. A second is sent once it is whole, so
   about two is usual. Orange when it keeps falling behind.
+- **Who watches, and how far behind the stage** (hen, 2026-12-22: "i want to be able to see each user that viewing with the delay he watch"):
+  under that, a line each, "Dana · 3 s behind", in plain words; four at most, the rest are counted, and the card under the time has them all.
+  Someone who went back shows "4:50 behind", someone who paused "Paused". A phone that watches says where in the film it is when that
+  changes and every ten seconds (`WatchingContent`, end to end, live only; `media/live/LiveViewers.kt`), and one not heard of for 25 seconds is gone.
+  Who hides being online isn't shown, nor who has an older app.
 - **The live quality** goes between 5, 3 and 1.5 Mbit/s by itself (`LiveSpeed`): down as soon as the server falls behind, up after 20
   seconds with room for more; the card's choice is the most it may be.
 - **A lost connection loses nothing.** The film is sealed into a file here and goes up from there, so the server falls behind and
@@ -49,12 +54,12 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 item says when it ended, and later the original's hash. The server sees only two growing files. `LiveSend` sends, `LiveWatch` reads, `LiveFilms` is the
 chat's side. The film has no table to seek by inside, so `FilmPlay` gives Media3 the index instead (`FilmExtractor`).
 
-Not built: who is watching, the chat's messages while filming, a film exported with its way as GPX, and iOS (neither the camera nor watching; what it shows of such a message is untried).
+Not built: the chat's messages while filming, a film exported with its way as GPX, and iOS (neither the camera nor watching; what it shows of such a message is untried).
 
 ## The camera
 
 The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawing and spec in the project's files,
-`camera-final/`), with what isn't built yet left out: who is watching, the chat's messages, sending a photo.
+`camera-final/`), with what isn't built yet left out: the chat's messages, sending a photo.
 
 - **Below**, always in the same place: Focus, Light, Colour, ISO, Shutter and the stabilizer, the zoom, and the slide that starts the film and turns
   into Stop (held for 0.4 seconds; a second felt slow). Beside Stop, Mark and Photo. Sideways they are three columns at the right.
@@ -98,6 +103,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
 | The location: how exact, off or on | `film-place` |
 | Whom it goes to (turns the live film), how it goes up | `film-to`, `film-sending` |
+| Who watches: on the picture, and in the live card | `film-viewers`, `film-viewer-<user>` |
 | All of the film or a filled screen | `film-whole` |
 | What is told: the camera (in the test), what was saved, the room, the time left, the sound | `film-camera`, `film-message`, `film-room`, `film-time-left`, `film-sound` |
 

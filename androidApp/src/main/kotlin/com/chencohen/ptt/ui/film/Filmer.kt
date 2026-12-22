@@ -857,7 +857,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             return
         }
         turns.clear()
-        _state.update { it.copy(filming = true, seconds = 0, pictures = 0, picture = null, marks = emptyList(), paused = false, numbers = "", message = "", sending = null) }
+        _state.update { it.copy(filming = true, seconds = 0, pictures = 0, picture = null, marks = emptyList(), paused = false, numbers = "", message = "", sending = null, viewers = emptyList()) }
         handler.postDelayed(::tick, 1_000)
     }
 
@@ -902,6 +902,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         if (seconds - f.lastNoted >= 10) {
             f.lastNoted = seconds
             Log.i(TAG, "$seconds s: " + numbers.replace('\n', ' '))
+            f.live?.chat?.film?.watching()?.takeIf { it.isNotEmpty() }?.let { all -> Log.i(TAG, "${all.size} watching, behind " + all.joinToString { v -> if (v.paused) "paused" else "${v.behindMs} ms" }) }
         }
         val going = f.live?.chat?.film?.state?.value
         if (going != null && going.bitrate != f.liveBitrate) {
@@ -909,7 +910,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             f.live.encoder.bitrate(going.bitrate)
             f.liveBitrate = going.bitrate
         }
-        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, sending = going) }
+        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, sending = going, viewers = f.live?.chat?.film?.watching().orEmpty()) }
         val why = (f.sound.failed ?: f.files.firstNotNullOfOrNull { it.failed } ?: original?.failed ?: f.live?.encoder?.failed)
             ?.let { context.getString(R.string.film_stopped, it) }
             ?: if (free < FilmRoom.KEPT) context.getString(R.string.film_phone_full) else null
@@ -948,7 +949,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         Log.i(TAG, "filmed: ${way?.words}, stabilizer ${steady(way)} ($steadyWords) at the end: $summary")
         _state.update {
             it.copy(
-                ending = false, paused = false, sending = null,
+                ending = false, paused = false, sending = null, viewers = emptyList(),
                 // Every film starts with everything the camera's own.
                 choice = it.choice.copy(hand = FilmHand(), colourLock = false),
                 message = listOfNotNull(

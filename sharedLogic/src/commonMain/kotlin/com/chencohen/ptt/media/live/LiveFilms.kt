@@ -19,6 +19,7 @@ import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.messaging.PartContent
 import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.WatchingContent
 import com.chencohen.ptt.talk.BlobApi
 import com.chencohen.ptt.talk.BlobException
 import kotlin.coroutines.cancellation.CancellationException
@@ -55,6 +56,9 @@ class LiveFilms internal constructor(
     private val send: suspend (chat: String, content: Content) -> Unit,
     /** Filming ended and the rest of the film still goes up, or no longer. */
     private val onLeft: (messageId: String, left: Boolean) -> Unit = { _, _ -> },
+    /** Tells the chat of a film watched here where in it this phone is. */
+    private val tellWatching: suspend (chat: String, watching: WatchingContent) -> Unit = { _, _ -> },
+    private val nameOf: (user: String) -> String = { it },
 ) {
     /** The films being sent, by message id: while filming, and after it until the server has all. */
     private val going = HashMap<String, LiveFilm>()
@@ -75,7 +79,7 @@ class LiveFilms internal constructor(
         val film = media.blobId().let { LiveSend.Blob(it, MediaCrypto.partKey(key, it, MediaCrypto.Part.CLIP)) }
         val index = media.blobId().let { LiveSend.Blob(it, MediaCrypto.partKey(key, it, MediaCrypto.Part.LIVE_INDEX)) }
         val group = Group.idOf(chat)
-        val live = LiveFilm(id, itemId, chat) { scope.launch { if (id in going) onLeft(id, true) } }
+        val live = LiveFilm(id, itemId, chat, LiveViewers(look.startedAt, now, nameOf)) { scope.launch { if (id in going) onLeft(id, true) } }
         live.sending = LiveSend(film, index, blobs, files, chat.takeIf { group == null }, group, now, scope) { size, lastsMs -> ended(live, size, lastsMs, cut = false) }
         // At once: the parts may come before this phone gets to the rest.
         live.sending.begin(header, look.startedAt)
@@ -237,9 +241,15 @@ class LiveFilms internal constructor(
         }
     }
 
+    /** [user]'s phone says where in a film of [chat]'s it is. */
+    internal fun heard(chat: String, user: String, watching: WatchingContent) {
+        going[watching.id]?.takeIf { it.chat == chat }?.viewers?.heard(user, watching)
+    }
+
     /** Film [itemId] of [messageId] to be watched; null: it isn't one, or not known here. */
     fun watch(messageId: String, itemId: String): LiveFilmWatch? {
-        val item = store.message(messageId)?.media?.items?.firstOrNull { it.id == itemId } ?: return null
+        val message = store.message(messageId) ?: return null
+        val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return null
         val clip = item.clip?.takeIf { MediaSharing.validBlob(it.blob) } ?: return null
         val live = item.live?.takeIf { MediaSharing.validBlob(it.index.blob) } ?: return null
         return LiveFilmWatch(
@@ -249,6 +259,8 @@ class LiveFilms internal constructor(
                 // This phone filmed it: no need to ask the server.
                 kept = files.read(live.index.blob), cut = live.cut,
             ),
+            // Who films it hears of it; nobody hears of my own, or of one that is over.
+            if (message.outgoing || live.endedAt != 0L) null else LiveReport(messageId, now) { told -> scope.launch { tellWatching(message.user, told) } },
         ) { at -> media.streamClip(messageId, itemId, at) }
     }
 
@@ -261,10 +273,13 @@ class LiveFilms internal constructor(
 }
 
 /** A film this phone sends while it films it. Called from any thread. */
-class LiveFilm internal constructor(val messageId: String, val itemId: String, val chat: String, private val onEnd: () -> Unit) {
+class LiveFilm internal constructor(val messageId: String, val itemId: String, val chat: String, internal val viewers: LiveViewers, private val onEnd: () -> Unit) {
     internal lateinit var sending: LiveSend
 
     val state: StateFlow<LiveSending> get() = sending.state
+
+    /** Who watches it now. */
+    fun watching(): List<LiveViewer> = viewers.all()
 
     /** The first part, for the picture that stands for the film. */
     internal val first = CompletableDeferred<ByteArray>()
@@ -298,11 +313,17 @@ class LiveFilm internal constructor(val messageId: String, val itemId: String, v
 }
 
 /** A live film being watched: from now, or from anywhere before. */
-class LiveFilmWatch internal constructor(private val live: LiveWatch, private val kept: (position: Long) -> OriginalStream?) {
+class LiveFilmWatch internal constructor(private val live: LiveWatch, private val report: LiveReport?, private val kept: (position: Long) -> OriginalStream?) {
     val timeline: StateFlow<LiveTimeline> get() = live.timeline
 
     /** Keeps [timeline] up to date while its caller runs; returns when the film is over. Throws when the server has none. */
     suspend fun follow() = live.follow()
+
+    /** The player shows [atMs] now ([moving]: it plays, and has what to play), for who films to see. Called often, from one thread. */
+    fun shows(atMs: Long, moving: Boolean, paused: Boolean) = if (timeline.value.over) left() else report?.at(atMs, moving, paused) ?: Unit
+
+    /** It is no longer watched here. */
+    fun left() = report?.gone() ?: Unit
 
     /** The film's file from byte [position] on, as it grows. */
     fun open(position: Long): OriginalStream = kept(position) ?: live.open(position)
