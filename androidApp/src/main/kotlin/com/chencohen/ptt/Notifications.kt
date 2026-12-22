@@ -516,11 +516,15 @@ class Notifications(private val context: Context) : MessageNotifier {
         NotificationManagerCompat.from(context).cancel(KEY_TAG, idOf(user))
     }
 
+    override fun heardWords(clip: String, text: String) = HeardNotices.words(context, clip, text)
+
     override fun read(user: String) {
         UrgentRinger.stop(user)
         NotificationManagerCompat.from(context).cancel(TAG, idOf(user))
         // A missed push's notification (TalkNotifications) goes with the chat's texts.
         NotificationManagerCompat.from(context).cancel("talk", idOf(user))
+        // And the pushes heard there.
+        HeardNotices.clear(context, user)
     }
 
     companion object {
@@ -578,6 +582,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val ACTION_OPEN = "com.chencohen.ptt.OPEN_CHAT"
         const val ACTION_REPLY = "com.chencohen.ptt.REPLY"
         const val ACTION_READ = "com.chencohen.ptt.MARK_READ"
+        /** The heard pushes' notification was swiped away (HeardNotices). */
+        const val ACTION_HEARD_AWAY = "com.chencohen.ptt.HEARD_AWAY"
         const val ACTION_STOP_RING = "com.chencohen.ptt.STOP_RING"
         const val ACTION_REMOVE_INVITED = "com.chencohen.ptt.REMOVE_INVITED"
         const val ACTION_ACCEPT_KEY = "com.chencohen.ptt.ACCEPT_KEY"
@@ -696,6 +702,10 @@ class NotificationActions : BroadcastReceiver() {
         // Stop on a loudly ringing urgent text, or it swiped away: only the sound stops.
         if (intent.action == Notifications.ACTION_STOP_RING) {
             UrgentRinger.stop(user)
+            return
+        }
+        if (intent.action == Notifications.ACTION_HEARD_AWAY) {
+            HeardNotices.clear(context, user)
             return
         }
         val app = context.applicationContext as TalkApp

@@ -187,7 +187,7 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
     LaunchedEffect(state.full) { if (state.full) state.fullUi = true }
     val shown = if (state.endingAway) state.ending?.away() else state.ending
     // No bar outside the app: their push gets Silence at its end, a tap opens the drawer, and when it ends it is the chip
-    // for 30 s (FloatChip.SHOW_MS, x4 slow), as FloatingCall draws it over other apps.
+    // for 10 s with its Push to answer (FloatChip.SHOW_MS), as FloatingCall draws it over other apps.
     val theirPush = state.chatPeople.filter { !it.mine && it.way == CallCard.Way.PUSH }.map { it.user }
     val lastPush = remember { arrayOfNulls<String>(1) }
     LaunchedEffect(theirPush, state.noBar) {
@@ -197,17 +197,41 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
         if (!state.noBar) { state.chip = null; return@LaunchedEffect }
         if (user == null || state.drawer != null || state.chatPeople.any { it.way != CallCard.Way.OFF }) return@LaunchedEffect
         state.chip = com.chencohen.ptt.talk.live.ChipItem("lab", user, System.currentTimeMillis())
-        delay(com.chencohen.ptt.talk.live.FloatChip.SHOW_MS * (if (state.slow) 4 else 1))
+    }
+    // Its time over: not while its Push is held; a fresh 10 s after.
+    LaunchedEffect(state.chip) {
+        val c = state.chip?.takeIf { !it.holding } ?: return@LaunchedEffect
+        delay((c.until - System.currentTimeMillis()).coerceAtLeast(0L))
         state.chip = null
     }
+    val myWay = state.person(LabState.ME).way
     val floating = if (!state.noBar) null else com.chencohen.ptt.ui.live.FloatingPush(
         state.chip, state.silenced, unread = 2,
         onPill = { state.drawer = state.chip?.user ?: theirPush.lastOrNull(); state.chip = null },
         onSilence = { _, on -> state.silenced = on },
         onAway = { _, _ -> state.chip = null },
+        onHold = { _, on, send ->
+            val at = System.currentTimeMillis()
+            state.chip = state.chip?.copy(holding = on, since = at, repliedAt = if (!on && send) at else 0L)
+        },
+        cantHear = false,
+        run = state.pillRun && myWay != CallCard.Way.OFF,
+        mute = when (myWay) {
+            CallCard.Way.VOICE -> com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_ON
+            CallCard.Way.VIDEO -> com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF
+            else -> null
+        },
+        onLock = { _, kind ->
+            state.chip = null
+            state.pillRun = true
+            state.set(LabState.ME, if (kind == com.chencohen.ptt.talk.live.LockKind.VIDEO) CallCard.Way.VIDEO else CallCard.Way.VOICE)
+        },
+        onCamera = { _, on -> state.set(LabState.ME, if (on) CallCard.Way.VIDEO else CallCard.Way.VOICE) },
+        onStop = { _ -> state.pillRun = false; state.set(LabState.ME, CallCard.Way.OFF) },
+        onWarm = { _, _ -> },
+        onAskCamera = { _ -> },
     )
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val target = com.chencohen.ptt.ui.live.FloatingPush.targets(labTargets(placed, shown, screen.width), plan, floating, state.chip?.user, rtl)
+    val target = com.chencohen.ptt.ui.live.FloatingPush.targets(labTargets(placed, shown, screen.width), plan, floating, floating?.run == true, state.chip?.user, state.chip?.holding == true, screen)
     val motion = remember { LabMotion("lab") }
     LaunchedEffect(target, ms) { motion.go(target, ms) }
     // My small window under a finger: it is where the finger puts it, at once (no glide behind it).

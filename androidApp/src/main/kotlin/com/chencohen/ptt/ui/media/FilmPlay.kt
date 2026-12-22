@@ -133,6 +133,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         waiting = holds && System.currentTimeMillis() - waitingSince > WAITING_MS && behind < LiveTimeline.LIVE_WITHIN_MS
         // Each wait leaves a live viewer further behind: a little faster, which isn't heard, until they are close again.
         val hurry = wantsLive && playing && !timeline.over && behind > FAR_MS && player.totalBufferedDuration > ROOM_MS
+        // Before its first picture it shows nothing yet.
+        if (shown) watch.shows(position, moving = playing && !ended && player.playbackState == Player.STATE_READY, paused = !playing || ended)
         val easy = !wantsLive || timeline.over || behind < NEAR_MS || player.totalBufferedDuration < ROOM_MS / 2
         if (hurry) player.setPlaybackSpeed(HURRY) else if (easy && player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
     }
@@ -168,14 +170,14 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         position = ms
     }
 
-    var muted: Boolean
-        get() = player.volume == 0f
-        set(value) { player.volume = if (value) 0f else 1f }
+    /** Soft while I push over it: they'd hear the film again through my microphone. */
+    fun soft(on: Boolean) { player.volume = if (on) 0.15f else 1f }
 
     fun draw(view: TextureView) = player.setVideoTextureView(view)
 
     fun release() {
         position = player.currentPosition
+        watch.left()
         scope.cancel()
         player.release()
     }
@@ -201,6 +203,13 @@ internal object FilmPlays {
     var full by mutableStateOf(false)
         private set
 
+    /** I push over the film: what plays is soft. */
+    var soft = false
+        set(value) {
+            field = value
+            current?.soft(value)
+        }
+
     @Composable
     fun Full() = DisposableEffect(Unit) {
         full = true
@@ -216,7 +225,7 @@ internal object FilmPlays {
         of(key)?.let { return it }
         watch ?: return null
         stop()
-        return FilmPlay(context.applicationContext, key, watch, start).also { current = it }
+        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.soft(soft) }
     }
 
     fun stop() {

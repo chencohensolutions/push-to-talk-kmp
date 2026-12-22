@@ -22,6 +22,7 @@
     <!-- Without the bar (2026-12-19, "C, no bar"): their voice pill at the top, its Silence, the chip after their voice and its unread count. -->
     <item name="float_pill_theirs" type="id" />
     <item name="float_pill_silence" type="id" />
+    <item name="float_film_sound" type="id" />
     <item name="float_chip" type="id" />
     <item name="float_chip_unread" type="id" />
 </resources>

@@ -1185,7 +1185,12 @@ new-replies pill, a live draft and a burst's line.
 `ui/media/MediaInChat.kt`. Each picture or video is as wide as the screen (out through the chat's side padding), in
 its own shape (kept between 0.4 and 3 wide to high), drawn from its JPEG XL preview made for this screen's width,
 between two half bubbles a bubble's widest on the sender's side in their bubble's colour (2026-11-28, hen; mock
-`mockups/share-media/picture-sender.png`, option A). The pictures of the next eight messages in the scroll's direction
+`mockups/share-media/picture-sender.png`, option A). It is lifted off the chat by a soft shadow (2026-12-22, hen: "add
+shadow behind the image in chat screen so it will feel lifted above the chat"; `ui/media/PictureLift.kt`): 16 dp under it
+(under a film's controls when it has them), 8 dp over it, across the screen, darker on the dark page. The parts of the
+bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
+`pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
+(`castShade`). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are
@@ -1248,7 +1253,9 @@ pictures edge to edge (taking the whole height when they need it, the caption bo
 2026-11-28, hen: "make it full height if needed so i could view all images before i send"; the box's top stops just under
 the chat's header, measured, 2026-12-06, hen: "the textbox is clipped when too many photos in message") between two half bubbles outlined in the
 writing colour on my side, a bubble's widest (78% of the screen, as the sent ones). The bottom one is the text box: a
-bin (don't send), the caption and Send. The top half already says where and when they were taken. Sent with a caption, the whole box (a picture of it as
+bin (don't send), the caption and Send. What was already written in the chat's box when the pictures came is their
+caption (2026-12-22, hen: "it should be added to the text"), no longer a draft shown live; the bin puts the caption
+back in the box. The top half already says where and when they were taken. Sent with a caption, the whole box (a picture of it as
 drawn) flies into the message's place in the chat, as a sent text does, and the message shows the frame it lands;
 sent first, nothing moves: the message takes the pictures' place above the caption box. Send sends them as one message with the caption, and nothing moves sideways.
 The previews start uploading as soon as they are picked (hen: "start sending the images to server before writing");
@@ -1289,10 +1296,13 @@ top end corner, held at the top of what shows of the picture while the draft scr
 crop and text button in view, at the same top corner"). Crop opens crop and focus (docs/screens/viewer.md, "Crop and focus") on the draft's pictures; their previews are made again before Send.
 A picture in the chat is drawn at its composition's shape, cut around its point of interest.
 
-The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"; "many in
-one go"): the phone's own camera opens. The camera is
-asked for one shot at a time into a gallery entry Talk makes in DCIM/Camera and opens again after each shot; Back ends
-the round and its shots join the draft (no photo permission is asked, 2026-11-30, hen). Every shot is an ordinary photo in the gallery, kept after it is sent
+The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"): the
+phone's own camera opens for one photo, and OK brings it into the draft (it opened again after each until Back, until
+2026-12-22, hen: "forget about the multiple images"). No photo permission is asked (2026-11-30, hen); the camera's is,
+once, as Android won't open the camera app for Talk without it. The camera writes into a file of Talk's (cache/shots,
+through the FileProvider), and Talk puts the photo in DCIM/Camera: handed a gallery entry that was still pending, which
+only its owner may open, Samsung's camera crashed on OK and the photo was lost (2026-12-22, hen: "the camera crashes
+without handling the file"). It is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
 
 ## Replies, under what they answer and in a sheet (2026-11-29, hen: "1 · Lift", then "Under")

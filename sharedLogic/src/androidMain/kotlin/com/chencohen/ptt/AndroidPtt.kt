@@ -726,8 +726,27 @@ fun filmSaved(context: Context, film: com.chencohen.ptt.media.live.LiveFilm, sou
     background.launch { messaging.films.original(film, source) }
 }
 
+/** A film is being made now ([on]), or no longer: pushes are silent meanwhile (FilmHush). */
+fun filming(context: Context, on: Boolean) {
+    val messaging = hub(context)
+    background.launch { withContext(messagingWork) { messaging.talk.filming(on) } }
+}
+
+/** The sound goes to earphones now ([on]): pushes play as always, also while filming. */
+fun filmEarphones(context: Context, on: Boolean) {
+    val messaging = hub(context)
+    background.launch { withContext(messagingWork) { messaging.talk.earphones(on) } }
+}
+
+/** [chat]'s pushes sound while I film ([on]), or are silent again. */
+fun hearWhileFilming(context: Context, chat: String, on: Boolean) {
+    val messaging = hub(context)
+    background.launch { withContext(messagingWork) { messaging.talk.hearWhileFilming(chat, on) } }
+}
+
 /** Film live's camera opened ([on]) or closed. */
 fun filmCamera(context: Context, on: Boolean) {
+    com.chencohen.ptt.talk.TalkAudio.filmCamera = on
     val messaging = hub(context)
     background.launch { messaging.filmCamera(on) }
 }

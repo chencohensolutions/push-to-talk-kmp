@@ -2209,6 +2209,8 @@ private fun ConversationScreenIn(
                                                 )
                                                 val pictureRow = row as? ChatRow.MediaItem
                                                 val several = (media?.items?.size ?: 0) > 1
+                                                // The message's picture [id], as its row shows it now: whose shadow falls on this row.
+                                                val pictureOf = { id: String? -> id?.let { rows.row(ChatRow.itemKey(message.id, it)) } as? ChatRow.MediaItem }
                                                 // Where the row and the picture in it lie: a swipe that starts on the picture answers that picture.
                                                 val places = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
                                                 val onPicture = { at: androidx.compose.ui.geometry.Offset ->
@@ -2241,7 +2243,7 @@ private fun ConversationScreenIn(
                                                         horizontalAlignment = look.side,
                                                     ) {
                                                         when (row) {
-                                                            is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author?.let { memberName(it) } else null)
+                                                            is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author?.let { memberName(it) } else null, over = pictureOf(media?.items?.firstOrNull()?.id)?.pictureAtTop == true)
                                                             is ChatRow.MediaItem -> {
                                                                 // The replies under the picture before it reach this one, unless they are in their page now.
                                                                 val before = media?.items?.getOrNull(row.at - 1)?.id
@@ -2252,6 +2254,7 @@ private fun ConversationScreenIn(
                                                                     setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
                                                                     trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
+                                                                    under = !row.trayBefore && pictureOf(before)?.pictureAtEnd == true,
                                                                     // Folded: the slim line in the picture's place; opened: the same line, the picture under it.
                                                                     // A picture's own fold is its card (G), the picture and its whole thread in it either way.
                                                                     foldOpen = row.card == null && row.fold?.open == true,
@@ -2268,7 +2271,7 @@ private fun ConversationScreenIn(
                                                                         val dayWord = dayLabel(dayOf(message.at))
                                                                         val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
                                                                         val tag = "fold-${f.root}-${f.item}"
-                                                                        MediaTrayPart(look, end) {
+                                                                        MediaTrayPart(look, end, under = false) {
                                                                             FoldCard(
                                                                                 com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), tag, f.open,
                                                                                 toggle = { open -> toggleCard(f, row.key, open) },
@@ -2307,12 +2310,14 @@ private fun ConversationScreenIn(
                                                             is ChatRow.MediaTray -> {
                                                                 // The bubble's end only where nothing of it follows: under my last picture while its caption is still written.
                                                                 val end = row.closes && message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item
-                                                                MediaTrayPart(look, end) { trayRow(row, end) }
+                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true) { trayRow(row, end) }
                                                             }
                                                             is ChatRow.MediaBottom -> {
                                                                 val edit = edits.of(message.id)
                                                                 val wholeCard = row.card
                                                                 val wholeFold = row.fold
+                                                                // Right under the last picture, no replies of its own between them.
+                                                                val under = media?.items?.lastOrNull()?.id.let { last -> last != null && pictureOf(last)?.pictureAtEnd == true && rows.row(ChatRow.trayKey(message.id, last, 0)) == null }
                                                                 if (wholeCard != null && wholeFold != null && edit == null && !(message.outgoing && media?.quiet == true)) {
                                                                     // Several pictures whose reply to the whole message goes on below (G for many pictures): the
                                                                     // card in the bottom half's place, square where it joins what is above it, the bubble's end
@@ -2325,7 +2330,7 @@ private fun ConversationScreenIn(
                                                                     val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
                                                                     // Under the last picture's own tray or card: one line between them.
                                                                     val afterTray = lastId != null && (rows.row(ChatRow.trayKey(message.id, lastId, 0)) != null || (rows.row(ChatRow.itemKey(message.id, lastId)) as? ChatRow.MediaItem)?.card != null)
-                                                                    MediaTrayPart(look, end = true) {
+                                                                    MediaTrayPart(look, end = true, under = under) {
                                                                         FoldCard(
                                                                             com.chencohen.ptt.messaging.ReplyFold.Fold.key(wholeFold.root, wholeFold.item), tag, wholeFold.open,
                                                                             // The row above the message's top half holds: its pictures open above the card.
@@ -2343,7 +2348,7 @@ private fun ConversationScreenIn(
                                                                         )
                                                                     }
                                                                 } else MediaBottomPart(
-                                                                    message, look, actions.retry, select, selected.isNotEmpty(),
+                                                                    message, look, actions.retry, under, select, selected.isNotEmpty(),
                                                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                                                     caption = row.caption,
                                                                     startEdit = if (!slot && message.outgoing && media?.quiet != true && canWrite && selected.isEmpty()) { caret -> edits.start(Editing(message.id, media?.caption ?: message.body, caret, 0)) } else null,
@@ -5208,7 +5213,19 @@ private fun PinnedDraft(
     // Pictures picked here: the writing bubble holds them, the caption written under them (2026-11-28, hen).
     actions.mediaDraft?.let { mediaDraft ->
         androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
-            com.chencohen.ptt.ui.media.MediaDraftBox(mediaDraft, actions.mediaPreview, fly = { shot, bounds -> flyMedia(shot, bounds) })
+            com.chencohen.ptt.ui.media.MediaDraftBox(
+                mediaDraft, actions.mediaPreview,
+                words = draft.text,
+                wordsTaken = {
+                    // The words are the pictures' caption now, no longer a draft of their own (nor live on their phones).
+                    draft.text = ""
+                    actions.draft("", -1, -1)
+                    if (draft.lastTyping != 0L) actions.typing(false)
+                    draft.lastTyping = 0L
+                },
+                wordsBack = { draft.text = it },
+                fly = { shot, bounds -> flyMedia(shot, bounds) },
+            )
         }
         return
     }

@@ -830,7 +830,7 @@ internal object FloatingRow {
         // Only what the floating view's row holds (nothing with the app in front), and never a chat the call draws.
         val floating = com.chencohen.ptt.FloatingWindows.floating.row.map { it.chat }
         return com.chencohen.ptt.talk.live.OtherChatPills.of(view.live.keys, own, shownAsTheirs, floating) {
-            com.chencohen.ptt.talk.live.CallOfLive.onTop(view.chat(it))
+            com.chencohen.ptt.talk.live.CallOfLive.onTop(FloatingCall.heardLive(view, it))
         }.mapNotNull { c ->
             view.chat(c).newest?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since) }
         }
@@ -848,7 +848,7 @@ internal object FloatingRow {
         // Nor for a chat in a call, ever (2026-12-09, hen: the old row goes): only the call draws hands-free, and the
         // call-ended pill is the call's too (CallEnded).
         val callDrawn = FloatingCall.chat != null ||
-            rowChat()?.let { com.chencohen.ptt.talk.live.CallOfLive.onTop(view(context).chat(it)) } == true
+            rowChat()?.let { com.chencohen.ptt.talk.live.CallOfLive.onTop(FloatingCall.heardLive(view(context), it)) } == true
         val out = outside.takeIf { !callDrawn }
         // Their video shows once its picture's shape is known: until then their pill stays, so the pill grows once,
         // straight to the right size (2026-11-25, hen: "the video size aspect ratio that comes in delay").
@@ -913,6 +913,7 @@ internal object FloatingRow {
             val c = rowChat()
             p.chip = chipNow
             p.silenceShown = noBar() && theirOn && !theirsVideo && !chipNow
+            p.sound = filmSound(context, c)
             p.silenceLit = c != null && view(context).chat(c).bar.silence == com.chencohen.ptt.talk.live.BarButtons.Silence.ON
             p.unreadCount = c?.let { messagingState(context).value.unread[it] } ?: 0
         }
@@ -1317,6 +1318,22 @@ internal object FloatingRow {
         }
     }
 
+    /** While I film with the phone's own speaker: [chat]'s pushes are heard (true) or silent; null: I don't. */
+    private fun filmSound(context: Context, chat: String?): Boolean? =
+        messagingState(context).value.talk.let { if (it.filmQuiet && chat != null) chat in it.filmHeard else null }
+
+    /** [tag] says [name], or, while I film ([sound]), whether they are heard: "Tap to hear" beside the crossed speaker. */
+    private fun soundOn(tag: TextView, sound: Boolean?, name: String) {
+        val words = if (sound == false) tag.context.getString(R.string.film_tap_to_hear) else name
+        if (tag.text.toString() != words) tag.text = words
+        if (tag.getTag(R.id.float_film_sound) == sound) return
+        tag.setTag(R.id.float_film_sound, sound)
+        val icon = sound?.let { tag.context.getDrawable(if (it) R.drawable.ic_sound_on else R.drawable.ic_sound_off) }
+        icon?.setBounds(0, 0, dp(tag.context, 16), dp(tag.context, 16))
+        tag.compoundDrawablePadding = dp(tag.context, 5)
+        tag.setCompoundDrawablesRelative(icon, null, null, null)
+    }
+
     /** The tags' time, the pictures' sources and shape, while the row shows. */
     internal val topTick = object : Runnable {
         override fun run() {
@@ -1327,9 +1344,13 @@ internal object FloatingRow {
             // Who only, at the box's top centre, no time (2026-11-25, hen).
             // No name tag and no red dot on a one-to-one video (2026-12-01, hen); a group's boxes keep theirs.
             val tagShown = if (groupRow()) View.VISIBLE else View.GONE
-            theirTag?.visibility = tagShown
+            // While I film, theirs says whether they are heard ([tapRow]).
+            val sound = filmSound(window.context, rowChat())
+            theirTag?.visibility = if (sound != null) View.VISIBLE else tagShown
             myTag?.visibility = tagShown
-            theirTag?.text = android.text.BidiFormatter.getInstance().unicodeWrap(rowTitle())
+            theirTag?.let { soundOn(it, sound, android.text.BidiFormatter.getInstance().unicodeWrap(rowTitle())) }
+            for (g in groupCells.values) soundOn(g.tag, filmSound(window.context, g.member.key.takeIf { it.startsWith(OTHER_CHAT) }?.removePrefix(OTHER_CHAT) ?: rowChat()), g.name)
+            theirPill?.sound = sound
             useRoomVideo(window.context)
             showTheirFace(window.context)
             useGroupVideo(window.context)
@@ -1783,6 +1804,14 @@ internal object FloatingRow {
         val other = groupCells.values.firstOrNull { it.cell.view === v }?.member?.key
             ?.takeIf { it.startsWith(OTHER_CHAT) }?.removePrefix(OTHER_CHAT)
         val c = other ?: rowChat() ?: return
+        // While I film they are silent, and a tap anywhere on them turns their sound on, or off again (2026-12-22, hen:
+        // "Silent, tap to hear"); the chat would come up over the camera.
+        val talk = messagingState(context).value.talk
+        if (talk.filmQuiet) {
+            Log.i(TAG, if (c in talk.filmHeard) "silent again while filming: $c" else "heard while filming: $c")
+            com.chencohen.ptt.hearWhileFilming(context, c, c !in talk.filmHeard)
+            return
+        }
         if (other == null && v === theirCell?.view && theirPill?.silenceHit(e.rawX, e.rawY) == true) {
             val on = view(context).chat(c).bar.silence != com.chencohen.ptt.talk.live.BarButtons.Silence.ON
             Log.i(TAG, if (on) "silence from their pill: $c" else "unsilence from their pill: $c")
@@ -1812,6 +1841,7 @@ internal object FloatingRow {
 
     /** A group member's cell: their pill or box, their face until a picture comes through the room, their name. */
     internal class GroupCell(val cell: LiveCell, val face: ImageView, val tag: TextView, var member: GroupMember) {
+        var name = ""
         var renderer: io.livekit.android.renderer.TextureViewRenderer? = null
         var track: io.livekit.android.room.track.VideoTrack? = null
         /** When their push ended (0: live): kept [BURST_HOLD_MS], so voice turning into video is one cell that grows. */
@@ -1837,7 +1867,8 @@ internal object FloatingRow {
             g.cell.video = m.video
             g.cell.pill.show(context, m.user, m.user)
             val name = android.text.BidiFormatter.getInstance().unicodeWrap(m.user)
-            if (g.tag.text.toString() != name) g.tag.text = name
+            g.name = name
+            soundOn(g.tag, filmSound(context, m.key.takeIf { it.startsWith(OTHER_CHAT) }?.removePrefix(OTHER_CHAT) ?: rowChat()), name)
         }
         for ((k, g) in groupCells) {
             if (k in keys || !g.cell.on) continue

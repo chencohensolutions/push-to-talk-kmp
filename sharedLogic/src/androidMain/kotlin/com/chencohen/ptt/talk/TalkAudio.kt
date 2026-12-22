@@ -61,7 +61,11 @@ object TalkAudio {
     var output: () -> TalkOutput = { TalkOutput.CALL }
 
     /** Talk plays on the call volume by choice (TalkOutput.CALL), not only inside a Telecom talk session. */
-    val chosenCall: Boolean get() = output() == TalkOutput.CALL
+    val chosenCall: Boolean get() = output() == TalkOutput.CALL && !filmCamera
+
+    /** Film live's camera is open: talk plays as media, so the phone's sound isn't turned to a call's under the film's microphone. */
+    @Volatile
+    var filmCamera: Boolean = false
 
     /** Talk volume sets the media volume, which talk follows only with TalkOutput.MEDIA. */
     val onMediaVolume: Boolean get() = output() == TalkOutput.MEDIA

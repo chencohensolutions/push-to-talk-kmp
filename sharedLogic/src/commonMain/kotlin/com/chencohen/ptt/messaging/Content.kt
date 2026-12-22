@@ -174,6 +174,26 @@ internal data class Content(
      * next connects.
      */
     @ProtoNumber(49) val tellAsk: TellAskContent? = null,
+    /**
+     * The sender watches a live film of this chat (WatchingContent; 2026-12-22, hen: "see each user that viewing with the
+     * delay"), for the phone that films it. Live only. Older apps skip it.
+     */
+    @ProtoNumber(50) val watching: WatchingContent? = null,
+)
+
+/**
+ * Where in the live film of message [id] the sender is: at [atMs] of it, [moving] on by itself, or [paused], or [gone]. Said
+ * when that changes and every ten seconds; only from those who show when they're online.
+ */
+@Serializable
+internal data class WatchingContent(
+    @ProtoNumber(1) val id: String = "",
+    @ProtoNumber(2) val atMs: Long = 0,
+    @ProtoNumber(3) val moving: Boolean = false,
+    @ProtoNumber(4) val paused: Boolean = false,
+    @ProtoNumber(5) val gone: Boolean = false,
+    /** How much of the film's file the sender's phone has downloaded so far, in bytes; null: an app that doesn't say. */
+    @ProtoNumber(6) val got: Long? = null,
 )
 
 /**

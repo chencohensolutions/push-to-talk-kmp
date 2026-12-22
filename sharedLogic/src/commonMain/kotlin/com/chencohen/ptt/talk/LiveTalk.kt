@@ -92,6 +92,9 @@ interface TalkTransport {
      */
     fun holdUsers(users: Set<String>) {}
 
+    /** Every voice of this room is silent here ([on]: I film, FilmHush), from the first word of every push, or as before. */
+    fun hush(on: Boolean) {}
+
     /**
      * Keep [identity]'s incoming voice from now (and the moment before, so its first word is in it), as Opus packets of
      * the clip format, up to about a renewal's length (2026-11-29, hen: a push muted partway through is saved "so I
@@ -365,6 +368,20 @@ internal class LiveTalk(
     /** Who [t], in [chat]'s room (null: none yet), keeps silent: the users next to me in a group's room, else nobody. */
     private fun holdIn(t: TalkTransport, chat: String?) {
         runCatching { t.holdUsers(if (chat != null && TogetherRules.appliesIn(chat)) heldUsers else emptySet()) }
+        runCatching { t.hush(hushed && chat !in hushedNot) }
+    }
+
+    private var hushed = false
+    private var hushedNot: Set<String> = emptySet()
+
+    /** Every room is silent here ([on]: I film), but for those of the chats in [but] (FilmHush). */
+    fun hush(on: Boolean, but: Set<String>) {
+        if (on == hushed && but == hushedNot) return
+        hushed = on
+        hushedNot = but
+        transport?.let { holdIn(it, _state.value.room) }
+        listening.values.forEach { holdIn(it.transport, it.chat) }
+        spare.forEach { holdIn(it, null) }
     }
 
     /** How long ago the screens last showed my voice going out (0: now): Talk's answer, for each room's [AudioLeak]. */

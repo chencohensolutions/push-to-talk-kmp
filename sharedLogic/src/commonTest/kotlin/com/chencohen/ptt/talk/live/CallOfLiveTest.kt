@@ -35,6 +35,19 @@ class CallOfLiveTest {
     }
 
     @Test
+    fun aPushStillPlayingAfterTheyStoppedIsAPillToo() {
+        fun live(talk: TalkUiState) = CallOfLive.withPlaying(ChatLive.of("avi", talk, LiveInputs(me, 5_000)))
+        val late = TalkUiState(playing = com.chencohen.ptt.talk.NowPlaying("avi", "a", "avi", live = true))
+        assertEquals(listOf("avi"), CallOfLive.plan(live(late)).pushers)
+        assertEquals(true, CallOfLive.onTop(live(late)))
+        // Not a saved clip played again, nor what is left of one I silenced; someone talking is as they are.
+        assertEquals(false, CallOfLive.onTop(live(TalkUiState(playing = late.playing!!.copy(live = false)))))
+        assertEquals(false, CallOfLive.onTop(live(late.copy(dismissed = mapOf("avi" to 300_000L)))))
+        val both = late.copy(talking = mapOf("avi" to listOf(Talker("avi", 1, "b", 4_000))))
+        assertEquals(listOf("b"), live(both).talkers.map { it.clip })
+    }
+
+    @Test
     fun theCallShownIsMineElseTheEarliestElseOneAlone() {
         val onlyPush = TalkUiState(talking = mapOf("avi" to listOf(Talker("avi", 1, "a", 1_000))))
         // A push alone is the call's round pill on every screen, as in the UI lab (2026-12-09, hen).

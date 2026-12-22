@@ -477,6 +477,13 @@ fun HomeApp(
                             serverParts = { m, i -> messaging.serverParts(m, i) },
                             back = ::pop,
                             crop = if (!message.deleted) { i -> cropSent(message, i) } else null,
+                            // Only over the chat it is in, which keeps my push's run and the camera under it.
+                            push = if (stack.getOrNull(stack.size - 2) != "chat/${message.user}") null else { shown ->
+                                com.chencohen.ptt.ui.contacts.FilmPush(
+                                    message.user, messaging, shown, press = { pressOrUnlock(message.user) },
+                                    micDenied = { messages.post(resources.getString(R.string.talk_mic_denied)) },
+                                )
+                            },
                         )
                         }
                     }

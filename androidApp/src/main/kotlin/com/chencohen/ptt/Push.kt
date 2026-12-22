@@ -95,7 +95,7 @@ class TalkApp : Application() {
         }
         com.chencohen.ptt.talk.TalkAudio.boost = { messagingState(this).value.talkSettings.boostVoice }
         com.chencohen.ptt.talk.TalkAudio.output = { messagingState(this).value.talkSettings.talkOutput }
-        com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady }
+        com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady && !com.chencohen.ptt.talk.TalkAudio.filmCamera }
         // The switch turned on or off: the recorder opens or closes at once (LiveKitTalkTransport.keepReadyChanged).
         scope.launch {
             messagingState(this@TalkApp).map { it.talkSettings.keepMicReady }.distinctUntilChanged().drop(1)

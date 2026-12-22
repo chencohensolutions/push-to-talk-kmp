@@ -60,9 +60,10 @@ object TalkPlaying {
             // Their video can start inside a burst heard through the room (voice, then the slide up): the pictures
             // arriving count too, or the floating window kept a voice pill (2026-11-25, hen).
             kotlinx.coroutines.flow.combine(
-                messagingState(app).map { it.talk }.distinctUntilChanged(),
+                // The front too: a chat opened takes its heard pushes' notification away (HeardNotices).
+                messagingState(app).map { it.talk to it.front }.distinctUntilChanged(),
                 com.chencohen.ptt.talk.LiveTalkVideo.arriving.map { it.keys },
-            ) { talk, _ -> talk }.collect { update(app, it) }
+            ) { (talk, _), _ -> talk }.collect { update(app, it) }
         }
     }
 
@@ -77,6 +78,7 @@ object TalkPlaying {
         // Played from its clip, or heard live through the talk room (2026-11-25, hen: "i didn't see the testbot push":
         // a burst heard in the room never "plays", so nothing showed): either shows the same.
         val view = com.chencohen.ptt.talk.live.LiveView.of(talk, liveInputs(app))
+        HeardNotices.step(app, talk, view)
         val playing = talk.playing ?: view.heard
         val inFront = messagingState(app).value.front.chatInFront
         // A volume key dismisses someone's push while it plays off screen (2026-11-29, hen).
@@ -94,8 +96,8 @@ object TalkPlaying {
             shown = null
             TalkWidgets.show(app, chat, com.chencohen.ptt.talk.TalkWidgetView.Idle)
             TalkReply.open(chat)
-            // Heard: nothing stays behind in the shade (2026-11-25, hen: "show notification only if i missed the
-            // stream"); a push not heard is TalkNotifications' missed push instead.
+            // Heard: this one goes; what I haven't answered stays as a text would, silent (HeardNotices, 2026-12-22,
+            // hen); a push not heard is TalkNotifications' missed push instead.
             NotificationManagerCompat.from(app).cancel(ID)
             if (quiet) {
                 Log.i(TAG, "woken burst over: no notification left, no bubble")

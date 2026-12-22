@@ -1,17 +1,36 @@
 package com.chencohen.ptt.ui.media
 
+import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.chencohen.ptt.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Samsung's Gallery, whose picker picks many (2026-11-28, hen: "can i call galaxy gallery app to pick images?"). */
 private const val SAMSUNG_GALLERY = "com.sec.android.gallery3d"
@@ -74,58 +93,74 @@ internal fun keep(context: Context, uri: Uri) {
 }
 
 /**
- * The phone's own camera, for as many shots as the user takes (2026-11-28, hen: "can the app open the native camera app
- * to take an image? and that image is also be saved on the device outside the app"; "many in one go"). Talk asks the
- * camera for one shot at a time into a gallery entry Talk makes (DCIM/Camera, so the shot stays in the gallery after it is
- * sent), opening it again after each one until Back. No photo permission is needed (2026-11-30, hen: no full photo
- * access). [taken] gets the shots.
+ * The phone's own camera, for one photo (2026-11-28, hen: "can the app open the native camera app to take an image? and
+ * that image is also be saved on the device outside the app"; it opened again after each one until Back, until
+ * 2026-12-22, hen: "forget about the multiple images"). The camera writes into a file of Talk's (cache/shots, through
+ * the FileProvider), and Talk puts the photo in the gallery (DCIM/Camera), so it stays there after it is sent. It was
+ * handed a gallery entry that was still pending, which only its owner may open: Samsung's camera crashed on OK and the
+ * photo was lost (2026-12-22, hen: "the camera crashes without handling the file"). No photo permission is needed
+ * (2026-11-30, hen: no full photo access). [taken] gets the photo.
  */
 @Composable
-internal fun rememberCamera(taken: (List<Uri>) -> Unit): () -> Unit {
+internal fun rememberCamera(taken: (Uri) -> Unit): () -> Unit {
     val context = LocalContext.current
     val onTaken by rememberUpdatedState(taken)
-    // The gallery entry of the shot being taken, and the shots of this round.
-    var shot by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    var round by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(listOf<String>()) }
-    lateinit var next: () -> Unit
+    val scope = rememberCoroutineScope()
+    // The file of the photo being taken.
+    var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    fun tell(words: Int) = Toast.makeText(context, words, Toast.LENGTH_LONG).show()
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val uri = shot?.let(Uri::parse)
+        val file = shot?.let(::File)
         shot = null
-        if (uri != null && ok) {
-            runCatching { context.contentResolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
-            round = round + uri.toString()
-            next()
+        if (ok && file != null) scope.launch {
+            val uri = withContext(Dispatchers.IO) { if (file.length() > 0) intoGallery(context, file) else null }
+            if (uri != null) onTaken(uri) else tell(R.string.chat_camera_not_saved)
         } else {
-            if (uri != null) runCatching { context.contentResolver.delete(uri, null, null) }
-            // Back in the camera: the round ends, its shots go to the draft.
-            val done = round.map(Uri::parse)
-            round = emptyList()
-            if (done.isNotEmpty()) onTaken(done)
+            file?.delete()
         }
     }
-    next = {
-        val uri = newShot(context)
-        if (uri == null) {
-            val done = round.map(Uri::parse)
-            round = emptyList()
-            if (done.isNotEmpty()) onTaken(done)
-        } else {
-            shot = uri.toString()
-            runCatching { capture.launch(uri) }.onFailure { runCatching { context.contentResolver.delete(uri, null, null) } }
+    fun open() {
+        val dir = File(context.cacheDir, "shots").apply { mkdirs() }
+        val file = File(dir, "IMG_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg")
+        shot = file.path
+        try {
+            capture.launch(FileProvider.getUriForFile(context, context.packageName + ".calls", file))
+        } catch (e: Exception) {
+            // No camera app, or it can't be opened now.
+            Log.w("MediaPickers", "couldn't open the camera", e)
+            shot = null
+            tell(R.string.chat_camera_cant)
         }
     }
-    return { next() }
+    // Talk declares CAMERA, and Android then refuses to open the camera app for it until Talk itself is allowed it.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) open() else tell(R.string.chat_camera_cant)
+    }
+    return {
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open()
+        else ask.launch(Manifest.permission.CAMERA)
+    }
 }
 
-/** A new photo's entry in the gallery (DCIM/Camera, pending until it is taken); null when it can't be made. */
-private fun newShot(context: Context): Uri? = runCatching {
-    val name = "IMG_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", java.util.Locale.US).format(java.util.Date()) + ".jpg"
-    val values = android.content.ContentValues().apply {
-        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DCIM + "/Camera")
-        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+/** Puts the shot in [file] into the gallery (DCIM/Camera, hidden until it is whole) and lets the file go; null when it can't be (the file is kept). */
+private fun intoGallery(context: Context, file: File): Uri? {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
-    context.contentResolver.insert(android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-}.getOrNull()
-
+    var uri: Uri? = null
+    return try {
+        uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: return null
+        file.inputStream().use { from -> checkNotNull(resolver.openOutputStream(uri)).use { from.copyTo(it, 256 * 1024) } }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        file.delete()
+        uri
+    } catch (e: Exception) {
+        Log.w("MediaPickers", "couldn't put a photo in the gallery", e)
+        uri?.let { runCatching { resolver.delete(it, null, null) } }
+        null
+    }
+}

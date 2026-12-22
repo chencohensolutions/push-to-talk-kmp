@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
@@ -89,11 +90,13 @@ import com.chencohen.ptt.film.FilmBox
 import com.chencohen.ptt.film.FilmPlaces
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
+import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.film.HandScale
 import com.chencohen.ptt.film.HandSlide
 import com.chencohen.ptt.film.LightScale
 import com.chencohen.ptt.film.ZoomDial
 import com.chencohen.ptt.media.live.LiveSending
+import com.chencohen.ptt.media.live.LiveViewer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -187,7 +190,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
                 val y = down.position.y / density
                 // While resting the first touch only wakes the screen, but a moment can't wait for that: the buttons below and Resume answer.
                 val p = places0
-                val answers = p.hands.any { it.holds(x, y) } || p.zoom.any { it.holds(x, y) } || p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220
+                val answers = p.hands.any { it.holds(x, y) } || p.steady.holds(x, y) || p.zoom.any { it.holds(x, y) } || p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220
                 val swallow = resting && !answers
                 fingers.down = true
                 fingers.last = nanos()
@@ -212,10 +215,10 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
             puts
         }
         Shades(places)
-        if (grid) Grid()
+        if (grid) Grid(places.picture(choice.whole))
 
         // Above: what it is doing, and for whom.
-        Top(state, places, told, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
+        Top(state, places, told, ::tell, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
         if (numbers && state.filming && !card) {
             Words(state.numbers, FilmType.Small, Modifier.absoluteOffset(places.rowStart.dp, (places.notices + if (state.paused) 36 else 0).dp).widthIn(max = 300.dp).background(FilmColors.Panel, RoundedCornerShape(14.dp)).padding(10.dp, 7.dp).testTag("film-numbers"), lines = 8)
         }
@@ -253,7 +256,17 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
             }
         }
         Hands(state, hands, places, slid ?: open, slid, dim, open, { open = it }, ::slideOf)
+        SteadyButton(state, camera, places.steady, if (slid != null) Modifier.alpha(0.4f) else dim, ::tell) { open = null; if (state.filming) card = true else settings = true }
         Zooms(state, camera, places, slid, dim, { open = Dial.Zoom }, ::slideOf)
+        if (state.flips) {
+            val resources = LocalResources.current
+            RoundButton(FilmIcons.Flip, Modifier.at(places.flip).then(if (slid != null) Modifier.alpha(0.4f) else dim).testTag("film-flip").semantics { contentDescription = resources.getString(R.string.film_flip) }) {
+                if (!state.ready) return@RoundButton
+                open = null
+                touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                camera.flip()
+            }
+        }
         Ruler(hands, places, slid ?: open, if (slid != null) pull else null)
         Strips(state, camera, places, hidden = open != null || slid != null)
         GoAndStop(state, places, least, hinted = open == null && slid == null, film)
@@ -299,7 +312,7 @@ private fun Opening(open: Boolean, from: TransformOrigin, box: FilmBox, content:
 
 // ---- the picture ----
 
-/** The camera's picture, filling the screen, with its touches: a tap, a long press, two fingers. [onTap]: true when the tap was for something else. */
+/** The camera's picture, filling the screen or all of it, with its touches: a tap, a long press, two fingers. [onTap]: true when the tap was for something else. */
 @Composable
 private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, picture: @Composable (Modifier) -> Unit, onTap: () -> Boolean) {
     val now by rememberUpdatedState(state)
@@ -308,16 +321,13 @@ private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, p
     var at by remember { mutableStateOf<Offset?>(null) }
     var hold by remember { mutableStateOf(false) }
     var turn by remember { mutableStateOf(0) }
-    val across = if (places.wide) 16f else 9f
-    val down = if (places.wide) 9f else 16f
-    val scale = maxOf(places.width / across, places.height / down)
-    val box = FilmBox.around(places.width / 2, places.height / 2, across * scale, down * scale)
+    val box = places.picture(state.choice.whole)
     Box(
         Modifier.fillMaxSize().testTag("film-view")
-            .pointerInput(places) {
+            .pointerInput(places, box) {
                 fun set(p: Offset, long: Boolean) {
                     if (taken() && !long) return
-                    val spot = FilmSpot.touched(p.x, p.y, size.width.toFloat(), size.height.toFloat(), across, down) ?: return
+                    val spot = FilmSpot.touched(p.x / density, p.y / density, box) ?: return
                     at = p
                     hold = long
                     turn++
@@ -368,11 +378,12 @@ private fun Shades(places: FilmPlaces) = Canvas(Modifier.fillMaxSize()) {
     }
 }
 
+/** Lines at the golden ratio of the film, not of the screen, which may show less of it. */
 @Composable
-private fun Grid() = Canvas(Modifier.fillMaxSize()) {
-    for (i in 1..2) {
-        drawLine(Color(0x6BFFFFFF), Offset(size.width * i / 3, 0f), Offset(size.width * i / 3, size.height), 1.dp.toPx())
-        drawLine(Color(0x6BFFFFFF), Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3), 1.dp.toPx())
+private fun Grid(picture: FilmBox) = Canvas(Modifier.at(picture).testTag("film-golden")) {
+    FilmPlaces.GOLDEN.forEach {
+        drawLine(Color(0x6BFFFFFF), Offset(size.width * it, 0f), Offset(size.width * it, size.height), 1.dp.toPx())
+        drawLine(Color(0x6BFFFFFF), Offset(0f, size.height * it), Offset(size.width, size.height * it), 1.dp.toPx())
     }
 }
 
@@ -380,7 +391,7 @@ private fun Grid() = Canvas(Modifier.fillMaxSize()) {
 
 @Composable
 private fun BoxScope.Top(
-    state: FilmState, places: FilmPlaces, told: String?, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
+    state: FilmState, places: FilmPlaces, told: String?, tell: (String) -> Unit, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
 ) {
     val choice = state.choice
     val room = FilmRoom.seconds(state.free, choice.written)
@@ -392,13 +403,11 @@ private fun BoxScope.Top(
             PlacePill(state, camera, Modifier)
             Spacer(Modifier.weight(1f))
             if (state.free > 0) {
-                val short = room < FilmRoom.SHORT
-                TopPill(Modifier.testTag("film-room"), edge = if (short) FilmColors.Warning else null) { Words(stringResource(R.string.film_room_for, roomWords(room)), FilmType.SmallStrong, color = if (short) FilmColors.Warning else FilmColors.Text) }
+                Told(stringResource(R.string.film_room_for, roomWords(room)), Modifier.testTag("film-room"), FilmIcons.Clock, if (room < FilmRoom.SHORT) FilmColors.Warning else FilmColors.Second, lines = 2)
             }
         }
+        ThirdRow(state, camera, places, Modifier, tell) { ToPill(state, camera) }
         Column(line.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // A line of its own: a group's name needs the room.
-            TopPill(Modifier.testTag("film-to")) { Words(if (choice.live) stringResource(R.string.film_goes_to, state.to) else stringResource(R.string.film_no_live), FilmType.Caption) }
             if (told != null) Notice(told, "film-notice")
             if (state.test && state.camera.isNotEmpty()) Notice(state.camera, "film-camera")
             if (state.message.isNotEmpty()) Notice(state.message, "film-message", lines = 6)
@@ -427,15 +436,9 @@ private fun BoxScope.Top(
     }
     Row(line.absoluteOffset(y = (places.row1 - 14).dp).height(28.dp), Arrangement.End, Alignment.CenterVertically) {
         if (room < FilmRoom.SHORT && state.free > 0) {
-            val urgent = room < FilmRoom.URGENT
-            val ink = if (urgent) FilmColors.Ink else FilmColors.Warning
-            TopPill(Modifier.testTag("film-time-left"), if (urgent) FilmColors.Warning else Color(0xA8000000), FilmColors.Warning) {
-                FilmIcon(FilmIcons.Clock, 15.dp, ink)
-                Spacer(Modifier.width(5.dp))
-                Words(stringResource(R.string.film_minutes_left, (room / 60).toInt()), FilmType.CaptionStrong, color = ink)
-            }
+            Told(stringResource(R.string.film_minutes_left, (room / 60).toInt()), Modifier.testTag("film-time-left"), FilmIcons.Clock, FilmColors.Warning)
         } else {
-            Words(quality(state, bitrate = false), FilmType.Tiny, dim.border(1.2.dp, Color(0xBFFFFFFF), RoundedCornerShape(5.dp)).padding(6.dp, 2.dp))
+            Told(quality(state, bitrate = false), dim)
         }
     }
     Row(line.absoluteOffset(y = (places.row2 - 22).dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -444,13 +447,13 @@ private fun BoxScope.Top(
         SoundLevel(camera, choice.natural, dim, onCard)
     }
     // How it goes to the server, under the time: orange once it falls behind more and more (hen, 2026-12-22).
-    state.sending?.takeIf { !state.paused }?.let { going ->
-        Sending(going, Modifier.absoluteOffset(places.rowStart.dp, places.notices.dp).then(if (going.late) Modifier else dim))
+    ThirdRow(state, camera, places, dim, tell) { state.sending?.takeIf { !state.paused }?.let { Sending(it, if (it.late) Modifier else dim) } }
+    Column(line.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (state.viewers.isNotEmpty()) Viewers(state, dim)
+        if (told != null) Notice(told, "film-notice")
+        else if (state.paused) Notice(stringResource(R.string.film_still_filming), "film-notice", icon = true)
+        else if (choice.held) Passing(choice.spot) { Notice(stringResource(R.string.film_locked_tap), "film-notice") }
     }
-    val under = places.notices + if (state.sending != null && !state.paused) 34 else 0
-    if (told != null) Box(Modifier.absoluteOffset(places.rowStart.dp, under.dp)) { Notice(told, "film-notice") }
-    else if (state.paused) Box(Modifier.absoluteOffset(places.rowStart.dp, under.dp)) { Notice(stringResource(R.string.film_still_filming), "film-notice", icon = true) }
-    else if (choice.held) Box(Modifier.absoluteOffset(places.rowStart.dp, under.dp)) { Passing(choice.spot) { Notice(stringResource(R.string.film_locked_tap), "film-notice") } }
 }
 
 /** "4.8 Mbit/s · 2 s behind". */
@@ -463,9 +466,42 @@ private fun Sending(going: LiveSending, modifier: Modifier) {
         going.late && going.mbits < 0.05 -> stringResource(R.string.film_no_connection, behind)
         else -> stringResource(R.string.film_speed, "%.1f".format(going.mbits), behind)
     }
-    val ink = if (going.late || going.refused != null) FilmColors.Warning else FilmColors.Text
-    TopPill(modifier.testTag("film-sending"), if (going.late) Color(0xA8000000) else FilmColors.Scrim, if (going.late) FilmColors.Warning else null) { Words(words, FilmType.SmallStrong, color = ink, lines = 2) }
+    val ink = if (going.late || going.refused != null) FilmColors.Warning else FilmColors.Second
+    Told(words, modifier.testTag("film-sending"), ink = ink, lines = 2)
 }
+
+/** Who watches, a line each, with how far behind the stage they are (hen, 2026-12-22); the live card has them all. */
+@Composable
+private fun Viewers(state: FilmState, dim: Modifier) = Row(dim.testTag("film-viewers")) {
+    Box(Modifier.height(18.dp), Alignment.Center) { FilmIcon(FilmIcons.Eye, 15.dp, FilmColors.Second) }
+    Spacer(Modifier.width(6.dp))
+    Column {
+        // One line more than fits says how many more.
+        val shown = if (state.viewers.size <= VIEWERS) state.viewers else state.viewers.take(VIEWERS - 1)
+        // Each part by its own direction: Hebrew words would pull the next part's number to them.
+        shown.forEach { Box(Modifier.height(18.dp), Alignment.CenterStart) { Told(listOfNotNull(it.name, behind(it, state.paused), missing(it)).joinToString(" · ") { part -> "\u2068$part\u2069" }) } }
+        if (shown.size < state.viewers.size) Box(Modifier.height(18.dp), Alignment.CenterStart) { Told(stringResource(R.string.film_more_watching, state.viewers.size - shown.size)) }
+    }
+}
+
+private const val VIEWERS = 4
+
+/** "3 s behind", "4:50 behind", "Paused". [held]: the live is paused, so they all wait for it. */
+@Composable
+private fun behind(viewer: LiveViewer, held: Boolean): String {
+    val seconds = ((viewer.behindMs + 500) / 1000).toInt()
+    return when {
+        viewer.paused -> stringResource(R.string.film_viewer_paused)
+        held -> stringResource(R.string.film_viewer_waits)
+        seconds < 60 -> stringResource(R.string.film_viewer_behind, seconds)
+        else -> stringResource(R.string.film_viewer_far, FilmRoom.clock(seconds))
+    }
+}
+
+/** The megabytes of the film their phone never downloaded; under one is only what is on its way. */
+@Composable
+private fun missing(viewer: LiveViewer): String? =
+    ((viewer.missing ?: 0) / 1_000_000).toInt().takeIf { it > 0 }?.let { stringResource(R.string.film_viewer_missing, it) }
 
 /** "2 h 10 min", "12 min". */
 @Composable
@@ -526,13 +562,89 @@ private fun PlacePill(state: FilmState, camera: FilmActions, dim: Modifier) {
             .press { if (state.placeAllowed) camera.choose(state.choice.copy(placed = !state.choice.placed)) else camera.askPlace() }.padding(end = 6.dp),
         Alignment.Center,
     ) {
-        TopPill {
-            val ink = if (on) FilmColors.Text else FilmColors.Second
-            FilmIcon(if (on) FilmIcons.Place else FilmIcons.NoPlace, 15.dp, ink)
-            Spacer(Modifier.width(5.dp))
-            Words(words, FilmType.SmallStrong, color = ink)
+        TurnPill(on, if (on) FilmIcons.Place else FilmIcons.NoPlace, words)
+    }
+}
+
+/** What it is told ([first]: whom it goes to, or how it goes up), and how much of the film the screen shows, on a line of their own: a group's name needs the room. */
+@Composable
+private fun ThirdRow(state: FilmState, camera: FilmActions, places: FilmPlaces, dim: Modifier, tell: (String) -> Unit, first: @Composable () -> Unit) = Row(
+    Modifier.absoluteOffset(places.rowStart.dp, (places.row3 - 20).dp).width((places.rowEnd - places.rowStart).dp).height(40.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.weight(1f).padding(end = 8.dp), Alignment.CenterStart) { first() }
+    if (places.cuts) WholePill(state, camera, places.wide, dim, tell)
+}
+
+/** Whether the film is streamed to the chat too: teal while it will be; a tap turns it (hen, 2026-12-22: the name looked like a button and wasn't). */
+@Composable
+private fun ToPill(state: FilmState, camera: FilmActions) {
+    val live = state.choice.live
+    val name = stringResource(R.string.film_stream)
+    Box(
+        Modifier.height(40.dp).testTag("film-to").semantics { contentDescription = name; toggleableState = ToggleableState(live) }.press { camera.choose(state.choice.copy(live = !live)) },
+        Alignment.Center,
+    ) {
+        TopPill(ground = if (live) FilmColors.Live else Color(0x47000000)) {
+            Box(Modifier.size(8.dp).then(if (live) Modifier.background(FilmColors.LiveDot, CircleShape) else Modifier.border(1.5.dp, FilmColors.Muted, CircleShape)))
+            Spacer(Modifier.width(6.dp))
+            Words(if (live) stringResource(R.string.film_goes_to, state.to) else stringResource(R.string.film_no_live), FilmType.SmallStrong, color = if (live) FilmColors.Text else FilmColors.Muted)
         }
     }
+}
+
+/** All of the film on the screen, or the screen filled and the film's edges out of sight (hen, 2026-12-22: "add a way to toggle and show the full video"). */
+@Composable
+private fun WholePill(state: FilmState, camera: FilmActions, wide: Boolean, dim: Modifier, tell: (String) -> Unit) {
+    val whole = state.choice.whole
+    val resources = LocalResources.current
+    Box(
+        dim.height(40.dp).testTag("film-whole").semantics { stateDescription = resources.getString(if (whole) R.string.film_whole_note else if (wide) R.string.film_filled_note_wide else R.string.film_filled_note) }.press {
+            camera.choose(state.choice.copy(whole = !whole))
+            tell(resources.getString(if (!whole) R.string.film_whole_note else if (wide) R.string.film_filled_note_wide else R.string.film_filled_note))
+        },
+        Alignment.Center,
+    ) {
+        TopPill {
+            FilmIcon(if (whole) FilmIcons.Whole else FilmIcons.Filled, 15.dp)
+            Spacer(Modifier.width(5.dp))
+            Words(stringResource(if (whole) R.string.film_whole else R.string.film_filled), FilmType.SmallStrong)
+        }
+    }
+}
+
+/**
+ * What steadies the pictures, after the five: a tap turns it off, or the optical one on (hen, 2026-12-22: "always toggle
+ * between optical and off"); holding it opens the panel, where the digital one is chosen.
+ */
+@Composable
+private fun SteadyButton(state: FilmState, camera: FilmActions, box: FilmBox, faint: Modifier, tell: (String) -> Unit, more: () -> Unit) {
+    if (state.steadies.size < 2) return
+    val steady = state.choice.steady.within(state.steadies)
+    // This lens doesn't move: nothing steadies it now.
+    val lacks = steady == FilmSteady.OPTICAL && !state.lensSteadies
+    val on = steady != FilmSteady.OFF && !lacks
+    val resources = LocalResources.current
+    val touch = LocalHapticFeedback.current
+    TurnButton(
+        on, if (on) FilmIcons.Steady else FilmIcons.NoSteady, stringResource(if (lacks) R.string.film_steady_none else steadyName(steady)), stringResource(R.string.film_steady),
+        Modifier.at(box).then(faint).testTag("film-steady-button").press(hold = { touch.performHapticFeedback(HapticFeedbackType.LongPress); more() }) {
+            touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val next = if (lacks) steady else steady.turned(state.steadies)
+            if (next != steady) camera.choose(state.choice.copy(steady = next))
+            tell(resources.getString(when {
+                next == FilmSteady.OFF -> R.string.film_steady_is_off
+                next == FilmSteady.DIGITAL -> R.string.film_steady_digital_note
+                state.lensSteadies -> R.string.film_steady_optical_note
+                else -> R.string.film_steady_no_lens
+            }))
+        },
+    )
+}
+
+private fun steadyName(steady: FilmSteady) = when (steady) {
+    FilmSteady.OFF -> R.string.film_off
+    FilmSteady.OPTICAL -> R.string.film_steady_optical
+    FilmSteady.DIGITAL -> R.string.film_steady_digital
 }
 
 /** How loud it is, left over right, ten times a second; orange once it distorts. */
@@ -546,7 +658,7 @@ private fun SoundLevel(camera: FilmActions, natural: Boolean, dim: Modifier, pre
         }
     }
     val hot = level.orEmpty().any { it.hot }
-    TopPill((if (hot) Modifier else dim).testTag("film-sound").press(press = press), if (hot) Color(0xA8000000) else FilmColors.Scrim, if (hot) FilmColors.Warning else null, 34.dp) {
+    TopPill((if (hot) Modifier else dim).testTag("film-sound").press(press = press), if (hot) Color(0xA8000000) else FilmColors.Scrim, if (hot) FilmColors.Warning else FilmColors.Outline, 34.dp) {
         val ink = if (hot) FilmColors.Warning else FilmColors.Text
         FilmIcon(FilmIcons.Mic, 16.dp, ink)
         Spacer(Modifier.width(6.dp))
@@ -631,13 +743,24 @@ private fun Settings(state: FilmState, camera: FilmActions, grid: Boolean, onGri
     SettingRow(stringResource(R.string.film_fps), touch = Modifier.press { camera.choose(choice.copy(fps = if (choice.fps == 30) 60 else 30)) }) {
         FilmChoiceRow(listOf(30 to "30", 60 to "60"), choice.fps, { Modifier.testTag("film-fps-$it") }) { camera.choose(choice.copy(fps = it)) }
     }
-    if (state.steadies) SwitchRow(stringResource(R.string.film_steady), stringResource(R.string.film_steady_note), choice.steady, "film-steady") { camera.choose(choice.copy(steady = !choice.steady)) }
+    Steadies(state, camera, stringResource(R.string.film_steady_note))
     SettingRow(stringResource(R.string.film_sound_quality), stringResource(R.string.film_sound_note)) {
         FilmChoiceRow(state.sounds.map { it to "${it / 1000}" }, choice.soundBitrate, { Modifier.testTag("film-sound-${if (it == state.sounds.last()) "best" else "${it / 1000}"}") }) { camera.choose(choice.copy(soundBitrate = it)) }
     }
     NaturalSound(state, camera)
     SwitchRow(stringResource(R.string.film_grid), null, grid, "film-grid", onGrid)
     if (state.test) SwitchRow("Test numbers", null, numbers, "film-show-numbers", onNumbers)
+}
+
+/** What steadies the pictures, in the panels: the button's choice with its words. */
+@Composable
+private fun Steadies(state: FilmState, camera: FilmActions, note: String) {
+    if (state.steadies.size < 2) return
+    SettingRow(stringResource(R.string.film_steady), note) {
+        FilmChoiceRow(state.steadies.map { it to stringResource(steadyName(it)) }, state.choice.steady.within(state.steadies), { Modifier.testTag("film-steady-${it.name.lowercase()}") }, 60.dp) {
+            camera.choose(state.choice.copy(steady = it))
+        }
+    }
 }
 
 /** Before filming and during it. */
@@ -652,6 +775,22 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
     val choice = state.choice
     Words(if (choice.live) stringResource(R.string.film_the_live) else stringResource(R.string.film_only_original), FilmType.Row)
     Words(if (choice.live) stringResource(R.string.film_goes_to, state.to) else stringResource(R.string.film_nothing_streamed), FilmType.Caption, color = FilmColors.Muted, lines = 2)
+    if (choice.live) {
+        Spacer(Modifier.height(8.dp))
+        if (state.viewers.isEmpty()) Words(stringResource(R.string.film_nobody), FilmType.Body, color = FilmColors.Second)
+        state.viewers.forEach {
+            val missing = missing(it)
+            Row(Modifier.fillMaxWidth().height(if (missing == null) 26.dp else 42.dp).testTag("film-viewer-${it.user}"), verticalAlignment = Alignment.CenterVertically) {
+                FilmIcon(FilmIcons.Eye, 15.dp, FilmColors.Second)
+                Spacer(Modifier.width(7.dp))
+                Column(Modifier.weight(1f)) {
+                    Words(it.name, FilmType.Body)
+                    if (missing != null) Words(missing, FilmType.Caption, color = FilmColors.Muted)
+                }
+                Words(behind(it, state.paused), FilmType.Caption, color = FilmColors.Second)
+            }
+        }
+    }
     Spacer(Modifier.height(12.dp))
     if (choice.live) Row(
         Modifier.fillMaxWidth().height(48.dp).border(1.5.dp, Color(0xCCFFFFFF), CircleShape).testTag("film-live-pause").press { camera.pause(true); close() },
@@ -666,7 +805,7 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
         Words(stringResource(R.string.film_you_keep), FilmType.Small, color = FilmColors.Muted)
         Spacer(Modifier.height(10.dp))
     }
-    if (state.steadies) SwitchRow(stringResource(R.string.film_steady), stringResource(R.string.film_steady_now), choice.steady, "film-steady") { camera.choose(choice.copy(steady = !choice.steady)) }
+    Steadies(state, camera, stringResource(R.string.film_steady_now))
     NaturalSound(state, camera)
     if (choice.live) SettingRow(stringResource(R.string.film_live_quality), stringResource(R.string.film_live_quality_note)) {
         FilmChoiceRow(listOf(5_000_000 to "5", 3_000_000 to "3", 1_500_000 to "1.5"), choice.liveBitrate, { Modifier.testTag("film-live-$it") }) { camera.choose(choice.copy(liveBitrate = it)) }
