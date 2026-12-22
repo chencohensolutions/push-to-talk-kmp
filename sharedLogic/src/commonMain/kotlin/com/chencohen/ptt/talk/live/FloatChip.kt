@@ -41,6 +41,8 @@ data class ChipItem(
 class FloatChip {
     private var last: Map<String, String> = emptyMap()
     private var chip: ChipItem? = null
+    /** The chat was still a call when last looked at: the chip's time starts at the first look after it. */
+    private var waiting = false
     private var held = false
     /** My push of this hold went out, and it was let go to send: its end is an answer (✓). */
     private var wentOut = false
@@ -76,9 +78,12 @@ class FloatChip {
         val theirs = LinkedHashMap<String, String>()
         for (i in row) if (!i.mine) theirs[i.chat] = i.user
         // Their voice ended in a chat that floated a moment ago: its chip (the newest end wins).
-        for ((c, user) in last) if (c !in theirs) chip = ChipItem(c, user, now)
+        for ((c, user) in last) if (c !in theirs) {
+            chip = ChipItem(c, user, now)
+            waiting = false
+        }
         last = theirs
-        val c = chip ?: return null
+        var c = chip ?: return null
         val myPush = row.any { it.mine && it.chat == c.chat && !it.handsFree }
         // Something else floats in the row (another chat's, or my hands-free): the chip gives way.
         val others = row.any { !(it.mine && it.chat == c.chat && !it.handsFree) }
@@ -88,8 +93,12 @@ class FloatChip {
             return null
         }
         if (inCall(c.chat)) {
-            chip = c.copy(since = now)
+            waiting = true
             return null
+        }
+        if (waiting) {
+            waiting = false
+            c = c.copy(since = now)
         }
         if (myPush && (held || sent)) wentOut = true
         val next = when {
