@@ -678,6 +678,7 @@ internal class Talk(
         for (burst in bursts.values.filter { it.playing || (it.heardLive && !it.ended) }) {
             val silent = hush.silent(burst.chat)
             if (silent == burst.hushed) continue
+            val unheard = burst.unseenSound
             burst.hushed = silent
             host?.log("${burst.id}: ${if (silent) "silent, a film is being made" else "heard"}")
             applyWhisper(burst)
@@ -687,7 +688,7 @@ internal class Talk(
                 continue
             }
             // Heard from here on: no longer one to keep for later.
-            if (burst.unseenSound) burst.keepWhole = false
+            if (unheard) burst.keepWhole = false
             burst.aloud = true
             dimmer.heard(dim)
             loudIfUrgent(burst)
