@@ -5488,7 +5488,7 @@ internal class Messaging(
             // A push's words heard here: no badge, but not told read (readUntold; 2026-12-16, hen).
             val heard = !readNow && heardAsVoice(text.voice?.toRef())
             val read = readNow || heard
-            if (heard) text.voice?.let { notifier?.heardWords(it.toRef().clip, text.body) }
+            if (heard) text.voice?.toRef()?.let { notifier?.heardWords(it.clip, text.body) }
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
             store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound, readUntold = heard))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
