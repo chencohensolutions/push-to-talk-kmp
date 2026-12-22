@@ -114,9 +114,9 @@ internal fun ChatRoute(
     // The composer's + (2026-11-28, hen): what is picked is shared here.
     val writable = if (isGroup) group != null && !group.gone && group.isReader(me) else contact?.let { it.paired && !it.blocked && !it.awaitsApproval } == true
     val attachPicker = com.chencohen.ptt.ui.media.rememberMediaPicker { uris -> host.now.shareIn(chat, uris.map { it.toString() }) }
-    val camera = com.chencohen.ptt.ui.media.rememberCamera { uris ->
-        val shots = uris.map { it.toString() }
-        // Shown at once, while their previews are made.
+    val camera = com.chencohen.ptt.ui.media.rememberCamera { uri ->
+        val shots = listOf(uri.toString())
+        // Shown at once, while its previews are made.
         host.mediaPreparing[chat] = com.chencohen.ptt.ui.media.MediaPreparing(shots)
         host.now.sendShared(chat, shots)
     }

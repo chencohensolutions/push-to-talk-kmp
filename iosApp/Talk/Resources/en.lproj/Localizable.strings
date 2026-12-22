@@ -1126,7 +1126,7 @@
 "chat_attach_file" = "File";
 "chat_attach_camera" = "Camera";
 "chat_camera_cant" = "Couldn’t open the camera. Check that Talk is allowed to use it.";
-"chat_camera_not_saved" = "A photo couldn’t be saved.";
+"chat_camera_not_saved" = "The photo couldn’t be saved.";
 "media_picture" = "Picture";
 "media_video" = "Video";
 "media_clip_unmute" = "Sound on";

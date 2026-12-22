@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Saved calls (Save calls, phase 6) leave the app only through Share; the camera app writes a selfie for Your picture
-     into cache/selfie (read once, then deleted) and a chat's photos into
+     into cache/selfie (read once, then deleted) and a chat's photo into
      cache/shots (moved to the gallery); and a shared file's original that came opens in an app that reads it
      (cache/media-originals). The only folders the FileProvider serves. -->
 <paths>

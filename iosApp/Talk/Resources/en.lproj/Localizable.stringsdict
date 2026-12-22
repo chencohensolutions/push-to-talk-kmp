@@ -178,22 +178,6 @@
 			<string>%ld replies</string>
 		</dict>
 	</dict>
-	<key>chat_camera_more</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@count@</string>
-		<key>count</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>ld</string>
-			<key>one</key>
-			<string>%ld photo taken. Take another, or go back to add it.</string>
-			<key>other</key>
-			<string>%ld photos taken. Take another, or go back to add them.</string>
-		</dict>
-	</dict>
 	<key>notify_tell_arrived</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

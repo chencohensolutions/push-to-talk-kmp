@@ -93,51 +93,33 @@ internal fun keep(context: Context, uri: Uri) {
 }
 
 /**
- * The phone's own camera, for as many shots as the user takes (2026-11-28, hen: "can the app open the native camera app
- * to take an image? and that image is also be saved on the device outside the app"; "many in one go"). Talk asks the
- * camera for one shot at a time, opening it again after each one until Back, a word saying so. The camera writes into a
- * file of Talk's (cache/shots, through the FileProvider), and Talk puts the shots in the gallery (DCIM/Camera) at the
- * round's end, so they stay there after they are sent. It was handed a gallery entry that was still pending, which only
- * its owner may open: Samsung's camera crashed on OK and the shot was lost (2026-12-22, hen: "the camera crashes
- * without handling the file"). No photo permission is needed (2026-11-30, hen: no full photo access). [taken] gets the
- * shots.
+ * The phone's own camera, for one photo (2026-11-28, hen: "can the app open the native camera app to take an image? and
+ * that image is also be saved on the device outside the app"; it opened again after each one until Back, until
+ * 2026-12-22, hen: "forget about the multiple images"). The camera writes into a file of Talk's (cache/shots, through
+ * the FileProvider), and Talk puts the photo in the gallery (DCIM/Camera), so it stays there after it is sent. It was
+ * handed a gallery entry that was still pending, which only its owner may open: Samsung's camera crashed on OK and the
+ * photo was lost (2026-12-22, hen: "the camera crashes without handling the file"). No photo permission is needed
+ * (2026-11-30, hen: no full photo access). [taken] gets the photo.
  */
 @Composable
-internal fun rememberCamera(taken: (List<Uri>) -> Unit): () -> Unit {
+internal fun rememberCamera(taken: (Uri) -> Unit): () -> Unit {
     val context = LocalContext.current
     val onTaken by rememberUpdatedState(taken)
     val scope = rememberCoroutineScope()
-    // The file of the shot being taken, and those of this round.
+    // The file of the photo being taken.
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
-    var round by rememberSaveable { mutableStateOf(listOf<String>()) }
-    fun tell(words: String) = Toast.makeText(context, words, Toast.LENGTH_LONG).show()
-    // The round ends (Back in the camera, or it can't be opened): its shots go to the gallery, then to the draft.
-    fun finish() {
-        val files = round.map(::File)
-        round = emptyList()
-        if (files.isEmpty()) return
-        scope.launch {
-            val kept = withContext(Dispatchers.IO) { files.mapNotNull { intoGallery(context, it) } }
-            if (kept.size < files.size) tell(context.getString(R.string.chat_camera_not_saved))
-            if (kept.isNotEmpty()) onTaken(kept)
-        }
-    }
-    lateinit var next: () -> Unit
+    fun tell(words: Int) = Toast.makeText(context, context.getString(words), Toast.LENGTH_LONG).show()
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = shot?.let(::File)
         shot = null
-        if (file != null && ok && file.length() > 0) {
-            round = round + file.path
-            tell(context.resources.getQuantityString(R.plurals.chat_camera_more, round.size, round.size))
-            next()
+        if (ok && file != null) scope.launch {
+            val uri = withContext(Dispatchers.IO) { if (file.length() > 0) intoGallery(context, file) else null }
+            if (uri != null) onTaken(uri) else tell(R.string.chat_camera_not_saved)
         } else {
             file?.delete()
-            // The camera says it took one, but nothing is in the file.
-            if (ok) tell(context.getString(R.string.chat_camera_not_saved))
-            finish()
         }
     }
-    next = {
+    fun open() {
         val dir = File(context.cacheDir, "shots").apply { mkdirs() }
         val file = File(dir, "IMG_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg")
         shot = file.path
@@ -147,16 +129,15 @@ internal fun rememberCamera(taken: (List<Uri>) -> Unit): () -> Unit {
             // No camera app, or it can't be opened now.
             Log.w("MediaPickers", "couldn't open the camera", e)
             shot = null
-            tell(context.getString(R.string.chat_camera_cant))
-            finish()
+            tell(R.string.chat_camera_cant)
         }
     }
     // Talk declares CAMERA, and Android then refuses to open the camera app for it until Talk itself is allowed it.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) next() else tell(context.getString(R.string.chat_camera_cant))
+        if (granted) open() else tell(R.string.chat_camera_cant)
     }
     return {
-        if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) next()
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open()
         else ask.launch(Manifest.permission.CAMERA)
     }
 }

@@ -1291,14 +1291,13 @@ top end corner, held at the top of what shows of the picture while the draft scr
 crop and text button in view, at the same top corner"). Crop opens crop and focus (docs/screens/viewer.md, "Crop and focus") on the draft's pictures; their previews are made again before Send.
 A picture in the chat is drawn at its composition's shape, cut around its point of interest.
 
-The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"; "many in
-one go"): the phone's own camera opens. The camera is
-asked for one shot at a time and opens again after each one, a short message saying how many were taken; Back ends the
-round, and its shots join the draft (no photo permission is asked, 2026-11-30, hen; the camera's is, once, as Android
-won't open the camera app for Talk without it). It writes into a file of Talk's (cache/shots, through the FileProvider),
-and Talk puts the shots in DCIM/Camera at the round's end: handed a gallery entry that was still pending, which only its
-owner may open, Samsung's camera crashed on OK and the photo was lost (2026-12-22, hen: "the camera crashes without
-handling the file"). Every shot is an ordinary photo in the gallery, kept after it is sent
+The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"): the
+phone's own camera opens for one photo, and OK brings it into the draft (it opened again after each until Back, until
+2026-12-22, hen: "forget about the multiple images"). No photo permission is asked (2026-11-30, hen); the camera's is,
+once, as Android won't open the camera app for Talk without it. The camera writes into a file of Talk's (cache/shots,
+through the FileProvider), and Talk puts the photo in DCIM/Camera: handed a gallery entry that was still pending, which
+only its owner may open, Samsung's camera crashed on OK and the photo was lost (2026-12-22, hen: "the camera crashes
+without handling the file"). It is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
 
 ## Replies, under what they answer and in a sheet (2026-11-29, hen: "1 · Lift", then "Under")
