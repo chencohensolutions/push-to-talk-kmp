@@ -666,7 +666,8 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
     docs/screens/mocks/pill-push; the shared `PillPush`, `PillPushTest`; drawn by the chat's own `TwoHalves`): a 48 dp
     coral Push (`call-chip-push`) with the camera on its left and the lock on its right, in either language, the
     capsule after their face (its left in Hebrew). Held it talks to them, let go it sends; a tap sends nothing, a tap on
-    a half only says how ("Hold the microphone and slide here", under it). While held it glows with my voice, my time is
+    a half only says how ("Hold the microphone and slide here", under it, at the capsule's end away from the
+    face in both languages, clear of the screen's edge). While held it glows with my voice, my time is
     under it (`call-chip-time`), the 10 s stand still, and no pill of mine comes beside theirs. In a chat I silenced the
     lit Silence stays there instead, so it can be undone. (First, the same day, a Push alone with no slides.)
   - **Let go on a half: hands-free from the pill** (`PillRun`): on the lock hands-free voice (urgent on the bell, while

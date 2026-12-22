@@ -1078,8 +1078,8 @@ internal fun TwoHalves(
     moved: (px: Float) -> Unit,
     push: @Composable () -> Unit,
     camera: (on: Boolean) -> Unit,
-    /** The hint shows under the capsule, not over it (their pill at the screen's top). */
-    hintUnder: Boolean = false,
+    /** The hint shows under the capsule at this end of it, not over it (their pill at the screen's top). */
+    hintUnder: Alignment? = null,
 ) {
     val H = com.chencohen.ptt.talk.live.PushHalves
     val half = H.HALF_DP.dp
@@ -1105,8 +1105,13 @@ internal fun TwoHalves(
         else x.animateTo(target, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f))
     }
     // Told as it is drawn (a snapshot read, no recomposition): Push draws itself there.
+    // Its ring is drawn from the same telling ([drawnX]): read from [x] itself it ran a frame ahead of Push.
+    var drawnX by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
-        androidx.compose.runtime.snapshotFlow { x.value }.collect { moved(it * density.density) }
+        androidx.compose.runtime.snapshotFlow { x.value }.collect {
+            drawnX = it * density.density
+            moved(drawnX)
+        }
     }
     var hint by remember { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
     LaunchedEffect(hint) {
@@ -1230,12 +1235,12 @@ internal fun TwoHalves(
         // Push itself stays put to take the finger; it draws itself moved ([moved]), the ring under it the same.
         Box(
             Modifier.size(big)
-                .drawBehind { drawCircle(ringColor, radius = size.minDimension / 2 + (H.RING_DP + 2f * docked).dp.toPx(), center = center.copy(x = center.x + x.value * density.density)) },
+                .drawBehind { drawCircle(ringColor, radius = size.minDimension / 2 + (H.RING_DP + 2f * docked).dp.toPx(), center = center.copy(x = center.x + drawnX)) },
         ) { push() }
         hint?.let { left ->
             androidx.compose.ui.window.Popup(
-                alignment = if (hintUnder) (if (left) Alignment.BottomStart else Alignment.BottomEnd) else if (left) Alignment.TopStart else Alignment.TopEnd,
-                offset = androidx.compose.ui.unit.IntOffset(0, with(density) { (if (hintUnder) 40.dp else -(40.dp)).roundToPx() }),
+                alignment = hintUnder ?: if (left) Alignment.TopStart else Alignment.TopEnd,
+                offset = androidx.compose.ui.unit.IntOffset(0, with(density) { (if (hintUnder != null) 40.dp else -(40.dp)).roundToPx() }),
                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),
             ) {
                 Text(

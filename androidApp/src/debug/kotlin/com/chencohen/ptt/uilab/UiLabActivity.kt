@@ -231,7 +231,7 @@ private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: Focu
         onWarm = { _, _ -> },
         onAskCamera = { _ -> },
     )
-    val target = com.chencohen.ptt.ui.live.FloatingPush.targets(labTargets(placed, shown, screen.width), plan, floating, state.chip?.user, state.chip?.holding == true, screen)
+    val target = com.chencohen.ptt.ui.live.FloatingPush.targets(labTargets(placed, shown, screen.width), plan, floating, floating?.run == true, state.chip?.user, state.chip?.holding == true, screen)
     val motion = remember { LabMotion("lab") }
     LaunchedEffect(target, ms) { motion.go(target, ms) }
     // My small window under a finger: it is where the finger puts it, at once (no glide behind it).

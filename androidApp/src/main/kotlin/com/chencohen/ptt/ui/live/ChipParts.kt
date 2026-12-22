@@ -103,6 +103,9 @@ internal fun ChipBadge(chip: ChipItem, look: CallLook) {
     }
 }
 
+/** The room round the capsule for its shadow and glow while it fades (dp). */
+private const val FADE_ROOM_DP = 24f
+
 /** How the capsule is drawn for the finger now: how near and on which half it is, and where Push's circle goes (dp). */
 private data class PillDrag(
     val leftNear: Float = 0f, val rightNear: Float = 0f, val leftOn: Boolean = false, val rightOn: Boolean = false,
@@ -117,7 +120,7 @@ private data class PillDrag(
  * it, [since]: since when my answer goes out (null: not yet), its time under Push; [voice] my voice's level, its glow.
  */
 @Composable
-internal fun ChipPush(chat: String, look: CallLook, floating: FloatingPush, holding: Boolean, since: Long?, voice: Float, onHolding: (Boolean) -> Unit) {
+internal fun ChipPush(chat: String, look: CallLook, floating: FloatingPush, leaving: Boolean, holding: Boolean, since: Long?, voice: Float, onHolding: (Boolean) -> Unit) {
     val at by rememberUpdatedState(floating)
     val tellHolding by rememberUpdatedState(onHolding)
     val context = LocalContext.current
@@ -127,7 +130,11 @@ internal fun ChipPush(chat: String, look: CallLook, floating: FloatingPush, hold
     val dx = remember { floatArrayOf(0f) }
     var drag by remember { mutableStateOf(PillDrag()) }
     var travelPx by remember { mutableFloatStateOf(0f) }
-    val run = floating.run
+    // Leaving ([leaving]), it stays as it was: no coral Push flashing up as my stopped hands-free goes.
+    val was = remember { arrayOf<Pair<Boolean, MuteGesture.Target?>>(floating.run to floating.mute) }
+    if (!leaving) was[0] = floating.run to floating.mute
+    val (run, mutes) = was[0]
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     fun cameraAllowed() = context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
     fun drawn() {
         val held = gesture.phase == PushGesture.Phase.HELD
@@ -223,27 +230,30 @@ internal fun ChipPush(chat: String, look: CallLook, floating: FloatingPush, hold
         }
     }
     Box(
-        Modifier.at(look).graphicsLayer {
-            alpha = look.alpha
-            val k = look.w / PillPush.WIDTH_DP
-            scaleX = k
-            scaleY = k
-            // Faded without a layer of its own, which would cut its shadow and glow.
-            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-        },
+        // Faded as one picture, with room round it: cut to the capsule its shadow and glow end in a straight edge, and
+        // faded piece by piece (ModulateAlpha) the shadow stays behind as a smudge.
+        Modifier.at(look).wrapContentSize(Alignment.Center, unbounded = true)
+            .size((PillPush.WIDTH_DP + 2 * FADE_ROOM_DP).dp, (PillPush.PUSH_DP + 2 * FADE_ROOM_DP).dp)
+            .graphicsLayer {
+                alpha = look.alpha
+                val k = look.w / PillPush.WIDTH_DP
+                scaleX = k
+                scaleY = k
+            },
         contentAlignment = Alignment.Center,
     ) {
         // The camera is on the left and the lock on the right in either language.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) {
                 TwoHalves(
-                    PillPush.PUSH_DP.dp, PushHalves.of(run, floating.mute, silenced = false, cantHear = floating.cantHear),
+                    PillPush.PUSH_DP.dp, PushHalves.of(run, mutes, silenced = false, cantHear = floating.cantHear),
                     drag.leftNear, drag.rightNear, drag.leftOn, drag.rightOn, drag.travel, drag.sliding,
                     moved = { travelPx = it },
                     push = push,
                     camera = { on -> if (on && !cameraAllowed()) at.onAskCamera(chat) else at.onCamera(chat, on) },
-                    // The pill is at the screen's top: no room over it.
-                    hintUnder = true,
+                    // The pill is at the screen's top: no room over it. From the capsule's outer end back over
+                    // the screen, clear of its edge.
+                    hintUnder = if (rtl) Alignment.BottomStart else Alignment.BottomEnd,
                 )
             }
         }
