@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalResources
@@ -28,6 +29,7 @@ import com.chencohen.ptt.ui.contacts.ConversationActions
 import com.chencohen.ptt.ui.contacts.ConversationHeader
 import com.chencohen.ptt.ui.contacts.ConversationScreen
 import com.chencohen.ptt.ui.contacts.GroupChat
+import com.chencohen.ptt.ui.contacts.onTouched
 import com.chencohen.ptt.ui.style.Messages
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -248,7 +250,19 @@ internal fun ChatRoute(
             },
             retry = messaging::retry,
             typing = { messaging.typing(chat, it) },
-            draft = { text, s, e -> if (text.isEmpty()) messaging.draftDone(chat) else messaging.draft(chat, text, s, e) },
+            openPrivate = {
+                com.chencohen.ptt.ui.contacts.askToOpenPrivate(
+                    context, opened = { messaging.openPrivate(chat) },
+                    noLock = { host.messages.post(resources.getString(R.string.chat_private_no_lock)) },
+                )
+            },
+            coverPrivate = { messaging.coverPrivate(chat) },
+            draft = { text, s, e -> 
+                if (text.isEmpty()) messaging.draftDone(chat) else {
+                    messaging.touchPrivate(chat)
+                    messaging.draft(chat, text, s, e)
+                }
+            },
             playClip = messaging::playClip,
             playClipFrom = messaging::playClipFrom,
             saveClip = { id -> saveBurst(context, id, sliceNow.value.contact?.name ?: chat, host.messages) },
@@ -374,6 +388,7 @@ internal fun ChatRoute(
     val nextEnd = listOfNotNull(
         busyUntil,
         com.chencohen.ptt.messaging.ChatTones.endsAt(batterySettings.tones, chat, toneNow),
+        com.chencohen.ptt.messaging.PrivateMessages.active(batterySettings.privates, chat, toneNow)?.until?.takeIf { it > 0 },
         voiceUntil.takeIf { it > toneNow },
         batterySettings.silencedMessages[chat]?.takeIf { it > toneNow },
     ).minOrNull()
@@ -383,6 +398,10 @@ internal fun ChatRoute(
             toneNow = System.currentTimeMillis()
         }
     }
+    // Its private messages, opened by the phone's unlock (2026-12-22, hen): covered again as the chat is left, and a minute
+    // after the last touch (writing counts). The app going to the back covers them too (Messaging.stop).
+    val privateOpen by remember(messaging, chat) { messaging.state.map { chat in it.privateOpen }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    androidx.compose.runtime.DisposableEffect(messaging, chat) { onDispose { messaging.coverPrivate(chat) } }
     val optionsName = groupChat?.name ?: contact?.name ?: chat
     // Who's with me? (Together.kt, 2026-12-10, hen): this chat's people I may be next to, those I am, and the note.
     // Only in a group: a one-to-one chat plays as always, so it has no row and no note (2026-12-12, hen).
@@ -405,6 +424,7 @@ internal fun ChatRoute(
             set = { option, on -> messaging.setChatOption(chat, option, on) },
             setLength = { length -> messaging.setToneLength(chat, length) },
             setSoundNext = { on -> messaging.setSoundNext(chat, on) },
+            setPrivateLength = { length -> messaging.setPrivateLength(chat, length) },
             setTell = { kind, on -> messaging.setTell(chat, kind, on) },
             setSilence = { voice, messages, length -> messaging.setSilence(chat, voice, messages, length) },
             more = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
@@ -433,7 +453,7 @@ internal fun ChatRoute(
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,
         com.chencohen.ptt.ui.talk.LocalTogether provides togetherAll.keys,
     ) {
-      androidx.compose.foundation.layout.Box {
+      androidx.compose.foundation.layout.Box(if (privateOpen) Modifier.onTouched(chat) { messaging.touchPrivate(chat) } else Modifier) {
         ConversationScreen(
             user = chat,
             embeddedHeader = steadyHeader,

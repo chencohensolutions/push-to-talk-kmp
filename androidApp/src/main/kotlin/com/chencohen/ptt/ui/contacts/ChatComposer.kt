@@ -189,17 +189,22 @@ internal fun ComposeBubble(
     val open = openBy ?: openOwn
     val style = LibraryType.Message.copy(color = LibraryColors.OnBackground)
     val label = stringResource(R.string.chat_send)
-    @Suppress("NAME_SHADOWING") val hint = hint ?: stringResource(R.string.chat_write_hint)
+    // Private is on (2026-12-22, hen): stripes over the box, its line whole and grey, and the crossed eye before its words.
+    val isPrivate = LocalChatOptions.current?.view?.privateOn == true
+    @Suppress("NAME_SHADOWING") val hint = hint ?: stringResource(if (isPrivate) R.string.chat_private_write_hint else R.string.chat_write_hint)
     // From 38.2% of the row (1 − 0.618, the golden ratio) growing with the text, at once, up to 85%, then wrapping;
     // past 6 lines it scrolls inside with the caret in view.
     // Never narrower than its resting words (2026-11-24: "Write a message…" was cut to "Write a" in English).
-    val width = maxOf(draftWidth(said ?: text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
+    val chrome = 14.dp + 8.dp + 8.dp + 36.dp + if (isPrivate) 26.dp else 0.dp
+    val width = maxOf(draftWidth(said ?: text, style, chrome = chrome), draftWidth(hint, style, chrome = chrome))
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
     val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
     val line = LocalDraftBorder.current ?: coral
     // The floating chat's: faint and dashed always, writing or not (2026-11-29, hen: "the text border should be more
     // faint and dashed").
     val dashedOnly = LocalDraftBorder.current != null
+    val stripes = LibraryColors.OnBackground
+    val privateLine = LibraryColors.Muted
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val wide = plus != null
     val tall = remember { intArrayOf(0) }
@@ -227,8 +232,9 @@ internal fun ComposeBubble(
                 .shadow((6.dp + 2.dp * open) * lift, frame)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, frame)
+                .then(if (isPrivate) Modifier.clip(frame).privateStripes(stripes) else Modifier)
                 .drawBehind {
-                    if (open < 1f || dashedOnly) {
+                    if ((open < 1f && !isPrivate) || dashedOnly) {
                         drawRoundRect(
                             dash.copy(alpha = if (dashedOnly) 0.35f else dash.alpha * (1f - open)),
                             cornerRadius = CornerRadius(corner.toPx()),
@@ -236,8 +242,8 @@ internal fun ComposeBubble(
                         )
                     }
                 }
-                .border(1.5.dp, line.copy(alpha = if (dashedOnly) 0f else open), frame)
-                .background(line.copy(alpha = 0.08f * open), frame)
+                .border(1.5.dp, if (isPrivate && !dashedOnly) privateLine else line.copy(alpha = if (dashedOnly) 0f else open), frame)
+                .background(line.copy(alpha = if (isPrivate) 0f else 0.08f * open), frame)
                 // Resting, a tap anywhere on it starts writing, not only on its words (2026-11-24, hen).
                 .then(
                     if (!editing || opens) Modifier.clickable(
@@ -250,6 +256,11 @@ internal fun ComposeBubble(
             verticalAlignment = if (wide) Alignment.Bottom else Alignment.CenterVertically,
         ) {
             plus?.invoke()
+            androidx.compose.animation.AnimatedVisibility(
+                isPrivate, Modifier.align(Alignment.CenterVertically),
+                enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.expandHorizontally(tween(180)),
+                exit = androidx.compose.animation.fadeOut(tween(180)) + androidx.compose.animation.shrinkHorizontally(tween(180)),
+            ) { Icon(LibraryIcons.EyeOff, null, tint = LibraryColors.OnBackground, modifier = Modifier.padding(end = 8.dp).size(18.dp).testTag("chat-box-private")) }
             // The wide pill's words: 48 dp with one line, centred between its icons.
             val words = if (wide) Modifier.weight(1f).align(Alignment.CenterVertically).padding(vertical = 10.dp) else Modifier.weight(1f)
             if (said != null) {

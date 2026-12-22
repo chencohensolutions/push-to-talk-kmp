@@ -94,7 +94,7 @@ class LiveFilms internal constructor(
             )
             val at = now()
             val shared = MediaContent(id, at, "", listOf(item), keepDays = MediaContent.FOREVER)
-            store.putMessage(TextMessage(id, chat, outgoing = true, body = MediaSharing.fallback(shared), at = at, status = MessageStatus.PENDING, media = shared))
+            store.putMessage(TextMessage(id, chat, outgoing = true, body = MediaSharing.fallback(shared), at = at, status = MessageStatus.PENDING, media = shared, secret = media.takePrivate(chat)))
             store.putMediaSource(id, itemId + STATE, GOING)
             going[id] = live
             _filming.update { it + (id to live) }

@@ -267,7 +267,8 @@ class MessagingController internal constructor(
     fun watchFilm(messageId: String, itemId: String): com.chencohen.ptt.media.live.LiveFilmWatch? = messaging.films.watch(messageId, itemId)
 
     /** A message as kept, for the viewer. */
-    fun mediaMessage(id: String): TextMessage? = messaging.media.message(id)
+    fun mediaMessage(id: String): TextMessage? =
+        messaging.media.message(id)?.takeUnless { PrivateMessages.cover(it).covered && it.user !in currentState.privateOpen }
 
     /** Where a shared item is kept, here and on the others' phones (the viewer's Info). */
     suspend fun mediaKeeping(messageId: String, itemId: String): com.chencohen.ptt.media.MediaKeeping? = withContext(work) { messaging.mediaKeeping(messageId, itemId) }
@@ -691,6 +692,12 @@ class MessagingController internal constructor(
 
     /** The duration of [chat]'s Quiet or Urgent ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
+    /** How long [chat]'s Private stays on ([PrivateMessages.lengths]). */
+    fun setPrivateLength(chat: String, length: Int) = onWork { messaging.setPrivateLength(chat, length) }
+    /** [chat]'s private messages opened (the phone recognized its user), kept open by a touch, or covered again ([PrivateMessages]). */
+    fun openPrivate(chat: String) = onWork { messaging.openPrivate(chat) }
+    fun touchPrivate(chat: String) = onWork { messaging.touchPrivate(chat) }
+    fun coverPrivate(chat: String) = onWork { messaging.coverPrivate(chat) }
     /** "Sound for the next message" in [chat] (2026-12-16, hen; ChatBeeps). */
     fun setSoundNext(chat: String, on: Boolean) = onWork { messaging.setSoundNext(chat, on) }
     /** "Tell me when" in [chat]: [kind]'s one-time ask on or off (2026-12-17, hen; TellWhen). */

@@ -1963,3 +1963,9 @@ Each phone saves its own battery from 15% and says so to the server (`SavingBatt
 contact may connect it anyway: [screens/contacts.md](screens/contacts.md), "Saving battery". Kept in the store settings
 (`savingBattery`, `savingSkipped`), and told again on each connection. Connect anyway is a `ViewingContent` with
 `anyway`, answered with `refused` by a phone whose user disconnected. The Android screens only: iOS tells no battery yet.
+
+## Private messages (2026-12-22, hen)
+
+Sent while Private is on in a chat's options, covered on every phone until its own fingerprint, face or PIN:
+[screens/conversation.md](screens/conversation.md), "Private messages". `PrivateMessages` (sharedLogic) has the rules;
+`Content.privately` (field 51) carries the content, so older apps show only a placeholder. The server knows nothing of it.

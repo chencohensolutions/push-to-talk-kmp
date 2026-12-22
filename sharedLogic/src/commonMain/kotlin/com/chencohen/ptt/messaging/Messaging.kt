@@ -125,6 +125,8 @@ data class MessagingState(
      * the drawer's "Sound for the next message", [ChatBeeps]). This phone only, until sent or turned off.
      */
     val soundNext: Set<String> = emptySet(),
+    /** The chats whose private messages are open now (2026-12-22, hen; [PrivateMessages]); in every other one they are covered. */
+    val privateOpen: Set<String> = emptySet(),
     /**
      * What is on screen (refactor step 3, D8): the app in front, and the chat each surface shows (Messaging.showing,
      * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
@@ -264,6 +266,11 @@ data class TalkSettings(
      * itself. Read through [ChatTones.mode], never directly: an expired one is still here until the next write.
      */
     val tones: Map<String, ChatTone> = emptyMap(),
+    /**
+     * Each chat's Private sending (2026-12-22, hen; [PrivateMessages]). Read through [PrivateMessages.active], as [tones].
+     * This phone only.
+     */
+    val privates: Map<String, PrivateSending> = emptyMap(),
     /**
      * Each chat's Whisper level, percent of their phone's full loudness (2026-12-16, hen; [Whisper]): 10, 20 or 30,
      * remembered while Whisper is off too; a chat not here has [Whisper.DEFAULT_LEVEL]. This phone only.
@@ -1424,25 +1431,27 @@ internal class Messaging(
         return result
     }
 
-    private val sender: Sender = Sender(engine, api, ::timedSend, { settings.device })
+    private val sender: Sender = Sender(engine, api, ::timedSend, { settings.device }, secret = ::isSecret)
 
     val groups: Groups = Groups(
         acceptMedia = { m, d -> media.accept(m, d) },
         onAddedByContact = { group -> notifier?.addedToGroup(group) },
         onMedia = { group, author, device, content -> media.took(group.chat, author, device, content) },
         engine = engine, store = store, api = api, sender = sender, send = ::timedSend, scope = scope, now = now, random = random,
-        me = ::device, publish = ::publish,
+        me = ::device, publish = ::publish, secret = ::isSecret,
         onText = { group, message ->
             val readNow = message.outgoing || readsAtOnce(group.chat)
             val heard = !readNow && heardAsVoice(message.voice)
             val read = readNow || heard
-            store.putMessage(message.copy(read = read, readUntold = heard, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
+            // A private one seen covered: here without a badge, but not told read until it is opened.
+            val coveredHere = readNow && !message.outgoing && staysCovered(message)
+            store.putMessage(message.copy(read = read, readUntold = heard || coveredHere, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
-            if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
+            if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, unreadShown(group.chat))
             if (heard) message.voice?.let { notifier?.heardWords(it.clip, message.body) }
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
-                sendArrived(group.chat, message.id, readNow)
+                sendArrived(group.chat, message.id, readNow && !coveredHere)
             }
         },
         onClip = { group, author, clip, at ->
@@ -1455,7 +1464,7 @@ internal class Messaging(
                     sendArrived(group.chat, clip.id, readNow)
                 }
                 if (readNow) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
-                else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
+                else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, unreadShown(group.chat))
             }
         },
         onTalkKey = { group, identity, key -> live.takeKey(group.chat, identity, key) },
@@ -1964,6 +1973,7 @@ internal class Messaging(
         media.toneOf = { chat -> ChatTones.forText(toneOf(chat)) }
         media.toneUsed = { chat -> toneUsed(chat) }
         media.takeSound = { chat -> takeSound(chat) }
+        media.takePrivate = { chat -> takePrivate(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
         talk.savesOwn = { chat -> savesOwn(chat) }
@@ -2157,7 +2167,8 @@ internal class Messaging(
         history.yourFace?.let { takeYourFace(contact.user, it) }
         var added = 0
         val recent = mutableListOf<String>()
-        for (item in history.items) {
+        for (sent in history.items) {
+            val item = sent.unsealed()
             if (!validId(item.id) || store.message(item.id) != null) continue
             val media = media.accept(item.media, originDevice)
             store.putMessage(
@@ -2165,7 +2176,7 @@ internal class Messaging(
                     item.id, contact.user, outgoing = !item.fromSender, body = item.body.take(4_000), at = item.at, read = true,
                     status = if (item.fromSender) MessageStatus.SENT else MessageStatus.DELIVERED,
                     editedAt = item.editedAt.takeIf { it > 0 }, deleted = item.deleted, face = item.face, media = media,
-                    replyTo = item.replyTo?.toRef(),
+                    replyTo = item.replyTo?.toRef(), secret = item.privately != null,
                 ),
             )
             added++
@@ -2740,6 +2751,7 @@ internal class Messaging(
     /** The app went to the back. */
     fun stop() {
         foreground = false
+        coverPrivate(null)
         updateViewing()
         // The app went to the back with a chat open (2026-11-25, hen: "when going to background, leave the room"): as
         // leaving the chat; a room this phone is warm in for someone else's open chat stays.
@@ -2913,6 +2925,7 @@ internal class Messaging(
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
+        privates = settings.chatPrivates,
         whisperLevels = settings.whisperLevels,
         tellArrives = settings.tellArrives,
         tellReads = settings.tellReads,
@@ -3032,6 +3045,7 @@ internal class Messaging(
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
+        if (talk.privates != before.privates) settings.chatPrivates = talk.privates
         if (talk.whisperLevels != before.whisperLevels) settings.whisperLevels = talk.whisperLevels
         if (talk.tellArrives != before.tellArrives) settings.tellArrives = talk.tellArrives
         if (talk.tellReads != before.tellReads) settings.tellReads = talk.tellReads
@@ -4204,7 +4218,7 @@ internal class Messaging(
 
     /** Sends this user's face [code] (an Expression code) to [user] as a message; older apps see [fallback]. */
     suspend fun sendFace(user: String, code: Int, fallback: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, secret = takePrivate(user), replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -4326,7 +4340,7 @@ internal class Messaging(
         // Writing in a chat, from its screen or the floating window, reads what came before (2026-12-06, hen): the read
         // receipt goes first, so the others' phones see it before the message.
         markRead(user)
-        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, secret = takePrivate(user), replyTo = takeReplying(user), tone = takeTone(user), sound = takeSound(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -4342,7 +4356,7 @@ internal class Messaging(
         markRead(chat)
         val ref = replyRef(chat, id, item)
         if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
-        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat), sound = takeSound(chat))
+        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, secret = takePrivate(chat), replyTo = ref, tone = takeTone(chat), sound = takeSound(chat))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -4369,7 +4383,78 @@ internal class Messaging(
     fun setTone(chat: String, mode: Int) = writeTones { ChatTones.set(it, chat, mode, now(), localOffset) }
 
     /** [option] of [chat]'s options card turned on or off (2026-12-01, hen). */
-    fun setChatOption(chat: String, option: ChatOption, on: Boolean) = setTalkSettings(ChatOptions.set(talkSettings(), chat, option, on, now(), localOffset))
+    fun setChatOption(chat: String, option: ChatOption, on: Boolean) {
+        setTalkSettings(ChatOptions.set(talkSettings(), chat, option, on, now(), localOffset))
+        // What of mine shows there as it is written is taken away: it is private from here on.
+        if (option == ChatOption.PRIVATE && on) draft(chat, "")
+    }
+
+    /** How long [chat]'s Private stays on ([ToneLength]; [PrivateMessages.lengths]). */
+    fun setPrivateLength(chat: String, length: Int) =
+        setTalkSettings(talkSettings().let { it.copy(privates = PrivateMessages.setLength(it.privates, chat, length, now())) })
+
+    // --- Private messages (2026-12-22, hen; PrivateMessages) ----------------------------------------------------------
+
+    /** Whether what I send in [chat] now is private. */
+    private fun sendsPrivately(chat: String): Boolean = PrivateMessages.active(talkSettings().privates, chat, now()) != null
+
+    /** Whether the message being sent in [chat] now is private, and used: "just the next one" is over. */
+    private fun takePrivate(chat: String): Boolean {
+        val privately = sendsPrivately(chat)
+        val talk = talkSettings()
+        val next = PrivateMessages.sent(talk.privates, chat, now())
+        if (next != talk.privates) setTalkSettings(talk.copy(privates = next))
+        return privately
+    }
+
+    /** Whether message [id], as kept here, is private: the senders seal what it says. */
+    private fun isSecret(id: String): Boolean = store.message(id)?.secret == true
+
+    /** Whether [message] is covered in its chat now, so seeing it there isn't reading it. */
+    private fun staysCovered(message: TextMessage): Boolean = message.secret && !message.deleted && message.user !in _state.value.privateOpen
+
+    /** [chat]'s unread messages as its notification may say them: a private one covered, whatever is open. */
+    private fun unreadShown(chat: String): List<TextMessage> =
+        PrivateMessages.coverAll(store.messagesWith(chat).filter { !it.outgoing && !it.read })
+
+    private val privateCovers = PrivateCovers()
+
+    /** What covers each open chat's private messages again, [PrivateMessages.OPEN_MS] after its last touch. */
+    private val privateTimers = mutableMapOf<String, Job>()
+
+    /**
+     * [chat]'s private messages open: its user was recognized (fingerprint, face or PIN). All of them, until [chat] is
+     * left, the app goes to the back or the screen off ([stop]), they are covered by hand, or [PrivateMessages.OPEN_MS]
+     * without a touch. What was seen covered is told read now.
+     */
+    fun openPrivate(chat: String) {
+        if (chat !in _state.value.privateOpen) {
+            _state.update { it.copy(privateOpen = it.privateOpen + chat) }
+            publish()
+            scope.launch { markAllRead(chat) }
+        }
+        touchPrivate(chat)
+    }
+
+    /** [chat] was touched while its private messages are open: they stay a while longer. */
+    fun touchPrivate(chat: String) {
+        if (chat !in _state.value.privateOpen) return
+        privateTimers.remove(chat)?.cancel()
+        privateTimers[chat] = scope.launch {
+            delay(PrivateMessages.OPEN_MS)
+            privateTimers.remove(chat)
+            coverPrivate(chat)
+        }
+    }
+
+    /** [chat]'s private messages covered again (null: every chat's). */
+    fun coverPrivate(chat: String?) {
+        val going = _state.value.privateOpen.filter { chat == null || it == chat }
+        if (going.isEmpty()) return
+        for (c in going) privateTimers.remove(c)?.cancel()
+        _state.update { it.copy(privateOpen = it.privateOpen - going.toSet()) }
+        publish()
+    }
 
     /** The length of what is on for [chat] ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now(), localOffset))
@@ -4767,7 +4852,7 @@ internal class Messaging(
             val going = store.message(message.id) ?: message
             sentMedia = going.media
             val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
-            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift)
+            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift).let { if (going.secret) it.sealed() else it }
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -4914,12 +4999,14 @@ internal class Messaging(
     /** All of [user]'s chat is read (on screen, a notification's Mark as read), whatever the floating chat revealed. */
     suspend fun markAllRead(user: String) {
         // A push's words heard here ([TextMessage.readUntold]) are told read now too.
-        val unread = store.messagesWith(user).filter { !it.outgoing && (!it.read || it.readUntold) }
+        // A private one still covered is seen, not read: no badge or notification, and nothing is told until it opens.
+        val unread = store.messagesWith(user).filter { !it.outgoing && (!it.read || (it.readUntold && !staysCovered(it))) }
         if (unread.isEmpty()) return
-        unread.forEach { store.putMessage(it.copy(read = true, readUntold = false)) }
+        unread.forEach { store.putMessage(it.copy(read = true, readUntold = staysCovered(it))) }
         publish()
         notifier?.read(user)
-        sendReceipt(user, read = true, unread.map { it.id })
+        val told = unread.filter { !staysCovered(it) }
+        if (told.isNotEmpty()) sendReceipt(user, read = true, told.map { it.id })
     }
 
     /**
@@ -4927,14 +5014,15 @@ internal class Messaging(
      * there and what was skipped shows as not read yet (ReadMarks). Its notification stays while some are left unread.
      */
     suspend fun markReadOnly(user: String, ids: Set<String>) {
-        val untold = store.messagesWith(user).filter { !it.outgoing && (!it.read || it.readUntold) }
+        val untold = store.messagesWith(user).filter { !it.outgoing && (!it.read || (it.readUntold && !staysCovered(it))) }
         val all = untold.filter { !it.read }
         val unread = untold.filter { it.id in ids }
         if (unread.isEmpty()) return
-        unread.forEach { store.putMessage(it.copy(read = true, readUntold = false)) }
+        unread.forEach { store.putMessage(it.copy(read = true, readUntold = staysCovered(it))) }
         publish()
         if (unread.count { !it.read } == all.size) notifier?.read(user)
-        sendReceipt(user, read = true, unread.map { it.id })
+        val told = unread.filter { !staysCovered(it) }
+        if (told.isNotEmpty()) sendReceipt(user, read = true, told.map { it.id })
     }
 
     /**
@@ -5158,6 +5246,8 @@ internal class Messaging(
      */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) {
         if (!talkSettings().liveTypingTo(user)) return
+        // What will be private never shows there as it is written.
+        @Suppress("NAME_SHADOWING") val text = if (sendsPrivately(user)) "" else text
         // An empty draft is mine only (2026-12-21, hen: "when draft is empty the other members will not see live
         // typing"): nothing goes for it, unless words of mine show there now, which it takes away.
         if (text.isEmpty() && user !in draftShownThere && draftWanted[user] == null) return
@@ -5443,7 +5533,7 @@ internal class Messaging(
 
     /** [message] (mine) as it is now, to its chat: the others put it back (RestoreContent). */
     internal suspend fun sendRestore(message: TextMessage) {
-        val content = Content(restore = RestoreContent(message.id, message.body, message.at, message.editedAt ?: 0L, message.media, message.face))
+        val content = Content(restore = RestoreContent(message.id, message.body, message.at, message.editedAt ?: 0L, message.media, message.face, message.secret)).let { if (message.secret) it.sealed() else it }
         try {
             Group.idOf(message.user)?.let { group -> groups.send(group, content, PushKind.SYNC) } ?: sender.send(message.user, content, pushKind = PushKind.SYNC)
         } catch (e: CancellationException) {
@@ -5469,7 +5559,7 @@ internal class Messaging(
             restore.id, chat, outgoing = mine, body = "", at = restore.at, read = true,
             status = if (mine) MessageStatus.SENT else MessageStatus.DELIVERED, author = if (mine) null else author,
         )
-        store.putMessage(base.copy(body = restore.body.take(4_000), media = shared, deleted = false, face = restore.face, editedAt = restore.editedAt.takeIf { it > 0 }))
+        store.putMessage(base.copy(body = restore.body.take(4_000), media = shared, deleted = false, face = restore.face, editedAt = restore.editedAt.takeIf { it > 0 }, secret = restore.secret || base.secret))
         publish()
         println("TalkDelete: ${restore.id} put back in $chat")
         if (shared != null) scope.launch { runCatching { media.fetchPreviews(restore.id, videos = false) } }
@@ -5493,7 +5583,7 @@ internal class Messaging(
     private fun filmOver(chat: String) {
         val group = Group.idOf(chat)?.let { store.group(it) ?: return }
         val contact = if (group == null) store.contact(chat) ?: return else null
-        notifier?.filmOver(contact, group, store.messagesWith(chat).filter { !it.outgoing && !it.read && !it.deleted })
+        notifier?.filmOver(contact, group, unreadShown(chat).filter { !it.deleted })
     }
 
     private val editWanted = HashMap<String, LiveText?>()
@@ -5540,7 +5630,7 @@ internal class Messaging(
             return
         }
         if (id in captionsOpen) captionWords[id] = text
-        val shown = talkSettings().liveTypingTo(message.user)
+        val shown = talkSettings().liveTypingTo(message.user) && !message.secret
         // The caret goes with the letters only (Live typing on).
         editWanted[id] = if (shown) LiveText(text, selStart, selEnd) else LiveText("")
         if (!editSending.add(id)) return
@@ -5692,8 +5782,8 @@ internal class Messaging(
         publish()
         if (mine || message.read) return
         val group = Group.idOf(chat)
-        if (group != null) store.group(group)?.let { g -> notifier?.incomingGroup(g, store.messagesWith(chat).filter { !it.outgoing && !it.read }) }
-        else store.contact(chat)?.let { c -> notifier?.incoming(c, store.messagesWith(chat).filter { !it.outgoing && !it.read }) }
+        if (group != null) store.group(group)?.let { g -> notifier?.incomingGroup(g, unreadShown(chat)) }
+        else store.contact(chat)?.let { c -> notifier?.incoming(c, unreadShown(chat)) }
     }
 
     private fun newId(): String = random.nextBytes(12).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
@@ -5749,7 +5839,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef(), sound = text.sound))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, secret = content.privately != null, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef(), sound = text.sound))
                 // A face made on another phone of this user: this one's page waits for their answer too.
                 if (content.faceGift != null) store.contact(to)?.let { store.putContact(it.copy(faceGiftAt = now())) }
             }
@@ -5784,14 +5874,16 @@ internal class Messaging(
             val read = readNow || heard
             if (heard) text.voice?.toRef()?.let { notifier?.heardWords(it.clip, text.body) }
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound, readUntold = heard))
+            val secret = content.privately != null
+            val coveredHere = readNow && secret && contact.user !in _state.value.privateOpen
+            store.putMessage(TextMessage(id, contact.user, secret = secret, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound, readUntold = heard || coveredHere))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
                 previewsHere(contact.user, id)
-                sendArrived(contact.user, id, readNow)
+                sendArrived(contact.user, id, readNow && !coveredHere)
             }
-            if (!read && content.media?.quiet != true) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
+            if (!read && content.media?.quiet != true) notifier?.incoming(contact, unreadShown(contact.user))
         }
         content.edit?.let { takeEdit(contact.user, null, mine = false, it) }
         content.delete?.let { takeDelete(contact.user, null, mine = false, it) }
@@ -5826,7 +5918,7 @@ internal class Messaging(
                 val read = readsAtOnce(contact.user)
                 scope.launch { sendArrived(contact.user, clip.id, read) }
                 if (read) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
-                else if (clip.kind == ClipContent.VOICE) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
+                else if (clip.kind == ClipContent.VOICE) notifier?.incoming(contact, unreadShown(contact.user))
             }
         }
         content.receipt?.let { receipt ->
@@ -6043,7 +6135,10 @@ internal class Messaging(
         // Each chat's list as the store keeps it (only a changed chat's is made again): no sort of the whole history.
         val conversations = store.conversations()
         val before = _state.value.lastMessages
-        val lastNow = conversations.mapValues { (_, list) -> list.last() }
+        // Private messages covered: always on home, and in their chat until it is opened there.
+        val lastNow = conversations.mapValues { (_, list) -> PrivateMessages.cover(list.last()) }
+        val open = _state.value.privateOpen
+        val shown = conversations.mapValues { (chat, list) -> privateCovers.shown(chat, list, chat in open) }
         // A new message, push or call in an archived chat brings it back to the list (ChatArchive.cameBack).
         // Not on the first publish: what was there before isn't known yet.
         var archived = settings.archivedChats
@@ -6061,7 +6156,7 @@ internal class Messaging(
                 contacts = store.contacts().sortedBy { it.user.lowercase() },
                 requests = store.requests().sortedBy { it.receivedAt },
                 lastMessages = lastNow,
-                conversations = conversations,
+                conversations = shown,
                 unread = unreadIn(conversations),
                 groups = store.groups().sortedBy { it.createdAt },
                 pictures = store.pictureIds(),

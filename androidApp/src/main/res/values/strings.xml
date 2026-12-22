@@ -1522,6 +1522,15 @@
     <string name="chat_tone_normal">Normal</string>
     <string name="chat_tone_quiet">Quiet</string>
     <string name="chat_tone_urgent">Urgent</string>
+    <string name="chat_private">Private</string>
+    <string name="chat_private_message">Private message</string>
+    <string name="chat_private_open">Open private messages</string>
+    <string name="chat_private_until">Private until %1$s</string>
+    <string name="chat_private_next">Private · next message</string>
+    <string name="chat_private_on">Private · until you turn it off</string>
+    <string name="chat_private_hint">Hidden until a fingerprint or PIN, here too. Texts, pictures and files, not voice.</string>
+    <string name="chat_private_write_hint">Private message…</string>
+    <string name="chat_private_no_lock">Set a screen lock on this phone to open private messages</string>
     <string name="chat_option_live_typing">Live typing</string>
     <string name="chat_option_show_read">That I’ve read</string>
     <string name="chat_option_show_push">Show talk button</string>
