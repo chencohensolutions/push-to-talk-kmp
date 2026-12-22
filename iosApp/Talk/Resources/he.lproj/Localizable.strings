@@ -1124,6 +1124,8 @@
 "chat_attach_gallery" = "תמונות";
 "chat_attach_file" = "קובץ";
 "chat_attach_camera" = "מצלמה";
+"chat_camera_cant" = "אי אפשר לפתוח את המצלמה. צריך לבדוק שיש ל-Talk הרשאה להשתמש בה.";
+"chat_camera_not_saved" = "התמונה לא נשמרה.";
 "media_picture" = "תמונה";
 "media_video" = "סרטון";
 "media_clip_unmute" = "הפעלת צליל";
