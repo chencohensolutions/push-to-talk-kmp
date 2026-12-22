@@ -321,7 +321,7 @@ internal fun CallTop(
                     val theirs = identity?.let { arriving[it] }
                     CallPerson(
                         user = user, mine = mine, name = if (mine) me else nameOf(user), look = look,
-                        // They stopped: grey and still (ChipRing draws the time that is left over it).
+                        // They stopped: grey and still, with ChipBadge's ■ over it.
                         ring = if (user == chip?.user) chipTrack() else rings(mine, user.takeIf { !mine }),
                         level = if (mine) mic else if (user == chip?.user) 0f else if (look.ring > 0.5f || live.talkers.size <= 1) heard else heard * 0.6f,
                         dragged = mine && dragAt != null,
@@ -365,7 +365,7 @@ internal fun CallTop(
                     }
                     // Without the bar: a tap on a push pill (or the chip) opens the floating chat's drawer, a swipe up puts it away.
                     if (floating != null && look.ring > 0.5f && look.video < 0.01f) {
-                        if (chip != null && user == chip.user) ChipRing(chip, look)
+                        if (chip != null && user == chip.user) ChipBadge(chip, look)
                         Box(
                             Modifier.at(look).testTag(if (user == chip?.user) "call-chip" else "call-pill-tap-${user.ifEmpty { "me" }}")
                                 .pointerInput(chat) { detectTapGestures { floating.onPill(chat) } }

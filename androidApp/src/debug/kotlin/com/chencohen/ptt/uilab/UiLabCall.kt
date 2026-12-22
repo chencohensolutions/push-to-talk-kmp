@@ -201,7 +201,7 @@ internal fun CallLayer(
             looks.filterKeys { it.startsWith("p:") && it != ME_KEY }.forEach { (key, look) ->
                 if (look.ring < 0.5f || look.video > 0.01f) return@forEach
                 val user = key.removePrefix("p:")
-                floating.chip?.takeIf { user == chipUser }?.let { com.chencohen.ptt.ui.live.ChipRing(it, look) }
+                floating.chip?.takeIf { user == chipUser }?.let { com.chencohen.ptt.ui.live.ChipBadge(it, look) }
                 Box(
                     Modifier.offset(look.x.dp, look.y.dp).size(look.w.coerceAtLeast(0f).dp, look.h.coerceAtLeast(0f).dp)
                         .testTag(if (user == chipUser) "lab-chip" else "lab-pill-tap-$user")

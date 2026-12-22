@@ -73,7 +73,7 @@ class FloatChipTest {
         at(1_000, listOf(theirs("testbot")))
         at(2_000)
         chips.hold(true)
-        assertEquals(1f, assertNotNull(at(11_900)).left(11_900), "full while held")
+        assertTrue(assertNotNull(at(11_900)).holding, "its time stands still while held")
         assertNotNull(at(30_000, listOf(mine("testbot"))), "however long I talk")
         chips.hold(false)
         assertTrue(assertNotNull(at(30_100, listOf(mine("testbot")))).holding, "my last words still go out")
@@ -81,7 +81,7 @@ class FloatChipTest {
         assertEquals(30_200L, after.since)
         assertTrue(after.sentShown(30_300))
         assertFalse(after.sentShown(30_200 + FloatChip.SENT_MS))
-        assertEquals(0.5f, after.left(35_200))
+        assertNotNull(at(40_199))
         assertNull(at(40_200))
     }
 

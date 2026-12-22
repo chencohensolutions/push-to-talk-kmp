@@ -659,12 +659,12 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   he stopped transmitting", "tapping on his face will open the floating window"; Fable's A of
   docs/screens/mocks/pill-reply; shared `FloatChip`, `FloatChipTest`; `ui/live/ChipParts.kt`). Before (2026-12-19) it
   shrank at once to a 28 dp face for 30 s that only opened the drawer.
-  - **They stopped**: the face stays where it is (44 dp). Its ring stops moving and goes from their colour to grey, an
-    arc on it empties clockwise over the 10 s (`FloatChip.SHOW_MS`), and a grey ■ sits on the face's lower right
-    (`call-chip`, `call-chip-stopped`; the chat's unread count above it, `call-chip-unread`). Never teal, never red.
+  - **They stopped**: the face stays where it is (44 dp). Its ring stops moving and goes from their colour to grey,
+    and a grey ■ sits on the face's lower right. Nothing shows how much of the 10 s (`FloatChip.SHOW_MS`) is left
+    (2026-12-22, hen: "i don't want the countdown Indication"; the mock's emptying arc is gone) (`call-chip`, `call-chip-stopped`; the chat's unread count above it, `call-chip-unread`). Never teal, never red.
   - **Push in Silence's place** (48 dp, coral, round the same centre; `call-chip-push`): held it talks to them, let go
-    it sends; a tap sends nothing. While held it glows with my voice, my time is under it (`call-chip-time`), the arc is
-    full and stands still, and no pill of mine comes beside theirs. No slides on it: hands-free is in the drawer. In a
+    it sends; a tap sends nothing. While held it glows with my voice, my time is under it (`call-chip-time`), the 10 s
+    stand still, and no pill of mine comes beside theirs. No slides on it: hands-free is in the drawer. In a
     chat I silenced the lit Silence stays there instead, so it can be undone.
   - **After my answer** a coral ✓ takes the ■'s place for 1.5 s (`call-chip-sent`) and a fresh 10 s starts.
   - **A tap on the face opens the floating chat's drawer**, a swipe up puts the pill away, a new voice of theirs makes it

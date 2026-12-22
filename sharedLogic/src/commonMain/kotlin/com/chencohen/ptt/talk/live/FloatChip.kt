@@ -3,8 +3,8 @@ package com.chencohen.ptt.talk.live
 /**
  * Their pill after their voice or video ended outside the app: it stays where it was for [FloatChip.SHOW_MS] so I can
  * answer (2026-12-22, hen: "when someone sends me audio or video, i want that his pill will stay for 10 seconds after it
- * end so i can reply to his easily"; docs/screens/mocks/pill-reply). Their face with a still grey ring that empties as
- * the time goes and a ■ on it (they stopped), and Push in Silence's place: held, it talks to [chat]. A tap on the face
+ * end so i can reply to his easily"; docs/screens/mocks/pill-reply). Their face with a still grey ring and a ■ on it (they
+ * stopped; no countdown, hen the same day), and Push in Silence's place: held, it talks to [chat]. A tap on the face
  * opens the floating chat, a swipe up puts it away, and a new voice there makes it the live pill again. [user] is whose
  * face it shows, [since] when the time started: their voice's end, or my answer's.
  */
@@ -12,16 +12,13 @@ data class ChipItem(
     val chat: String,
     val user: String,
     val since: Long,
-    /** I hold its Push, or my push there goes out: the time stands still and full. */
+    /** I hold its Push, or my push there goes out: the time stands still. */
     val holding: Boolean = false,
     /** When my answer from its Push went out (0: none yet): a ✓ on the face for [FloatChip.SENT_MS]. */
     val repliedAt: Long = 0L,
 ) {
     /** When it goes by itself (never while [holding]). */
     val until: Long get() = if (holding) Long.MAX_VALUE else since + FloatChip.SHOW_MS
-
-    /** How much of its time is left at [now], 1 to 0. */
-    fun left(now: Long): Float = if (holding) 1f else ((until - now).toFloat() / FloatChip.SHOW_MS).coerceIn(0f, 1f)
 
     /** The ✓ of my answer shows at [now]. */
     fun sentShown(now: Long): Boolean = !holding && repliedAt > 0L && now - repliedAt < FloatChip.SENT_MS
