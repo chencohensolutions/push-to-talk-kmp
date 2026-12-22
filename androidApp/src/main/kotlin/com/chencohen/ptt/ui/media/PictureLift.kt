@@ -24,8 +24,8 @@ import com.chencohen.ptt.ui.style.LibraryColors
  * both edges of the screen, so only those two show. In the chat a message's parts are rows of the list, each drawn in
  * its own place and some over others (the read faces' rows), so the shadow isn't the picture's to draw there: the part
  * over it and the part under it draw what falls on them ([pictureShade]). Where the parts are one column the picture
- * casts it itself ([castShade]). On the dark page it is white, a soft glow (2026-12-22, hen: "the shadow behind images
- * should be white in dark mode"): a black one hardly showed there.
+ * casts it itself ([castShade]). On the dark page it is a dark gray (2026-12-22, hen: "make the shadow dark gray in dark
+ * mode"), a little lighter than the page: a black one hardly showed there, and hen didn't like a white one.
  */
 
 private val UNDER = 16.dp
@@ -34,8 +34,10 @@ private val OVER = 8.dp
 /** The shadow's [color], and how strong it is where it meets the picture. */
 private class ShadeDepth(val color: Color, val under: Float, val over: Float)
 
+private val DARK_GRAY = Color(0xFF3C403F)
+
 @Composable
-private fun shadeDepth() = if (LibraryColors.Background.luminance() < 0.5f) ShadeDepth(Color.White, under = 0.32f, over = 0.18f) else ShadeDepth(Color.Black, under = 0.32f, over = 0.18f)
+private fun shadeDepth() = if (LibraryColors.Background.luminance() < 0.5f) ShadeDepth(DARK_GRAY, under = 0.85f, over = 0.5f) else ShadeDepth(Color.Black, under = 0.32f, over = 0.18f)
 
 /** [color] at [depth] at [edge], easing to nothing [length] further ([down] or up), from [left] over [width]. */
 private fun DrawScope.shade(color: Color, edge: Float, length: Float, down: Boolean, depth: Float, left: Float, width: Float) {
