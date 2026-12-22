@@ -18,23 +18,14 @@ class HandScaleTest {
     }
 
     @Test
-    fun aDragMovesTheValueItHasWhereverItStarts() {
-        assertEquals(1.4f, light.dragged(1f, 0.1f), 0.001f)
-        assertEquals(0.6f, light.dragged(1f, -0.1f), 0.001f)
-        assertEquals(1f, light.dragged(1f, 0f), 0.001f)
-        assertEquals(2f, light.dragged(1.9f, 0.9f), "it stops at the end")
-    }
-
-    @Test
     fun aFingerCatchesInTheMiddle() {
         assertEquals(0f, light.tapped(0.51f))
-        assertEquals(0f, light.dragged(0.4f, -0.105f))
         assertEquals(0.01f, focus.tapped(0.01f), 0.001f)
     }
 
     @Test
     fun thereAreNoSteps() {
-        val places = (0..1000).map { focus.dragged(0f, it / 1000f) }
+        val places = (0..1000).map { focus.tapped(it / 1000f) }
         assertEquals(1001, places.distinct().size)
     }
 

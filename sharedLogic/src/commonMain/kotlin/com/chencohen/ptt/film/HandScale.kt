@@ -5,7 +5,8 @@ import kotlin.math.abs
 /**
  * A camera slider's scale, for focus, light and colour (2026-12-22, hen: "tappable to set exactly on the scale, and
  * also with gestures left and right to tweak the current value more or less"). A tap sets the value under the finger;
- * a drag, from anywhere on it, moves the value it has as far as the finger goes. There are no steps ("the sliders should
+ * a drag, from anywhere on it, moves the value's place as far as the finger goes, and a slide from its button does too
+ * ([HandSlide]). There are no steps ("the sliders should
  * feel continuous", hen the same day): the camera takes the nearest value it has. [rest], when there is one, is the
  * middle a finger catches on (0: as the camera has it).
  */
@@ -16,12 +17,6 @@ class HandScale(val min: Float, val max: Float, val rest: Float?) {
     /** Where [value] is on the scale, 0 to 1. */
     fun place(value: Float): Float = ((value - min) / (max - min)).coerceIn(0f, 1f)
 
-    /**
-     * The value while a drag goes on: [from] as it began, [moved] the finger's whole way since, as a share of the
-     * scale's width (left is less). Counted from the beginning, so catching on [rest] doesn't hold a drag back.
-     */
-    fun dragged(from: Float, moved: Float): Float = settled((from + (max - min) * moved * DRAG).coerceIn(min, max))
-
     /** Where a finger feels a tick: the ends and [rest]. */
     fun ticks(value: Float): Boolean = value == min || value == max || value == rest
 
@@ -31,9 +26,6 @@ class HandScale(val min: Float, val max: Float, val rest: Float?) {
     }
 
     companion object {
-        /** A drag across the whole scale changes the value by this much of it. */
-        const val DRAG = 1f
-
         /** How near [rest] counts as on it, as a share of the scale. */
         const val CATCH = 0.012f
     }

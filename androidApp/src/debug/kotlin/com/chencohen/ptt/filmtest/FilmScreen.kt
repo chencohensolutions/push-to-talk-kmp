@@ -11,18 +11,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -84,20 +83,27 @@ import com.chencohen.ptt.film.FilmPlaces
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.HandScale
+import com.chencohen.ptt.film.HandSlide
+import com.chencohen.ptt.film.LightScale
 import com.chencohen.ptt.film.ZoomDial
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** What the phone keeps of the screen for its cutout and bars, in dp. */
 data class FilmEdges(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f)
 
-private enum class Dial { Focus, Light, Colour, Zoom }
+private enum class Dial { Focus, Light, Colour, Iso, Shutter, Zoom }
 
 /** Focus as it lies on its ruler: near at the left, far at the right (the camera counts the other way). */
 private val FOCUS = HandScale(0f, 1f, rest = null)
 private val SHARE = HandScale(-1f, 1f, rest = 0f)
 
 private const val MOVE = 300
+
+/** A press on a zoom button this long leaves the dial open. */
+private const val HOLD_MS = 500L
 
 /**
  * Talk's camera (hen chose Fable's design A, 2026-12-22; docs/screens/film-test.md): the picture fills the screen, what a
@@ -125,6 +131,13 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
     val density = LocalDensity.current.density
     val touch = LocalHapticFeedback.current
     var open by remember { mutableStateOf<Dial?>(null) }
+    // The ruler a finger slides from its button, and what it is pulling at.
+    var slid by remember { mutableStateOf<Dial?>(null) }
+    var pull by remember { mutableStateOf<HandSlide.Pull?>(null) }
+    var told by remember { mutableStateOf<String?>(null) }
+    var telling by remember { mutableStateOf(0) }
+    LaunchedEffect(telling) { if (told != null) { delay(3_000); told = null } }
+    fun tell(words: String) { told = words; telling++ }
     var settings by remember { mutableStateOf(false) }
     var card by remember { mutableStateOf(false) }
     var grid by remember { mutableStateOf(false) }
@@ -144,7 +157,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
                 fingers.left = nanos()
             }
             if (idle > 5_000_000_000 && card) card = false
-            resting = now.filming && open == null && !card && idle > 4_000_000_000
+            resting = now.filming && open == null && slid == null && !card && idle > 4_000_000_000
         }
     }
     LaunchedEffect(state.filming) { settings = false; card = false; open = null; fingers.last = nanos() }
@@ -160,9 +173,9 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val x = down.position.x / density
                 val y = down.position.y / density
-                // While resting the first touch only wakes the screen, but a moment can't wait for that: Stop, Photo, Mark and Resume answer.
+                // While resting the first touch only wakes the screen, but a moment can't wait for that: the buttons below and Resume answer.
                 val p = places0
-                val answers = p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220
+                val answers = p.hands.any { it.holds(x, y) } || p.zoom.any { it.holds(x, y) } || p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220
                 val swallow = resting && !answers
                 fingers.down = true
                 fingers.last = nanos()
@@ -170,10 +183,13 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
                 if (swallow) down.consume()
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (swallow) event.changes.forEach { it.consume() }
+                    // While a finger slides, nothing answers another one.
+                    val sliding = fingers.sliding
+                    event.changes.forEach { if (swallow || sliding != null && it.id != sliding) it.consume() }
                     fingers.last = nanos()
                 } while (event.changes.any { it.pressed })
                 fingers.down = false
+                fingers.sliding = null
             }
         },
     ) {
@@ -187,17 +203,47 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
         if (grid) Grid()
 
         // Above: what it is doing, and for whom.
-        Top(state, places, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
+        Top(state, places, told, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
         if (numbers && state.filming && !card) {
             Words(state.numbers, FilmType.Small, Modifier.absoluteOffset(places.rowStart.dp, (places.notices + if (state.paused) 36 else 0).dp).widthIn(max = 300.dp).background(FilmColors.Panel, RoundedCornerShape(14.dp)).padding(10.dp, 7.dp).testTag("film-numbers"), lines = 8)
         }
 
         // Below: the thumb's.
-        Hands(state, camera, places, open, dim, onOpen = { open = it })
-        Zooms(state, camera, places, dim, onOpen = { open = Dial.Zoom })
-        Ruler(state, camera, places, open)
-        Strips(state, camera, places, hidden = open != null)
-        GoAndStop(state, places, least, hinted = open == null, film)
+        val buzz = buzzing()
+        LaunchedEffect(state.choice.hand.exposure != null) { if (now.choice.hand.exposure != null) tell("Light by hand · Auto gives it back") }
+        val hands = remember(camera) { FilmHands({ now }, camera, buzz) }
+        val scope = rememberCoroutineScope()
+        val leaving = remember { arrayOfNulls<Job>(1) }
+        // One button's finger: press and slide on, or a tap ([tap]).
+        fun slideOf(dial: Dial, tap: (Long) -> Unit) = object : SlideTold {
+            override fun look() = if (hands.refusal(dial) == null) hands.look(dial) else null
+            override fun refused() = tell(hands.refusal(dial).orEmpty())
+            override fun shown(finger: PointerId) {
+                leaving[0]?.cancel()
+                fingers.sliding = finger
+                pull = null
+                slid = dial
+            }
+            override fun pulled(to: HandSlide.Pull?) {
+                pull = to
+                touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            override fun lifted() {
+                fingers.sliding = null
+                open = null
+                leaving[0] = scope.launch { delay(HandSlide.LINGER_MS); slid = null; pull = null }
+            }
+            override fun tapped(ms: Long) {
+                fingers.sliding = null
+                slid = null
+                tap(ms)
+            }
+        }
+        Hands(state, hands, places, slid ?: open, slid, dim, open, { open = it }, ::slideOf)
+        Zooms(state, camera, places, slid, dim, { open = Dial.Zoom }, ::slideOf)
+        Ruler(hands, places, slid ?: open, if (slid != null) pull else null)
+        Strips(state, camera, places, hidden = open != null || slid != null)
+        GoAndStop(state, places, least, hinted = open == null && slid == null, film)
         AnimatedVisibility(state.filming, enter = fadeIn(tween(MOVE)) + scaleIn(tween(MOVE), 0.6f), exit = fadeOut(tween(MOVE))) {
             Box(Modifier.fillMaxSize()) {
                 Mark(state, places, less) { open = null; touch.performHapticFeedback(HapticFeedbackType.LongPress); camera.mark() }
@@ -222,6 +268,9 @@ private class Fingers {
 
     /** When a ruler last left by itself. */
     @Volatile var left = 0L
+
+    /** The finger that slides from a button. */
+    @Volatile var sliding: PointerId? = null
 }
 
 private fun nanos() = System.nanoTime()
@@ -318,7 +367,7 @@ private fun Grid() = Canvas(Modifier.fillMaxSize()) {
 
 @Composable
 private fun BoxScope.Top(
-    state: FilmState, places: FilmPlaces, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
+    state: FilmState, places: FilmPlaces, told: String?, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
 ) {
     val choice = state.choice
     val room = FilmRoom.seconds(state.free, choice.written)
@@ -335,6 +384,7 @@ private fun BoxScope.Top(
             }
         }
         Column(line.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (told != null) Notice(told, "film-notice")
             if (state.camera.isNotEmpty()) Notice(state.camera, "film-camera")
             if (state.message.isNotEmpty()) Notice(state.message, "film-message", lines = 6)
         }
@@ -379,7 +429,8 @@ private fun BoxScope.Top(
         Spacer(Modifier.weight(1f))
         SoundLevel(camera, choice.natural, dim, onCard)
     }
-    if (state.paused) Box(Modifier.absoluteOffset(places.rowStart.dp, places.notices.dp)) { Notice("Still filming · the live film waits", "film-notice", icon = true) }
+    if (told != null) Box(Modifier.absoluteOffset(places.rowStart.dp, places.notices.dp)) { Notice(told, "film-notice") }
+    else if (state.paused) Box(Modifier.absoluteOffset(places.rowStart.dp, places.notices.dp)) { Notice("Still filming · the live film waits", "film-notice", icon = true) }
     else if (choice.held) Box(Modifier.absoluteOffset(places.rowStart.dp, places.notices.dp)) { Passing(choice.spot) { Notice("Locked · tap the picture to free", "film-notice") } }
 }
 
@@ -422,18 +473,18 @@ private fun SettingsPill(state: FilmState, open: Boolean, modifier: Modifier, pl
     }
 }
 
-/** How loud it is, ten times a second; orange once it distorts. */
+/** How loud it is, left over right, ten times a second; orange once it distorts. */
 @Composable
 private fun SoundLevel(camera: FilmActions, natural: Boolean, dim: Modifier, press: () -> Unit) {
-    var level by remember { mutableStateOf<FilmLevel?>(null) }
+    var level by remember { mutableStateOf<List<FilmLevel>?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
             level = camera.level()
             delay(100)
         }
     }
-    val hot = level?.hot == true
-    TopPill((if (hot) Modifier else dim).testTag("film-sound").press(press = press), if (hot) Color(0xA8000000) else FilmColors.Scrim, if (hot) FilmColors.Warning else null) {
+    val hot = level.orEmpty().any { it.hot }
+    TopPill((if (hot) Modifier else dim).testTag("film-sound").press(press = press), if (hot) Color(0xA8000000) else FilmColors.Scrim, if (hot) FilmColors.Warning else null, 34.dp) {
         val ink = if (hot) FilmColors.Warning else FilmColors.Text
         FilmIcon(FilmIcons.Mic, 16.dp, ink)
         Spacer(Modifier.width(6.dp))
@@ -441,11 +492,20 @@ private fun SoundLevel(camera: FilmActions, natural: Boolean, dim: Modifier, pre
             Words("Natural", FilmType.SmallStrong, color = ink)
             Spacer(Modifier.width(6.dp))
         }
-        val share by animateFloatAsState(level?.share ?: 0f, tween(100))
-        Canvas(Modifier.size(40.dp, 6.dp)) {
-            val round = CornerRadius(size.height / 2)
-            drawRoundRect(Color(0x3DFFFFFF), cornerRadius = round)
-            if (share > 0f) drawRoundRect(ink, size = Size(maxOf(size.width * share, size.height), size.height), cornerRadius = round)
+        Column {
+            listOf("L", "R").forEachIndexed { i, side ->
+                val one = level?.getOrNull(i)
+                val colour = if (one?.hot == true) FilmColors.Warning else FilmColors.Text
+                val share by animateFloatAsState(one?.share ?: 0f, tween(100))
+                Row(Modifier.height(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Words(side, FilmType.Side, Modifier.width(11.dp), color = colour)
+                    Canvas(Modifier.size(56.dp, 5.dp)) {
+                        val round = CornerRadius(size.height / 2)
+                        drawRoundRect(Color(0x3DFFFFFF), cornerRadius = round)
+                        if (share > 0f) drawRoundRect(colour, size = Size(maxOf(size.width * share, size.height), size.height), cornerRadius = round)
+                    }
+                }
+            }
         }
     }
 }
@@ -544,35 +604,140 @@ private fun LiveCard(state: FilmState, camera: FilmActions, numbers: Boolean, on
 
 // ---- the bottom ----
 
+/** Focus, Light, Colour, ISO and Shutter: press and slide, or tap to leave the ruler open. */
 @Composable
-private fun Hands(state: FilmState, camera: FilmActions, places: FilmPlaces, open: Dial?, dim: Modifier, onOpen: (Dial?) -> Unit) {
-    val choice = state.choice
-    val hand = choice.hand
-    val last = remember { LongArray(3) }
-    // A second tap soon after the first gives a white button back to the camera.
-    fun press(dial: Dial, own: Boolean, back: FilmChoice) {
-        val twice = nanos() - last[dial.ordinal] < 300_000_000
-        last[dial.ordinal] = nanos()
-        if (twice && !own) {
-            camera.choose(back)
-            onOpen(null)
-        } else {
-            onOpen(if (open == dial) null else dial)
+private fun Hands(state: FilmState, hands: FilmHands, places: FilmPlaces, shown: Dial?, slid: Dial?, dim: Modifier, open: Dial?, onOpen: (Dial?) -> Unit, told: (Dial, (Long) -> Unit) -> SlideTold) {
+    val last = remember { LongArray(Dial.entries.size) }
+    val opened by rememberUpdatedState(open)
+    Dial.entries.forEach { dial ->
+        if (dial == Dial.Zoom || state.isos == null && (dial == Dial.Iso || dial == Dial.Shutter)) return@forEach
+        val look = hands.look(dial, state)
+        val box = places.hands[dial.ordinal]
+        val rests = if (slid != null && slid != dial) Modifier.alpha(0.4f) else if (look.own && shown != dial) dim else Modifier
+        HandButton(
+            look, box, shown == dial, hands.refusal(dial) != null,
+            rests,
+            Modifier.slides(places, box) {
+                told(dial) {
+                    // A second tap soon after the first gives a white button back to the camera.
+                    val twice = nanos() - last[dial.ordinal] < 300_000_000
+                    last[dial.ordinal] = nanos()
+                    val at = hands.look(dial)
+                    if (twice && !at.own) {
+                        at.free?.invoke()
+                        onOpen(null)
+                    } else {
+                        onOpen(if (opened == dial) null else dial)
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** What each of the five and the zoom can do, and how its ruler looks; [now] is the screen's state at any moment. */
+private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val buzz: (Boolean) -> Unit) {
+    /** Why [dial] can't do anything now, or null. */
+    fun refusal(dial: Dial): String? = when {
+        dial == Dial.Light && now().choice.hand.exposure != null -> "Light by hand · Auto gives it back"
+        dial == Dial.Focus && !now().focuses -> "This lens can't focus"
+        else -> null
+    }
+
+    private fun set(next: FilmChoice, notch: Boolean) {
+        if (next == now().choice) return
+        buzz(notch)
+        camera.choose(next)
+    }
+
+    private fun hand(notch: Boolean, change: (FilmHand) -> FilmHand) = now().choice.let { set(it.copy(hand = change(it.hand)), notch) }
+
+    fun look(dial: Dial, state: FilmState = now()): RulerLook {
+        val choice = state.choice
+        val hand = choice.hand
+        return when (dial) {
+            Dial.Focus -> {
+                val locked = choice.held && hand.focus == null
+                val own = hand.focus == null && !choice.held
+                RulerLook(
+                    "Focus", FilmIcons.Focus, if (own) "Auto" else if (locked) "Locked" else "By hand", "film-focus",
+                    List(17) { Tick(it / 16f, if (it % 4 == 0) 1 else 0) }, "Near" to "Far", 1 - (hand.focus ?: camera.focusNow), own, locked,
+                    set = { at ->
+                        val place = FOCUS.tapped(at)
+                        now().choice.let { set(it.copy(hand = it.hand.copy(focus = 1 - place), spot = if (it.held) it.spot else null), FOCUS.ticks(place)) }
+                    },
+                    free = { camera.choose(now().choice.focusFreed()) },
+                )
+            }
+            Dial.Light -> {
+                val locked = choice.held && hand.light == 0f
+                val own = hand.light == 0f && !choice.held
+                RulerLook(
+                    "Light", FilmIcons.Light, if (own) "Auto" else if (locked) "Locked" else signed(hand.light * 2), "film-light",
+                    List(17) { Tick(it / 16f, if (it == 8) 2 else if (it % 4 == 0) 1 else 0, if (it % 4 == 0) signed(it / 4f - 2).removeSuffix(".0") else null) },
+                    at = SHARE.place(hand.light), own = own, locked = locked, fromMiddle = true,
+                    set = { at -> SHARE.tapped(at).let { v -> hand(SHARE.ticks(v)) { it.copy(light = v) } } },
+                    free = { camera.choose(now().choice.lightFreed()) },
+                )
+            }
+            Dial.Colour -> {
+                val locked = choice.colourLock && hand.warmth == 0f
+                val own = hand.warmth == 0f && !choice.colourLock
+                RulerLook(
+                    "Colour", FilmIcons.Colour, if (locked) "Locked" else if (own) "Auto" else if (hand.warmth > 0) "Warmer" else "Cooler", "film-warmth",
+                    List(5) { Tick(it / 4f, if (it == 2) 2 else 1) }, "Cooler" to "Warmer", SHARE.place(hand.warmth), own, locked, colours = true,
+                    set = { at -> SHARE.tapped(at).let { v -> hand(SHARE.ticks(v)) { it.copy(warmth = v) } } },
+                    free = { camera.choose(now().choice.colourFreed()) },
+                    lock = { now().choice.let { camera.choose(it.copy(colourLock = true, hand = it.hand.copy(warmth = 0f))) } },
+                )
+            }
+            Dial.Iso, Dial.Shutter -> exposure(dial, state)
+            Dial.Zoom -> {
+                val scale = ZoomDial(state.least, state.most)
+                RulerLook(
+                    "Zoom", FilmIcons.Zoom, ZoomDial.words(choice.zoom), "film-zoom",
+                    scale.steps.map { Tick(scale.place(it), 1, ZoomDial.words(it).removeSuffix("×")) }, at = scale.place(choice.zoom),
+                    set = { at -> scale.tapped(at).let { set(now().choice.copy(zoom = it), scale.ticks(it)) } },
+                )
+            }
         }
     }
-    val focusOwn = hand.focus == null && !choice.held
-    HandPill("Focus", FilmIcons.Focus, "film-focus", places.hands[0], if (choice.held && hand.focus == null) "Locked" else if (focusOwn) "Auto" else "By hand", focusOwn, choice.held && hand.focus == null, open == Dial.Focus, dim, hand.focus?.let { 1 - it }) {
-        press(Dial.Focus, focusOwn, choice.focusFreed())
-    }
-    val lightLocked = choice.held && hand.light == 0f
-    val lightOwn = hand.light == 0f && !choice.held
-    HandPill("Light", FilmIcons.Light, "film-light", places.hands[1], if (lightLocked) "Locked" else if (lightOwn) "Auto" else signed(hand.light * 2), lightOwn, lightLocked, open == Dial.Light, dim, null) {
-        press(Dial.Light, lightOwn, choice.lightFreed())
-    }
-    val colourLocked = choice.colourLock && hand.warmth == 0f
-    val colourOwn = hand.warmth == 0f && !choice.colourLock
-    HandPill("Colour", FilmIcons.Colour, "film-warmth", places.hands[2], if (colourLocked) "Locked" else "Auto", colourOwn, colourLocked, open == Dial.Colour, dim, if (hand.warmth == 0f) null else SHARE.place(hand.warmth), colours = true) {
-        press(Dial.Colour, colourOwn, choice.colourFreed())
+
+    private fun exposure(dial: Dial, state: FilmState): RulerLook {
+        val isos = state.isos ?: 100..100
+        val iso = LightScale(isos.first.toDouble(), isos.last.toDouble())
+        val time = LightScale.shutter(state.shutters ?: 1_000_000L..1_000_000L, state.choice.fps)
+        val own = state.choice.hand.exposure == null
+        val is0 = state.choice.hand.exposure ?: camera.exposureNow
+        // Taking one takes both: the other starts as the camera has it, inside what can be set.
+        fun take(at: Float, change: (FilmExposure) -> FilmExposure) = hand(iso.ends(at)) { was ->
+            val from = was.exposure ?: camera.exposureNow.let { FilmExposure(it.iso.coerceIn(isos), it.shutter.coerceIn(time.min.toLong(), time.max.toLong())) }
+            was.copy(exposure = change(from))
+        }
+        val free = { camera.choose(now().choice.let { it.copy(hand = it.hand.copy(exposure = null)) }) }
+        return if (dial == Dial.Iso) {
+            // A line each third of a stop.
+            val lines = kotlin.math.round(kotlin.math.log2(iso.max / iso.min) * 3).toInt().coerceAtLeast(1)
+            val numbers = listOf(25, 100, 400, 1600, 3200)
+            RulerLook(
+                "ISO", null, if (own) "Auto" else "${is0.iso}", "film-iso",
+                List(lines + 1) { i ->
+                    val value = iso.tapped(i / lines.toFloat())
+                    Tick(i / lines.toFloat(), if (i % 3 == 0) 1 else 0, numbers.firstOrNull { i % 3 == 0 && kotlin.math.abs(value / it - 1) < 0.05 }?.toString())
+                },
+                at = iso.place(is0.iso.toDouble()), own = own, camera = "${is0.iso}", short = "${is0.iso}",
+                set = { at -> take(at) { it.copy(iso = iso.tapped(at).roundToInt()) } }, free = free,
+            )
+        } else {
+            val numbers = mapOf(20_000 to "20k", 8_000 to "8k", 2_000 to "2k", 500 to "500", 125 to "125", 30 to "30")
+            RulerLook(
+                "Shutter", FilmIcons.Shutter, if (own) "Auto" else LightScale.words(is0.shutter) + " s", "film-shutter",
+                listOf(20_000, 8_000, 4_000, 2_000, 1_000, 500, 250, 125, 60, 30).map { it to 1e9 / it }.filter { (_, ns) -> ns >= time.min * 0.97 && ns <= time.max * 1.01 }
+                    .map { (part, ns) -> Tick(time.place(ns), 1, numbers[part]) },
+                at = time.place(is0.shutter.toDouble()), own = own, camera = LightScale.words(is0.shutter), short = LightScale.short(is0.shutter),
+                set = { at -> take(at) { it.copy(shutter = time.tapped(at).toLong()) } }, free = free,
+            )
+        }
     }
 }
 
@@ -586,118 +751,43 @@ private fun signed(value: Float): String {
     return (if (tenths > 0) "+" else if (tenths < 0) "−" else "") + if (tenths == 0) "0" else "${kotlin.math.abs(tenths) / 10}.${kotlin.math.abs(tenths) % 10}"
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** The zoom buttons: a tap jumps, a slide from any of them moves the zoom there is, a long hold leaves the dial open. */
 @Composable
-private fun Zooms(state: FilmState, camera: FilmActions, places: FilmPlaces, dim: Modifier, onOpen: () -> Unit) {
+private fun Zooms(state: FilmState, camera: FilmActions, places: FilmPlaces, slid: Dial?, dim: Modifier, onOpen: () -> Unit, told: (Dial, (Long) -> Unit) -> SlideTold) {
     val choice = state.choice
     val now by rememberUpdatedState(state)
     val chosen = state.zooms.indexOfLast { it <= choice.zoom + 0.01f }.coerceAtLeast(0)
-    val first = places.zoom.first()
-    val lastBox = places.zoom.last()
-    val all = FilmBox(minOf(first.x, lastBox.x), minOf(first.y, lastBox.y), maxOf(first.right, lastBox.right) - minOf(first.x, lastBox.x), maxOf(first.bottom, lastBox.bottom) - minOf(first.y, lastBox.y))
-    Box(
-        // A drag across the buttons is the dial already.
-        Modifier.at(all).testTag("film-zoom").pointerInput(places) {
-            var from = 1f
-            var moved = 0f
-            detectDragGestures(onDragStart = { from = now.choice.zoom; moved = 0f; onOpen() }) { change, by ->
-                change.consume()
-                moved += (if (places.wide) -by.y else by.x) / (232 * density)
-                val s = now
-                camera.choose(s.choice.copy(zoom = ZoomDial(s.least, s.most).dragged(from, moved)))
-            }
-        },
-    ) {
-        places.zoom.forEachIndexed { i, box ->
-            val on = i == chosen
-            Box(
-                Modifier.at(box.copy(x = box.x - all.x, y = box.y - all.y)).then(if (on) Modifier else dim).testTag("film-zoom-${state.zooms[i]}")
-                    .combinedClickable(remember { MutableInteractionSource() }, null, onLongClick = onOpen) { camera.choose(choice.copy(zoom = state.zooms[i])) },
-                Alignment.Center,
-            ) {
-                Box(Modifier.size(if (on) 44.dp else 36.dp).background(if (on) FilmColors.Hand else FilmColors.Deep, CircleShape), Alignment.Center) {
-                    Words(if (on) ZoomDial.words(choice.zoom) else ZoomDial.words(state.zooms[i]).removeSuffix("×"), if (on) FilmType.CaptionStrong else FilmType.Caption, color = if (on) FilmColors.Ink else FilmColors.Text)
-                }
+    places.zoom.forEachIndexed { i, box ->
+        val on = i == chosen
+        val rests = if (slid != null && slid != Dial.Zoom) Modifier.alpha(0.4f) else if (on) Modifier else dim
+        Box(
+            Modifier.at(box).then(rests).testTag("film-zoom-${state.zooms[i]}").slides(places, box) {
+                told(Dial.Zoom) { ms -> if (ms >= HOLD_MS) onOpen() else now.let { camera.choose(it.choice.copy(zoom = it.zooms[i])) } }
+            },
+            Alignment.Center,
+        ) {
+            Box(Modifier.size(if (on) 44.dp else 36.dp).background(if (on) FilmColors.Hand else FilmColors.Deep, CircleShape), Alignment.Center) {
+                Words(if (on) ZoomDial.words(choice.zoom) else ZoomDial.words(state.zooms[i]).removeSuffix("×"), if (on) FilmType.CaptionStrong else FilmType.Caption, color = if (on) FilmColors.Ink else FilmColors.Text)
             }
         }
     }
 }
 
-/** The one ruler: whichever button is open, or the zoom's dial. */
+/** The one ruler: whichever button is open or slides, or the zoom's dial. It grows out of its button. */
 @Composable
-private fun Ruler(state: FilmState, camera: FilmActions, places: FilmPlaces, open: Dial?) {
+private fun Ruler(hands: FilmHands, places: FilmPlaces, open: Dial?, pull: HandSlide.Pull?) {
     var shown by remember { mutableStateOf(Dial.Focus) }
     if (open != null) shown = open
-    val from = when (shown) {
-        Dial.Zoom -> 0.5f
-        else -> ((places.hands[shown.ordinal].centreX - places.ruler.x) / places.ruler.width).coerceIn(0f, 1f)
-    }
-    val origin = TransformOrigin(from, if (places.wide) 0.5f else 1f)
-    val buzz = buzzing()
-    val now by rememberUpdatedState(state)
-    var began by remember { mutableFloatStateOf(0f) }
-    fun set(next: FilmChoice, notch: Boolean) {
-        if (next == now.choice) return
-        buzz(notch)
-        camera.choose(next)
-    }
-    AnimatedVisibility(open != null, enter = fadeIn(tween(MOVE)) + scaleIn(tween(MOVE), 0.6f, origin), exit = fadeOut(tween(MOVE)) + scaleOut(tween(MOVE), 0.6f, origin), modifier = Modifier.at(places.ruler)) {
-        val choice = state.choice
-        val hand = choice.hand
-        when (shown) {
-            Dial.Focus -> {
-                fun to(place: Float) = set(now.choice.copy(hand = now.choice.hand.copy(focus = 1 - place), spot = if (now.choice.held) now.choice.spot else null), FOCUS.ticks(place))
-                val own = hand.focus == null && !choice.held
-                // On Auto the knob follows the lens.
-                var lens by remember { mutableFloatStateOf(1 - camera.focusNow) }
-                LaunchedEffect(own) { while (own) { lens = 1 - camera.focusNow; delay(100) } }
-                FilmRuler(
-                    RulerLook(
-                        "Focus", FilmIcons.Focus, if (own) "Auto" else if (hand.focus == null) "Locked" else "By hand", "film-focus-scale",
-                        List(17) { Tick(it / 16f, if (it % 4 == 0) 1 else 0) }, "Near" to "Far", hand.focus?.let { 1 - it } ?: lens, auto = hand.focus == null,
-                        tapped = { to(FOCUS.tapped(it)) }, dragBegan = { began = 1 - (now.choice.hand.focus ?: camera.focusNow) }, dragged = { to(FOCUS.dragged(began, it)) },
-                    ), Modifier.fillMaxSize(),
-                ) { RulerChip("Auto", "film-focus-auto", own) { camera.choose(choice.focusFreed()) } }
-            }
-            Dial.Light -> {
-                fun to(value: Float) = set(now.choice.copy(hand = now.choice.hand.copy(light = value)), SHARE.ticks(value))
-                val own = hand.light == 0f && !choice.held
-                FilmRuler(
-                    RulerLook(
-                        "Light", FilmIcons.Light, if (own) "Auto" else if (hand.light == 0f) "Locked" else signed(hand.light * 2), "film-light-scale",
-                        List(17) { Tick(it / 16f, if (it == 8) 2 else if (it % 4 == 0) 1 else 0, if (it % 4 == 0) signed(it / 4f - 2).removeSuffix(".0") else null) },
-                        at = SHARE.place(hand.light), auto = hand.light == 0f, fromMiddle = true,
-                        tapped = { to(SHARE.tapped(it)) }, dragBegan = { began = now.choice.hand.light }, dragged = { to(SHARE.dragged(began, it)) },
-                    ), Modifier.fillMaxSize(),
-                ) { RulerChip("Auto", "film-light-auto", own) { camera.choose(choice.lightFreed()) } }
-            }
-            Dial.Colour -> {
-                fun to(value: Float) = set(now.choice.copy(hand = now.choice.hand.copy(warmth = value)), SHARE.ticks(value))
-                val locked = choice.colourLock && hand.warmth == 0f
-                val own = hand.warmth == 0f && !choice.colourLock
-                FilmRuler(
-                    RulerLook(
-                        "Colour", FilmIcons.Colour, if (locked) "Locked" else if (own) "Auto" else if (hand.warmth > 0) "Warmer" else "Cooler", "film-warmth-scale",
-                        List(5) { Tick(it / 4f, if (it == 2) 2 else 1) }, "Cooler" to "Warmer", SHARE.place(hand.warmth), auto = own, locked = locked, colours = true,
-                        tapped = { to(SHARE.tapped(it)) }, dragBegan = { began = now.choice.hand.warmth }, dragged = { to(SHARE.dragged(began, it)) },
-                    ), Modifier.fillMaxSize(),
-                ) {
-                    RulerChip("Lock", "film-colour-lock", locked, FilmIcons.Lock) { camera.choose(if (locked) choice.colourFreed() else choice.copy(colourLock = true, hand = hand.copy(warmth = 0f))) }
-                    RulerChip("Auto", "film-warmth-auto", own) { camera.choose(choice.colourFreed()) }
-                }
-            }
-            Dial.Zoom -> {
-                val dial = remember(state.least, state.most) { ZoomDial(state.least, state.most) }
-                fun to(value: Float) = set(now.choice.copy(zoom = value), dial.ticks(value))
-                FilmRuler(
-                    RulerLook(
-                        "Zoom", FilmIcons.Zoom, ZoomDial.words(choice.zoom), "film-zoom-scale",
-                        dial.steps.map { Tick(dial.place(it), 1, ZoomDial.words(it).removeSuffix("×")) }, at = dial.place(choice.zoom),
-                        tapped = { to(dial.tapped(it)) }, dragBegan = { began = now.choice.zoom }, dragged = { to(dial.dragged(began, it)) },
-                    ), Modifier.fillMaxSize(),
-                ) {}
-            }
-        }
+    val from = if (shown == Dial.Zoom) places.zoom.first() else places.hands[shown.ordinal]
+    val band = places.ruler
+    val origin = TransformOrigin((from.centreX - band.x) / band.width, (from.centreY - band.y) / band.height)
+    // On Auto the knob follows the camera.
+    var beat by remember { mutableStateOf(0) }
+    LaunchedEffect(open != null) { while (open != null) { delay(100); beat++ } }
+    AnimatedVisibility(open != null, enter = fadeIn(tween(150)) + scaleIn(tween(150), 0.6f, origin), exit = fadeOut(tween(200)) + scaleOut(tween(200), 0.6f, origin), modifier = Modifier.at(band)) {
+        val look = beat.let { hands.look(shown) }
+        // Another control's ruler is another one, with its own touches.
+        key(shown) { FilmRuler(look, places.wide, pull, Modifier.fillMaxSize()) }
     }
 }
 
@@ -891,4 +981,11 @@ private fun GoAndStop(state: FilmState, places: FilmPlaces, least: Modifier, hin
         },
     )
     Under(stop, if (state.ending) "Saving…" else "Hold to end", least)
+}
+
+/** Something reached a place worth feeling. */
+@Composable
+private fun buzzing(): (Boolean) -> Unit {
+    val touch = LocalHapticFeedback.current
+    return { notch -> if (notch) touch.performHapticFeedback(HapticFeedbackType.LongPress) }
 }

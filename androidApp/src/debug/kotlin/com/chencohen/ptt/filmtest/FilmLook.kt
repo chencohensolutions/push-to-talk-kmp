@@ -66,6 +66,7 @@ internal object FilmColors {
 /** The app's text sizes (LibraryType), over a picture: numbers that change keep their width. */
 internal object FilmType {
     private fun of(size: Int, weight: FontWeight) = TextStyle(fontSize = size.sp, fontWeight = weight, color = FilmColors.Text, fontFeatureSettings = "tnum")
+    val Side = of(10, FontWeight.Bold).copy(lineHeight = 12.sp)
     val Tiny = of(11, FontWeight.SemiBold)
     val Small = of(12, FontWeight.Normal)
     val SmallStrong = of(12, FontWeight.SemiBold)
@@ -74,6 +75,7 @@ internal object FilmType {
     val Body = of(14, FontWeight.SemiBold)
     val BodyStrong = of(14, FontWeight.Bold)
     val Row = of(16, FontWeight.SemiBold)
+    val Value = of(20, FontWeight.Bold)
     val Title = of(22, FontWeight.Bold)
 
     /** Straight on the picture. */
@@ -88,6 +90,7 @@ internal object FilmIcons {
     val Up = icon("M6 15l6-6 6 6")
     val Light = icon(circle(12f, 12f, 3.8f) + "M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7")
     val Focus = icon("M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" + circle(12f, 12f, 2.6f))
+    val Shutter = icon(circle(12f, 12f, 8.8f) + "M12 3.2l4.4 7.6M19.6 7.6h-8.8M19.6 16.4l-4.4-7.6M12 20.8l-4.4-7.6M4.4 16.4h8.8M4.4 7.6l4.4 7.6")
     val Lock = icon("M7.2 11h9.6a2.2 2.2 0 0 1 2.2 2.2v5.1a2.2 2.2 0 0 1-2.2 2.2H7.2A2.2 2.2 0 0 1 5 18.3v-5.1A2.2 2.2 0 0 1 7.2 11zM8 11V8a4 4 0 0 1 8 0v3")
     val Colour = icon("M12 3.2c3.4 4 5.8 7 5.8 10.2a5.8 5.8 0 0 1-11.6 0C6.2 10.2 8.6 7.2 12 3.2zM9.2 13.6a2.9 2.9 0 0 0 2.3 2.7")
     val Flag = icon("M6 21V4M6 5h11l-2.5 4 2.5 4H6")

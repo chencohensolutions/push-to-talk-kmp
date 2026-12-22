@@ -5,9 +5,13 @@ import com.chencohen.ptt.film.FilmSpot
 
 /**
  * What can be set by hand, also while filming. [focus]: 0 far to 1 near; [light]: -1 to 1 over the brightness the phone
- * allows; [warmth]: -1 cool to 1 warm. Null focus and 0 for the others are the camera's own.
+ * allows; [warmth]: -1 cool to 1 warm. Null focus and 0 for the others are the camera's own. [exposure]: ISO and the
+ * shutter's time, always both, because the camera can't choose one of them alone; [light] waits meanwhile.
  */
-data class FilmHand(val focus: Float? = null, val light: Float = 0f, val warmth: Float = 0f)
+data class FilmHand(val focus: Float? = null, val light: Float = 0f, val warmth: Float = 0f, val exposure: FilmExposure? = null)
+
+/** [shutter]: how long each picture is lit, in nanoseconds. */
+data class FilmExposure(val iso: Int, val shutter: Long)
 
 /**
  * What to film with: [hdr], [liveHdr], [fps] and [originalBitrate] are what is asked; [FilmState.camera] says what the
@@ -65,17 +69,24 @@ data class FilmState(
     val sounds: List<Int> = FilmChoice.SOUNDS,
     /** The camera has a stabilizer here, so it can be turned on and off, also while filming. */
     val steadies: Boolean = false,
+    /** What ISO and the shutter's time (nanoseconds) can be set to; null when the camera doesn't let apps. */
+    val isos: IntRange? = null,
+    val shutters: LongRange? = null,
+    /** The lens in use can focus; the S25's widest can't. */
+    val focuses: Boolean = true,
     /** The last thing to say: where the films are, or what went wrong. */
     val message: String = "",
 )
 
-/** How loud it is: [share] from 0 (48 dB under full) to 1 (full); [hot]: it distorted in the last two seconds. */
+/** How loud one side is: [share] from 0 (48 dB under full) to 1 (full); [hot]: it distorted in the last two seconds. */
 data class FilmLevel(val share: Float, val hot: Boolean)
 
 /** What the camera's screen asks of the camera ([Filmer]). */
 interface FilmActions {
     /** Where the lens is now, 0 far to 1 near. */
     val focusNow: Float
+    /** What the camera lights the pictures with now. */
+    val exposureNow: FilmExposure
     fun choose(choice: FilmChoice)
     fun touch(spot: FilmSpot, hold: Boolean)
     fun film()
@@ -84,5 +95,6 @@ interface FilmActions {
     fun pause(on: Boolean)
     fun mark()
     fun unmark()
-    fun level(): FilmLevel?
+    /** Left and right; null when nothing is recorded. */
+    fun level(): List<FilmLevel>?
 }

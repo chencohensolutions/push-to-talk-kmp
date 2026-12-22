@@ -250,24 +250,32 @@ class FilmSound(context: Context, private val films: List<Track>, @Volatile var 
     @Volatile var mic = ""
         private set
 
-    // The loudest sample since the last look (0 to 32768), and how many pieces hit the top.
-    private val loudest = AtomicInteger()
-    private val clipped = AtomicInteger()
-    private val lately = AtomicInteger()
-    @Volatile private var clippedAt = 0L
+    /** One side: its loudest sample since the last look (0 to 32768), and when it last hit the top. */
+    private class Side {
+        val loudest = AtomicInteger()
+        val lately = AtomicInteger()
+        @Volatile var clippedAt = 0L
 
-    /** The loudest since the last call, in decibels under full (0: distorting, null: nothing came). */
-    fun peak(): Int? = loudest.getAndSet(0).takeIf { it > 0 }?.let { (20 * log10(it / 32768.0)).roundToInt() }
+        fun peak() = loudest.getAndSet(0).takeIf { it > 0 }?.let { "${(20 * log10(it / 32768.0)).roundToInt()}" } ?: "none"
+
+        fun level(): FilmLevel {
+            val most = lately.getAndSet(0)
+            val share = if (most == 0) 0f else ((20 * log10(most / 32768f) + 48) / 48).coerceIn(0f, 1f)
+            return FilmLevel(share, clippedAt != 0L && SystemClock.elapsedRealtime() - clippedAt < 2_000)
+        }
+    }
+
+    private val sides = listOf(Side(), Side())
+    private val clipped = AtomicInteger()
+
+    /** The loudest since the last call, left and right, in decibels under full (0: distorting). */
+    fun peak(): String = sides.joinToString(" / ") { it.peak() } + " dB"
 
     /** Pieces of sound so far (21 ms each) that hit full level: what a loud concert distorts. */
     val distorted: Int get() = clipped.get()
 
-    /** The loudest since the last call, and whether it distorted in the last two seconds. */
-    fun level(): FilmLevel {
-        val most = lately.getAndSet(0)
-        val share = if (most == 0) 0f else ((20 * log10(most / 32768f) + 48) / 48).coerceIn(0f, 1f)
-        return FilmLevel(share, clippedAt != 0L && SystemClock.elapsedRealtime() - clippedAt < 2_000)
-    }
+    /** The loudest since the last call, left and right, and whether it distorted in the last two seconds. */
+    fun level(): List<FilmLevel> = sides.map { it.level() }
 
     private val worker = thread(name = "film-sound") { runCatching { run() }.onFailure { Log.w("FilmTest", "sound", it); failed = it.message ?: "no sound" } }
 
@@ -441,14 +449,19 @@ class FilmSound(context: Context, private val films: List<Track>, @Volatile var 
     }
 
     private fun hear(pcm: ByteArray, size: Int) {
-        var most = 0
-        for (i in 0 until size - 1 step 2) most = maxOf(most, abs((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)))
-        loudest.accumulateAndGet(most, ::maxOf)
-        lately.accumulateAndGet(most, ::maxOf)
-        if (most >= FULL) {
-            clipped.incrementAndGet()
-            clippedAt = SystemClock.elapsedRealtime()
+        var hit = false
+        sides.forEachIndexed { n, side ->
+            // Left and right take turns, two bytes each.
+            var most = 0
+            for (i in 2 * n until size - 1 step FRAME) most = maxOf(most, abs((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)))
+            side.loudest.accumulateAndGet(most, ::maxOf)
+            side.lately.accumulateAndGet(most, ::maxOf)
+            if (most >= FULL) {
+                hit = true
+                side.clippedAt = SystemClock.elapsedRealtime()
+            }
         }
+        if (hit) clipped.incrementAndGet()
     }
 
     private companion object {

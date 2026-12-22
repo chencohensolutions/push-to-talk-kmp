@@ -26,14 +26,20 @@ go to the gallery, Movies › Talk camera test: "… original 4K HDR.mp4" and "�
 The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawing and spec in the project's files,
 `camera-final/`), with what isn't built yet left out: who it goes to, who is watching, messages, sending a photo.
 
-- **Below**, always in the same place: Focus, Light and Colour, the zoom, and the slide that starts the film and turns
-  into Stop (held for a second). Beside Stop, Mark and Photo. Sideways they are one column at the right.
-- **A ruler** opens over them from its button and leaves three seconds after the last touch: the zoom's dial too, by
-  holding or dragging the zoom. Auto, or two taps on a white button, gives the control back to the camera.
+- **Below**, always in the same place: Focus, Light, Colour, ISO and Shutter, the zoom, and the slide that starts the film and turns
+  into Stop (held for a second). Beside Stop, Mark and Photo. Sideways they are three columns at the right.
+- **The five buttons** are round with no words (hen, 2026-12-22; drawing and spec in the project's files, `camera-slide/`).
+  White is set by hand, with a small dial round it for the value; ISO and Shutter have their number; a padlock is locked.
+- **Press a button and slide on** with the same finger: its slider opens and the value moves from where it was, 160 dp for the whole
+  scale, right or up for more; resting at the screen's edge goes on. Lifting closes it. Pulling the finger to the slider
+  gives Auto (further: Colour's Lock). The zoom's buttons do the same. A tap opens the slider and leaves it open. The
+  rules are `film/HandSlide.kt`.
+- **A ruler** opened by a tap lies above them, or stands beside them sideways, and leaves three seconds after the last touch: the zoom's dial too, by
+  holding a zoom button half a second. Auto, or two taps on a white button, gives the control back to the camera.
 - **On the picture**: a tap sets focus and light for that spot; a long press also locks both, until a tap; two fingers zoom.
   While a ruler is open a tap only puts it away and changes nothing (hen, 2026-12-22).
 - **Above**: before filming, the pill with what is set for the whole film, and the room left. While filming, the time
-  (a tap opens the live film's card), the sound's level (orange once it distorts), and the time left when it is under 15
+  (a tap opens the live film's card), the sound's level, left and right (hen, 2026-12-22; orange once it distorts), and the time left when it is under 15
   minutes. After four seconds untouched it all dims; Stop, Photo, Mark and Resume still answer at once.
 - The places are in sharedLogic, `film/FilmPlaces.kt`; the zoom's scale in `ZoomDial.kt`, a touch's place on the sensor
   in `FilmSpot.kt`, the room for filming in `FilmRoom.kt`, all tested. The screen (`FilmScreen.kt`, `FilmRuler.kt`,
@@ -44,8 +50,8 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | The slide, Stop | `film-start`, `film-stop` |
 | The picture | `film-view` |
 | Zoom (.6, 1, 2, 3, those the phone has), its dial | `film-zoom-<n>`, `film-zoom-scale` |
-| Focus, light (-2 to +2), colour: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, and `…-scale`, `…-auto` |
-| Colour lock (white balance), on its ruler | `film-colour-lock` |
+| Focus, light (-2 to +2), colour, ISO, shutter: the button, the ruler, back to Auto; also while filming | `film-focus`, `film-light`, `film-warmth`, `film-iso`, `film-shutter`, and `…-scale`, `…-auto` |
+| Colour lock (white balance), on its ruler | `film-warmth-lock` |
 | Photo (Pictures › Talk camera test), Mark and its Undo | `film-picture`, `film-mark`, `film-mark-undo` |
 | Before filming: the pill, the original's bitrate, HDR, pictures a second, the sound's quality, grid | `film-settings`, `film-original-10` / `-30` / `-50` / `-80`, `film-hdr`, `film-fps-30` / `-60`, `film-sound-128` / `-256` / `-best`, `film-grid` |
 | Before filming and during it: stabilizer, natural sound, test numbers | `film-steady`, `film-natural`, `film-show-numbers` |
@@ -81,6 +87,10 @@ a summary line at the end.
   steps (hen, 2026-12-22: "the sliders should feel continuous", all the camera supports): focus, colour and zoom reach the
   camera as they are, light as the nearest of the camera's own (41 on the S25, 0.1 apart). The screen follows the finger at
   once; the camera is asked at most once a picture, with the last value.
+- **ISO and the shutter's time** turn the camera's own light off (`CONTROL_AE_MODE_OFF`), which the camera only does for both
+  together: taking one starts the other where the camera had it, Light waits, and Auto on either gives both back. The time is
+  never longer than one picture's (1/30 s, or 1/60). The S25 has ISO 25 to 3200 and from 1/20000 s; its aperture is fixed on every lens.
+- **The S25's widest lens (.6) can't focus**, so Focus is crossed out while the camera uses it.
 - **The colour slider** turns the camera's white balance off and changes its red and blue from where the camera last
   had them, so the original, the live film and a picture all get it, and the colours also stay steady while it is set.
 - **Sound**: the microphone once, stereo at 48 kHz, as a camcorder's (Talk adds no noise suppression, which ruins music),
@@ -97,14 +107,14 @@ a summary line at the end.
 - The original is 10, 30, 50 (the default) or 80 Mbit/s: about 5, 14, 23 and 36 GB an hour. The server takes files up to
   `max_blob_mb`, 20 GB by default, so a long original needs that raised.
 - The numbers also say how long the free space lasts at the chosen bitrates (and the battery, once a film has used 2%),
-  and the sound's loudest moment in the last second, with how often it hit full level. Android gives apps no volume
+  and the sound's loudest moment in the last second, left and right, with how often it hit full level. Android gives apps no volume
   for the microphone, so whether a loud hall distorts has to be heard.
 - It stops by itself when the phone has under 3 GB left, or an encoder, a file or the microphone fails.
 
 ## Wanted in Film live's camera (hen, 2026-12-22: "all suggestions are good ideas")
 
 Sliders for focus, light and colour, and a tap on the picture for focus and light; a sound level; the time left; a colour lock; pausing
-the live while filming goes on; marking a moment viewers can jump to; the chat's messages shown briefly while filming.
+the live while filming goes on; marking a moment viewers can jump to; the speed it is sent at and how many seconds the server is behind; the chat's messages shown briefly while filming.
 The original's bitrate is chosen before filming (10, 30, 50, 80 Mbit/s); the live one goes between 5, 3 and 1.5 by itself.
 
 Later (hen, 2026-12-22): lossless sound, only if it can be inside the film. Sound and picture are never saved as separate

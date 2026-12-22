@@ -7,7 +7,7 @@ import kotlin.math.round
 
 /**
  * The zoom's scale, from [min] to [max]: each doubling takes the same room, so 1 to 2 is as easy to set as 5 to 10. It
- * catches on the [STEPS] and on both ends. Touched as [HandScale] is: a tap sets, a drag moves what it has.
+ * catches on the [STEPS] and on both ends. Touched as [HandScale] is.
  */
 class ZoomDial(val min: Float, val max: Float) {
     /** The zooms with their own number on the scale. */
@@ -17,8 +17,6 @@ class ZoomDial(val min: Float, val max: Float) {
     fun place(zoom: Float): Float = if (max <= min) 0f else (ln(zoom.coerceIn(min, max) / min) / ln(max / min))
 
     fun tapped(at: Float): Float = settled(at.coerceIn(0f, 1f))
-
-    fun dragged(from: Float, moved: Float): Float = settled((place(from) + moved * HandScale.DRAG).coerceIn(0f, 1f))
 
     /** Two fingers on the picture: [by] is how much further apart they are now than when [from] was the zoom. */
     fun pinched(from: Float, by: Float): Float = (from * by).coerceIn(min, max)

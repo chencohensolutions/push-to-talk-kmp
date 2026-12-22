@@ -100,6 +100,12 @@ class Filmer(private val context: Context) : FilmActions {
     @Volatile override var focusNow = 0f
         private set
 
+    @Volatile override var exposureNow = FilmExposure(100, 10_000_000)
+        private set
+
+    /** The lens the camera uses now, one of several behind one zoom. */
+    private var lens: String? = null
+
     // Focus and light are held where they are (a long press on the picture), until a tap frees them.
     private var locked = false
 
@@ -136,11 +142,15 @@ class Filmer(private val context: Context) : FilmActions {
         open = true
         val range = traits.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
         val sounds = sounds()
+        val manual = traits.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true
+        val isos = traits.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)?.takeIf { manual }?.let { it.lower..it.upper }
+        val shutters = traits.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)?.takeIf { manual }?.let { it.lower..it.upper }
         _state.update { s ->
             s.copy(
                 sounds = sounds, choice = s.choice.copy(soundBitrate = minOf(s.choice.soundBitrate, sounds.last())),
                 zooms = listOf(0.6f, 1f, 2f, 3f).filter { range == null && it == 1f || range?.contains(it) == true },
                 least = range?.lower ?: 1f, most = (range?.upper ?: 1f).coerceAtMost(10f), free = free(),
+                isos = isos.takeIf { shutters != null }, shutters = shutters,
             )
         }
         openCamera()
@@ -251,7 +261,7 @@ class Filmer(private val context: Context) : FilmActions {
     override fun unmark() = post { _state.update { it.copy(marks = it.marks.dropLast(1)) } }
 
     /** How loud it is right now; asked many times a second by the screen. */
-    override fun level(): FilmLevel? = film?.sound?.level()
+    override fun level(): List<FilmLevel>? = film?.sound?.level()
 
     /** Takes a full picture, all the sensor gives, into the gallery; the film goes on. */
     override fun takePicture() = post {
@@ -509,6 +519,18 @@ class Filmer(private val context: Context) : FilmActions {
         traits.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)?.let { range ->
             set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (hand.light * if (hand.light < 0) -range.lower else range.upper).roundToInt())
         }
+        val light = hand.exposure
+        val isos = traits.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+        val times = traits.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+        if (light != null && isos != null && times != null) {
+            val picture = 1_000_000_000L / way.fps
+            set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
+            set(CaptureRequest.CONTROL_AE_LOCK, false)
+            set(CaptureRequest.SENSOR_SENSITIVITY, isos.clamp(light.iso))
+            // Never longer than a picture's time, or the film would have fewer pictures.
+            set(CaptureRequest.SENSOR_EXPOSURE_TIME, minOf(times.clamp(light.shutter), picture))
+            set(CaptureRequest.SENSOR_FRAME_DURATION, picture)
+        }
         val g = gains
         val c = colours
         if (hand.warmth != 0f && g != null && c != null) {
@@ -557,6 +579,10 @@ class Filmer(private val context: Context) : FilmActions {
                 result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { gap(it, result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE)) }
                 val nearest = traits.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
                 result.get(CaptureResult.LENS_FOCUS_DISTANCE)?.let { if (nearest > 0f) focusNow = (it / nearest).coerceIn(0f, 1f) }
+                val iso = result.get(CaptureResult.SENSOR_SENSITIVITY)
+                val time = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
+                if (iso != null && time != null) exposureNow = FilmExposure(iso, time)
+                result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)?.let(::through)
                 if (request.get(CaptureRequest.CONTROL_AWB_MODE) == CameraMetadata.CONTROL_AWB_MODE_OFF) return
                 gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS) ?: gains
                 colours = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM) ?: colours
@@ -570,6 +596,15 @@ class Filmer(private val context: Context) : FilmActions {
                 dropped++
             }
         }, handler)
+    }
+
+    /** Another lens took over with the zoom: the widest often can't focus. */
+    private fun through(physical: String) {
+        if (physical == lens) return
+        lens = physical
+        val nearest = runCatching { manager.getCameraCharacteristics(physical).get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) }.getOrNull()
+        Log.i(TAG, "lens $physical, focuses from $nearest")
+        _state.update { it.copy(focuses = nearest != 0f) }
     }
 
     /** After the stabilizer was turned while filming: how long the pictures stopped for, once two seconds have passed. */
@@ -661,7 +696,7 @@ class Filmer(private val context: Context) : FilmActions {
         val used = f.batteryAtStart - charge
         val batteryLeft = if (used >= 2) ", battery for ${FilmRoom.words(seconds.toLong() * charge / used)}" else ""
         val numbers = "Room for ${FilmRoom.words(left)}$batteryLeft\n" +
-            "Sound ${f.sound.peak()?.let { "$it dB" } ?: "none"} at its loudest, distorted ${f.sound.distorted} times, ${f.sound.mic}\n" +
+            "Sound left / right ${f.sound.peak()} at its loudest, distorted ${f.sound.distorted} times, ${f.sound.mic}\n" +
             "Original ${rate(f.originalFile.videoBytes - f.lastOriginal)} Mbit/s · ${f.originalFile.pictures} pictures\n" +
             "Live ${rate(f.liveFile.videoBytes - f.lastLive)} Mbit/s · ${f.liveFile.pictures} pictures\n" +
             "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }} · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free" +
@@ -698,6 +733,7 @@ class Filmer(private val context: Context) : FilmActions {
             "live ${f.liveFile.videoBytes / 1_000_000} MB with ${f.liveFile.pictures}, lost $dropped, " +
             "sound distorted ${f.sound.distorted} times, hottest ${HEAT.getOrElse(f.hottest) { "?" }}, battery ${f.batteryAtStart}% to ${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%" +
             _state.value.marks.let { if (it.isEmpty()) "" else ", marked at " + it.joinToString { at -> FilmRoom.clock(at) } }
+        _state.value.choice.hand.exposure?.let { Log.i(TAG, "light by hand at the end: asked ISO ${it.iso}, ${it.shutter / 1000} us; the camera used ISO ${exposureNow.iso}, ${exposureNow.shutter / 1000} us") }
         Log.i(TAG, "filmed: ${way?.words}, ${if (_state.value.choice.steady) "on" else "off"} at the end: $summary")
         _state.update {
             it.copy(

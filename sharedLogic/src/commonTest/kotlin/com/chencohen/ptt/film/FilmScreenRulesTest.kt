@@ -38,8 +38,6 @@ class FilmScreenRulesTest {
         assertEquals(2.4f, dial.tapped(dial.place(2.4f)), 0.001f)
         assertTrue(dial.ticks(3f))
         assertFalse(dial.ticks(2.4f))
-        assertEquals(10f, dial.dragged(5f, 1f))
-        assertEquals(3f, dial.dragged(3f, 0f))
         assertEquals(0.6f, dial.pinched(1f, 0.2f))
     }
 
@@ -61,14 +59,27 @@ class FilmScreenRulesTest {
     @Test
     fun theUprightScreenIsTheDesigns() {
         val p = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
-        assertEquals(listOf(FilmBox(12f, 552f, 104f, 44f), FilmBox(128f, 552f, 104f, 44f), FilmBox(244f, 552f, 104f, 44f)), p.hands)
+        assertEquals(listOf(36f, 108f, 180f, 252f, 324f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands)
         assertEquals(listOf(86f, 134f, 182f, 230f), p.zoom.map { it.x })
         assertEquals(604f, p.zoom[0].y)
         assertEquals(FilmBox(48f, 678f, 264f, 56f), p.slide)
-        assertEquals(FilmBox(8f, 440f, 344f, 104f), p.ruler)
+        assertEquals(FilmBox(8f, 436f, 344f, 104f), p.ruler)
         assertEquals(listOf(64f, 180f, 296f), listOf(p.mark, p.stop, p.photo).map { it.centreX })
         assertEquals(698f, p.stop.centreY)
-        assertEquals(544f, p.stripsBottom)
+        assertEquals(540f, p.stripsBottom)
+        assertEquals(listOf(-1, 0, 1), listOf(10f, 180f, 350f).map(p::atEdge))
+    }
+
+    @Test
+    fun theSidewaysScreenIsTheDesigns() {
+        val p = FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4)
+        assertEquals(listOf(284f, 220f, 156f, 92f, 28f), p.hands.map { it.y })
+        assertEquals(FilmBox(576f, 284f, 48f, 48f), p.hands[0])
+        assertEquals(listOf(224f, 180f, 136f, 92f), p.zoom.map { it.y })
+        assertEquals(FilmBox(468f, 16f, 96f, 328f), p.ruler)
+        assertEquals(456f, p.rowEnd)
+        // Up is more.
+        assertEquals(listOf(1, 0, -1), listOf(10f, 180f, 350f).map(p::atEdge))
     }
 
     @Test
@@ -80,7 +91,7 @@ class FilmScreenRulesTest {
                 assertTrue(a.y >= 0 && a.bottom <= h && a.right <= w - 24, "$a on $w by $h")
                 for (b in all) if (a !== b) assertFalse(a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom, "$a over $b")
             }
-            assertTrue(p.ruler.right <= p.hands[0].x)
+            assertTrue(p.ruler.right <= p.hands[0].x && p.ruler.y >= 0 && p.ruler.bottom <= h && p.rowEnd <= p.ruler.x)
             assertTrue(p.stop.centreY in p.slide.y..p.slide.bottom)
         }
     }
