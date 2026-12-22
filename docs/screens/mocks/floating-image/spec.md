@@ -1,4 +1,32 @@
-# An incoming picture over the floating chat (A, "Chat and image together")
+# An incoming picture over the floating chat
+
+**Changed 2026-12-23**, after hen tried the first version on the S25: "i want it to be at the upper area of the screen".
+Of the two mocks in floating-image-top.png hen chose **B, "Alone, then the chat"**. This section wins over the rest of the
+page, which describes the first version (the picture centred under the drawer) and whose other rules still hold.
+
+1. 0 to 300 ms: the picture fades in (94% to 100% of its size) at the top, with no drawer and no dim. Across: the screen's
+   middle. Its top is where the drawer's list begins (72 dp in the mock), 6 dp under a pill with the sender's face and
+   name (32 dp high, at the start side, where the drawer's header will be; a group: the group's, with who sent it).
+2. It rests 1 s (the slow download rules as before).
+3. 400 ms: the drawer comes down as it always does, and on the same clock the picture shrinks in a straight line into its
+   place in the list, and the name pill becomes the header. One move; the drawer's height is final from its first frame.
+   The picture is drawn over the drawer the whole way, so neither covers the other's end.
+
+- Size: whole, in 240 x 280 dp as before, never enlarged. The bubble as before.
+- The full-screen check comes before anything is drawn: over a game or a film it is the notification, as before.
+- The sound comes with the picture, not with the drawer. The notification rules are as if the drawer were open from then on.
+- The picture takes no touches. The drawer takes none for its first 450 ms, as today, so Push can't be pressed by a finger that
+  was already there. The drawer's 20 s start when the picture lands.
+- Drawer already open: the picture rests over it, under the header, and small enough to stay clear of the bottom row (Silence,
+  the text box, Push); then the 300 ms move home. The list makes its room as the picture comes.
+- Another picture while the first is alone: the drawer comes at its time with both places in it, and the second shows as
+  in an open drawer. A text meanwhile is in the drawer when it comes.
+- The screen going off, or the chat being opened in the app, while it is alone: it goes, and the message is a notification
+  or in the chat, as it would have been.
+
+---
+
+# The first version (A, "Chat and image together")
 
 hen, 2026-12-22: "when someone send me and image i want to see it in floating chat window but with more thinking, i
 want the image to shown centered fully visible, not to big, for a second and then the floating chat window will added
