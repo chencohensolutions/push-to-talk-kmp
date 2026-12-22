@@ -69,8 +69,8 @@ internal fun FoldCard(
     /** Opens ([Boolean] true) or folds it, in the rows. */
     toggle: (Boolean) -> Unit,
     mine: Boolean,
-    /** The picture filling the box it is given; null: a text message's card, its words in the picture's place. */
-    picture: (@Composable (Modifier) -> Unit)?,
+    /** The picture filling the box it is given, and whether it is opened and stands still; null: a text message's card, its words in the picture's place. */
+    picture: (@Composable (Modifier, settled: Boolean) -> Unit)?,
     title: String,
     time: String,
     /** The thread's first part, folded and opened alike. */
@@ -94,6 +94,8 @@ internal fun FoldCard(
     topLine: Boolean = false,
     /** The bubble's end (a whole message's card in its bottom half's place): its line under it too. */
     bottomLine: Boolean = false,
+    /** A video's one row of controls, in the bubble's colour under the opened picture (hen, 2026-12-22: "i want the controls to be also when it as comment"). */
+    controls: (@Composable () -> Unit)? = null,
     /** A long press on it (selects the message). */
     longPress: (() -> Unit)? = null,
 ) {
@@ -105,6 +107,7 @@ internal fun FoldCard(
     LaunchedEffect(target) { progress.animateTo(if (target) 1f else 0f, tween(FOLD_MS, easing = FastOutSlowInEasing)) }
     // The later replies exist only while it is opened or moving: a folded card at rest composes none of them.
     val showRest by remember(foldKey) { derivedStateOf { target || progress.value > 0f } }
+    val settled by remember(foldKey) { derivedStateOf { target && progress.value >= 1f } }
     val tap: () -> Unit = { target = !target; toggle(target) }
     val said = stringResource(if (target) R.string.fold_close else R.string.fold_open)
     val p = { progress.value }
@@ -125,7 +128,7 @@ internal fun FoldCard(
                         clip = true
                         if (!full) alpha = (1f - p() / 0.6f).coerceIn(0f, 1f)
                     }.background(LibraryColors.OnBackground.copy(alpha = 0.08f)).testTag("$tag-picture"),
-                ) { picture(Modifier.fillMaxSize()) }
+                ) { picture(Modifier.fillMaxSize(), settled) }
             },
             // 1, 2: its words, clamped to two lines and whole (the lines past two fade in over the move's second half).
             { Text(title, style = LibraryType.Message, color = LibraryColors.OnBackground, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -140,6 +143,8 @@ internal fun FoldCard(
             { more?.invoke() },
             // 7: the pill.
             { FoldPill(p, tap, Modifier.testTag("$tag-pill").semantics { contentDescription = said }) },
+            // 8: a video's controls, across the card.
+            { if (showRest && full && controls != null) Box(Modifier.background(colour).padding(horizontal = 6.dp)) { controls() } },
         ),
         modifier = modifier.then(frame)
             .testTag(tag)
@@ -180,7 +185,8 @@ internal fun FoldCard(
         val wh = whole?.height ?: 0
         val titleTopC = if (hasPicture) TITLE_TOP.roundToPx() else 0
         // Under the opened picture (or at the top, where the hint went away).
-        val titleTopE = if (hasPicture && full) openY + openH + gap - top else 0
+        val controlsP = slots[8].firstOrNull()?.measure(Constraints.fixedWidth(width))
+        val titleTopE = if (hasPicture && full) openY + openH + (controlsP?.height ?: 0) + gap - top else 0
         val topC = maxOf(if (hasPicture) small else 0, titleTopC + maxOf(ch, th))
         val topE = titleTopE + maxOf(wh, th)
 
@@ -231,6 +237,8 @@ internal fun FoldCard(
                 val y = lerp(top, openY)
                 val w = lerp(small, openW)
                 val h = lerp(small, openH)
+                // Right under it, coming in as it gets there.
+                controlsP?.placeRelativeWithLayer(0, y + h) { alpha = ((t - 0.6f) / 0.4f).coerceIn(0f, 1f) }
                 slots[0].first().measure(Constraints.fixed(w.coerceAtLeast(0), h.coerceAtLeast(0))).placeRelative(x, y)
             }
         }

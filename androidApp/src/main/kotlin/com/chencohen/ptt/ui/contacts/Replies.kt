@@ -859,7 +859,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                 // The picture as the message shows it: its kept part, its shape, cut around its point of interest, the
                 // same drawn picture the chat keeps (2026-11-29, hen: "the image aspect ratio and cropped should be
                 // respected as the original image in the message"). A tap opens the viewer.
-                com.chencohen.ptt.ui.media.ThreadPicture(root, picture!!.id, preview, open = { look(picture.id) }, modifier = Modifier.zIndex(1f).bleed(LIST_SIDE, 0.dp).castShade())
+                val clip = remember(root.id, picture!!.id) { com.chencohen.ptt.ui.media.ClipPlay() }
+                com.chencohen.ptt.ui.media.ThreadPicture(root, picture.id, preview, open = { look(picture.id) }, modifier = Modifier.zIndex(1f).bleed(LIST_SIDE, 0.dp).castShade(), clip = clip)
+                // A video's controls under it, in the bubble's colour, as in the message itself (hen, 2026-12-22).
+                if (picture.kind == com.chencohen.ptt.messaging.MediaKind.VIDEO) Box(Modifier.width(bubbleMaxWidth()).background(colour).padding(horizontal = 6.dp)) {
+                    com.chencohen.ptt.ui.media.VideoStrip(root, picture, clip, ink, open = { look(picture.id) })
+                }
                 // Filled in its shape, not cut to it (2026-11-29, hen: "the scroll is still janky"): the window in it is
                 // cut to its own corners, inside this one's.
                 Box(Modifier.width(bubbleMaxWidth()).background(colour, if (more) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS))) { tray() }

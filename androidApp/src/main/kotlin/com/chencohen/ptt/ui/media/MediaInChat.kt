@@ -440,7 +440,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     if (item.kind == MediaKind.VIDEO) Box(
         Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth())
             .then(if (closes) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = true).padding(horizontal = 6.dp),
-    ) { if (item.live != null) FilmRow(message, item, ink) else ClipRow(item, clip, ink, open = tapped) }
+    ) { VideoStrip(message, item, clip, ink, open = tapped) }
 }
 
 /**
@@ -905,8 +905,8 @@ class ClipAccess(
 
 internal val LocalClips = androidx.compose.runtime.staticCompositionLocalOf { ClipAccess() }
 
-/** A clip in the chat, between its picture ([ClipInChat]) and the controls under it ([ClipRow]). */
-internal class ClipPlay {
+/** A clip in the chat, between its picture ([ClipInChat]) and the controls under it ([ClipRow]). [auto]: it plays by itself, muted. */
+internal class ClipPlay(val auto: Boolean = true) {
     /** What plays, or did; null: nothing yet. */
     var on by mutableStateOf<On?>(null)
 
@@ -945,6 +945,11 @@ internal class ClipPlay {
         }
     }
 }
+
+/** The one row of controls under video [item] in its bubble, whichever kind it is; [open]: the full screen. */
+@Composable
+internal fun VideoStrip(message: TextMessage, item: AttachmentContent, clip: ClipPlay, ink: Color, open: () -> Unit) =
+    if (item.live != null) FilmRow(message, item, ink) else ClipRow(item, clip, ink, open)
 
 /** The controls under a video in the chat. What isn't here to be played opens the full screen ([open]). */
 @Composable
@@ -1002,35 +1007,36 @@ private val clipSound = mutableStateOf(false)
 
 /** The clips that play in the chat now, so the full screen can go on from where one is (hen, 2026-12-22). */
 internal object ChatClips {
-    private class Playing(val player: androidx.media3.common.Player, val view: android.view.TextureView, val stand: () -> Unit) {
+    private class Playing(val clip: String, val player: androidx.media3.common.Player, val view: android.view.TextureView, val stand: () -> Unit) {
         /** The full screen has the video: that this one stands is nobody's pause. */
         var under = false
     }
 
-    private val playing = HashMap<String, Playing>()
+    private val playing = mutableListOf<Playing>()
+    private fun of(clip: String) = playing.lastOrNull { it.clip == clip }
 
     /** [player] draws on [view]; [stand]: it stands still for good now. */
-    fun plays(clip: String, player: androidx.media3.common.Player, view: android.view.TextureView, stand: () -> Unit) { playing[clip] = Playing(player, view, stand) }
+    fun plays(clip: String, player: androidx.media3.common.Player, view: android.view.TextureView, stand: () -> Unit) { playing += Playing(clip, player, view, stand) }
 
-    fun under(clip: String): Boolean = playing[clip]?.under == true
+    fun under(clip: String): Boolean = of(clip)?.under == true
 
     /** [player] plays with its sound: the others that have theirs stand still. */
     fun alone(player: androidx.media3.common.Player) {
-        if (player.volume > 0f) playing.values.forEach { if (it.player !== player && it.player.volume > 0f) it.player.pause() }
+        if (player.volume > 0f) playing.forEach { if (it.player !== player && it.player.volume > 0f) it.player.pause() }
     }
 
-    fun over(clip: String, player: androidx.media3.common.Player) { if (playing[clip]?.player === player) playing.remove(clip) }
+    fun over(clip: String, player: androidx.media3.common.Player) { playing.removeAll { it.clip == clip && it.player === player } }
 
     /** The full screen plays [clip] from where the chat has it ([at]); what is returned stands the chat's where that one was, unless the chat got its player. */
     fun takeOver(clip: String, at: PlayAt): () -> Unit {
-        val here = playing[clip] ?: return {}
+        val here = of(clip) ?: return {}
         at.position = if (here.player.playbackState == androidx.media3.common.Player.STATE_ENDED) 0 else here.player.currentPosition
         at.still = here.view.takeIf { it.isAvailable }?.bitmap
         here.under = true
         here.player.pause()
         return {
             // Released with its row meanwhile: nothing to move.
-            if (!at.given && playing[clip] === here) {
+            if (!at.given && here in playing) {
                 here.under = false
                 here.player.seekTo(at.position)
                 here.stand()
@@ -1064,7 +1070,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
         VideoHandOver.bubble(clip, take)
         onDispose { VideoHandOver.gone(clip, take) }
     }
-    if (!kept && given == null) return
+    if (given == null && (!kept || !play.auto && !play.wanted && play.on == null)) return
     val player = remember(clip, given) {
         given ?: androidx.media3.exoplayer.ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build().apply {
             val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(StreamDataSource.Factory { position -> clips.stream(messageId, item.id, position) })
@@ -1208,10 +1214,11 @@ internal fun pictureRatio(message: com.chencohen.ptt.messaging.TextMessage, item
 /**
  * A folded original's picture (G, 2026-12-07): the chat's own drawing of it, filling whatever box its card gives it at
  * each frame of the move, from the 72 dp square to the strip and back, cut around its point of interest; one image all
- * the way, never swapped. A tap opens the viewer, which grows out of it.
+ * the way, never swapped. A tap opens the viewer, which grows out of it. A video plays in it, by [clip], while [playing]:
+ * its card is opened and stands still.
  */
 @Composable
-internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemId: String, preview: suspend (String, String) -> ByteArray?, open: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemId: String, preview: suspend (String, String) -> ByteArray?, open: () -> Unit, modifier: Modifier = Modifier, clip: ClipPlay? = null, playing: Boolean = false) {
     val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return
     val key = drawnKey(message.id, item)
     val bitmap by produceState(drawn.get(key), key) {
@@ -1228,7 +1235,9 @@ internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemI
             .clickable(role = androidx.compose.ui.semantics.Role.Image) { spot.claim(); open() },
     ) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
-        if (item.kind == MediaKind.VIDEO) Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+        if (playing && item.live != null) FilmOverPicture(message, item)
+        else if (playing && clip != null && item.clip != null) ClipInChat(message.id, item, clip)
+        if (item.kind == MediaKind.VIDEO && !playing) Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
             Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
@@ -1237,10 +1246,11 @@ internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemI
 /**
  * One picture or video of [message] at the screen's width, as the chat shows it (its kept part, its shape), for the top
  * of its thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble at the
- * top"). A tap opens it in the viewer.
+ * top"). A tap opens it in the viewer. A video plays in it by [clip], whose controls are under it ([VideoStrip]); [top]: a
+ * page of its own over the chat ([FilmPlays.top]).
  */
 @Composable
-internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, itemId: String, preview: suspend (String, String) -> ByteArray?, open: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, itemId: String, preview: suspend (String, String) -> ByteArray?, open: () -> Unit, modifier: Modifier = Modifier, clip: ClipPlay? = null, top: Any? = null) {
     val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return
     val key = drawnKey(message.id, item)
     val bitmap by produceState(drawn.get(key), key) {
@@ -1259,7 +1269,9 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
             .clickable { spot.claim(); open() },
     ) {
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
-        if (item.kind == MediaKind.VIDEO) Box(Modifier.align(Alignment.Center).size(56.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+        if (clip != null && item.live != null) FilmOverPicture(message, item, top)
+        else if (clip != null && item.clip != null) ClipInChat(message.id, item, clip)
+        if (item.kind == MediaKind.VIDEO && clip == null) Box(Modifier.align(Alignment.Center).size(56.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
             Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }

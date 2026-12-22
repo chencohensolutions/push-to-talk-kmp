@@ -1167,7 +1167,10 @@ bar, its length, and its sound while it plays. The row is a strip of the bubble,
 full screen. A video with a clip (its 1080p HEVC preview) plays in place while it is in the chat's layout, muted, once from start to end (no loop),
 over its first frame from the clip's first drawn frame; the speaker turns the sound on for the chat's clips (until the app closes). Once it ended its
 last picture fades into the first frame and the row is back at the start (2026-11-28, hen: "autoplay muted when on screen, no loop, unmute button";
-`ClipInChat`). Play then plays it again, with its sound; another video with its sound on stops. A file is a row with its name and size in the same frame. A long press
+`ClipInChat`). Play then plays it again, with its sound; another video with its sound on stops. The same where the video stands over its
+comments (hen, 2026-12-22: "i want the controls to be also when it as comment, use the bubble background behind the controls, below the video as all
+other cases"): a thread's latest part (`ThreadPiece`), a card opened in place (`FoldCard.controls`, coming in as the picture grows; folded, its 72 dp
+picture only has ▶), and the message's page, where it plays only once asked to, as the chat under it has its own. A file is a row with its name and size in the same frame. A long press
 selects it, as any message; a tap opens the viewer (docs/screens/viewer.md). Until the preview is there
 (downloading, or fetched again after the cache was cleared), the picture's shape is held in the Raised colour, so
 nothing moves when it comes. In a message of several, the same long press puts a bin in each one's top end corner (2026-11-28, hen:

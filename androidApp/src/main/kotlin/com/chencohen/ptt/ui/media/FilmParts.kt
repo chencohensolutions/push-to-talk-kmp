@@ -72,12 +72,12 @@ private fun key(message: TextMessage, item: AttachmentContent) = "${message.id}/
  * tapped, "LIVE 12:40" while it is filmed, "Streamed live" once it is over, and why nothing moves. It never plays by itself.
  */
 @Composable
-internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentContent) {
+internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentContent, top: Any? = null) {
     val live = item.live ?: return
     val play = FilmPlays.of(key(message, item))
     FilmPlays.Shows(key(message, item))
     if (play != null) {
-        FilmPicture(play, onTop = !FilmPlays.full, Modifier.fillMaxSize().then(if (play.shown) Modifier else Modifier.size(1.dp)))
+        FilmPicture(play, onTop = FilmPlays.top === top, Modifier.fillMaxSize().then(if (play.shown) Modifier else Modifier.size(1.dp)))
         Held(play, message)
     }
     // At the bottom: the top of an upright film is scrolled away when the chat opens on it.
@@ -194,7 +194,7 @@ internal fun FilmPage(message: TextMessage, item: AttachmentContent, poster: @Co
     val context = LocalContext.current
     val key = key(message, item)
     FilmPlays.Shows(key)
-    FilmPlays.Full()
+    FilmPlays.over()
     LaunchedEffect(key) { FilmPlays.play(context, key, clips.film(message.id, item.id)) }
     val play = FilmPlays.of(key)
     // What the bubble showed, under it until the picture has come over.

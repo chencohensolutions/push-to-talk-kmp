@@ -250,9 +250,11 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
 internal object FilmPlays {
     var current by mutableStateOf<FilmPlay?>(null)
         private set
-    /** The full screen has the picture, over the chat's bubble. */
-    var full by mutableStateOf(false)
-        private set
+    /** What is over the chat and shows its films, the last on top: a message's page, the full screen. */
+    private val tops = androidx.compose.runtime.mutableStateListOf<Any>()
+
+    /** Who has the picture now; null: the chat's bubble. */
+    val top: Any? get() = tops.lastOrNull()
 
     /** I push over the film: what plays is soft. */
     var soft = false
@@ -270,10 +272,15 @@ internal object FilmPlays {
         current?.loud(soft, on)
     }
 
+    /** What this is composed in is over the chat, and has the picture of the films in it; what is returned is its [top]. */
     @Composable
-    fun Full() = DisposableEffect(Unit) {
-        full = true
-        onDispose { full = false }
+    fun over(): Any {
+        val me = androidx.compose.runtime.remember { Any() }
+        DisposableEffect(me) {
+            tops += me
+            onDispose { tops -= me }
+        }
+        return me
     }
 
     private val left = HashMap<String, Long>()
@@ -332,7 +339,7 @@ internal object FilmPlays {
     /** The full screen closes over the bubble, which gets the picture of the player they share; the full screen's last one stays until then. */
     suspend fun toBubble(key: String) {
         val play = of(key) ?: return
-        if (shows > 1) play.moves { full = false }
+        if (shows > 1) play.moves { tops.removeLastOrNull() }
     }
 
     /** Something on screen shows film [key] while this is composed. */
