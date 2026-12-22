@@ -56,9 +56,9 @@ Not built: who is watching, the chat's messages while filming, a film exported w
 The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawing and spec in the project's files,
 `camera-final/`), with what isn't built yet left out: who is watching, the chat's messages, sending a photo.
 
-- **Below**, always in the same place: Focus, Light, Colour, ISO and Shutter, the zoom, and the slide that starts the film and turns
+- **Below**, always in the same place: Focus, Light, Colour, ISO, Shutter and the stabilizer, the zoom, and the slide that starts the film and turns
   into Stop (held for 0.4 seconds; a second felt slow). Beside Stop, Mark and Photo. Sideways they are three columns at the right.
-- **The five buttons** are round, close together, with no names (hen, 2026-12-22; first drawn in the project's files,
+- **The buttons** are round, close together, with no names (hen, 2026-12-22; first drawn in the project's files,
   `camera-slide/`). Under each icon is the value there is now, also while the camera sets it: focus 0 near to 100 far, light in
   stops, colour -100 cool to +100 warm, ISO, and the shutter's time. White is set by hand; a padlock is locked.
 - **Press a button and slide on** with the same finger: its slider opens and the value moves from where it was, 160 dp for the whole
@@ -74,7 +74,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
   (a tap opens the live film's card), the sound's level, left and right (hen, 2026-12-22; orange once it distorts), and the time left when it is under 15
   minutes. After four seconds untouched it all dims; Stop, Photo, Mark and Resume still answer at once.
 - **A pill with an edge is a button; words with nothing round them only tell** (hen, 2026-12-22: "its misleading that the time and chat
-  name is not clickable, it looks like other clickable pills"; Fable's A, the project's files, `camera-pills/`). Off, a button is grey
+  name is not clickable, it looks like other clickable pills"; Fable's A, the project's files, `camera-pills/`, with C's stabilizer by the thumb). Off, a button is grey
   on a thinner ground with its sign crossed. The room, the quality while filming and how it goes up are plain words, orange when they warn.
 - **All of the film on the screen, or the screen filled** (hen, 2026-12-22: "add a way to toggle and show the full video"): the film is 16:9 and the
   phone longer, so a filled screen hides about 9% at each side (sideways above and below). The pill "Cropped" / "Full video" changes it, also while
@@ -122,8 +122,8 @@ a summary line at the end.
 - When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without the digital stabilizer, without HDR, 30 a second.
   The screen says what it got.
 - **The stabilizer** (`film/FilmSteady.kt`) is Off, Optical or Digital (hen, 2026-12-22: "i want optical stabilizer also. add toggle
-  button for stabilizer"). A tap on the button beside the place turns it off and on, before filming and during it (hen: "toggle between optical
-  stabilizer and off"), and says what it did; it turns on the kind that was on last, Optical at first. Digital is chosen in the panels, which holding the button opens. Digital asks for the steadying of every picture (`PREVIEW_STABILIZATION`), because the
+  button for stabilizer"). A tap on the round button after Shutter goes between Optical and off, before filming and during it (hen: "always toggle between
+  optical and off, digital i can switch from menu"), also after Digital, and says what it did. Digital is chosen in the panels, which holding the button opens too. Digital asks for the steadying of every picture (`PREVIEW_STABILIZATION`), because the
   plain one is sure to steady only the original, not the live film and the screen; the plain one where the phone refuses it. It
   crops. Optical turns digital off and asks the lens to move. The S25 lists that for its main and zoom lenses but not for the
   camera that joins them, which Talk uses for the zoom, so the log says what the camera answers ("stabilizer

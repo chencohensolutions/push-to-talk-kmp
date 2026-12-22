@@ -189,7 +189,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
                 val y = down.position.y / density
                 // While resting the first touch only wakes the screen, but a moment can't wait for that: the buttons below and Resume answer.
                 val p = places0
-                val answers = p.hands.any { it.holds(x, y) } || p.zoom.any { it.holds(x, y) } || p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220
+                val answers = p.hands.any { it.holds(x, y) } || p.steady.holds(x, y) || p.zoom.any { it.holds(x, y) } || p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220
                 val swallow = resting && !answers
                 fingers.down = true
                 fingers.last = nanos()
@@ -255,6 +255,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, fi
             }
         }
         Hands(state, hands, places, slid ?: open, slid, dim, open, { open = it }, ::slideOf)
+        SteadyButton(state, camera, places.steady, if (slid != null) Modifier.alpha(0.4f) else dim, ::tell) { open = null; if (state.filming) card = true else settings = true }
         Zooms(state, camera, places, slid, dim, { open = Dial.Zoom }, ::slideOf)
         Ruler(hands, places, slid ?: open, if (slid != null) pull else null)
         Strips(state, camera, places, hidden = open != null || slid != null)
@@ -390,7 +391,6 @@ private fun BoxScope.Top(
         if (!settings) SettingsPill(state, false, Modifier.align(Alignment.TopStart), places, onSettings)
         Row(line.absoluteOffset(y = (places.row2 - 22).dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             PlacePill(state, camera, Modifier)
-            SteadyPill(state, camera, Modifier, tell, onSettings)
             Spacer(Modifier.weight(1f))
             if (state.free > 0) {
                 Told(stringResource(R.string.film_room_for, roomWords(room)), Modifier.testTag("film-room"), FilmIcons.Clock, if (room < FilmRoom.SHORT) FilmColors.Warning else FilmColors.Second, lines = 2)
@@ -433,7 +433,6 @@ private fun BoxScope.Top(
     }
     Row(line.absoluteOffset(y = (places.row2 - 22).dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
         PlacePill(state, camera, dim)
-        SteadyPill(state, camera, dim, tell, onCard)
         Spacer(Modifier.weight(1f))
         SoundLevel(camera, choice.natural, dim, onCard)
     }
@@ -569,35 +568,32 @@ private fun WholePill(state: FilmState, camera: FilmActions, wide: Boolean, dim:
 }
 
 /**
- * What steadies the pictures: a tap turns it off and on (hen, 2026-12-22: "toggle between optical stabilizer and off"),
- * holding it opens the panel where the digital one is chosen. As wide with every word, so nothing beside it moves.
+ * What steadies the pictures, after the five: a tap turns it off, or the optical one on (hen, 2026-12-22: "always toggle
+ * between optical and off"); holding it opens the panel, where the digital one is chosen.
  */
 @Composable
-private fun SteadyPill(state: FilmState, camera: FilmActions, dim: Modifier, tell: (String) -> Unit, more: () -> Unit) {
+private fun SteadyButton(state: FilmState, camera: FilmActions, box: FilmBox, faint: Modifier, tell: (String) -> Unit, more: () -> Unit) {
     if (state.steadies.size < 2) return
     val steady = state.choice.steady.within(state.steadies)
     // This lens doesn't move: nothing steadies it now.
     val lacks = steady == FilmSteady.OPTICAL && !state.lensSteadies
     val on = steady != FilmSteady.OFF && !lacks
-    val name = stringResource(R.string.film_steady)
     val resources = LocalResources.current
     val touch = LocalHapticFeedback.current
-    Box(
-        dim.height(44.dp).testTag("film-steady-button").semantics { contentDescription = name; stateDescription = resources.getString(if (lacks) R.string.film_steady_no_lens else steadyName(steady)); toggleableState = ToggleableState(on) }
-            .press(hold = { touch.performHapticFeedback(HapticFeedbackType.LongPress); more() }) {
-                val next = if (lacks) steady else steady.turned(state.choice.steadyKind, state.steadies)
-                if (next != steady) camera.choose(state.choice.steadied(next))
-                tell(resources.getString(when {
-                    next == FilmSteady.OFF -> R.string.film_steady_is_off
-                    next == FilmSteady.DIGITAL -> R.string.film_steady_digital_note
-                    state.lensSteadies -> R.string.film_steady_optical_note
-                    else -> R.string.film_steady_no_lens
-                }))
-            }.padding(end = 6.dp),
-        Alignment.Center,
-    ) {
-        TurnPill(on, if (on) FilmIcons.Steady else FilmIcons.NoSteady, stringResource(if (lacks) R.string.film_steady_none else steadyName(steady)), Modifier.widthIn(min = 88.dp))
-    }
+    TurnButton(
+        on, if (on) FilmIcons.Steady else FilmIcons.NoSteady, stringResource(if (lacks) R.string.film_steady_none else steadyName(steady)), stringResource(R.string.film_steady),
+        Modifier.at(box).then(faint).testTag("film-steady-button").press(hold = { touch.performHapticFeedback(HapticFeedbackType.LongPress); more() }) {
+            touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val next = if (lacks) steady else steady.turned(state.steadies)
+            if (next != steady) camera.choose(state.choice.copy(steady = next))
+            tell(resources.getString(when {
+                next == FilmSteady.OFF -> R.string.film_steady_is_off
+                next == FilmSteady.DIGITAL -> R.string.film_steady_digital_note
+                state.lensSteadies -> R.string.film_steady_optical_note
+                else -> R.string.film_steady_no_lens
+            }))
+        },
+    )
 }
 
 private fun steadyName(steady: FilmSteady) = when (steady) {
@@ -717,7 +713,7 @@ private fun Steadies(state: FilmState, camera: FilmActions, note: String) {
     if (state.steadies.size < 2) return
     SettingRow(stringResource(R.string.film_steady), note) {
         FilmChoiceRow(state.steadies.map { it to stringResource(steadyName(it)) }, state.choice.steady.within(state.steadies), { Modifier.testTag("film-steady-${it.name.lowercase()}") }, 60.dp) {
-            camera.choose(state.choice.steadied(it))
+            camera.choose(state.choice.copy(steady = it))
         }
     }
 }

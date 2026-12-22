@@ -9,11 +9,10 @@ enum class FilmSteady {
     OFF, OPTICAL, DIGITAL;
 
     /**
-     * What a tap on the button takes, of what this camera has ([all]): off, or the kind that was on last ([kind]). Never
-     * from one kind to the other: the digital one stops the film for a moment (hen, 2026-12-22: "toggle between optical
-     * stabilizer and off").
+     * What a tap on the button takes, of what this camera has ([all]): off, or the optical one, also after the digital one,
+     * which is chosen in the panels (hen, 2026-12-22: "always toggle between optical and off, digital i can switch from menu").
      */
-    fun turned(kind: FilmSteady, all: List<FilmSteady>): FilmSteady = if (within(all) != OFF) OFF else kind.within(all)
+    fun turned(all: List<FilmSteady>): FilmSteady = if (within(all) != OFF) OFF else OPTICAL.within(all)
 
     /** This one where the camera has it, else the other kind, so a film isn't left unsteadied by the camera's lack of one. */
     fun within(all: List<FilmSteady>): FilmSteady = when {

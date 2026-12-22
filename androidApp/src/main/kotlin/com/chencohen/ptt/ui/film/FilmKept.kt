@@ -18,7 +18,7 @@ class FilmKept(context: Context) {
             steady = steady() ?: it.steady, natural = natural(it.natural),
             soundBitrate = prefs.getInt("soundBitrate", it.soundBitrate), placed = prefs.getBoolean("placed", it.placed),
             whole = prefs.getBoolean("whole", it.whole),
-        ).run { copy(steadyKind = FilmSteady.entries.find { kind -> kind.name == prefs.getString("steadyKind", null) } ?: steady.takeIf { kind -> kind != FilmSteady.OFF } ?: steadyKind) }
+        )
     }
 
     /** Before there were two kinds it was on or off (2026-12-22). */
@@ -41,7 +41,6 @@ class FilmKept(context: Context) {
         putInt("soundBitrate", choice.soundBitrate)
         putBoolean("placed", choice.placed)
         putBoolean("whole", choice.whole)
-        putString("steadyKind", choice.steadyKind.name)
     }
 
     /** [SoundProbe]'s finding; null: not listened yet. */

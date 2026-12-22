@@ -36,6 +36,9 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
@@ -242,6 +245,23 @@ internal fun HandButton(look: RulerLook, box: FilmBox, open: Boolean, off: Boole
     if (off) Canvas(Modifier.fillMaxSize()) {
         val a = 15.dp.toPx()
         drawLine(Color.White, center - Offset(a, a), center + Offset(a, a), 2.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+/** A round button that is on or off, and has no ruler; off it is grey, on a thinner ground, as [TurnPill] is. */
+@Composable
+internal fun TurnButton(on: Boolean, icon: ImageVector, now: String, name: String, modifier: Modifier) = Box(
+    modifier.semantics { contentDescription = name; stateDescription = now; toggleableState = ToggleableState(on) }, Alignment.Center,
+) {
+    Canvas(Modifier.fillMaxSize()) {
+        drawCircle(if (on) FilmColors.Deep else Color(0x47000000), 22.dp.toPx())
+        drawCircle(FilmColors.Outline, 21.4.dp.toPx(), style = Stroke(1.2.dp.toPx()))
+    }
+    val ink = if (on) Color(0xFFE3E8E6) else FilmColors.Muted
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(17.dp), Alignment.Center) { FilmIcon(icon, 16.dp, ink) }
+        // Smaller than the others' values: "Optical" has to fit the disc.
+        Words(now, FilmType.Side.copy(lineHeight = 13.sp), color = ink)
     }
 }
 

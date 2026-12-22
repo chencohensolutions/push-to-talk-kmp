@@ -42,11 +42,16 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     // Sideways the column needs 320 dp; it stands in the middle of the height there is.
     private val column = if (wide) (top + low) / 2 - 178 else 0f
 
-    /** Focus, Light, Colour, ISO and Shutter, by their place in that order; sideways from the bottom up. Close together (hen, 2026-12-22). */
-    val hands: List<FilmBox> = List(5) {
-        if (wide) FilmBox(end - 204, column + 254 - 50 * it, 48f, 48f)
-        else FilmBox.around((start + end - 12) / 2 + (it - 2) * 50, low - 184, 48f)
+    private val round: List<FilmBox> = List(6) {
+        if (wide) FilmBox(end - 204, column + 279 - 50 * it, 48f, 48f)
+        else FilmBox.around((start + end - 12) / 2 + (it - 2.5f) * 50, low - 184, 48f)
     }
+
+    /** Focus, Light, Colour, ISO and Shutter, by their place in that order; sideways from the bottom up. Close together (hen, 2026-12-22). */
+    val hands = round.take(5)
+
+    /** The stabilizer, after them (hen, 2026-12-22: "i like that the stabilizer button is down to the thumb"). */
+    val steady = round.last()
 
     /** The zoom buttons, the widest view first. */
     val zoom: List<FilmBox> = List(zooms) {

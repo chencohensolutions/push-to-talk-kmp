@@ -73,7 +73,7 @@ class FilmScreenRulesTest {
     @Test
     fun theUprightScreenIsTheDesigns() {
         val p = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
-        assertEquals(listOf(80f, 130f, 180f, 230f, 280f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands)
+        assertEquals(listOf(55f, 105f, 155f, 205f, 255f, 305f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands + p.steady)
         assertEquals(listOf(86f, 134f, 182f, 230f), p.zoom.map { it.x })
         assertEquals(604f, p.zoom[0].y)
         assertEquals(FilmBox(48f, 678f, 264f, 56f), p.slide)
@@ -87,8 +87,8 @@ class FilmScreenRulesTest {
     @Test
     fun theSidewaysScreenIsTheDesigns() {
         val p = FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4)
-        assertEquals(listOf(256f, 206f, 156f, 106f, 56f), p.hands.map { it.y })
-        assertEquals(FilmBox(576f, 256f, 48f, 48f), p.hands[0])
+        assertEquals(listOf(281f, 231f, 181f, 131f, 81f, 31f), (p.hands + p.steady).map { it.y })
+        assertEquals(FilmBox(576f, 281f, 48f, 48f), p.hands[0])
         assertEquals(listOf(224f, 180f, 136f, 92f), p.zoom.map { it.y })
         assertEquals(FilmBox(468f, 16f, 96f, 328f), p.ruler)
         assertEquals(456f, p.rowEnd)
@@ -100,7 +100,7 @@ class FilmScreenRulesTest {
     fun sidewaysNothingOverlaps() {
         for ((w, h) in listOf(780f to 360f, 830f to 384f, 780f to 344f)) {
             val p = FilmPlaces(w, h, 24f, 0f, 24f, 0f, zooms = 4)
-            val all = p.hands + p.zoom + p.stop + p.photo + p.mark
+            val all = p.hands + p.steady + p.zoom + p.stop + p.photo + p.mark
             for (a in all) {
                 assertTrue(a.y >= 0 && a.bottom <= h && a.right <= w - 24, "$a on $w by $h")
                 for (b in all) if (a !== b) assertFalse(a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom, "$a over $b")
