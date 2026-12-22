@@ -903,21 +903,17 @@ private val clipSound = mutableStateOf(false)
 
 /** The clips that play in the chat now, so the full screen can go on from where one is (hen, 2026-12-22). */
 internal object ChatClips {
-    private class Playing(val player: androidx.media3.common.Player, val stand: () -> Unit) {
-        var view: android.view.TextureView? = null
-
+    private class Playing(val player: androidx.media3.common.Player, val view: android.view.TextureView, val stand: () -> Unit) {
         /** The full screen has the video: that this one stands is nobody's pause. */
         var under = false
     }
 
     private val playing = HashMap<String, Playing>()
 
-    /** [stand]: it stands still for good now. */
-    fun plays(clip: String, player: androidx.media3.common.Player, stand: () -> Unit) { playing[clip] = Playing(player, stand) }
+    /** [player] draws on [view]; [stand]: it stands still for good now. */
+    fun plays(clip: String, player: androidx.media3.common.Player, view: android.view.TextureView, stand: () -> Unit) { playing[clip] = Playing(player, view, stand) }
 
     fun under(clip: String): Boolean = playing[clip]?.under == true
-
-    fun seen(clip: String, player: androidx.media3.common.Player, view: android.view.TextureView) { playing[clip]?.takeIf { it.player === player }?.view = view }
 
     fun over(clip: String, player: androidx.media3.common.Player) { if (playing[clip]?.player === player) playing.remove(clip) }
 
@@ -925,7 +921,7 @@ internal object ChatClips {
     fun takeOver(clip: String, at: PlayAt): () -> Unit {
         val here = playing[clip] ?: return {}
         at.position = if (here.player.playbackState == androidx.media3.common.Player.STATE_ENDED) 0 else here.player.currentPosition
-        at.still = here.view?.takeIf { it.isAvailable }?.bitmap
+        at.still = here.view.takeIf { it.isAvailable }?.bitmap
         here.under = true
         here.player.pause()
         return {
@@ -955,8 +951,11 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     var given by remember(clip) { mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null) }
     // The given player's own sound; null: as all the clips here.
     var loud by remember(clip) { mutableStateOf<Boolean?>(null) }
+    // The last picture of one that ended on the full screen.
+    var lastPicture by remember(clip) { mutableStateOf<Bitmap?>(null) }
     androidx.compose.runtime.DisposableEffect(clip) {
-        val take = { player: androidx.media3.exoplayer.ExoPlayer ->
+        val take = { player: androidx.media3.exoplayer.ExoPlayer, last: Bitmap? ->
+            lastPicture = last
             loud = player.volume > 0f
             given = player
         }
@@ -975,6 +974,8 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
             playWhenReady = true
         }
     }
+    // A view of its own for each player: the last one's old picture would flash.
+    val view = remember(player) { android.view.TextureView(context).also { player.setVideoTextureView(it) } }
     var shown by remember(player) { mutableStateOf(given != null) }
     var ended by remember(player) { mutableStateOf(player.playbackState == androidx.media3.common.Player.STATE_ENDED) }
     // Paused on the full screen, it stands still here too, with the play mark over it.
@@ -992,7 +993,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
             }
         }
         player.addListener(listener)
-        ChatClips.plays(clip, player) { stands = true }
+        ChatClips.plays(clip, player, view) { stands = true }
         onDispose {
             ChatClips.over(clip, player)
             player.removeListener(listener)
@@ -1007,19 +1008,17 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     val last = remember(player) { androidx.compose.animation.core.Animatable(1f) }
     androidx.compose.runtime.LaunchedEffect(ended) {
         if (!ended) return@LaunchedEffect
-        if (given != null) kotlinx.coroutines.delay(350)
+        if (lastPicture != null) kotlinx.coroutines.delay(150)
         last.animateTo(0f, androidx.compose.animation.core.tween(250))
     }
     if (ended && last.value == 0f) return
-    // A view of its own for each player: the last one's old picture would flash.
+    lastPicture?.takeIf { ended }?.let {
+        Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().alpha(last.value), contentScale = ContentScale.FillBounds)
+        return
+    }
     androidx.compose.runtime.key(player) {
         androidx.compose.ui.viewinterop.AndroidView(
-            factory = {
-                android.view.TextureView(it).also { view ->
-                    player.setVideoTextureView(view)
-                    ChatClips.seen(clip, player, view)
-                }
-            },
+            factory = { view },
             modifier = Modifier.fillMaxSize().alpha(if (shown) last.value else 0f),
         )
     }

@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.media
 
+import android.graphics.Bitmap
+import android.view.TextureView
 import androidx.compose.runtime.withFrameNanos
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -12,15 +14,21 @@ import kotlinx.coroutines.withTimeoutOrNull
  * onto the bubble, holds its last picture over it until the bubble has drawn its own first one, and only then goes.
  */
 internal object VideoHandOver {
-    private val bubbles = HashMap<String, (ExoPlayer) -> Unit>()
+    private val bubbles = HashMap<String, (ExoPlayer, Bitmap?) -> Unit>()
 
     // Players that are a bubble's now: the full screen that made them must not release them.
     private val given = HashSet<Player>()
 
-    /** The chat shows video [key]: [take] makes a player its own. */
-    fun bubble(key: String, take: (ExoPlayer) -> Unit) { bubbles[key] = take }
+    // Where the full screen draws each player.
+    private val views = HashMap<Player, TextureView>()
 
-    fun gone(key: String, take: (ExoPlayer) -> Unit) { bubbles.remove(key, take) }
+    /** The full screen draws [player] on [view]; null: no longer. */
+    fun drawnOn(player: Player, view: TextureView?) { if (view == null) views.remove(player) else views[player] = view }
+
+    /** The chat shows video [key]: [take] makes a player its own; one that ended comes with its last picture. */
+    fun bubble(key: String, take: (ExoPlayer, Bitmap?) -> Unit) { bubbles[key] = take }
+
+    fun gone(key: String, take: (ExoPlayer, Bitmap?) -> Unit) { bubbles.remove(key, take) }
 
     /** Whether [player] was given away; asked once, by who made it. */
     fun away(player: Player): Boolean = given.remove(player)
@@ -28,7 +36,14 @@ internal object VideoHandOver {
     /** Gives [player] to the bubble of [key], if the chat shows it, and waits until it is seen there. */
     suspend fun toBubble(key: String, player: ExoPlayer) {
         val take = bubbles[key] ?: return
-        give(player) { take(player) }
+        if (player.playbackState == Player.STATE_ENDED) {
+            // Ended, it draws nothing on a new view: the chat gets its last picture to go on from.
+            given += player
+            take(player, views[player]?.takeIf { it.isAvailable }?.bitmap)
+            repeat(2) { withFrameNanos { } }
+            return
+        }
+        give(player) { take(player, null) }
     }
 
     suspend fun give(player: ExoPlayer, take: () -> Unit) {

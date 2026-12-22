@@ -614,7 +614,7 @@ private fun Player(
     // (a SurfaceView ignores those).
     var ratio by remember(player) { androidx.compose.runtime.mutableFloatStateOf(shape) }
     // What the chat, or the player before it, showed stays under it until its own first picture is surely on the screen;
-    // the video's picture where neither showed any. An opaque view is black until then, so it is one only after.
+    // the video's own first picture only where it starts there. An opaque view is black until then, so it is one only after.
     var still by remember(player) { mutableStateOf(at.still) }
     var drawn by remember(player) { mutableStateOf(false) }
     var covered by remember(player) { mutableStateOf(true) }
@@ -626,6 +626,7 @@ private fun Player(
                 drawn = true
                 at.still = null
                 at.shows(player, view)
+                VideoHandOver.drawnOn(player, view)
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -644,6 +645,7 @@ private fun Player(
             onPlayer(null)
             // The chat's now: it plays on there.
             at.gone(player)
+            VideoHandOver.drawnOn(player, null)
             at.given = VideoHandOver.away(player)
             at.position = player.currentPosition
             at.playing = player.playWhenReady
@@ -655,7 +657,7 @@ private fun Player(
     LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
     // A tap shows or hides the bars and the controls, as on a picture (Journal's): play and pause are in the controls.
     Box(Modifier.fillMaxSize().pointerInput(player) { detectTapGestures(onTap = { tap() }) }, contentAlignment = Alignment.Center) {
-        if (covered) (still ?: poster)?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        if (covered) (still ?: poster.takeIf { at.position == 0L })?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         androidx.compose.runtime.key(player) {
             AndroidView(
                 factory = { view },
