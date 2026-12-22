@@ -265,11 +265,12 @@ internal fun MediaMessage(
     val look = mediaLook(message, reach, progress)
     // Whole, where it isn't rows of a list (a thread's page shows what it answers): the same parts the chat's rows are.
     Column(modifier.fillMaxWidth(), horizontalAlignment = look.side) {
-        MediaTopPart(message, look, author)
+        val items = media.items
+        MediaTopPart(message, look, author, over = items.firstOrNull()?.let { it.kind != MediaKind.FILE && it.text.isBlank() } == true)
         media.items.indices.forEach { index ->
-            MediaItemPart(message, index, look, preview, open, retry, select = null, selecting = false, texting = false, setText = { _, _ -> }, removeItem = {}, trayBefore = false)
+            MediaItemPart(message, index, look, preview, open, retry, select = null, selecting = false, texting = false, setText = { _, _ -> }, removeItem = {}, trayBefore = false, under = items.getOrNull(index - 1)?.let { it.kind != MediaKind.FILE } == true)
         }
-        MediaBottomPart(message, look, retry, select = null, selecting = false, liveEdit = liveEdit, caption = null, startEdit = null, edit = null, editChange = {}, editDone = {}, editGone = {}, foot = null)
+        MediaBottomPart(message, look, retry, under = items.lastOrNull()?.let { it.kind != MediaKind.FILE } == true, select = null, selecting = false, liveEdit = liveEdit, caption = null, startEdit = null, edit = null, editChange = {}, editDone = {}, editGone = {}, foot = null)
     }
 }
 
@@ -334,13 +335,13 @@ private fun Modifier.middle(l: MediaLook): Modifier {
     } else Modifier).background(LibraryColors.Theirs.copy(alpha = 0.5f + 0.5f * s))
 }
 
-/** A picture message's top half bubble: who, in a group ([author]); else when its pictures were taken. */
+/** A picture message's top half bubble: who, in a group ([author]); else when its pictures were taken. [over]: a picture is right below it, whose shadow falls on it. */
 @Composable
-internal fun androidx.compose.foundation.layout.ColumnScope.MediaTopPart(message: TextMessage, l: MediaLook, author: String?) {
+internal fun androidx.compose.foundation.layout.ColumnScope.MediaTopPart(message: TextMessage, l: MediaLook, author: String?, over: Boolean) {
     val media = message.media ?: return
     val taken = takenAndWhere(media.items)
     Box(Modifier.align(l.side)) {
-        Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = true).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = true).pictureShade(over = over).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
             if (author != null) Text(author, color = if (com.chencohen.ptt.ui.contacts.LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small)
             if (taken != null) Text(taken, color = l.muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
@@ -368,6 +369,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     setText: (itemId: String, text: String) -> Unit,
     removeItem: (itemId: String) -> Unit,
     trayBefore: Boolean,
+    /** A picture is right above it: its shadow falls on the strips here. */
+    under: Boolean,
     /** Its place shows this instead (ReplyFold: the picture is shown once, in its thread's latest part). */
     fold: (@Composable () -> Unit)? = null,
     /** The fold is opened in place: [fold]'s line stays on top and the picture shows under it. */
@@ -385,18 +388,20 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     // in a strip of the bubble (2026-11-28, hen: "show less redundancy about time and location"; "no chip, make
     // the details above the image").
     val change = if (index > 0) changeFrom(media.items[index - 1], item) else null
+    // The picture's own shadow falls on the strip right over it (its fold's line or card is there instead when it has one).
+    val lifted = item.kind != MediaKind.FILE && fold == null
     // Words written above this picture, in a strip of the bubble (2026-11-28, hen: "add text above any image").
     if (card) {
         // Its words are the card's title.
     } else if (writing) {
-        Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
+        Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l).pictureShade(under = under, over = lifted && change == null)) {
             TextAbove(item.text, ink) { save, text ->
                 writing = false
                 if (save) setText(item.id, text)
             }
         }
     } else if (item.text.isNotBlank()) {
-        Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
+        Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l).pictureShade(under = under, over = lifted && change == null)) {
             // Close to its picture (2026-11-28, hen: "the text should be closer to the related image ... above the
             // time without spacing"): room above it, none under it when the time follows.
             Text(item.text, color = ink, style = LibraryType.Message, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = if (index == 0) 0.dp else 10.dp, bottom = if (change != null) 0.dp else 4.dp))
@@ -404,7 +409,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     }
     // Its own place and time, right above it, under the words above it (2026-11-28, hen: "the date belongs to
     // the lower image, it should be below the text").
-    if (change != null) Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
+    if (change != null) Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l).pictureShade(under = under && (card || item.text.isBlank() && !writing), over = lifted)) {
         PictureNote(change, color = l.muted, top = if (item.text.isNotBlank() && !writing) 0.dp else 6.dp)
     } else if (index > 0 && !writing && item.text.isBlank() && !card && !trayBefore) Spacer(Modifier.height(2.dp))
     if (fold != null) { fold(); if (!foldOpen) return }
@@ -440,11 +445,12 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
  * its side lines running straight on into that part; where none does ([end]: my caption still being written under the
  * chat) it is the bubble's end there, rounded as a bubble's bottom is (hen: "it is still torn. also, don't show border
  * radius in the white board"). Before the message's next picture it stays open too, so the two pictures' threads read
- * as one message (hen: "there should be connected this two images").
+ * as one message (hen: "there should be connected this two images"). [under]: the picture is right above it, and its
+ * shadow falls on it.
  */
 @Composable
-internal fun androidx.compose.foundation.layout.ColumnScope.MediaTrayPart(l: MediaLook, end: Boolean, tray: @Composable () -> Unit) {
-    Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(l, top = false) else Modifier.middle(l))) { tray() }
+internal fun androidx.compose.foundation.layout.ColumnScope.MediaTrayPart(l: MediaLook, end: Boolean, under: Boolean, tray: @Composable () -> Unit) {
+    Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = under, onTop = true)) { tray() }
 }
 
 /** A picture message's bottom half bubble: the caption and the time, and the whole message's replies as its [foot]. */
@@ -453,6 +459,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
     message: TextMessage,
     l: MediaLook,
     retry: (String) -> Unit,
+    /** A picture is right above it: its shadow falls on it. */
+    under: Boolean,
     select: (() -> Unit)?,
     selecting: Boolean,
     liveEdit: com.chencohen.ptt.messaging.LiveEdit?,
@@ -473,7 +481,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
     // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.
     if (mine && media.quiet) return
     if (edit != null) {
-        CaptionEdit(edit, editChange, editDone, editGone)
+        CaptionEdit(edit, under, editChange, editDone, editGone)
         return
     }
     val late = message.lateAt
@@ -484,7 +492,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
     val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
     Box(Modifier.align(l.side)) {
     Column(
-        Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = false)
+        Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = false).pictureShade(under = under)
             .then(if (failed) Modifier.clickable { retry(message.id) } else Modifier)
             .onGloballyPositioned { captionPlace[0] = it }
             .then(
@@ -537,7 +545,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
  * ✓ where the time was. ✓ saves (an empty caption takes it off); Back or a tap outside end it unchanged.
  */
 @Composable
-private fun CaptionEdit(edit: com.chencohen.ptt.ui.contacts.Editing, change: (androidx.compose.ui.text.input.TextFieldValue) -> Unit, done: (save: Boolean) -> Unit, gone: () -> Unit) {
+private fun CaptionEdit(edit: com.chencohen.ptt.ui.contacts.Editing, under: Boolean, change: (androidx.compose.ui.text.input.TextFieldValue) -> Unit, done: (save: Boolean) -> Unit, gone: () -> Unit) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     var saving by remember(edit.id) { mutableStateOf<Boolean?>(null) }
     androidx.compose.runtime.LaunchedEffect(edit.id) {
@@ -556,6 +564,7 @@ private fun CaptionEdit(edit: com.chencohen.ptt.ui.contacts.Editing, change: (an
         Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth())
             .background(coral.copy(alpha = 0.08f), halfShape(false))
             .writingHalf(coral, top = false)
+            .pictureShade(under = under)
             .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 7.dp),
     ) {
         androidx.compose.foundation.text.BasicTextField(

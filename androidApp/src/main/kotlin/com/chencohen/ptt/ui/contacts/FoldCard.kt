@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.ui.media.castShade
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
 import kotlin.math.roundToInt
@@ -117,8 +118,9 @@ internal fun FoldCard(
         contents = listOf(
             // 0: the picture, its corners squaring from 10 dp with the move (a whole message's hint keeps them).
             {
+                // Opened, it is lifted as the message's own is; what is over the card has the shadow over it (pictureShade).
                 if (picture != null) Box(
-                    Modifier.graphicsLayer {
+                    Modifier.castShade(over = 0.dp) { if (full) p() else 0f }.graphicsLayer {
                         shape = RoundedCornerShape(if (full) PICTURE_RADIUS.toPx() * (1f - p()) else PICTURE_RADIUS.toPx())
                         clip = true
                         if (!full) alpha = (1f - p() / 0.6f).coerceIn(0f, 1f)
