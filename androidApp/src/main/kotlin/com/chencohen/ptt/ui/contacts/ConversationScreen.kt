@@ -2510,7 +2510,9 @@ private fun ConversationScreenIn(
                                     draftCaret = own?.caret,
                                     draftTap = if (own != null) { at -> draftTapped(at) } else null,
                                     draftHint = draft.hint,
-                                    draftSend = if (own != null && own.text.isNotBlank() && draft.sending == null) ({ draft.send?.invoke() }) else null,
+                                    // (The floating chat's own list has its ↑; hen took the new-line button off it on 2026-12-21.)
+                                    draftSend = if (split != null && own != null && own.text.isNotBlank() && draft.sending == null) ({ draft.send?.invoke() }) else null,
+                                    draftNewLine = if (split == null && own != null && own.text.isNotBlank() && draft.sending == null) ({ draft.breakLine?.invoke() }) else null,
                                     // The bar (with its +) is away while the keyboard is up: a small + by the draft then.
                                     draftAttach = if (own != null && draft.sending == null && draft.barFade < 0.5f && actions.attach != null) ({ DraftAttach(actions, draft) }) else null,
                                 )
@@ -3797,7 +3799,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     draftTap: ((Int) -> Unit)? = null,
     fillFloor: Float = 0f,
     draftSend: (() -> Unit)? = null,
-    /** Beside my draft's bubble, past its Send: the + while the keyboard is up (one bar). */
+    /** In its Send's place where Enter sends (the app's own chat, 2026-12-22, hen): a line break at the box's caret. */
+    draftNewLine: (() -> Unit)? = null,
+    /** Beside my draft's bubble, past its Send or new line: the + while the keyboard is up (one bar). */
     draftAttach: (@Composable () -> Unit)? = null,
     /** My draft with nothing written yet: this, faint, in place of its words, the caret (when writing) before it. */
     draftHint: String? = null,
@@ -3997,7 +4001,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
           }
         }
         // My draft's Send, outside its bubble on my side's far edge, at its foot (MyDraft): the bubble keeps the message's
-        // size, and Enter makes a new line in the app's chat (the floating chat's Enter sends; some keyboards have no Send).
+        // size. In the app's own chat Enter sends and a new-line button is there instead (2026-12-22, hen).
         if (draftSend != null) {
             val sendLabel = stringResource(R.string.chat_send)
             val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() }
@@ -4010,8 +4014,23 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 contentAlignment = Alignment.Center,
             ) { Icon(LibraryIcons.ArrowUp, sendLabel, tint = Color.White, modifier = Modifier.size(16.dp)) }
         }
+        if (draftNewLine != null) {
+            val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() }
+            Box(
+                Modifier.align(if (mine) Alignment.BottomEnd else Alignment.BottomStart)
+                    .offset { androidx.compose.ui.unit.IntOffset(-(bubbleWidth + gap), 0) },
+            ) {
+                // The options button, which shows the chat's tone, is away with the bar while the keyboard is up: the tone's
+                // badge is here.
+                NewLineButton(
+                    32.dp, 20.dp, Modifier.testTag("my-draft-newline"),
+                    tone = com.chencohen.ptt.messaging.ChatTones.forText(LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL),
+                    onClick = draftNewLine,
+                )
+            }
+        }
         if (draftAttach != null) {
-            val step = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() + (if (draftSend != null) 38.dp.roundToPx() else 0) }
+            val step = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() + (if (draftSend != null || draftNewLine != null) 38.dp.roundToPx() else 0) }
             Box(
                 Modifier.align(if (mine) Alignment.BottomEnd else Alignment.BottomStart)
                     .offset { androidx.compose.ui.unit.IntOffset(-(bubbleWidth + step), 0) },
@@ -4262,8 +4281,9 @@ internal class ChatDraft {
     var sending by mutableStateOf<String?>(null)
     var caretAsk by mutableStateOf<Int?>(null)
     var focused by mutableStateOf(false)
-    /** The box's Send, for my draft's bubble's own Send in the chat; a tap on the bubble (the caret to that character). */
+    /** The box's Send, for my draft's bubble's own Send in the chat; its line break at the caret, for the bubble's new-line button; a tap on the bubble (the caret to that character). */
     var send: (() -> Unit)? = null
+    var breakLine: (() -> Unit)? = null
     var tap: ((Int) -> Unit)? = null
     /** Just sent, still focused and nothing typed since: the box is back in the row, no new bubble until a letter comes. */
     var sentEmpty by mutableStateOf(false)
@@ -5116,7 +5136,7 @@ private fun PinnedDraft(
     landed: (com.chencohen.ptt.talk.WordsLanding, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
     /** One bar (ChatDraft's pushCentre): the box a short pill on my side of Push's row; options and + on the other. */
     bar: Boolean = false,
-    /** The box is the pill (the chat screen); not on one bar, a wide one with + and the camera or Send inside it. */
+    /** The box is the pill (the chat screen); not on one bar, a wide one with + and the camera or new line inside it. */
     pill: Boolean = false,
     /** How far the words just sent have left the wide pill, 0 to 1 (1: none are leaving): its caret or its hint come back as they do. */
     flown: () -> Float = { 1f },
@@ -5324,6 +5344,7 @@ private fun PinnedDraft(
         pill = if (pill) 1f else 0f,
         plus = if (wide) besideBubble else null,
         flown = flown,
+        lineBreaker = { draft.breakLine = it },
         camera = if (wide) actions.camera?.let { camera -> { draft.trayOpen = false; camera() } } else null,
         lifted = draft.lifted(said) || draft.travelling,
         snapAway = draft.sending == null,

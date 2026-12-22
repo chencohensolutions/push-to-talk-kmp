@@ -417,6 +417,7 @@
 "notify_mark_read" = "סימון כנקרא";
 "chat_hint" = "הודעה";
 "chat_send" = "שליחה";
+"chat_new_line" = "שורה חדשה";
 "chat_typing" = "הקלדה…";
 "chat_online" = "מחובר";
 "chat_last_seen" = "נראה לאחרונה %1$@";

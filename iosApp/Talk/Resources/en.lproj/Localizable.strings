@@ -418,6 +418,7 @@
 "notify_mark_read" = "Mark as read";
 "chat_hint" = "Message";
 "chat_send" = "Send";
+"chat_new_line" = "New line";
 "chat_typing" = "typing…";
 "chat_online" = "online";
 "chat_last_seen" = "last seen %1$@";

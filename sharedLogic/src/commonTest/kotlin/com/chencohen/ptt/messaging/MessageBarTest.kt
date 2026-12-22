@@ -2,25 +2,49 @@ package com.chencohen.ptt.messaging
 
 import com.chencohen.ptt.messaging.MessageBar.End
 import com.chencohen.ptt.messaging.MessageBar.Entry
+import com.chencohen.ptt.messaging.MessageBar.Written
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The writing pill's end (camera or Send) and +'s tray. */
+/** The writing pill's end (camera or new line), a line break at the caret, and +'s tray. */
 class MessageBarTest {
     @Test
-    fun theCameraTurnsIntoSendWithWords() {
+    fun theCameraTurnsIntoNewLineWithWords() {
         assertEquals(End.CAMERA, MessageBar.end("", camera = true, saying = false))
-        assertEquals(End.SEND, MessageBar.end("hi", camera = true, saying = false))
-        // Only spaces can't be sent.
+        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = true, saying = false))
+        // Only spaces are no words.
         assertEquals(End.CAMERA, MessageBar.end("  \n", camera = true, saying = false))
     }
 
     @Test
     fun noCameraWhereThereIsNoneOrWhileMyPushFillsThePill() {
         assertEquals(End.NOTHING, MessageBar.end("", camera = false, saying = false))
-        assertEquals(End.SEND, MessageBar.end("hi", camera = false, saying = false))
+        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = false, saying = false))
         assertEquals(End.NOTHING, MessageBar.end("", camera = true, saying = true))
-        assertEquals(End.SEND, MessageBar.end("hi", camera = true, saying = true))
+        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = true, saying = true))
+    }
+
+    @Test
+    fun aLineBreakGoesInAtTheCaretWhichComesAfterIt() {
+        assertEquals(Written("one\n two", 4), MessageBar.newLine("one two", 3, 3))
+        assertEquals(Written("\nhi", 1), MessageBar.newLine("hi", 0, 0))
+        assertEquals(Written("hi\n", 3), MessageBar.newLine("hi", 2, 2))
+        assertEquals(Written("\n", 1), MessageBar.newLine("", 0, 0))
+        // One after another.
+        assertEquals(Written("a\n\nb", 3), MessageBar.newLine("a\nb", 2, 2))
+    }
+
+    @Test
+    fun aLineBreakReplacesTheSelectionEitherWayRound() {
+        assertEquals(Written("one\nthree", 4), MessageBar.newLine("one two three", 3, 8))
+        assertEquals(Written("one\nthree", 4), MessageBar.newLine("one two three", 8, 3))
+        assertEquals(Written("\n", 1), MessageBar.newLine("all", 0, 3))
+    }
+
+    @Test
+    fun aCaretPastTheTextIsAtItsEnd() {
+        assertEquals(Written("hi\n", 3), MessageBar.newLine("hi", 9, 12))
+        assertEquals(Written("\nhi", 1), MessageBar.newLine("hi", -1, -1))
     }
 
     @Test
