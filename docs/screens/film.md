@@ -162,6 +162,7 @@ a summary line at the end.
   `LivePicture` draws it turned into the original's encoder, in 10 bits when the live film is HDR. An encoder takes only one kind of
   picture, the camera's own or drawn ones (the S25's dropped all the drawn ones that came after the camera's, and called it no error; 11 seconds of hen's second
   test film are missing in the original), so a new encoder goes on where the last one ended, in the same track, and when its heads differ it says them with each key picture.
+  The encoder of drawn pictures says full range whatever it is asked, the camera's limited, so they are drawn squeezed into the limited range and the first heads stay true.
   When the original gets no pictures for 3 seconds the screen says so. With an HDR original and an ordinary live
   film it can't, and the button isn't there while filming. A camera that doesn't start gives the film back to the one before; when that fails
   too the film ends and what was filmed is kept. The log says the longest gap: 0.6 to 0.7 s on the S25, before the new encoder.

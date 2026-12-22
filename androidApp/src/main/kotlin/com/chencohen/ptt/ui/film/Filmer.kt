@@ -311,7 +311,9 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             original = null
             was.finish()
         }
-        return PictureEncoder("film-original", WIDTH, HEIGHT, f.fps, f.bitrate, f.hdr, drawn = drawn).also {
+        // Until it says so itself: a surface named HLG is taken as full range.
+        if (drawn) picture.squeezed = f.hdr
+        return PictureEncoder("film-original", WIDTH, HEIGHT, f.fps, f.bitrate, f.hdr, drawn = drawn, range = if (drawn) { full -> picture.squeezed = full } else null).also {
             it.into(f.originalFile)
             original = it
         }

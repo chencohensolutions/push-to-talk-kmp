@@ -18,6 +18,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import com.chencohen.ptt.film.EncoderHeads
 import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.FilmPlaceTrack
 import com.chencohen.ptt.film.LiveMp4
@@ -86,20 +87,26 @@ abstract class FilmFile {
     /** What the encoder that writes now says at its beginning, before each of its key pictures; null: as the file says already. */
     private var heads: ByteArray? = null
 
-    /** Also when another encoder goes on in the same file (after a change of camera): the file has the first one's heads only. */
+    /**
+     * Also when another encoder goes on in the same file (after a change of camera): the file has the first one's heads only.
+     * [squeezed]: this one says full range, but its pictures are drawn in the limited one ([LivePicture.squeezed]), so the first
+     * one's heads are the true ones for them too.
+     */
     @Synchronized
-    fun videoFormat(format: MediaFormat) {
+    fun videoFormat(format: MediaFormat, squeezed: Boolean = false) {
         val first = video
         if (first == null) {
             video = format
         } else {
-            val now = heads(format)
-            val same = now == null || heads != null && now.contentEquals(heads) || heads == null && now.contentEquals(heads(first))
+            val said = heads(first)
+            val now = heads(format)?.let { if (squeezed && said != null && EncoderHeads.oneBitApart(said, it)) said else it }
+            val same = now == null || heads != null && now.contentEquals(heads) || heads == null && now.contentEquals(said)
             // Once one differed, each says its own from then on.
             if (!same) {
                 heads = now
                 Log.i("FilmTest", "the encoder's heads changed: said again with each key picture")
             }
+            Log.i("FilmTest", "heads ${said.contentHashCode()}, now ${heads(format).contentHashCode()}, squeezed $squeezed: ${if (same) "the same film" else "told"}")
         }
         begin()
     }
@@ -333,9 +340,10 @@ class LiveToChat(private val films: LiveFilms, private val chat: String, private
  * A hardware H.265 encoder drawing from a [surface] into whichever [file] is set. [even]: keeps to its bitrate at every
  * moment, as a live film's connection needs; otherwise it may spend more where the picture is hard.
  * [drawn]: its pictures are drawn by the GPU, not the camera's own. An encoder takes only one kind for its whole life: the S25's
- * dropped every picture of the other, and said nothing but in the system's log (2026-12-22).
+ * dropped every picture of the other, and said nothing but in the system's log (2026-12-22). [range]: told whether it takes what is
+ * drawn as full range, as it does whatever it was asked when the surface says so; what is drawn is then made limited.
  */
-class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: Int, hdr: Boolean, even: Boolean = false, val drawn: Boolean = true) {
+class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: Int, hdr: Boolean, even: Boolean = false, val drawn: Boolean = true, private val range: ((full: Boolean) -> Unit)? = null) {
     private val thread = HandlerThread(name).apply { start() }
     private val ended = CountDownLatch(1)
     private var format: MediaFormat? = null
@@ -376,7 +384,8 @@ class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: I
                 override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
                     Log.i("FilmTest", "$name: $format")
                     this@PictureEncoder.format = format
-                    file?.videoFormat(format)
+                    range?.invoke(full(format))
+                    file?.videoFormat(format, squeezed(format))
                 }
 
                 override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
@@ -406,9 +415,12 @@ class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: I
     fun into(file: FilmFile) {
         Handler(thread.looper).post {
             this.file = file
-            format?.let { file.videoFormat(it) }
+            format?.let { file.videoFormat(it, squeezed(it)) }
         }
     }
+
+    private fun full(format: MediaFormat) = format.getInteger(MediaFormat.KEY_COLOR_RANGE, 0) == MediaFormat.COLOR_RANGE_FULL
+    private fun squeezed(format: MediaFormat) = range != null && full(format)
 
     /** From now on [bitsPerSecond], in the same file, with no break. */
     fun bitrate(bitsPerSecond: Int) {

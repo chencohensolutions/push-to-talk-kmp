@@ -63,6 +63,12 @@ class LivePicture {
     /** The pictures are the front camera's: the phone's turn counts the other way, and the screen shows them as a mirror does. */
     @Volatile var front = false
 
+    /**
+     * The original's encoder takes what is drawn as full range, while the camera's own pictures in the same film are limited: drawn
+     * so that they come out limited too, and the film is one throughout.
+     */
+    @Volatile var squeezed = false
+
     /** The live encoder gets no pictures while this is on: the live film is paused. */
     @Volatile var hushed = false
 
@@ -248,7 +254,7 @@ class LivePicture {
                 Matrix.translateM(seen, 0, matrix, 0, 0.5f, 0.5f, 0f)
                 Matrix.rotateM(seen, 0, -originalTurn.toFloat(), 0f, 0f, 1f)
                 Matrix.translateM(seen, 0, -0.5f, -0.5f, 0f)
-                paint(t, ordinary = !deep, seen)
+                paint(t, ordinary = !deep, seen, squeezed)
                 EGLExt.eglPresentationTimeANDROID(display, t.surface, at)
                 EGL14.eglSwapBuffers(display, t.surface)
             }
@@ -265,13 +271,14 @@ class LivePicture {
     }
 
     /** [ordinary]: an HDR picture is made an ordinary one. */
-    private fun paint(t: Target, ordinary: Boolean, matrix: FloatArray) {
+    private fun paint(t: Target, ordinary: Boolean, matrix: FloatArray, squeezed: Boolean = false) {
         GLES20.glViewport(0, 0, t.width, t.height)
         GLES20.glUseProgram(program)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "picture"), 0)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "hdr"), if (hdr && ordinary) 1f else 0f)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "squeezed"), if (!squeezed) 0f else if (ordinary) 1f else 2f)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "matrix"), 1, false, matrix, 0)
         val place = GLES20.glGetAttribLocation(program, "place")
         GLES20.glEnableVertexAttribArray(place)
@@ -343,6 +350,7 @@ class LivePicture {
         // shows it, 203 nits taken as white, what is brighter rolled off softly, then the narrower colours.
         private const val FRAGMENT = """
             uniform float hdr;
+            uniform float squeezed;
             in vec2 at;
             out vec4 shown;
             vec3 light(vec3 e) {
@@ -363,6 +371,11 @@ class LivePicture {
                         dot(l, vec3(-0.1246, 1.1329, -0.0083)),
                         dot(l, vec3(-0.0182, -0.1006, 1.1187)));
                     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+                }
+                // Full range's black, white and colours moved to where the limited range has them (64 to 940, the colours 896 wide, of 1023).
+                if (squeezed > 0.5) {
+                    float y = dot(c, squeezed > 1.5 ? vec3(0.2627, 0.6780, 0.0593) : vec3(0.2126, 0.7152, 0.0722));
+                    c = (64.0 + 876.0 * y + 896.0 * (c - y)) / 1023.0;
                 }
                 shown = vec4(c, 1.0);
             }"""
