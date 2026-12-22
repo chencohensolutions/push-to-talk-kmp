@@ -1200,8 +1200,9 @@ its own shape (kept between 0.4 and 3 wide to high), drawn from its JPEG XL prev
 between two half bubbles a bubble's widest on the sender's side in their bubble's colour (2026-11-28, hen; mock
 `mockups/share-media/picture-sender.png`, option A). It is lifted off the chat by a soft shadow (2026-12-22, hen: "add
 shadow behind the image in chat screen so it will feel lifted above the chat"; `ui/media/PictureLift.kt`): 16 dp under it
-(under a film's controls when it has them), 8 dp over it, across the screen, black in the light theme and dark gray, a
-little lighter than the page, in the dark one (2026-12-22, hen: "make the shadow dark gray in dark mode"). The parts of the
+(under a film's controls when it has them), 8 dp over it, across the screen, darker on the dark page. That page is a
+little lighter than the app's other dark pages (#1B2220, what is raised on it #2A3532; `LibraryPalette.onChatPage`, in the
+chat and the floating chat; 2026-12-22, hen: "make the shadow black and the chat background a little lighter on dark theme"). The parts of the
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
 (`castShade`). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction

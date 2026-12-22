@@ -59,6 +59,16 @@ internal class LibraryPalette(
     /** Their live draft's outline and its "writing" label (teal by default; a chat's own colour for theirs). */
     val TheirLine: Color = Accent,
 ) {
+    /**
+     * The same palette on a chat's page: in the dark theme a little lighter than the app's other pages (2026-12-22, hen:
+     * "the chat background a little lighter on dark theme"), so the pictures' black shadow shows on it; what is raised,
+     * their bubbles too, is as much lighter, so it stands out as before.
+     */
+    fun onChatPage(): LibraryPalette = if (Background.luminance() > 0.5f) this else LibraryPalette(
+        Color(0xFF1B2220), Color(0xFF2A3532), OnBackground, Muted, Accent, Inverse, OnInverse, OnInverseMuted, Warning, Error,
+        Mine, OnMine, MineLine, if (Theirs == Raised) Color(0xFF2A3532) else Theirs, OnTheirs, Writing, TheirLine,
+    )
+
     /** The same palette with [ink] as the text on my bubbles (an outline bubble's text is the page's). */
     fun withOnMine(ink: Color) = LibraryPalette(Background, Raised, OnBackground, Muted, Accent, Inverse, OnInverse, OnInverseMuted, Warning, Error, Mine, ink, MineLine, Theirs, OnTheirs, Writing, TheirLine)
 
@@ -254,14 +264,17 @@ private fun toHsl(c: Color): Triple<Float, Float, Float> {
 /** Hue [i]'s thin lines (outlines, the writing box, rings): its deep shade in both themes, so a line stays seen. */
 internal fun chatHueLine(i: Int): Color? = if (i < 0) null else ChatHuesDeep[i % ChatHuesDeep.size]
 
-/** [content] with a chat's colours ([mine], [theirs]: chat hue indexes, -1 the default), in this theme's shade. */
+/**
+ * [content] on a chat's page ([LibraryPalette.onChatPage]) with its colours ([mine], [theirs]: chat hue indexes, -1 the
+ * default), in this theme's shade.
+ */
 @Composable
 internal fun ChatColors(mine: Int, theirs: Int, bright: List<Int>? = null, content: @Composable () -> Unit) {
-    if (mine < 0 && theirs < 0) return CompositionLocalProvider(LocalChatBright provides bright, content = content)
-    val base = LocalLibraryPalette.current
-    val palette = androidx.compose.runtime.remember(base, mine, theirs, bright, ChatShade.light, ChatShade.dark) {
+    val app = LocalLibraryPalette.current
+    val palette = androidx.compose.runtime.remember(app, mine, theirs, bright, ChatShade.light, ChatShade.dark) {
+        val base = app.onChatPage()
         val light = base.Background.luminance() > 0.5f
-        base.withChatColors(chatHue(mine, light, bright), chatHue(theirs, light, bright), chatHueLine(mine), chatHueLine(theirs))
+        if (mine < 0 && theirs < 0) base else base.withChatColors(chatHue(mine, light, bright), chatHue(theirs, light, bright), chatHueLine(mine), chatHueLine(theirs))
     }
     CompositionLocalProvider(LocalLibraryPalette provides palette, LocalChatBright provides bright, content = content)
 }

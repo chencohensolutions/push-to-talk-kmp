@@ -12,6 +12,8 @@ One palette, light and dark (`LightLibraryPalette`, `DarkLibraryPalette`). Mater
 (`materialColors`), so every Material piece (text fields, switches, default buttons) matches. There are no wallpaper
 (Material You) colors: `TalkTheme` is `LibraryTheme`, and enrollment looks like the rest. Every screen follows the
 system's light or dark theme.
+In the dark theme a chat's page (the floating chat's too) is a little lighter than the others, `#1B2220` with `#2A3532`
+raised on it (`LibraryPalette.onChatPage`; 2026-12-22, hen).
 
 | Color | Is for | Never for |
 |---|---|---|

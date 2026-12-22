@@ -57,7 +57,7 @@ internal val LocalChatSaving = compositionLocalOf<ChatSavingUi?> { null }
 internal fun SavingLine(user: String, ui: ChatSavingUi) {
     val waits = ui.saving.waiting.isNotEmpty()
     if (!waits) {
-        Text(stringResource(R.string.saver_connected), color = LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("header-saver-connected"))
+        Text(stringResource(R.string.saver_connected), color = com.chencohen.ptt.ui.style.IconLive, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("header-saver-connected"))
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("header-saving")) {
