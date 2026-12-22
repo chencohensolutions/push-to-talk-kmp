@@ -494,6 +494,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_CHAT_TONES)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.ChatTone>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_CHAT_TONES, json.encodeToString(value))
 
+    /** Each chat's Private sending now (TalkSettings.privates; this phone only), as [com.chencohen.ptt.messaging.PrivateSending] JSON. */
+    var chatPrivates: Map<String, com.chencohen.ptt.messaging.PrivateSending>
+        get() = store.getString(KEY_CHAT_PRIVATES)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.PrivateSending>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_CHAT_PRIVATES, json.encodeToString(value))
+
     /** Each chat's Whisper level (TalkSettings.whisperLevels; this phone only; 2026-12-16, hen). */
     var whisperLevels: Map<String, Int>
         get() = store.getString(KEY_WHISPER_LEVELS)?.let { runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull() }.orEmpty()
@@ -706,6 +711,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_PUSH_WORDS = "push_words"
         private const val KEY_PUSH_WORDS_FOR = "push_words_for"
         private const val KEY_CHAT_TONES = "chat_tones"
+        private const val KEY_CHAT_PRIVATES = "chat_privates"
         private const val KEY_WHISPER_LEVELS = "whisper_levels"
         private const val KEY_TELL_ARRIVES = "tell_arrives"
         private const val KEY_TELL_READS = "tell_reads"

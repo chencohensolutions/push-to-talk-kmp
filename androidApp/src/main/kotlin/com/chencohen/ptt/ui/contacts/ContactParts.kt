@@ -138,6 +138,7 @@ internal fun previewOf(message: com.chencohen.ptt.messaging.TextMessage): String
         com.chencohen.ptt.messaging.PreviewKind.BURST -> if (length != null) stringResource(R.string.chats_burst_length, length) else stringResource(R.string.chats_burst)
         com.chencohen.ptt.messaging.PreviewKind.VOICE -> if (length != null) stringResource(R.string.chats_voice_length, length) else stringResource(R.string.chats_voice)
         com.chencohen.ptt.messaging.PreviewKind.DELETED -> stringResource(R.string.chat_deleted)
+        com.chencohen.ptt.messaging.PreviewKind.PRIVATE -> stringResource(R.string.chat_private_message)
         com.chencohen.ptt.messaging.PreviewKind.PICTURE -> stringResource(R.string.media_picture)
         com.chencohen.ptt.messaging.PreviewKind.VIDEO -> stringResource(R.string.media_video)
         com.chencohen.ptt.messaging.PreviewKind.FILE -> stringResource(R.string.media_file)

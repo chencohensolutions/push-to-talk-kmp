@@ -7,6 +7,7 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - **One notification per conversation**, Android's messaging style: the contact's name and their unread texts (the
   last 7), the count, and a speech-bubble icon; a group's has the group's name on top and each line with its
   writer's name as a contact (`ChatNames.user`; it showed the user name). A tap opens the [conversation](conversation.md).
+- A private message (2026-12-22; [conversation.md](conversation.md), "Private messages") is only "Private message" there.
 - **Reply:** typed in the notification; the conversation is marked read and the reply sent (or kept in the outbox),
   over a short connection the action opens.
 - **Mark as read:** a read receipt goes to them, and to this user's other phones.

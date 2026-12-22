@@ -544,10 +544,14 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
                 .then(if (live != null && liveEdit.selEnd >= 0) Modifier.liveCaret(layout, liveEdit.selStart, liveEdit.selEnd) else Modifier),
         )
         if (liveEdit != null && !media.quiet) Text(stringResource(R.string.chat_editing), color = muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End))
-        else Text(
-            if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
-            color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
-        )
+        else Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            // A private message's pictures, open now.
+            if (message.secret) com.chencohen.ptt.ui.contacts.PrivateMark(muted, Modifier.padding(end = 4.dp))
+            Text(
+                if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
+                color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny,
+            )
+        }
         foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
     }
     }
@@ -1083,7 +1087,8 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     }
     // Without turns (a draft) it plays as it is shown.
     val turns = LocalVideoAutoplay.current.takeIf { play.auto }
-    if (turns != null) Watch(turns, play)
+    // One that isn't here yet keeps no other waiting.
+    if (turns != null && (kept || given != null)) Watch(turns, play)
     val turn = play.auto && (turns == null || turns.current === play)
     if (given == null && (!kept || !turn && !play.wanted && play.on == null)) return
     val player = remember(clip, given) {

@@ -99,7 +99,7 @@ object ChatList {
 }
 
 /** What kind of thing a message is, said in one line ([MessagePreview]). */
-enum class PreviewKind { TEXT, DELETED, CALL, BURST, VOICE, CAPTION, PICTURE, VIDEO, FILE }
+enum class PreviewKind { TEXT, DELETED, CALL, BURST, VOICE, CAPTION, PICTURE, VIDEO, FILE, PRIVATE }
 
 /**
  * A message in one line (a chat row's, a notification's): its [kind], the clip's [lengthMs] for BURST and VOICE (0: not
@@ -115,6 +115,8 @@ class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String
          */
         fun of(message: TextMessage): MessagePreview {
             if (message.deleted) return MessagePreview(PreviewKind.DELETED, 0, "")
+            // Covered (PrivateMessages): only that it is one.
+            if (message.covered) return MessagePreview(PreviewKind.PRIVATE, 0, "")
             if (message.call != null) return MessagePreview(PreviewKind.CALL, 0, "")
             message.clip?.let { clip ->
                 val length = clip.durationMs.coerceAtLeast(0)

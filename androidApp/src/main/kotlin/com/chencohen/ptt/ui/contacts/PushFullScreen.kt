@@ -81,7 +81,7 @@ internal fun PushFullScreen(id: String, lengthMs: Long, playing: NowPlaying?, pl
         bars = false
     }
     val frames by produceState<VideoFrames?>(null, id, deck) {
-        if (deck) value = InlineVideoFrames.load(context, id).takeIf { it.isNotEmpty() }?.let { PushFrames(it) }
+        if (deck) value = InlineVideoFrames.load(context, id)?.takeIf { it.isNotEmpty() }?.let { PushFrames(it) }
     }
     // Paused: the picture it stands at.
     val still by produceState<Bitmap?>(null, frames, stands) { value = stands?.let { frames?.at(it) } }

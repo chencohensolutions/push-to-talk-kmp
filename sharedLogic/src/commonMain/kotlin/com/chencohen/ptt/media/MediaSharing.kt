@@ -408,6 +408,8 @@ internal class MediaSharing(
     var toneUsed: (chat: String) -> Unit = {}
     /** Whether this send goes with sound in a busy chat ("Sound for the next message", ChatBeeps), and used. */
     var takeSound: (chat: String) -> Boolean = { false }
+    /** Whether this send is private ([com.chencohen.ptt.messaging.PrivateMessages]), and used. */
+    var takePrivate: (chat: String) -> Boolean = { false }
 
     private val _originals = MutableStateFlow<Map<String, OriginalState>>(emptyMap())
 
@@ -479,13 +481,15 @@ internal class MediaSharing(
         // Sent quietly or urgent, as texts are (2026-12-01, hen): every message of this send carries the chat's tone.
         val tone = toneOf(chat)
         val sound = takeSound(chat)
+        // A draft's is taken as it is sent ([keep]).
+        val secret = keep && takePrivate(chat)
         items.chunked(MAX_ITEMS).forEachIndexed { i, chunk ->
             val id = newId()
             val at = now()
             val text = if (i == 0) caption.trim().take(MAX_CAPTION) else ""
             val attachments = chunk.map { item -> if (item is Again) again(id, item) else seal(id, item as PreparedItem) }
             val media = MediaContent(id, at, text, attachments, keepDays = MediaContent.FOREVER)
-            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media, tone = tone, sound = sound)
+            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media, tone = tone, sound = sound, secret = secret)
             if (keep) store.putMessage(message) else drafts[id] = message
             out += message
         }
@@ -513,6 +517,7 @@ internal class MediaSharing(
      */
     fun keep(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), quiet: Boolean = false, texts: Map<String, String> = emptyMap()): List<TextMessage> {
         val at = now()
+        val secret = drafts.firstOrNull()?.let { takePrivate(it.user) } == true
         // Only what was taken out is dropped: the upload of the rest goes on, and Send waits for it.
         // As this phone holds them now (a picture's composition changed while the caption was written).
         val drafts = drafts.map { this.drafts[it.id] ?: it }
@@ -528,7 +533,7 @@ internal class MediaSharing(
             if (items.isEmpty()) null else m to items
         }.mapIndexed { i, (m, items) ->
             val media = m.media!!.copy(sentAt = at, caption = if (i == 0) caption.trim().take(MAX_CAPTION) else "", items = items, quiet = quiet && i == 0)
-            m.copy(at = at, media = media, body = fallback(media), captionHere = media.quiet).also { store.putMessage(it) }
+            m.copy(at = at, media = media, body = fallback(media), captionHere = media.quiet, secret = secret).also { store.putMessage(it) }
         }
         publish()
         return out

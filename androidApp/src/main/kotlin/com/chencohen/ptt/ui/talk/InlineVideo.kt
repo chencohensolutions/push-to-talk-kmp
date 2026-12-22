@@ -28,17 +28,22 @@ import com.chencohen.ptt.talk.TalkVideo
  */
 @Composable
 internal fun InlineVideo(id: String, modifier: Modifier = Modifier, from: Long = 0, at: (Long) -> Unit = {}, done: () -> Unit = {}) {
-    val told by androidx.compose.runtime.rememberUpdatedState(at)
-    val ended by androidx.compose.runtime.rememberUpdatedState(done)
     val context = LocalContext.current
     var frames by remember(id) { mutableStateOf(InlineVideoFrames.cached(id)) }
-    // Its frames may not be on the phone yet (the burst still coming, or its upload not done): tried again until they are.
+    val told by androidx.compose.runtime.rememberUpdatedState(at)
+    val ended by androidx.compose.runtime.rememberUpdatedState(done)
+    // Its frames may not be on the phone yet (the burst still coming, or its upload not done): tried again until they are,
+    // and after a few seconds the next video isn't kept waiting. A push kept with its voice only has none: over at once.
     LaunchedEffect(id) {
         var tries = 0
-        while (frames.isNullOrEmpty() && tries++ < 60) {
+        while (frames == null && tries++ < 60) {
             frames = InlineVideoFrames.load(context, id)
-            if (frames.isNullOrEmpty()) kotlinx.coroutines.delay(1_500)
+            if (frames == null) {
+                if (tries == WAIT_TRIES) ended()
+                kotlinx.coroutines.delay(1_500)
+            }
         }
+        if (frames?.isEmpty() == true) ended()
     }
     val f = frames ?: return
     if (f.isEmpty()) return
@@ -83,6 +88,9 @@ internal fun InlineVideo(id: String, modifier: Modifier = Modifier, from: Long =
     )
 }
 
+/** Not here after this many looks: the next video has its turn. */
+private const val WAIT_TRIES = 3
+
 /** The picture turned by its rotation and filling the view (the view has the upright picture's shape). */
 private fun upright(view: TextureView, rotation: Int) {
     val w = view.width.toFloat()
@@ -103,9 +111,10 @@ internal object InlineVideoFrames {
 
     fun cached(id: String): List<TalkVideo.Frame>? = cache.get(id)
 
-    suspend fun load(context: Context, id: String): List<TalkVideo.Frame> {
+    /** Null: it isn't on the phone yet; empty: it has no pictures. */
+    suspend fun load(context: Context, id: String): List<TalkVideo.Frame>? {
         cache.get(id)?.let { return it }
-        val contents = runCatching { com.chencohen.ptt.clipContents(context, id) }.getOrNull() ?: return emptyList()
+        val contents = runCatching { com.chencohen.ptt.clipContents(context, id) }.getOrNull() ?: return null
         // From the first key frame (a decoder starts there).
         val first = contents.frames.indexOfFirst { it.key }
         val frames = if (first < 0) emptyList() else contents.frames.drop(first)

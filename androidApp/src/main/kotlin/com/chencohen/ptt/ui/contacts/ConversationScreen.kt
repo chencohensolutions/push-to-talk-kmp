@@ -128,6 +128,10 @@ import java.util.Date
 
 class ConversationActions(
     val back: () -> Unit = {},
+    /** A tap on a covered private message: the phone's unlock, then the chat's private messages show; null: not here. */
+    val openPrivate: (() -> Unit)? = null,
+    /** A tap on an open one: they are covered again. */
+    val coverPrivate: () -> Unit = {},
     /** Keep it, on the card of a face a contact made for this user (FaceGift; 2026-12-07, hen), by its message id. */
     val keepFaceGift: (String) -> Unit = {},
     /** Change or remove, there: Your picture. */
@@ -417,6 +421,9 @@ private fun ConversationScreenIn(
     // Editing one of my sent texts (2026-11-24, hen): a double tap on it.
     val edits = remember(user) { EditSession() }
     val editing = edits.editing
+    // A private message being edited as the chat's are covered again: its words go too, unchanged.
+    val editCovered = editing != null && messages.any { it.covered && it.id == editing.id }
+    LaunchedEffect(editCovered) { if (editCovered) edits.abort() }
     // Selected messages (2026-11-24, hen, Signal's way: a long press): the header turns into their actions.
     val selected = remember(user) { androidx.compose.runtime.mutableStateListOf<String>() }
     var sheet by remember(user) { mutableStateOf<ChatSheet?>(null) }
@@ -580,7 +587,7 @@ private fun ConversationScreenIn(
                 SelectionBar(
                     count = selected.size,
                     close = { selected.clear() },
-                    edit = one?.takeIf { it.outgoing && it.face == 0 && it.media?.quiet != true && it.clip == null && it.call == null && !it.deleted && canWriteHere(group, contact) }?.let { m ->
+                    edit = one?.takeIf { it.outgoing && !it.covered && it.face == 0 && it.media?.quiet != true && it.clip == null && it.call == null && !it.deleted && canWriteHere(group, contact) }?.let { m ->
                         // Split (the floating chat): its card takes no keyboard, so the edit is in the chat itself.
                         if (split != null) { { selected.clear(); actions.openContact() } }
                         else { { selected.clear(); val text = m.media?.caption ?: m.body; edits.start(Editing(m.id, text, text.length, 0)) } }
@@ -1413,7 +1420,7 @@ private fun ConversationScreenIn(
         }
         val autoplay = remember(user) { com.chencohen.ptt.ui.media.VideoAutoplay() }
         autoplay.Watched()
-        androidx.compose.runtime.SideEffect { autoplay.under = floatingPx }
+        LaunchedEffect(autoplay, split != null) { androidx.compose.runtime.snapshotFlow { floatingPx() }.collect { autoplay.under = it } }
         // A video playing here with sound stops when it leaves the screen (2026-11-24, hen). Not for another more of which is
         // seen: Play on the smaller part of two did nothing, stopped as it began (2026-12-23).
         val withSound = talk.playing?.takeIf { it.video && fullVideo == null }?.clip
@@ -1454,7 +1461,7 @@ private fun ConversationScreenIn(
                                 bubbleModifier = if (m.id == sentMorph) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
                                 else Modifier.seeThrough(seeThrough),
                                 liveEdit = liveEdits[m.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
-                                startEdit = if (m.outgoing && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
+                                startEdit = if (m.outgoing && !m.covered && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
                                 selected = m.id in selected,
                                 select = { if (m.id in selected) selected.remove(m.id) else selected.add(m.id) },
                                 selecting = selected.isNotEmpty(),
@@ -2417,7 +2424,7 @@ private fun ConversationScreenIn(
                                     }.graphicsLayer { alpha = 0f }
                                     else Modifier.seeThrough(seeThrough),
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
-                                    startEdit = if (!slot && message.outgoing && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) }
+                                    startEdit = if (!slot && message.outgoing && !message.covered && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) }
                                     // My voice bubble's words (2026-12-11, hen: "i want to be able to edit voice messages
                                     // transcribes that i sent"): a double tap edits them as a text, the caret at their end.
                                     else if (!slot && message.outgoing && message.clip?.text != null && message.clip?.video != true && !message.deleted && canWrite && selected.isEmpty()) {
@@ -2425,7 +2432,7 @@ private fun ConversationScreenIn(
                                         ({ _, width -> edits.start(Editing(message.id, words, words.length, width)) })
                                     } else null,
                                     // Edit on my own words (startEdit), sound on a video, everywhere else a reply in place (DoubleTapRule).
-                                    doubleTap = if (selected.isNotEmpty()) null else if (message.clip?.video == true) { { actions.playClip(message.id) } } else if (canReply(message) && !slot) { { openReplyBox(message.id, "") } } else null,
+                                    doubleTap = if (selected.isNotEmpty()) null else if (message.clip?.video == true) { { actions.playClip(message.id) } } else if (canReply(message) && !slot && !message.covered) { { openReplyBox(message.id, "") } } else null,
                                     selected = message.id in selected,
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
@@ -3721,6 +3728,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     val retry = actions.retry
     val mine = message.outgoing
     // One of the author's faces instead of words (2026-11-24, hen): no bubble around it, and nothing to edit.
+    // Private (2026-12-22, hen): covered, a tap asks for the phone's unlock; open, a tap covers it again.
+    val privateTap: (() -> Unit)? = if (!message.secret || message.deleted) null else if (message.covered) actions.openPrivate else if (actions.openPrivate != null) actions.coverPrivate else null
     val isFace = message.face > 0 && !message.deleted && message.clip == null && message.call == null
     @Suppress("NAME_SHADOWING") val startEdit = startEdit?.takeIf { !isFace }
     val highlight by androidx.compose.animation.animateColorAsState(if (selected) LibraryColors.Accent.copy(alpha = 0.16f) else Color.Transparent, androidx.compose.animation.core.tween(180), label = "selected")
@@ -3748,13 +3757,13 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 .onSizeChanged { bubbleWidth = it.width }
                 .onGloballyPositioned { textPlace[0] = it }
                 .then(
-                    if (startEdit != null || select != null || doubleTap != null) Modifier.pointerInput(message.id, startEdit != null, selecting, doubleTap != null) {
+                    if (startEdit != null || select != null || doubleTap != null || privateTap != null) Modifier.pointerInput(message.id, startEdit != null, selecting, doubleTap != null, privateTap != null, message.covered) {
                         // Anywhere on the bubble (2026-11-24, hen: a one-letter message is a small target): a long
                         // press selects it; a double tap on mine edits it, on the text the caret at that character,
                         // elsewhere the nearest place, its end; while selecting, a tap adds or removes it.
                         detectTapGestures(
                             onLongPress = if (select != null && !selecting) { _ -> select() } else null,
-                            onTap = if (select != null && selecting) { _ -> select() } else null,
+                            onTap = if (select != null && selecting) { _ -> select() } else privateTap?.let { t -> { _: androidx.compose.ui.geometry.Offset -> t() } },
                             onDoubleTap = if (startEdit == null) doubleTap?.let { d -> { _: androidx.compose.ui.geometry.Offset -> d() } } else { at ->
                             val bubble = textPlace[0]
                             val text = textPlace[1]
@@ -3776,6 +3785,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), shape) else Modifier)
                 .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look, squareTop = joinsAbove, squareBottom = joinsBelow) else Modifier.background(LibraryColors.Theirs, shape))
                 .then(if (isFace) Modifier else Modifier.clip(shape))
+                .then(if (message.covered) Modifier.privateStripes(if (look != null) look.ink() else LibraryColors.OnTheirs) else Modifier)
                 .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
@@ -3791,6 +3801,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                     stringResource(R.string.chat_deleted), color = LibraryColors.Muted.copy(alpha = 0.8f),
                     style = LibraryType.Small.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
                 )
+            } else if (message.covered) {
+                CoveredLine(if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs)
             } else if (message.call != null) {
                 com.chencohen.ptt.ui.calls.CallEntryContent(message, onInverse = mine, share = actions.shareCall, playKept = actions.playKept) { actions.call(message.call!!.video) }
             } else if (message.clip?.video == true) {
@@ -3840,6 +3852,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
             Row(Modifier.align(Alignment.End).padding(top = if (dense) 0.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (message.secret && !message.covered && !message.deleted) PrivateMark(if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted, Modifier.padding(end = 4.dp))
                 if (message.editedAt != null) {
                     Text(stringResource(R.string.chat_edited), color = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
                 }
@@ -3891,7 +3904,7 @@ private fun LiveBubble(line: LiveLine, group: Boolean, named: Boolean = true, jo
     LaunchedEffect(message != null) { settled.animateTo(if (message != null) 1f else 0f, androidx.compose.animation.core.tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     val s = settled.value
     val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
-    val text = message?.body ?: (line as? LiveLine.Draft)?.text.orEmpty()
+    val text = if (message?.covered == true) stringResource(R.string.chat_private_message) else message?.body ?: (line as? LiveLine.Draft)?.text.orEmpty()
     val time = (line as? LiveLine.Draft)?.time ?: (line as LiveLine.Message).time
     val shape = bubbleShape(mine = false, joinsAbove = joinsAbove, joinsBelow = joinsBelow)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
@@ -4819,6 +4832,7 @@ private fun PinnedDraft(
         // The wide pill stays where it is: the words leave it.
         if (!wide) sends++
     }
+    val isPrivate = LocalChatOptions.current?.view?.privateOn == true
     LaunchedEffect(draft.editing) {
         if (draft.editing) {
             writing()
@@ -4850,7 +4864,7 @@ private fun PinnedDraft(
                     draft.lastTyping = 0L
                 },
                 wordsBack = { draft.text = it },
-                fly = { shot, bounds -> flyMedia(shot, bounds) },
+                fly = { shot, bounds -> if (!isPrivate) flyMedia(shot, bounds) },
             )
         }
         return
@@ -4923,7 +4937,8 @@ private fun PinnedDraft(
     val sendDraft: () -> Unit = {
         val body = draft.text.trim()
         if (body.isNotEmpty()) {
-            sent(body, draft.bounds)
+            // A private one lands covered: no flight of its words into a bubble that hides them.
+            if (!isPrivate) sent(body, draft.bounds)
             if (!wide) sends++
             actions.send(body)
             actions.draft("", -1, -1)

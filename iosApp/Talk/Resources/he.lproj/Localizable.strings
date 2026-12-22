@@ -1443,6 +1443,15 @@
 "chat_tone_normal" = "רגיל";
 "chat_tone_quiet" = "בשקט";
 "chat_tone_urgent" = "דחוף";
+"chat_private" = "פרטי";
+"chat_private_message" = "הודעה פרטית";
+"chat_private_open" = "פתיחת הודעות פרטיות";
+"chat_private_until" = "פרטי עד %1$@";
+"chat_private_next" = "פרטי · ההודעה הבאה";
+"chat_private_on" = "פרטי · עד שאכבה";
+"chat_private_hint" = "מוסתר עד טביעת אצבע או קוד, גם כאן. טקסט, תמונות וקבצים, לא קול.";
+"chat_private_write_hint" = "הודעה פרטית…";
+"chat_private_no_lock" = "כדי לפתוח הודעות פרטיות צריך להגדיר נעילת מסך בטלפון";
 "chat_option_live_typing" = "הקלדה חיה";
 "chat_option_show_read" = "שקראתי";
 "chat_option_show_push" = "להראות כפתור דיבור";
