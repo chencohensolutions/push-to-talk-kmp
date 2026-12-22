@@ -417,7 +417,7 @@ class Notifications(private val context: Context) : MessageNotifier {
 
     /**
      * Requests for my originals in [chat] that wait (2026-12-06, hen): quietly "Dana asked for the original · it goes
-     * up on Wi-Fi while charging" with Send now and Don't send; with When someone asks › Ask me each time, it asks:
+     * up on Wi-Fi or while charging" with Send now and Don't send; with When someone asks › Ask me each time, it asks:
      * On Wi-Fi while charging, Now, No. None left: it goes.
      */
     override fun originalsAsked(chat: String, chatName: String, waiting: List<com.chencohen.ptt.media.WaitingUpload>, askMe: Boolean) {
@@ -432,7 +432,17 @@ class Notifications(private val context: Context) : MessageNotifier {
         val title = if (waiting.size == 1) context.getString(R.string.originals_asked_one, asker)
         else context.getString(R.string.originals_asked_many, asker, waiting.size)
         val mb = com.chencohen.ptt.util.ByteSizes.mb(waiting.sumOf { it.bytes })
-        val body = context.getString(if (askMe) R.string.originals_asked_ask else R.string.originals_asked_later, mb)
+        val waits = com.chencohen.ptt.media.WaitFor
+        val body = context.getString(
+            when {
+                askMe -> R.string.originals_asked_ask
+                !waiting.all { waits.has(it.waitFor, waits.EITHER) } -> R.string.originals_asked_later
+                // Saving battery on Wi-Fi: only the charger is missing.
+                waiting.none { waits.has(it.waitFor, waits.WIFI) } -> R.string.originals_asked_charging
+                else -> R.string.originals_asked_either
+            },
+            mb,
+        )
         val open = PendingIntent.getActivity(
             context, id,
             Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, chat)

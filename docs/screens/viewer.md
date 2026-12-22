@@ -73,7 +73,8 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   to request it"): when this phone doesn't know the original to be on the server (`MediaSharing.onServer`: a READY
   reply named its blob), Info says "The original is only on Sharon's phone for now" over the button, which reads
   "Ask Sharon for the original". Their phone may send it later (Settings › Storage there): the chip says "Original
-  asked" and a box "You asked for the original · Sharon's phone sends it on Wi-Fi while charging · 280 MB" (or "asks
+  asked" and a box "You asked for the original · Sharon's phone sends it on Wi-Fi or while charging · 280 MB" (or "on Wi-Fi while
+  charging", "when it charges" from a phone saving battery, "asks
   them first") with Cancel request, which tells their phone. "The original won't be sent from Sharon's phone" when
   they choose Don't send. Pictures ask by themselves as they open, as before (hen: "the picture logic keep as is").
 - **The quality chip** (2026-12-06, hen), under the sender and time on every picture and video

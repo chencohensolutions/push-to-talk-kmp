@@ -1289,6 +1289,8 @@
 "storage_upload_wifi_charging" = "Only on Wi-Fi while charging";
 "storage_upload_wifi_charging_body" = "An upload stops when the phone leaves Wi-Fi or the charger, and goes on from the same point.";
 "storage_requests" = "When someone asks for an original";
+"storage_requests_either" = "On Wi-Fi or while charging";
+"storage_requests_either_body" = "It goes up by itself, without asking you. Charging away from Wi-Fi, it uses mobile data.";
 "storage_requests_wifi_charging" = "On Wi-Fi while charging";
 "storage_requests_wifi_charging_body" = "It goes up by itself, without asking you.";
 "storage_requests_at_once" = "At once";
@@ -1307,12 +1309,15 @@
 "waiting_note" = "Upload now sends it on any network, mobile data too.";
 "waiting_going" = "Going up now";
 "waiting_answer" = "Waits for your answer";
+"waiting_either" = "Waits for Wi-Fi or charging";
 "waiting_wifi_charging" = "Waits for Wi-Fi and charging";
 "waiting_wifi" = "Waits for Wi-Fi";
 "waiting_charging" = "Waits for charging";
 "waiting_soon" = "Goes up soon";
 "originals_asked_one" = "%1$@ asked for an original";
 "originals_asked_many" = "%1$@ asked for %2$ld originals";
+"originals_asked_either" = "%1$@ MB · It goes up when your phone is on Wi-Fi or charging";
+"originals_asked_charging" = "%1$@ MB · Your phone is saving battery. It goes up when it charges";
 "originals_asked_later" = "%1$@ MB · It goes up when your phone is on Wi-Fi and charging";
 "originals_asked_ask" = "%1$@ MB · Send it?";
 "originals_wifi_charging" = "On Wi-Fi + charging";
@@ -1324,6 +1329,8 @@
 "media_original_cancel_ask" = "Cancel request";
 "media_original_declined" = "The original won't be sent from %1$@'s phone";
 "media_original_waits_answer" = "%1$@'s phone asks them first · %2$@ MB";
+"media_original_waits_either" = "%1$@'s phone sends it on Wi-Fi or while charging · %2$@ MB";
+"media_original_waits_charging" = "%1$@'s phone sends it when it charges · %2$@ MB";
 "media_original_waits_wifi" = "%1$@'s phone sends it on Wi-Fi while charging · %2$@ MB";
 "media_original_waits_soon" = "%1$@'s phone sends it soon · %2$@ MB";
 "media_quality_asked" = "Original asked";

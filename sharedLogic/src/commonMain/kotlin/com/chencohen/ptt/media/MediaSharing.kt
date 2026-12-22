@@ -392,6 +392,8 @@ internal class MediaSharing(
     private val unmetered: () -> Boolean = { true },
     /** Whether the phone is charging. */
     private val charging: () -> Boolean = { true },
+    /** Whether the phone says it is on a charger (false where it doesn't tell its battery). */
+    private val pluggedIn: () -> Boolean = charging,
     /** Whether this phone saves its battery now ([com.chencohen.ptt.messaging.BatterySaver]). */
     private val saving: () -> Boolean = { false },
     /** Settings › Storage › My originals: when they go up (2026-12-06, hen; [OriginalUploads]). */
@@ -432,7 +434,7 @@ internal class MediaSharing(
     var onAsks: (chat: String) -> Unit = {}
 
     /** Originals wait for Wi-Fi or a charger: the platform runs [uploadPending] when they come, even with the app closed. */
-    var onWaitingForConditions: () -> Unit = {}
+    var onWaitingForConditions: (either: Boolean) -> Unit = {}
 
     private val fetching = Mutex()
     private val inFlight = mutableMapOf<String, CompletableDeferred<ByteArray?>>()
@@ -1253,7 +1255,8 @@ internal class MediaSharing(
      */
     fun uploadPending() {
         for (message in mediaMessages().filter { it.outgoing && it.status != MessageStatus.PENDING && refetchable(it) }) uploadAhead(message.id)
-        if (waiting().any { !it.uploading && (WaitFor.has(it.waitFor, WaitFor.WIFI) || WaitFor.has(it.waitFor, WaitFor.CHARGING)) }) onWaitingForConditions()
+        waiting().filter { !it.uploading && WaitFor.conditions(it.waitFor) }
+            .map { WaitFor.has(it.waitFor, WaitFor.EITHER) }.distinct().forEach { onWaitingForConditions(it) }
     }
 
     /**
@@ -1294,9 +1297,10 @@ internal class MediaSharing(
         val ahead = OriginalUploads.ahead(policy, item.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE, wifi, plugged)
         if (ahead == 0) return 0
         val asked = askedOf(message.id, item.id) ?: return ahead
-        val waits = OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW)
+        val waits = OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW, plugged = pluggedIn())
         // Saving battery (2026-12-22, hen): what would go at once for them waits for the charger, unless I said now.
-        return if (waits == 0 && asked.mode != ASKED_NOW && saving()) WaitFor.CHARGING else waits
+        if (waits != 0 || asked.mode == ASKED_NOW || !saving()) return waits
+        return if (policy.requests == RequestedOriginals.WIFI_OR_CHARGING) WaitFor.CHARGING or WaitFor.EITHER else WaitFor.CHARGING
     }
 
     /** Who asked for an item's original and what I said ([ASKED_WAIT], [ASKED_NOW]; [ASKED_OPEN] not yet). */
@@ -1445,6 +1449,14 @@ internal class MediaSharing(
                 )
             }
         }
+
+    /**
+     * Whether a background run has more to do: something is left that can go now (broken off), or that waits for
+     * Wi-Fi or a charger, [either] of them or both.
+     */
+    fun leftFor(either: Boolean): Boolean = waiting().any {
+        it.waitFor == 0 || (WaitFor.conditions(it.waitFor) && WaitFor.has(it.waitFor, WaitFor.EITHER) == either)
+    }
 
     /** Whether item [itemId] of [messageId]'s original is on the server, as this phone knows (the viewer's button). */
     fun onServer(messageId: String, itemId: String): Boolean =
@@ -2207,7 +2219,7 @@ internal class MediaSharing(
             scope.launch { runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.GONE, null)), PushKind.NONE, "") } }
             return
         }
-        // Kept as asked, so it goes for them when it may (2026-12-06, hen: by default on Wi-Fi while charging, without
+        // Kept as asked, so it goes for them when it may (hen: by default on Wi-Fi or while charging, without
         // asking me; or at once; or once I say so), and they hear when it starts, or why it waits.
         val asked = askedOf(message.id, item.id)
         val mode = asked?.mode ?: if (uploadPolicy().requests == RequestedOriginals.ASK) ASKED_OPEN else ASKED_WAIT
@@ -2226,7 +2238,7 @@ internal class MediaSharing(
             runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.WAITING, null).copy(waitFor = waits)), PushKind.NONE, "") }
         }
         onAsks(chat)
-        if (WaitFor.has(waits, WaitFor.WIFI) || WaitFor.has(waits, WaitFor.CHARGING)) onWaitingForConditions()
+        if (WaitFor.conditions(waits)) onWaitingForConditions(WaitFor.has(waits, WaitFor.EITHER))
     }
 
     /**

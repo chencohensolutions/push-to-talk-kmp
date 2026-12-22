@@ -98,6 +98,7 @@ internal fun WaitingUploadsScreen(
 private fun waitWords(w: WaitingUpload): String = when {
     w.uploading -> stringResource(R.string.waiting_going)
     WaitFor.has(w.waitFor, WaitFor.ANSWER) -> stringResource(R.string.waiting_answer)
+    WaitFor.has(w.waitFor, WaitFor.WIFI) && WaitFor.has(w.waitFor, WaitFor.EITHER) -> stringResource(R.string.waiting_either)
     WaitFor.has(w.waitFor, WaitFor.WIFI) && WaitFor.has(w.waitFor, WaitFor.CHARGING) -> stringResource(R.string.waiting_wifi_charging)
     WaitFor.has(w.waitFor, WaitFor.WIFI) -> stringResource(R.string.waiting_wifi)
     WaitFor.has(w.waitFor, WaitFor.CHARGING) -> stringResource(R.string.waiting_charging)

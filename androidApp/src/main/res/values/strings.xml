@@ -1365,6 +1365,8 @@
     <string name="storage_upload_wifi_charging">Only on Wi-Fi while charging</string>
     <string name="storage_upload_wifi_charging_body">An upload stops when the phone leaves Wi-Fi or the charger, and goes on from the same point.</string>
     <string name="storage_requests">When someone asks for an original</string>
+    <string name="storage_requests_either">On Wi-Fi or while charging</string>
+    <string name="storage_requests_either_body">It goes up by itself, without asking you. Charging away from Wi-Fi, it uses mobile data.</string>
     <string name="storage_requests_wifi_charging">On Wi-Fi while charging</string>
     <string name="storage_requests_wifi_charging_body">It goes up by itself, without asking you.</string>
     <string name="storage_requests_at_once">At once</string>
@@ -1383,12 +1385,15 @@
     <string name="waiting_note">Upload now sends it on any network, mobile data too.</string>
     <string name="waiting_going">Going up now</string>
     <string name="waiting_answer">Waits for your answer</string>
+    <string name="waiting_either">Waits for Wi-Fi or charging</string>
     <string name="waiting_wifi_charging">Waits for Wi-Fi and charging</string>
     <string name="waiting_wifi">Waits for Wi-Fi</string>
     <string name="waiting_charging">Waits for charging</string>
     <string name="waiting_soon">Goes up soon</string>
     <string name="originals_asked_one">%1$s asked for an original</string>
     <string name="originals_asked_many">%1$s asked for %2$d originals</string>
+    <string name="originals_asked_either">%1$s MB · It goes up when your phone is on Wi-Fi or charging</string>
+    <string name="originals_asked_charging">%1$s MB · Your phone is saving battery. It goes up when it charges</string>
     <string name="originals_asked_later">%1$s MB · It goes up when your phone is on Wi-Fi and charging</string>
     <string name="originals_asked_ask">%1$s MB · Send it?</string>
     <string name="originals_wifi_charging">On Wi-Fi + charging</string>
@@ -1400,6 +1405,8 @@
     <string name="media_original_cancel_ask">Cancel request</string>
     <string name="media_original_declined">The original won\'t be sent from %1$s\'s phone</string>
     <string name="media_original_waits_answer">%1$s\'s phone asks them first · %2$s MB</string>
+    <string name="media_original_waits_either">%1$s\'s phone sends it on Wi-Fi or while charging · %2$s MB</string>
+    <string name="media_original_waits_charging">%1$s\'s phone sends it when it charges · %2$s MB</string>
     <string name="media_original_waits_wifi">%1$s\'s phone sends it on Wi-Fi while charging · %2$s MB</string>
     <string name="media_original_waits_soon">%1$s\'s phone sends it soon · %2$s MB</string>
     <string name="media_quality_asked">Original asked</string>

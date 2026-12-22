@@ -90,7 +90,8 @@ and the Talk playing channels are as before.
 
 Someone asked for originals of mine that wait (2026-12-06, hen; `Notifications.originalsAsked`), one notification per
 chat, replaced as requests come and go: "Dana asked for an original" (or "for 3 originals"), "280 MB · It goes up when
-your phone is on Wi-Fi and charging", quietly (the quiet channel) with Send now (any network) and Don't send. With
+your phone is on Wi-Fi or charging" ("and charging" with that choice; "Your phone is saving battery. It goes up when it
+charges"), quietly (the quiet channel) with Send now (any network) and Don't send. With
 Settings › Storage › When someone asks for an original › Ask me each time it is on the messages channel and asks:
 "280 MB · Send it?" with On Wi-Fi + charging, Send now and Don't send. It goes once they are sent, cancelled or answered.
 

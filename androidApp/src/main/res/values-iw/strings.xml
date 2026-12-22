@@ -1379,6 +1379,8 @@
     <string name="storage_upload_wifi_charging">רק ברשת אלחוטית ובזמן טעינה</string>
     <string name="storage_upload_wifi_charging_body">ההעלאה נעצרת כשיוצאים מהרשת האלחוטית או מנתקים מהמטען, וממשיכה מאותה נקודה.</string>
     <string name="storage_requests">כשמישהו מבקש מקור</string>
+    <string name="storage_requests_either">ברשת אלחוטית או בזמן טעינה</string>
+    <string name="storage_requests_either_body">עולה מעצמו, בלי לשאול. בטעינה בלי רשת אלחוטית הוא עולה בנתונים סלולריים.</string>
     <string name="storage_requests_wifi_charging">ברשת אלחוטית ובזמן טעינה</string>
     <string name="storage_requests_wifi_charging_body">עולה מעצמו, בלי לשאול.</string>
     <string name="storage_requests_at_once">מיד</string>
@@ -1397,12 +1399,15 @@
     <string name="waiting_note">העלאה עכשיו שולחת בכל רשת, גם בנתונים סלולריים.</string>
     <string name="waiting_going">עולה עכשיו</string>
     <string name="waiting_answer">ממתין לתשובה שלך</string>
+    <string name="waiting_either">ממתין לרשת אלחוטית או לטעינה</string>
     <string name="waiting_wifi_charging">ממתין לרשת אלחוטית ולטעינה</string>
     <string name="waiting_wifi">ממתין לרשת אלחוטית</string>
     <string name="waiting_charging">ממתין לטעינה</string>
     <string name="waiting_soon">יעלה בקרוב</string>
     <string name="originals_asked_one">בקשה למקור מ־%1$s</string>
     <string name="originals_asked_many">בקשה ל־%2$d מקורות מ־%1$s</string>
+    <string name="originals_asked_either">%1$s MB · יעלה כשהטלפון ברשת אלחוטית או בטעינה</string>
+    <string name="originals_asked_charging">%1$s MB · הטלפון חוסך בסוללה. יעלה כשיהיה בטעינה</string>
     <string name="originals_asked_later">%1$s MB · יעלה כשהטלפון ברשת אלחוטית ובטעינה</string>
     <string name="originals_asked_ask">%1$s MB · לשלוח?</string>
     <string name="originals_wifi_charging">ברשת אלחוטית ובטעינה</string>
@@ -1414,6 +1419,8 @@
     <string name="media_original_cancel_ask">ביטול הבקשה</string>
     <string name="media_original_declined">המקור לא יישלח מהטלפון של %1$s</string>
     <string name="media_original_waits_answer">הטלפון של %1$s שואל קודם · %2$s MB</string>
+    <string name="media_original_waits_either">הטלפון של %1$s ישלח אותו ברשת אלחוטית או בזמן טעינה · %2$s MB</string>
+    <string name="media_original_waits_charging">הטלפון של %1$s ישלח אותו כשיהיה בטעינה · %2$s MB</string>
     <string name="media_original_waits_wifi">הטלפון של %1$s ישלח אותו ברשת אלחוטית ובזמן טעינה · %2$s MB</string>
     <string name="media_original_waits_soon">הטלפון של %1$s ישלח אותו בקרוב · %2$s MB</string>
     <string name="media_quality_asked">מקור מבוקש</string>

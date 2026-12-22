@@ -10,18 +10,23 @@ package com.chencohen.ptt.media
 data class UploadPolicy(
     val ahead: Boolean = false,
     val wifiCharging: Boolean = true,
-    val requests: Int = RequestedOriginals.WIFI_CHARGING,
+    val requests: Int = RequestedOriginals.WIFI_OR_CHARGING,
     val pictures: Boolean = true,
 )
 
-/** Settings › Storage › When someone asks for an original (2026-12-06, hen chose three). */
+/** Settings › Storage › When someone asks for an original (2026-12-06, hen chose three; a fourth, the default, since 2026-12-22). */
 object RequestedOriginals {
-    /** It goes up by itself on Wi-Fi while charging, without asking me (the default). */
+    /** It goes up by itself on Wi-Fi while charging, without asking me (the default until 2026-12-22). */
     const val WIFI_CHARGING = 0
     /** At once, on any network. */
     const val AT_ONCE = 1
     /** I'm asked each time (a notification: on Wi-Fi while charging, now, or not). */
     const val ASK = 2
+    /**
+     * It goes up by itself on Wi-Fi or while charging, one is enough, without asking me (the default; 2026-12-22, hen:
+     * "when charging or on wifi", "without the need for user approval"). Charging off Wi-Fi it uses mobile data.
+     */
+    const val WIFI_OR_CHARGING = 3
 }
 
 /** What an original waits for before it goes up: bits, 0 for nothing (it goes now). */
@@ -32,6 +37,14 @@ object WaitFor {
     const val ANSWER = 4
     /** Never by itself: Upload my originals is off and nobody asked. */
     const val NEVER = 8
+    /**
+     * Beside [WIFI] and [CHARGING]: either is enough. Beside [CHARGING] alone: a phone saving its battery holds what
+     * would otherwise go. An app from before 2026-12-22 doesn't know the bit and says "on Wi-Fi while charging".
+     */
+    const val EITHER = 16
+
+    /** Whether [waits] ends when Wi-Fi or a charger comes, so the platform's background run is needed. */
+    fun conditions(waits: Int): Boolean = has(waits, WIFI) || has(waits, CHARGING)
 
     /** Whether [waits] holds [bit]. */
     fun has(waits: Int, bit: Int): Boolean = waits and bit != 0
@@ -58,11 +71,15 @@ object OriginalUploads {
 
     /**
      * What an original someone asked for waits for: [answered], its sharer said "on Wi-Fi while charging" to a request
-     * that asked them; [now], they said "now" (any network, any policy).
+     * that asked them; [now], they said "now" (any network, any policy). [plugged]: on a charger as far as the phone
+     * says, unlike [charging], which is also true on a phone that doesn't tell its battery (iOS for now): there Wi-Fi or
+     * charging must mean Wi-Fi, not always.
      */
-    fun requested(policy: UploadPolicy, unmetered: Boolean, charging: Boolean, answered: Boolean, now: Boolean): Int = when {
+    fun requested(policy: UploadPolicy, unmetered: Boolean, charging: Boolean, answered: Boolean, now: Boolean, plugged: Boolean = charging): Int = when {
         now -> 0
         policy.requests == RequestedOriginals.AT_ONCE -> 0
+        policy.requests == RequestedOriginals.WIFI_OR_CHARGING ->
+            if (unmetered || plugged) 0 else WaitFor.WIFI or WaitFor.CHARGING or WaitFor.EITHER
         policy.requests == RequestedOriginals.ASK && !answered -> WaitFor.ANSWER
         else -> missing(unmetered, charging)
     }

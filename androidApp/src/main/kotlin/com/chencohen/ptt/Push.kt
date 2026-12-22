@@ -48,7 +48,7 @@ class TalkApp : Application() {
         val notifications = Notifications(this)
         setMessageNotifier(this, notifications)
         SaverNotices.watch(this)
-        setOriginalUploadsScheduler(this) { OriginalUploads.schedule(this) }
+        setOriginalUploadsScheduler(this) { either -> OriginalUploads.schedule(this, either) }
         QuickReplyWindow.notifications = notifications
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }
         com.chencohen.ptt.talk.AndroidTalkVideoOut.onStep = { WakeTimeline.mark(it) }
