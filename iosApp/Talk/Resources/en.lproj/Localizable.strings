@@ -1929,6 +1929,7 @@
 "film_phone_full" = "Filming stopped: the phone is almost full.";
 "live_chip" = "LIVE %1$@";
 "live_word" = "Live";
+"live_was" = "Streamed live";
 "live_back" = "Back to live";
 "live_waiting_for" = "Waiting for %1$@'s connection. The film goes on by itself.";
 "live_paused" = "Paused by %1$@";

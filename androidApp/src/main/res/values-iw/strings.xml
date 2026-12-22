@@ -2070,6 +2070,7 @@
     <string name="film_phone_full">הצילום נעצר: הטלפון כמעט מלא.</string>
     <string name="live_chip">חי %1$s</string>
     <string name="live_word">חי</string>
+    <string name="live_was">שודר בשידור חי</string>
     <string name="live_back">חזרה לשידור החי</string>
     <string name="live_waiting_for">ממתין לחיבור של %1$s. הסרט ימשיך לבד.</string>
     <string name="live_paused">הושהה על ידי %1$s</string>

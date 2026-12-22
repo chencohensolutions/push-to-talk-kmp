@@ -74,7 +74,7 @@ private fun key(message: TextMessage, item: AttachmentContent) = "${message.id}/
 
 /**
  * What a film of Film live has over its picture in the chat (docs/screens/film.md): the film itself once Play was
- * tapped, "LIVE 12:40" while it is filmed, and why nothing moves. It never plays by itself.
+ * tapped, "LIVE 12:40" while it is filmed, "Streamed live" once it is over, and why nothing moves. It never plays by itself.
  */
 @Composable
 internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentContent) {
@@ -86,6 +86,8 @@ internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentCont
         Held(play, message)
     }
     if (going(item, play) && play?.waiting != true) LiveChip(stringResource(R.string.live_chip, ticking(live.startedAt)), Modifier.align(Alignment.TopStart).padding(8.dp))
+    // Over: that it was live, where LIVE was, out of the way while it plays.
+    else if (!going(item, play) && (play == null || !play.playing || play.ended)) WasLiveChip(Modifier.align(Alignment.TopStart).padding(8.dp))
 }
 
 /** Over a film that stands still: whose connection it waits for, that its live is paused, or that it can't be played. */
@@ -111,6 +113,19 @@ private fun LiveChip(words: String, modifier: Modifier) = Row(
 ) {
     Box(Modifier.size(6.dp).background(LiveInk, CircleShape))
     Text(words, color = LiveInk, style = LibraryType.Tiny, maxLines = 1)
+}
+
+/**
+ * "○ Streamed live" (2026-12-22, hen: "i want some indication in the bubble that it was a live stream"): the live chip
+ * put out, dark with an empty dot, since teal is only for what is live now.
+ */
+@Composable
+private fun WasLiveChip(modifier: Modifier) = Row(
+    modifier.background(Color(0x99000000), CircleShape).padding(horizontal = 9.dp, vertical = 3.dp).testTag("film-was-live"),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+) {
+    Box(Modifier.size(7.dp).border(1.5.dp, Color.White, CircleShape))
+    Text(stringResource(R.string.live_was), color = Color.White, style = LibraryType.Tiny, maxLines = 1)
 }
 
 /** Under a film's picture in the chat: play or pause, the bar whose right end is now, and Live or how long it is. */

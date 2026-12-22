@@ -46,7 +46,8 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
   Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is then white, and goes back to now.
 - **Nothing new came**: the picture holds and says whose connection it waits for, or that they paused the live. It goes on by itself.
   After waits a live viewer is a little further behind, so it plays 5% faster until it is close again.
-- **Over**: its length takes the chip's place, and it is an ordinary video. Its original can be asked for (Info) once it is whole.
+- **Over**: a dark "○ Streamed live" stands where LIVE was, so it is told from an ordinary video (hen, 2026-12-22: "i want some indication in
+  the bubble that it was a live stream"); it is away while the film plays. Its length is in the other corner, and it plays as any video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
   My own film opens as its original, by a player of its own: it goes on from where the bubble was, and closed, the bubble gets that player and plays on (hen, 2026-12-22; `VideoHandOver`).
   "Live · started 21:04", then "Dana finished filming".

@@ -2047,6 +2047,7 @@
     <string name="film_phone_full">Filming stopped: the phone is almost full.</string>
     <string name="live_chip">LIVE %1$s</string>
     <string name="live_word">Live</string>
+    <string name="live_was">Streamed live</string>
     <string name="live_back">Back to live</string>
     <string name="live_waiting_for">Waiting for %1$s\'s connection. The film goes on by itself.</string>
     <string name="live_paused">Paused by %1$s</string>
