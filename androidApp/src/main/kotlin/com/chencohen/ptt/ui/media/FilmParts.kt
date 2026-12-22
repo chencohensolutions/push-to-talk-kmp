@@ -136,7 +136,7 @@ internal fun FilmRow(message: TextMessage, item: AttachmentContent) {
     val context = LocalContext.current
     val key = key(message, item)
     val play = FilmPlays.of(key)
-    Row(
+    PlayerRow { Row(
         Modifier.fillMaxWidth().background(LibraryColors.Raised).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).testTag("film-row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -150,7 +150,7 @@ internal fun FilmRow(message: TextMessage, item: AttachmentContent) {
             length = { play?.timeline?.lengthMs?.takeIf { it > 0 } ?: item.durationMs.takeIf { it > 0 } ?: (System.currentTimeMillis() - (item.live?.startedAt ?: 0)).coerceAtLeast(1) },
             begin = ::begin,
         )
-    }
+    } }
 }
 
 /** The controls of [play], the bubble's and the full screen's; [begin] when nothing plays yet, at a moment or (null) by itself. */
@@ -214,11 +214,10 @@ private fun androidx.compose.foundation.layout.RowScope.FilmControls(play: FilmP
 /** The moments who films marked, on the bar: a finger let go beside one lands on it. */
 @Composable
 private fun Marks(marks: List<Long>, total: Long, modifier: Modifier) {
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Canvas(modifier) {
         for (at in marks) {
             val part = (at.toFloat() / total).coerceIn(0f, 1f)
-            val x = size.width * if (rtl) 1f - part else part
+            val x = size.width * part
             drawLine(Color(0xFFF0B429), Offset(x, size.height / 2 - 6.dp.toPx()), Offset(x, size.height / 2 + 6.dp.toPx()), 2.5.dp.toPx(), StrokeCap.Round)
         }
     }
@@ -289,13 +288,13 @@ internal fun FilmBar(message: TextMessage, item: AttachmentContent, original: an
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (over) Text(stringResource(R.string.live_finished, clips.name(message.author ?: message.user)), color = Color.White, style = LibraryType.Small, modifier = Modifier.padding(bottom = 6.dp))
         if (places.isNotEmpty()) PlaceLine(places, now) { ms -> if (original != null) original.seekTo(ms) else play?.seek(ms) }
-        if (original != null) controls() else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (original != null) controls() else PlayerRow { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FilmControls(
                 play, going, Color.White,
                 length = { play?.timeline?.lengthMs?.takeIf { it > 0 } ?: item.durationMs.takeIf { it > 0 } ?: 1L },
                 begin = { start -> if (start == null) FilmPlays.play(context, key, watch) else FilmPlays.play(context, key, watch, start) },
             )
-        }
+        } }
     }
 }
 

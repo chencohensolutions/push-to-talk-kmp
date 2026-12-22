@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -60,7 +61,7 @@ internal fun VideoControls(player: Player, muted: Boolean, onToggleMute: () -> U
             delay(VIDEO_CONTROLS_TICK_MILLIS)
         }
     }
-    Row(modifier.fillMaxWidth().height(32.dp).testTag("viewer_video_controls"), verticalAlignment = Alignment.CenterVertically) {
+    PlayerRow { Row(modifier.fillMaxWidth().height(32.dp).testTag("viewer_video_controls"), verticalAlignment = Alignment.CenterVertically) {
         SmallControl(
             if (playingNow) LibraryIcons.Pause else LibraryIcons.Play,
             stringResource(if (playingNow) R.string.media_video_pause else R.string.media_video_play),
@@ -91,8 +92,13 @@ internal fun VideoControls(player: Player, muted: Boolean, onToggleMute: () -> U
             Modifier.padding(start = 4.dp),
             onClick = onToggleMute,
         )
-    }
+    } }
 }
+
+/** A video player's [content] from left to right in every language: play, where it is, the bar, how long it is. */
+@Composable
+internal fun PlayerRow(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 
 /** A small white icon button of the video controls (32 dp, the icon 18 dp). */
 @Composable
@@ -105,16 +111,16 @@ private fun SmallControl(icon: ImageVector, label: String, modifier: Modifier = 
 /**
  * A thin seek bar: a 3 dp line, the part played white ([color]), a 10 dp dot where it is. The whole row's height takes
  * the finger: a tap or a drag moves along it ([onDrag], 0 to 1), letting go seeks ([onDone]). Also under a video
- * bubble in the chat (2026-12-20, hen's B), in the bubble's ink.
+ * bubble in the chat (2026-12-20, hen's B), in the bubble's ink. From left to right in every language, as its row is
+ * ([PlayerRow]; 2026-12-22, hen: "the seeker should be left to right always even in Hebrew").
  */
 @Composable
 internal fun SlimSeekBar(fraction: Float, onDrag: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, color: Color = Color.White, tag: String = "viewer_video_seek") {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val drag by rememberUpdatedState(onDrag)
     val done by rememberUpdatedState(onDone)
     Canvas(
-        modifier.fillMaxHeight().testTag(tag).pointerInput(rtl) {
-            fun at(x: Float) = ((if (rtl) size.width - x else x) / size.width).coerceIn(0f, 1f)
+        modifier.fillMaxHeight().testTag(tag).pointerInput(Unit) {
+            fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
@@ -131,9 +137,9 @@ internal fun SlimSeekBar(fraction: Float, onDrag: (Float) -> Unit, onDone: () ->
     ) {
         val line = 3.dp.toPx()
         val y = size.height / 2
-        val x = size.width * (if (rtl) 1f - fraction else fraction)
+        val x = size.width * fraction
         drawLine(color.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), strokeWidth = line, cap = StrokeCap.Round)
-        drawLine(color, Offset(if (rtl) size.width else 0f, y), Offset(x, y), strokeWidth = line, cap = StrokeCap.Round)
+        drawLine(color, Offset(0f, y), Offset(x, y), strokeWidth = line, cap = StrokeCap.Round)
         drawCircle(color, radius = 5.dp.toPx(), center = Offset(x, y))
     }
 }

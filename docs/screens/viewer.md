@@ -65,7 +65,7 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   (`ui/media/ViewerVideos.kt`, cache/viewer-videos, 512 MB, least recently used first), so it starts at once and a
   seek back reads from the phone. When streaming fails (the clip gone from the server) it is kept here first (`fetchClip`, a chunk at a time),
   which asks the sharer again, and plays from the kept file. Journal's controls at the bottom, part of the bars (`ui/media/VideoControls.kt`): play
-  or pause, where it is, a thin bar to move it, its length, and sound on or off for every video in the viewer. A tap on
+  or pause, where it is, a thin bar to move it, its length, and sound on or off for every video in the viewer. They run from left to right in every language, here and under every video in the chat (`PlayerRow`, 2026-12-22, hen: "the seeker should be left to right always even in Hebrew"). A tap on
   the video hides and shows them with the bars, as on a picture. Only the page shown has a player (the ones beside it
   show their poster), and a player reads at most 15 s or 16 MB ahead in memory (Media3's default, up to about 130 MB a
   video, ran the app out of its 256 MB with two players alive).

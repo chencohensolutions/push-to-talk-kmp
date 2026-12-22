@@ -1383,7 +1383,7 @@ private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSo
     // Played to its end: back at the start, as before it played.
     androidx.compose.runtime.LaunchedEffect(withSound) { if (!withSound && pausedAt == null) dragging = null }
     val fraction = dragging ?: if (total != null && (withSound || pausedAt != null)) (at.toFloat() / total).coerceIn(0f, 1f) else 0f
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    com.chencohen.ptt.ui.media.PlayerRow { Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val playLabel = stringResource(if (withSound) R.string.clip_stop else R.string.clip_play)
         Box(
             Modifier.size(32.dp).clip(CircleShape)
@@ -1423,7 +1423,7 @@ private fun VideoPlayerRow(id: String, totalMs: Long, onInverse: Boolean, withSo
             else -> null
         }
         if (shown != null) Text(shown, color = muted, style = LibraryType.Tiny)
-    }
+    } }
 }
 
 /**
