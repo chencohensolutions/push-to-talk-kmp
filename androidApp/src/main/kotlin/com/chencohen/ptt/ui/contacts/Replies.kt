@@ -80,6 +80,7 @@ import com.chencohen.ptt.messaging.ReplyRef
 import com.chencohen.ptt.messaging.Replies
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.media.castShade
+import com.chencohen.ptt.ui.media.pictureShade
 import com.chencohen.ptt.ui.style.LibraryColors
 import androidx.compose.ui.zIndex
 import com.chencohen.ptt.ui.style.LibraryIcons
@@ -1124,6 +1125,8 @@ internal fun CollapsedPicture(
     animate: Boolean = false,
     /** Opened in place: the picture shows under this same line, which stays where it is, ⌃ for ⌄ (2026-12-02, hen). */
     open: Boolean = false,
+    /** A picture is right below it, whose shadow falls on it (hen, 2026-12-22: "i don't see shadow above the video here"). */
+    over: Boolean = false,
 ) {
     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -1138,7 +1141,7 @@ internal fun CollapsedPicture(
     val thumbs = if (fold.whole) fold.items.take(3) else listOf(fold.item)
     val side = if (fold.whole) 24.dp else 32.dp
     Row(
-        modifier.fillMaxWidth().background(colour).testTag("fold-${fold.root}-${fold.item}")
+        modifier.fillMaxWidth().background(colour).pictureShade(over = over).testTag("fold-${fold.root}-${fold.item}")
             .semantics { contentDescription = said }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = toggle)
             .padding(horizontal = 14.dp, vertical = 6.dp),

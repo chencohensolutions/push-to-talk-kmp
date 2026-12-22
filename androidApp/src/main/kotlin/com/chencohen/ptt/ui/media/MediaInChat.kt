@@ -371,6 +371,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     trayBefore: Boolean,
     /** A picture is right above it: its shadow falls on the strips here. */
     under: Boolean,
+    /** Another picture is right below its video's controls: its shadow falls on them. */
+    over: Boolean = false,
     /** Its place shows this instead (ReplyFold: the picture is shown once, in its thread's latest part). */
     fold: (@Composable () -> Unit)? = null,
     /** The fold is opened in place: [fold]'s line stays on top and the picture shows under it. */
@@ -413,7 +415,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     // the lower image, it should be below the text").
     if (change != null) Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l).pictureShade(under = under && (card || item.text.isBlank() && !writing), over = lifted)) {
         PictureNote(change, color = l.muted, top = if (item.text.isNotBlank() && !writing) 0.dp else 6.dp)
-    } else if (index > 0 && !writing && item.text.isBlank() && !card && !trayBefore) Spacer(Modifier.height(2.dp))
+    } else if (index > 0 && !writing && item.text.isBlank() && !card && !trayBefore && media.items[index - 1].kind != MediaKind.VIDEO) Spacer(Modifier.height(2.dp))
     if (fold != null) { fold(); if (!foldOpen) return }
     val clip = remember(message.id, item.id) { ClipPlay() }
     val tapped = {
@@ -439,7 +441,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     // deck but keep the video width full screen width with the shadow").
     if (item.kind == MediaKind.VIDEO) Box(
         Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth())
-            .then(if (closes) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = true).padding(horizontal = 6.dp),
+            .then(if (closes) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = true, over = over).padding(horizontal = 6.dp),
     ) { VideoStrip(message, item, clip, ink, open = tapped) }
 }
 
@@ -451,11 +453,11 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
  * chat) it is the bubble's end there, rounded as a bubble's bottom is (hen: "it is still torn. also, don't show border
  * radius in the white board"). Before the message's next picture it stays open too, so the two pictures' threads read
  * as one message (hen: "there should be connected this two images"). [under]: the picture is right above it, and its
- * shadow falls on it.
+ * shadow falls on it; [over]: the message's next picture is right below it, and so does its.
  */
 @Composable
-internal fun androidx.compose.foundation.layout.ColumnScope.MediaTrayPart(l: MediaLook, end: Boolean, under: Boolean, tray: @Composable () -> Unit) {
-    Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = under, onTop = true)) { tray() }
+internal fun androidx.compose.foundation.layout.ColumnScope.MediaTrayPart(l: MediaLook, end: Boolean, under: Boolean, over: Boolean = false, tray: @Composable () -> Unit) {
+    Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = under, over = over, onTop = true)) { tray() }
 }
 
 /** A picture message's bottom half bubble: the caption and the time, and the whole message's replies as its [foot]. */

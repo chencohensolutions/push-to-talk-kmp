@@ -1128,7 +1128,8 @@ page (hen tried white, dark gray and a light in the picture's colours there, and
 dark background (#0A1014, `LibraryPalette.onChatPage`, in the chat and the floating chat; 2026-12-22, hen). The parts of the
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
-(`castShade`). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
+(`castShade`). The line of a picture opened in place, a video's controls and
+the replies have it too where a picture follows them (2026-12-22, hen: "i don't see shadow above the video here"). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are

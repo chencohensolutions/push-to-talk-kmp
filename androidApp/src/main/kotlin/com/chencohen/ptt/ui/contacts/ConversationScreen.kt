@@ -2129,6 +2129,8 @@ private fun ConversationScreenIn(
                                                 val several = (media?.items?.size ?: 0) > 1
                                                 // The message's picture [id], as its row shows it now: whose shadow falls on this row.
                                                 val pictureOf = { id: String? -> id?.let { rows.row(ChatRow.itemKey(message.id, it)) } as? ChatRow.MediaItem }
+                                                // The picture after [id] stands right at the end of what is under [id].
+                                                val pictureAfter = { id: String -> media?.items?.let { all -> all.getOrNull(all.indexOfFirst { it.id == id } + 1) }?.let { pictureOf(it.id)?.pictureAtTop } == true }
                                                 // Where the row and the picture in it lie: a swipe that starts on the picture answers that picture.
                                                 val places = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
                                                 val onPicture = { at: androidx.compose.ui.geometry.Offset ->
@@ -2173,6 +2175,7 @@ private fun ConversationScreenIn(
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
                                                                     trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
                                                                     under = !row.trayBefore && pictureOf(before)?.pictureAtEnd == true,
+                                                                    over = pictureAfter(row.item.id),
                                                                     // My last one while its caption is still written, with no replies under it.
                                                                     closes = message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item.id && rows.row(ChatRow.trayKey(message.id, row.item.id, 0)) == null,
                                                                     // Folded: the slim line in the picture's place; opened: the same line, the picture under it.
@@ -2192,7 +2195,7 @@ private fun ConversationScreenIn(
                                                                         val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
                                                                         val tag = "fold-${f.root}-${f.item}"
                                                                         val clip = remember(message.id, itemId) { com.chencohen.ptt.ui.media.ClipPlay() }
-                                                                        MediaTrayPart(look, end, under = false) {
+                                                                        MediaTrayPart(look, end, under = false, over = !end && pictureAfter(itemId)) {
                                                                             FoldCard(
                                                                                 com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), tag, f.open,
                                                                                 toggle = { open -> toggleCard(f, row.key, open) },
@@ -2214,7 +2217,7 @@ private fun ConversationScreenIn(
                                                                     }) else row.fold?.let { f ->
                                                                         {
                                                                             Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
-                                                                                CollapsedPicture(f, message, actions.mediaPreview, toggle = { toggleFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open)
+                                                                                CollapsedPicture(f, message, actions.mediaPreview, toggle = { toggleFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open, over = f.open)
                                                                             }
                                                                         }
                                                                     },
@@ -2228,13 +2231,13 @@ private fun ConversationScreenIn(
                                                             is ChatRow.MediaFolded -> {
                                                                 // The message's pictures collapsed to one slim line (ReplyFold); its words and tray stay.
                                                                 Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
-                                                                    CollapsedPicture(row.fold, message, actions.mediaPreview, toggle = { toggleFold(row.fold, row.key) }, open = row.fold.open)
+                                                                    CollapsedPicture(row.fold, message, actions.mediaPreview, toggle = { toggleFold(row.fold, row.key) }, open = row.fold.open, over = pictureOf(media?.items?.firstOrNull()?.id)?.pictureAtTop == true)
                                                                 }
                                                             }
                                                             is ChatRow.MediaTray -> {
                                                                 // The bubble's end only where nothing of it follows: under my last picture while its caption is still written.
                                                                 val end = row.closes && message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item
-                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true) { trayRow(row, end) }
+                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true, over = row.closes && !end && pictureAfter(row.item)) { trayRow(row, end) }
                                                             }
                                                             is ChatRow.MediaBottom -> {
                                                                 val edit = edits.of(message.id)
