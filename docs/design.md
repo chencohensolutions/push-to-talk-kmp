@@ -1948,3 +1948,9 @@ for my other device, in memory only (never `clip.heardBy`). The chat message (`t
 and is the stored record. Who can't hear (`ChatLive.unheardBy`: can't hear and in the room, or told saved) gets a small
 crossed speaker on my face (a group: a row of their own small faces below mine) and one rejecting buzz per burst (`cantHearBuzz`). Android-only: the badge drawing
 (`LocalMyUnheard`, `LocalMyUnheardFaces`, `GlowRing.unheard`, `FloatingPills.UnheardRow`), the haptic, and `LiveKitTalkTransport`.
+
+## Film live (2026-12-22, hen)
+
+An event filmed in full quality and seen live in a chat: [screens/film.md](screens/film.md). Server: blobs that are open while they grow
+(`/blob`'s Blob-Open, Blob-Last, Blob-Complete, `?follow=1`, `?live=true`). App: `AttachmentContent.live` (field 24), the film and its index
+(`media/live/`), Talk's own camera (`ui/film/`). Android only.

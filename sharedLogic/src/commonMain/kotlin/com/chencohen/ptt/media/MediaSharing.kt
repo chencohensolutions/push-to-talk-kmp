@@ -89,6 +89,9 @@ interface MediaPreparer {
     /** [source] read and its previews made, one per width [widths] gives for its own width; null when it can't be read. */
     suspend fun prepare(source: String, widths: (originalWidth: Int) -> List<Int>): PreparedItem?
 
+    /** The first picture of [film] (the beginning of an MP4), one per width [widths] gives; none when it can't be read. */
+    suspend fun still(film: ByteArray, widths: (originalWidth: Int) -> List<Int>): List<PreparedPreview> = emptyList()
+
     /** The file at [source] opened again, to send its untouched original; null when it is gone or can't be read. */
     suspend fun open(source: String): OriginalReader? = null
 
@@ -555,6 +558,7 @@ internal class MediaSharing(
      * phone, and a later request for the original is refused (the message is gone).
      */
     fun revoke(message: TextMessage) {
+        onRevoked(message.id)
         drop(listOf(message))
         val items = message.media?.items.orEmpty()
         val blobsGone = items.flatMap { item -> item.parts.map { it.blob } + listOfNotNull(store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")) }
@@ -637,6 +641,8 @@ internal class MediaSharing(
 
     /** The item this phone shared before that is the file at [source]: the same source, else the same size and SHA-256. */
     private suspend fun earlier(source: String, mine: List<Pair<TextMessage, AttachmentContent>>): Pair<TextMessage, AttachmentContent>? {
+        // A live film whose end never went up isn't one to send again: the original is.
+        val mine = mine.filter { it.second.clip?.growing != true }
         if (mine.isEmpty()) return null
         mine.lastOrNull { (m, item) -> store.mediaSource(m.id, item.id) == source }?.let { return it }
         val preparer = preparer ?: return null
@@ -800,6 +806,7 @@ internal class MediaSharing(
         val item = media.items.firstOrNull { it.id == edit.id } ?: return false
         // Only the message's own author edits it (takeEdit checks); the item's key stays the one it was sent with.
         if (edit.kind != item.kind) return false
+        if (item.live != null && edit.live != null) return takeFilm(message, item, edit)
         // Only its words above it (2026-11-28, hen: "add text to each image" after sending), a video's too.
         if (edit.previews.map { it.blob } == item.previews.map { it.blob }) {
             val words = edit.text.take(MAX_CAPTION)
@@ -827,6 +834,36 @@ internal class MediaSharing(
         publish()
         return true
     }
+
+    /** Live film [item] of [message] ended, its original is ready on the phone that filmed it, or it has new words above it. */
+    private fun takeFilm(message: TextMessage, item: AttachmentContent, edit: AttachmentContent): Boolean {
+        val now = filmed(item, edit).copy(text = edit.text.take(MAX_CAPTION))
+        if (now == item) return false
+        store.putMessage(message.copy(media = message.media!!.copy(items = message.media.items.map { if (it.id == item.id) now else it })))
+        publish()
+        return true
+    }
+
+    /** [item] with what [edit] says of its film: only the same film's, and each thing once. */
+    private fun filmed(item: AttachmentContent, edit: AttachmentContent): AttachmentContent {
+        val clip = item.clip ?: return item
+        val live = item.live ?: return item
+        if (edit.clip?.blob != clip.blob || edit.live?.index?.blob != live.index.blob) return item
+        var now = item
+        if (live.endedAt == 0L && edit.live.endedAt > 0) {
+            now = now.copy(
+                live = live.copy(endedAt = edit.live.endedAt, cut = edit.live.cut), durationMs = edit.durationMs.coerceAtLeast(0),
+                clip = if (edit.live.cut || edit.clip.size <= 0) clip else clip.copy(size = edit.clip.size, growing = false),
+            )
+        }
+        if (item.sha256.isEmpty() && edit.sha256.isNotEmpty()) {
+            now = now.copy(sha256 = edit.sha256, size = edit.size.coerceAtLeast(0), mime = edit.mime, name = edit.name.take(MAX_NAME), width = edit.width, height = edit.height)
+        }
+        return now
+    }
+
+    /** My message [messageId] deleted: a film of it being sent stops (LiveFilms). */
+    var onRevoked: (messageId: String) -> Unit = {}
 
     /**
      * Sets the words above item [itemId] of my message [messageId] (2026-11-28, hen: a long press shows Aa on each of a
@@ -961,7 +998,7 @@ internal class MediaSharing(
      * [preview] sealed under a new blob id, and kept: with a key derived from item key [key], or (null) a random key of
      * its own, carried in the part.
      */
-    private fun sealPreview(key: ByteArray?, p: PreparedPreview, kind: MediaCrypto.Part = MediaCrypto.Part.PREVIEW): PartContent {
+    internal fun sealPreview(key: ByteArray?, p: PreparedPreview, kind: MediaCrypto.Part = MediaCrypto.Part.PREVIEW): PartContent {
         val blob = blobId()
         val own = if (key == null) random.nextBytes(MediaCrypto.KEY_BYTES) else null
         val sealed = MediaCrypto.sealAll(own ?: MediaCrypto.partKey(key!!, blob, kind), blob, p.bytes)
@@ -1019,6 +1056,7 @@ internal class MediaSharing(
             previews = item.previews.map { keyed(it, MediaCrypto.Part.PREVIEW) },
             poster = item.poster?.let { keyed(it, MediaCrypto.Part.POSTER) },
             clip = item.clip?.let { keyed(it, MediaCrypto.Part.CLIP) },
+            live = item.live?.let { it.copy(index = keyed(it.index, MediaCrypto.Part.LIVE_INDEX)) },
         )
     }
 
@@ -1038,7 +1076,7 @@ internal class MediaSharing(
     }
 
     /** The key of [part] of [item]: its own, else derived from the item's. */
-    private fun keyOf(item: AttachmentContent, part: PartContent, kind: MediaCrypto.Part): ByteArray =
+    internal fun keyOf(item: AttachmentContent, part: PartContent, kind: MediaCrypto.Part): ByteArray =
         part.key.takeIf { it.size == MediaCrypto.KEY_BYTES } ?: MediaCrypto.partKey(item.key, part.blob, kind)
 
     /**
@@ -1502,7 +1540,7 @@ internal class MediaSharing(
     suspend fun fetchClip(messageId: String, itemId: String): Boolean {
         val message = store.message(messageId) ?: drafts[messageId] ?: return false
         val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return false
-        val part = item.clip?.takeIf { validBlob(it.blob) } ?: return false
+        val part = item.clip?.takeIf { validBlob(it.blob) && !it.growing } ?: return false
         if (files.has(part.blob)) return true
         if (keepClip(item, part, sent = message.outgoing)) return true
         return part.blob in gone && !message.outgoing && message.id !in drafts && askAgain(message, item, part, MediaPart.CLIP) &&
@@ -1590,7 +1628,8 @@ internal class MediaSharing(
         for (item in items) {
             if (item.kind == com.chencohen.ptt.messaging.MediaKind.VIDEO && !videos) continue
             if (item.previews.isNotEmpty()) preview(messageId, item.id)
-            if (item.clip != null) fetchClip(messageId, item.id)
+            // A film that was live may be hours long: it comes as it is watched.
+            if (item.clip != null && item.live == null) fetchClip(messageId, item.id)
         }
         checkAll(messageId)
     }
@@ -1895,7 +1934,7 @@ internal class MediaSharing(
     fun streamClip(messageId: String, itemId: String, position: Long): OriginalStream? {
         val message = store.message(messageId) ?: drafts[messageId] ?: return null
         val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return null
-        val part = item.clip?.takeIf { validBlob(it.blob) } ?: return null
+        val part = item.clip?.takeIf { validBlob(it.blob) && !it.growing } ?: return null
         val key = keyOf(item, part, MediaCrypto.Part.CLIP)
         val kept = files.sizeOf(part.blob) == MediaCrypto.sealedSize(part.size)
         return streamBlob(part.blob, key, part.size, position, follow = false, kept = kept)
@@ -2333,7 +2372,7 @@ internal class MediaSharing(
         }
     }
 
-    private fun blobId(): String = random.nextBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+    internal fun blobId(): String = random.nextBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     /** The bytes this phone keeps of media it sent ([sent]) or got. */
     fun kept(sent: Boolean): Long = files.size(sent)

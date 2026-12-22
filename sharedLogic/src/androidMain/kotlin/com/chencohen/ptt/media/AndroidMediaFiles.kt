@@ -125,6 +125,16 @@ class AndroidMediaFiles(context: Context) : MediaFiles {
         }
     }
 
+    override fun readGrowing(name: String, offset: Long, length: Int): ByteArray? {
+        val file = growing(name)?.takeIf { it.isFile } ?: return null
+        return java.io.RandomAccessFile(file, "r").use { f ->
+            val out = ByteArray(minOf(length.toLong(), (f.length() - offset).coerceAtLeast(0)).toInt())
+            f.seek(offset)
+            f.readFully(out)
+            out
+        }
+    }
+
     override fun dropGrowing(name: String) {
         growing(name)?.delete()
     }

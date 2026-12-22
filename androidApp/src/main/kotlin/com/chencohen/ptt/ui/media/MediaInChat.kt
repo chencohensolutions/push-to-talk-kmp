@@ -410,17 +410,23 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     if (fold != null) { fold(); if (!foldOpen) return }
     frame {
         when (item.kind) {
-            MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
-                message, item, preview, select = select,
-                // Aa writes above it; the selection ends so the keyboard and taps belong to the words.
-                words = if (texting && l.mine && !media.quiet) ({ writing = true; select?.invoke(); Unit }) else null,
-                remove = if (texting && l.mine && !media.quiet && media.items.size > 1) ({ removeItem(item.id); select?.invoke(); Unit }) else null,
-            ) {
-                when {
-                    selecting && select != null -> select()
-                    l.failed -> retry(message.id)
-                    else -> open(message.id, item.id)
+            MediaKind.IMAGE, MediaKind.VIDEO -> {
+                val picture = @Composable {
+                    Picture(
+                        message, item, preview, select = select,
+                        // Aa writes above it; the selection ends so the keyboard and taps belong to the words.
+                        words = if (texting && l.mine && !media.quiet) ({ writing = true; select?.invoke(); Unit }) else null,
+                        remove = if (texting && l.mine && !media.quiet && media.items.size > 1) ({ removeItem(item.id); select?.invoke(); Unit }) else null,
+                    ) {
+                        when {
+                            selecting && select != null -> select()
+                            l.failed -> retry(message.id)
+                            else -> open(message.id, item.id)
+                        }
+                    }
                 }
+                // Film live's have their controls under the picture.
+                if (item.live == null) picture() else Column { picture(); FilmRow(message, item) }
             }
             else -> FileRow(item) { if (!selecting) open(message.id, item.id) }
         }
@@ -658,6 +664,12 @@ private fun placeKey(item: AttachmentContent) = "${item.latE7 / 1000},${item.lon
 /** Place names looked up lately, by coordinates rounded to about 100 m. */
 private val placeNames = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+/** [placeName], kept as the pictures' are. */
+internal suspend fun placeNamed(context: android.content.Context, lat: Double, lon: Double): String? {
+    val key = "${(lat * 1e7).toInt() / 1000},${(lon * 1e7).toInt() / 1000}"
+    return placeNames[key] ?: withContext(Dispatchers.IO) { placeName(context, lat, lon) }?.also { placeNames[key] = it }
+}
+
 /** The town (or the nearest named area) at [lat], [lon]; null without a network or a geocoder. */
 private suspend fun placeName(context: android.content.Context, lat: Double, lon: Double): String? {
     if (!android.location.Geocoder.isPresent()) return null
@@ -738,12 +750,13 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
         // A video with its clip plays in place, muted, once (2026-11-28, hen: autoplay muted on screen, no loop, an
         // unmute button); its first frame shows until the clip's does, and again with ▶ once it ended.
         var playing by remember(key) { mutableStateOf(false) }
-        if (item.kind == MediaKind.VIDEO && item.clip != null) ClipInChat(message.id, item, onPlaying = { playing = it })
+        if (item.live != null) FilmOverPicture(message, item) else if (item.kind == MediaKind.VIDEO && item.clip != null) ClipInChat(message.id, item, onPlaying = { playing = it })
         // While its clip is made here (mine, in a draft or waiting to go) its progress is in the end corner, beside the
         // upload's cloud (2026-12-06, hen: "the encoding progress should be where the cloud progress is"), so ▶ stays plain.
         val encodings = LocalEncoding.current
         val making by androidx.compose.runtime.remember(encodings, item.id) { androidx.compose.runtime.derivedStateOf { encodings.value[item.id] } }
-        if (item.kind == MediaKind.VIDEO && !playing) {
+        // A film of Film live has its Play in the row under it.
+        if (item.kind == MediaKind.VIDEO && item.live == null && !playing) {
             Box(Modifier.align(Alignment.Center).size(56.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))
             }
@@ -868,6 +881,10 @@ internal val LocalEncoding = androidx.compose.runtime.staticCompositionLocalOf<a
 class ClipAccess(
     val fetch: suspend (messageId: String, itemId: String) -> Boolean = { _, _ -> false },
     val stream: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
+    /** A film of Film live, to be watched; null: it isn't one. */
+    val film: (messageId: String, itemId: String) -> com.chencohen.ptt.media.live.LiveFilmWatch? = { _, _ -> null },
+    /** A person's name, for what a film says about who films it. */
+    val name: (user: String) -> String = { it },
 )
 
 internal val LocalClips = androidx.compose.runtime.staticCompositionLocalOf { ClipAccess() }

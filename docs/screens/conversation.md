@@ -824,9 +824,9 @@ the writing bubble's from before.
 - **The options button stays where it is** in every chat, outside the pill at the line's start (`chat-options`, 48 dp),
   its badges as they were. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
-  with **Gallery, Camera, File and Send one of your faces** in one row, each a round coloured button with its word under
-  it (`chat-attach-gallery`, `-camera`, `-file`, `-face`; `MessageBar.tray`). The colours are the chat colours' violet,
-  pink, blue and green in the shade white reads on (`ChatHuesDeep`), the same in both themes. While it is open + is
+  with **Gallery, Camera, Film live, File and Send one of your faces** in one row, each a round coloured button with its word under
+  it (`chat-attach-gallery`, `-camera`, `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md)). The colours are the chat colours' violet,
+  pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), the same in both themes. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.
 - **On Send** the words leave the pill for their message (`SendFlight.pill`: from its corners, its outline

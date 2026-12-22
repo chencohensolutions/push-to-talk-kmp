@@ -263,6 +263,9 @@ class MessagingController internal constructor(
     fun streamClip(messageId: String, itemId: String, position: Long): com.chencohen.ptt.media.OriginalStream? =
         messaging.media.streamClip(messageId, itemId, position)
 
+    /** Film live's film [itemId] of [messageId], to be watched while it is filmed or after; null: it isn't one. */
+    fun watchFilm(messageId: String, itemId: String): com.chencohen.ptt.media.live.LiveFilmWatch? = messaging.films.watch(messageId, itemId)
+
     /** A message as kept, for the viewer. */
     fun mediaMessage(id: String): TextMessage? = messaging.media.message(id)
 

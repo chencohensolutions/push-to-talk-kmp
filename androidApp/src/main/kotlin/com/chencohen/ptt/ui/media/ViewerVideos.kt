@@ -35,7 +35,7 @@ internal object ViewerVideos {
     fun source(context: Context, open: (position: Long) -> com.chencohen.ptt.media.OriginalStream?): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(cache(context))
-            .setUpstreamDataSourceFactory(StreamDataSource.Factory(open))
+            .setUpstreamDataSourceFactory(StreamDataSource.Factory(open = open))
             // Unreadable cached parts are read again instead of failing the video.
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 }

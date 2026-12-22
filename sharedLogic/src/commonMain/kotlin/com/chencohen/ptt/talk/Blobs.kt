@@ -48,6 +48,16 @@ internal interface BlobApi {
         putPiece(id, peer, group, true, total, offset, bytes)
 
     /**
+     * Uploads [bytes] at [offset] of blob [id], a film (or its index) sent while it is filmed: an open file, whose size nobody
+     * knows yet, kept as far as it came if this phone never ends it. [last]: these bytes end it. Answers as [putPiece].
+     */
+    suspend fun putLive(id: String, peer: String?, group: String?, offset: Long, bytes: ByteArray, last: Boolean): Long =
+        throw BlobException(0, "Not supported")
+
+    /** What the server has of blob [id]; null: it couldn't be asked. Throws [BlobException] when it has none for this phone. */
+    suspend fun state(id: String): BlobState? = null
+
+    /**
      * The size the server has of blob [id] (a HEAD: it doesn't touch the blob's read mark): -1 when it answers that it has
      * none (404: gone, or not this phone's to read), null when it couldn't be asked.
      */
@@ -72,6 +82,9 @@ internal interface BlobApi {
     /** Takes blob [id] this phone made out of one conversation; the server deletes it when none is left. */
     suspend fun unshare(id: String, peer: String?, group: String?): Unit = delete(id)
 }
+
+/** What the server has of a blob: how many bytes, and whether that is all of it. */
+class BlobState(val size: Long, val complete: Boolean)
 
 /** The server refused a blob request. */
 class BlobException(val status: Int, message: String) : Exception(message)
@@ -135,6 +148,31 @@ internal class KtorBlobApi(private val http: ServerHttp) : BlobApi {
     override suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, only: Boolean, total: Long, offset: Long, bytes: ByteArray): Long =
         putWith(id, peer, group, "&keep=media" + (if (keepDays > 0) "&days=$keepDays" else "") + if (only) "&only=true" else "", total, offset, bytes)
 
+    override suspend fun putLive(id: String, peer: String?, group: String?, offset: Long, bytes: ByteArray, last: Boolean): Long {
+        val client = http.client() ?: throw IllegalStateException("This phone isn't registered")
+        val response = client.put(http.url("/blob/$id", conversation(peer, group) + "&keep=media&live=true")) {
+            header(HEADER_OPEN, "true")
+            header(HEADER_OFFSET, offset.toString())
+            if (last) header(HEADER_LAST, "true")
+            setBody(bytes)
+        }
+        return when {
+            response.status.isSuccess() -> offset + bytes.size
+            response.status.value == 409 -> response.headers[HEADER_OFFSET]?.toLongOrNull()?.takeIf { it >= 0 }
+                ?: throw BlobException(409, "The upload didn't fit what the server has")
+            else -> throw BlobException(response.status.value, "The server didn't take the film (${response.status.value})")
+        }
+    }
+
+    override suspend fun state(id: String): BlobState? {
+        val client = http.client() ?: return null
+        val response = client.head(http.url("/blob/$id"))
+        if (response.status.value == 404) throw BlobException(404, "The film isn't on the server")
+        if (!response.status.isSuccess()) return null
+        val size = response.headers[HEADER_OFFSET]?.toLongOrNull() ?: return null
+        return BlobState(size, response.headers[HEADER_COMPLETE] == "true")
+    }
+
     private suspend fun putWith(id: String, peer: String?, group: String?, keep: String, total: Long, offset: Long, bytes: ByteArray): Long {
         val client = http.client() ?: throw IllegalStateException("This phone isn't registered")
         val query = (if (group != null) "group=${group.encodeURLParameter()}" else "peer=${peer.orEmpty().encodeURLParameter()}") + keep
@@ -188,6 +226,9 @@ internal class KtorBlobApi(private val http: ServerHttp) : BlobApi {
     private companion object {
         const val HEADER_TOTAL = "Blob-Total"
         const val HEADER_OFFSET = "Blob-Offset"
+        const val HEADER_OPEN = "Blob-Open"
+        const val HEADER_LAST = "Blob-Last"
+        const val HEADER_COMPLETE = "Blob-Complete"
     }
 }
 

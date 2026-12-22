@@ -1,0 +1,98 @@
+package com.chencohen.ptt.film
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class FilmScreenRulesTest {
+    @Test
+    fun aTouchFindsItsPlaceOnTheSensor() {
+        // A sensor turned 90 degrees: the top right of the upright picture is its top left.
+        assertEquals(FilmSpot(0f, 0f), FilmSpot(1f, 0f).onSensor(90))
+        assertEquals(FilmSpot(0.25f, 0.9f), FilmSpot(0.1f, 0.25f).onSensor(90).let { FilmSpot(it.x, it.y) })
+        assertEquals(FilmSpot(0f, 1f), FilmSpot(1f, 0f).onSensor(180))
+        assertEquals(FilmSpot(1f, 1f), FilmSpot(1f, 0f).onSensor(270))
+        assertEquals(FilmSpot(0.3f, 0.6f), FilmSpot(0.3f, 0.6f).onSensor(0))
+        assertEquals(FilmSpot(1f, 1f), FilmSpot(1f, 0f).onSensor(-90))
+    }
+
+    @Test
+    fun aTouchCountsThePictureTheScreenCuts() {
+        // 9:16 on a taller screen: its sides are cut, so the screen's edge is inside the picture.
+        val left = checkNotNull(FilmSpot.touched(0f, 390f, 360f, 780f, 9f, 16f))
+        assertEquals(0.09f, left.x, 0.005f)
+        assertEquals(0.5f, left.y, 0.001f)
+        assertEquals(FilmSpot(0.5f, 0.5f), FilmSpot.touched(180f, 390f, 360f, 780f, 9f, 16f))
+        assertNull(FilmSpot.touched(1f, 1f, 0f, 0f, 9f, 16f))
+    }
+
+    @Test
+    fun theZoomCatchesOnItsSteps() {
+        val dial = ZoomDial(0.6f, 10f)
+        assertEquals(listOf(0.6f, 1f, 2f, 3f, 5f, 10f), dial.steps)
+        assertEquals(0.6f, dial.tapped(0f))
+        assertEquals(10f, dial.tapped(1f))
+        assertEquals(2f, dial.tapped(dial.place(2.03f)))
+        assertEquals(2.4f, dial.tapped(dial.place(2.4f)), 0.001f)
+        assertTrue(dial.ticks(3f))
+        assertFalse(dial.ticks(2.4f))
+        assertEquals(0.6f, dial.pinched(1f, 0.2f))
+    }
+
+    @Test
+    fun theZoomsWords() {
+        assertEquals(listOf(".6×", "1×", "2.4×", "10×"), listOf(0.6f, 1f, 2.4f, 10f).map(ZoomDial::words))
+    }
+
+    @Test
+    fun roomForFilming() {
+        assertEquals(listOf(5, 14, 23, 36), listOf(10L, 30L, 50L, 80L).map { FilmRoom.gbAnHour(it * 1_000_000) })
+        assertEquals(0, FilmRoom.seconds(2_000_000_000, 50_000_000))
+        assertEquals(8000, FilmRoom.seconds(53_000_000_000, 50_000_000))
+        assertEquals("2 h 13 min", FilmRoom.words(8000))
+        assertEquals("12 min", FilmRoom.words(12 * 60 + 40))
+        assertEquals(listOf("0:07", "12:40", "1:02:05"), listOf(7, 760, 3725).map(FilmRoom::clock))
+    }
+
+    @Test
+    fun theUprightScreenIsTheDesigns() {
+        val p = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
+        assertEquals(listOf(80f, 130f, 180f, 230f, 280f).map { FilmBox(it - 24, 548f, 48f, 48f) }, p.hands)
+        assertEquals(listOf(86f, 134f, 182f, 230f), p.zoom.map { it.x })
+        assertEquals(604f, p.zoom[0].y)
+        assertEquals(FilmBox(48f, 678f, 264f, 56f), p.slide)
+        assertEquals(FilmBox(8f, 436f, 344f, 104f), p.ruler)
+        assertEquals(listOf(64f, 180f, 296f), listOf(p.mark, p.stop, p.photo).map { it.centreX })
+        assertEquals(698f, p.stop.centreY)
+        assertEquals(540f, p.stripsBottom)
+        assertEquals(listOf(-1, 0, 1), listOf(10f, 180f, 350f).map(p::atEdge))
+    }
+
+    @Test
+    fun theSidewaysScreenIsTheDesigns() {
+        val p = FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4)
+        assertEquals(listOf(256f, 206f, 156f, 106f, 56f), p.hands.map { it.y })
+        assertEquals(FilmBox(576f, 256f, 48f, 48f), p.hands[0])
+        assertEquals(listOf(224f, 180f, 136f, 92f), p.zoom.map { it.y })
+        assertEquals(FilmBox(468f, 16f, 96f, 328f), p.ruler)
+        assertEquals(456f, p.rowEnd)
+        // Up is more.
+        assertEquals(listOf(1, 0, -1), listOf(10f, 180f, 350f).map(p::atEdge))
+    }
+
+    @Test
+    fun sidewaysNothingOverlaps() {
+        for ((w, h) in listOf(780f to 360f, 830f to 384f, 780f to 344f)) {
+            val p = FilmPlaces(w, h, 24f, 0f, 24f, 0f, zooms = 4)
+            val all = p.hands + p.zoom + p.stop + p.photo + p.mark
+            for (a in all) {
+                assertTrue(a.y >= 0 && a.bottom <= h && a.right <= w - 24, "$a on $w by $h")
+                for (b in all) if (a !== b) assertFalse(a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom, "$a over $b")
+            }
+            assertTrue(p.ruler.right <= p.hands[0].x && p.ruler.y >= 0 && p.ruler.bottom <= h && p.rowEnd <= p.ruler.x)
+            assertTrue(p.stop.centreY in p.slide.y..p.slide.bottom)
+        }
+    }
+}

@@ -18,12 +18,15 @@ import java.io.IOException
  */
 @OptIn(UnstableApi::class)
 internal class StreamDataSource(
+    /** Where to stop reading; null: at the end. Asked at each piece, as a film being filmed may turn out to be cut off. */
+    private val until: () -> Long?,
     private val open: (position: Long) -> OriginalStream?,
 ) : BaseDataSource(true) {
     private var stream: OriginalStream? = null
     private var piece = ByteArray(0)
     private var at = 0
     private var left = 0L
+    private var from = 0L
     private var uri: Uri? = null
 
     override fun open(dataSpec: DataSpec): Long {
@@ -33,14 +36,20 @@ internal class StreamDataSource(
         uri = dataSpec.uri
         piece = ByteArray(0)
         at = 0
-        left = if (dataSpec.length != C.LENGTH_UNSET.toLong()) minOf(dataSpec.length, opened.length) else opened.length
+        from = dataSpec.position
+        val asked = dataSpec.length != C.LENGTH_UNSET.toLong()
+        // A film that is still filmed has no length yet.
+        val known = opened.length >= 0
+        left = if (known) if (asked) minOf(dataSpec.length, opened.length) else opened.length else if (asked) dataSpec.length else Long.MAX_VALUE
         transferStarted(dataSpec)
-        return left
+        return if (known || asked) left else C.LENGTH_UNSET.toLong()
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         if (left <= 0) return C.RESULT_END_OF_INPUT
+        val room = until()?.let { it - from } ?: Long.MAX_VALUE
+        if (room <= 0) return C.RESULT_END_OF_INPUT
         if (at >= piece.size) {
             val next = try {
                 runBlocking { stream?.read() }
@@ -50,10 +59,11 @@ internal class StreamDataSource(
             piece = next
             at = 0
         }
-        val n = minOf(length.toLong(), (piece.size - at).toLong(), left).toInt()
+        val n = minOf(length.toLong(), (piece.size - at).toLong(), left, room).toInt()
         System.arraycopy(piece, at, buffer, offset, n)
         at += n
         left -= n
+        from += n
         bytesTransferred(n)
         return n
     }
@@ -69,7 +79,7 @@ internal class StreamDataSource(
         }
     }
 
-    class Factory(private val open: (position: Long) -> OriginalStream?) : DataSource.Factory {
-        override fun createDataSource(): DataSource = StreamDataSource(open)
+    class Factory(private val until: () -> Long? = { null }, private val open: (position: Long) -> OriginalStream?) : DataSource.Factory {
+        override fun createDataSource(): DataSource = StreamDataSource(until, open)
     }
 }

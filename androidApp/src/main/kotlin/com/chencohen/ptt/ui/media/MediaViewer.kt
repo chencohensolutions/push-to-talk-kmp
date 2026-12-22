@@ -176,7 +176,8 @@ internal fun MediaViewer(
             // A video someone sent plays its preview, and its original comes on Original, unless Settings › Storage
             // says at once (2026-11-28, hen: "play video preview in video screen, add button to force requesting the
             // original video"). Mine, on this phone, opens as it is.
-            LaunchedEffect(item.id) { if (item.kind != MediaKind.VIDEO || videosAtOnce || message.outgoing || item.clip == null) open(message.id, item.id) }
+            // A live film's comes once the film is over and whole.
+            LaunchedEffect(item.id, item.sha256.isEmpty()) { if (item.live != null && item.sha256.isEmpty()) return@LaunchedEffect; if (item.kind != MediaKind.VIDEO || videosAtOnce || message.outgoing || item.clip == null) open(message.id, item.id) }
             val current = page == pager.currentPage
             // While it flies, only the visible part of the picture's place in the chat shows, so a part scrolled out
             // under the header does not fly over it (2026-12-03, hen: a picture partly scrolled out opened from its
@@ -306,7 +307,8 @@ internal fun MediaViewer(
             }
             Column(Modifier.weight(1f)) {
                 Text(sender, color = Color.White, style = LibraryType.Body)
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.shownAt)), color = Color(0xCCFFFFFF), style = LibraryType.Tiny)
+                val live = item?.live?.takeIf { it.endedAt == 0L }
+                Text(if (live != null) stringResource(R.string.live_started, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(live.startedAt))) else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.shownAt)), color = Color(0xCCFFFFFF), style = LibraryType.Tiny)
                 quality?.let { QualityChip(it, Modifier.padding(top = 4.dp)) }
             }
             if (items.size > 1) Text("${pager.currentPage + 1} / ${items.size}", color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
@@ -372,15 +374,19 @@ internal fun MediaViewer(
         val waiting = quality is ViewerQuality.Asked
         // A video's controls at the bottom, part of the bars: a tap on the video hides and shows them (Journal's).
         val videoPlayer = item?.let { players[it.id] }
-        if (videoPlayer != null && bar > 0f && !info) {
+        val film = item?.takeIf { it.live != null }
+        if ((videoPlayer != null || film != null) && bar > 0f && !info) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { alpha = p * bar }
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
                     .navigationBarsPadding().padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
-            ) { VideoControls(videoPlayer, muted, { muted = !muted }) }
+            ) {
+                if (film != null) FilmBar(message, film, videoPlayer) { videoPlayer?.let { VideoControls(it, muted, { muted = !muted }) } }
+                else videoPlayer?.let { VideoControls(it, muted, { muted = !muted }) }
+            }
         }
         if (item != null && (bar > 0f || waiting) && !info) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (videoPlayer != null) 64.dp else 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (film != null) 104.dp else if (videoPlayer != null) 64.dp else 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
                 OriginalPill(item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) }, sender = sender)
             }
         }
@@ -466,6 +472,8 @@ private fun ItemPage(
         item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item), at, muted = muted, onPlayer = onPlayer, tap = tap) { MediaItem.fromUri(uriOf(ready.path)) }
         videoFile && ready != null && !unplayable -> Player(ready.path, shapeOf(item), muted = muted, onPlayer = onPlayer, tap = tap, failed = { unplayable = true }) { MediaItem.fromUri(uriOf(ready.path)) }
         item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), at, stream, muted, onPlayer, tap)
+        // A film of Film live: from now, or from anywhere since its start.
+        clipShown && item.live != null -> FilmPage(message, item, poster = { small?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }, tap = tap)
         // The preview clip, until the original is here: read as it plays, kept in the video cache.
         clipShown && !clipStreamFailed -> {
             val blob = item.clip?.blob.orEmpty()

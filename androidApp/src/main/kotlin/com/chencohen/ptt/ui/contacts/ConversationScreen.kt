@@ -228,6 +228,8 @@ class ConversationActions(
     val attach: ((gallery: Boolean) -> Unit)? = null,
     /** The composer's + › Camera: the phone's own camera, its shots into a draft here (2026-11-28, hen); null: not here. */
     val camera: (() -> Unit)? = null,
+    /** + › Film live: Talk's own camera, its film seen here while it is filmed; null: not here. */
+    val film: (() -> Unit)? = null,
     /** Pictures picked here, not sent yet: in the writing bubble, the caption written under them. */
     val mediaDraft: com.chencohen.ptt.ui.media.MediaDraft? = null,
     /** Pictures sent before their caption: the caption box under them, until it is sent. */
@@ -5028,7 +5030,7 @@ private fun PlusIcon(open: Boolean, label: String, size: androidx.compose.ui.uni
 @Composable
 private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
     val myFace = com.chencohen.ptt.ui.face.faceOf("")
-    val entries = com.chencohen.ptt.messaging.MessageBar.tray(actions.attach != null, actions.camera != null, faces = actions.sendFace != null && myFace != null)
+    val entries = com.chencohen.ptt.messaging.MessageBar.tray(actions.attach != null, actions.camera != null, film = actions.film != null, faces = actions.sendFace != null && myFace != null)
     val open = draft.trayOpen && entries.isNotEmpty()
     SafeBackHandler(open) { draft.trayOpen = false }
     androidx.compose.animation.AnimatedVisibility(
@@ -5051,6 +5053,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                 val (word, tag, color) = when (entry) {
                     com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> Triple(R.string.chat_attach_gallery, "chat-attach-gallery", deep[4])
                     com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> Triple(R.string.chat_attach_camera, "chat-attach-camera", deep[5])
+                    com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Triple(R.string.chat_attach_film, "chat-attach-film", deep[0])
                     com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Triple(R.string.chat_attach_file, "chat-attach-file", deep[3])
                     com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> Triple(R.string.face_send, "chat-attach-face", deep[2])
                 }
@@ -5063,6 +5066,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                             when (entry) {
                                 com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> actions.attach?.invoke(true)
                                 com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> actions.camera?.invoke()
+                                com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> actions.film?.invoke()
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> actions.attach?.invoke(false)
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> draft.facesOpen = true
                             }
@@ -5075,6 +5079,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                             when (entry) {
                                 com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> Icon(LibraryIcons.Photo, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> Icon(LibraryIcons.Camera, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Icon(LibraryIcons.Video, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Icon(LibraryIcons.Paste, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> if (myFace != null) androidx.compose.foundation.Image(myFace, null, Modifier.size(38.dp))
                             }
