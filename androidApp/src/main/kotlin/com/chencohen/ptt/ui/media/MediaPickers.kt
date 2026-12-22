@@ -108,7 +108,7 @@ internal fun rememberCamera(taken: (Uri) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     // The file of the photo being taken.
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
-    fun tell(words: Int) = Toast.makeText(context, context.getString(words), Toast.LENGTH_LONG).show()
+    fun tell(words: Int) = Toast.makeText(context, words, Toast.LENGTH_LONG).show()
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = shot?.let(::File)
         shot = null
