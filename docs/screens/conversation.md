@@ -50,7 +50,8 @@ starts a run (2026-12-19, hen: a live-typed message showed its writer's name and
 again; `ChatRow.LiveDraft`/`Landed` `joinsAbove`/`joinsBelow`/`face`).
 
 - **New messages at the bottom** (2026-11-22, hen): at the bottom of the conversation (or one message from it), a new
-  message or clip scrolls into view; scrolled up, a "New message ↓" chip shows at the bottom, which scrolls down. What
+  message or clip scrolls into view, also one that comes with several rows (a video with a time line over it; 2026-12-23,
+  `ChatRows.atEnd`: before, only the arrow showed); scrolled up, a "New message ↓" chip shows at the bottom, which scrolls down. What
   this phone sends always scrolls down.
 
 - **The microphone by the text field is push-to-talk** (2026-11-22, hen): hold it to talk live to them, as on the Talk
