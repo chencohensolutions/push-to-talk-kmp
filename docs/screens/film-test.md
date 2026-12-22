@@ -66,14 +66,17 @@ a summary line at the end.
 
 - **Two camera outputs running** (`Filmer`): the original's encoder, and one 1080p picture. Three and four stalled the S25's
   front camera in push-to-video. `LivePicture` draws that one picture with the GPU on the screen and into the live
-  encoder, at most 30 a second. A third output, JPEG, is used only by the request that takes a photo while
+  encoder, at most 30 a second. A third output is used only by the request that takes a photo while
   filming: the largest the sensor gives, 4:3 (12 megapixels on the S25; hen, 2026-12-22: not a 4K one), else 4K, else none,
   and the screen says which.
 - **HDR** is HLG (10 bits, BT.2020), which every phone with HDR for apps must offer. Both films
   are HDR: the camera gives both outputs in HLG, and `LivePicture` passes it into the live encoder as it is, 10 bits a
   colour; only the picture on the screen is made ordinary. With Live HDR off (or refused) the live film is ordinary,
   from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
-- When the camera refuses something it is asked for less, in this order: a 4K photo, no photos, without steadying, without HDR, 30 a second.
+- **A photo is HEIC, compressed once** (hen, 2026-12-22: "but do not reencode"). The S25's camera gives apps no HEIC, so `HeicPhoto`
+  asks it for the picture before any compression and gives that to the phone's HEIC encoder; `film/PhotoExif.kt` writes its time, place
+  and light. If the camera refuses that beside both films, or a photo fails, the camera's own JPEG is taken, as it comes.
+- When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without steadying, without HDR, 30 a second.
   The screen says what it got.
 - **The stabilizer** is the camera's own. Turned while filming, the picture jumps (it crops to steady) and may stop for a
   moment: the numbers and the log say the longest gap between two pictures in the two seconds after. The S25 stops for about 0.6 s

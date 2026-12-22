@@ -27,6 +27,7 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
@@ -42,11 +43,16 @@ import android.view.Surface
 import androidx.compose.ui.graphics.asImageBitmap
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
-import java.nio.ByteBuffer
+import com.chencohen.ptt.film.PhotoExif
+import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -103,6 +109,10 @@ class Filmer(private val context: Context) : FilmActions {
     @Volatile override var exposureNow = FilmExposure(100, 10_000_000)
         private set
 
+    // The lens's, for a photo's own words about itself.
+    @Volatile private var aperture: Float? = null
+    @Volatile private var focal: Float? = null
+
     /** The lens the camera uses now, one of several behind one zoom. */
     private var lens: String? = null
 
@@ -110,13 +120,20 @@ class Filmer(private val context: Context) : FilmActions {
     private var locked = false
 
     /**
-     * Pictures taken while filming: a third output, used only by the one request that takes one. One reader for each size
+     * Pictures taken while filming: a third output, used only by the one request that takes one. One reader for each kind
      * asked, kept until the end, so a picture still on its way isn't lost when the camera is set up again.
      */
-    private val stills = HashMap<Size, ImageReader>()
+    private val stills = HashMap<Still, ImageReader>()
 
-    private fun reader(size: Size) = stills.getOrPut(size) {
-        ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2).apply {
+    /** How the camera hands a photo over: before any compression, for [HeicPhoto] to make the file, or as a finished JPEG. Never one made of the other. */
+    private data class Still(val size: Size, val heic: Boolean)
+
+    // A HEIC photo failed: JPEG from the next setting up on.
+    @Volatile private var noHeic = false
+    private val photos = Executors.newSingleThreadExecutor()
+
+    private fun reader(still: Still) = stills.getOrPut(still) {
+        ImageReader.newInstance(still.size.width, still.size.height, if (still.heic) ImageFormat.YUV_420_888 else ImageFormat.JPEG, 2).apply {
             setOnImageAvailableListener({ r -> post { r.acquireNextImage()?.use { savePicture(it) } } }, handler)
         }
     }
@@ -169,6 +186,7 @@ class Filmer(private val context: Context) : FilmActions {
         post {
             picture.release()
             stills.values.forEach { it.close() }
+            photos.shutdown()
             thread.quitSafely()
         }
     }
@@ -268,12 +286,12 @@ class Filmer(private val context: Context) : FilmActions {
         val camera = device ?: return@post
         val s = session ?: return@post
         val w = way ?: return@post
-        val size = w.stills
-        if (film == null || size == null) return@post
+        val still = w.stills
+        if (film == null || still == null) return@post
         val before = dropped
         s.capture(
             request(camera, w, both = true, CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
-                addTarget(reader(size).surface)
+                addTarget(reader(still).surface)
                 set(CaptureRequest.JPEG_ORIENTATION, (sensor - picture.rotation * 90 + 360) % 360)
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 site.now?.let { set(CaptureRequest.JPEG_GPS_LOCATION, it) }
@@ -293,6 +311,16 @@ class Filmer(private val context: Context) : FilmActions {
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
                     Log.w(TAG, "the picture failed (${failure.reason})")
+                    if (still.heic) noHeic = true
+                }
+
+                override fun onCaptureBufferLost(session: CameraCaptureSession, request: CaptureRequest, target: Surface, frameNumber: Long) {
+                    if (target != reader(still).surface) {
+                        dropped++
+                        return
+                    }
+                    Log.w(TAG, "the picture was lost")
+                    if (still.heic) noHeic = true
                 }
             },
             handler,
@@ -304,25 +332,49 @@ class Filmer(private val context: Context) : FilmActions {
     }
 
     private fun savePicture(image: Image) {
-        val bytes = image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
-        val r = context.contentResolver
-        val name = "Talk " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss.SSS", Locale.US).format(Date()) + ".jpg"
-        val uri = checkNotNull(r.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Talk camera test")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        })) { "no place in the gallery" }
-        try {
-            checkNotNull(r.openOutputStream(uri)) { "the picture's file can't be opened" }.use { it.write(bytes) }
-            r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        } catch (e: Exception) {
-            r.delete(uri, null, null)
-            throw e
+        val words = "${image.width}x${image.height}"
+        if (image.format == ImageFormat.JPEG) {
+            val bytes = image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
+            photos.execute { keepPicture("JPEG", words) { FileOutputStream(it).write(bytes) } }
+            return
         }
-        Log.i(TAG, "picture saved: ${image.width}x${image.height}, ${bytes.size / 1000} KB")
+        // Copied out at once, so the camera has its room back; compressed aside, so it never waits for it.
+        val photo = HeicPhoto(image)
+        val turn = (sensor - picture.rotation * 90 + 360) % 360
+        val place = site.now
+        val now = ZonedDateTime.now()
+        val light = exposureNow
+        val exif = PhotoExif(
+            Build.MANUFACTURER, Build.MODEL, now.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.US)), now.format(DateTimeFormatter.ofPattern("xxx", Locale.US)),
+            light.iso, light.shutter, aperture, focal, place?.latitude, place?.longitude,
+        ).bytes()
+        photos.execute { keepPicture("HEIC", words) { photo.write(it, turn, exif) } }
+    }
+
+    /** Into the gallery's Pictures/Talk camera test, hidden until [write] is done; on [photos]' thread. */
+    private fun keepPicture(kind: String, words: String, write: (FileDescriptor) -> Unit) {
+        val r = context.contentResolver
+        var uri: Uri? = null
+        val began = SystemClock.elapsedRealtime()
+        try {
+            uri = checkNotNull(r.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "Talk " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss.SSS", Locale.US).format(Date()) + if (kind == "HEIC") ".heic" else ".jpg")
+                put(MediaStore.MediaColumns.MIME_TYPE, if (kind == "HEIC") "image/heic" else "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Talk camera test")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            })) { "no place in the gallery" }
+            val size = checkNotNull(r.openFileDescriptor(uri, "rw")) { "the picture's file can't be opened" }.use { write(it.fileDescriptor); it.statSize }
+            r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            Log.i(TAG, "picture saved: $kind $words, ${size / 1000} KB, in ${SystemClock.elapsedRealtime() - began} ms, $dropped of the film's lost so far")
+        } catch (e: Exception) {
+            Log.w(TAG, "a $kind picture", e)
+            if (kind == "HEIC") noHeic = true
+            uri?.let { r.delete(it, null, null) }
+            say("The photo couldn't be saved: ${e.message ?: e.javaClass.simpleName}")
+            return
+        }
         val small = runCatching {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, _, _ ->
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(r, uri)) { decoder, _, _ ->
                 decoder.setTargetSampleSize(16)
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }.asImageBitmap()
@@ -387,14 +439,14 @@ class Filmer(private val context: Context) : FilmActions {
     }
 
     /** One way of asking the camera: whether each output is HDR, whether the live film stays so ([deep]), and which steadying. */
-    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Size?) {
+    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Still?) {
         val words: String
             get() = (if (hdr) "4K HDR" else "4K, no HDR") + " · $fps a second · " + when {
                 deep -> "live 1080p HDR"
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
                 else -> "live 1080p, ordinary from the camera"
-            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no stabilizer" else " · stabilizer") + if (stills != null) " · photos ${(stills.width * stills.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
+            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no stabilizer" else " · stabilizer") + if (stills != null) " · ${if (stills.heic) "HEIC" else "JPEG"} photos ${(stills.size.width * stills.size.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
     }
 
     /** What the choice asks for, then each less of it, so the test always films something and says what. */
@@ -407,9 +459,11 @@ class Filmer(private val context: Context) : FilmActions {
             .filter { it in steadies || it == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF }
         val ranges = traits.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
         val rates = listOf(choice.fps, 30).distinct().filter { it == 30 || Range(it, it) in ranges }
+        val map = traits.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         // A photo as the phone's camera takes it: the largest the sensor gives, not the film's 16:9 of it.
-        val most = traits.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
-        val sizes = listOfNotNull(most, Size(WIDTH, HEIGHT)).distinct() + null
+        fun most(format: Int) = map?.getOutputSizes(format)?.maxByOrNull { it.width.toLong() * it.height }
+        val raw = most(ImageFormat.YUV_420_888).takeIf { !noHeic }
+        val sizes = listOfNotNull(raw?.let { Still(it, true) }, most(ImageFormat.JPEG)?.let { Still(it, false) }, Still(Size(WIDTH, HEIGHT), false)).distinct() + null
         val lights = buildList {
             if (choice.hdr && tenBit && profiles != null && DynamicRangeProfiles.HLG10 in profiles.supportedProfiles) {
                 if (choice.liveHdr) add(Triple(true, true, true))
@@ -582,6 +636,8 @@ class Filmer(private val context: Context) : FilmActions {
                 val iso = result.get(CaptureResult.SENSOR_SENSITIVITY)
                 val time = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
                 if (iso != null && time != null) exposureNow = FilmExposure(iso, time)
+                aperture = result.get(CaptureResult.LENS_APERTURE)
+                focal = result.get(CaptureResult.LENS_FOCAL_LENGTH)
                 result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)?.let(::through)
                 if (request.get(CaptureRequest.CONTROL_AWB_MODE) == CameraMetadata.CONTROL_AWB_MODE_OFF) return
                 gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS) ?: gains
