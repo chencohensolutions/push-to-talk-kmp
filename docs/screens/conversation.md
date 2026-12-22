@@ -1201,9 +1201,9 @@ between two half bubbles a bubble's widest on the sender's side in their bubble'
 `mockups/share-media/picture-sender.png`, option A). It is lifted off the chat by a soft shadow (2026-12-22, hen: "add
 shadow behind the image in chat screen so it will feel lifted above the chat"; `ui/media/PictureLift.kt`): 16 dp under it
 (under a film's controls when it has them), 8 dp over it, across the screen. On the dark page, where a shadow hardly
-shows, it is lit from behind instead, as by neon (2026-12-22, hen; `ui/media/PictureLight.kt`): the colours along its
-lower and upper edge, made vivid, shine 56 dp under it and 36 dp over it, nearly white right at the edge and mixing as
-they fade, softer on the bubble than on the page so the words stay easy to read. That page is WhatsApp's dark
+shows, it is lit from behind instead, as a TV with lamps behind it (2026-12-22, hen: "back litted, not exactly glowing"; `ui/media/PictureLight.kt`): the colours along its
+lower and upper edge, a little stronger, fall soft and even 72 dp under it and 50 dp over it, with no bright line at the edge,
+softer on the bubble than on the page so the words stay easy to read. That page is WhatsApp's dark
 background (#0A1014, `LibraryPalette.onChatPage`, in the chat and the floating chat; hen). The parts of the
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves

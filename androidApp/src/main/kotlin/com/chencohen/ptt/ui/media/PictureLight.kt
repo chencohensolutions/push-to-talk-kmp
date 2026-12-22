@@ -13,13 +13,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.exp
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /*
- * The neon light behind the chat's pictures in the dark theme (2026-12-22, hen: "some effect that the image will look
- * backlitted like neon behind the image"): each picture's own colours along its lower and its upper edge, made vivid,
- * bright where they meet it and spreading as they fade. PictureLift.kt draws it where the light theme has the shadow.
+ * The light behind the chat's pictures in the dark theme (2026-12-22, hen: "some effect that the image will look
+ * backlitted like neon behind the image"; "it should feel back litted, not exactly glowing"): as from lamps behind the
+ * picture onto the wall, each picture's own colours along its lower and its upper edge, soft and even, with no bright
+ * line where they meet it. PictureLift.kt draws it where the light theme has the shadow.
  * It is worked out once, as the picture is decoded, into two small bitmaps drawn stretched, so a frame of the scroll
  * only draws a bitmap.
  */
@@ -69,12 +69,12 @@ private fun vivid(pixels: IntArray, x0: Int, x1: Int, y0: Int, y1: Int): FloatAr
     return floatArrayOf(r / sum, g / sum, b / sum, bright / ((x1 - x0) * (y1 - y0)))
 }
 
-/** [c] as a neon tube has it: stronger, and as bright whatever the picture's light was; a grey stays a soft white. */
-private fun neon(c: FloatArray): FloatArray {
+/** [c] as a lamp's colour: stronger, and as bright whatever the picture's light was; a grey stays a soft white. */
+private fun lamp(c: FloatArray): FloatArray {
     val hsv = FloatArray(3)
     android.graphics.Color.RGBToHSV((c[0] * 255).toInt(), (c[1] * 255).toInt(), (c[2] * 255).toInt(), hsv)
-    hsv[1] = (hsv[1] * 2f).coerceAtMost(0.95f)
-    hsv[2] = 0.45f + 0.55f * hsv[1]
+    hsv[1] = (hsv[1] * 1.35f).coerceAtMost(0.95f)
+    hsv[2] = 0.5f + 0.45f * hsv[1]
     val out = android.graphics.Color.HSVToColor(hsv)
     return floatArrayOf((out shr 16 and 255) / 255f, (out shr 8 and 255) / 255f, (out and 255) / 255f)
 }
@@ -88,15 +88,14 @@ private fun spread(pixels: IntArray, whole: FloatArray, bottom: Boolean): ImageB
         val c = vivid(pixels, x * cell, (x + 1) * cell, y0, y0 + band)
         // A dark edge has hardly a colour of its own: the whole picture's there.
         val own = (c[3] / 0.35f).coerceAtMost(1f)
-        neon(FloatArray(3) { whole[it] + (c[it] - whole[it]) * own })
+        lamp(FloatArray(3) { whole[it] + (c[it] - whole[it]) * own })
     }
     val out = IntArray(COLUMNS * ROWS)
     for (y in 0 until ROWS) {
         val t = y / (ROWS - 1f)
-        val blur = 1.2f + 5f * t
-        val alpha = (1 - t).pow(1.7f)
-        // The tube itself, right at the edge, is nearly white.
-        val white = 0.45f * exp(-t * 14f)
+        val blur = 3f + 5f * t
+        // Even for a while, then falling softly to nothing; a little dimmer right at the picture, which stands before it.
+        val alpha = exp(-3.3f * t * t) * (1 - t * t * t) * (if (y == 0) 0.72f else 1f)
         for (x in 0 until COLUMNS) {
             var r = 0f; var g = 0f; var b = 0f; var sum = 0f
             for (i in 0 until COLUMNS) {
@@ -104,7 +103,7 @@ private fun spread(pixels: IntArray, whole: FloatArray, bottom: Boolean): ImageB
                 val w = exp(-d * d / 2)
                 r += line[i][0] * w; g += line[i][1] * w; b += line[i][2] * w; sum += w
             }
-            fun part(v: Float) = ((v / sum).let { it + (1 - it) * white } * 255).roundToInt().coerceIn(0, 255)
+            fun part(v: Float) = (v / sum * 255).roundToInt().coerceIn(0, 255)
             out[y * COLUMNS + x] = ((alpha * 255).roundToInt() shl 24) or (part(r) shl 16) or (part(g) shl 8) or part(b)
         }
     }

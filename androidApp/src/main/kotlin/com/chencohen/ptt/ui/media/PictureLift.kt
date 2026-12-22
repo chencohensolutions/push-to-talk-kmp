@@ -31,19 +31,19 @@ import com.chencohen.ptt.ui.style.LibraryColors
  * its own place and some over others (the read faces' rows), so the shadow isn't the picture's to draw there: the part
  * over it and the part under it draw what falls on them ([pictureShade]). Where the parts are one column the picture
  * casts it itself ([castShade]). That is the light theme's; on the dark page, where a shadow hardly shows, the picture's
- * own light falls there instead, as from neon behind it (PictureLight.kt; 2026-12-22, hen).
+ * own light falls there instead, as from lamps behind it (PictureLight.kt; 2026-12-22, hen).
  */
 
 private val UNDER = 16.dp
 private val OVER = 8.dp
 
 /** How far the light spreads. */
-private val SHINE_UNDER = 56.dp
-private val SHINE_OVER = 36.dp
+private val SHINE_UNDER = 72.dp
+private val SHINE_OVER = 50.dp
 
 /** The light on the page, and on a bubble, less there so its words stay easy to read. */
-private const val ON_PAGE = 0.95f
-private const val ON_BUBBLE = 0.55f
+private const val ON_PAGE = 0.6f
+private const val ON_BUBBLE = 0.34f
 
 /** How dark the shadow is where it meets the picture. */
 private const val DEPTH_UNDER = 0.32f
