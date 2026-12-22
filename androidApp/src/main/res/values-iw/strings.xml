@@ -1953,7 +1953,13 @@
     <string name="film_steady_no_lens">לעדשה הזאת אין מייצב אופטי</string>
     <string name="film_sound_quality">איכות הקול</string>
     <string name="film_sound_note">של המקור, kbit/s</string>
-    <string name="film_grid">קווי עזר</string>
+    <string name="film_grid">קווי עזר ביחס הזהב</string>
+    <string name="film_filled_note_wide">התמונה ממלאת את המסך. בסרט יש עוד למעלה ולמטה.</string>
+    <string name="film_filled_note">התמונה ממלאת את המסך. בסרט יש עוד בצדדים.</string>
+    <string name="film_whole_note">כל הסרט מוצג על המסך</string>
+    <string name="film_filled">חתוך</string>
+    <string name="film_whole">הסרט המלא</string>
+    <string name="film_steady_none">אין</string>
     <string name="film_natural_sound">קול טבעי</string>
     <string name="film_natural_note">כמו שהמיקרופון שומע, הכי טוב למוזיקה</string>
     <string name="film_the_live">הסרט בשידור</string>

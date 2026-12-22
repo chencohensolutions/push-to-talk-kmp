@@ -281,8 +281,9 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             droppedAtSwitch = dropped
             longestGap = 0
         }
-        // Before filming the camera is set up again with it, as a film that starts so would be.
-        if (again || turned && !filming) configure() else if (turned || choice.zoom != was.zoom || choice.colourLock != was.colourLock || choice.hand != was.hand || choice.spot != was.spot) repeat()
+        // Before filming the camera is set up again for the digital one, as a film that starts so would be; the lens needs only be asked.
+        val digital = turned && (!lensMoves || FilmSteady.DIGITAL in listOf(choice.steady, was.steady))
+        if (again || digital && !filming) configure() else if (turned || choice.zoom != was.zoom || choice.colourLock != was.colourLock || choice.hand != was.hand || choice.spot != was.spot) repeat()
     }
 
     /** Focus and light for [spot] of the picture, by the camera still; [hold]: once found, both stay as they are. */

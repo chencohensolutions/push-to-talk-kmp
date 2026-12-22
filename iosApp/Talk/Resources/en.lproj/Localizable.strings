@@ -1773,7 +1773,7 @@
 "film_allow" = "Allow the camera and microphone";
 "film_light_by_hand" = "Light by hand · Auto gives it back";
 "film_lens_no_focus" = "This lens can't focus";
-"film_no_live" = "No live";
+"film_no_live" = "Not live";
 "film_goes_to" = "Live to %1$@";
 "film_room_for" = "Room for %1$@";
 "film_room_hours" = "%1$ld h %2$ld min";
@@ -1813,7 +1813,13 @@
 "film_steady_no_lens" = "This lens has no optical stabilizer";
 "film_sound_quality" = "Sound quality";
 "film_sound_note" = "The original's, kbit/s";
-"film_grid" = "Grid";
+"film_grid" = "Golden ratio grid";
+"film_filled_note_wide" = "The screen is filled. The film has more above and below.";
+"film_filled_note" = "The screen is filled. The film has more at its sides.";
+"film_whole_note" = "The whole film is on the screen";
+"film_filled" = "Cropped";
+"film_whole" = "Full video";
+"film_steady_none" = "None";
 "film_natural_sound" = "Natural sound";
 "film_natural_note" = "As the microphone hears it, best for music";
 "film_the_live" = "The live film";

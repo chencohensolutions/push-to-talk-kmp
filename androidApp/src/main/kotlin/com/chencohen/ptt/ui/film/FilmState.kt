@@ -21,6 +21,7 @@ data class FilmExposure(val iso: Int, val shutter: Long)
  * microphone's sound with as little of the phone's own work on it as it offers;
  * [soundBitrate]: the original's sound. [placed]: where it is filmed goes into both films and the photos.
  * What each starts as is what hen had set on their own phone (2026-12-22: "make all current camera as default").
+ * [steadyKind]: the kind of stabilizer its button turns on. [whole]: the screen shows all of the picture, not filled by it.
  * [live]: the live film is made too; off, only the original is filmed (hen, 2026-12-22: "record video without streaming").
  */
 data class FilmChoice(
@@ -28,8 +29,11 @@ data class FilmChoice(
     val liveBitrate: Int = 5_000_000, val originalBitrate: Int = 10_000_000,
     val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.OPTICAL,
     val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = true, val soundBitrate: Int = 512_000,
-    val placed: Boolean = true, val live: Boolean = true,
+    val placed: Boolean = true, val live: Boolean = true, val steadyKind: FilmSteady = FilmSteady.OPTICAL, val whole: Boolean = false,
 ) {
+    /** Steadied [by] it; which kind it was stays known while it is off. */
+    fun steadied(by: FilmSteady) = copy(steady = by, steadyKind = if (by == FilmSteady.OFF) steadyKind else by)
+
     /** Everything written while filming, in bits a second: both films (the test keeps the live one too) and their sound. */
     val written: Long get() = 0L + originalBitrate + soundBitrate + if (live) liveBitrate + liveSound else 0
 

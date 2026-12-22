@@ -1,16 +1,20 @@
 package com.chencohen.ptt.ui.film
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -99,6 +103,11 @@ internal object FilmIcons {
     val Clock = icon(circle(12f, 12f, 8.5f) + "M12 7.5V12l3 2")
     val Place = icon("M12 21c4.2-4.4 6.4-7.9 6.4-11a6.4 6.4 0 0 0-12.8 0c0 3.1 2.2 6.6 6.4 11z" + circle(12f, 10f, 2.3f))
     val Steady = icon("M9.5 5h5A1.5 1.5 0 0 1 16 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 17.5v-11A1.5 1.5 0 0 1 9.5 5zM5 8.5v7M19 8.5v7M2.2 10.5v3M21.8 10.5v3")
+    val NoSteady = icon("M9.5 5h5A1.5 1.5 0 0 1 16 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 17.5v-11A1.5 1.5 0 0 1 9.5 5zM5 8.5v7M19 8.5v7M3.5 3.5l17 17")
+
+    /** The whole film between the screen's edges, and a picture that goes past them. */
+    val Whole = icon("M4 4h16M4 20h16M7.5 8h9v8h-9z")
+    val Filled = icon("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5")
     val NoPlace = icon("M12 21c4.2-4.4 6.4-7.9 6.4-11a6.4 6.4 0 0 0-12.8 0c0 3.1 2.2 6.6 6.4 11zM4 4l16 16")
     val Check = icon("M5 12.5l4.5 4.5L19 7.5")
     val Zoom = icon(circle(10.5f, 10.5f, 6.5f) + "M15.5 15.5L21 21")
@@ -132,17 +141,45 @@ internal fun Words(words: String, style: TextStyle, modifier: Modifier = Modifie
 internal fun Modifier.press(enabled: Boolean = true, press: () -> Unit): Modifier =
     clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, onClick = press)
 
-/** A small pill over the picture: what the screen tells. */
+/** The same, and held for more. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun TopPill(modifier: Modifier = Modifier, ground: Color = FilmColors.Scrim, edge: Color? = null, height: Dp = 28.dp, content: @Composable RowScope.() -> Unit) = Row(
-    modifier.height(height).clip(CircleShape).background(ground).then(if (edge != null) Modifier.border(1.5.dp, edge, CircleShape) else Modifier).padding(horizontal = 10.dp),
+internal fun Modifier.press(hold: () -> Unit, press: () -> Unit): Modifier =
+    combinedClickable(remember { MutableInteractionSource() }, indication = null, onLongClick = hold, onClick = press)
+
+/**
+ * A pill over the picture: always a button, and its edge says so (hen, 2026-12-22: "its misleading that the time and chat
+ * name is not clickable, it looks like other clickable pills"). What only tells is [Told].
+ */
+@Composable
+internal fun TopPill(modifier: Modifier = Modifier, ground: Color = FilmColors.Scrim, edge: Color = FilmColors.Outline, height: Dp = 28.dp, content: @Composable RowScope.() -> Unit) = Row(
+    modifier.height(height).clip(CircleShape).background(ground).border(if (edge == FilmColors.Warning) 1.5.dp else 1.2.dp, edge, CircleShape).padding(horizontal = 10.dp),
     verticalAlignment = Alignment.CenterVertically, content = content,
 )
+
+/** A pill that is on or off: off it is grey, on a thinner ground. */
+@Composable
+internal fun TurnPill(on: Boolean, icon: ImageVector, words: String, modifier: Modifier = Modifier) = TopPill(modifier, if (on) FilmColors.Scrim else Color(0x47000000)) {
+    val ink = if (on) FilmColors.Text else FilmColors.Muted
+    FilmIcon(icon, 15.dp, ink)
+    Spacer(Modifier.width(5.dp))
+    Words(words, FilmType.SmallStrong, color = ink)
+}
+
+/** Only tells something: words straight on the picture, nothing round them. */
+@Composable
+internal fun Told(words: String, modifier: Modifier = Modifier, icon: ImageVector? = null, ink: Color = FilmColors.Second, lines: Int = 1) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    if (icon != null) {
+        FilmIcon(icon, 14.dp, ink)
+        Spacer(Modifier.width(5.dp))
+    }
+    Words(words, FilmType.SmallStrong.copy(shadow = FilmType.Shade), color = ink, lines = lines)
+}
 
 /** A round button over the picture, its target larger than what is drawn. */
 @Composable
 internal fun RoundButton(icon: ImageVector, modifier: Modifier = Modifier, press: () -> Unit) = Box(modifier.size(44.dp).press(press = press), Alignment.Center) {
-    Box(Modifier.size(36.dp).background(FilmColors.Scrim, CircleShape), Alignment.Center) { FilmIcon(icon, 20.dp) }
+    Box(Modifier.size(36.dp).background(FilmColors.Scrim, CircleShape).border(1.2.dp, FilmColors.Outline, CircleShape), Alignment.Center) { FilmIcon(icon, 20.dp) }
 }
 
 /** On or off; its row takes the tap. */

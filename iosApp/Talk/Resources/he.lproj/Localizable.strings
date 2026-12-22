@@ -1812,7 +1812,13 @@
 "film_steady_no_lens" = "לעדשה הזאת אין מייצב אופטי";
 "film_sound_quality" = "איכות הקול";
 "film_sound_note" = "של המקור, kbit/s";
-"film_grid" = "קווי עזר";
+"film_grid" = "קווי עזר ביחס הזהב";
+"film_filled_note_wide" = "התמונה ממלאת את המסך. בסרט יש עוד למעלה ולמטה.";
+"film_filled_note" = "התמונה ממלאת את המסך. בסרט יש עוד בצדדים.";
+"film_whole_note" = "כל הסרט מוצג על המסך";
+"film_filled" = "חתוך";
+"film_whole" = "הסרט המלא";
+"film_steady_none" = "אין";
 "film_natural_sound" = "קול טבעי";
 "film_natural_note" = "כמו שהמיקרופון שומע, הכי טוב למוזיקה";
 "film_the_live" = "הסרט בשידור";

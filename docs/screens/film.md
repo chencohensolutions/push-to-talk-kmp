@@ -69,9 +69,17 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
   holding a zoom button half a second. Auto, or two taps on a white button, gives the control back to the camera.
 - **On the picture**: a tap sets focus and light for that spot; a long press also locks both, until a tap; two fingers zoom.
   While a ruler is open a tap only puts it away and changes nothing (hen, 2026-12-22).
-- **Above**: before filming, the pill with what is set for the whole film (a tap anywhere on a row turns its switch), and the room left. While filming, the time
+- **Above**: before filming, the pill with what is set for the whole film (a tap anywhere on a row turns its switch), the room left, and whom it goes to: a
+  tap there turns Stream live off and on. While filming, the time
   (a tap opens the live film's card), the sound's level, left and right (hen, 2026-12-22; orange once it distorts), and the time left when it is under 15
   minutes. After four seconds untouched it all dims; Stop, Photo, Mark and Resume still answer at once.
+- **A pill with an edge is a button; words with nothing round them only tell** (hen, 2026-12-22: "its misleading that the time and chat
+  name is not clickable, it looks like other clickable pills"; Fable's A, the project's files, `camera-pills/`). Off, a button is grey
+  on a thinner ground with its sign crossed. The room, the quality while filming and how it goes up are plain words, orange when they warn.
+- **All of the film on the screen, or the screen filled** (hen, 2026-12-22: "add a way to toggle and show the full video"): the film is 16:9 and the
+  phone longer, so a filled screen hides about 9% at each side (sideways above and below). The pill "Cropped" / "Full video" changes it, also while
+  filming; the films never change. It is kept, and isn't there on a 16:9 screen.
+- **The grid** is at the golden ratio (hen, 2026-12-22), 38.2% and 61.8% of the film's picture, not of the screen.
 - The places are in sharedLogic, `film/FilmPlaces.kt`; the zoom's scale in `ZoomDial.kt`, a touch's place on the sensor
   in `FilmSpot.kt`, the room for filming in `FilmRoom.kt`, all tested. The screen (`FilmScreen.kt`, `FilmRuler.kt`,
   `FilmLook.kt`) knows nothing of Android's camera, only `FilmState` and `FilmActions`. It lies left to right in every language, as cameras do.
@@ -89,7 +97,8 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | Before filming and during it: natural sound, test numbers | `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
 | The location: how exact, off or on | `film-place` |
-| Whom it goes to, how it goes up | `film-to`, `film-sending` |
+| Whom it goes to (turns the live film), how it goes up | `film-to`, `film-sending` |
+| All of the film or a filled screen | `film-whole` |
 | What is told: the camera (in the test), what was saved, the room, the time left, the sound | `film-camera`, `film-message`, `film-room`, `film-time-left`, `film-sound` |
 
 The log (`adb logcat -s FilmTest`) has what the camera offers, each way it refused, the numbers every 10 seconds, and
@@ -113,12 +122,12 @@ a summary line at the end.
 - When the camera refuses something it is asked for less, in this order: a JPEG photo, a 4K photo, no photos, without the digital stabilizer, without HDR, 30 a second.
   The screen says what it got.
 - **The stabilizer** (`film/FilmSteady.kt`) is Off, Optical or Digital (hen, 2026-12-22: "i want optical stabilizer also. add toggle
-  button for stabilizer"): the button beside the place takes the next, before filming and during it, and says what it does. The
-  camera is asked 0.6 s after the last tap. Digital asks for the steadying of every picture (`PREVIEW_STABILIZATION`), because the
+  button for stabilizer"). A tap on the button beside the place turns it off and on, before filming and during it (hen: "toggle between optical
+  stabilizer and off"), and says what it did; it turns on the kind that was on last, Optical at first. Digital is chosen in the panels, which holding the button opens. Digital asks for the steadying of every picture (`PREVIEW_STABILIZATION`), because the
   plain one is sure to steady only the original, not the live film and the screen; the plain one where the phone refuses it. It
   crops. Optical turns digital off and asks the lens to move. The S25 lists that for its main and zoom lenses but not for the
   camera that joins them, which Talk uses for the zoom, so the log says what the camera answers ("stabilizer
-  asked …, the camera says …"). Its widest lens has none, and the button is grey there. On the S25 (2026-12-22) the lens listens: Off is neither, Optical the lens
+  asked …, the camera says …"). Its widest lens has none: the button is grey there and says None, and Optical is back with the next lens. On the S25 (2026-12-22) the lens listens: Off is neither, Optical the lens
   alone, Digital both together. Going to Digital stops the pictures for 0.7 s, Off to Optical for none; the numbers and
   the log say the longest gap. A camera without the one chosen uses the other.
 - **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time

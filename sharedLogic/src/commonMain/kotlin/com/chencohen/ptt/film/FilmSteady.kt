@@ -8,8 +8,12 @@ package com.chencohen.ptt.film
 enum class FilmSteady {
     OFF, OPTICAL, DIGITAL;
 
-    /** What a tap on the button takes, of what this camera has ([all]). */
-    fun next(all: List<FilmSteady>): FilmSteady = if (all.isEmpty()) OFF else all[(all.indexOf(within(all)) + 1) % all.size]
+    /**
+     * What a tap on the button takes, of what this camera has ([all]): off, or the kind that was on last ([kind]). Never
+     * from one kind to the other: the digital one stops the film for a moment (hen, 2026-12-22: "toggle between optical
+     * stabilizer and off").
+     */
+    fun turned(kind: FilmSteady, all: List<FilmSteady>): FilmSteady = if (within(all) != OFF) OFF else kind.within(all)
 
     /** This one where the camera has it, else the other kind, so a film isn't left unsteadied by the camera's lack of one. */
     fun within(all: List<FilmSteady>): FilmSteady = when {

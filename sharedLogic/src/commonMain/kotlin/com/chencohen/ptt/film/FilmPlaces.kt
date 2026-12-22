@@ -25,6 +25,20 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     private val end = width - right
     private val low = height - bottom
 
+    /**
+     * Where the film's 16:9 picture lies: all of it, or ([whole] false) enlarged until it fills the screen, which cuts its
+     * sides, or sideways its top and bottom. The film has all of it either way.
+     */
+    fun picture(whole: Boolean): FilmBox {
+        val across = width / if (wide) 16 else 9
+        val down = height / if (wide) 9 else 16
+        val scale = if (whole) minOf(across, down) else maxOf(across, down)
+        return FilmBox.around(width / 2, height / 2, scale * if (wide) 16 else 9, scale * if (wide) 9 else 16)
+    }
+
+    /** Filling the screen cuts enough of the picture to choose. */
+    val cuts = picture(false).let { it.width - width > 4 || it.height - height > 4 }
+
     // Sideways the column needs 320 dp; it stands in the middle of the height there is.
     private val column = if (wide) (top + low) / 2 - 178 else 0f
 
@@ -62,7 +76,10 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     val rowEnd = if (wide) end - 324 else end - 12
     val row1 = top + if (wide) 32 else 26
     val row2 = top + if (wide) 74 else 68
-    val notices = top + if (wide) 98 else 92
+    val row3 = top + if (wide) 114 else 108
+
+    /** What is said for a moment, under them. */
+    val notices = row3 + 20
 
     /** The line that says who will see it. */
     val hint = if (wide) low - 44 else low - 101
@@ -77,5 +94,10 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
         val low = along < HandSlide.EDGE
         val high = along > far - HandSlide.EDGE
         return if (wide) (if (low) 1 else if (high) -1 else 0) else if (high) 1 else if (low) -1 else 0
+    }
+
+    companion object {
+        /** The grid's lines, as shares of the film's picture: the golden ratio (hen, 2026-12-22), a little nearer the middle than thirds. */
+        val GOLDEN = listOf(0.381966f, 0.618034f)
     }
 }

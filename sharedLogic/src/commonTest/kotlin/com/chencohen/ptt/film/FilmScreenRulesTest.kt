@@ -21,11 +21,25 @@ class FilmScreenRulesTest {
     @Test
     fun aTouchCountsThePictureTheScreenCuts() {
         // 9:16 on a taller screen: its sides are cut, so the screen's edge is inside the picture.
-        val left = checkNotNull(FilmSpot.touched(0f, 390f, 360f, 780f, 9f, 16f))
+        val places = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
+        assertTrue(places.cuts)
+        val filling = places.picture(whole = false)
+        val left = checkNotNull(FilmSpot.touched(0f, 390f, filling))
         assertEquals(0.09f, left.x, 0.005f)
         assertEquals(0.5f, left.y, 0.001f)
-        assertEquals(FilmSpot(0.5f, 0.5f), FilmSpot.touched(180f, 390f, 360f, 780f, 9f, 16f))
-        assertNull(FilmSpot.touched(1f, 1f, 0f, 0f, 9f, 16f))
+        assertEquals(FilmSpot(0.5f, 0.5f), FilmSpot.touched(180f, 390f, filling))
+        assertNull(FilmSpot.touched(1f, 1f, FilmBox(0f, 0f, 0f, 0f)))
+    }
+
+    @Test
+    fun allOfThePictureFitsTheScreen() {
+        val whole = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4).picture(whole = true)
+        assertEquals(FilmBox(0f, 70f, 360f, 640f), whole)
+        assertEquals(FilmSpot(0f, 0.5f), FilmSpot.touched(0f, 390f, whole))
+        // The black over it is no place on the picture.
+        assertNull(FilmSpot.touched(180f, 40f, whole))
+        assertEquals(FilmBox(70f, 0f, 640f, 360f), FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4).picture(whole = true))
+        assertFalse(FilmPlaces(360f, 640f, 0f, 0f, 0f, 0f, zooms = 4).cuts)
     }
 
     @Test

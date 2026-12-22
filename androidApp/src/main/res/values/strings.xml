@@ -1890,7 +1890,7 @@
     <string name="film_allow">Allow the camera and microphone</string>
     <string name="film_light_by_hand">Light by hand · Auto gives it back</string>
     <string name="film_lens_no_focus">This lens can\'t focus</string>
-    <string name="film_no_live">No live</string>
+    <string name="film_no_live">Not live</string>
     <string name="film_goes_to">Live to %1$s</string>
     <string name="film_room_for">Room for %1$s</string>
     <string name="film_room_hours">%1$d h %2$d min</string>
@@ -1930,7 +1930,13 @@
     <string name="film_steady_no_lens">This lens has no optical stabilizer</string>
     <string name="film_sound_quality">Sound quality</string>
     <string name="film_sound_note">The original\'s, kbit/s</string>
-    <string name="film_grid">Grid</string>
+    <string name="film_grid">Golden ratio grid</string>
+    <string name="film_filled_note_wide">The screen is filled. The film has more above and below.</string>
+    <string name="film_filled_note">The screen is filled. The film has more at its sides.</string>
+    <string name="film_whole_note">The whole film is on the screen</string>
+    <string name="film_filled">Cropped</string>
+    <string name="film_whole">Full video</string>
+    <string name="film_steady_none">None</string>
     <string name="film_natural_sound">Natural sound</string>
     <string name="film_natural_note">As the microphone hears it, best for music</string>
     <string name="film_the_live">The live film</string>
