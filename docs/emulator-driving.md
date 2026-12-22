@@ -54,7 +54,7 @@ TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOI
 `-a bubble_add --es chat testbot --es text hi [--ez mine true] [--el agoSeconds 890]` shows a made-up message in that
 chat's floating chat only (nothing is sent or kept; `bubble_clear` removes them). Leave the app first.
 `-a picture_add --es chat testbot --es files land.jpg[,b.jpg] [--es caption Sunset] [--ez video true] [--ez mine true]
-[--el slowMs 2500]` does the same with a made-up picture message (an incoming one shows in the middle, then moves into its
+[--el slowMs 2500] [--ez secret true]` does the same with a made-up picture message (an incoming one shows in the middle, then moves into its
 bubble: notifications.md, the drawer): the files are read from the app's external files folder
 (`adb push x.jpg /sdcard/Android/data/com.chencohen.ptt/files/`), `slowMs` delays their previews (the slow download).
 `-a quick_close --es chat <any>` closes the floating chat. Like every trigger these need

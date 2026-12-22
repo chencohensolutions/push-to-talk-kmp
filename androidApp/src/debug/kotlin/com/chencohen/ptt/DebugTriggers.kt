@@ -87,10 +87,12 @@ class DebugTriggers : BroadcastReceiver() {
                         runCatching { f.readBytes() }.getOrNull()
                     }
                 }
-                QuickReplyWindow.debugMessages.value += com.chencohen.ptt.messaging.TextMessage(
-                    id = id, user = chat, outgoing = intent.getBooleanExtra("mine", false), body = caption, at = System.currentTimeMillis(),
+                // `--ez secret true`: a private one, covered as the store gives it while private messages are closed.
+                val made = com.chencohen.ptt.messaging.TextMessage(
+                    id = id, user = chat, outgoing = intent.getBooleanExtra("mine", false), body = caption, at = System.currentTimeMillis(), secret = intent.getBooleanExtra("secret", false),
                     media = com.chencohen.ptt.messaging.MediaContent(caption = caption, items = items),
                 )
+                QuickReplyWindow.debugMessages.value += com.chencohen.ptt.messaging.PrivateMessages.cover(made)
                 Log.i("DebugTriggers", "picture_add $id: ${items.joinToString { "${it.width}x${it.height}" }}")
                 QuickReplyWindow.arrived(context, chat)
             }
