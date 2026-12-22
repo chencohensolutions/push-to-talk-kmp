@@ -2008,6 +2008,7 @@
     <string name="film_nobody">אין צופים עכשיו</string>
     <string name="film_flip">מעבר למצלמה השנייה</string>
     <string name="film_cant_flip">המצלמה השנייה לא נפתחה.</string>
+    <string name="film_original_stuck">הסרט המקורי לא מקבל תמונות. כדאי לסיים ולהתחיל שוב.</string>
     <string name="film_connecting">מתחבר…</string>
     <string name="film_no_connection">אין חיבור · %1$d שנ׳ פיגור</string>
     <string name="film_refused">השרת הפסיק לקבל את השידור. המקור ממשיך.</string>

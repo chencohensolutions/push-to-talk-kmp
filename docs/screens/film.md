@@ -156,12 +156,15 @@ a summary line at the end.
   asked …, the camera says …"). Its widest lens has none: the button is grey there and says None, and Optical is back with the next lens. On the S25 (2026-12-22) the lens listens: Off is neither, Optical the lens
   alone, Digital both together. Going to Digital stops the pictures for 0.7 s, Off to Optical for none; the numbers and
   the log say the longest gap. A camera without the one chosen uses the other.
-- **From one camera to the other while filming** (`Filmer.flip`): one camera closes, then the other opens into the same encoders. A film's file
+- **From one camera to the other while filming** (`Filmer.flip`): one camera closes, then the other opens into the same films. A film's file
   has one turn for all its pictures, and the front camera lies otherwise than the back (on the S25 half a turn, held upright; none held sideways;
   `film/FilmTurn.kt`). Where they differ the original can't come straight from the camera: the one picture comes in 4K, and
-  `LivePicture` draws it turned into the original's encoder, in 10 bits when the live film is HDR. With an HDR original and an ordinary live
+  `LivePicture` draws it turned into the original's encoder, in 10 bits when the live film is HDR. An encoder takes only one kind of
+  picture, the camera's own or drawn ones (the S25's dropped all the drawn ones that came after the camera's, and called it no error; 11 seconds of hen's second
+  test film are missing in the original), so a new encoder goes on where the last one ended, in the same track, and when its heads differ it says them with each key picture.
+  When the original gets no pictures for 3 seconds the screen says so. With an HDR original and an ordinary live
   film it can't, and the button isn't there while filming. A camera that doesn't start gives the film back to the one before; when that fails
-  too the film ends and what was filmed is kept. The log says the longest gap. Not yet tried on a phone.
+  too the film ends and what was filmed is kept. The log says the longest gap: 0.6 to 0.7 s on the S25, before the new encoder.
 - **A picture while filming** asks for the camera's best noise reduction. It is still lit for one film picture's time
   only (1/30 s), so in a dark hall it has more grain than the phone's own camera app, which merges several.
   hen didn't want shots merged here (2026-12-22: "i think its ok now").

@@ -197,6 +197,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         val startedAt: Long, val batteryAtStart: Int,
         /** How far the original's pictures are turned to be upright, as its file says. */
         val turn: Int,
+        /** What the original's encoder was made for, for another that goes on where it ends. */
+        val fps: Int, val bitrate: Int, val hdr: Boolean,
     ) {
         /** [saved]: its own file, in the test. [chat]: where it is sent. */
         class Live(val saved: Pair<Uri, ParcelFileDescriptor>?, val chat: LiveToChat?, val file: FilmFile, val encoder: PictureEncoder)
@@ -208,6 +210,10 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         var marked: Long? = null
         var lastAt = startedAt
         var lastOriginal = 0L
+
+        /** The original's pictures at the last look, and for how many looks they stood still. */
+        var lastPictures = 0
+        var still = 0
         var lastLive = 0L
         var lastNoted = 0
         var hottest = 0
@@ -280,6 +286,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
                 picture.front = to.front
                 tellCamera()
                 openCamera()
+                // While it opens: it takes a moment too.
+                film?.let { f -> encoderFor(f, eye.turn() != f.turn) }
             }
         }
         onClosed = done
@@ -291,6 +299,22 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         picture.setOriginal(null)
         device = null
         camera.close()
+    }
+
+    /**
+     * The encoder that goes on in [f]'s original with pictures of this kind ([PictureEncoder.drawn]): the one there is, or a new one
+     * after it, in the same file.
+     */
+    private fun encoderFor(f: Film, drawn: Boolean): PictureEncoder {
+        original?.let { was ->
+            if (was.drawn == drawn) return was
+            original = null
+            was.finish()
+        }
+        return PictureEncoder("film-original", WIDTH, HEIGHT, f.fps, f.bitrate, f.hdr, drawn = drawn).also {
+            it.into(f.originalFile)
+            original = it
+        }
     }
 
     /** The camera turned to can't film: back to the one before, once; without that one either, the film ends. */
@@ -722,15 +746,16 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             original?.release()
             original = null
         }
-        val encoder = original ?: try {
-            PictureEncoder("film-original", WIDTH, HEIGHT, way.fps, _state.value.choice.originalBitrate, way.hdr)
+        // A camera that lies otherwise than the one the film began with: its pictures are drawn into the original.
+        val drawn = f != null && eye.turn() != f.turn
+        val encoder = try {
+            if (f != null) encoderFor(f, drawn)
+            else PictureEncoder("film-original", WIDTH, HEIGHT, way.fps, _state.value.choice.originalBitrate, way.hdr, drawn = false)
         } catch (e: Exception) {
             next("the encoder: ${e.message}")
             return
         }
         original = encoder
-        // A camera that lies otherwise than the one the film began with: its pictures are drawn into the original.
-        val drawn = f != null && eye.turn() != f.turn
         try {
             picture.light(way.liveHdr, way.deep)
             picture.size(if (drawn) WIDTH else LivePicture.WIDTH, if (drawn) HEIGHT else LivePicture.HEIGHT)
@@ -982,6 +1007,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
                 opened[0].first, opened[0].second, originalFile,
                 if (live != null && liveFile != null) Film.Live(opened.getOrNull(1), chat, liveFile, live) else null,
                 FilmSound(context, listOfNotNull(FilmSound.Track(originalFile, choice.soundBitrate), liveFile?.let { FilmSound.Track(it, choice.liveSound) }), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), eye.turn(),
+                way?.fps ?: 30, choice.originalBitrate, way?.hdr == true,
             )
             picture.hushed = false
             picture.setEncoder(live?.surface, w, h)
@@ -1035,6 +1061,14 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             (f.live?.file?.let { "Live ${rate(it.videoBytes - f.lastLive)} Mbit/s · ${it.pictures} pictures\n" } ?: "") +
             "Lost $dropped · heat ${HEAT.getOrElse(heat) { "?" }} · battery $charge% (was ${f.batteryAtStart}%) · ${free / 1_000_000_000} GB free" +
             if (switchWords.isEmpty()) "" else "\n$switchWords"
+        // A loss that nothing else says: the encoder may drop every picture and call it no error.
+        val pictures = f.originalFile.pictures
+        f.still = if (pictures == f.lastPictures && _state.value.ready) f.still + 1 else 0
+        f.lastPictures = pictures
+        if (f.still == 3) {
+            Log.w(TAG, "the original gets no pictures")
+            say(context.getString(R.string.film_original_stuck))
+        }
         f.lastAt = now
         f.lastOriginal = f.originalFile.videoBytes
         f.lastLive = f.live?.file?.videoBytes ?: 0

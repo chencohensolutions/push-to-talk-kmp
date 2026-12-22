@@ -1985,6 +1985,7 @@
     <string name="film_nobody">Nobody is watching now</string>
     <string name="film_flip">Turn to the other camera</string>
     <string name="film_cant_flip">The other camera didn\'t start.</string>
+    <string name="film_original_stuck">The original isn\'t getting any pictures. End the film and start again.</string>
     <string name="film_connecting">Connecting…</string>
     <string name="film_no_connection">No connection · %1$d s behind</string>
     <string name="film_refused">The server stopped taking the live film. The original goes on.</string>

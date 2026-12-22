@@ -83,11 +83,28 @@ abstract class FilmFile {
 
     protected open fun release() {}
 
+    /** What the encoder that writes now says at its beginning, before each of its key pictures; null: as the file says already. */
+    private var heads: ByteArray? = null
+
+    /** Also when another encoder goes on in the same file (after a change of camera): the file has the first one's heads only. */
     @Synchronized
     fun videoFormat(format: MediaFormat) {
-        if (video == null) video = format
+        val first = video
+        if (first == null) {
+            video = format
+        } else {
+            val now = heads(format)
+            val same = now == null || heads != null && now.contentEquals(heads) || heads == null && now.contentEquals(heads(first))
+            // Once one differed, each says its own from then on.
+            if (!same) {
+                heads = now
+                Log.i("FilmTest", "the encoder's heads changed: said again with each key picture")
+            }
+        }
         begin()
     }
+
+    private fun heads(format: MediaFormat) = format.getByteBuffer("csd-0")?.duplicate()?.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
 
     @Synchronized
     fun audioFormat(format: MediaFormat) {
@@ -158,7 +175,16 @@ abstract class FilmFile {
             addPlace(firstPlace, 0)
         }
         val timed = MediaCodec.BufferInfo().apply { set(info.offset, info.size, info.presentationTimeUs - baseUs, info.flags) }
-        if (to(if (isVideo) Kind.PICTURE else Kind.SOUND, data, timed) && isVideo) {
+        val before = heads?.takeIf { isVideo && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 }
+        val whole = if (before == null) data else {
+            timed.set(0, before.size + info.size, timed.presentationTimeUs, info.flags)
+            ByteBuffer.allocateDirect(before.size + info.size).apply {
+                put(before)
+                put(data.duplicate().apply { position(info.offset); limit(info.offset + info.size) })
+                flip()
+            }
+        }
+        if (to(if (isVideo) Kind.PICTURE else Kind.SOUND, whole, timed) && isVideo) {
             videoBytes += info.size
             pictures++
         }
@@ -306,8 +332,10 @@ class LiveToChat(private val films: LiveFilms, private val chat: String, private
 /**
  * A hardware H.265 encoder drawing from a [surface] into whichever [file] is set. [even]: keeps to its bitrate at every
  * moment, as a live film's connection needs; otherwise it may spend more where the picture is hard.
+ * [drawn]: its pictures are drawn by the GPU, not the camera's own. An encoder takes only one kind for its whole life: the S25's
+ * dropped every picture of the other, and said nothing but in the system's log (2026-12-22).
  */
-class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: Int, hdr: Boolean, even: Boolean = false) {
+class PictureEncoder(name: String, width: Int, height: Int, fps: Int, bitrate: Int, hdr: Boolean, even: Boolean = false, val drawn: Boolean = true) {
     private val thread = HandlerThread(name).apply { start() }
     private val ended = CountDownLatch(1)
     private var format: MediaFormat? = null
