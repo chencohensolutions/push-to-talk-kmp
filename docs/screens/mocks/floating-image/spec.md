@@ -1,6 +1,6 @@
 # An incoming picture over the floating chat
 
-**Changed 2026-12-23**, after hen tried the first version on the S25: "i want it to be at the upper area of the screen".
+**Built and changed 2026-12-23**, after hen tried the first version on the S25: "i want it to be at the upper area of the screen".
 Of the two mocks in floating-image-top.png hen chose **B, "Alone, then the chat"**. This section wins over the rest of the
 page, which describes the first version (the picture centred under the drawer) and whose other rules still hold.
 

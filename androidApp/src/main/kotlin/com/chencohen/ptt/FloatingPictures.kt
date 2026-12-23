@@ -265,6 +265,8 @@ internal object FloatingPictures {
             return false
         }
         name?.let { addPill(context, it, d) }
+        // Should its first frame never come, its clock starts anyway: the drawer waits for it.
+        main.postDelayed({ begun(c) }, FIRST_FRAME_MS)
         Log.i(TAG, "${message.id.takeLast(6)}: ${if (alone) "alone at the top" else "over the drawer"} at ${place.x.toInt()},${place.y.toInt()} ${place.w.toInt()}x${place.h.toInt()} dp${if (sharpAt == null) ", blurry" else ""}")
         if (sharpAt == null) load(context, message)
         return true
@@ -316,7 +318,15 @@ internal object FloatingPictures {
             // No window for its way: it is its bubble at once, and the drawer comes.
             moving(c)
             reached(c)
+            return
         }
+        // Should its frames never come, the drawer comes all the same, with the picture in its bubble.
+        main.postDelayed({
+            if (centre.value === c && !c.reached) {
+                moving(c)
+                reached(c)
+            }
+        }, FloatingPicture.homeMs(c.alone) + LATE_MS + FIRST_FRAME_MS)
     }
 
     /** Its move's first frame, in its grown window: alone, the drawer starts down now, on the same clock. */
@@ -567,6 +577,9 @@ internal object FloatingPictures {
 
     /** Alone, how much longer than the drawer's 400 ms its move may wait for the drawer to be down. */
     private const val LATE_MS = 300L
+
+    /** The longest a window's first frame is waited for (about 200 ms was seen on an emulator). */
+    private const val FIRST_FRAME_MS = 800L
 
     /** Room round the picture in its window for its shadow. */
     private const val PAD_DP = 28f
