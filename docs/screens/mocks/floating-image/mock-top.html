@@ -1,0 +1,155 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--amber:#F2B84B;--page:#0A1014;--pill:#24272B;--theirs:#1F2A2E;--mine:#163A36;--coral:#E9504F;--teal:#2FA79E}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e8ebe9;font-family:Roboto,"Noto Sans",Arial,sans-serif;color:#17201F;width:1124px}
+.sheet{padding:28px 28px 30px;width:1124px}
+h1{font-size:30px;line-height:1.2;margin-bottom:8px}
+h2{font-size:24px;line-height:1.25;margin-bottom:6px}
+.sub{font-size:17px;line-height:1.45;color:#2c3634;margin-bottom:6px}
+.rec{display:inline-block;background:var(--amber);font-size:14px;font-weight:700;padding:3px 10px;border-radius:10px;margin-left:8px;vertical-align:4px}
+.row{display:flex;gap:20px;margin-top:16px}
+.col{width:252px;flex:none}
+.cap{font-size:16px;font-weight:700;line-height:1.25;height:92px;margin-bottom:8px;overflow:hidden}
+.cap b{display:inline-block;background:#17201F;color:#fff;font-size:14px;padding:2px 9px;border-radius:9px;margin-bottom:5px}
+.cap span{display:block}
+.ph{width:252px;height:546px;position:relative;border-radius:26px;overflow:hidden;box-shadow:0 0 0 5px #111;margin:5px 0}
+.in{width:360px;height:780px;zoom:.7;position:relative;overflow:hidden;background:#F3EFE6}
+.tag{position:absolute;background:var(--amber);color:#17201F;font-size:12.5px;font-weight:700;padding:3px 7px;border-radius:8px;white-space:nowrap;z-index:9;line-height:1.2}
+.box{background:#fff;border-radius:16px;padding:16px 18px;font-size:16px;line-height:1.5;color:#2c3634}
+.box b{color:#17201F}
+.box li{margin-left:20px;margin-bottom:5px}
+.sec{border-top:1px solid #cfd5d2;margin-top:24px;padding-top:20px}
+.g{color:#1c7d55;font-weight:700}.m{color:#b3541e;font-weight:700}
+/* app behind */
+.app .bar{position:absolute;left:0;right:0;top:0;height:80px;background:#3D5A80}
+.app .l{position:absolute;left:20px;height:10px;border-radius:5px;background:#d5cfc2}
+.app .c{position:absolute;left:20px;right:20px;border-radius:14px;background:#e4dece}
+.nav{position:absolute;left:130px;bottom:9px;width:100px;height:4px;border-radius:2px;background:#0006;z-index:8}
+.st{position:absolute;left:0;right:0;top:0;height:24px;font-size:11px;font-weight:600;color:#fff;padding:5px 18px;display:flex;justify-content:space-between;z-index:7}
+.dim{position:absolute;inset:0;background:#000}
+/* drawer */
+.dr{position:absolute;left:0;right:0;top:0;background:var(--page);border-radius:0 0 26px 26px;color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.45);z-index:3;overflow:hidden}
+.dr .grab{position:absolute;left:166px;bottom:5px;width:28px;height:3px;border-radius:2px;background:#5a6462}
+.hd{position:absolute;left:12px;right:12px;height:40px;border-radius:20px;background:var(--pill);display:flex;align-items:center;gap:8px;padding:0 8px;font-size:14px;font-weight:700}
+.hd small{font-weight:400;color:var(--teal);font-size:12px}
+.f{width:24px;height:24px;border-radius:50%;background:#c9a27a;color:#3a2a17;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.bb{position:absolute;height:30px;border-radius:15px;padding:0 11px;font-size:13.5px;line-height:30px;white-space:nowrap}
+.bb.t{left:12px;background:var(--theirs)}
+.bb.me{right:12px;background:var(--mine);color:#DFF3EF}
+.slot{position:absolute;border-radius:14px;background:var(--theirs)}
+.bot{position:absolute;left:12px;right:12px;height:56px;display:flex;align-items:center;gap:8px}
+.sil{width:40px;height:40px;border-radius:50%;background:#1c2326;display:flex;align-items:center;justify-content:center;flex:none}
+.sil svg{width:19px;height:19px;fill:#aeb8b5}
+.tb{flex:1;height:42px;border-radius:16px;border:1.5px dashed #4a5553;color:#aeb8b5;font-size:13.5px;display:flex;align-items:center;padding:0 12px;min-width:0;white-space:nowrap;overflow:hidden}
+.tb.on{color:#fff;border-color:var(--coral)}
+.capsule{width:132px;height:48px;border-radius:24px;background:#1c2326;position:relative;flex:none}
+.capsule .h{position:absolute;top:0;width:40px;height:48px;display:flex;align-items:center;justify-content:center;opacity:.8}
+.capsule svg{width:20px;height:20px;stroke:#cfd6d3;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.capsule .p{position:absolute;left:36px;top:-6px;width:60px;height:60px;border-radius:50%;background:var(--coral);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--page)}
+.capsule .p svg{width:26px;height:26px;stroke:#fff}
+.capsule .p.held{box-shadow:0 0 0 3px var(--page),0 0 0 11px #E9504F55,0 0 0 20px #E9504F22}
+.send{width:48px;height:48px;border-radius:50%;background:var(--coral);flex:none;display:flex;align-items:center;justify-content:center}
+.send svg{width:22px;height:22px;fill:#fff}
+/* picture */
+.pic{position:absolute;overflow:hidden;z-index:5;background:#888}
+.pic svg{display:block;width:100%;height:100%}
+.pic.blur svg{filter:blur(13px);transform:scale(1.25)}
+.chip{position:absolute;right:6px;bottom:6px;background:#000a;color:#fff;font-size:12px;font-weight:700;border-radius:10px;padding:2px 7px}
+.who{position:absolute;z-index:5;height:32px;border-radius:16px;background:var(--pill);color:#fff;font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px;padding:0 12px 0 5px;box-shadow:0 4px 10px #0005}
+.kb{position:absolute;left:0;right:0;bottom:0;height:250px;background:#20262a;z-index:4;padding:10px 6px}
+.kb i{display:block;height:38px;margin-bottom:8px;border-radius:7px;background:repeating-linear-gradient(90deg,#3a4348 0 28px,transparent 28px 34.8px)}
+.arrow{position:absolute;inset:0;z-index:4;pointer-events:none}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<g id="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></g>
+<g id="cam"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3z"/></g>
+<g id="lock"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-4.5-5.8V4.5a1.5 1.5 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1z"/><path d="M3 4l18 17" stroke="#aeb8b5" stroke-width="2"/></symbol>
+<symbol id="snd" viewBox="0 0 24 24"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></symbol>
+</defs></svg>
+<div id="root"></div>
+<script>
+const NAV=756, CBOX=[240,280], BBOX=[176,104];
+const ASP={land:4/3,port:3/4,tall:9/20,pano:3};
+const fit=(k,b)=>{const a=ASP[k];let w=b[0],h=w/a;if(h>b[1]){h=b[1];w=h*a}return[Math.round(w),Math.round(h)]};
+const scene=k=>{
+ if(k=='land')return`<svg viewBox="0 0 400 300" preserveAspectRatio="none"><defs><linearGradient id="sk" x2="0" y2="1"><stop offset="0" stop-color="#7EC8F2"/><stop offset="1" stop-color="#FCE3B0"/></linearGradient></defs><rect width="400" height="300" fill="url(#sk)"/><circle cx="310" cy="80" r="30" fill="#FFF3C4"/><path d="M0 200 L110 90 L190 180 L260 120 L400 220 V300 H0z" fill="#5E7F8E"/><path d="M0 230 Q120 170 230 225 T400 215 V300 H0z" fill="#4E9A62"/><path d="M0 262 Q150 232 400 268 V300 H0z" fill="#3B7A4C"/><rect x="70" y="222" width="34" height="26" fill="#F4E9D8"/><path d="M64 224 L87 204 L110 224z" fill="#C8553D"/><rect x="6" y="6" width="388" height="288" fill="none" stroke="#fff" stroke-width="3" opacity=".55"/></svg>`;
+ if(k=='pano')return`<svg viewBox="0 0 600 200" preserveAspectRatio="none"><rect width="600" height="200" fill="#F7C59F"/><circle cx="300" cy="120" r="46" fill="#FFF1C9"/><path d="M0 120 H600 V200 H0z" fill="#2F6F8F"/><path d="M0 150 Q150 135 300 150 T600 148 V200 H0z" fill="#255A75"/><path d="M0 120 L90 80 L170 120z M430 120 L520 70 L600 110 V120z" fill="#6B5B73"/><rect x="5" y="5" width="590" height="190" fill="none" stroke="#fff" stroke-width="3" opacity=".55"/></svg>`;
+ if(k=='port')return`<svg viewBox="0 0 300 400" preserveAspectRatio="none"><rect width="300" height="400" fill="#BFE3F5"/><path d="M0 300 Q150 270 300 300 V400 H0z" fill="#3A7CA5"/><path d="M0 330 Q90 300 190 340 L140 400 H0z" fill="#8A7B66"/><path d="M118 110 L162 110 L174 320 L106 320z" fill="#F6F1E7"/><path d="M110 250 L170 250 L172 285 L108 285z M114 180 L166 180 L168 212 L112 212z" fill="#C8553D"/><rect x="112" y="84" width="56" height="28" fill="#33414A"/><path d="M106 84 L140 56 L174 84z" fill="#C8553D"/><circle cx="140" cy="98" r="8" fill="#FFE27A"/><circle cx="235" cy="70" r="22" fill="#fff" opacity=".8"/><rect x="5" y="5" width="290" height="390" fill="none" stroke="#fff" stroke-width="3" opacity=".55"/></svg>`;
+ let r='';for(let i=0;i<9;i++)r+=`<rect x="${i%3?16:60}" y="${70+i*38}" width="${[110,96,70,120,84,100,64,112,90][i]}" height="26" rx="13" fill="${i%3?'#E3E7EA':'#BFE3DC'}"/>`;
+ return`<svg viewBox="0 0 180 400" preserveAspectRatio="none"><rect width="180" height="400" fill="#FAFAFA"/><rect width="180" height="48" fill="#4A6FA5"/><circle cx="24" cy="26" r="11" fill="#fff" opacity=".8"/><rect x="44" y="20" width="70" height="10" rx="5" fill="#fff" opacity=".8"/>${r}<rect x="12" y="364" width="156" height="26" rx="13" fill="#E3E7EA"/><rect x="2" y="2" width="176" height="396" fill="none" stroke="#9aa" stroke-width="2"/></svg>`};
+const pic=(k,x,y,w,h,o={})=>`<div class="pic ${o.blur?'blur':''}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${o.r??18}px;opacity:${o.op??1};${o.sh===0?'':`box-shadow:0 0 0 1px #fff3,0 ${o.sh??16}px ${(o.sh??16)*2}px rgba(0,0,0,.4)`};${o.z?'z-index:'+o.z:''}">${scene(k)}${o.chip?`<div class="chip">${o.chip}</div>`:''}</div>`;
+const ic=(n,c)=>`<svg viewBox="0 0 24 24" ${c||''}><use href="#${n}"/></svg>`;
+const app=`<div class="app"><div class="bar"></div><div class="c" style="top:100px;height:150px"></div>${[270,290,310,350,370,390,410,620,640,660,700,720].map((y,i)=>`<div class="l" style="top:${y}px;width:${[300,280,180,310,290,300,120,300,270,310,290,160][i]}px"></div>`).join('')}<div class="c" style="top:440px;height:160px"></div></div><div class="st"><span>9:41</span><span>▂▄▆ ▮</span></div><div class="nav"></div>`;
+const MS=[['t','On my way back'],['me','Great, see you soon'],['t','Look at this!'],['t','We just got here']];
+// drawer: o.msgs (indexes of MS), o.slot=[w,h] (picture bubble room), o.caption, o.type, o.held, o.big=[w,h]
+function drawer(o){
+ let y=26,h=`<div class="hd" style="top:${y}px"><div class="f">D</div><span>Dana</span><small>· online</small></div>`;y+=46;
+ (o.msgs||[]).forEach(i=>{h+=`<div class="bb ${MS[i][0]}" style="top:${y}px">${MS[i][1]}</div>`;y+=34});
+ let slot=null;
+ if(o.slot){slot={x:12,y,w:o.slot[0],h:o.slot[1]};if(!o.noslot)h+=`<div class="slot" style="left:12px;top:${y}px;width:${o.slot[0]}px;height:${o.slot[1]}px"></div>`;y+=o.slot[1]+(o.caption?2:4)}
+ if(o.big){slot={x:(360-o.big[0])/2,y,w:o.big[0],h:o.big[1]};y+=o.big[1]+4}
+ if(o.caption){h+=`<div class="bb t" style="top:${y}px">${o.caption}</div>`;y+=34}
+ y+=6;
+ const push=`<div class="capsule"><div class="h" style="left:0">${ic('cam')}</div><div class="h" style="right:0">${ic('lock')}</div><div class="p ${o.held?'held':''}">${ic('mic')}</div></div>`;
+ h+=`<div class="bot" style="top:${y}px"><div class="sil"><svg><use href="#bell"/></svg></div><div class="tb ${o.type?'on':''}">${o.type||'Message'}</div>${o.type?`<div class="send"><svg><use href="#snd"/></svg></div>`:push}</div>`;y+=56+14;
+ return{html:`<div class="dr" style="height:${y}px;${o.style||''}">${h}<div class="grab"></div></div>`,slot,H:y}}
+const centre=(k,H,bottom)=>{const[w,h]=fit(k,CBOX);return{x:(360-w)/2,y:Math.round((H+(bottom||NAV)-h)/2),w,h}};
+const lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,w:a.w+(b.w-a.w)*t,h:a.h+(b.h-a.h)*t});
+const arrow=(a,b)=>`<svg class="arrow" viewBox="0 0 360 780"><line x1="${a.x+a.w/2}" y1="${a.y+a.h/2}" x2="${b.x+b.w/2}" y2="${b.y+b.h/2}" stroke="#F2B84B" stroke-width="3" stroke-dasharray="7 6"/></svg>`;
+const tag=(x,y,t)=>`<div class="tag" style="left:${Math.round(x*.7)}px;top:${Math.round(y*.7)}px">${t}</div>`;
+const ph=(inner,tags)=>`<div class="ph"><div class="in">${app}${inner}</div>${tags||''}</div>`;
+const col=(t,c,p)=>`<div class="col"><div class="cap"><b>${t}</b><span>${c}</span></div>${p}</div>`;
+const P=r=>pic(r.k,r.x,r.y,r.w,r.h,r.o);
+const at=(k,r,o)=>({k,...r,o});
+// ---------- the picture at the top (hen, 2026-12-22)
+const HEAD=72, ROOM=[240,172], TOPBOX=[240,280];
+const SLOT=k=>fit(k,BBOX);
+const who=(op)=>`<div class="who" style="left:12px;top:30px;opacity:${op}"><div class="f">D</div>Dana</div>`;
+const shift=(html,dy,op)=>`<div style="position:absolute;inset:0;transform:translateY(${dy}px);opacity:${op};z-index:5">${html}</div>`;
+// A: on the drawer, in the list's room
+function restA(k,d){const[w,h]=fit(k,ROOM);return{x:(360-w)/2,y:HEAD+2,w,h}}
+function A(){
+ const k='land',d=drawer({msgs:[0,1],slot:SLOT(k)}),s=d.slot,c=restA(k,d);
+ const dy=-Math.round(d.H*.45);
+ const d0=drawer({msgs:[0,1],slot:SLOT(k),style:`transform:translateY(${dy}px);opacity:.9`});
+ const dn=drawer({msgs:[0,1],slot:SLOT(k),noslot:1});
+ const kt='tall',dt=drawer({msgs:[0,1],slot:SLOT(kt)}),ct=restA(kt,dt);
+ return[
+ col('0 – 400 ms','Drawer and picture come down as one.',ph(d0.html+shift(P(at(k,c,{op:.85})),dy,1))),
+ col('400 ms – 1.4 s','It rests on the drawer, under Dana’s name.',ph(d.html+P(at(k,c)),tag(40,d.H+10,'229 × 172 dp, 6 dp under the name')+tag(40,d.H+44,'Push and the text box stay free')+tag(40,d.H+78,'a tap on it opens the chat'))),
+ col('1.4 – 1.7 s · 1.7 s','One short move into its bubble, 300 ms.',ph(dn.html+P(at(k,s,{r:14,sh:0,z:4})),tag(s.x+s.w+8,s.y+38,'139 × 104 dp')+tag(40,d.H+10,'about 100 dp, down and left')+tag(40,d.H+44,'nothing else moved'))),
+ col('A tall picture, resting','Whole, as high as the list. Never over Push.',ph(dt.html+P(at(kt,ct)),tag(ct.x+ct.w+10,ct.y+70,'77 × 172 dp')+tag(60,dt.H+10,'same drawer, same row')))];}
+// B: alone at the top, the drawer opens around it
+function restB(k){const[w,h]=fit(k,TOPBOX);return{x:(360-w)/2,y:HEAD,w,h}}
+function B(){
+ const k='land',c=restB(k),d=drawer({msgs:[0,1],slot:SLOT(k)}),s=d.slot;
+ const c0={x:c.x+c.w*.03,y:c.y+c.h*.03,w:c.w*.94,h:c.h*.94};
+ const dn=drawer({msgs:[0,1],slot:SLOT(k),noslot:1});
+ const kt='tall',ct=restB(kt);
+ return[
+ col('0 – 300 ms','The picture fades in at the top, with Dana’s name.',ph(P(at(k,c0,{op:.5}))+who(.5))),
+ col('300 ms – 1.3 s','It rests alone. The app shows around it.',ph(P(at(k,c))+who(1),tag(40,c.y+c.h+12,'240 × 180 dp, 6 dp under the name')+tag(40,c.y+c.h+46,'a tap on it does nothing')+tag(130,30,'where the header will be'))),
+ col('1.3 – 1.7 s · 1.7 s','The drawer opens around it as it shrinks, 400 ms.',ph(dn.html+P(at(k,s,{r:14,sh:0,z:4})),tag(s.x+s.w+8,s.y+38,'139 × 104 dp')+tag(40,d.H+10,'the drawer comes only now ↓'))),
+ col('A tall picture, resting','Up to 280 dp high: over where Push will be.',ph(P(at(kt,ct))+who(1),tag(40,ct.y+ct.h+14,'126 × 280 dp')+`<svg class="arrow" viewBox="0 0 360 780" style="zoom:.7"><line x1="0" y1="324" x2="360" y2="324" stroke="#F2B84B" stroke-width="3" stroke-dasharray="7 6"/></svg>`+tag(40,ct.y+ct.h+48,'dashes: the drawer’s edge, later')))];}
+const box=h=>`<div class="box" style="margin-top:16px"><ul>${h}</ul></div>`;
+document.getElementById('root').innerHTML=`<div class="sheet" id="top">
+<h1>The picture rests in the upper area</h1>
+<p class="sub">Centred across, whole, for one second. Two ways.</p>
+<div class="sec"><h2>A · On the drawer <span class="rec">recommended</span></h2>
+<p class="sub">The picture comes down with the drawer and rests on it, over the messages. Then one short move into its bubble.</p>
+<div class="row">${A().join('')}</div>
+${box(`<li><b>Place:</b> centred across; its top 6 dp under the header pill. The name, the text box, Silence and Push are never covered.</li>
+<li><b>Size:</b> whole, inside 240 × 172 dp (the list’s room). About 1.65 × its bubble, whatever its shape.</li>
+<li><b>Times:</b> in 400 ms with the drawer · rests 1 s · home 300 ms. The drawer’s height is final from the start.</li>
+<li><b>Touch:</b> a tap on it opens the chat, as the bubbles under it do. Push or typing sends it home at once.</li>`)}
+</div>
+<div class="sec"><h2>B · Alone at the top, then the drawer</h2>
+<p class="sub">The picture rests under the status bar with the sender’s name. The drawer then opens around it.</p>
+<div class="row">${B().join('')}</div>
+${box(`<li><b>Place:</b> centred across; the name pill at 30 dp from the top, the picture’s top at 72 dp: where they will be in the drawer.</li>
+<li><b>Size:</b> whole, inside 240 × 280 dp, as today.</li>
+<li><b>Times:</b> in 300 ms · rests 1 s · the drawer comes down and the picture shrinks together, 400 ms.</li>
+<li><span class="g">+</span> bigger, and a tall picture keeps its size. <span class="m">−</span> two arrivals: the drawer drops over the app a second later. <span class="m">−</span> a tall one sits where Push appears.</li>`)}
+</div></div>`;
+</script></body></html>

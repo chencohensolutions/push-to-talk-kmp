@@ -768,7 +768,7 @@ class NotificationActions : BroadcastReceiver() {
             return
         }
         val app = context.applicationContext as TalkApp
-        val pending = goAsync()
+        val pending = BroadcastHold(goAsync(), app.scope)
         val answers = setOf(Notifications.ACTION_ADD_ASKED, Notifications.ACTION_IGNORE_ASKED, Notifications.ACTION_UNDO_ADDED, Notifications.ACTION_LEAVE_GROUP)
         if (intent.action in answers) {
             val action = intent.action
@@ -835,5 +835,31 @@ class NotificationActions : BroadcastReceiver() {
                 pending.finish()
             }
         }
+    }
+}
+
+/**
+ * A notification action's hold on its broadcast (goAsync): finished when its work is done, or after [HOLD_MS] at most,
+ * the work going on after it. Android calls a broadcast that isn't finished in 10 s an ANR and kills the app
+ * (2026-12-23, hen's S25, "Talk isn't responding": Mark as read waited in Messaging.wake(), which keeps /ws for up to
+ * 20 s and while a push plays; the read itself had gone out at once).
+ */
+internal class BroadcastHold(private val result: android.content.BroadcastReceiver.PendingResult, scope: kotlinx.coroutines.CoroutineScope) {
+    private val done = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val timer = scope.launch {
+        kotlinx.coroutines.delay(HOLD_MS)
+        if (!done.get()) android.util.Log.i("NotificationActions", "still working after $HOLD_MS ms: the broadcast is finished, the work goes on")
+        finish()
+    }
+
+    fun finish() {
+        if (!done.compareAndSet(false, true)) return
+        timer.cancel()
+        result.finish()
+    }
+
+    private companion object {
+        /** Under the system's 10 s, with room for a slow phone. */
+        const val HOLD_MS = 7_000L
     }
 }

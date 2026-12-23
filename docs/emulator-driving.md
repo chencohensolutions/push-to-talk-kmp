@@ -53,6 +53,13 @@ TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOI
 
 `-a bubble_add --es chat testbot --es text hi [--ez mine true] [--el agoSeconds 890]` shows a made-up message in that
 chat's floating chat only (nothing is sent or kept; `bubble_clear` removes them). Leave the app first.
+`-a picture_add --es chat testbot --es files land.jpg[,b.jpg] [--es caption Sunset] [--ez video true] [--ez mine true]
+[--el slowMs 2500] [--ez secret true]` does the same with a made-up picture message (an incoming one shows in the middle, then moves into its
+bubble: notifications.md, the drawer): the files are read from the app's external files folder
+(`adb push x.jpg /sdcard/Android/data/com.chencohen.ptt/files/`), `slowMs` delays their previews (the slow download).
+`-a quick_close --es chat <any>` closes the floating chat. Like every trigger these need
+`--es chat`: without it nothing happens. Read `adb logcat -s FloatingPicture QuickReply` for its steps. Settings hides
+other apps' overlays: try it over the Clock (`am start -a android.intent.action.SHOW_ALARMS`).
 `-a pretend_read --es chat testbot3` shows that chat as read whole by them while they are in it (their faces under my last message, in the chat and the floating chat; nothing is sent); `-a pretend_read_off` ends it.
 
 ## Receipts and faces in the log (debug builds)
@@ -79,6 +86,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `quick-header`, `quick-call-row`, `quick-messages`, `quick-bubble-<message id>`, `quick-handle` | the floating chat's drawer: the sender, the tiles' part of the header pill (while a camera is on in its call), the message list, a bubble, the handle |
+| `quick-picture-centre`, `quick-picture-flying`, `quick-picture-<message id>`, `quick-picture-place-<message id>`, `quick-picture-more` | an incoming picture in the middle under the drawer (its own window, "Talk picture"), on its move home (in the drawer's window), its bubble, the bubble's empty place while it shows, and the "+N" chip |
 | `quick-header-pill`, `quick-header-call-shell`, `quick-header-call-card`, `quick-header-clock`, `quick-header-more`, `quick-header-expand` | the drawer's header pill (2026-12-20, A), its far end with the time and ringed faces (a tap: full screen), the tiles' part when it grows into a card, the time, "+N", the expand button (full screen; 2026-12-20); the people are `call-person-<user>` (the contact's ringed face at the start too) / `call-video-tap-<user>` |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
 | `call-top`, `call-person-<user>` (`call-person-me`), `call-time`, `call-more` | the hands-free call at the top of every screen (its pill or card; a tap opens full screen) |

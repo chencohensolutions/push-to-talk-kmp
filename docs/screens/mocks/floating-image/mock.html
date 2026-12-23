@@ -1,0 +1,192 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--amber:#F2B84B;--page:#0A1014;--pill:#24272B;--theirs:#1F2A2E;--mine:#163A36;--coral:#E9504F;--teal:#2FA79E}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e8ebe9;font-family:Roboto,"Noto Sans",Arial,sans-serif;color:#17201F;width:1124px}
+.sheet{padding:28px 28px 30px;width:1124px}
+h1{font-size:30px;line-height:1.2;margin-bottom:8px}
+h2{font-size:24px;line-height:1.25;margin-bottom:6px}
+.sub{font-size:17px;line-height:1.45;color:#2c3634;margin-bottom:6px}
+.rec{display:inline-block;background:var(--amber);font-size:14px;font-weight:700;padding:3px 10px;border-radius:10px;margin-left:8px;vertical-align:4px}
+.row{display:flex;gap:20px;margin-top:16px}
+.col{width:252px;flex:none}
+.cap{font-size:16px;font-weight:700;line-height:1.25;height:92px;margin-bottom:8px;overflow:hidden}
+.cap b{display:inline-block;background:#17201F;color:#fff;font-size:14px;padding:2px 9px;border-radius:9px;margin-bottom:5px}
+.cap span{display:block}
+.ph{width:252px;height:546px;position:relative;border-radius:26px;overflow:hidden;box-shadow:0 0 0 5px #111;margin:5px 0}
+.in{width:360px;height:780px;zoom:.7;position:relative;overflow:hidden;background:#F3EFE6}
+.tag{position:absolute;background:var(--amber);color:#17201F;font-size:12.5px;font-weight:700;padding:3px 7px;border-radius:8px;white-space:nowrap;z-index:9;line-height:1.2}
+.box{background:#fff;border-radius:16px;padding:16px 18px;font-size:16px;line-height:1.5;color:#2c3634}
+.box b{color:#17201F}
+.box li{margin-left:20px;margin-bottom:5px}
+.sec{border-top:1px solid #cfd5d2;margin-top:24px;padding-top:20px}
+.g{color:#1c7d55;font-weight:700}.m{color:#b3541e;font-weight:700}
+/* app behind */
+.app .bar{position:absolute;left:0;right:0;top:0;height:80px;background:#3D5A80}
+.app .l{position:absolute;left:20px;height:10px;border-radius:5px;background:#d5cfc2}
+.app .c{position:absolute;left:20px;right:20px;border-radius:14px;background:#e4dece}
+.nav{position:absolute;left:130px;bottom:9px;width:100px;height:4px;border-radius:2px;background:#0006;z-index:8}
+.st{position:absolute;left:0;right:0;top:0;height:24px;font-size:11px;font-weight:600;color:#fff;padding:5px 18px;display:flex;justify-content:space-between;z-index:7}
+.dim{position:absolute;inset:0;background:#000}
+/* drawer */
+.dr{position:absolute;left:0;right:0;top:0;background:var(--page);border-radius:0 0 26px 26px;color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.45);z-index:3;overflow:hidden}
+.dr .grab{position:absolute;left:166px;bottom:5px;width:28px;height:3px;border-radius:2px;background:#5a6462}
+.hd{position:absolute;left:12px;right:12px;height:40px;border-radius:20px;background:var(--pill);display:flex;align-items:center;gap:8px;padding:0 8px;font-size:14px;font-weight:700}
+.hd small{font-weight:400;color:var(--teal);font-size:12px}
+.f{width:24px;height:24px;border-radius:50%;background:#c9a27a;color:#3a2a17;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.bb{position:absolute;height:30px;border-radius:15px;padding:0 11px;font-size:13.5px;line-height:30px;white-space:nowrap}
+.bb.t{left:12px;background:var(--theirs)}
+.bb.me{right:12px;background:var(--mine);color:#DFF3EF}
+.slot{position:absolute;border-radius:14px;background:var(--theirs)}
+.bot{position:absolute;left:12px;right:12px;height:56px;display:flex;align-items:center;gap:8px}
+.sil{width:40px;height:40px;border-radius:50%;background:#1c2326;display:flex;align-items:center;justify-content:center;flex:none}
+.sil svg{width:19px;height:19px;fill:#aeb8b5}
+.tb{flex:1;height:42px;border-radius:16px;border:1.5px dashed #4a5553;color:#aeb8b5;font-size:13.5px;display:flex;align-items:center;padding:0 12px;min-width:0;white-space:nowrap;overflow:hidden}
+.tb.on{color:#fff;border-color:var(--coral)}
+.capsule{width:132px;height:48px;border-radius:24px;background:#1c2326;position:relative;flex:none}
+.capsule .h{position:absolute;top:0;width:40px;height:48px;display:flex;align-items:center;justify-content:center;opacity:.8}
+.capsule svg{width:20px;height:20px;stroke:#cfd6d3;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.capsule .p{position:absolute;left:36px;top:-6px;width:60px;height:60px;border-radius:50%;background:var(--coral);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--page)}
+.capsule .p svg{width:26px;height:26px;stroke:#fff}
+.capsule .p.held{box-shadow:0 0 0 3px var(--page),0 0 0 11px #E9504F55,0 0 0 20px #E9504F22}
+.send{width:48px;height:48px;border-radius:50%;background:var(--coral);flex:none;display:flex;align-items:center;justify-content:center}
+.send svg{width:22px;height:22px;fill:#fff}
+/* picture */
+.pic{position:absolute;overflow:hidden;z-index:5;background:#888}
+.pic svg{display:block;width:100%;height:100%}
+.pic.blur svg{filter:blur(13px);transform:scale(1.25)}
+.chip{position:absolute;right:6px;bottom:6px;background:#000a;color:#fff;font-size:12px;font-weight:700;border-radius:10px;padding:2px 7px}
+.who{position:absolute;z-index:5;height:32px;border-radius:16px;background:var(--pill);color:#fff;font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px;padding:0 12px 0 5px;box-shadow:0 4px 10px #0005}
+.kb{position:absolute;left:0;right:0;bottom:0;height:250px;background:#20262a;z-index:4;padding:10px 6px}
+.kb i{display:block;height:38px;margin-bottom:8px;border-radius:7px;background:repeating-linear-gradient(90deg,#3a4348 0 28px,transparent 28px 34.8px)}
+.arrow{position:absolute;inset:0;z-index:4;pointer-events:none}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<g id="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></g>
+<g id="cam"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3z"/></g>
+<g id="lock"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-4.5-5.8V4.5a1.5 1.5 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1z"/><path d="M3 4l18 17" stroke="#aeb8b5" stroke-width="2"/></symbol>
+<symbol id="snd" viewBox="0 0 24 24"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></symbol>
+</defs></svg>
+<div id="root"></div>
+<script>
+const NAV=756, CBOX=[240,280], BBOX=[176,104];
+const ASP={land:4/3,port:3/4,tall:9/20,pano:3};
+const fit=(k,b)=>{const a=ASP[k];let w=b[0],h=w/a;if(h>b[1]){h=b[1];w=h*a}return[Math.round(w),Math.round(h)]};
+const scene=k=>{
+ if(k=='land')return`<svg viewBox="0 0 400 300" preserveAspectRatio="none"><defs><linearGradient id="sk" x2="0" y2="1"><stop offset="0" stop-color="#7EC8F2"/><stop offset="1" stop-color="#FCE3B0"/></linearGradient></defs><rect width="400" height="300" fill="url(#sk)"/><circle cx="310" cy="80" r="30" fill="#FFF3C4"/><path d="M0 200 L110 90 L190 180 L260 120 L400 220 V300 H0z" fill="#5E7F8E"/><path d="M0 230 Q120 170 230 225 T400 215 V300 H0z" fill="#4E9A62"/><path d="M0 262 Q150 232 400 268 V300 H0z" fill="#3B7A4C"/><rect x="70" y="222" width="34" height="26" fill="#F4E9D8"/><path d="M64 224 L87 204 L110 224z" fill="#C8553D"/><rect x="6" y="6" width="388" height="288" fill="none" stroke="#fff" stroke-width="3" opacity=".55"/></svg>`;
+ if(k=='pano')return`<svg viewBox="0 0 600 200" preserveAspectRatio="none"><rect width="600" height="200" fill="#F7C59F"/><circle cx="300" cy="120" r="46" fill="#FFF1C9"/><path d="M0 120 H600 V200 H0z" fill="#2F6F8F"/><path d="M0 150 Q150 135 300 150 T600 148 V200 H0z" fill="#255A75"/><path d="M0 120 L90 80 L170 120z M430 120 L520 70 L600 110 V120z" fill="#6B5B73"/><rect x="5" y="5" width="590" height="190" fill="none" stroke="#fff" stroke-width="3" opacity=".55"/></svg>`;
+ if(k=='port')return`<svg viewBox="0 0 300 400" preserveAspectRatio="none"><rect width="300" height="400" fill="#BFE3F5"/><path d="M0 300 Q150 270 300 300 V400 H0z" fill="#3A7CA5"/><path d="M0 330 Q90 300 190 340 L140 400 H0z" fill="#8A7B66"/><path d="M118 110 L162 110 L174 320 L106 320z" fill="#F6F1E7"/><path d="M110 250 L170 250 L172 285 L108 285z M114 180 L166 180 L168 212 L112 212z" fill="#C8553D"/><rect x="112" y="84" width="56" height="28" fill="#33414A"/><path d="M106 84 L140 56 L174 84z" fill="#C8553D"/><circle cx="140" cy="98" r="8" fill="#FFE27A"/><circle cx="235" cy="70" r="22" fill="#fff" opacity=".8"/><rect x="5" y="5" width="290" height="390" fill="none" stroke="#fff" stroke-width="3" opacity=".55"/></svg>`;
+ let r='';for(let i=0;i<9;i++)r+=`<rect x="${i%3?16:60}" y="${70+i*38}" width="${[110,96,70,120,84,100,64,112,90][i]}" height="26" rx="13" fill="${i%3?'#E3E7EA':'#BFE3DC'}"/>`;
+ return`<svg viewBox="0 0 180 400" preserveAspectRatio="none"><rect width="180" height="400" fill="#FAFAFA"/><rect width="180" height="48" fill="#4A6FA5"/><circle cx="24" cy="26" r="11" fill="#fff" opacity=".8"/><rect x="44" y="20" width="70" height="10" rx="5" fill="#fff" opacity=".8"/>${r}<rect x="12" y="364" width="156" height="26" rx="13" fill="#E3E7EA"/><rect x="2" y="2" width="176" height="396" fill="none" stroke="#9aa" stroke-width="2"/></svg>`};
+const pic=(k,x,y,w,h,o={})=>`<div class="pic ${o.blur?'blur':''}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${o.r??18}px;opacity:${o.op??1};${o.sh===0?'':`box-shadow:0 0 0 1px #fff3,0 ${o.sh??16}px ${(o.sh??16)*2}px rgba(0,0,0,.4)`};${o.z?'z-index:'+o.z:''}">${scene(k)}${o.chip?`<div class="chip">${o.chip}</div>`:''}</div>`;
+const ic=(n,c)=>`<svg viewBox="0 0 24 24" ${c||''}><use href="#${n}"/></svg>`;
+const app=`<div class="app"><div class="bar"></div><div class="c" style="top:100px;height:150px"></div>${[270,290,310,350,370,390,410,620,640,660,700,720].map((y,i)=>`<div class="l" style="top:${y}px;width:${[300,280,180,310,290,300,120,300,270,310,290,160][i]}px"></div>`).join('')}<div class="c" style="top:440px;height:160px"></div></div><div class="st"><span>9:41</span><span>▂▄▆ ▮</span></div><div class="nav"></div>`;
+const MS=[['t','On my way back'],['me','Great, see you soon'],['t','Look at this!'],['t','We just got here']];
+// drawer: o.msgs (indexes of MS), o.slot=[w,h] (picture bubble room), o.caption, o.type, o.held, o.big=[w,h]
+function drawer(o){
+ let y=26,h=`<div class="hd" style="top:${y}px"><div class="f">D</div><span>Dana</span><small>· online</small></div>`;y+=46;
+ (o.msgs||[]).forEach(i=>{h+=`<div class="bb ${MS[i][0]}" style="top:${y}px">${MS[i][1]}</div>`;y+=34});
+ let slot=null;
+ if(o.slot){slot={x:12,y,w:o.slot[0],h:o.slot[1]};if(!o.noslot)h+=`<div class="slot" style="left:12px;top:${y}px;width:${o.slot[0]}px;height:${o.slot[1]}px"></div>`;y+=o.slot[1]+(o.caption?2:4)}
+ if(o.big){slot={x:(360-o.big[0])/2,y,w:o.big[0],h:o.big[1]};y+=o.big[1]+4}
+ if(o.caption){h+=`<div class="bb t" style="top:${y}px">${o.caption}</div>`;y+=34}
+ y+=6;
+ const push=`<div class="capsule"><div class="h" style="left:0">${ic('cam')}</div><div class="h" style="right:0">${ic('lock')}</div><div class="p ${o.held?'held':''}">${ic('mic')}</div></div>`;
+ h+=`<div class="bot" style="top:${y}px"><div class="sil"><svg><use href="#bell"/></svg></div><div class="tb ${o.type?'on':''}">${o.type||'Message'}</div>${o.type?`<div class="send"><svg><use href="#snd"/></svg></div>`:push}</div>`;y+=56+14;
+ return{html:`<div class="dr" style="height:${y}px;${o.style||''}">${h}<div class="grab"></div></div>`,slot,H:y}}
+const centre=(k,H,bottom)=>{const[w,h]=fit(k,CBOX);return{x:(360-w)/2,y:Math.round((H+(bottom||NAV)-h)/2),w,h}};
+const lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,w:a.w+(b.w-a.w)*t,h:a.h+(b.h-a.h)*t});
+const arrow=(a,b)=>`<svg class="arrow" viewBox="0 0 360 780"><line x1="${a.x+a.w/2}" y1="${a.y+a.h/2}" x2="${b.x+b.w/2}" y2="${b.y+b.h/2}" stroke="#F2B84B" stroke-width="3" stroke-dasharray="7 6"/></svg>`;
+const tag=(x,y,t)=>`<div class="tag" style="left:${Math.round(x*.7)}px;top:${Math.round(y*.7)}px">${t}</div>`;
+const ph=(inner,tags)=>`<div class="ph"><div class="in">${app}${inner}</div>${tags||''}</div>`;
+const col=(t,c,p)=>`<div class="col"><div class="cap"><b>${t}</b><span>${c}</span></div>${p}</div>`;
+const P=r=>pic(r.k,r.x,r.y,r.w,r.h,r.o);
+const at=(k,r,o)=>({k,...r,o});
+
+// ---------- A
+function A(){
+ const k='land',d=drawer({msgs:[0,1],slot:fit(k,BBOX)}),c=centre(k,d.H),s=d.slot;
+ const d0=drawer({msgs:[0,1],slot:fit(k,BBOX),style:`transform:translateY(-${Math.round(d.H*.45)}px);opacity:.9`});
+ const c0={x:c.x+c.w*.03,y:c.y+c.h*.03,w:c.w*.94,h:c.h*.94}, m=lerp(c,s,.5);
+ const dn=drawer({msgs:[0,1],slot:fit(k,BBOX),noslot:1});
+ return[
+ col('0 – 400 ms','Drawer and picture arrive together.',ph(d0.html+P(at(k,c0,{op:.5})))),
+ col('400 ms – 1.4 s','It rests one second. The app behind stays clear.',ph(d.html+P(at(k,c)),tag(c.x,c.y+c.h+12,'240 × 180 dp')+tag(c.x,c.y+c.h+48,'a tap on it does nothing')+tag(s.x+s.w+8,s.y+38,'its place waits'))),
+ col('1.4 – 1.7 s','One straight move into its place.',ph(d.html+arrow(c,s)+P(at(k,m,{r:16,sh:8})))),
+ col('1.7 s','It is the bubble. Nothing else moved.',ph(dn.html+P(at(k,s,{r:14,sh:0,z:4})),tag(s.x+s.w+8,s.y+38,'139 × 104 dp')))];}
+// ---------- B
+function B(){
+ const k='land',[w,h]=fit(k,[280,340]),c={x:(360-w)/2,y:(780-h)/2,w,h};
+ const d=drawer({msgs:[0,1],slot:fit(k,BBOX)}),s=d.slot,m=lerp(c,s,.5);
+ const who=(y,op)=>`<div class="who" style="left:136px;top:${y}px;opacity:${op}"><div class="f">D</div>Dana</div>`;
+ const dm=drawer({msgs:[0,1],slot:fit(k,BBOX),style:`transform:translateY(-${Math.round(d.H*.5)}px)`});
+ const dn=drawer({msgs:[0,1],slot:fit(k,BBOX),noslot:1});
+ return[
+ col('0 – 1.3 s','Alone in the screen’s middle, the app dimmed 35%.',ph(`<div class="dim" style="opacity:.35"></div>`+P(at(k,c))+who(c.y+c.h+12,1),tag(c.x,c.y-34,'280 × 210 dp · a tap sends it on'))),
+ col('1.3 – 1.7 s','The drawer comes down as the picture goes up.',ph(`<div class="dim" style="opacity:.17"></div>`+dm.html+arrow(c,s)+P(at(k,m,{r:16,sh:8})))),
+ col('1.7 s','Settled.',ph(dn.html+P(at(k,s,{r:14,sh:0,z:4})))),
+ `<div class="col" style="width:252px"><div class="box" style="margin-top:70px;font-size:15.5px"><b>B · Picture first</b><br><span class="g">+</span> truly in the screen’s middle, bigger<br><span class="g">+</span> nothing else to look at<br><span class="m">−</span> dims the app and takes its touches for a second<br><span class="m">−</span> a tap meant for the app lands on it<br><span class="m">−</span> the drawer and the picture cross each other</div></div>`];}
+// ---------- C
+function C(){
+ const k='land',big=fit(k,CBOX),d=drawer({msgs:[0,1],big}),c=d.slot;
+ const dn=drawer({msgs:[0,1],slot:fit(k,BBOX),noslot:1}),s=dn.slot;
+ const tm=.5,mid={x:c.x+(s.x-c.x)*tm,y:c.y,w:c.w+(s.w-c.w)*tm,h:c.h+(s.h-c.h)*tm};
+ const dm=drawer({msgs:[0,1],big:[mid.w,mid.h]});
+ return[
+ col('0 – 1.4 s','A tall drawer comes down with the picture large inside it.',ph(d.html+P(at(k,c,{sh:0,z:4})),tag(c.x,d.H+12,'240 × 180 dp, in the list'))),
+ col('1.4 – 1.7 s','The picture shrinks and the drawer shortens with it.',ph(dm.html+P({k,x:12+(c.x-12)*.5,y:mid.y,w:mid.w,h:mid.h,o:{sh:0,z:4,r:16}}),tag(150,dm.H+10,'the row moves up ↑'))),
+ col('1.7 s','Settled.',ph(dn.html+P(at(k,s,{r:14,sh:0,z:4})))),
+ `<div class="col" style="width:252px"><div class="box" style="margin-top:70px;font-size:15.5px"><b>C · Grows in the drawer</b><br><span class="g">+</span> nothing flies: one thing changes size<br><span class="g">+</span> easiest to build<br><span class="m">−</span> the picture is high, not centred<br><span class="m">−</span> covers half the app<br><span class="m">−</span> Push and the text box move under the thumb</div></div>`];}
+// ---------- cases of A
+function held(k,o={},tags){const d=drawer({msgs:o.msgs||[0,1],slot:fit(k,BBOX),caption:o.caption}),c=centre(k,d.H);return{d,c,html:ph(d.html+P(at(k,c,o.po)),tags?tags(d,c):'')}}
+function cases(){
+ const r1=[],r2=[];let x;
+ x=held('port',{msgs:[1,2]},(d,c)=>tag(d.slot.x+d.slot.w+8,d.slot.y+36,'room opens, 300 ms')+tag(c.x-10,c.y+c.h+12,'210 × 280 dp'));
+ r1.push(col('Drawer already open','The list makes room and the picture comes, in the same 300 ms.',x.html));
+ x=held('pano',{},(d,c)=>tag(c.x,c.y+c.h+12,'240 × 80 dp')+tag(d.slot.x+d.slot.w+8,d.slot.y+18,'176 × 59'));
+ r1.push(col('Wide','Whole, as wide as the box allows.',x.html));
+ x=held('tall',{},(d,c)=>tag(c.x-10,c.y+c.h+12,'126 × 280 dp')+tag(d.slot.x+d.slot.w+8,d.slot.y+38,'47 × 104'));
+ r1.push(col('Tall screenshot','Whole, as tall as the box allows. Never cropped.',x.html));
+ x=held('land',{caption:'The view from the top 😍'},(d,c)=>tag(60,d.H+12,'the caption is there at once'));
+ r1.push(col('Caption','The words wait in the drawer. The centre shows only the picture.',x.html));
+ x=held('land',{po:{chip:'+2'}},(d,c)=>tag(c.x,c.y+c.h+12,'the first, “+2” travels with it'));
+ r2.push(col('Several pictures','The first is shown. Its “+2” stays on the bubble.',x.html));
+ x=held('land',{po:{blur:1}},(d,c)=>tag(c.x,c.y+c.h+12,'blurry in its true shape'));
+ r2.push(col('Slow download','It sharpens when it comes; the second counts from then. 3 s at most.',x.html));
+ const k='land',s=fit(k,BBOX);
+ let d=drawer({msgs:[1],slot:s,noslot:1,type:'Almost there, 5 mi'});
+ r2.push(col('I am typing','No centre picture. The bubble is added, text and keyboard stay.',ph(d.html+P(at(k,d.slot,{r:14,sh:0,z:4}))+`<div class="kb"><i></i><i></i><i></i><i></i></div>`)));
+ d=drawer({msgs:[1],slot:s,noslot:1,held:1});
+ r2.push(col('I am pushing','The same: only the bubble, while Push is held or hands-free.',ph(d.html+P(at(k,d.slot,{r:14,sh:0,z:4})))));
+ return[r1,r2];}
+const row=c=>`<div class="row">${c.join('')}</div>`;
+const [c1,c2]=cases();
+document.getElementById('root').innerHTML=`
+<div class="sheet" id="s1"><h1>A picture arrives over another app</h1>
+<div class="sub">It is shown whole in the middle for a second, then becomes its bubble in the floating chat. Three ways to do it.</div>
+<div class="sec"><h2>A · Together, then home <span class="rec">recommended</span></h2>
+<div class="sub">The drawer comes as today, with the picture’s place already open. The picture comes with it, under the drawer, and goes home in one move.</div>
+${row(A())}
+<div class="box" style="margin-top:18px"><ul>
+<li><b>Centre picture:</b> whole, inside 240 × 280 dp, never enlarged. 18 dp corners, 1 dp line, 16 dp shadow. Centred in the room under the drawer.</li>
+<li><b>Bubble:</b> the picture itself, whole, inside 176 × 104 dp, 14 dp corners, on the sender’s side. A tap opens the chat.</li>
+<li><b>Times:</b> in 400 ms with the drawer · rests 1 s · home 300 ms. No dim, no countdown.</li>
+<li><b>Touch:</b> the centre picture takes none. The app around it still works. The drawer stays until the picture is home, then its 20 s start.</li>
+</ul></div></div></div>
+<div class="sheet" id="s2"><h2>B · Picture first, the drawer comes for it</h2>
+<div class="sub">The picture is alone on a dimmed screen with the sender’s name. After a second the drawer arrives and takes it.</div>
+${row(B())}
+<div class="sec"><h2>C · It grows in the drawer</h2>
+<div class="sub">No flying picture. The drawer comes down tall with the picture large in its list, then both shrink.</div>
+${row(C())}</div></div>
+<div class="sheet" id="s3"><h2>A · the cases</h2>
+${row(c1)}${row(c2)}
+<div class="box" style="margin-top:18px"><ul>
+<li><b>Video:</b> its first frame with ▶, the same way. It never plays in the centre.</li>
+<li><b>Full-screen app, dismissed lately, floating chat off, lock screen:</b> no drawer, so no centre picture. The notification, as today.</li>
+<li><b>Another picture while one rests:</b> it waits for the first to land. More than three waiting: the rest are bubbles only.</li>
+<li><b>A swipe up on the drawer</b> closes it and the picture leaves with it.</li>
+<li><b>Read:</b> the centre reads nothing. The bubble counts once it has landed, and only when I send.</li>
+<li><b>Hebrew:</b> the bubble sits on the other side; the picture still flies a straight line to it.</li>
+</ul></div></div>`;
+</script></body></html>
