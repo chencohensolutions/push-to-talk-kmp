@@ -11,6 +11,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,8 +38,8 @@ data class LiveSending(
 
 /**
  * A film sent while it is filmed (Film live; hen, 2026-12-21). What [LiveMp4] writes is sealed as shared media is, kept in
- * a file here, and goes up from there about each second, so a lost connection loses nothing: the server only falls behind,
- * and catches up. [scope] runs one thing at a time, and not on the main thread: a phone seals and writes here. Its [index] goes up behind it, each line only once the server has the part it tells of.
+ * a file here, and goes up from there as it comes, a few times a second, so a lost connection loses nothing: the server only falls behind,
+ * and catches up. [scope] runs one thing at a time, and not on the main thread: a phone seals and writes here. Its [index] goes up beside it, so neither waits for the other's answer, each line only once the server has the part it tells of.
  */
 internal class LiveSend(
     private val film: Blob,
@@ -63,7 +64,10 @@ internal class LiveSend(
 
     /** From the camera's threads to the one that seals and writes. */
     private val orders = Channel<Order>(Channel.UNLIMITED)
+
+    /** There may be more to send, of the film and of its index. */
     private val news = Channel<Unit>(Channel.CONFLATED)
+    private val indexNews = Channel<Unit>(Channel.CONFLATED)
 
     private val _state = MutableStateFlow(LiveSending())
     val state: StateFlow<LiveSending> = _state.asStateFlow()
@@ -89,6 +93,9 @@ internal class LiveSend(
     private var sentMs = 0L
     private val lately = ArrayDeque<Pair<Long, Int>>()
     private var line = 0L
+
+    /** How long the server's answer to next to nothing takes: the index's. */
+    private var answer = 0L
     private val speed = LiveSpeed()
 
     private val jobs = ArrayList<Job>()
@@ -151,11 +158,17 @@ internal class LiveSend(
                     order.part?.let {
                         filmedMs = it.atMs + it.lastsMs
                         resting = false
-                        due += Due(LiveEntry(LiveEntry.PART, it.atMs, at, it.lastsMs, filmedAt = filmedAt + it.atMs), plain - MediaCrypto.CHUNK)
+                        // How far the film is, is told once its last byte is there: who watches live is close behind it.
+                        due += if (it.starts) Due(LiveEntry(LiveEntry.PART, it.atMs, at, it.lastsMs, filmedAt = filmedAt + it.atMs), maxOf(at, plain - MediaCrypto.CHUNK))
+                        else Due(LiveEntry(LiveEntry.MORE, filmedMs), plain)
                     }
                 }
                 is Line -> {
-                    if (order.entry.kind == LiveEntry.PAUSED) resting = true
+                    if (order.entry.kind == LiveEntry.PAUSED) {
+                        resting = true
+                        // The last piece fills no chunk until filming goes on: that they paused isn't held up by it.
+                        for (i in due.indices) due[i] = Due(due[i].entry, minOf(due[i].afterBytes, plain - MediaCrypto.CHUNK))
+                    }
                     due += Due(order.entry, plain - MediaCrypto.CHUNK)
                 }
                 is Most -> {
@@ -166,12 +179,17 @@ internal class LiveSend(
                     write(tail, last = true)
                     whole = true
                     due += Due(LiveEntry(LiveEntry.END, filmedMs), plain)
-                    news.trySend(Unit)
+                    tellBoth()
                     return
                 }
             }
-            news.trySend(Unit)
+            tellBoth()
         }
+    }
+
+    private fun tellBoth() {
+        news.trySend(Unit)
+        indexNews.trySend(Unit)
     }
 
     private fun write(chunk: ByteArray, last: Boolean) {
@@ -191,32 +209,44 @@ internal class LiveSend(
     private var indexWhole = false
     private var indexDone = false
 
+    /** The server won't take it. */
+    private class Refused(val status: Int) : Exception()
+
     private suspend fun send() {
-        var tries = 0
-        while (true) {
-            try {
-                val worked = sendFilm() or sendIndex()
-                tries = 0
-                if (indexDone) break
-                if (!worked) withTimeoutOrNull(5_000) { news.receive() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Refused for good: no longer allowed here (403, 404), too big (413) or the server is full (507).
-                (e as? BlobException)?.status?.takeIf { it in listOf(403, 404, 413, 507) }?.let { status ->
-                    println("TalkFilm: the server refused the live film ($status) at $sent bytes")
-                    _state.update { it.copy(refused = status, late = true) }
-                    return
-                }
-                tries++
-                delay(minOf(500L * tries, 5_000L))
+        try {
+            coroutineScope {
+                launch { goUp(news, { whole && sent >= sealed }) { sendFilm() } }
+                launch { goUp(indexNews, { indexDone }) { sendIndex() } }
             }
+        } catch (e: Refused) {
+            println("TalkFilm: the server refused the live film (${e.status}) at $sent bytes")
+            _state.update { it.copy(refused = e.status, late = true) }
+            return
         }
         files.finishGrowing(film.id, sent = true)
         files.write(index.id, indexAll, sent = true)
         _state.update { it.copy(done = true, behindMs = 0, late = false) }
         println("TalkFilm: the live film is whole on the server: $plain bytes, $filmedMs ms, ${now() - filmedAt - filmedMs} ms after filming")
         onDone(plain, filmedMs)
+    }
+
+    /** Sends by [step], which says whether there was anything, until [over]; again after a lost connection. */
+    private suspend fun goUp(news: Channel<Unit>, over: () -> Boolean, step: suspend () -> Boolean) {
+        var tries = 0
+        while (!over()) {
+            try {
+                val worked = step()
+                tries = 0
+                if (!worked) withTimeoutOrNull(5_000) { news.receive() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Refused for good: no longer allowed here (403, 404), too big (413) or the server is full (507).
+                (e as? BlobException)?.status?.takeIf { it in listOf(403, 404, 413, 507) }?.let { throw Refused(it) }
+                tries++
+                delay(minOf(500L * tries, 5_000L))
+            }
+        }
     }
 
     private suspend fun sendFilm(): Boolean {
@@ -230,11 +260,13 @@ internal class LiveSend(
         val took = (now() - began).coerceAtLeast(1)
         if (has > sent) {
             lately += now() to (has - sent).toInt()
-            // What the line can do is seen in the bigger pieces; a small one is mostly waiting for its answer.
-            if (bytes.size >= PIECE / 4) (bytes.size * 8_000L / took).let { line = if (line == 0L) it else (line * 3 + it) / 4 }
+            // What the line can do: without the waiting for its answer, which is much of a small piece's time.
+            val going = maxOf(took - answer, took / 4, 1)
+            if (bytes.size >= MediaCrypto.CHUNK) (bytes.size * 8_000L / going).let { line = if (line == 0L) it else (line * 3 + it) / 4 }
         }
         sent = has
         there = has / MediaCrypto.SEALED * MediaCrypto.CHUNK
+        indexNews.trySend(Unit)
         return true
     }
 
@@ -243,13 +275,21 @@ internal class LiveSend(
         while (due.isNotEmpty() && due.first().afterBytes <= there) {
             val entry = due.removeFirst().entry
             if (entry.kind == LiveEntry.PART) sentMs = entry.atMs + entry.lastsMs
+            if (entry.kind == LiveEntry.MORE) {
+                sentMs = entry.atMs
+                // Only the newest matters, once it fell behind.
+                if (due.firstOrNull()?.let { it.entry.kind == LiveEntry.MORE && it.afterBytes <= there } == true) continue
+            }
             if (entry.kind == LiveEntry.END) indexWhole = true
             val sealed = LiveIndexCrypto.seal(index.key, index.id, lines++, entry)
             indexWaiting += sealed
             indexAll += sealed
         }
         if (indexWaiting.isEmpty()) return false
+        val began = now()
         val has = blobs.putLive(index.id, peer, group, indexSent, indexWaiting, indexWhole)
+        // The quickest lately, creeping up in case the way there got longer.
+        answer = (now() - began).let { if (answer == 0L) it else minOf(it, answer + 1) }
         val took = has - indexSent
         if (took !in 0..indexWaiting.size) throw BlobException(409, "The index didn't fit what the server has")
         indexWaiting = indexWaiting.copyOfRange(took.toInt(), indexWaiting.size)

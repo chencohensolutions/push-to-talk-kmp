@@ -458,10 +458,13 @@ private fun BoxScope.Top(
     }
 }
 
-/** "4.8 Mbit/s · 2 s behind". */
+/** "0.6", from ten seconds on "12": live is a second or two, where a tenth says something. */
+private fun seconds(ms: Long): String = if (ms < 9_950) "%.1f".format(ms / 1000.0) else "${(ms + 500) / 1000}"
+
+/** "4.8 Mbit/s · 0.6 s behind". */
 @Composable
 private fun Sending(going: LiveSending, modifier: Modifier) {
-    val behind = ((going.behindMs + 500) / 1000).toInt()
+    val behind = seconds(going.behindMs)
     val words = when {
         going.refused != null -> stringResource(R.string.film_refused)
         !going.playable -> stringResource(R.string.film_connecting)
@@ -498,14 +501,14 @@ private fun Viewers(state: FilmState, dim: Modifier) = Row(dim.testTag("film-vie
 
 private const val VIEWERS = 4
 
-/** "3 s behind", "4:50 behind", "Paused". [held]: the live is paused, so they all wait for it. */
+/** "1.8 s behind", "4:50 behind", "Paused". [held]: the live is paused, so they all wait for it. */
 @Composable
 private fun behind(viewer: LiveViewer, held: Boolean): String {
     val seconds = ((viewer.behindMs + 500) / 1000).toInt()
     return when {
         viewer.paused -> stringResource(R.string.film_viewer_paused)
         held -> stringResource(R.string.film_viewer_waits)
-        seconds < 60 -> stringResource(R.string.film_viewer_behind, seconds)
+        seconds < 60 -> stringResource(R.string.film_viewer_behind, seconds(viewer.behindMs))
         else -> stringResource(R.string.film_viewer_far, FilmRoom.clock(seconds))
     }
 }

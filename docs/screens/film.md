@@ -11,15 +11,15 @@ camera app or a shared screen.
 Slide to go live, hold Stop to end. Leaving the screen or locking the phone ends the film too; Back does nothing while filming, so a hand at the
 edge can't end it. What was chosen is remembered (`FilmKept`), but never that the live film was off.
 
-- **"4.8 Mbit/s · 2 s behind"** under the time (hen: "i want to be able to see the streaming speed, and how much seconds the server
-  behind"): what goes up now, and how long ago the newest second the server has was filmed. A second is sent once it is whole, so
-  about two is usual. Orange when it keeps falling behind.
+- **"4.8 Mbit/s · 0.6 s behind"** under the time (hen: "i want to be able to see the streaming speed, and how much seconds the server
+  behind"): what goes up now, and how long ago the newest moment the server has was filmed. A fifth of a second is sent as soon as it
+  is filmed, so about half a second is usual. Orange when it keeps falling behind.
 - **"Battery 38.5°C · 72% of the heat limit"** under that, also when nothing is streamed (hen, 2026-12-22: "while recording live stream i want
   to see the temperature values"): Android lets an app read the battery's temperature only; for the rest of the phone it says how near it is
   to the heat where it slows the phone down hard (100%). Read every ten seconds, orange from 90% or once Android itself warns. What a phone
   doesn't say is left out. The rule is `film/FilmHeat.kt`, tested; the tag `film-heat`.
 - **Who watches, and how far behind the stage** (hen, 2026-12-22: "i want to be able to see each user that viewing with the delay he watch"):
-  under that, a line each, "Dana · 3 s behind", in plain words; four at most, the rest are counted, and the card under the time has them all.
+  under that, a line each, "Dana · 1.8 s behind", in plain words; four at most, the rest are counted, and the card under the time has them all.
   Someone who went back shows "4:50 behind", someone who paused "Paused". A phone that watches says where in the film it is when that
   changes and every ten seconds (`WatchingContent`, end to end, live only; `media/live/LiveViewers.kt`), and one not heard of for 25 seconds is gone.
   Who hides being online isn't shown, nor who has an older app.
@@ -49,7 +49,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 - **While it is filmed**: a teal "LIVE 12:40" in the bottom corner of its first picture (the top of an upright one is scrolled away as the chat opens), and the row every video has inside the bubble under it (`FilmRow` over `VideoRow`): Play, where it is, a bar whose right end is now, and Live.
   Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is teal words while it is now, and a white button back to now once it isn't. On the full screen it stands in the deck ([viewer.md](viewer.md), "A video's controls").
 - **Nothing new came**: the picture holds and says whose connection it waits for, or that they paused the live. It goes on by itself.
-  After waits a live viewer is a little further behind, so it plays 5% faster until it is close again.
+  After waits a live viewer is a little further behind, so it plays 5% faster until it is close again ("The delay", under).
 - **Over**: a dark "○ Streamed live" stands where LIVE was, so it is told from an ordinary video (hen, 2026-12-22: "i want some indication in
   the bubble that it was a live stream"); it is away while the film plays. Its length is in the row under it, and it plays as any video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
@@ -74,9 +74,23 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 | The place, the way | `film-place-line`, `film-way` |
 
 **How it goes** (sharedLogic `media/live/`): `LiveMp4`'s fragments are sealed as any clip and sent to an open blob; beside it an index blob of sealed lines
-(`LiveEntry`) says where each second begins, marks, pauses and places. The message's item has `live` (`LiveContent`) and a clip that grows; an edit of the
+(`LiveEntry`) says where each second begins, how far the film is, marks, pauses and places. The message's item has `live` (`LiveContent`) and a clip that grows; an edit of the
 item says when it ended, and later the original's hash. The server sees only two growing files. `LiveSend` sends, `LiveWatch` reads, `LiveFilms` is the
 chat's side. The film has no table to seek by inside, so `FilmPlay` gives Media3 the index instead (`FilmExtractor`).
+
+**The delay** (hen, 2026-12-24: "can you improve the latency of live streaming? it is 4 second delay minimum"). A whole second used to be filmed before any of it was
+sent, and who watched began two to three seconds behind that. Now about two seconds are meant, from the stage to the other phone's screen:
+
+- The film goes in fragments of a fifth of a second (`LiveMp4`). A picture to start from still comes once a second, and only those have a line of
+  their own (`PART`); the others move the film's end on (`MORE`, which an older app passes over: it watches as before, but has no small pictures over its bar). A sealed chunk is 64 kB and goes once it
+  is full, which adds up to 0.1 s at 5 Mbit/s and 0.3 s at 1.5.
+- The film and its index go up side by side, neither waiting for the other's answer (`LiveSend`).
+- Who watches starts 1.2 seconds behind what the server has, at that very moment and not at the second's beginning, and begins to play with 0.3 seconds in hand
+  (`filmLoadControl`). The start's own time is caught up at 5% faster.
+- Each time the picture had to wait, it stays 0.6 seconds further behind, 4.2 at most, and comes back closer after half a minute without waits (`LivePace`): a poor
+  connection gets more delay, not a picture that keeps stopping. A film from an older app, which comes a second at a time, keeps the old distance.
+- The index is read whole before the start (`LiveWatch.follow`), so a long film doesn't begin at where its first lines end.
+- The film's start is when its first picture was filmed; it was when the file was made, a little before, and every "behind" said that much too much.
 
 Not built: the chat's messages while filming, a film exported with its way as GPX, and iOS (neither the camera nor watching; what it shows of such a message is untried).
 
@@ -211,7 +225,7 @@ a summary line at the end.
 - **The pin at the top** (hen, 2026-12-22: "i want to see the location accuracy on screen and toggle") says to within how many metres the place is
   known; a tap turns the location off or on for both films and the photos, also while filming. Off while filming, the track says "not known"
   from there on; the starting place already written stays.
-- **The live film's file is Talk's own writing** (`film/LiveMp4.kt`): an MP4 in fragments of about a second, each starting with a key picture and
+- **The live film's file is Talk's own writing** (`film/LiveMp4.kt`): an MP4 in fragments of a fifth of a second, a key picture beginning one each second, each
   saying for itself what is in it, so it can be sent and watched while it grows. The camera test writes those same bytes to a file.
 - **Natural's two sides**: the S25's recognition source gives the same sound left and right, and its unprocessed one, which it doesn't
   offer, two true sides (2026-12-22). So the first time the camera opens with Natural on, or it is turned on before filming, half a second of each source is listened to (`SoundProbe`);

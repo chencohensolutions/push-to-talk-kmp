@@ -36,6 +36,9 @@ internal data class LiveEntry(
         /** The film is whole; the last line. Without it the phone was cut off. */
         const val END = 5
 
+        /** The film reaches [atMs] now: more of the last [PART] is there. An older app passes over it. */
+        const val MORE = 6
+
         fun place(place: FilmPlace, atMs: Long) = LiveEntry(PLACE, atMs, latE7 = (place.latitude * 1e7).roundToInt(), lonE7 = (place.longitude * 1e7).roundToInt(), within = place.accuracy?.roundToLong()?.toInt() ?: 0)
     }
 }
@@ -63,6 +66,9 @@ internal object LiveIndexCrypto {
         /** How far into the file whole lines were read. */
         var read = 0L
             private set
+
+        /** [read], and what came of the next line. */
+        val seen: Long get() = read + waiting.size
 
         /** Throws when a line isn't this file's next one. */
         fun feed(bytes: ByteArray): List<LiveEntry> {
@@ -102,6 +108,8 @@ class LiveTimeline internal constructor(
     /** The film is whole; or [cut] off: its phone went and never ended it. */
     val ended: Boolean = false,
     val cut: Boolean = false,
+    /** It comes in small pieces, not a second at a time as from an older app: who watches can be nearer to now. */
+    val small: Boolean = false,
 ) {
     class Part internal constructor(val atMs: Long, val lastsMs: Long, val offset: Long)
 
@@ -124,8 +132,11 @@ class LiveTimeline internal constructor(
         return parts.getOrNull(low)
     }
 
-    /** Where to start to be live: a little before the end, so the next part arrives before this one was played. */
-    fun liveStart(): Long = part(maxOf(0, lengthMs - LIVE_BACK_MS))?.atMs ?: 0
+    /**
+     * Where to start to be live: a little before the end, so more arrives before this was played. In a film that comes a
+     * second at a time, at a part's beginning.
+     */
+    fun liveStart(): Long = if (small) maxOf(0, lengthMs - LivePace.BACK_MS) else part(maxOf(0, lengthMs - LIVE_BACK_MS))?.atMs ?: 0
 
     /** Whether someone playing [ms] is watching live. */
     fun live(ms: Long): Boolean = !over && lengthMs - ms <= LIVE_WITHIN_MS
@@ -140,21 +151,27 @@ class LiveTimeline internal constructor(
         val places = ArrayList(places)
         var paused = pausedAt
         var ended = ended
+        var small = small
         for (e in entries) when (e.kind) {
             LiveEntry.PART -> {
                 val last = parts.lastOrNull()
                 if (last == null || e.atMs > last.atMs && e.offset > last.offset) parts += Part(e.atMs, e.lastsMs, e.offset)
                 paused = null
             }
+            LiveEntry.MORE -> {
+                parts.lastOrNull()?.takeIf { e.atMs > it.atMs + it.lastsMs }?.let { parts[parts.lastIndex] = Part(it.atMs, e.atMs - it.atMs, it.offset) }
+                paused = null
+                small = true
+            }
             LiveEntry.MARK -> marks += e.atMs
             LiveEntry.PAUSED -> paused = e.atMs
             LiveEntry.PLACE -> places += LivePlace(e.atMs, e.latE7 / 1e7, e.lonE7 / 1e7, e.within)
             LiveEntry.END -> ended = true
         }
-        return LiveTimeline(parts, marks, places, paused, ended, cut && !ended)
+        return LiveTimeline(parts, marks, places, paused, ended, cut && !ended, small)
     }
 
-    internal fun cutOff() = LiveTimeline(parts, marks, places, pausedAt, ended, cut = !ended)
+    internal fun cutOff() = LiveTimeline(parts, marks, places, pausedAt, ended, cut = !ended, small)
 
     companion object {
         const val LIVE_BACK_MS = 2_000L

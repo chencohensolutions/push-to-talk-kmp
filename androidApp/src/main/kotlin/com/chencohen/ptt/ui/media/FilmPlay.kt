@@ -19,7 +19,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
@@ -30,6 +32,7 @@ import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
 import com.chencohen.ptt.media.SeekPicture
 import com.chencohen.ptt.media.live.LiveFilmWatch
+import com.chencohen.ptt.media.live.LivePace
 import com.chencohen.ptt.media.live.LiveTimeline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +60,7 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     var playing by mutableStateOf(start.playing)
         private set
 
-    /** It plays what is live, a few seconds behind the stage. */
+    /** It plays what is live, a second or two behind the stage. */
     var live by mutableStateOf(false)
         private set
 
@@ -89,9 +92,13 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     // Who watches wants to be live; not once they went back or paused.
     private var wantsLive = false
     private var waitingSince = 0L
+    private val pace = LivePace()
+
+    // It plays, and didn't jump since: when it holds now, more came too late.
+    private var flowing = false
     private var focus = true
 
-    private val player: ExoPlayer = (given ?: ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build()).apply {
+    private val player: ExoPlayer = (given ?: ExoPlayer.Builder(context).setLoadControl(filmLoadControl()).build()).apply {
         // The film gives way to a talk that comes in, and goes on after it. A given one keeps its own kind of sound, or it would break off.
         // In silence it leaves alone what else plays on the phone.
         focus = given != null || !FilmPlays.off
@@ -156,12 +163,15 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         loaded = player.bufferedPosition
         loading = holds
         waiting = holds && System.currentTimeMillis() - waitingSince > WAITING_MS && behind < LiveTimeline.LIVE_WITHIN_MS
-        // Each wait leaves a live viewer further behind: a little faster, which isn't heard, until they are close again.
-        val hurry = wantsLive && playing && !timeline.over && behind > FAR_MS && player.totalBufferedDuration > ROOM_MS
+        val follows = wantsLive && playing && !timeline.over
+        val now = System.currentTimeMillis()
+        if (holds && flowing && follows && timeline.pausedAt == null) pace.waited(now)
+        flowing = playing && !ended && player.playbackState == Player.STATE_READY
+        // The start and each wait leave a live viewer further behind: a little faster, which isn't heard, until they are close again.
+        val speed = if (follows) pace.speed(now, behind, player.totalBufferedDuration, timeline.small) else 1f
+        if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
         // Before its first picture it shows nothing yet.
         if (shown) watch.shows(position, moving = playing && !ended && player.playbackState == Player.STATE_READY, paused = !playing || ended)
-        val easy = !wantsLive || timeline.over || behind < NEAR_MS || player.totalBufferedDuration < ROOM_MS / 2
-        if (hurry) player.setPlaybackSpeed(HURRY) else if (easy && player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
     }
 
     fun toggle() {
@@ -216,6 +226,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     private fun go(ms: Long, toLive: Boolean) {
         wantsLive = toLive
         ended = false
+        flowing = false
+        pace.jumped()
         player.setPlaybackSpeed(1f)
         player.seekTo(ms)
         position = ms
@@ -245,12 +257,19 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     private companion object {
         const val TICK_MS = 250L
         const val WAITING_MS = 1_500L
-        const val FAR_MS = 5_000L
-        const val NEAR_MS = 3_500L
-        const val ROOM_MS = 2_500L
-        const val HURRY = 1.05f
     }
 }
+
+/**
+ * The viewer's read-ahead ([viewerLoadControl]), but it begins with less in hand: a live film has only about a second to have, and
+ * waiting for all of it would be that much more delay.
+ */
+@OptIn(UnstableApi::class)
+private fun filmLoadControl(): LoadControl = DefaultLoadControl.Builder()
+    .setBufferDurationsMs(5_000, 15_000, 300, 700)
+    .setTargetBufferBytes(VIEWER_BUFFER_BYTES)
+    .setPrioritizeTimeOverSizeThresholds(false)
+    .build()
 
 /**
  * The film that plays now, if any. It stops when nothing shows it any more and when the app is left, and where it was is

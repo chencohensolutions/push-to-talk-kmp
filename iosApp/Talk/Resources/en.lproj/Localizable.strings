@@ -1911,10 +1911,10 @@
 "film_hint" = "The original stays on this phone";
 "film_saving" = "Saving…";
 "film_hold" = "Hold to end";
-"film_speed" = "%1$@ Mbit/s · %2$ld s behind";
+"film_speed" = "%1$@ Mbit/s · %2$@ s behind";
 "film_heat_battery" = "Battery %1$@°C";
 "film_heat_limit" = "%1$ld%% of the heat limit";
-"film_viewer_behind" = "%1$ld s behind";
+"film_viewer_behind" = "%1$@ s behind";
 "film_viewer_far" = "%1$@ behind";
 "film_viewer_paused" = "Paused";
 "film_viewer_waits" = "Waiting";
@@ -1927,7 +1927,7 @@
 "film_cant_flip" = "The other camera didn't start.";
 "film_original_stuck" = "The original isn't getting any pictures. End the film and start again.";
 "film_connecting" = "Connecting…";
-"film_no_connection" = "No connection · %1$ld s behind";
+"film_no_connection" = "No connection · %1$@ s behind";
 "film_refused" = "The server stopped taking the live film. The original goes on.";
 "film_was_saved" = "Saved in the gallery, in Talk.";
 "film_not_saved" = "The film couldn't be saved.";
