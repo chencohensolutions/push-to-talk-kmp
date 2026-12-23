@@ -89,10 +89,10 @@ jobs:
           gh run download "$found" -R "$R" -n talk-debug-apk -D apk || { echo "No APK in run $found: building it."; exit 0; }
           apk=$(ls apk/*.apk | head -1)
 
-          # The version code a build here would give it (1000000000 + commits), so test builds keep updating in order.
+          # The version code a build here would give it (1000000000 + 10 x commits, build.gradle.kts), so test builds keep updating in order.
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           code=$("$aapt2" dump badging "$apk" 2>/dev/null | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
-          want=$((1000000000 + $(git rev-list --count HEAD)))
+          want=$((1000000000 + 10 * $(git rev-list --count HEAD)))
           if [ "$code" != "$want" ]; then echo "Run $found's APK has version code $code, not $want: building it."; exit 0; fi
 
           # The owner's key, as the android job checks it.
@@ -272,7 +272,7 @@ jobs:
           cp "$apk" talk-debug.apk
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           version=$("$aapt2" dump badging talk-debug.apk 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
-          # The version code (1000000000 + commits): test builds read it here to know a newer build (AppUpdates).
+          # The version code (1000000000 + 10 x commits): test builds read it here to know a newer build (AppUpdates).
           code=$("$aapt2" dump badging talk-debug.apk 2>/dev/null | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
           short=$(echo "$GITHUB_SHA" | cut -c1-7)
           notes="Debug build of main at $short (version ${version:-unknown}), built $(date -u '+%Y-%m-%d %H:%M UTC').

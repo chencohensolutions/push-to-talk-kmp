@@ -727,15 +727,15 @@ the states and what comes next (a check's answer, the background work's step, th
   the `SERVER_DISPATCH_TOKEN` secret, run by the server PC's runner; ptt-server's docs/install.md, "Test builds"), so
   a merge reaches them minutes after; they also ask GitHub's
   API each hour (WorkManager, the same constraints), each time the app comes to the screen, and on Check now. A debug build's version code is
-  1000000000 plus the number of commits it is built on (`build.gradle.kts`; "fast" too; a shallow clone or
-  `-PversionCode` keeps the release code), and `build.yml` writes it in the release's notes ("Version code: N"):
+  1000000000 plus ten for each of main's commits it is built on, and one for each of a branch's own, nine at most
+  (`build.gradle.kts`; "fast" too; a shallow clone or `-PversionCode` keeps the release code), and `build.yml` writes it in the release's notes ("Version code: N"):
   `AppUpdate.testBuildOffer` offers it only when higher than the phone's, with the asset's SHA-256 from GitHub's
-  `digest`. A later main is higher; a Mac build of a branch is higher than the main it came from until a later merge
-  passes it. Then it downloads, checks and installs exactly as a release would (automatic or Update, Settings' rows),
+  `digest`. A Mac build of a branch is higher than the main it came from, and main's next build is higher than both
+  (2026-12-23: branch commits used to count as main's, so a phone with a branch build stopped updating). Then it downloads, checks and installs exactly as a release would (automatic or Update, Settings' rows),
   shown as "1.4.84 build 5123". On any `app_update` push it looks at debug-latest, not the server's release. It
   registers with `registerPush`'s `testBuild`, so the server pushes only test builds for main (2026-12-12, hen: "update
   only my phone"). Installing an older build over it by hand
-  needs `adb install -r -d`.
+  needs `adb install -r -d` (the data stays); never raise a version code for it, or the phone stops updating.
 - **The Play build** (build type `play`, 2026-11-30, hen: Google Play's internal testing; `./gradlew
   :androidApp:bundlePlay`, and each release attaches `talk-<version>-play.aab`): the release build without updating
   itself, as Play's rules ask. `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`,
