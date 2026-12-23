@@ -762,7 +762,7 @@
     <string name="update_automatic_body">כשאין פעילות: אין שיחה או דיבור, והיישומון סגור. כבוי: מגיעה התראה, ומקישים כדי לעדכן.</string>
     <string name="update_play_tap">מקישים כדי לעדכן דרך Google Play</string>
     <string name="update_play_body">Google Play מתקין את העדכונים של Talk.</string>
-    <string name="update_play_card_body">הקשה אחת, ו-Google Play מוריד אותה בזמן שמשתמשים ב-Talk.</string>
+    <string name="update_play_card_body">Google Play מוריד אותה בזמן שמשתמשים ב-Talk, ואז Talk מופעל מחדש.</string>
     <string name="update_play_downloading">מוריד את העדכון… %1$d%%</string>
     <string name="update_play_ready">Talk %1$s מוכן להתקנה</string>
     <string name="update_play_ready_any">גרסה חדשה של Talk מוכנה להתקנה</string>

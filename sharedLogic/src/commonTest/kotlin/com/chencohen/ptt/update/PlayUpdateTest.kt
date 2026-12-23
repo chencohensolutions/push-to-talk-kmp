@@ -30,10 +30,12 @@ class PlayUpdateTest {
     }
 
     @Test
-    fun aFinishedDownloadInstallsByItselfOnlyOffScreenAndQuiet() {
-        assertEquals(PlayStep.INSTALL, PlayUpdate.downloaded(onScreen = false, quiet = true))
-        assertEquals(PlayStep.SHOW_READY, PlayUpdate.downloaded(onScreen = true, quiet = true), "the user is in Talk")
-        assertEquals(PlayStep.SHOW_READY, PlayUpdate.downloaded(onScreen = false, quiet = false), "a call or talk")
+    fun aFinishedDownloadInstallsByItselfUnlessItCutsSomethingOff() {
+        assertEquals(PlayStep.INSTALL, PlayUpdate.downloaded(onScreen = false, atRest = false, quiet = true))
+        assertEquals(PlayStep.INSTALL, PlayUpdate.downloaded(onScreen = true, atRest = true, quiet = true), "on home: no second tap")
+        assertEquals(PlayStep.SHOW_READY, PlayUpdate.downloaded(onScreen = true, atRest = false, quiet = true), "in a chat or filming")
+        assertEquals(PlayStep.SHOW_READY, PlayUpdate.downloaded(onScreen = false, atRest = false, quiet = false), "a call or talk")
+        assertEquals(PlayStep.SHOW_READY, PlayUpdate.downloaded(onScreen = true, atRest = true, quiet = false), "a call or talk, on home")
     }
 
     @Test

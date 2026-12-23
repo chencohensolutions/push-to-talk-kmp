@@ -753,10 +753,14 @@ the states and what comes next (a check's answer, the background work's step, th
   `appRelease` is newer than the app (`PlayUpdate.newer`), and the home card and Settings › App updates show the same.
   The tap (`PlayUpdate.asked`) opens Play's "Update?" dialog when Play has the build (one tap; Play downloads it in the
   background while Talk goes on, Settings shows how far), else Talk's page in the Play Store, which makes Play look
-  again and whose Update is the one tap. When the download ends (`PlayUpdate.downloaded`): off screen with nothing
-  going on, Talk installs it at once (`completeUpdate`, which installs in the background then); otherwise the home
-  card and Settings say "Talk 1.5.0 is ready to install" with Restart (off screen, a notification says it too), and
-  Restart installs it and Play reopens Talk. Opening Talk by itself (`PlayUpdate.opened`) offers Play's dialog once per
+  again and whose Update is the one tap. When the download ends it installs by itself (`completeUpdate`; 2026-12-23,
+  hen: no second tap to install; Google recommends asking before the restart, but doesn't require it), as soon as it
+  cuts nothing off (`PlayUpdate.downloaded`, looked at every 2 s by `PlayUpdates.installWhenFree`): no call or talk,
+  and Talk off screen (it installs with nothing to see) or on home or App updates with no pictures left unsent (Play
+  shows its full-screen install and reopens Talk). Until then, in a chat, filming or in a call, the home card and
+  Settings say "Talk 1.5.0 is ready to install" with Restart, which installs it now. A downloaded build found as Talk
+  opens (its process was stopped before installing) waits until Talk is left. If Play fails to install it off screen,
+  a notification offers Restart. Play's own dialog can't be skipped: Play always asks once. Opening Talk by itself (`PlayUpdate.opened`) offers Play's dialog once per
   version and only when nothing is going on. Nothing is required: the dialog can be declined, and the card stays.
   Play has a build a few minutes after it is uploaded to a testing track; its in-app answer can lag behind for hours,
   which is what the Store page covers.

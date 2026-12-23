@@ -34,7 +34,7 @@ enum class PlayStep {
     /** Install the downloaded build (`completeUpdate`): Talk restarts on its new version. */
     INSTALL,
 
-    /** Tell the user the build is downloaded, with Restart (the card, Settings, a notification off screen). */
+    /** The build is downloaded and waits for a moment to install; Restart (the card, Settings) installs it now. */
     SHOW_READY,
 }
 
@@ -55,7 +55,7 @@ data class PlayProgress(val release: AppRelease?, val percent: Int?, val downloa
  * Updates of the Play build (docs/design.md, "App updates", "The Play build"). Play installs them; the server's
  * `app_update` push and its `appRelease` say a new version is out, usually before Play's cache on the phone knows it.
  * Play's flexible flow (2026-12-04, hen: "download in background"): one tap on Play's dialog downloads while Talk goes
- * on, then Restart installs.
+ * on, then it installs by itself (2026-12-23, hen: one tap, not a second one to install).
  */
 object PlayUpdate {
     /**
@@ -71,7 +71,7 @@ object PlayUpdate {
     }
 
     /**
-     * Talk came to the screen by itself: a downloaded build is shown with Restart; a new build Play has is offered once
+     * Talk came to the screen by itself: a downloaded build is shown with Restart, and installs once Talk is left; a new build Play has is offered once
      * per version ([offeredCode], the version code offered before) and only when nothing is going on ([quiet]).
      */
     fun opened(answer: PlayAnswer, availableCode: Int, offeredCode: Int, quiet: Boolean): PlayStep = when {
@@ -81,11 +81,13 @@ object PlayUpdate {
     }
 
     /**
-     * Play finished the download: off screen with nothing going on it installs at once (Play installs in the background
-     * then, with nothing to see); otherwise the user restarts when it suits them.
+     * The build is downloaded: whether it installs now. The user said yes in Play's dialog, so it never asks again; it
+     * only waits while installing, which restarts Talk, would cut something off: a call or talk (not [quiet]), or on
+     * screen a page being used. [atRest]: the page in front is home or App updates, where nothing is lost. Off screen
+     * Play installs with nothing to see. Asked again until it installs.
      */
-    fun downloaded(onScreen: Boolean, quiet: Boolean): PlayStep =
-        if (!onScreen && quiet) PlayStep.INSTALL else PlayStep.SHOW_READY
+    fun downloaded(onScreen: Boolean, atRest: Boolean, quiet: Boolean): PlayStep =
+        if (quiet && (!onScreen || atRest)) PlayStep.INSTALL else PlayStep.SHOW_READY
 
     /**
      * The server's release, if it is newer than this build: the home card, Settings and the `app_update` notification
