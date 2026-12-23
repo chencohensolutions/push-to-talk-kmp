@@ -2,8 +2,10 @@ package com.chencohen.ptt.film
 
 /**
  * A film as an MP4 that can be watched while it is still being filmed (a fragmented one): a [header], then a [Fragment]
- * about each second, every one starting with a picture a viewer can start from. A usual MP4 says where everything is only
- * once it ends; here each fragment says it for itself, so whoever has the header can join at any of them.
+ * about each fifth of a second, so what is filmed is sent at once (hen, 2026-12-24: a whole second in each was a second of
+ * delay). A picture a viewer can start from comes each second and always begins a fragment ([Fragment.starts]). A usual MP4
+ * says where everything is only once it ends; here each fragment says it for itself, so whoever has the header can join at
+ * any that starts.
  *
  * In a fragment the sound comes before the pictures: what is still on its way is then the last pictures only.
  */
@@ -14,8 +16,8 @@ class LiveMp4(private val picture: Picture, private val sound: Sound, private va
     /** AAC: the encoder's two first bytes ([said]). */
     class Sound(val rate: Int, val sides: Int, val bitrate: Int, val said: ByteArray)
 
-    /** What to add to the file: from [atMs] of the film, for [lastsMs]. */
-    class Fragment(val number: Int, val atMs: Long, val lastsMs: Long, val bytes: ByteArray)
+    /** What to add to the file: from [atMs] of the film, for [lastsMs]. [starts]: a viewer can begin at it; else it only goes on from the one before. */
+    class Fragment(val number: Int, val atMs: Long, val lastsMs: Long, val bytes: ByteArray, val starts: Boolean = true)
 
     private class Sample(val atUs: Long, val data: ByteArray, val key: Boolean = false)
 
@@ -24,10 +26,15 @@ class LiveMp4(private val picture: Picture, private val sound: Sound, private va
     private val points = ArrayList<Sample>()
     private var number = 0
 
+    /** When the last fragment a viewer can begin at began. */
+    private var startUs = 0L
+
     /** Hands in a picture as the encoder gave it; answers the fragment it ended, once there is one. */
     fun picture(annexB: ByteArray, atUs: Long, key: Boolean): Fragment? {
         if (pictures.isEmpty() && !key) return null
-        val done = if (key && pictures.isNotEmpty() && atUs - pictures[0].atUs >= SHORTEST_US) fragment(atUs) else null
+        val ends = pictures.isNotEmpty() && (atUs - pictures[0].atUs >= PIECE_US || key && atUs - startUs >= SHORTEST_US)
+        val done = if (ends) fragment(atUs) else null
+        if (pictures.isEmpty() && key) startUs = atUs
         pictures += Sample(atUs, HevcParts.picture(annexB), key)
         return done
     }
@@ -205,6 +212,7 @@ class LiveMp4(private val picture: Picture, private val sound: Sound, private va
 
     private fun fragment(untilUs: Long, all: Boolean = false): Fragment {
         val from = pictures[0].atUs
+        val starts = pictures[0].key
         val heard = takeFrom(sounds, untilUs, all)
         val stood = takeFrom(points, untilUs, all)
         val out = ByteWriter(pictures.sumOf { it.data.size } + heard.sumOf { it.data.size } + 4096)
@@ -224,7 +232,7 @@ class LiveMp4(private val picture: Picture, private val sound: Sound, private va
         }
         out.box("mdat") { parts.forEach { part -> part.forEach { put(it.data) } } }
         pictures.clear()
-        return Fragment(number++, from / 1000, (untilUs - from) / 1000, out.bytes())
+        return Fragment(number++, from / 1000, (untilUs - from) / 1000, out.bytes(), starts)
     }
 
     private fun takeFrom(list: ArrayList<Sample>, untilUs: Long, all: Boolean): List<Sample> {
@@ -262,6 +270,9 @@ class LiveMp4(private val picture: Picture, private val sound: Sound, private va
         const val PICTURE_SCALE = 90_000
         const val PLACE_SCALE = 1_000
         const val PICTURE_US = 33_333L
+
+        /** How much a fragment holds: what is filmed waits this long at most before it is sent. A hair under 0.2 s, as pictures don't come on the dot. */
+        const val PIECE_US = 190_000L
 
         /** Two pictures to start from can come close together (one was asked for): not a fragment each. */
         const val SHORTEST_US = 500_000L

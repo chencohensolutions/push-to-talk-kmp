@@ -2052,10 +2052,10 @@
     <string name="film_hint">המקור נשמר בטלפון הזה</string>
     <string name="film_saving">שומר…</string>
     <string name="film_hold">לחיצה ארוכה לסיום</string>
-    <string name="film_speed">%1$s Mbit/s · %2$d שנ׳ פיגור</string>
+    <string name="film_speed">%1$s Mbit/s · %2$s שנ׳ פיגור</string>
     <string name="film_heat_battery">סוללה %1$s°C</string>
     <string name="film_heat_limit">%1$d%% ממגבלת החום</string>
-    <string name="film_viewer_behind">%1$d שנ׳ פיגור</string>
+    <string name="film_viewer_behind">%1$s שנ׳ פיגור</string>
     <string name="film_viewer_far">%1$s פיגור</string>
     <string name="film_viewer_paused">בהשהיה</string>
     <string name="film_viewer_waits">בהמתנה</string>
@@ -2068,7 +2068,7 @@
     <string name="film_cant_flip">המצלמה השנייה לא נפתחה.</string>
     <string name="film_original_stuck">הסרט המקורי לא מקבל תמונות. כדאי לסיים ולהתחיל שוב.</string>
     <string name="film_connecting">מתחבר…</string>
-    <string name="film_no_connection">אין חיבור · %1$d שנ׳ פיגור</string>
+    <string name="film_no_connection">אין חיבור · %1$s שנ׳ פיגור</string>
     <string name="film_refused">השרת הפסיק לקבל את השידור. המקור ממשיך.</string>
     <string name="film_was_saved">נשמר בגלריה, בתיקייה Talk.</string>
     <string name="film_not_saved">לא הצלחנו לשמור את הסרט.</string>

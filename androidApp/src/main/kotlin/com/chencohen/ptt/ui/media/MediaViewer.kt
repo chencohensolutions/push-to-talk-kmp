@@ -716,7 +716,7 @@ internal fun viewerLoadControl(): androidx.media3.exoplayer.LoadControl =
         .build()
 
 /** A viewer player's read-ahead in memory. */
-private const val VIEWER_BUFFER_BYTES = 16 shl 20
+internal const val VIEWER_BUFFER_BYTES = 16 shl 20
 
 /** How long a video plays before the bars leave it alone. */
 private const val BARS_MS = 3_000L

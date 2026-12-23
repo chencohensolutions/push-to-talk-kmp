@@ -53,9 +53,15 @@ abstract class FilmFile {
     private var firstPlace: FilmPlace? = null
     private var lastPlace: FilmPlace? = null
 
-    private class Sample(val video: Boolean, val data: ByteBuffer, val info: MediaCodec.BufferInfo)
+    private class Sample(val video: Boolean, val data: ByteBuffer, val info: MediaCodec.BufferInfo) {
+        val starts get() = video && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+    }
 
-    // What comes before both tracks are known.
+    /** When its first picture was filmed, on the phone's clock: how far behind who watches is counts from it. */
+    protected var startedMs = 0L
+        private set
+
+    // What comes before both tracks are known, and the first picture.
     private val waiting = ArrayList<Sample>()
 
     /** Bytes and pictures written, for the numbers on the screen. */
@@ -121,7 +127,12 @@ abstract class FilmFile {
 
     private fun begin() {
         if (started || closed) return
-        start(video ?: return, audio ?: return)
+        val video = video ?: return
+        val audio = audio ?: return
+        // Not before its first picture: the film's start is when that was filmed.
+        val first = waiting.firstOrNull { it.starts } ?: return
+        startedMs = System.currentTimeMillis() - (System.nanoTime() / 1000 - first.info.presentationTimeUs) / 1000
+        start(video, audio)
         started = true
         waiting.forEach { put(it.video, it.data, it.info) }
         waiting.clear()
@@ -138,6 +149,7 @@ abstract class FilmFile {
         copy.put(data.duplicate().apply { position(info.offset); limit(info.offset + info.size) })
         copy.flip()
         waiting += Sample(isVideo, copy, MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) })
+        if (isVideo) begin()
     }
 
     /** How far into the film it is now; 0 before its first picture. */
@@ -257,13 +269,12 @@ class OriginalFile(fd: FileDescriptor, turnDegrees: Int, site: FilmPlace?, priva
 }
 
 /**
- * The live film, by Talk's own writer ([LiveMp4]): the very bytes that are sent, a fragment about each second. Where they
+ * The live film, by Talk's own writer ([LiveMp4]): the very bytes that are sent, a few fragments a second. Where they
  * go is [to]'s: up, or in the camera test to a file.
  */
 class LiveFile(private val to: LiveTo, private val width: Int, private val height: Int, private val hdr: Boolean, private val soundBitrate: Int, private val site: FilmPlace?, private val placed: Boolean) : FilmFile() {
     private var film: LiveMp4? = null
     private var endMs = 0L
-    private val startedMs = System.currentTimeMillis()
 
     override fun start(video: MediaFormat, audio: MediaFormat) {
         val said = LiveMp4.Sound(audio.getInteger(MediaFormat.KEY_SAMPLE_RATE), audio.getInteger(MediaFormat.KEY_CHANNEL_COUNT), soundBitrate, bytes(audio, "csd-0"))
