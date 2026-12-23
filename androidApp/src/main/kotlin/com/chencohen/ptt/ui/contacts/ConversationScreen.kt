@@ -1243,8 +1243,14 @@ private fun ConversationScreenIn(
             // The real message and no overlay, in the same frame.
             flight.land()
         }
-        // Leaving the chat ends a live draft (it fades on the other phone).
-        androidx.compose.runtime.DisposableEffect(user) { onDispose { actions.draft("", -1, -1) } }
+        // Leaving the chat ends a live draft, over there too.
+        androidx.compose.runtime.DisposableEffect(user) {
+            onDispose {
+                if (draft.teller != null) actions.typing(false)
+                draft.teller = null
+                actions.draft("", -1, -1)
+            }
+        }
         Isolated {
         // Push-to-video from the chat (2026-11-23, hen): the camera kept open while the chat shows, so a press sends
         // it at once; what this phone sends shows live in its bubble at the end of the chat, and stays as the video.
@@ -1653,9 +1659,11 @@ private fun ConversationScreenIn(
               // The end is laid out at once: the main box at rest, answering nothing (not once the move is over: that was
               // a jump of its own at the end).
               actions.draft("", -1, -1)
+              draft.teller = null
               if (reply != null && boxUi.box.place == place && pageSheet == null && threadSheet == null) actions.replyTo?.invoke(null, "")
               if (draft.text.isEmpty()) draft.editing = false
           }
+          TellWriting(draft, "box", boxUi.hasFocus && boxUi.box.key != null, boxWords, actions)
           SafeBackHandler(chatBox != null && boxUi.box.answers(chatBox.id, chatBox.item, place)) { boxUi.cancel() }
           LaunchedEffect(boxUi.box.phase, boxUi.box.key) {
               val ease = androidx.compose.animation.core.tween<Float>(com.chencohen.ptt.messaging.ReplyBoxMotion.MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
@@ -1665,7 +1673,12 @@ private fun ConversationScreenIn(
               fun closed(sent: Boolean) {
                   val was = boxUi.box
                   boxUi.settled()
-                  actionsNow.value.draft("", -1, -1)
+                  // What the box had told ends; the main box may be writing again already (TellWriting).
+                  if (draft.teller != ChatDraft.MAIN) {
+                      if (!sent && draft.teller != null) actionsNow.value.typing(false)
+                      draft.teller = null
+                      actionsNow.value.draft("", -1, -1)
+                  }
                   val a = actionsNow.value
                   if (was.place == place && !boxUi.box.isIn(place) && pageSheet == null && threadSheet == null && (!sent || a.sendReply != null)) a.replyTo?.invoke(null, "")
               }
@@ -1882,7 +1895,7 @@ private fun ConversationScreenIn(
                   val words = com.chencohen.ptt.messaging.ReplyBox.wordsKey(key)
                   PageReplyBox(
                       target.item, pageText[words].orEmpty(),
-                      change = { pageText[words] = it; actionsNow.value.draft(it, it.length, it.length) },
+                      change = { pageText[words] = it; if (it.isBlank() && draft.teller != null) { draft.teller = null; actionsNow.value.typing(false) }; actionsNow.value.draft(it, it.length, it.length) },
                       send = { text -> sendBox(text) },
                       scope = "chat", inTray = true,
                       focusAgain = if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Open || b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Opening) b.asks else -1,
@@ -2624,7 +2637,7 @@ private fun ConversationScreenIn(
                                     leaving = b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling,
                                     seated = { boxUi.seated() },
                                     onBubble = { boxUi.bubble = it },
-                                    change = { pageText[words] = it; actions.draft(it, it.length, it.length) },
+                                    change = { pageText[words] = it; if (it.isBlank() && draft.teller != null) { draft.teller = null; actions.typing(false) }; actions.draft(it, it.length, it.length) },
                                     send = { text -> sendBox(text) },
                                 ) }
                             }
@@ -4079,11 +4092,14 @@ private fun ConversationPreview() {
 }
 
 
-/** This phone's draft: what is written, whether it is open, and when typing was last told (no recomposition of the chat). */
+/** This phone's draft: what is written, whether it is open, and which box "typing" was last told for (no recomposition of the chat). */
 internal class ChatDraft {
     var text by mutableStateOf("")
     var editing by mutableStateOf(false)
-    var lastTyping = 0L
+    /** The main box's field has the focus. */
+    var hasFocus by mutableStateOf(false)
+    /** The box the others were last told is being written in ([MAIN], or a reply's); null: they were told it ended. */
+    var teller: String? = null
     /** Where the draft bubble is on the screen (for the send's flight). */
     var bounds: androidx.compose.ui.geometry.Rect? = null
 
@@ -4099,7 +4115,40 @@ internal class ChatDraft {
     var facesOpen by mutableStateOf(false)
     /** +'s tray (AttachTray). */
     var trayOpen by mutableStateOf(false)
+
+    companion object {
+        const val MAIN = "main"
+    }
 }
+
+/**
+ * Tells the chat that [box] is being written in for as long as it has the focus and words in it ([focused], [text];
+ * 2026-12-23, hen: "the live typing bubble should stay as long as the textbox is focused and have some text"), and that
+ * it ended when it is left with words in it. Messaging.typing keeps it told meanwhile (up to 30 s without a change). A
+ * box emptied by hand says so itself, and one that is sent says nothing: the message takes the draft's place. The focus
+ * going from one place to another within [WRITE_BLUR_MS] is no end, nor is another box taking over.
+ */
+@Composable
+private fun TellWriting(draft: ChatDraft, box: String, focused: Boolean, text: String, actions: ConversationActions) {
+    val now = androidx.compose.runtime.rememberUpdatedState(actions)
+    val words = androidx.compose.runtime.rememberUpdatedState(text)
+    val writes = focused && text.isNotBlank()
+    LaunchedEffect(box, writes) {
+        if (writes) {
+            if (draft.teller == box) return@LaunchedEffect
+            draft.teller = box
+            now.value.typing(true)
+            now.value.draft(words.value, words.value.length, words.value.length)
+        } else if (draft.teller == box) {
+            delay(WRITE_BLUR_MS)
+            if (draft.teller != box) return@LaunchedEffect
+            draft.teller = null
+            now.value.typing(false)
+        }
+    }
+}
+
+private const val WRITE_BLUR_MS = 300L
 
 internal const val FLIGHT_MS = 300
 
@@ -4849,16 +4898,8 @@ private fun PinnedDraft(
             runCatching { focus.requestFocus() }
         }
     }
-    LaunchedEffect(draft.text) {
-        if (draft.text.isNotEmpty()) {
-            // Stopped after a pause in typing.
-            delay(6_000)
-            if (draft.lastTyping != 0L) {
-                actions.typing(false)
-                draft.lastTyping = 0L
-            }
-        }
-    }
+    // While my push's words fill the box its field is away: what I typed comes back after them.
+    TellWriting(draft, ChatDraft.MAIN, draft.hasFocus || said != null && draft.teller == ChatDraft.MAIN, draft.text, actions)
     // Pictures picked here: the writing bubble holds them, the caption written under them (2026-11-28, hen).
     actions.mediaDraft?.let { mediaDraft ->
         androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
@@ -4869,8 +4910,8 @@ private fun PinnedDraft(
                     // The words are the pictures' caption now, no longer a draft of their own (nor live on their phones).
                     draft.text = ""
                     actions.draft("", -1, -1)
-                    if (draft.lastTyping != 0L) actions.typing(false)
-                    draft.lastTyping = 0L
+                    if (draft.teller != null) actions.typing(false)
+                    draft.teller = null
                 },
                 wordsBack = { draft.text = it },
                 fly = { shot, bounds -> if (!isPrivate) flyMedia(shot, bounds) },
@@ -4952,7 +4993,7 @@ private fun PinnedDraft(
             actions.send(body)
             actions.draft("", -1, -1)
             draft.text = ""
-            draft.lastTyping = 0L
+            draft.teller = null
         }
     }
     Box(Modifier.weight(1f)) {
@@ -4967,6 +5008,7 @@ private fun PinnedDraft(
         opens = opens != null,
         said = said,
         focused = writing,
+        hasFocus = { draft.hasFocus = it },
         modifier = Modifier.graphicsLayer {
             alpha = appear.value * draft.bubbleShown()
             val scale = 0.85f + 0.15f * appear.value
@@ -4989,13 +5031,12 @@ private fun PinnedDraft(
         },
         change = { value ->
             draft.text = value
-            val now = System.currentTimeMillis()
             if (value.isBlank()) {
-                if (draft.lastTyping != 0L) actions.typing(false)
-                draft.lastTyping = 0L
-            } else if (now - draft.lastTyping > 4_000) {
+                if (draft.teller != null) actions.typing(false)
+                draft.teller = null
+            } else if (draft.teller != ChatDraft.MAIN) {
                 actions.typing(true)
-                draft.lastTyping = now
+                draft.teller = ChatDraft.MAIN
             }
         },
         send = sendDraft,

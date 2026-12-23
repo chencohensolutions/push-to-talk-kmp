@@ -121,6 +121,8 @@ internal fun ComposeBubble(
     bubbleModifier: Modifier = Modifier,
     /** Its field took the focus. */
     focused: () -> Unit = {},
+    /** Whether its field has the focus now, at every change (what is written shows live there only while it has). */
+    hasFocus: (Boolean) -> Unit = {},
     /** The text and where the caret is in it, at every change, the caret moving too (live typing shows it). */
     caret: (String, androidx.compose.ui.text.TextRange) -> Unit = { _, _ -> },
     /** Its resting words, in place of "Write a message…". */
@@ -176,6 +178,9 @@ internal fun ComposeBubble(
             runCatching { focus.requestFocus() }
         }
     }
+    // Taken away, or its field replaced by what I say: no focus any more.
+    val hasFocusNow = androidx.compose.runtime.rememberUpdatedState(hasFocus)
+    androidx.compose.runtime.DisposableEffect(said != null) { onDispose { hasFocusNow.value(false) } }
     // Coral, or the chat's own colour for my messages (ChatColors).
     val coral = LibraryColors.Writing
     // One element, resting ("Write a message…", dashed) or writing (coral outline), morphing both ways in 250 ms on the
@@ -320,6 +325,7 @@ internal fun ComposeBubble(
                     .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
+                        hasFocus(it.isFocused)
                         if (it.isFocused) {
                             focused()
                             if (!editing) startEditing()

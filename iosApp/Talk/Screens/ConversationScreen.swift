@@ -14,7 +14,8 @@ struct ConversationScreen: View {
     /// How many of the chat's last messages are drawn; more when scrolled to their top.
     @State var shown: Int32 = 120
     @State var text = ""
-    @State var lastTypingAt: Int64 = 0
+    /// They were told this line is being written (the shared logic keeps them told until it hears the end).
+    @State var told = false
     @FocusState var writing: Bool
 
     private var controller: MessagingController { model.ptt.messaging }
@@ -168,6 +169,7 @@ struct ConversationScreen: View {
                 .background(Palette.raised, in: RoundedRectangle(cornerRadius: 22))
                 .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Palette.line, lineWidth: 1))
                 .onChange(of: text) { _, now in typed(now) }
+                .onChange(of: writing) { _, _ in focusMoved() }
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 17, weight: .bold))
@@ -185,16 +187,27 @@ struct ConversationScreen: View {
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// "typing…" goes out at most every three seconds while writing, and stops when the line is emptied. With Live
-    /// typing on, the shared logic also sends the line itself (it decides; the screen only reports it).
+    /// They are told once that this line is being written, and that it ended when it is emptied or left
+    /// (`focusMoved`); the shared logic keeps "typing…" showing meanwhile. With Live typing on, it also sends the line
+    /// itself (it decides; the screen only reports it).
     private func typed(_ now: String) {
         controller.draft(user: chat, text: now, selStart: -1, selEnd: -1)
         if now.isEmpty {
-            controller.typing(user: chat, typing: false)
-            lastTypingAt = 0
-        } else if Dates.nowMillis - lastTypingAt > 3000 {
-            lastTypingAt = Dates.nowMillis
+            if told { controller.typing(user: chat, typing: false) }
+            told = false
+        } else if !told {
+            told = true
             controller.typing(user: chat, typing: true)
+        }
+    }
+
+    /// What is written shows live there only while the line has the focus.
+    private func focusMoved() {
+        if writing {
+            if !text.isEmpty { typed(text) }
+        } else if told {
+            told = false
+            controller.typing(user: chat, typing: false)
         }
     }
 
@@ -202,7 +215,7 @@ struct ConversationScreen: View {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
         text = ""
-        lastTypingAt = 0
+        told = false
         controller.draftDone(user: chat)
         controller.sendText(user: chat, body: body) { result in
             if let failed = result as? ContactResultFailed { messages.error(L("contact_failed", failed.message)) }
