@@ -62,6 +62,9 @@ internal class ReplyBoxUi {
     var box by mutableStateOf(ReplyBox())
         private set
 
+    /** The box's field has the focus (PageReplyBox): what is written in it shows live there only while it has. */
+    var hasFocus by mutableStateOf(false)
+
     /** The progress of the phase's move, 0 to 1, eased (driven by the screen's one effect). */
     var p: Float
         get() = drive?.invoke() ?: progress

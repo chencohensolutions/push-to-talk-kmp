@@ -1083,6 +1083,13 @@ internal data class TypingContent(
      */
     @ProtoNumber(6) val voice: Boolean = false,
     @ProtoNumber(7) val voiceMs: Long = 0,
+    /**
+     * The sender's app says [draft] again only while its writing box has the focus, and says so when that ends
+     * (2026-12-23, hen: "the live typing bubble should stay as long as the textbox is focused and have some text"): the
+     * same words said again keep showing for as long as they come. Older apps don't say it, and theirs stop after
+     * [Messaging.STALE_DRAFT_MS].
+     */
+    @ProtoNumber(8) val focused: Boolean = false,
 )
 
 /**

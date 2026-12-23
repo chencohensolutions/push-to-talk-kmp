@@ -1578,6 +1578,104 @@ class MessagingTest {
         listOf(hen, dana).forEach { it.stop() }
     }
 
+    /** hen and dana paired, dana's live typing to hen [live], both on the test's own clock; what [block] checks. */
+    private fun writers(live: Boolean, block: suspend TestScope.(FakeServer, Phone, Phone) -> Unit) = runTest {
+        val server = FakeServer()
+        val clock = { 1_000_000L + testScheduler.currentTime }
+        val hen = Phone(server, "hen", 1, this, 1, clock)
+        val dana = Phone(server, "dana", 1, this, 2, clock)
+        pairedByQr(server, hen, dana)
+        if (live) dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(liveTypingFor = mapOf("hen" to true)))
+        block(server, hen, dana)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    /** [check] holds at every quarter of a second of [ms]. */
+    private fun TestScope.throughout(ms: Long, check: () -> Unit) {
+        repeat((ms / 250).toInt()) {
+            advanceTimeBy(250)
+            check()
+        }
+    }
+
+    @Test
+    fun wordsInAFocusedBoxKeepShowingHoweverLongNothingIsTyped() = writers(live = true) { _, hen, dana ->
+        // 2026-12-23, hen: "when i stop writing the live typing bubble disappearing and return after two seconds".
+        dana.messaging.typing("hen", true)
+        dana.messaging.draft("hen", "Good ni", 7, 7)
+        advanceTimeBy(500)
+        throughout(2 * Messaging.STALE_DRAFT_MS) {
+            assertEquals("Good ni", hen.state.drafts["dana"]?.text)
+            assertTrue((hen.state.typing["dana"] ?: 0L) > 1_000_000L + testScheduler.currentTime, "typing… never blinks")
+        }
+        // The box is left with its words in it: gone at once, and for good.
+        dana.messaging.typing("hen", false)
+        advanceTimeBy(500)
+        throughout(30_000) {
+            assertFalse("dana" in hen.state.drafts)
+            assertFalse("dana" in hen.state.typing)
+        }
+        // Come back to: the same words show again.
+        dana.messaging.typing("hen", true)
+        dana.messaging.draft("hen", "Good ni", 7, 7)
+        advanceTimeBy(500)
+        assertEquals("Good ni", hen.state.drafts["dana"]?.text)
+        // Left and back within a moment: still there.
+        dana.messaging.typing("hen", false)
+        dana.messaging.typing("hen", true)
+        dana.messaging.draft("hen", "Good ni", 7, 7)
+        advanceTimeBy(1_000)
+        assertEquals("Good ni", hen.state.drafts["dana"]?.text)
+        dana.messaging.typing("hen", false)
+    }
+
+    @Test
+    fun typingWithoutLiveTypingLastsAsLongAsTheBoxHasTheFocus() = writers(live = false) { _, hen, dana ->
+        dana.messaging.typing("hen", true)
+        advanceTimeBy(500)
+        throughout(60_000) { assertTrue((hen.state.typing["dana"] ?: 0L) > 1_000_000L + testScheduler.currentTime) }
+        assertFalse("dana" in hen.state.drafts)
+        // Sent: nothing more is told.
+        dana.messaging.draftDone("hen")
+        dana.messaging.sendText("hen", "Hello")
+        advanceTimeBy(500)
+        throughout(20_000) { assertFalse("dana" in hen.state.typing) }
+    }
+
+    @Test
+    fun whatIsWrittenStopsShowingWhileTheAppIsInTheBack() = writers(live = true) { _, hen, dana ->
+        dana.messaging.typing("hen", true)
+        dana.messaging.draft("hen", "Good ni", 7, 7)
+        advanceTimeBy(500)
+        assertEquals("Good ni", hen.state.drafts["dana"]?.text)
+        dana.controller.stop()
+        advanceTimeBy(1_000)
+        assertFalse("dana" in hen.state.drafts, "asleep with words in the line: not shown as typing")
+        assertFalse("dana" in hen.state.typing)
+        advanceTimeBy(60_000)
+        assertFalse("dana" in hen.state.drafts)
+        dana.controller.start()
+        advanceTimeBy(Messaging.KEEP_WRITING + 1_000)
+        assertEquals("Good ni", hen.state.drafts["dana"]?.text, "back in front, the box as it was")
+        dana.messaging.typing("hen", false)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.drafts)
+    }
+
+    @Test
+    fun theFloatingChatLeavingDoesntEndWhatTheAppTookOver() = writers(live = true) { _, hen, dana ->
+        dana.messaging.typing("hen", true, Messaging.WRITES_WINDOW)
+        dana.messaging.draft("hen", "Hel")
+        advanceTimeBy(500)
+        dana.messaging.typing("hen", true)
+        dana.messaging.typing("hen", false, Messaging.WRITES_WINDOW)
+        dana.messaging.draftDone("hen", Messaging.WRITES_WINDOW)
+        throughout(30_000) { assertEquals("Hel", hen.state.drafts["dana"]?.text) }
+        dana.messaging.typing("hen", false)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.drafts)
+    }
+
     @Test
     fun goingOfflineClearsTheirTypingAtOnce() = runTest {
         val server = FakeServer()

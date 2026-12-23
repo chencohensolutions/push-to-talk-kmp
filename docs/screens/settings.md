@@ -70,7 +70,7 @@ Status) and **On this phone** (Show in Android Contacts, below).
   contact as you write it, letter by letter, deletions too, before Send; they see it as an outlined bubble laid out like
   the message (their text, their caret, the time now) that turns into the message. End to end encrypted like a message, live only: an ephemeral Send (never stored on the
   server, never pushed, missed by a phone that isn't connected), about ten updates a second at most, and again every
-  ten seconds while it stays. Off: the contact sees only "typing…".
+  five seconds while the writing box has the focus and words in it. Off: the contact sees only "typing…".
 
 - **Show when I’m online** (a switch since 2026-12-05, hen; `settings-presence`): "Contacts see when you’re online and
   when you were last seen" or "Nobody sees when you’re online, and you don’t see theirs. Read marks follow each chat’s

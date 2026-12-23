@@ -2036,6 +2036,7 @@ internal class Messaging(
     suspend fun start() {
         foreground = true
         updateViewing()
+        resumeWriting()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
         chatJoined()?.let { chat ->
@@ -2761,9 +2762,11 @@ internal class Messaging(
         val empty = captionsOpen.filter { captionWords[it].isNullOrBlank() }
         // The app left: the warmed phones are told (then the connection closes, unless something keeps it).
         val warm = warmSent
-        if (warm != null || empty.isNotEmpty()) {
+        val writers = leaveWriting()
+        if (warm != null || empty.isNotEmpty() || writers.isNotEmpty()) {
             if (warm != null) sendWarm(warm, false)
             scope.launch {
+                for (chat in writers) tellTyping(chat, false)
                 for (id in empty) commitCaption(id, "")
                 if (warm != null) delay(1_500)
                 if (idleInBack()) socket.stop()
@@ -5150,6 +5153,11 @@ internal class Messaging(
         // Writing to them means what they wrote was read (2026-11-24, hen): the receipt goes first, so their read
         // circle moves to the end before "typing…" or the draft shows.
         if (typing) markRead(user)
+        tellTyping(user, typing)
+    }
+
+    /** One "typing" (or its end) to [user]; nothing is read by it. */
+    private suspend fun tellTyping(user: String, typing: Boolean) {
         if (socket.state.value !is SocketState.Live) return
         Group.idOf(user)?.let { id ->
             try {
@@ -5169,13 +5177,86 @@ internal class Messaging(
         }
     }
 
+    /** A writing box with words in it and the focus: whose it is ([WRITES_APP], [WRITES_WINDOW]) and what keeps it told. */
+    private class Writing(val from: String, val job: Job)
+
+    /** What was being written as the app went to the back; [typing]: its box had told "typing" ([typing] below). */
+    private class LeftWriting(val typing: Boolean, val words: LiveText?)
+
+    private val writing = HashMap<String, Writing>()
+    private val writingLeft = HashMap<String, LeftWriting>()
+
+    /**
+     * The writing box to [user] has words and the focus ([on]), or no longer (2026-12-23, hen: "the live typing bubble
+     * should stay as long as the textbox is focused and have some text"; a pause of 6 s used to end it, and the draft's
+     * next keep-alive brought it back). While it is on they are told again every [KEEP_WRITING], by the live draft where
+     * one goes. The app going to the back ends it there and coming back starts it again.
+     *
+     * [from]: whose box it is. As the floating chat grows into the app's chat both have a box for a moment, and the one
+     * leaving doesn't end what the other has taken over.
+     */
+    suspend fun typing(user: String, on: Boolean, from: String = WRITES_APP) {
+        if (!on) {
+            if (writing[user]?.from.let { it != null && it != from }) return
+            endWriting(user)
+            tellTyping(user, false)
+            return
+        }
+        keepWriting(user, from)
+        sendTyping(user, true)
+    }
+
+    private fun keepWriting(user: String, from: String) {
+        writingLeft.remove(user)
+        writing.remove(user)?.job?.cancel()
+        writing[user] = Writing(from, scope.launch {
+            while (true) {
+                delay(KEEP_WRITING)
+                // A live draft says it itself.
+                if (draftWanted[user]?.text.isNullOrEmpty()) tellTyping(user, true)
+            }
+        })
+    }
+
+    /** Nothing more is told of what is written to [user]. */
+    private fun endWriting(user: String) {
+        writingLeft.remove(user)
+        writing.remove(user)?.job?.cancel()
+        draftWanted.remove(user)
+        draftAgain += user
+    }
+
+    /** The app goes to the back: what is written in its chats stops showing there, kept for [resumeWriting]. The chats to tell. */
+    private fun leaveWriting(): Set<String> {
+        val chats = (writing.keys + draftWanted.filterValues { it.text.isNotEmpty() }.keys).filter { writing[it]?.from != WRITES_WINDOW }.toSet()
+        for (chat in chats) {
+            val left = LeftWriting(writing[chat] != null, draftWanted[chat])
+            endWriting(chat)
+            writingLeft[chat] = left
+        }
+        return chats
+    }
+
+    /** The app is in front again: what was being written shows again (its box kept its focus). It reads nothing by itself. */
+    private fun resumeWriting() {
+        val left = writingLeft.toMap()
+        writingLeft.clear()
+        for ((chat, was) in left) {
+            if (was.typing) {
+                keepWriting(chat, WRITES_APP)
+                scope.launch { tellTyping(chat, true) }
+            }
+            was.words?.takeIf { it.text.isNotEmpty() }?.let { draft(chat, it.text, it.start, it.end, reads = false) }
+        }
+    }
+
     /**
      * Their typing (and live draft) under [key] (a contact, or "group/author"): it lasts only while fresh signals come.
      * "typing…" goes [TYPING_FOR] after the last one, the draft [Draft.FRESH_MS] after its last word, here in the state
      * itself (2026-11-30, hen: Sharon showed as typing while asleep: the chat screen's clock stopped when "typing…"
      * ended, before the draft's freshness ran out, so her last draft stayed for good). Never kept on the phone.
      */
-    /** Their draft's text unchanged for [STALE_DRAFT_MS]: its keep-alives no longer keep it (or "typing…") showing. */
+    /** An older app's draft unchanged for [STALE_DRAFT_MS]: its keep-alives no longer keep it (or "typing…") showing. */
     private val staleDrafts = HashSet<String>()
     private val staleTimers = HashMap<String, Job>()
     /** The last words heard from each writer (shown or faded): what "the same words again" is measured against. */
@@ -5191,6 +5272,11 @@ internal class Messaging(
         // keep sending them, so this is decided here, on the phone that shows it.
         val words = typing.draft
         val before = lastWords[key]
+        // A newer app says when its box is left (TypingContent.focused): its words stay while it says them.
+        if (typing.focused) {
+            staleDrafts.remove(key)
+            staleTimers.remove(key)?.cancel()
+        }
         if (typing.typing && words != null && words.isNotEmpty() && words == before && key in staleDrafts) return
         if (words != null) {
             if (words.isEmpty() || !typing.typing) lastWords.remove(key) else lastWords[key] = words
@@ -5198,7 +5284,7 @@ internal class Messaging(
         if (words != null && words != before) {
             staleDrafts.remove(key)
             staleTimers.remove(key)?.cancel()
-            if (typing.typing && !words.isNullOrEmpty()) {
+            if (typing.typing && !words.isNullOrEmpty() && !typing.focused) {
                 staleTimers[key] = scope.launch {
                     delay(STALE_DRAFT_MS)
                     staleDrafts += key
@@ -5238,13 +5324,18 @@ internal class Messaging(
     /** Whom my live draft shows to now (words sent, not yet taken away by an empty one). */
     private val draftShownThere = HashSet<String>()
     private val draftSending = HashSet<String>()
+    /** Whose draft ended there: the same words written again are news (a box left and come back to). */
+    private val draftAgain = HashSet<String>()
+    /** When my push's words last went to each chat: what I had typed there isn't said over them. */
+    private val voiceDraftAt = HashMap<String, Long>()
 
     /**
      * Live typing (when on): [text] is what is in the line to [user] now. Sent end to end, live only (an ephemeral
-     * Send: never stored, never pushed), at most every [DRAFT_EVERY] with the latest text; again every few seconds
-     * while it stays, so it doesn't fade on the other phone.
+     * Send: never stored, never pushed), at most every [DRAFT_EVERY] with the latest text; again every [KEEP_WRITING]
+     * while it stays, so it doesn't fade on the other phone, until the box is emptied, sent or left ([draftDone],
+     * [typing]) or the app goes to the back. [reads]: writing to them reads what they wrote.
      */
-    fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) {
+    fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1, reads: Boolean = true) {
         if (!talkSettings().liveTypingTo(user)) return
         // What will be private never shows there as it is written.
         @Suppress("NAME_SHADOWING") val text = if (sendsPrivately(user)) "" else text
@@ -5259,26 +5350,24 @@ internal class Messaging(
         scope.launch {
             var sent: LiveText? = null
             var sentAt = 0L
-            // Keep-alives of the same words: only while the app is in front, and only for [STALE_DRAFT_MS].
-            var kept = 0
             // Read before the draft shows (as for typing).
-            if (text.isNotEmpty()) markRead(user)
+            if (reads && text.isNotEmpty()) markRead(user)
             try {
                 while (true) {
                     val want = draftWanted[user] ?: break
-                    val changed = want != sent
-                    val keepAlive = !changed && want.text.isNotEmpty() && now() - sentAt > DRAFT_FOR / 2 &&
-                        foreground && kept < STALE_DRAFT_MS / (DRAFT_FOR / 2)
+                    val again = draftAgain.remove(user)
+                    val changed = again || want != sent
+                    val keepAlive = !changed && want.text.isNotEmpty() && now() - sentAt >= KEEP_WRITING &&
+                        now() - (voiceDraftAt[user] ?: Long.MIN_VALUE / 2) >= KEEP_WRITING
                     if (changed || keepAlive) {
                         sendDraft(user, want)
                         if (want.text.isEmpty()) draftShownThere -= user else draftShownThere += user
-                        kept = if (changed) 0 else kept + 1
                         sent = want
                         sentAt = now()
                     }
                     if (want.text.isEmpty()) break
                     kotlinx.coroutines.delay(DRAFT_EVERY)
-                    if (draftWanted[user] == sent && now() - sentAt < DRAFT_FOR / 2) {
+                    if (draftWanted[user] == sent && now() - sentAt < KEEP_WRITING) {
                         // Nothing new: wait for a change (or the keep-alive).
                         kotlinx.coroutines.delay(DRAFT_EVERY)
                     }
@@ -5300,6 +5389,7 @@ internal class Messaging(
         if (savesBattery(chat) || savesOwn(chat)) return
         if (socket.state.value !is SocketState.Live) return
         val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, voice = true, voiceMs = voiceMs))
+        voiceDraftAt[chat] = now()
         try {
             Group.idOf(chat)?.let { id ->
                 groups.send(id, content, PushKind.NONE, ephemeral = true)
@@ -5328,15 +5418,16 @@ internal class Messaging(
     /** Every contact and group chat this phone has now. */
     private fun knownChats(): Set<String> = (store.contacts().map { it.user } + store.groups().map { it.chat }).toSet()
 
-    /** The line to [user] was sent or left: no more drafts. */
-    fun draftDone(user: String) {
-        draftWanted.remove(user)
+    /** The line to [user] was sent or left: no more drafts, and no more "typing" ([from] as [typing]'s). */
+    fun draftDone(user: String, from: String = WRITES_APP) {
+        if (writing[user]?.from.let { it != null && it != from }) return
+        endWriting(user)
     }
 
     private suspend fun sendDraft(user: String, live: LiveText) {
         if (socket.state.value !is SocketState.Live) return
         val text = live.text
-        val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, selStart = live.start, selEnd = live.end, replyTo = live.replyTo?.toContent()))
+        val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, selStart = live.start, selEnd = live.end, replyTo = live.replyTo?.toContent(), focused = text.isNotEmpty()))
         try {
             Group.idOf(user)?.let { id ->
                 groups.send(id, content, PushKind.NONE, ephemeral = true)
@@ -6210,7 +6301,14 @@ internal class Messaging(
         /** How often their caption's time is kept while its words stay the same (keepCaptionWords). */
         const val CAPTION_KEEP_EVERY = 10_000L
 
-        /** Words left in the line this long unchanged: no longer kept showing on the other phone (nor sent again). */
+        /** Whose writing box it is ([typing]): the app's chat, or the floating chat over other apps. */
+        const val WRITES_APP = "app"
+        const val WRITES_WINDOW = "window"
+
+        /** What is being written is told again this often while its box has the focus: under [TYPING_FOR], so "typing…" never blinks. */
+        const val KEEP_WRITING = 5_000L
+
+        /** An older app's words left in the line this long unchanged: no longer kept showing here (TypingContent.focused). */
         const val STALE_DRAFT_MS = 2 * 60_000L
 
         /** A live draft fades this long after its last word. */
