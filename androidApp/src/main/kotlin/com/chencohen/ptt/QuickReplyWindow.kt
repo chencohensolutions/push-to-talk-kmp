@@ -14,7 +14,6 @@ import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.messaging.DrawerResize
 import com.chencohen.ptt.messaging.FloatingBubbles
 import com.chencohen.ptt.messaging.FloatingPicture
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
@@ -86,6 +85,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -686,8 +686,8 @@ object QuickReplyWindow {
         morphFrom.value = null
         morphBack.value = null
         morphT.floatValue = 1f
-        // The message it comes for, if it is a picture of theirs: it waits for the drawer and comes on its clock
-        // (FloatingPictures), not a moment later when the drawer's list has been composed.
+        // The message it comes for, if it is a picture of theirs: it comes alone at the top first, and the drawer comes
+        // down as it goes home (FloatingPictures).
         run {
             val newest = (messagingState(app).value.conversations[which].orEmpty() + debugMessages.value.filter { it.user == which })
                 .lastOrNull { !it.deleted && it.call == null }
@@ -706,9 +706,17 @@ object QuickReplyWindow {
                 // No insets came (never seen so far): it shows, and the message sounds.
                 if (probeChat == which) probeFree(app)
                 firstFit = null
-                OverlayArrival.arrive(wm, frame, params, frame, -(drawnHeight(frame) + params.y).toFloat()) { a -> seeThrough.floatValue = a }
-                // A picture that came with it comes on the same clock (FloatingPictures).
-                FloatingPictures.drawerArrives(app)
+                val come = {
+                    if (view === frame && phase == Phase.Floating) {
+                        // Seen again, after a picture alone ([pictureAlone]); OverlayArrival makes it untouchable a moment.
+                        params.alpha = 1f
+                        arriveFrom = -(drawnHeight(frame) + params.y).toFloat()
+                        OverlayArrival.arrive(wm, frame, params, frame, arriveFrom) { a -> seeThrough.floatValue = a }
+                        FloatingPictures.drawerArrives(app)
+                    }
+                }
+                // A picture of theirs comes alone at the top first, and the drawer as it goes home (FloatingPictures).
+                if (FloatingPictures.before(app, come)) pictureAlone(wm, frame, params) else come()
             }
         }
         firstFit = { main.post(arrive) }
@@ -865,13 +873,7 @@ object QuickReplyWindow {
                     com.chencohen.ptt.ui.style.LibraryTheme(dark = true) {
                         Box(Modifier.semantics { testTagsAsResourceId = true }) { Drawer(context) }
                     }
-                } else TalkTheme {
-                    // An incoming picture's move home is drawn over the drawer, in its window (FloatingPictures).
-                    Box(Modifier.fillMaxSize()) {
-                        Drawer(context)
-                        FloatingPictures.Flyer()
-                    }
-                }
+                } else TalkTheme { Drawer(context) }
             }
         }
         val frame = object : FrameLayout(context) {
@@ -915,6 +917,7 @@ object QuickReplyWindow {
         val d = context.resources.displayMetrics.density
         drawerTop = TalkBubble.topRoom.intValue.takeIf { it > 0 }?.let { it + (CARD_GAP_DP * d).toInt() } ?: 0
         pulled = 0f
+        arriveFrom = 0f
         drawerSized = false
         sizedInside.value = false
         pictureShort = false
@@ -1480,17 +1483,38 @@ object QuickReplyWindow {
     /** The height the drawer goes to (its content's), as last laid out: where an incoming picture's room starts. */
     private var wantedPx = 0
 
+    /** Where the drawer's header row, list and bottom row are, from its root, as last laid out (FloatingPictures). */
+    private var headerAt: FloatArray? = null
+    private var listTopAt = 0
+    private var rowTopAt = 0
+    private var drawnRtl = false
+
     /**
-     * Where an incoming picture may be shown (FloatingPictures): under the drawer once it has arrived, over the
-     * navigation bar. Null when the drawer isn't floating on its own (gone, in the card, growing into the chat).
+     * Where an incoming picture may be shown (FloatingPictures): the drawer's list, its bottom row and its header, as
+     * laid out (it may be off the screen yet, about to come). Null when the drawer isn't floating on its own (gone, in
+     * the card, growing into the chat) or not laid out.
      */
     internal fun pictureRoom(context: Context): FloatingPictures.Room? {
         if (view == null || phase != Phase.Floating || inMerged.value || closingView != null || morphing.value) return null
+        if (listTopAt <= 0 || rowTopAt <= 0) return null
         val wm = context.getSystemService(WindowManager::class.java)
         val metrics = wm.currentWindowMetrics
         val navBar = metrics.windowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
-        val height = wantedPx.takeIf { it > 0 } ?: cardHeight.intValue
-        return FloatingPictures.Room(metrics.bounds.width(), drawerTop + height, metrics.bounds.height() - navBar, context.resources.displayMetrics.density)
+        return FloatingPictures.Room(
+            metrics.bounds.width(), metrics.bounds.height() - navBar, context.resources.displayMetrics.density, drawerTop,
+            listTopAt, rowTopAt, headerAt, drawnRtl,
+        )
+    }
+
+    /**
+     * The drawer, laid out off the screen, waits while a picture is alone at the top: unseen by Android too (a window
+     * drawn at 0 is no cover for the app's touches) and untouchable, until its arrival makes it seen again.
+     */
+    private fun pictureAlone(wm: WindowManager, frame: android.view.View, params: WindowManager.LayoutParams) {
+        params.alpha = 0f
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        runCatching { wm.updateViewLayout(frame, params) }
+        Log.i(TAG, "waits unseen while a picture is alone")
     }
 
     /** The window's whole height (to the screen's bottom), as fitDrawer gave it. */
@@ -1520,7 +1544,20 @@ object QuickReplyWindow {
     /** Under the drawer's drawn height, what its shadow and handle may still take while the window is cut short. */
     private const val PICTURE_SHADOW_ROOM_DP = 24
 
-    /** The drawer's window, which draws an incoming picture's move home. */
+    /** Where the drawer came down from in its last arrival (its slide's start, pixels above its place). */
+    private var arriveFrom = 0f
+
+    /**
+     * How far the drawer has come down in its arrival, 0 to 1, as drawn this frame: a picture alone shrinks home by it
+     * (FloatingPictures). Null with no drawer or no arrival.
+     */
+    internal fun drawerCame(): Float? {
+        val v = view ?: return null
+        if (arriveFrom >= 0f) return null
+        return (1f - v.translationY / arriveFrom).coerceIn(0f, 1f)
+    }
+
+    /** The drawer's window, which shows an incoming picture in its bubble once it is home. */
     internal fun drawerView(): android.view.View? = view?.takeIf { phase == Phase.Floating && !inMerged.value }
 
     /** An incoming picture landed in its bubble: the drawer's 20 s start now. */
@@ -2057,6 +2094,7 @@ object QuickReplyWindow {
                 val screenW = remember { context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width() / density.density }
                 val topDp = (layout?.y ?: 0) / density.density
                 val drawerRtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+                drawnRtl = drawerRtl
                 // The rest's looks as drawn on the screen (left to right), then as the drawer's call places them.
                 fun drawnX(l: com.chencohen.ptt.ui.live.CallLook, rtl: Boolean) = if (rtl) screenW - l.x - l.w else l.x
                 fun inDrawer(r: FloatingCall.Rest): Map<String, com.chencohen.ptt.ui.live.CallLook> = r.looks.mapValues { (_, l) ->
@@ -2152,6 +2190,8 @@ object QuickReplyWindow {
                         ) {
                         Row(
                             Modifier.fillMaxWidth().onSizeChanged { headerWidth = it.width / density.density }
+                                // Where an incoming picture's name pill is, alone before the drawer (FloatingPictures).
+                                .onGloballyPositioned { val at = it.positionInRoot(); headerAt = floatArrayOf(at.x, at.y, it.size.width.toFloat(), it.size.height.toFloat()) }
                                 .height(headerTall).padding(start = HEADER_INSET.dp, end = (HEADER_INSET + pillRoom).dp)
                                 .then(Modifier.onGloballyPositioned {
                                     val h = it.size.height / density.density
@@ -2193,7 +2233,8 @@ object QuickReplyWindow {
                         Spacer(Modifier.height(if (merged) 0.dp else 6.dp))
                         val openLabel = stringResource(R.string.quick_reply_open)
                         Box(
-                            (if (handList != null) Modifier.height(handList) else Modifier.weight(1f, fill = false)).onSizeChanged { listPx = it.height },
+                            (if (handList != null) Modifier.height(handList) else Modifier.weight(1f, fill = false)).onSizeChanged { listPx = it.height }
+                                .onGloballyPositioned { listTopAt = it.positionInRoot().y.toInt() },
                             // Sized by hand and more than its messages need: they sit at its foot, by the writing row.
                             contentAlignment = Alignment.BottomCenter,
                         ) {
@@ -2217,6 +2258,7 @@ object QuickReplyWindow {
                         Box(
                             Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 0.dp)
                                 .onSizeChanged { if (it.height > 0 && composer != null) composerHeight = it.height }
+                                .onGloballyPositioned { rowTopAt = it.positionInRoot().y.toInt() }
                                 .then(if (composer == null && composerHeight > 0) Modifier.height(with(density) { composerHeight.toDp() }) else Modifier),
                         ) {
                             // Push at its full size, 60 dp (PushRing.SIZE_DP), as everywhere: without the floating bar
@@ -2420,7 +2462,7 @@ object QuickReplyWindow {
             Box(
                 Modifier.size(size.w.dp, size.h.dp)
                     .onGloballyPositioned { c ->
-                        val at = c.positionInWindow()
+                        val at = c.positionInRoot()
                         FloatingPictures.bubbles[message.id] = floatArrayOf(at.x, at.y, c.size.width.toFloat(), c.size.height.toFloat())
                     }
                     .clip(shape)

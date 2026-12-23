@@ -4,10 +4,12 @@ import com.chencohen.ptt.talk.live.DrawerMorph
 
 /**
  * An incoming picture over the floating chat (2026-12-22, hen: "i want the image to shown centered fully visible, not
- * to big, for a second and then the floating chat window will added the image bubble"; hen chose A of
- * docs/screens/mocks/floating-image): the drawer comes down with the picture's place open in its list, the picture
- * comes on the same clock whole in the middle of the room under the drawer, rests a second, and goes home into its
- * bubble in one straight move. The rules are here; the phone draws them (Android: FloatingPictures, QuickReplyWindow).
+ * to big, for a second and then the floating chat window will added the image bubble"; 2026-12-23, after trying it:
+ * "i want it to be at the upper area of the screen", and hen chose B of docs/screens/mocks/floating-image/
+ * floating-image-top.png). With no drawer yet the picture comes alone at the top, whole, under a pill with its sender's
+ * name where the drawer's header will be, rests a second, and the drawer comes down as it shrinks into its bubble on
+ * the same clock, the pill becoming the header. Into a drawer already open it rests over the list, clear of the bottom
+ * row, then moves home. The rules are here; the phone draws them (Android: FloatingPictures, QuickReplyWindow).
  *
  * Sizes are in dp, times in ms, the screen's geometry left to right (in Hebrew only the bubble's side differs).
  */
@@ -24,25 +26,34 @@ object FloatingPicture {
     const val BUBBLE_H = 104f
     const val BUBBLE_CORNER = 14f
 
-    /** From the drawer's bottom edge and the navigation bar, at least. */
+    /** From the screen's sides and the navigation bar, at least. */
     const val MARGIN = 16f
 
-    /** Less room than this under the drawer (a tall drawer, a small screen): no centre, only the bubble. */
+    /** Over an open drawer, from the top of its bottom row (Silence, the text box, Push). */
+    const val ROW_GAP = 8f
+
+    /** Less room than this (a short list in an open drawer, a small screen): no centre, only the bubble. */
     const val LEAST_ROOM = 120f
+
+    /** The sender's name over the picture while it is alone: a pill this high, centred where the header's will be. */
+    const val PILL_H = 32f
 
     /** A caption is an ordinary bubble this far under the picture's, there from the start. */
     const val CAPTION_GAP = 2f
 
-    /** It comes in from this share of its size to all of it, fading in, with the drawer (OverlayArrival's 400 ms). */
+    /** It comes in from this share of its size to all of it, fading in: alone at the top, with no drawer, in 300 ms. */
     const val START_SCALE = 0.94f
-    const val ARRIVE_MS = 400L
+    const val ARRIVE_MS = 300L
 
     /** Into a drawer already open: it comes in the 300 ms the list takes to make its room. */
     const val OPEN_ARRIVE_MS = 300L
 
-    /** It rests this long, sharp; then home in [HOME_MS] on the app's ease. */
+    /** It rests this long, sharp; then home: in an open drawer in [HOME_MS] on the app's ease. */
     const val REST_MS = 1_000L
     const val HOME_MS = 300L
+
+    /** Alone, home is the drawer's arrival (OverlayArrival's 400 ms, its curve): the drawer comes as it shrinks. */
+    const val DRAWER_MS = 400L
 
     /** Still not sharp this long after it landed: it goes home blurry and sharpens there. */
     const val BLURRY_MOST_MS = 3_000L
@@ -110,17 +121,31 @@ object FloatingPicture {
     fun bubble(w: Int, h: Int, density: Float): Size = fit(w, h, BUBBLE_W, BUBBLE_H, density)
 
     /**
-     * Where the centre rests: across, the screen's middle ([screenW] wide); down, the middle between the drawer's
-     * bottom edge ([drawerBottom], its height once it has arrived) and the navigation bar's top ([navTop]), at least
-     * [MARGIN] from both. A smaller room makes it smaller; under [LEAST_ROOM] there is no centre (null).
+     * Where it rests, whole in [CENTRE_W] x [CENTRE_H]: across, the screen's middle ([screenW] wide); its top at [top],
+     * where the drawer's list begins, and its bottom by [bottom] at most. A smaller room makes it smaller; under
+     * [LEAST_ROOM] there is no centre (null).
      */
-    fun centre(screenW: Float, drawerBottom: Float, navTop: Float, w: Int, h: Int, density: Float): Place? {
-        val room = navTop - drawerBottom - 2 * MARGIN
+    fun rest(screenW: Float, top: Float, bottom: Float, w: Int, h: Int, density: Float): Place? {
+        val room = bottom - top
         if (room < LEAST_ROOM) return null
         val size = fit(w, h, minOf(CENTRE_W, screenW - 2 * MARGIN), minOf(CENTRE_H, room), density)
         if (size.w <= 0f || size.h <= 0f) return null
-        return Place((screenW - size.w) / 2f, drawerBottom + MARGIN + (room - size.h) / 2f, size.w, size.h)
+        return Place((screenW - size.w) / 2f, top, size.w, size.h)
     }
+
+    /**
+     * Alone, before the drawer: its top where the drawer's list will begin ([listTop]), as tall as [CENTRE_H] even
+     * over where Push will be, clear of the navigation bar ([navTop]) by [MARGIN].
+     */
+    fun alone(screenW: Float, listTop: Float, navTop: Float, w: Int, h: Int, density: Float): Place? =
+        rest(screenW, listTop, navTop - MARGIN, w, h, density)
+
+    /** Over a drawer already open: under its header, at its list's top ([listTop]), clear of its bottom row ([rowTop]). */
+    fun overOpen(screenW: Float, listTop: Float, rowTop: Float, w: Int, h: Int, density: Float): Place? =
+        rest(screenW, listTop, rowTop - ROW_GAP, w, h, density)
+
+    /** The name pill's top, centred on the header's centre ([headerCentre]): it becomes the header as the drawer comes. */
+    fun pillTop(headerCentre: Float): Float = headerCentre - PILL_H / 2f
 
     /**
      * Whether a message that came in just now gets the centre: theirs, not deleted, its first item a picture or a video
@@ -152,12 +177,15 @@ object FloatingPicture {
         return minOf(maxOf(landed, sharpAt) + REST_MS, most)
     }
 
-    fun stage(now: Long, shownAt: Long, sharpAt: Long?, arriveMs: Long = ARRIVE_MS): Stage {
+    /** How long its move home takes: alone, the drawer's arrival; into an open drawer, [HOME_MS]. */
+    fun homeMs(alone: Boolean): Long = if (alone) DRAWER_MS else HOME_MS
+
+    fun stage(now: Long, shownAt: Long, sharpAt: Long?, arriveMs: Long = ARRIVE_MS, alone: Boolean = true): Stage {
         val home = homeAt(shownAt, sharpAt, arriveMs)
         return when {
             now < shownAt + arriveMs -> Stage.ARRIVING
             now < home -> Stage.RESTING
-            now < home + HOME_MS -> Stage.HOMING
+            now < home + homeMs(alone) -> Stage.HOMING
             else -> Stage.HOME
         }
     }
@@ -168,8 +196,23 @@ object FloatingPicture {
     /** Its scale and its opacity as it comes in, at [t] of the way (eased). */
     fun scaleIn(t: Float): Float = START_SCALE + (1f - START_SCALE) * t.coerceIn(0f, 1f)
 
-    /** How far home it has gone at [now], on the app's ease (0 still resting, 1 home), for one that left at [leftAt]. */
-    fun homing(now: Long, leftAt: Long): Float = DrawerMorph.ease(((now - leftAt).toFloat() / HOME_MS).coerceIn(0f, 1f))
+    /**
+     * How far home it has gone at [now] (0 still resting, 1 home), for one that left at [leftAt]: alone on the drawer's
+     * own curve as it comes down (OverlayArrival: decelerating, 1.5), into an open drawer on the app's ease.
+     */
+    fun homing(now: Long, leftAt: Long, alone: Boolean): Float {
+        val t = ((now - leftAt).toFloat() / homeMs(alone)).coerceIn(0f, 1f)
+        return if (alone) drawerCurve(t) else DrawerMorph.ease(t)
+    }
+
+    /** The drawer's arrival curve (Android's DecelerateInterpolator(1.5)): 1 - (1 - t)^3. */
+    fun drawerCurve(t: Float): Float {
+        val k = 1f - t.coerceIn(0f, 1f)
+        return 1f - k * k * k
+    }
+
+    /** The name pill's opacity at [t] of the move (eased): gone as the header it becomes lands under it. */
+    fun pillAlpha(t: Float): Float = (1f - t.coerceIn(0f, 1f) * 1.25f).coerceIn(0f, 1f)
 
     /**
      * Its look at [t] (eased) of the straight move from the centre ([from]) to its bubble ([to]): place, size, corners
