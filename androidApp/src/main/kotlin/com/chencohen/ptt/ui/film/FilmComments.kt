@@ -237,7 +237,7 @@ internal fun rememberFilmFolk(chat: String): FilmFolk {
     val context = LocalContext.current
     val you = stringResource(R.string.group_you)
     val state by remember(chat) { messagingState(context).distinctUntilChanged { a, b -> a.talkSettings === b.talkSettings && a.groups === b.groups && a.contacts === b.contacts } }
-        .collectAsStateWithLifecycle(messagingState(context).value)
+        .collectAsStateWithLifecycle(remember(chat) { messagingState(context).value })
     return remember(state, chat, you) {
         val members = PillRings.membersOf(state, chat)
         val me = myUser(context)
