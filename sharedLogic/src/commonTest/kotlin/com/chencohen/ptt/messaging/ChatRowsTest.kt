@@ -80,6 +80,20 @@ class ChatRowsTest {
     }
 
     @Test
+    fun aMessageOfSeveralRowsLeavesTheChatAtItsEnd() {
+        val chat = listOf(theirs("a", 1), mine("b", 2), theirs("c", 3))
+        val was = build(input(chat))
+        // The next day's video: its own row and the day's over it, both under the lowest row in view.
+        val now = build(input(chat + theirs("v", day + 1)), was)
+        assertEquals(2, now.index["c"])
+        assertFalse(now.atEnd("c", 2), "by the new rows alone it looks scrolled up")
+        assertTrue(was.atEnd("c", 2), "it was at the end as they came")
+        assertTrue(was.atEnd("b", 3), "or a row from it")
+        assertFalse(was.atEnd("a", 4), "scrolled up")
+        assertTrue(was.atEnd("gone", 1), "a row that isn't there any more: by its place")
+    }
+
+    @Test
     fun aReceiptChangesOnlyTheRowsItTouches() {
         val chat = listOf(mine("m1", 1, MessageStatus.READ), theirs("t2", 2), mine("m3", 3, MessageStatus.READ), theirs("t4", 4), mine("m5", 5, MessageStatus.DELIVERED), theirs("t6", 6))
         val first = build(input(chat))

@@ -1,7 +1,7 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, WHISPER, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING, PUSH_WORDS }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, WHISPER, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING, PUSH_WORDS, PRIVATE }
 
 /**
  * What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). The two
@@ -66,6 +66,11 @@ data class ChatOptionsView(
     val tellArrives: Boolean = false,
     /** "Tell me when" › Dana reads is on ([TalkSettings.tellReads]). */
     val tellReads: Boolean = false,
+    /** What I send now is private (2026-12-22, hen; [PrivateMessages]): beside the tone, whatever it is. */
+    val privateOn: Boolean = false,
+    /** [ToneLength] of Private while it is on, and when its hour ends (ms). */
+    val privateLength: Int = ToneLength.NEXT,
+    val privateEndsAt: Long? = null,
 ) {
     val quiet get() = tone == Tone.QUIET
     val urgent get() = tone == Tone.URGENT
@@ -90,6 +95,7 @@ object ChatOptions {
         val mode = ChatTones.mode(talk.tones, chat, now)
         val tone = ChatTones.active(talk.tones, chat, now)
         val silence = ChatSilences.of(talk, chat, voiceUntil, now)
+        val privately = PrivateMessages.active(talk.privates, chat, now)
         val length = tone?.length ?: ChatTones.defaultLength(Tone.QUIET)
         val endsAt = ChatTones.endsAt(talk.tones, chat, now)
         return ChatOptionsView(
@@ -109,6 +115,9 @@ object ChatOptions {
             soundNext = soundNext && mode == Tone.NORMAL && busyUntil != null && busyUntil > now,
             tellArrives = chat in talk.tellArrives,
             tellReads = chat in talk.tellReads,
+            privateOn = privately != null,
+            privateLength = privately?.length ?: ToneLength.NEXT,
+            privateEndsAt = privately?.until?.takeIf { it > 0 },
         )
     }
 
@@ -157,6 +166,7 @@ object ChatOptions {
         ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now, offsetAt))
         ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now, offsetAt))
         ChatOption.WHISPER -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.WHISPER else Tone.NORMAL, now, offsetAt))
+        ChatOption.PRIVATE -> talk.copy(privates = PrivateMessages.set(talk.privates, chat, on))
         ChatOption.SHOW_READ -> ChatSwitches.withShowRead(talk, chat, on)
         // The same as Settings: the chat follows Settings again (its page then says "As in Settings").
         ChatOption.PUSH_WORDS -> ChatSwitches.withPushWords(talk, chat, on.takeIf { it != talk.pushWords })

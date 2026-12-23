@@ -7,6 +7,7 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - **One notification per conversation**, Android's messaging style: the contact's name and their unread texts (the
   last 7), the count, and a speech-bubble icon; a group's has the group's name on top and each line with its
   writer's name as a contact (`ChatNames.user`; it showed the user name). A tap opens the [conversation](conversation.md).
+- A private message (2026-12-22; [conversation.md](conversation.md), "Private messages") is only "Private message" there.
 - **Reply:** typed in the notification; the conversation is marked read and the reply sent (or kept in the outbox),
   over a short connection the action opens.
 - **Mark as read:** a read receipt goes to them, and to this user's other phones.
@@ -1068,10 +1069,57 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   untouchable while the chat floats, so every touch goes through it; it hands the writing line and Push to the drawer
   (`SplitBottom`, with the chat's direction and colours carried along), says which messages the drawer lists (`Feed`) and
   is what grows. It never takes the keys.
+- **A picture comes in: alone at the top, then the floating chat opens around it** (2026-12-23: hen chose A of
+  docs/screens/mocks/floating-image, "the image shown centered fully visible, not to big, for a second and then the
+  floating chat window will add the image bubble", then after trying it "i want it to be at the upper area of the
+  screen" and chose B of floating-image-top.png; its spec.md's first section; shared `FloatingPicture`, tested in
+  `FloatingPictureTest`; Android `FloatingPictures`). A message of theirs whose first item is a picture or a video (not
+  a file, not a live film, never a private message, covered or open: it stays its line of words) that came just now,
+  where the drawer comes for it or is open.
+  - With no drawer yet: once the full-screen probe says the screen is free (over a full-screen app it is the
+    notification, as before, and nothing is drawn), the picture fades and grows in (0.94 → 1, 300 ms) alone at the
+    top, whole (fit, never enlarged, at most 240 × 280 dp, even over where Push will be; clear of the navigation bar),
+    centred across, its top where the drawer's list will begin, with 18 dp corners, a soft shadow and a thin light
+    line; over it, centred on where the header will be, a 32 dp pill with the sender's face and name at the start
+    side (a group: the group's name and who sent it). No drawer, no dim; the sound comes now. After a second the
+    drawer comes down as always (`OverlayArrival`, 400 ms, untouchable for 450 ms) and the picture shrinks in a
+    straight line into its bubble exactly as far as the drawer has come each frame, place, size, corners and shadow
+    together, while the pill fades as the header lands under it; the drawer's height is final from its first frame.
+  - Into an open drawer: it rests over the list, under the header, small enough to stay clear of the bottom row
+    (Silence, the text box, Push: 8 dp; under 120 dp of room, the bubble only), 300 ms in as the list makes its room,
+    then home in 300 ms on the app's ease.
+  - Its bubble is in the list from the start, kept empty (the bubble's colour) in the picture's true shape (at most
+    176 × 104 dp, 14 dp corners; a caption is an ordinary bubble 2 dp under it); it is the bubble on landing, and the
+    drawer's 20 s start then. Several items: the first, with a "+N" chip that travels and stays; a video: its first
+    frame with a play mark, not playing. A slow preview: the bubble's grey in the true shape, crossfading when it comes
+    (no ThumbHash is made anywhere yet); the second counts from the later of "in" and "sharp", 3 s after it is in at
+    most. Another picture while one shows waits for it to land, then shows as in an open drawer (three at most; more
+    are bubbles only); a text meanwhile is in the drawer when it comes. Something typed or the keyboard up, Push held,
+    hands-free or a call live: a bubble only; one of these starting, or a touch on the drawer, while it rests sends it
+    home at once. A drawer opened by a tap and a picture already shown once: never. A swipe up, Back, the screen going
+    off, another chat or into the chat: it goes with the drawer (alone, the message is the notification it would have
+    been). The picture takes no touches and an outside tap doesn't close the drawer while it shows.
+  - Windows: it rests in its own small window ("Talk picture", the picture and its shadow only, touchable with an
+    empty touchable region: a `FLAG_NOT_TOUCHABLE` overlay is drawn at 80 % by the system), its first frame starting
+    its clock; the pill in another ("Talk picture name"). Android 12 and later drops a touch under another app's
+    opaque window by the window's frame, so while it is alone the drawer's window, laid out off the screen, has alpha 0
+    and is untouchable (`pictureAlone`), and the outside catcher is see-through: a tap on the app beside the picture
+    reaches it. Over an open drawer, the drawer's window is cut to the drawer (and 24 dp for its shadow,
+    `pictureRests`) while it rests. Its way home is drawn in a third window ("Talk picture home", from where it rests to
+    its bubble), which shows it where it rests first: three frames later the resting window goes and the move starts
+    (a window resized instead was seen a frame out of place); at home the bubble shows the picture and the window goes
+    three frames after the drawer has drawn it (`OverlayTime`'s frames). Alone, the drawer's arrival starts on the
+    move's first frame, and the move follows the drawer's slide (`drawerCame`).
+  - Debug log `FloatingPicture` (`came`, `alone at the top`, `over the drawer`, `comes in`, `sharp`, `home (why)`,
+    `landed`, `dropped`, `a bubble only`, `no room`; `QuickReply`: `waits unseen while a picture is alone`); test tags
+    `quick-picture-centre` (resting), `quick-picture-name` (the pill), `quick-picture-flying` (on its way home),
+    `quick-picture-<id>` (the bubble), `quick-picture-place-<id>` (its empty place), `quick-picture-more`; debug builds:
+    `picture_add`, `quick_close` (docs/emulator-driving.md).
 - Test tags: `quick-header`, `quick-messages`, `quick-bubble-<id>`, `quick-handle`; debug builds: `bubble_add`
   (docs/emulator-driving.md).
-- `QuickReplyWindow` (`addDrawer`, `Drawer`, `DrawerBubble`, `Feed`, `fitDrawer`, `dragDrawer`, `outside`, `focused`),
-  `FloatingBubbles` and `QuickReply` (shared), `ConversationScreen` (`split`, `SplitBottom`, `DraftLine`, `Bubble`'s `fit`
+- `QuickReplyWindow` (`addDrawer`, `Drawer`, `DrawerBubble`, `PictureBubble`, `Feed`, `fitDrawer`, `dragDrawer`,
+  `outside`, `focused`, `pictureRoom`, `pictureRests`, `pictureAlone`, `drawerCame`), `FloatingPictures`, `FloatingBubbles`, `FloatingPicture` and
+  `QuickReply` (shared), `ConversationScreen` (`split`, `SplitBottom`, `DraftLine`, `Bubble`'s `fit`
   and `maxLines`), `ChatButtons` (`oneLine`), `ComposeBubble` (`LocalDraftFills`, `LocalDraftBorder`).
 
 ## Dismissed until quiet (2026-11-26, hen: "after dismissing, new text messages should appear as notifications until the chat goes quiet")

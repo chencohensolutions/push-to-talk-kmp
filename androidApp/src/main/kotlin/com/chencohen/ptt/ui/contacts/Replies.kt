@@ -234,6 +234,7 @@ internal fun replySnippet(message: TextMessage, item: String): String {
     val media = message.media
     val one = media?.items?.firstOrNull { it.id == item }
     return when {
+        message.covered -> stringResource(R.string.chat_private_message)
         one != null -> one.text.ifBlank { null } ?: kindWord(one.kind)
         media != null -> media.caption.ifBlank { null } ?: kindWord(media.items.firstOrNull()?.kind ?: MediaKind.IMAGE)
         message.clip != null -> stringResource(R.string.chat_reply_video).takeIf { message.clip!!.video } ?: "🎙"
@@ -826,7 +827,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
             // A picture's thread names only that picture's own words, never the message's (2026-11-29, hen: "if the thread
             // is on an image, not the whole message, don't show the message text"); with none, only the time.
             Text(
-                if (item.isNotEmpty()) picture?.text.orEmpty().trim() else if (fullText) root.body.trim() else replySnippet(root, ""), style = LibraryType.Message, color = ink,
+                if (item.isNotEmpty()) picture?.text.orEmpty().trim() else if (fullText && !root.covered) root.body.trim() else replySnippet(root, ""), style = LibraryType.Message, color = ink,
                 maxLines = if (fullText) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))

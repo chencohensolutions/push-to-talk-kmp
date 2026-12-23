@@ -1,0 +1,202 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#1b1f1e;font-family:"Liberation Sans",Arial,sans-serif;color:#e8ecea;padding:30px;width:1660px}
+h1{font-size:28px;margin:0 0 6px}p.sub{color:#9aa5a1;margin:0 0 26px;font-size:16px;line-height:1.45;max-width:1300px}
+.opt{display:grid;grid-template-columns:292px repeat(4,326px);gap:16px;margin-bottom:30px;align-items:start;padding-top:4px}
+.opt.sh{grid-template-columns:repeat(5,318px);gap:14px}.opt.sh .cell .t{min-height:52px}
+.about h2{font-size:21px;margin:6px 0 8px;line-height:1.25}.about .tag{display:inline-block;font-size:12px;background:#E9504F;color:#fff;border-radius:10px;padding:3px 9px;font-weight:700;margin-bottom:8px}
+.about ul{margin:0;padding-left:18px;color:#b9c2be;font-size:14.5px;line-height:1.5}.about li{margin-bottom:7px}.about li b{color:#e8ecea}
+.about li.down{color:#e0b98a}
+.cell .t{font-size:13.5px;color:#9aa5a1;margin:0 0 8px 4px;min-height:34px;line-height:1.3;display:flex;align-items:flex-end}
+.phone{width:304px;height:590px;background:#0A1014;border-radius:26px;border:6px solid #2a3130;overflow:hidden;direction:rtl;position:relative;display:flex;flex-direction:column}
+.hdr{height:52px;flex:none;display:flex;align-items:center;gap:9px;padding:0 12px;border-bottom:1px solid #1d2625}
+.hdr .face{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#c9a58c,#8a5d4a);flex:none}
+.hdr .nm{font-weight:700;font-size:15.5px}.hdr .st{font-size:11.5px;color:#A9B4B1}
+.hdr .sp{flex:1}
+.hdr.sel{gap:16px}.hdr.sel .n{font-weight:700;font-size:17px}
+.chat{flex:1;padding:10px 10px 4px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;min-height:0}
+.b{max-width:216px;border-radius:18px;padding:7px 12px 6px;font-size:14.5px;line-height:1.35;position:relative;box-sizing:border-box}
+.b small{display:flex;align-items:center;gap:4px;font-size:10.5px;margin-top:2px;opacity:.65;direction:ltr;justify-content:flex-start}
+.m{align-self:flex-start;background:#23774A;color:#F2FBF5;border-bottom-right-radius:6px}
+.th{align-self:flex-end;background:#1E2725;color:#fff;border-bottom-left-radius:6px}
+.cov{width:150px;display:block;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.055) 0 6px,transparent 6px 12px)}
+.cov .ln{display:flex;align-items:center;gap:7px;font-weight:700;font-size:14px}
+.cov svg.i{width:18px;height:18px;stroke:currentColor}
+.sm svg.i,small svg.i{width:12px;height:12px;stroke:currentColor;stroke-width:2.2}
+.dotc{width:44px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.055) 0 6px,transparent 6px 12px)}
+.dotc svg.i{width:19px;height:19px;stroke:currentColor}
+.stack{margin-top:7px}.stack:before{content:"";position:absolute;left:8px;right:8px;top:-6px;height:12px;border-radius:12px 12px 0 0;background:#34413e;z-index:-1}
+.wrapz{position:relative;z-index:0;align-self:flex-end}
+.seen{align-self:flex-start;width:15px;height:15px;border-radius:50%;background:linear-gradient(135deg,#c9a58c,#8a5d4a);margin:-2px 4px 0 0}
+.ring{width:12px;height:12px;border-radius:50%;background:conic-gradient(currentColor 0 78%,transparent 78%);-webkit-mask:radial-gradient(circle,transparent 3.5px,#000 4px);display:inline-block}
+.q{border-right:3px solid #9ad9b4;background:rgba(0,0,0,.2);border-radius:8px;padding:4px 8px;font-size:12.5px;margin-bottom:4px;display:flex;gap:5px;align-items:center;opacity:.9}
+.q svg.i{width:13px;height:13px;stroke:currentColor}
+.pic{width:216px;padding:4px}.pic .im{height:190px;border-radius:14px;background:linear-gradient(160deg,#6b8fae 0%,#9ab5c4 38%,#c9b58e 39%,#a8875e 100%);position:relative;overflow:hidden}
+.pic .im:after{content:"";position:absolute;left:30px;bottom:0;width:70px;height:95px;border-radius:35px 35px 0 0;background:#3f4f58}
+.pic small{padding:0 8px 2px}
+.row{display:flex;align-items:flex-end;gap:6px;padding:6px 8px;flex:none}
+.pill{flex:1;min-height:46px;background:#0A1014;border:1.5px dashed #7d8784;border-radius:16px;display:flex;align-items:flex-end;padding:0 2px;box-sizing:border-box}
+.pill.w{border:1.5px solid #E9504F;background:#1c1618}
+.pill.pv{border:1.5px solid #A9B4B1;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.045) 0 6px,transparent 6px 12px)}
+.pill .tx{flex:1;align-self:center;font-size:15px;color:#8f9a96;padding:10px 4px;line-height:1.35}
+.pill .tx.wd{color:#fff}
+.ic{width:40px;height:44px;display:flex;align-items:center;justify-content:center;flex:none}
+svg.i{width:22px;height:22px;stroke:#cfd6d3;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.rb{width:44px;height:44px;border-radius:50%;background:#1E2725;display:flex;align-items:center;justify-content:center;flex:none;position:relative;margin-bottom:1px}
+.rb .bd{position:absolute;top:-3px;left:-3px;width:19px;height:19px;border-radius:50%;background:#e8ecea;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #0A1014}
+.rb .bd svg.i{width:13px;height:13px;stroke:#0A1014;stroke-width:2.4}
+.pushrow{display:flex;justify-content:center;padding:8px 0 14px;flex:none}
+.cap{width:170px;height:50px;border-radius:25px;background:#1E2725;position:relative;direction:ltr}
+.cap .h{position:absolute;top:0;height:50px;width:56px;display:flex;align-items:center;justify-content:center;opacity:.75}
+.cap .h.l{left:0}.cap .h.r{right:0}
+.cap .p{position:absolute;left:54px;top:-6px;width:62px;height:62px;border-radius:50%;background:#E9504F;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #0A1014}
+.cap .p svg{width:27px;height:27px;stroke:#fff}
+.kb{background:#151b1a;padding:7px 4px 10px;direction:ltr;flex:none}.kr{display:flex;gap:4px;justify-content:center;margin-bottom:6px}.k{height:31px;flex:1;max-width:25px;background:#2c3432;border-radius:5px}.k.w{max-width:130px;flex:5}.k.m{max-width:40px;flex:1.5}.k.e{background:#E9504F;display:flex;align-items:center;justify-content:center}.k.e svg{width:15px;height:15px;stroke:#fff}
+.tray{background:#1E2725;border-radius:18px;margin:0 8px 2px;padding:12px 2px 9px;display:grid;grid-template-columns:repeat(6,1fr);text-align:center;font-size:10.5px;color:#b9c2be;flex:none}
+.tray .c{width:38px;height:38px;border-radius:50%;margin:0 auto 5px;display:flex;align-items:center;justify-content:center}
+.tray .c svg{stroke:#fff;width:19px;height:19px}
+.tray .pvt{color:#fff;font-weight:700}
+.tray .pvt .c{background:#e8ecea}.tray .pvt .c svg{stroke:#0A1014}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#1E2725;border-radius:22px 22px 0 0;padding:8px 14px 16px;box-sizing:border-box}
+.sheet .hd{width:34px;height:4px;border-radius:2px;background:#5a6462;margin:0 auto 12px}
+.seg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chip{border:1px solid #4a5452;border-radius:16px;padding:6px 10px;font-size:12.5px;color:#cfd6d3;display:flex;gap:5px;align-items:center;white-space:nowrap}
+.chip svg.i{width:13px;height:13px;stroke:currentColor}
+.chip.on{background:#e8ecea;color:#0A1014;border-color:#e8ecea;font-weight:700}
+.chip.red{border-color:#C2410C;color:#f0916a}
+.segw{display:flex;border:1px solid #4a5452;border-radius:16px;overflow:hidden}.segw span{padding:6px 9px;font-size:12.5px;color:#cfd6d3}.segw span.on{background:#2f3a38;color:#fff;font-weight:700}
+.lbl{font-size:12.5px;color:#A9B4B1;font-weight:700;margin:0 0 8px;display:flex;gap:6px;align-items:center}
+.me{background:#1F5F5B;color:#fff;border-radius:8px;padding:1px 6px;font-size:10.5px}
+.dv{height:1px;background:#313b39;margin:12px 0}
+.ghost{height:13px;border-radius:7px;background:#2c3634;margin-bottom:9px}
+.bio{text-align:center;padding:6px 0 0}.bio .ap{font-size:12px;color:#A9B4B1}.bio .ti{font-size:17px;font-weight:700;margin:4px 0 3px}.bio .su{font-size:12.5px;color:#A9B4B1}
+.bio .fp{width:62px;height:62px;border-radius:50%;background:#2a3432;margin:16px auto 8px;display:flex;align-items:center;justify-content:center}.bio .fp svg{width:34px;height:34px;stroke:#8fd3c8}
+.bio .pin{text-align:right;color:#8fd3c8;font-weight:700;font-size:13.5px;margin-top:14px;padding-right:4px}
+.shade{flex:1;background:#101615;padding:14px 10px}
+.clock{font-size:44px;font-weight:300;text-align:center;margin:18px 0 20px;direction:ltr}
+.nt{background:#1E2725;border-radius:20px;padding:11px 13px;margin-bottom:8px}
+.nt .top{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#A9B4B1;margin-bottom:7px}
+.nt .ai{width:17px;height:17px;border-radius:50%;background:#E9504F}
+.nt .bd2{display:flex;gap:10px;align-items:center}.nt .face{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#c9a58c,#8a5d4a);flex:none}
+.nt .nm{font-weight:700;font-size:14px}.nt .ms{font-size:13.5px;color:#d5dbd9;display:flex;gap:5px;align-items:center}.nt .ms svg.i{width:14px;height:14px}
+.nt .act{display:flex;gap:22px;margin-top:10px;font-size:13px;font-weight:700;color:#8fd3c8}
+.home{flex:1;padding:6px 14px}.home h3{font-size:26px;margin:12px 0 12px}
+.hr{display:flex;gap:11px;align-items:center;padding:9px 0}.hr .f{width:46px;height:46px;border-radius:50%;flex:none}
+.hr .n{font-weight:700;font-size:15px}.hr .l{font-size:13px;color:#A9B4B1;display:flex;gap:5px;align-items:center}.hr .l svg.i{width:14px;height:14px;stroke:currentColor}
+.hr .l.un{color:#fff;font-weight:700}
+.hr .tm{font-size:11.5px;color:#A9B4B1;margin-right:auto;text-align:left}.hr .ud{width:10px;height:10px;border-radius:50%;background:#E9504F;margin:5px 0 0 0}
+.note{font-size:14.5px;color:#b9c2be;line-height:1.55;max-width:1500px}
+.dec{background:#232927;border-radius:16px;padding:18px 24px;margin-top:8px}
+.dec h2{font-size:20px;margin:0 0 10px}.dec ol{margin:0;padding-left:20px;font-size:15px;line-height:1.55;color:#c5cdca}.dec li{margin-bottom:8px}.dec b{color:#fff}.dec .r{color:#f08b8a;font-weight:700}
+h2.sec{font-size:21px;margin:0 0 6px}
+p.secs{color:#b9c2be;font-size:14.5px;line-height:1.5;margin:0 0 12px;max-width:1500px}
+</style></head><body>
+<h1>Private messages: three directions</h1>
+<p class="sub">A private message is covered in the chat on every phone, the sender's too, and opens only after that phone's own fingerprint, face or screen PIN (Android's unlock sheet, so there is no new PIN to remember). Its sign here is a <b>crossed eye</b>, because the lock in Push's row already means hands-free. Drawn in Hebrew; my bubbles are green on the right, Sharon's grey on the left.</p>
+<svg width="0" height="0" style="position:absolute"><defs>
+<g id="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></g>
+<g id="cam"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3z"/></g>
+<g id="lock"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>
+<g id="plus"><path d="M12 5v14M5 12h14"/></g>
+<g id="x"><path d="M6 6l12 12M18 6L6 18"/></g>
+<g id="menu"><path d="M4 8h16M4 16h16"/><circle cx="15" cy="8" r="2" fill="#1E2725"/><circle cx="9" cy="16" r="2" fill="#1E2725"/></g>
+<g id="photo"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></g>
+<g id="img"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/><circle cx="15.5" cy="9" r="1.5"/></g>
+<g id="file"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></g>
+<g id="face"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.5M15 9.5v.5"/></g>
+<g id="film"><circle cx="12" cy="12" r="3"/><path d="M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/></g>
+<g id="back"><path d="M5 12h14M13 6l6 6-6 6"/></g>
+<g id="eyeoff"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 3.5l15 17"/></g>
+<g id="eye"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></g>
+<g id="nl"><path d="M19 5v7a3 3 0 0 1-3 3H5M9 11l-4 4 4 4"/></g>
+<g id="moon"><path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5z"/></g>
+<g id="spk"><path d="M4 10v4h3l4 4V6l-4 4zM15 9.5a3.5 3.5 0 0 1 0 5"/></g>
+<g id="bell"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4"/></g>
+<g id="fp"><path d="M6 9a7 7 0 0 1 12 0M4.5 13a7.5 7.5 0 0 1 .6-2.5M19 11.5c.6 3 .3 5.500-.5 8M8 20c.8-2 1-4 1-6.500a3 3 0 0 1 6 0c0 2.500-.3 4.500-1 6.500M12 13.500c0 3-.4 5-1.200 7"/></g>
+<g id="pen"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></g>
+<g id="info"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.5"/></g>
+<g id="bin"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></g>
+</defs></svg>
+<div id="root"></div>
+<script>
+const I=(n,s)=>`<svg class="i" viewBox="0 0 24 24" ${s||''}><use href="#${n}"/></svg>`;
+const hdr=(st,end)=>`<div class="hdr">${I('back')}<div class="face"></div><div><div class="nm">שרון פרח</div><div class="st">${st||'בבית · מ־19:23'}</div></div><div class="sp"></div>${end||''}</div>`;
+const cap=`<div class="pushrow"><div class="cap"><div class="h l">${I('cam')}</div><div class="h r">${I('lock')}</div><div class="p">${I('mic')}</div></div></div>`;
+const kb=`<div class="kb">${[10,9,7].map(n=>`<div class="kr">${'<div class="k"></div>'.repeat(n)}</div>`).join('')}<div class="kr"><div class="k m e">${I('nl','style="transform:scaleX(-1)"')}</div><div class="k w"></div><div class="k m"></div></div></div>`;
+const menuBtn=(bd)=>`<div class="rb">${I('menu')}${bd?`<div class="bd">${I('eyeoff')}</div>`:''}</div>`;
+// pill: kind '', 'w', 'pv'; start icon; text; end icon
+const pill=(k,start,tx,wd,end)=>`<div class="pill ${k}"><div class="ic">${I(start[0],start[1]||'')}</div><div class="tx ${wd?'wd':''}">${tx}</div><div class="ic">${I(end)}</div></div>`;
+const row=(p,bd)=>`<div class="row">${p}${menuBtn(bd)}</div>`;
+const restPill=pill('',['plus'],'כתיבת הודעה…',0,'photo');
+const tm=(t,pv,extra)=>`<small>${t}${pv?I('eyeoff'):''}${extra||''}</small>`;
+const T=(tx,t,pv,ex)=>`<div class="b th">${tx}${tm(t,pv,ex)}</div>`;
+const M=(tx,t,pv,ex)=>`<div class="b m">${tx}${tm(t,pv,ex)}</div>`;
+const cov=(c,t)=>`<div class="b ${c} cov"><div class="ln">${I('eyeoff')}הודעה פרטית</div><small>${t}</small></div>`;
+const dotc=(c)=>`<div class="b ${c} dotc">${I('eyeoff')}</div>`;
+const seen='<div class="seen"></div>';
+const t1=T('הגעתי, מה הקוד לשער?','20:55');
+const mOpen=(ex)=>M('הקוד 4821 ואז כוכבית','20:56',1,ex);
+const tOpen=(ex)=>T('תודה. והסיסמה החדשה לכספת: תפוז26','20:57',1,ex);
+const m2=M('סבבה, אני למטה','20:58');
+const chat=(a)=>`<div class="chat">${a.join('')}</div>`;
+const P=(inner)=>`<div class="phone">${inner}</div>`;
+const tray=`<div class="tray">${[['img','תמונות','#9E3DFF'],['photo','מצלמה','#C30061'],['film','שידור חי','#B85C00'],['file','קובץ','#0073E5'],['face','פרצוף','#008744']].map(x=>`<div><div class="c" style="background:${x[2]}">${I(x[0])}</div>${x[1]}</div>`).join('')}<div class="pvt"><div class="c">${I('eyeoff')}</div>פרטית</div></div>`;
+const pvHint=pill('pv',['eyeoff'],'הודעה פרטית…',0,'photo');
+const pvWords=pill('pv',['eyeoff'],'הקוד 4821 ואז כוכבית',1,'nl');
+const drawer=`<div class="dim"></div><div class="sheet"><div class="hd"></div>
+<div class="lbl"><span class="me">אני</span>כשאני שולח לשרון</div>
+<div class="seg"><div class="segw"><span class="on">רגיל</span><span>בלחש</span><span>בשקט</span></div><div class="chip red">${I('bell')}</div><div class="chip on">${I('eyeoff')}פרטי</div></div>
+<div class="seg" style="margin-top:9px"><div class="chip">${I('eyeoff')}ההודעה הבאה ▾</div></div>
+<div class="dv"></div><div class="ghost" style="width:62%"></div><div class="ghost" style="width:84%"></div><div class="ghost" style="width:48%;margin-bottom:2px"></div></div>`;
+const eyeBtn=`<div class="rb" style="background:#e8ecea;width:38px;height:38px">${I('eye','style="stroke:#0A1014"')}</div>`;
+const opts=[
+{id:'a',n:'A. One private message, from +',tag:'Recommended',pts:[
+ '<b>Marking:</b> + then <b>Private</b> (פרטית) in the tray, before or while writing. The pill turns grey and striped with the crossed eye where + was. A tap on the eye takes it back. After Enter the pill is normal again.',
+ '<b>Covered:</b> an ordinary bubble, always the same size, that says "Private message". Sharon sees nothing while I type, then this bubble.',
+ '<b>Opening:</b> a tap, one fingerprint, and every private message in this chat opens in place in one move. They cover again when I leave the chat, the screen turns off, or after a minute without a touch. A tap on an open one covers them now.',
+ '<li class="down"><b>Downside:</b> two taps for each private message, and the tray gets a sixth button.'],
+ cells:[['+ opens the tray: Private is its last button',P(hdr()+chat([t1])+tray+row(pill('',['plus','style="transform:rotate(45deg)"'],'כתיבת הודעה…',0,'photo'))+cap)],
+ ['Writing it: the pill is grey and striped, not my colour. Nothing is typed live',P(hdr()+chat([t1])+row(pvWords)+kb)],
+ ['Covered: mine and hers look the same, whatever is inside',P(hdr()+chat([t1,cov('m','20:56'),cov('th','20:57'),m2,seen])+row(restPill)+cap)],
+ ['Open after one unlock: both, with the small crossed eye by the time',P(hdr()+chat([t1,mOpen(),seen,tOpen(),m2,seen])+row(restPill)+cap)]]},
+{id:'b',n:'B. Private as a way of sending, in the options drawer',tag:'',pts:[
+ '<b>Marking:</b> a <b>Private</b> button beside Normal, Whisper, Quiet and Urgent, with the same lengths: next message, 1 hour, until I turn it off. The options button wears the crossed eye while it is on.',
+ '<b>Covered:</b> private messages in a row from one person fold into one covered bubble, so a long private talk takes little room and its count does not show.',
+ '<b>Opening:</b> the most careful. A tap and a fingerprint open only that bubble, for 30 seconds (the small ring by the time), then it covers itself.',
+ '<li class="down"><b>Downside:</b> the drawer you just made compact gets one more thing. "Until I turn it off" is easy to forget, and every bubble asks for the finger again.'],
+ cells:[['The drawer: Private beside the tones, its length under it',P(hdr()+chat([t1])+row(restPill,1)+cap+drawer)],
+ ['Writing while it is on: the same grey pill, the eye on the options button',P(hdr()+chat([t1])+row(pvWords,1)+kb)],
+ ['Covered: her three private messages are one folded bubble',P(hdr()+chat([t1,cov('m','20:56'),`<div class="wrapz">${`<div class="b th cov stack"><div class="ln">${I('eyeoff')}הודעות פרטיות</div><small>20:57</small></div>`}</div>`,m2,seen])+row(restPill)+cap)],
+ ['Open: only the one I tapped, 30 seconds, mine stays covered',P(hdr()+chat([t1,cov('m','20:56'),tOpen('<span class="ring"></span>'),T('תמחק אחרי שקראת','20:57',1,'<span class="ring"></span>'),m2,seen])+row(restPill)+cap)]]},
+{id:'c',n:'C. The chat has a private side',tag:'',pts:[
+ '<b>Marking:</b> none. One unlock (a tap on any covered bubble, or Private in +\'s tray) opens the chat\'s private side: everything private is readable, and everything I write there is private.',
+ '<b>Covered:</b> the smallest: a little bubble with only the crossed eye.',
+ '<b>Closing:</b> the eye button in the header, leaving the chat, the screen turning off, or a minute without a touch. All cover in one move and the pill is normal again.',
+ 'Best for a private back and forth: one fingerprint for the whole talk.',
+ '<li class="down"><b>Downside:</b> it is a mode. A normal message needs closing first, and a forgotten open side sends private by mistake. Sending one private line always costs a fingerprint.'],
+ cells:[['Covered: small bubbles with only the sign',P(hdr()+chat([t1,dotc('m'),dotc('th'),m2,seen])+row(restPill)+cap)],
+ ['After the unlock: the private side is open, the eye button in the header closes it',P(hdr('פרטי · פתוח',eyeBtn)+chat([t1,mOpen(),seen,tOpen(),m2,seen])+row(pvHint)+cap)],
+ ['Writing there: always private, the same grey pill',P(hdr('פרטי · פתוח',eyeBtn)+chat([tOpen(),m2,seen])+row(pill('pv',['eyeoff'],'שיניתי אותה, עכשיו לימון31',1,'nl'))+kb)],
+ ['Closed again: everything covers in one move, my new one too',P(hdr()+chat([t1,dotc('m'),dotc('th'),m2,seen,dotc('m')])+row(restPill)+cap)]]}];
+const chatBg=chat([t1,cov('m','20:56'),cov('th','20:57'),m2,seen])+row(restPill)+cap;
+const bio=`<div class="dim"></div><div class="sheet" style="padding-bottom:22px"><div class="bio"><div class="ap">Talk</div><div class="ti">פתיחת הודעות פרטיות</div><div class="su">שרון פרח</div><div class="fp">${I('fp')}</div><div class="su">יש לגעת בחיישן טביעת האצבע</div><div class="pin">שימוש בקוד הנעילה</div></div></div>`;
+const notif=`<div class="shade"><div class="clock">20:57</div><div class="nt"><div class="top"><div class="ai"></div>Talk · עכשיו</div><div class="bd2"><div class="face"></div><div><div class="nm">שרון פרח</div><div class="ms">${I('eyeoff')}הודעה פרטית</div></div></div><div class="act"><span>תשובה</span><span>סימון כנקרא</span></div></div>
+<div class="nt" style="opacity:.55"><div class="top"><div class="ai" style="background:#5a6462"></div>יומן · 20:40</div><div class="ghost" style="width:70%"></div><div class="ghost" style="width:45%;margin:0"></div></div></div>`;
+const hrow=(g,n,l,t,un)=>`<div class="hr"><div class="f" style="background:${g}"></div><div><div class="n">${n}</div><div class="l ${un?'un':''}">${l}</div></div><div class="tm">${t}${un?'<div class="ud"></div>':''}</div></div>`;
+const home=`<div class="home"><h3>Talk</h3>${hrow('linear-gradient(135deg,#c9a58c,#8a5d4a)','שרון פרח',I('eyeoff')+'הודעה פרטית','20:57',1)}${hrow('linear-gradient(135deg,#8fb0c9,#4a6a8a)','אמא','תתקשר כשאתה יכול','19:40')}${hrow('linear-gradient(135deg,#b5c98f,#5f8a4a)','המשפחה','דנה: מי מביא את העוגה?','18:12')}${hrow('linear-gradient(135deg,#c98fb5,#8a4a6f)','יואב','אתה: '+I('eyeoff')+'הודעה פרטית','אתמול')}</div>`;
+const picCov=P(hdr()+chat([T('שלחתי לך את הצילום של הדרכון','21:02'),cov('th','21:02'),`<div class="b m"><div class="q">${I('eyeoff')}הודעה פרטית</div>קיבלתי, תודה${tm('21:03')}</div>`])+row(restPill)+cap);
+const picOpen=P(hdr()+chat([T('שלחתי לך את הצילום של הדרכון','21:02'),`<div class="b th pic"><div class="im"></div>${tm('21:02',1)}</div>`,`<div class="b m"><div class="q">${I('img')}תמונה</div>קיבלתי, תודה${tm('21:03')}</div>`])+row(restPill)+cap);
+const shared=[['The phone\'s own unlock sheet, over the chat: fingerprint or face, or the screen PIN',P(chatBg+bio)],
+ ['The notification: the name and "Private message", never the words. Reply still works',P(notif)],
+ ['Home\'s list: the same line for hers and for mine',P(home)],
+ ['A private picture or video: the very same covered bubble, so not even its kind shows. A reply quotes only "Private message"',picCov],
+ ['Open: the picture grows out of the cover in one move; the quote shows it while open',picOpen]];
+document.getElementById('root').innerHTML=opts.map(o=>`<div class="opt" id="opt-${o.id}"><div class="about">${o.tag?`<div class="tag">${o.tag}</div>`:''}<h2>${o.n}</h2><ul>${o.pts.map(p=>p.startsWith('<li')?p+'</li>':`<li>${p}</li>`).join('')}</ul></div>${o.cells.map(c=>`<div class="cell"><div class="t">${c[0]}</div>${c[1]}</div>`).join('')}</div>`).join('')
++`<div id="shared"><h2 class="sec">The same in all three</h2><p class="secs">Nothing of a private message shows outside the unlocked chat: not its words, its length or its kind. The floating chat over other apps shows the same covered bubble and a tap on it opens the app to unlock. A long press still selects it (Info, Delete; Edit only while open). Sharon's face appears beside my private message only once she opened it, not when it arrived or when she pressed "Mark as read". While private messages are open the screen can't be captured and they can't be copied or forwarded. No extra notification, no new setting, no new PIN.</p>
+<div class="opt sh">${shared.map(c=>`<div class="cell"><div class="t">${c[0]}</div>${c[1]}</div>`).join('')}</div></div>
+<div class="dec" id="dec"><h2>Three things for you to decide</h2><ol>
+<li><b>Which direction?</b> <span class="r">I suggest A.</span> It is what you asked for, one message marked private, with nothing to forget switched on, and nothing new on the screen until you want it. B hides it in the drawer and asks for the finger again and again; C is the nicest for a long private talk but is a mode you can forget you are in.</li>
+<li><b>What does one unlock open, and for how long?</b> <span class="r">I suggest:</span> every private message in that chat, until you leave the chat, the screen turns off, or a minute passes without a touch. The stricter choice is one message for 30 seconds (drawn in B); it fits any direction.</li>
+<li><b>Is my own private message covered on my phone too?</b> <span class="r">I suggest yes</span>, as you wrote it: someone holding my phone sees nothing either. The cost is a fingerprint to reread or edit what I sent myself.</li>
+</ol></div>`;
+</script></body></html>

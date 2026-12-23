@@ -25,6 +25,8 @@ enum Lines {
     /// What kind of message it is comes from the shared MessagePreview.of (both apps: a deleted message and media
     /// without words say so); only the words are here.
     static func preview(_ message: TextMessage) -> String {
+        // Covered: opening it with Face ID isn't built on iOS yet, so it says only that it is private.
+        if message.covered { return L("chat_private_message") }
         let preview = MessagePreview.companion.of(message: message)
         let length = preview.lengthMs > 0 ? Self.length(preview.lengthMs) : nil
         switch preview.kind {

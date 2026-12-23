@@ -18,6 +18,9 @@ import kotlinx.coroutines.launch
  * --es mine voice|video|none [--ef shape 0.75]` pretends both sides live in
  * the floating window's row (no camera, no sound, nothing sent), each hands-free or not: the video pill's cases.
  */
+/** The made-up pictures' files (DebugTriggers "picture_add"), by message and item. */
+private val debugPictures = java.util.concurrent.ConcurrentHashMap<String, Map<String, java.io.File>>()
+
 class DebugTriggers : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "transcribe") return transcribe(context, intent)
@@ -54,6 +57,45 @@ class DebugTriggers : BroadcastReceiver() {
                 QuickReplyWindow.arrived(context, chat)
             }
             "bubble_clear" -> QuickReplyWindow.debugMessages.value = emptyList()
+            // The floating chat's drawer closes, as by itself (not dismissed: the next message opens it again).
+            "quick_close" -> QuickReplyWindow.close(context)
+            // A made-up picture message from <user> in its floating chat (FloatingPictures; nothing sent or kept): `--es files
+            // a.jpg,b.jpg` from the app's own files folder (/sdcard/Android/data/com.chencohen.ptt/files), `--es caption`,
+            // `--ez video true` (its first frame), `--ez mine true`, `--el slowMs 2500` (its preview comes that much later).
+            "picture_add" -> {
+                val dir = context.getExternalFilesDir(null)
+                val id = "debug-${System.nanoTime()}"
+                val video = intent.getBooleanExtra("video", false)
+                val caption = intent.getStringExtra("caption").orEmpty()
+                val slow = intent.getLongExtra("slowMs", 0L)
+                val files = HashMap<String, java.io.File>()
+                val items = (intent.getStringExtra("files") ?: "picture.jpg").split(',').mapIndexed { i, name ->
+                    val f = java.io.File(dir, name.trim())
+                    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(f.path, o)
+                    files["item$i"] = f
+                    com.chencohen.ptt.messaging.AttachmentContent(
+                        id = "item$i", kind = if (video) com.chencohen.ptt.messaging.MediaKind.VIDEO else com.chencohen.ptt.messaging.MediaKind.IMAGE,
+                        width = o.outWidth, height = o.outHeight, durationMs = if (video) 12_000 else 0,
+                        previews = listOf(com.chencohen.ptt.messaging.PartContent("$id-$i", f.length(), o.outWidth, o.outHeight, "image/jpeg")),
+                    )
+                }
+                debugPictures[id] = files
+                FloatingPictures.debugPreview = { m, item ->
+                    debugPictures[m]?.get(item)?.let { f ->
+                        if (slow > 0) kotlinx.coroutines.delay(slow)
+                        runCatching { f.readBytes() }.getOrNull()
+                    }
+                }
+                // `--ez secret true`: a private one, covered as the store gives it while private messages are closed.
+                val made = com.chencohen.ptt.messaging.TextMessage(
+                    id = id, user = chat, outgoing = intent.getBooleanExtra("mine", false), body = caption, at = System.currentTimeMillis(), secret = intent.getBooleanExtra("secret", false),
+                    media = com.chencohen.ptt.messaging.MediaContent(caption = caption, items = items),
+                )
+                QuickReplyWindow.debugMessages.value += com.chencohen.ptt.messaging.PrivateMessages.cover(made)
+                Log.i("DebugTriggers", "picture_add $id: ${items.joinToString { "${it.width}x${it.height}" }}")
+                QuickReplyWindow.arrived(context, chat)
+            }
             // <user>'s chat shown as read whole by them while they are in it (nothing sent): "pretend_read_off" ends it.
             "pretend_read" -> com.chencohen.ptt.ui.contacts.ChatDebug.pretendRead.value = chat
             "pretend_read_off" -> com.chencohen.ptt.ui.contacts.ChatDebug.pretendRead.value = null

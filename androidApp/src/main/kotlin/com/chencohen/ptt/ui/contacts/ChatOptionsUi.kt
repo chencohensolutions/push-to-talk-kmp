@@ -57,6 +57,7 @@ import com.chencohen.ptt.messaging.OptionChip
 import com.chencohen.ptt.messaging.OptionChipKind
 import com.chencohen.ptt.messaging.SilenceLength
 import com.chencohen.ptt.messaging.TellKind
+import com.chencohen.ptt.messaging.PrivateMessages
 import com.chencohen.ptt.messaging.Tone
 import com.chencohen.ptt.messaging.ToneLength
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -91,6 +92,8 @@ internal class ChatOptionsUi(
     val setWhisperLevel: (Int) -> Unit = {},
     /** "Sound for the next message" on or off (Messaging.setSoundNext; ChatBeeps). */
     val setSoundNext: (Boolean) -> Unit = {},
+    /** How long Private stays on (Messaging.setPrivateLength; PrivateMessages, 2026-12-22, hen). */
+    val setPrivateLength: (Int) -> Unit = {},
     /** "Tell me when": a one-time ask on or off (Messaging.setTell; TellWhen, 2026-12-17, hen). */
     val setTell: (TellKind, Boolean) -> Unit = { _, _ -> },
 )
@@ -104,7 +107,8 @@ internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalO
  * beside it as a small icon. While the chat is busy and what I send arrives without sound (2026-12-16, hen chose C in
  * project files silent-repeat/; ChatBeeps), a small crossed bell sits on its corner (a bell while Sound for the next
  * message is on). A "Tell me when" ask (2026-12-17, hen) shows as the teal bell with "when it arrives" or "when read"
- * when nothing else is on, else as a small second icon (the bell, or the eye for reading).
+ * when nothing else is on, else as a small second icon (the bell, or the eye for reading). While Private is on
+ * (2026-12-22, hen) a crossed eye sits on its other corner, whatever else shows.
  */
 @Composable
 internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection) {
@@ -114,7 +118,8 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
     val first = chips.firstOrNull()
     val busy = ui.view.quietUntil != null
     val busyLine = if (!busy) null else if (ui.view.soundNext) stringResource(R.string.chat_busy_badge_sound) else stringResource(R.string.chat_busy_badge)
-    val state = (chips.map { chipLine(it, ui.name) } + listOfNotNull(busyLine)).joinToString(", ")
+    val privateSaid = if (ui.view.privateOn) privateLine(ui.view.privateLength, ui.view.privateEndsAt) else null
+    val state = (chips.map { chipLine(it, ui.name) } + listOfNotNull(privateSaid, busyLine)).joinToString(", ")
     Box {
         val fill = when (first?.kind) {
             OptionChipKind.URGENT -> LibraryColors.Error
@@ -181,6 +186,14 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
                     }
                 }
             }
+        }
+        if (ui.view.privateOn) {
+            Box(
+                Modifier.align(Alignment.TopStart).offset(x = (-4).dp, y = (-4).dp).size(18.dp)
+                    .background(LibraryColors.OnBackground, CircleShape)
+                    .testTag("chat-options-private-on"),
+                contentAlignment = Alignment.Center,
+            ) { Icon(LibraryIcons.EyeOff, null, tint = LibraryColors.Background, modifier = Modifier.size(12.dp)) }
         }
         if (busy) {
             Box(
@@ -329,6 +342,14 @@ private fun Caption(text: String, mark: @Composable () -> Unit) {
     }
 }
 
+/** "Private until 10:40" / "Private · next message" / "Private · until you turn it off", as Quiet's line. */
+@Composable
+private fun privateLine(length: Int, endsAt: Long?): String = when (length) {
+    ToneLength.NEXT -> stringResource(R.string.chat_private_next)
+    ToneLength.UNTIL_OFF -> stringResource(R.string.chat_private_on)
+    else -> stringResource(R.string.chat_private_until, clock(endsAt))
+}
+
 /** Which of my half's folded pills is open in place of its line (a length or Whisper's level). */
 private enum class Unfold { LENGTH, LEVEL }
 
@@ -336,7 +357,8 @@ private enum class Unfold { LENGTH, LEVEL }
  * "When I send to <name>": Normal / Whisper (the speaker with one wave) / Quiet (the moon) and, apart, Urgent (red
  * outline, the bell): one choice. The chosen one adds one line: its length as one pill with ▾ (Whisper: its level
  * first, and what they hear), which opens the lengths in place of that line; choosing one folds it again (2026-12-17,
- * hen chose "A" in quick-menu-compact/). Then the busy note and "Tell me when".
+ * hen chose "A" in quick-menu-compact/). Private (2026-12-22, hen: "in menu, like silent and urgent") is a switch of
+ * its own at the row's end: any of them can be private too. Then the busy note and "Tell me when".
  */
 @Composable
 private fun MyHalf(ui: ChatOptionsUi) {
@@ -362,6 +384,7 @@ private fun MyHalf(ui: ChatOptionsUi) {
             }
         }
         UrgentButton(view.urgent, view.urgentAllowed || view.urgent) { ui.set(ChatOption.URGENT, !view.urgent) }
+        PrivateButton(view.privateOn) { ui.set(ChatOption.PRIVATE, !view.privateOn) }
     }
     Column(Modifier.fillMaxWidth().animateContentSize(tween(220))) {
         if (!view.urgentAllowed && !view.urgent) {
@@ -422,9 +445,38 @@ private fun MyHalf(ui: ChatOptionsUi) {
             // Urgent keeps its one line (2026-12-17, hen: the mock's "Urgent's warning").
             if (view.urgent) Line(stringResource(R.string.chat_urgent_rings, ui.name), LibraryColors.Error)
         }
+        if (view.privateOn) PrivateLine(ui)
         if (view.quietUntil != null) BusyNote(ui)
         TellRow(ui)
     }
+}
+
+/** Private's line while it is on: how long, as one pill that opens in place, and what it covers. */
+@Composable
+private fun PrivateLine(ui: ChatOptionsUi) {
+    val view = ui.view
+    var unfolded by remember { mutableStateOf(false) }
+    Lengths {
+        if (unfolded) {
+            for (length in PrivateMessages.lengths) {
+                val (title, tag) = when (length) {
+                    ToneLength.NEXT -> R.string.chat_tone_next to "chat-options-private-next"
+                    ToneLength.HOUR -> R.string.chat_tone_hour to "chat-options-private-hour"
+                    else -> R.string.chat_tone_until_off to "chat-options-private-off"
+                }
+                Pill(stringResource(title), length == view.privateLength, LibraryColors.OnBackground, tag, ink = LibraryColors.Background) {
+                    ui.setPrivateLength(length)
+                    unfolded = false
+                }
+            }
+        } else {
+            FoldedPill(
+                toneLengthText(view.privateLength, view.privateEndsAt), LibraryIcons.EyeOff, LibraryColors.Muted, "chat-options-private-len",
+                stringResource(R.string.chat_length_change, privateLine(view.privateLength, view.privateEndsAt)),
+            ) { unfolded = true }
+        }
+    }
+    Line(stringResource(R.string.chat_private_hint), LibraryColors.Muted)
 }
 
 /** A tone's length as its folded pill says it: Next message, Until I turn it off, or until when ("Until 7:00"). */
@@ -712,7 +764,10 @@ private fun Segment(title: String, icon: ImageVector?, on: Boolean, fill: Color,
     }
 }
 
-/** Urgent, apart from Normal / Quiet: outlined red, filled red while on; greyed and inert where not allowed. */
+/**
+ * Urgent, apart from Normal / Quiet: outlined red, filled red while on; greyed and inert where not allowed. Its bell only
+ * since Private is beside it (2026-12-22, the mock): the row holds no more words.
+ */
 @Composable
 private fun UrgentButton(on: Boolean, enabled: Boolean, toggle: () -> Unit) {
     val title = stringResource(R.string.chat_tone_urgent)
@@ -729,12 +784,35 @@ private fun UrgentButton(on: Boolean, enabled: Boolean, toggle: () -> Unit) {
                 contentDescription = title
                 selected = on
             }
-            .padding(horizontal = 16.dp),
+            .widthIn(min = 50.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (on) Color.White else red
-        Icon(LibraryIcons.Bell, null, tint = ink, modifier = Modifier.size(15.dp))
-        Text(title, color = ink, style = LibraryType.Caption, modifier = Modifier.padding(start = 4.dp))
+        Icon(LibraryIcons.Bell, null, tint = if (on) Color.White else red, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Private: outlined, filled in the page's own ink while on (it is neither live nor a warning: no teal, no red). */
+@Composable
+private fun PrivateButton(on: Boolean, toggle: () -> Unit) {
+    val title = stringResource(R.string.chat_private)
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier.heightIn(min = 50.dp)
+            .background(if (on) LibraryColors.OnBackground else Color.Transparent, shape)
+            .border(1.5.dp, if (on) LibraryColors.OnBackground else LibraryColors.Muted.copy(alpha = 0.6f), shape)
+            .clip(shape)
+            .testTag("chat-options-private")
+            .clickable(role = Role.Switch, onClick = toggle)
+            .semantics {
+                contentDescription = title
+                selected = on
+            }
+            .padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ink = if (on) LibraryColors.Background else LibraryColors.OnBackground
+        Icon(LibraryIcons.EyeOff, null, tint = ink, modifier = Modifier.size(15.dp))
+        Text(title, color = ink, style = LibraryType.Caption, maxLines = 1)
     }
 }
 
@@ -753,11 +831,11 @@ private fun Lengths(pills: @Composable () -> Unit) {
 
 /** A duration pill: [color] fills the chosen one. */
 @Composable
-private fun Pill(title: String, on: Boolean, color: Color, tag: String, pick: () -> Unit) {
+private fun Pill(title: String, on: Boolean, color: Color, tag: String, ink: Color = Color.White, pick: () -> Unit) {
     Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         Text(
             title,
-            color = if (on) Color.White else LibraryColors.OnBackground, style = LibraryType.Caption, maxLines = 1,
+            color = if (on) ink else LibraryColors.OnBackground, style = LibraryType.Caption, maxLines = 1,
             modifier = Modifier.background(if (on) color else LibraryColors.Background, RoundedCornerShape(50))
                 .clip(RoundedCornerShape(50))
                 .testTag(tag)

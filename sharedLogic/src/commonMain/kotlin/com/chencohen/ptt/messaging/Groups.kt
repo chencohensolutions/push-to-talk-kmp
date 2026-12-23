@@ -47,6 +47,8 @@ internal class Groups(
     private val me: () -> EnrolledDevice?,
     private val publish: () -> Unit,
     private val onText: (Group, TextMessage) -> Unit,
+    /** Whether message [id] is private here ([Sender]'s). */
+    private val secret: (id: String) -> Boolean = { false },
     /** A clip's key in a group (a burst or a voice message): from [author], at the server's time. */
     private val onClip: (group: Group, author: String, clip: ClipContent, at: Long) -> Unit = { _, _, _, _ -> },
     private val onTyping: (Group, String, TypingContent) -> Unit,
@@ -624,7 +626,8 @@ internal class Groups(
         if (!fromOwner && !toOwner) return
         history.yourFace?.let { onYourFace(from.user, it) }
         var added = 0
-        for (item in history.items) {
+        for (sent in history.items) {
+            val item = sent.unsealed()
             if (item.id.isEmpty() || item.id.length > 64 || store.message(item.id) != null) continue
             val author = item.author.ifEmpty { if (item.fromSender) from.user else continue }
             if (group.member(author) == null && author != self.user) continue
@@ -632,7 +635,7 @@ internal class Groups(
                 TextMessage(
                     item.id, group.chat, outgoing = author == self.user, body = item.body.take(4_000), at = item.at, read = true,
                     status = MessageStatus.SENT, author = author, editedAt = item.editedAt.takeIf { it > 0 }, deleted = item.deleted,
-                    face = item.face, media = acceptMedia(item.media, from.device), replyTo = item.replyTo?.toRef(),
+                    face = item.face, media = acceptMedia(item.media, from.device), replyTo = item.replyTo?.toRef(), secret = item.privately != null,
                 )
             )
             added++
@@ -711,6 +714,7 @@ internal class Groups(
      * that is gone means a new key for everyone.
      */
     suspend fun send(id: String, content: Content, pushKind: Int, ephemeral: Boolean = false, pushUser: String = "", wakeSaving: Boolean = false) {
+        @Suppress("NAME_SHADOWING") val content = content.sealedIf(secret)
         val self = self()
         repeat(attempts) {
             var group = store.group(id) ?: throw GroupUnavailableException("No such group")
@@ -932,7 +936,7 @@ internal class Groups(
                 at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, author = author,
                 read = author == self.user, face = text.face, media = acceptMedia(content.media, envelope.senderDevice),
                 replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(),
-                voice = text.voice?.toRef(), sound = text.sound,
+                voice = text.voice?.toRef(), sound = text.sound, secret = content.privately != null,
             )
             onText(group, message)
         }

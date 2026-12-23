@@ -154,7 +154,8 @@ or H.265, not re-encoded) in Matroska (`BurstFile`, .mkv, the picture turned upr
 voice instead of 200 ms; the video decoder stays set up between bursts (drawing to a hidden surface until a view
 shows, then moved onto it), and is let go after a minute without a burst. It is
 emptied for each burst, and what it had told of its buffers before that is ignored (2026-12-23: a burst's key frame given
-to such a buffer was lost, and its pictures could stay black).
+to such a buffer was lost). The hidden surface asks for buffers a view can draw, since the decoder takes them along to the
+view: without that a push's video was often black there, on the emulators.
 
 **The floor is never stuck** (2026-11-23, hen: "something is blocking calling and sending"): a burst's segments
 always go out in order, one sender at a time (a race once sent a new one ahead of those recorded before the grant;
