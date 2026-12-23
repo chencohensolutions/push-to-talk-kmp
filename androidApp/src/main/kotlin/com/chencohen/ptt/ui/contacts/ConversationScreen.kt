@@ -1030,12 +1030,16 @@ private fun ConversationScreenIn(
         // starts with another reply now) is there no key to hold on to: then the next row in view that is still there
         // is put back where it was, in the same frame. At the chat's end its own rules stand (below).
         val rowsWere = remember(user) { arrayOfNulls<ChatRows>(1) }
+        // Whether the list was at the chat's end as the newest message came, with that message.
+        val endWas = remember(user) { arrayOfNulls<Pair<String?, Boolean>>(1) }
         if (rowsWere[0] !== rows) {
             val was = rowsWere[0]
             rowsWere[0] = rows
             if (was != null) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
                 val inView = list.layoutInfo.visibleItemsInfo
                 val first = inView.firstOrNull()
+                val newestId = rows.messages.lastOrNull()?.id
+                if (newestId != was.messages.lastOrNull()?.id) endWas[0] = newestId to was.atEnd(first?.key as? String, list.firstVisibleItemIndex)
                 if (first != null && first.index > 1 && (first.key as? String)?.let { it in rows.index } == false) {
                     val held = inView.firstOrNull { (it.key as? String)?.let { key -> key in rows.index } == true }
                     if (held != null) list.requestScrollToItem(rows.index.getValue(held.key as String), -held.offset)
@@ -1065,7 +1069,8 @@ private fun ConversationScreenIn(
             // when scrolled up, and my own sent reply is carried by the box's Send move (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
             val boxOut = boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed
             if (boxOut && newest.outgoing) return@LaunchedEffect
-            val atEnd = list.firstVisibleItemIndex <= 1 && !boxOut
+            val wasAtEnd = endWas[0]?.takeIf { it.first == newest.id }?.second == true
+            val atEnd = (wasAtEnd || list.firstVisibleItemIndex <= 1) && !boxOut
             if (atEnd || (newest.outgoing && newest.clip == null)) {
                 list.glideToEnd()
                 unseen = false

@@ -1083,6 +1083,13 @@ class ChatRows private constructor(
     /** A later part's row key ([ChatRow.Piece.key]): the row of the draft that started it, else its own. */
     fun partKey(piece: Replies.Piece): String = live.landedPart[piece.replies.first().id] ?: piece.key
 
+    /**
+     * Whether a list of these rows is at the chat's end, or one row from it: [first] is the key of its lowest row in view,
+     * [at] that row's place in the list, for one that isn't in these rows. Asked of the rows there were as a message comes:
+     * a video or an album adds several rows under the lowest one at once (2026-12-23).
+     */
+    fun atEnd(first: String?, at: Int): Boolean = (index[first] ?: at) <= 1
+
     /** Whether message [id] was a live draft on screen and has the draft's row (a [ChatRow.Landed]). */
     fun landed(id: String): Boolean = id in live.landedKey
 }
