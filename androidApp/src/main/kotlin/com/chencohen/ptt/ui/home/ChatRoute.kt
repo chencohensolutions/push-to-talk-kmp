@@ -378,8 +378,8 @@ internal fun ChatRoute(
     val groupFaces = batterySettings.groupFaces(chat)
     val faceBattery = remember(batteries, batterySettings, minute) { { u: String -> batterySettings.faceBattery(chat, batteries[u], System.currentTimeMillis()) } }
     val faceStatus = remember(peerStatus, groupFaces) { { u: String -> if (groupFaces) peerStatus(u) else null } }
-    // The chat's options drawer and button (2026-12-01, hen; 2026-12-02, Fable's menu): not on the Talk tab (embedded)
-    // and not in the floating chat. What is on ends by itself (Quiet's hour, the silence): looked at again the moment it does.
+    // The chat's options drawer and button (2026-12-01, hen; 2026-12-02, Fable's menu), on the Talk screen too
+    // (2026-12-23, hen: "make the bottom like the chat screen"); not in the floating chat. What is on ends by itself (Quiet's hour, the silence): looked at again the moment it does.
     var toneNow by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
     val voiceUntil = slice.talk.dismissed[chat] ?: 0L
     // Until when what I send arrives without sound (2026-12-16, hen chose C; ChatBeeps.quietUntil), and Sound for the next message.
@@ -413,7 +413,7 @@ internal fun ChatRoute(
     var togetherNear by remember(chat) { mutableStateOf(emptySet<String>()) }
     val togetherHere = same(candidates.filter { it in togetherAll }.map(nameOfPerson))
     val chatOptions = remember(batterySettings, toneNow, voiceUntil, busyUntil, soundNext, chat, optionsName, messaging, host, togetherHere, candidates, headerVolume) {
-        if (writeHint != null) null else com.chencohen.ptt.ui.contacts.ChatOptionsUi(
+        com.chencohen.ptt.ui.contacts.ChatOptionsUi(
             view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow, voiceUntil, busyUntil, soundNext),
             name = optionsName,
             user = chat.takeIf { !isGroup },
@@ -437,7 +437,7 @@ internal fun ChatRoute(
     }
     // Who here saves battery (2026-12-22, hen; BatterySaver): the header's line and the note over the writing box.
     val chatSaving = remember(slice.saving, slice.memberNames, contact?.name, messaging, chat) {
-        if (writeHint != null) null else com.chencohen.ptt.ui.talk.ChatSavingUi(slice.saving, isGroup, nameOfPerson) { messaging.connectAnyway(chat) }
+        com.chencohen.ptt.ui.talk.ChatSavingUi(slice.saving, isGroup, nameOfPerson) { messaging.connectAnyway(chat) }
     }
     CompositionLocalProvider(
         com.chencohen.ptt.ui.contacts.LocalChatOptions provides chatOptions,

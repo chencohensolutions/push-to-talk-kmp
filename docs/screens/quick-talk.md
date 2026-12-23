@@ -74,6 +74,14 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
   the latest.
 - **No contact or group yet:** the cards, "No chats yet. Add a contact by scanning their QR code." and **New chat**.
 
+- **The bottom is the chat's** (2026-12-23, hen: "in talk screen, make the bottom like the chat screen"): the chosen
+  chat's writing line and Push row, drawn as in [the chat](conversation.md): the options button at the line's start (its
+  drawer is that chat's), the wide box with + and the camera inside it, and under it Silence, Push with its camera and
+  lock halves, and Hang up. The note about someone saving battery stands over the box as there. Two things differ: the
+  box says "Message to Dana", and a touch on it opens the chat, writing; and Push is always here, whatever the chat's
+  **Show talk button** says. Before, the box was narrow with + beside it, there was no options button, and Push had the
+  slides up and left.
+
 What follows is the screen as it was before, as the Talk tab of the Quick talk chats; the stage keeps what is said of
 the chosen row.
 

@@ -116,8 +116,8 @@ gets this notification instead of updating by itself. While it still shows, a ne
 The Play build (from Google Play) says the same, "Talk 1.5.0 is available", "Tap to update.", on every `app_update`
 push whose release is newer than the app, whether or not Play shows the build yet; the tap opens Play's update dialog
 (one tap, and Play downloads in the background) or, while Play doesn't show it yet, Talk's page in the Play Store with
-its Update. When Play has downloaded it while Talk is off screen and something is going on (a call, talk), "Talk 1.5.0
-is ready to install", "Tap to restart Talk and finish the update."; with nothing going on it installs by itself.
+its Update. Once downloaded it installs by itself, after a call or talk that is going on; only when Play fails to
+install it off screen, "Talk 1.5.0 is ready to install", "Tap to restart Talk and finish the update."
 
 ## Sending (2026-12-06, hen: "i want to be able to push send before everything uploaded and forget about it")
 

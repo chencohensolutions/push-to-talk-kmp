@@ -25,6 +25,8 @@ import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,9 +42,10 @@ import kotlinx.coroutines.launch
  * learns of the build only hours later. So what the server says is shown at once: the notification "Talk x is
  * available. Tap to update.", the home card and Settings › App updates. The tap opens Play's "Update?" dialog when
  * Play has the build (one tap; Play downloads in the background while Talk goes on), else Talk's page in the Play
- * Store, which makes Play look again and whose Update is the one tap ([PlayUpdate.asked]). Once downloaded, off screen
- * with nothing going on it installs at once; otherwise the card, Settings (and, off screen, a notification) say "Talk
- * x is ready to install", and Restart installs it ([PlayUpdate.downloaded]). Opening Talk offers Play's dialog by itself
+ * Store, which makes Play look again and whose Update is the one tap ([PlayUpdate.asked]). Once downloaded it installs
+ * by itself (2026-12-23, hen: no second tap), at once or as soon as it cuts nothing off ([installWhenFree],
+ * [PlayUpdate.downloaded]); until then the card and Settings say "Talk x is ready to install", and Restart installs it
+ * now. Opening Talk offers Play's dialog by itself
  * once per version when nothing is going on. Every other build leaves this alone (AppUpdates updates the GitHub build,
  * a debug build never updates).
  */
@@ -52,6 +55,7 @@ object PlayUpdates {
     private const val KEY_OFFERED = "play_offered_code"
     private const val NOTIFICATION_ID = 51
     private const val REQUEST = 4711
+    private const val LOOK_AGAIN_MS = 2_000L
 
     private val _state = MutableStateFlow(PlayProgress.NONE)
 
@@ -60,6 +64,12 @@ object PlayUpdates {
     val currentState: PlayProgress get() = _state.value
 
     @Volatile private var manager: AppUpdateManager? = null
+
+    /** Home or App updates is the page in front, with nothing unsent on it: a restart there loses nothing (HomeApp). */
+    @Volatile var restPage = false
+
+    /** The wait for a moment to install the downloaded build ([installWhenFree]). */
+    private var waiting: Job? = null
 
     /** The Play build: not debuggable, and R.bool.self_update false. */
     fun applies(context: Context) =
@@ -77,13 +87,8 @@ object PlayUpdates {
                     }
                     InstallStatus.DOWNLOADED -> {
                         _state.update { s -> s.copy(percent = null, downloaded = true) }
-                        val step = PlayUpdate.downloaded(AppUpdates.onScreen(), talkQuiet(app))
-                        Log.i(TAG, "Play downloaded the update: ${step.name.lowercase()}")
-                        if (step == PlayStep.INSTALL) {
-                            install(app)
-                        } else if (!AppUpdates.onScreen()) {
-                            notify(app, _state.value.release?.version, ready = true)
-                        }
+                        Log.i(TAG, "Play downloaded the update")
+                        installWhenFree(app, onScreenToo = true)
                     }
                     InstallStatus.FAILED, InstallStatus.CANCELED -> {
                         Log.w(TAG, "Play's download ended: ${state.installStatus()} (${state.installErrorCode()})")
@@ -93,6 +98,26 @@ object PlayUpdates {
                 }
             })
             manager = it
+        }
+    }
+
+    /**
+     * Installs the downloaded build as soon as [PlayUpdate.downloaded] lets it, looking again every two seconds: the
+     * user already said yes in Play's dialog, so nothing asks again. [onScreenToo] false: only once Talk is left (a
+     * build found waiting as Talk opens: whoever opens Talk wants to use it).
+     */
+    private fun installWhenFree(app: TalkApp, onScreenToo: Boolean): Unit = synchronized(this) {
+        if (waiting?.isActive == true) return
+        waiting = app.scope.launch {
+            while (_state.value.downloaded) {
+                val rest = onScreenToo && restPage && MainActivity.onScreen
+                if (PlayUpdate.downloaded(AppUpdates.onScreen(), rest, talkQuiet(app)) == PlayStep.INSTALL) {
+                    Log.i(TAG, "installing Play's update by itself")
+                    install(app)
+                    return@launch
+                }
+                delay(LOOK_AGAIN_MS)
+            }
         }
     }
 
@@ -133,7 +158,7 @@ object PlayUpdates {
 
     /**
      * Talk on screen ([asked]: the notification's tap, Update or Restart): [PlayUpdate.asked]. By itself: a downloaded
-     * build shows Restart, a new build is offered once per version when nothing is going on, [PlayUpdate.opened].
+     * build shows Restart and installs once Talk is left, a new build is offered once per version when nothing is going on, [PlayUpdate.opened].
      */
     fun onStart(activity: Activity, asked: Boolean) {
         val app = activity.application as TalkApp
@@ -152,7 +177,8 @@ object PlayUpdates {
             }
             Log.i(TAG, "Play answered $answer (version ${info.availableVersionCode()}): ${step.name.lowercase()}")
             when (step) {
-                PlayStep.NOTHING, PlayStep.SHOW_READY -> Unit
+                PlayStep.NOTHING -> Unit
+                PlayStep.SHOW_READY -> installWhenFree(app, onScreenToo = false)
                 PlayStep.STORE_PAGE -> openStore(activity)
                 PlayStep.INSTALL -> install(app)
                 PlayStep.PLAY_SCREEN -> {
@@ -178,10 +204,16 @@ object PlayUpdates {
         else -> PlayAnswer.NONE
     }
 
-    /** Installs the downloaded build: Play restarts Talk on it (off screen, it installs with nothing to see). */
+    /**
+     * Installs the downloaded build: Play restarts Talk on it (off screen, it installs with nothing to see). When Play
+     * can't, the card's Restart tries again, and off screen a notification says so.
+     */
     private fun install(app: TalkApp) {
         NotificationManagerCompat.from(app).cancel(NOTIFICATION_ID)
-        manager(app).completeUpdate().addOnFailureListener { Log.w(TAG, "installing Play's update", it) }
+        manager(app).completeUpdate().addOnFailureListener {
+            Log.w(TAG, "installing Play's update", it)
+            if (!AppUpdates.onScreen()) notify(app, _state.value.release?.version, ready = true)
+        }
     }
 
     /** Talk's page in the Play Store app (the browser's when there is none): its Update is the one tap. */
@@ -207,7 +239,7 @@ object PlayUpdates {
         return null
     }
 
-    /** "Talk x is available. Tap to update.", or once downloaded "Talk x is ready to install. Tap to restart Talk." */
+    /** "Talk x is available. Tap to update.", or when installing by itself failed "Talk x is ready to install. Tap to restart Talk." */
     private fun notify(app: TalkApp, version: String?, ready: Boolean) {
         if (app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(

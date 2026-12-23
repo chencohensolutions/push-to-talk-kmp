@@ -338,9 +338,10 @@ notification, and you tap to update."), and **Check now** (asks the server, whic
 
 The Play build (from Google Play) has no switch: "Talk 1.5.0 is available", "Tap to update through Google Play"
 (Play's dialog, which downloads in the background, or Talk's page in the Play Store while Play doesn't show the build
-yet); "Downloading the update… 40%"; "Talk 1.5.0 is ready to install", "Tap to restart Talk and finish the update.";
+yet); "Downloading the update… 40%", then it installs by itself and Talk restarts; while a call or talk goes on,
+"Talk 1.5.0 is ready to install", "Tap to restart Talk and finish the update." (it installs by itself after);
 or "Talk is up to date", "Google Play installs Talk's updates."; and **Check now**. The home screen's card shows the
-same (Update, then Restart; nothing while it downloads).
+same (Update; nothing while it downloads; Restart only while the install waits).
 
 
 - **Privacy › Show in Android Contacts** (2026-11-22, hen; off by default; asks for Contacts): a "Talk" account in

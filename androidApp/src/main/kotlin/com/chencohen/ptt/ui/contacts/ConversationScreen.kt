@@ -1168,8 +1168,9 @@ private fun ConversationScreenIn(
         val canWrite = canWriteHere(group, contact)
         // The writing bubble itself (not its padded row): where the box that travels into a thread starts from, and returns to.
         draft.onPlaced = { boxUi.composer = it }
-        // The chat screen's writing box is the pill (2026-12-21, hen); not the floating chat's nor the Talk tab's.
-        val pillHere = split == null && !embedded && stage == null && writeOpens == null
+        // The chat screen's writing box is the pill (2026-12-21, hen), and the Talk screen's ([stage]; 2026-12-23, hen:
+        // "make the bottom like the chat screen"); not the floating chat's.
+        val pillHere = split == null && (stage != null || (!embedded && writeOpens == null))
         boxUi.homePill = pillHere
         boxUi.homeLead = if (pillHere && actions.attach != null) WRITE_PILL_LEAD else 0.dp
         // While a box is out the travelling box is the bubble; the + beside it fades with the move (ReplyBoxMotion.composerSide).
@@ -2821,7 +2822,7 @@ private fun ConversationScreenIn(
                     }
                 }
                 // Someone here saves battery (2026-12-22, hen chose "A: note above the text box").
-                com.chencohen.ptt.ui.talk.SaverNote(canWrite && split == null && stage == null && threadSheet == null && pageSheet == null)
+                com.chencohen.ptt.ui.talk.SaverNote(canWrite && split == null && threadSheet == null && pageSheet == null)
                 // A new reply: writing at once.
                 LaunchedEffect(actions.replying) { if (actions.replying != null && canWrite && !sheetQuiet) draft.editing = true }
                 val page = LibraryColors.Background
@@ -2895,8 +2896,8 @@ private fun ConversationScreenIn(
                     // Show talk button off for this chat (2026-12-04, hen: "hide the push button from chat so i don't
                     // send my mistake audio"): no Push and no row under the writing line, the chat takes its room. The
                     // row comes back while something here needs it: my push going out, a voice message recording, a
-                    // Hang up. Only the full chat (with the options button); the floating chat and the Talk tab keep Push.
-                    val pushShown = LocalChatOptions.current?.view?.showPush != false || split != null ||
+                    // Hang up. Only the full chat; the floating chat and the Talk screen keep Push.
+                    val pushShown = LocalChatOptions.current?.view?.showPush != false || split != null || stage != null ||
                         talkingHere || handsFree || recordingVoice || hangUpsNow.isNotEmpty()
                     Box(
                         // Clipped only while folding away for the keyboard: otherwise the slide-up target above the Talk
@@ -2936,8 +2937,8 @@ private fun ConversationScreenIn(
                             // it, a swipe or Back sends it away.
                             oneLine = split != null,
                             // Push with two halves, the chat's screen and the floating chat alike (PushHalves; 2026-12-21,
-                            // hen: "i also want in chat screen to use the same push button ux"). Not the Talk tab ([stage]), which keeps its own.
-                            half = !inCard && stage == null,
+                            // hen: "i also want in chat screen to use the same push button ux"), and the Talk screen (2026-12-23, hen).
+                            half = !inCard,
                             urgent = here.mine?.urgent == true,
                             cantHear = someoneCantHear,
                             ring = here.pushRing,
@@ -2945,10 +2946,13 @@ private fun ConversationScreenIn(
                             hangUps = hangUpsNow,
                             hangUp = actions.hangUp ?: {},
                             ownTouch = actions.ownTouch,
-                            // Where the chat has the options button, their silence lives in its drawer (2026-12-02,
-                            // hen: Fable's menu): no Silence beside Push, and Push stays red while they are silenced.
-                            silenced = if (LocalChatOptions.current != null) false else here.muted,
-                            silence = if (LocalChatOptions.current != null) null else actions.silence,
+                            // Silence beside Push here too (2026-12-23, hen: "add silent button near the push button"; from
+                            // 2026-12-02 it was only in the options drawer, which still has it, with its lengths). Where
+                            // the chat has its options, Push stays red and works while they are silenced: a silence set
+                            // there can last until I turn it off, and it only stops me hearing them.
+                            silenced = here.muted,
+                            silence = actions.silence,
+                            silencedPush = LocalChatOptions.current == null,
                             // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop
                             // (the store's: Lock(VIDEO)).
                             lock = {
