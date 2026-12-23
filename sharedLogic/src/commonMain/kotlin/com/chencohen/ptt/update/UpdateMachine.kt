@@ -32,10 +32,13 @@ enum class ConfirmBy {
 
 /** The background update's next step ([UpdateMachine.unattended]). */
 enum class UnattendedStep {
-    /** Nothing to do (a debug build, automatic updates off, no offer): the work is done. */
+    /** Nothing to do (automatic updates off, no offer): the work is done. */
     NOTHING,
 
-    /** Install unknown apps is off: only the user can turn it on; tell them once ([AppUpdate.notify]). */
+    /**
+     * Only the user can go on: Install unknown apps is off, or this is a branch's build, which waits for their tap.
+     * Tell them once ([AppUpdate.notify]).
+     */
     NOTIFY_ONCE,
 
     /** Busy (a check, a download or an install on), or the app in use: try again later. */
@@ -69,11 +72,12 @@ object UpdateMachine {
 
     /**
      * Updates with nobody's help (2026-11-22, hen): the background work's next step for [offer] with automatic updates
-     * ([automatic]) on, when [canInstall], nothing [busy] and the app not [inUse] (on screen, or talk not quiet).
+     * ([automatic]) on, when [canInstall], nothing [busy] and the app not [inUse] (on screen, or talk not quiet). A
+     * [branch]'s build is never replaced by itself: what is being tried may not be in main yet (2026-12-23, hen).
      */
-    fun unattended(debug: Boolean, automatic: Boolean, offer: AppRelease?, canInstall: Boolean, busy: Boolean, inUse: () -> Boolean): UnattendedStep = when {
-        debug || !automatic || offer == null -> UnattendedStep.NOTHING
-        !canInstall -> UnattendedStep.NOTIFY_ONCE
+    fun unattended(branch: Boolean, automatic: Boolean, offer: AppRelease?, canInstall: Boolean, busy: Boolean, inUse: () -> Boolean): UnattendedStep = when {
+        !automatic || offer == null -> UnattendedStep.NOTHING
+        branch || !canInstall -> UnattendedStep.NOTIFY_ONCE
         busy -> UnattendedStep.LATER
         inUse() -> UnattendedStep.LATER
         else -> UnattendedStep.DOWNLOAD

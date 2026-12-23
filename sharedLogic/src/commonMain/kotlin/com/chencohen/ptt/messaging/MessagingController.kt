@@ -377,9 +377,9 @@ class MessagingController internal constructor(
     /** Editing [id] live (null: cancelled). */
     fun editLive(id: String, text: String?, selStart: Int = -1, selEnd: Int = -1) = onWork { messaging.editLive(id, text, selStart, selEnd) }
 
-    /** Typing to [user] started or stopped (the screen throttles it). */
+    /** The writing box to [user] has words and the focus, or no longer (Messaging.typing keeps it told meanwhile). */
     fun typing(user: String, typing: Boolean) {
-        scope.launch { withContext(work) { messaging.sendTyping(user, typing) } }
+        scope.launch { withContext(work) { messaging.typing(user, typing) } }
     }
 
     fun refreshPresence() {

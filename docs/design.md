@@ -292,9 +292,11 @@ and tells (docs/screens/conversation.md, Tell me when; It arrives is the server'
 reader's own other phones (`destination`), which mark those texts read and take their notification down. A read
 receipt that can't go yet (a notification's Mark as read while offline) waits for the connection.
 
-**Typing** (`TypingContent`) goes with `PushKind.NONE`, only while connected: started at most every 4 s while the line
-has text, stopped when it empties, after 6 s without typing, or by the text itself; the other side shows "typing…"
-for at most 8 s (`TYPING_FOR`).
+**Typing** (`TypingContent`) goes with `PushKind.NONE`, only while connected: from when the writing box has the focus
+and text, told again every 5 s (`KEEP_WRITING`) until 30 s pass with nothing written (`WRITE_IDLE`; 2026-12-23,
+hen; a pause of 6 s used to end it); the next letter starts it again. It stops too when the box empties or loses the focus, when the app goes to the back
+(and starts again as it comes back), or by the text itself; the other side shows "typing…" for at most 8 s after the
+last one (`TYPING_FOR`). The screens only say when a box is written in and when it no longer is (`Messaging.typing`).
 
 **Presence.** On each connection `refreshPresence` asks `presence(contacts)`, and `Presence` frames on `/ws`
 (`RelaySocket`'s `onPresence`) keep `MessagingState.presence` current: the conversation's header says "online" or
@@ -727,15 +729,18 @@ the states and what comes next (a check's answer, the background work's step, th
   the `SERVER_DISPATCH_TOKEN` secret, run by the server PC's runner; ptt-server's docs/install.md, "Test builds"), so
   a merge reaches them minutes after; they also ask GitHub's
   API each hour (WorkManager, the same constraints), each time the app comes to the screen, and on Check now. A debug build's version code is
-  1000000000 plus the number of commits it is built on (`build.gradle.kts`; "fast" too; a shallow clone or
-  `-PversionCode` keeps the release code), and `build.yml` writes it in the release's notes ("Version code: N"):
+  1000000000 plus ten for each of main's commits it is built on, and one for each of a branch's own, nine at most
+  (`build.gradle.kts`; "fast" too; a shallow clone or `-PversionCode` keeps the release code), and `build.yml` writes it in the release's notes ("Version code: N"):
   `AppUpdate.testBuildOffer` offers it only when higher than the phone's, with the asset's SHA-256 from GitHub's
-  `digest`. A later main is higher; a Mac build of a branch is higher than the main it came from until a later merge
-  passes it. Then it downloads, checks and installs exactly as a release would (automatic or Update, Settings' rows),
+  `digest`. A Mac build of a branch is higher than the main it came from, and main's next build is higher than both
+  (2026-12-23: branch commits used to count as main's, so a phone with a branch build stopped updating). Then it downloads, checks and installs exactly as a release would (automatic or Update, Settings' rows),
   shown as "1.4.84 build 5123". On any `app_update` push it looks at debug-latest, not the server's release. It
   registers with `registerPush`'s `testBuild`, so the server pushes only test builds for main (2026-12-12, hen: "update
-  only my phone"). Installing an older build over it by hand
-  needs `adb install -r -d`.
+  only my phone"). A branch's build (its code doesn't end in 0, `AppUpdate.branchBuild`) isn't replaced by itself
+  (2026-12-23, hen): main's next build shows as the home card and a notification, once per build, and installs when
+  Update or the notification is tapped, whatever Install updates automatically says. After that updates are automatic
+  again. Installing an older build over it by hand
+  needs `adb install -r -d` (the data stays); never raise a version code for it, or the phone stops updating.
 - **The Play build** (build type `play`, 2026-11-30, hen: Google Play's internal testing; `./gradlew
   :androidApp:bundlePlay`, and each release attaches `talk-<version>-play.aab`): the release build without updating
   itself, as Play's rules ask. `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`,
@@ -750,10 +755,14 @@ the states and what comes next (a check's answer, the background work's step, th
   `appRelease` is newer than the app (`PlayUpdate.newer`), and the home card and Settings › App updates show the same.
   The tap (`PlayUpdate.asked`) opens Play's "Update?" dialog when Play has the build (one tap; Play downloads it in the
   background while Talk goes on, Settings shows how far), else Talk's page in the Play Store, which makes Play look
-  again and whose Update is the one tap. When the download ends (`PlayUpdate.downloaded`): off screen with nothing
-  going on, Talk installs it at once (`completeUpdate`, which installs in the background then); otherwise the home
-  card and Settings say "Talk 1.5.0 is ready to install" with Restart (off screen, a notification says it too), and
-  Restart installs it and Play reopens Talk. Opening Talk by itself (`PlayUpdate.opened`) offers Play's dialog once per
+  again and whose Update is the one tap. When the download ends it installs by itself (`completeUpdate`; 2026-12-23,
+  hen: no second tap to install; Google recommends asking before the restart, but doesn't require it), as soon as it
+  cuts nothing off (`PlayUpdate.downloaded`, looked at every 2 s by `PlayUpdates.installWhenFree`): no call or talk,
+  and Talk off screen (it installs with nothing to see) or on home or App updates with no pictures left unsent (Play
+  shows its full-screen install and reopens Talk). Until then, in a chat, filming or in a call, the home card and
+  Settings say "Talk 1.5.0 is ready to install" with Restart, which installs it now. A downloaded build found as Talk
+  opens (its process was stopped before installing) waits until Talk is left. If Play fails to install it off screen,
+  a notification offers Restart. Play's own dialog can't be skipped: Play always asks once. Opening Talk by itself (`PlayUpdate.opened`) offers Play's dialog once per
   version and only when nothing is going on. Nothing is required: the dialog can be declined, and the card stays.
   Play has a build a few minutes after it is uploaded to a testing track; its in-app answer can lag behind for hours,
   which is what the Store page covers.

@@ -60,11 +60,17 @@ object AppUpdate {
     /**
      * Test builds (2026-12-12, hen: "i want the test release to auto update also"). A debug build updates itself from
      * CI's rolling `debug-latest` prerelease, the newest build of main, signed with the same debug key. Every debug
-     * build's version code is [TEST_BUILD_BASE] plus the number of commits it is built on (androidApp/build.gradle.kts),
-     * so a later main is a higher code, and a build on a branch is higher than the main it started from. The release's
-     * notes carry its code on a line "Version code: N" (build.yml).
+     * build's version code is [TEST_BUILD_BASE] plus ten for each of main's commits it is built on, and up to nine for a
+     * branch's own (androidApp/build.gradle.kts), so a build on a branch is higher than the main it started from, and
+     * main's next build is higher than both. The release's notes carry its code on a line "Version code: N" (build.yml).
      */
     const val TEST_BUILD_BASE = 1_000_000_000L
+
+    /**
+     * Whether a test build with this version [code] was built on a branch, with commits main doesn't have: main's own
+     * builds end in 0. It waits for a tap on Update (2026-12-23, hen: a build being tried isn't replaced by itself).
+     */
+    fun branchBuild(code: Long): Boolean = code > TEST_BUILD_BASE && (code - TEST_BUILD_BASE) % 10 != 0L
 
     /** The "Version code: N" line of debug-latest's notes; null without one. */
     fun testBuildCode(notes: String): Long? =
@@ -73,7 +79,7 @@ object AppUpdate {
     /**
      * debug-latest, if it is a build to offer this test build ([currentCode], its own version code): its APK [apkUrl]
      * (https), its [digest] as GitHub gives it ("sha256:<64 hex>"), a test build's code ([code]) above [currentCode].
-     * The version shown is "<versionName> build <commits>".
+     * The version shown is "<versionName> build <code above the base>".
      */
     fun testBuildOffer(versionName: String, code: Long?, apkUrl: String, size: Long, digest: String?, notes: String, currentCode: Long): AppRelease? {
         code ?: return null

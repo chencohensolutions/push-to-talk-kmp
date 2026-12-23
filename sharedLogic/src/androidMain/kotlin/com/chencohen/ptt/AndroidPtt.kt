@@ -625,13 +625,13 @@ fun liveState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen
 /** Typing to [chat] started or stopped, from outside the screens (the quick-reply window). */
 fun sendTyping(context: Context, chat: String, typing: Boolean) {
     val messaging = hub(context)
-    background.launch { messaging.sendTyping(chat, typing) }
+    background.launch { messaging.typing(chat, typing, com.chencohen.ptt.messaging.Messaging.WRITES_WINDOW) }
 }
 
 /** Live typing from the quick-reply window: its line to [chat] is [text] now ("" when sent or emptied). */
 fun sendDraft(context: Context, chat: String, text: String, selStart: Int = -1, selEnd: Int = -1) {
     val messaging = hub(context)
-    background.launch { if (text.isEmpty()) messaging.draftDone(chat) else messaging.draft(chat, text, selStart, selEnd) }
+    background.launch { if (text.isEmpty()) messaging.draftDone(chat, com.chencohen.ptt.messaging.Messaging.WRITES_WINDOW) else messaging.draft(chat, text, selStart, selEnd) }
 }
 
 /** Edit my sent text from the quick-reply window (2026-11-24, hen). */

@@ -70,7 +70,7 @@ Status) and **On this phone** (Show in Android Contacts, below).
   contact as you write it, letter by letter, deletions too, before Send; they see it as an outlined bubble laid out like
   the message (their text, their caret, the time now) that turns into the message. End to end encrypted like a message, live only: an ephemeral Send (never stored on the
   server, never pushed, missed by a phone that isn't connected), about ten updates a second at most, and again every
-  ten seconds while it stays. Off: the contact sees only "typing…".
+  five seconds while the writing box has the focus and words in it, for up to 30 seconds after the last change. Off: the contact sees only "typing…".
 
 - **Show when I’m online** (a switch since 2026-12-05, hen; `settings-presence`): "Contacts see when you’re online and
   when you were last seen" or "Nobody sees when you’re online, and you don’t see theirs. Read marks follow each chat’s
@@ -333,14 +333,15 @@ Its own page (its row on Settings shows the first line). Where the app's update 
 update…"; "Talk 1.2.0 is available", tap to update; "Downloading Talk 1.2.0… 40%"; "Installing…"; "Allow Talk to
 install updates" when Android's Install unknown apps is off; "Update failed: <why>", tap to try again),
 **Install updates automatically** (a switch, on: "When nothing is going on: no call or talk, the app closed. Off: a
-notification, and you tap to update."), and **Check now** (asks the server, which watches the releases). A test (debug) build shows the same rows, for CI's newest build of main (debug-latest) instead of the releases. How updates work: [design.md](../design.md),
+notification, and you tap to update."), and **Check now** (asks the server, which watches the releases). A test (debug) build shows the same rows, for CI's newest build of main (debug-latest) instead of the releases; a test build of a branch, not yet in main, always waits for the tap. How updates work: [design.md](../design.md),
 "App updates".
 
 The Play build (from Google Play) has no switch: "Talk 1.5.0 is available", "Tap to update through Google Play"
 (Play's dialog, which downloads in the background, or Talk's page in the Play Store while Play doesn't show the build
-yet); "Downloading the update… 40%"; "Talk 1.5.0 is ready to install", "Tap to restart Talk and finish the update.";
+yet); "Downloading the update… 40%", then it installs by itself and Talk restarts; while a call or talk goes on,
+"Talk 1.5.0 is ready to install", "Tap to restart Talk and finish the update." (it installs by itself after);
 or "Talk is up to date", "Google Play installs Talk's updates."; and **Check now**. The home screen's card shows the
-same (Update, then Restart; nothing while it downloads).
+same (Update; nothing while it downloads; Restart only while the install waits).
 
 
 - **Privacy › Show in Android Contacts** (2026-11-22, hen; off by default; asks for Contacts): a "Talk" account in

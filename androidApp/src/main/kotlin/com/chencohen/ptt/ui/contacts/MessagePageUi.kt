@@ -130,7 +130,7 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(leaving) { if (leaving) { editing = false; focusManager.clearFocus() } }
     ComposeBubble(
-        text = text, editing = editing && !leaving, focus = focus, startEditing = { editing = true }, focused = { editing = true }, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
+        text = text, editing = editing && !leaving, focus = focus, startEditing = { editing = true }, focused = { editing = true }, hasFocus = { boxUi?.hasFocus = it }, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
         modifier = modifier.graphicsLayer { alpha = if (seated()) 1f else 0f }.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp)
             .testTag("$scope-box-$item"),
         bubbleModifier = Modifier.onPlaced { onBubble?.invoke(it) },

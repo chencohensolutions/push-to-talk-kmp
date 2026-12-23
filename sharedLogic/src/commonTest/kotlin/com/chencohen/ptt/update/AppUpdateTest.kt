@@ -79,6 +79,24 @@ class AppUpdateTest {
     }
 
     @Test
+    fun mainsNextBuildPassesABranchBuild() {
+        val url = "https://github.com/x/releases/download/debug-latest/talk-debug.apk"
+        fun offered(main: Long, phone: Long) =
+            AppUpdate.testBuildOffer("1.4.102", main, url, 1, "sha256:" + sha.lowercase(), "", phone) != null
+        // Main's 1521st commit, over a branch of its 1520th with nine or more commits of its own.
+        assertTrue(offered(1_000_015_210L, 1_000_015_209L))
+        assertFalse(offered(1_000_015_200L, 1_000_015_201L), "the main the branch started from")
+        assertTrue(offered(1_000_015_210L, 1_000_001_652L), "a build from before the ten per commit")
+    }
+
+    @Test
+    fun aBranchBuildIsKnownByItsCode() {
+        assertTrue(AppUpdate.branchBuild(1_000_015_213L))
+        assertFalse(AppUpdate.branchBuild(1_000_015_210L), "main's own build")
+        assertFalse(AppUpdate.branchBuild(1_004_083L), "a release's code")
+    }
+
+    @Test
     fun noTestBuildToOffer() {
         val url = "https://github.com/x/releases/download/debug-latest/talk-debug.apk"
         val digest = "sha256:" + sha.lowercase()

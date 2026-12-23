@@ -3,7 +3,7 @@ package com.chencohen.ptt.talk.live
 import kotlin.math.abs
 
 /**
- * Push with two halves, the chat's screen and the floating chat alike: a capsule on both sides of Push, the camera
+ * Push with two halves, the chat's screen, the Talk screen (2026-12-23) and the floating chat alike: a capsule on both sides of Push, the camera
  * (hands-free video) in its left half and the lock (hands-free voice) in its right half, on the screen's left and
  * right in either language (the row is laid out left to right).
  *
@@ -24,7 +24,7 @@ import kotlin.math.abs
  *
  * The motion ([travel], [near]): Push's circle goes with the thumb along the capsule, the half it nears grows and
  * brightens, the other fades; on the half (one buzz) it docks there, and springs back to the middle when let go.
- * The Talk tab and the lock view keep [PushOffer.CHAT]'s targets and [MuteGesture]'s slide up.
+ * The lock view keeps [PushOffer.CHAT]'s targets and [MuteGesture]'s slide up.
  */
 object PushHalves {
     /** The left half: the camera. */

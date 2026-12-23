@@ -76,12 +76,17 @@ on as the minute turns while it shows (`ChatRow.LiveDraft.time`, from `ChatWords
 `ChatRowsController` works the rows out again at each `ChatRows.nextMinute` while a draft shows). With no letters yet it
 is a one-word message's size: the caret and the time. A reply being written shows in its thread instead (see
 Replies, "Writing in a thread, live"). Updated as they write, deletions
-too; the message replaces it, and it fades 20 s after their last change. Both "typing…" (8 s after their last
+too; the message replaces it. It stays while their writing box has the focus and words in it
+(2026-12-23, hen: "the live typing bubble should stay as long as the textbox is focused and have some text"; a pause
+of 6 s took it away, and the next keep-alive brought it back), until 30 s pass with nothing written (hen the same
+day: "a timeout of a minute of inactivity", then "or 30 seconds"; `WRITE_IDLE`; the next letter brings it back), and goes at once when they empty the box, leave it or the
+chat, or their app goes to the back (back in front, it shows again). Android: `TellWriting`, for the chat's box and a
+reply's; `Messaging.typing` tells it again every 5 s (`KEEP_WRITING`). When their phone goes silent both "typing…" (8 s after their last
 signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
 on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
-before the draft's 20 s, so her last draft stayed). Words left in the line and only kept alive (the same words, no change) for 2 minutes
-(`Messaging.STALE_DRAFT_MS`) no longer keep the draft or "typing…" showing, whatever the other app sends; and the sender
-keeps them alive only while its app is in front, and for those 2 minutes at most.
+before the draft's 20 s, so her last draft stayed). Whatever
+their phone says, or fails to, this phone too takes a draft away once its words and caret are the same for 30 s
+(`Messaging.STALE_DRAFT_MS`), so none shows for good.
 A growing draft stays in view when the list is at the bottom; when the message comes, the draft turns into it in place
 (250 ms: the caret goes and the faint fill turns solid in one move; the text and the time stay exactly where they are,
 the time now the message's own, written the same way, so at most its digits change), in the chat and the quick-reply
@@ -615,12 +620,13 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   With several it carries their number, and a tap opens the menu above it: a row per chat (its face or letter on its
   bubble colour, its name) ending that call alone, and **Hang up all**; it stays while any row is left. In the floating
   chat a touch on the menu counts as one on the window. Nobody else live: no button. It comes and goes in one 300 ms
-  move. **Silence** (2026-12-01, hen) stands right beside Push on its left where the chat has no options button (the
-  Talk tab, the floating chat): this chat's 5-minute mute, a crossed-out bell, grey, lit teal while on; then Push is
-  grey with a crossed microphone and a tap on either turns it off, sending nothing. It steps aside only while Push's
-  side target, or Mute's camera off, shows in its place. On the Talk tab it is the chosen chat's, in the floating chat
-  its chat's. In a chat with the options button it is gone (2026-12-02, hen: Fable's menu): their silence is in the
-  options drawer's "When <name> sends to me", and Push stays red while they are silenced. Push stays in the middle: the two halves beside it
+  move. **Silence** (2026-12-01, hen) stands right beside Push on its left (`chat-silence`), in the chat, on the Talk
+  screen and in the floating chat: this chat's 5-minute mute, a crossed-out bell, grey, lit teal while on; a tap on it
+  again turns it off. (From 2026-12-02 to 2026-12-23 the chat had it only in the options drawer; hen: "add silent button
+  near the push button". The drawer's **Silence** is still there, the same silence with its lengths: one set there lights
+  this button, and a tap here ends their voice's part of it.) In the chat and on the Talk screen Push stays red and
+  pushes as always while they are silenced; in the floating chat Push is then grey with a crossed microphone, and a tap
+  on it only turns the silence off, sending nothing. On the Talk screen it is the chosen chat's. Push stays in the middle: the two halves beside it
   are as wide as each other, laid out the same in either language; in the floating chat's one line (Silence · Push ·
   Hang up) the line grows for Hang up. The button, menu and rules are the floating bar's, shared (`HangUps`,
   `HangUpButton`, `BarButtons`; notifications.md, "One Hang up"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
@@ -638,8 +644,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   (2026-12-21; first the floating chat, hen chose A of docs/screens/mocks/floating-video-switch; then the chat's screen,
   hen: "i also want in chat screen to use the same push button ux, i want better swiping animation gesture. i want
   left side of the button will be video, right side of the button will be hands free voice"; then of the mock, "the
-  button sliding area should be smaller"): there Push has two halves, below. The Talk tab and the lock view keep this slide.
-- **Push with two halves** (2026-12-21, the chat's screen and the floating chat; shared `PushHalves`, tested in
+  button sliding area should be smaller"): there Push has two halves, below. The Talk screen has the halves too since 2026-12-23; the lock view keeps this slide.
+- **Push with two halves** (2026-12-21, the chat's screen and the floating chat; since 2026-12-23 the Talk screen; shared `PushHalves`, tested in
   `PushHalvesTest`; hen: "i also want in chat screen to use the same push button ux, i want better swiping animation gesture. i want
   left side of the button will be video, right side of the button will be hands free voice"; then of the mock, "the
   button sliding area should be smaller"). Push (60 dp) sits in a compact capsule 4 dp lower than it above and below, each half 36 dp
@@ -1673,10 +1679,10 @@ everything but Push. The **options button** (48 dp, test tag `chat-options`) is 
 wide pill that reaches the options button, with + inside it at its start; the options button didn't move.) In Hebrew the line is the other way
 round (the bubble at the left, + right of it, the options button at the right). The bubble itself is as it was (a
 tail on it was tried and removed the same day, hen: "remove the bubble artifact, the text box should be like before"). The options button stays there whether Push shows or not, and with the keyboard up. The row under the
-line has only **Push**, in the middle of the screen; Hang up stays right of Push in calls, and there is no Silence beside
-Push in these chats (it is in the drawer). +'s tray has **Gallery, Camera, File** and my faces (what my face's
+line has only **Push**, in the middle of the screen; Hang up stays right of Push in calls, and Silence is left of it
+(since 2026-12-23; before, only in the drawer). +'s tray has **Gallery, Camera, File** and my faces (what my face's
 button did: the faces tray above). Where there is no + (the floating chat) my face's button stands in its place. The
-options button is the chat's own, not on the Talk tab or in the floating chat (those keep Silence). (2026-12-01 to
+options button is the chat's own, on the Talk screen too since 2026-12-23, not in the floating chat. (2026-12-01 to
 12-04 the options button was at the far left of Push's row and + at the start of the writing line.)
 
 **The drawer** (2026-12-02, hen: "a bottom drawer, not a card"): a tap opens a sheet that slides up from the screen's bottom
