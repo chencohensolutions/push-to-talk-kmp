@@ -1565,7 +1565,7 @@ class MessagingTest {
         assertEquals("see you", hen.state.drafts["dana"]?.text)
         // The same words again and again (an older app's keep-alive): past the limit they no longer count.
         var t = 0L
-        while (t < Messaging.STALE_DRAFT_MS + Draft.FRESH_MS + 1_000) {
+        while (t < Messaging.STALE_DRAFT_MS + 5_000) {
             advanceTimeBy(5_000)
             t += 5_000
             hen.messaging.takeTypingForTest("dana", left)
@@ -1599,15 +1599,30 @@ class MessagingTest {
     }
 
     @Test
-    fun wordsInAFocusedBoxKeepShowingHoweverLongNothingIsTyped() = writers(live = true) { _, hen, dana ->
+    fun wordsInAFocusedBoxKeepShowingThroughAPauseOfUpToHalfAMinute() = writers(live = true) { _, hen, dana ->
         // 2026-12-23, hen: "when i stop writing the live typing bubble disappearing and return after two seconds".
         dana.messaging.typing("hen", true)
         dana.messaging.draft("hen", "Good ni", 7, 7)
         advanceTimeBy(500)
-        throughout(2 * Messaging.STALE_DRAFT_MS) {
+        throughout(25_000) {
             assertEquals("Good ni", hen.state.drafts["dana"]?.text)
             assertTrue((hen.state.typing["dana"] ?: 0L) > 1_000_000L + testScheduler.currentTime, "typing… never blinks")
         }
+        // Half a minute without a letter: gone, and it stays so.
+        advanceTimeBy(6_000)
+        throughout(60_000) {
+            assertFalse("dana" in hen.state.drafts)
+            assertFalse("dana" in hen.state.typing)
+        }
+        // The next letter brings it back, for half a minute more.
+        dana.messaging.draft("hen", "Good nig", 8, 8)
+        advanceTimeBy(500)
+        assertEquals("Good nig", hen.state.drafts["dana"]?.text)
+        assertTrue("dana" in hen.state.typing)
+        // So does moving the caret.
+        advanceTimeBy(20_000)
+        dana.messaging.draft("hen", "Good nig", 2, 2)
+        throughout(25_000) { assertEquals("Good nig", hen.state.drafts["dana"]?.text) }
         // The box is left with its words in it: gone at once, and for good.
         dana.messaging.typing("hen", false)
         advanceTimeBy(500)
@@ -1630,10 +1645,15 @@ class MessagingTest {
     }
 
     @Test
-    fun typingWithoutLiveTypingLastsAsLongAsTheBoxHasTheFocus() = writers(live = false) { _, hen, dana ->
+    fun typingWithoutLiveTypingLastsThroughAPauseOfUpToHalfAMinute() = writers(live = false) { _, hen, dana ->
         dana.messaging.typing("hen", true)
         advanceTimeBy(500)
-        throughout(60_000) { assertTrue((hen.state.typing["dana"] ?: 0L) > 1_000_000L + testScheduler.currentTime) }
+        throughout(25_000) { assertTrue((hen.state.typing["dana"] ?: 0L) > 1_000_000L + testScheduler.currentTime) }
+        advanceTimeBy(6_000)
+        throughout(20_000) { assertFalse("dana" in hen.state.typing) }
+        dana.messaging.draft("hen", "Hell")
+        advanceTimeBy(500)
+        assertTrue("dana" in hen.state.typing)
         assertFalse("dana" in hen.state.drafts)
         // Sent: nothing more is told.
         dana.messaging.draftDone("hen")
@@ -1670,7 +1690,7 @@ class MessagingTest {
         dana.messaging.typing("hen", true)
         dana.messaging.typing("hen", false, Messaging.WRITES_WINDOW)
         dana.messaging.draftDone("hen", Messaging.WRITES_WINDOW)
-        throughout(30_000) { assertEquals("Hel", hen.state.drafts["dana"]?.text) }
+        throughout(25_000) { assertEquals("Hel", hen.state.drafts["dana"]?.text) }
         dana.messaging.typing("hen", false)
         advanceTimeBy(500)
         assertFalse("dana" in hen.state.drafts)

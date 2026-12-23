@@ -293,8 +293,8 @@ reader's own other phones (`destination`), which mark those texts read and take 
 receipt that can't go yet (a notification's Mark as read while offline) waits for the connection.
 
 **Typing** (`TypingContent`) goes with `PushKind.NONE`, only while connected: from when the writing box has the focus
-and text, told again every 5 s (`KEEP_WRITING`) for as long as it has both, however long nothing is typed (2026-12-23,
-hen; a pause of 6 s used to end it). It stops when the box empties or loses the focus, when the app goes to the back
+and text, told again every 5 s (`KEEP_WRITING`) until 30 s pass with nothing written (`WRITE_IDLE`; 2026-12-23,
+hen; a pause of 6 s used to end it); the next letter starts it again. It stops too when the box empties or loses the focus, when the app goes to the back
 (and starts again as it comes back), or by the text itself; the other side shows "typing…" for at most 8 s after the
 last one (`TYPING_FOR`). The screens only say when a box is written in and when it no longer is (`Messaging.typing`).
 

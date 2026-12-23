@@ -4124,7 +4124,7 @@ internal class ChatDraft {
 /**
  * Tells the chat that [box] is being written in for as long as it has the focus and words in it ([focused], [text];
  * 2026-12-23, hen: "the live typing bubble should stay as long as the textbox is focused and have some text"), and that
- * it ended when it is left with words in it. Messaging.typing keeps it told meanwhile, however long nothing is typed. A
+ * it ended when it is left with words in it. Messaging.typing keeps it told meanwhile (up to 30 s without a change). A
  * box emptied by hand says so itself, and one that is sent says nothing: the message takes the draft's place. The focus
  * going from one place to another within [WRITE_BLUR_MS] is no end, nor is another box taking over.
  */

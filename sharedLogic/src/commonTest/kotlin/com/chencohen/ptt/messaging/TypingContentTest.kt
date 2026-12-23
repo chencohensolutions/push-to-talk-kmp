@@ -28,13 +28,8 @@ class TypingContentTest {
         assertEquals(ReplyRef("m1", "p1"), ProtoBuf.decodeFromByteArray(TypingContent.serializer(), bytes).replyTo?.toRef())
         // An older app reads the rest as before.
         assertEquals(OlderTyping(true, "Hel", 3, 3), ProtoBuf.decodeFromByteArray(OlderTyping.serializer(), bytes))
-        // Nor does it know that the box says when it is left (2026-12-23), and its own drafts don't say it.
-        val focused = ProtoBuf.encodeToByteArray(TypingContent.serializer(), TypingContent(true, "Hel", 3, 3, focused = true))
-        assertEquals(true, ProtoBuf.decodeFromByteArray(TypingContent.serializer(), focused).focused)
-        assertEquals(OlderTyping(true, "Hel", 3, 3), ProtoBuf.decodeFromByteArray(OlderTyping.serializer(), focused))
         // An older app's draft answers nothing: shown at the chat's end, as before.
         val older = ProtoBuf.encodeToByteArray(OlderTyping.serializer(), OlderTyping(true, "Hel", 3, 3))
         assertNull(ProtoBuf.decodeFromByteArray(TypingContent.serializer(), older).replyTo)
-        assertEquals(false, ProtoBuf.decodeFromByteArray(TypingContent.serializer(), older).focused)
     }
 }

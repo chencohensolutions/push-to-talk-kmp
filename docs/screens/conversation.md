@@ -76,16 +76,17 @@ on as the minute turns while it shows (`ChatRow.LiveDraft.time`, from `ChatWords
 `ChatRowsController` works the rows out again at each `ChatRows.nextMinute` while a draft shows). With no letters yet it
 is a one-word message's size: the caret and the time. A reply being written shows in its thread instead (see
 Replies, "Writing in a thread, live"). Updated as they write, deletions
-too; the message replaces it. It stays for as long as their writing box has the focus and words in it, however long they
-pause (2026-12-23, hen: "the live typing bubble should stay as long as the textbox is focused and have some text"; a pause
-of 6 s took it away, and the next keep-alive brought it back), and goes at once when they empty the box, leave it or the
+too; the message replaces it. It stays while their writing box has the focus and words in it
+(2026-12-23, hen: "the live typing bubble should stay as long as the textbox is focused and have some text"; a pause
+of 6 s took it away, and the next keep-alive brought it back), until 30 s pass with nothing written (hen the same
+day: "a timeout of a minute of inactivity", then "or 30 seconds"; `WRITE_IDLE`; the next letter brings it back), and goes at once when they empty the box, leave it or the
 chat, or their app goes to the back (back in front, it shows again). Android: `TellWriting`, for the chat's box and a
 reply's; `Messaging.typing` tells it again every 5 s (`KEEP_WRITING`). When their phone goes silent both "typing…" (8 s after their last
 signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
 on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
-before the draft's 20 s, so her last draft stayed). An app from before 2026-12-23 doesn't say when its box is left
-(`TypingContent.focused`, field 8), so the same words only kept alive for 2 minutes (`Messaging.STALE_DRAFT_MS`) no longer
-keep its draft or "typing…" showing.
+before the draft's 20 s, so her last draft stayed). Whatever
+their phone says, or fails to, this phone too takes a draft away once its words and caret are the same for 30 s
+(`Messaging.STALE_DRAFT_MS`), so none shows for good.
 A growing draft stays in view when the list is at the bottom; when the message comes, the draft turns into it in place
 (250 ms: the caret goes and the faint fill turns solid in one move; the text and the time stay exactly where they are,
 the time now the message's own, written the same way, so at most its digits change), in the chat and the quick-reply
