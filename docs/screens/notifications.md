@@ -110,7 +110,8 @@ When the server pushes `app_update` and its release is newer than the app (relea
 automatically (the default) the update installs by itself when nothing is going on, and this notification shows only
 when Android wants the user to confirm (a tap opens Android's screen) or Install unknown apps is off. Otherwise, once
 per version, "Talk 1.3.0 is available", "Tap to update.", on the App updates channel (Talk's sound); a
-tap opens the app and starts the update ([design.md](../design.md), "App updates").
+tap opens the app and starts the update ([design.md](../design.md), "App updates"). A test build of a branch always
+gets this notification instead of updating by itself. While it still shows, a newer version only changes its words.
 
 The Play build (from Google Play) says the same, "Talk 1.5.0 is available", "Tap to update.", on every `app_update`
 push whose release is newer than the app, whether or not Play shows the build yet; the tap opens Play's update dialog

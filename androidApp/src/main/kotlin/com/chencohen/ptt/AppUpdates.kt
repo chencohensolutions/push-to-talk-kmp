@@ -43,7 +43,8 @@ import java.security.MessageDigest
  * A test (debug) build updates itself too (2026-12-12, hen), from CI's rolling `debug-latest` prerelease, the newest
  * build of main, signed with the same debug key ([testBuildRelease], [AppUpdate.testBuildOffer]). It looks there on the
  * server's `app_update` push (the server sends one when debug-latest changes too), each hour and when it comes to the
- * screen. Releases never install over it (another key).
+ * screen. Releases never install over it (another key). A build of a branch, put on the phone to try something main
+ * doesn't have yet, waits for the user's tap instead ([branchBuild]; 2026-12-23, hen).
  */
 object AppUpdates {
     private const val TAG = "AppUpdates"
@@ -99,7 +100,7 @@ object AppUpdates {
      * otherwise.
      */
     fun schedule(app: TalkApp) {
-        if (leavesUpdatesAlone(app) || !_automatic.value) return
+        if (leavesUpdatesAlone(app) || !_automatic.value || branchBuild(app)) return
         val request = androidx.work.OneTimeWorkRequestBuilder<UpdateWorker>()
             .setConstraints(workConstraints())
             .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 2, java.util.concurrent.TimeUnit.MINUTES)
@@ -115,7 +116,7 @@ object AppUpdates {
 
     /**
      * A test build's hourly look at debug-latest (no push tells it of a new main build): UpdateWorker, which downloads
-     * and installs as for a release when there is a newer build.
+     * and installs as for a release when there is a newer build, or on a branch's build says so once.
      */
     private fun scheduleTestBuildChecks(app: TalkApp) {
         if (!testBuild(app) || leavesUpdatesAlone(app) || !_automatic.value) return
@@ -165,9 +166,9 @@ object AppUpdates {
         if (leavesUpdatesAlone(app) || !_automatic.value) return true
         val offer = findOffer(app)
         // The next step is shared (UpdateMachine.unattended); here only the phone's readings.
-        when (UpdateMachine.unattended(false, _automatic.value, offer, app.packageManager.canRequestPackageInstalls(), busy()) { onScreen() || !talkQuiet(app) }) {
+        when (UpdateMachine.unattended(branchBuild(app), _automatic.value, offer, app.packageManager.canRequestPackageInstalls(), busy()) { onScreen() || !talkQuiet(app) }) {
             com.chencohen.ptt.update.UnattendedStep.NOTHING -> return true
-            // Install unknown apps is off: only the user can turn it on. Tell them once.
+            // Install unknown apps is off, which only the user can turn on, or this is a branch's build. Tell them once.
             com.chencohen.ptt.update.UnattendedStep.NOTIFY_ONCE -> {
                 notifyOnce(app, offer!!)
                 return true
@@ -222,6 +223,9 @@ object AppUpdates {
     /** A debug build: it updates from debug-latest, never from a release (another key). */
     private fun testBuild(context: Context) = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
+    /** A test build of a branch (AppUpdate.branchBuild): main's next build is offered, and installs on a tap only. */
+    private fun branchBuild(context: Context) = testBuild(context) && AppUpdate.branchBuild(packageInfo(context).longVersionCode)
+
     /** False in the Play build, which never updates itself (src/play/AndroidManifest.xml has no install permissions). */
     fun selfUpdating(context: Context): Boolean = context.resources.getBoolean(R.bool.self_update)
 
@@ -267,7 +271,7 @@ object AppUpdates {
 
     /**
      * An `app_update` push: read the server's release; with Install updates automatically, UpdateWorker installs it,
-     * else (or when Android needs the user) a notification once per version.
+     * else (or when Android needs the user, or on a branch's build) a notification once per version.
      */
     fun onPush(app: TalkApp) {
         if (leavesUpdatesAlone(app)) {
@@ -277,7 +281,7 @@ object AppUpdates {
         loadAutomatic(app)
         check(app) { offer ->
             if (offer == null) return@check
-            if (UpdateMachine.onPush(_automatic.value) == com.chencohen.ptt.update.UnattendedStep.DOWNLOAD) schedule(app) else notifyOnce(app, offer)
+            if (UpdateMachine.onPush(_automatic.value && !branchBuild(app)) == com.chencohen.ptt.update.UnattendedStep.DOWNLOAD) schedule(app) else notifyOnce(app, offer)
         }
     }
 
@@ -310,6 +314,8 @@ object AppUpdates {
             .setContentText(app.getString(R.string.update_notification_body))
             .setContentIntent(open)
             .setAutoCancel(true)
+            // A newer version while this one still shows only changes its words.
+            .setOnlyAlertOnce(true)
             .build()
         if (app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             Log.i(TAG, "notifications are off: the update shows as a card")
