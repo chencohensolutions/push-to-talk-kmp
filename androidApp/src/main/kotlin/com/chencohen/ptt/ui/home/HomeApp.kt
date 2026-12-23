@@ -486,6 +486,7 @@ fun HomeApp(
                             serverParts = { m, i -> messaging.serverParts(m, i) },
                             back = ::pop,
                             crop = if (!message.deleted) { i -> cropSent(message, i) } else null,
+                            comments = stack.getOrNull(stack.size - 2) == "chat/${message.user}",
                             // Only over the chat it is in, which keeps my push's run and the camera under it.
                             push = if (stack.getOrNull(stack.size - 2) != "chat/${message.user}") null else { shown ->
                                 com.chencohen.ptt.ui.contacts.FilmPush(

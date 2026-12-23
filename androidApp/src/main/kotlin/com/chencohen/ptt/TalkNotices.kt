@@ -146,7 +146,7 @@ object TalkPlaying {
         }
         // The bubble or the app shows the burst already (2026-11-23, hen: "when video is pushed I can still see the
         // notification"): only a quiet record in the shade, no heads-up.
-        val shownElsewhere = TalkBubble.showing || inFront == chat
+        val shownElsewhere = TalkBubble.showing || inFront == chat || com.chencohen.ptt.ui.film.OnFilm.chat == chat
         val channel = com.chencohen.ptt.talk.PlayingNotice.channel(live, quiet, lastClip == dark, shownElsewhere)
         val builder = NotificationCompat.Builder(app, if (channel == com.chencohen.ptt.talk.PlayingChannel.RECORD) RECORD_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

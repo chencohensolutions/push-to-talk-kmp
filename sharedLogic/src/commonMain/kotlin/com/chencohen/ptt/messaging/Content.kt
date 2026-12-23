@@ -305,12 +305,12 @@ internal data class TalkHungUpContent(@ProtoNumber(1) val ended: Boolean = true)
 @Serializable
 internal data class TalkDismissContent(@ProtoNumber(1) val seconds: Int = 0)
 
-/** What a reply answers: a message's [id], and one item of it ([item], an attachment's id) or the whole ("" ). */
+/** What a reply answers: a message's [id], and one item of it ([item], an attachment's id) or the whole ("" ). [comment]: the reply in its thread it answers; older apps skip it. */
 @Serializable
-internal data class ReplyToContent(@ProtoNumber(1) val id: String = "", @ProtoNumber(2) val item: String = "")
+internal data class ReplyToContent(@ProtoNumber(1) val id: String = "", @ProtoNumber(2) val item: String = "", @ProtoNumber(3) val comment: String = "")
 
-internal fun ReplyRef.toContent() = ReplyToContent(id, item)
-internal fun ReplyToContent.toRef(): ReplyRef? = id.takeIf { it.isNotEmpty() }?.let { ReplyRef(it, item) }
+internal fun ReplyRef.toContent() = ReplyToContent(id, item, comment)
+internal fun ReplyToContent.toRef(): ReplyRef? = id.takeIf { it.isNotEmpty() }?.let { ReplyRef(it, item, comment) }
 
 /** One message of shared items: its [id] (the message's), when it was sent, a caption, and up to 30 items. */
 @Serializable

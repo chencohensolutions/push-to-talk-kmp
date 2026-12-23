@@ -3,9 +3,14 @@ package com.chencohen.ptt.ui.film
 import android.Manifest
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.OrientationEventListener
+import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -31,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -49,6 +55,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.chencohen.ptt.R
+import com.chencohen.ptt.film.FilmBox
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.abs
 
 /**
@@ -154,10 +163,12 @@ abstract class FilmCameraActivity : ComponentActivity() {
         val top = maxOf(cut.getTop(density), if (bars) WindowInsets.statusBarsIgnoringVisibility.getTop(density) else 0)
         val bottom = maxOf(cut.getBottom(density), if (bars) WindowInsets.navigationBarsIgnoringVisibility.getBottom(density) else 0)
         val edges = FilmEdges(cut.getLeft(density, LayoutDirection.Ltr) / density.density, top / density.density, cut.getRight(density, LayoutDirection.Ltr) / density.density, bottom / density.density)
-        FilmScreen(state, filmer, edges, ::film, ::finish) { place ->
+        val screen = remember { arrayOfNulls<SurfaceView>(1) }
+        FilmScreen(state, filmer, edges, ::film, ::finish, light = { box -> screen[0]?.let { brightness(it, box, density.density) } }) { place ->
             AndroidView(
                 factory = { context ->
                     SurfaceView(context).apply {
+                        screen[0] = this
                         holder.addCallback(object : SurfaceHolder.Callback {
                             override fun surfaceCreated(holder: SurfaceHolder) {}
                             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = filmer.picture.setScreen(holder.surface, width, height)
@@ -167,6 +178,22 @@ abstract class FilmCameraActivity : ComponentActivity() {
                 },
                 modifier = place,
             )
+        }
+    }
+
+    /** How bright the camera's picture is in [box] of the screen, by a few points of it; null when it can't be read now. */
+    private suspend fun brightness(picture: SurfaceView, box: FilmBox, density: Float): Float? {
+        val at = IntArray(2).also(picture::getLocationInWindow)
+        val part = Rect((box.x * density).toInt() - at[0], (box.y * density).toInt() - at[1], (box.right * density).toInt() - at[0], (box.bottom * density).toInt() - at[1])
+        if (!part.intersect(0, 0, picture.width, picture.height) || !picture.holder.surface.isValid) return null
+        val small = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        return suspendCancellableCoroutine { on ->
+            try {
+                PixelCopy.request(picture, part, small, { how -> if (on.isActive) on.resume(if (how == PixelCopy.SUCCESS) small.brightness() else null) }, Handler(Looper.getMainLooper()))
+            } catch (_: IllegalArgumentException) {
+                // Its surface went just now.
+                on.resume(null)
+            }
         }
     }
 

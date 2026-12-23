@@ -132,7 +132,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
     private val kept = FilmKept(context)
     private val folder = if (to == null) "Talk camera test" else "Talk"
-    private val _state = MutableStateFlow(FilmState(choice = kept.choice(), test = to == null, to = to?.name.orEmpty()))
+    private val _state = MutableStateFlow(FilmState(choice = kept.choice(), test = to == null, to = to?.name.orEmpty(), chat = to?.chat.orEmpty()))
     val state: StateFlow<FilmState> = _state.asStateFlow()
 
     private var open = false
@@ -1130,7 +1130,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             f.live.encoder.bitrate(going.bitrate)
             f.liveBitrate = going.bitrate
         }
-        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, heat = warm, sending = going, viewers = f.live?.chat?.film?.watching().orEmpty()) }
+        _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, heat = warm, sending = going, viewers = f.live?.chat?.film?.watching().orEmpty(),
+            film = f.live?.chat?.film?.messageId.orEmpty(), filmItem = f.live?.chat?.film?.itemId.orEmpty()) }
         val why = (f.sound.failed ?: f.files.firstNotNullOfOrNull { it.failed } ?: original?.failed ?: f.live?.encoder?.failed)
             ?.let { context.getString(R.string.film_stopped, it) }
             ?: if (free < FilmRoom.KEPT) context.getString(R.string.film_phone_full) else null
@@ -1186,7 +1187,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         Log.i(TAG, "filmed: ${way?.words}, stabilizer ${steady(way)} ($steadyWords) at the end: $summary")
         _state.update {
             it.copy(
-                ending = false, paused = false, sending = null, viewers = emptyList(),
+                ending = false, paused = false, sending = null, viewers = emptyList(), film = "", filmItem = "",
                 // Every film starts with everything the camera's own.
                 choice = it.choice.copy(hand = FilmHand(), colourLock = false),
                 message = listOfNotNull(

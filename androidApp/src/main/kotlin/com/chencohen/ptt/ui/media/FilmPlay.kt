@@ -212,6 +212,9 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     /** The picture it shows now, as large as it is shown. */
     fun still(): android.graphics.Bitmap? = view?.takeIf { it.isAvailable }?.bitmap
 
+    /** How bright the picture is in a part of the window (pixels). */
+    fun glance(x: Float, y: Float, width: Float, height: Float): Float? = view?.brightness(x, y, width, height)
+
     /** Moves to another view by [move]; back once its picture is seen there. */
     suspend fun moves(move: () -> Unit) = VideoHandOver.seen(player, move)
 
@@ -288,7 +291,17 @@ internal object FilmPlays {
     var soft = false
         set(value) {
             field = value
-            current?.loud(value, off)
+            current?.loud(under, off)
+        }
+
+    private val under get() = soft || talked
+
+    /** Someone is heard pushing over the film: it is soft for them too (FilmWatch). */
+    var talked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            current?.loud(under, off)
         }
 
     /** The films' sound is off, until it is turned on or the app closes. */
@@ -303,14 +316,14 @@ internal object FilmPlays {
     fun mute(on: Boolean) {
         muted = on
         quiet = false
-        current?.loud(soft, on)
+        current?.loud(under, on)
     }
 
     /** It is watched now, by hand: with its sound, unless the films' is off. */
     fun asked() {
         if (!quiet) return
         quiet = false
-        current?.loud(soft, muted)
+        current?.loud(under, muted)
     }
 
     /** Film [key] plays as its turn in the chat comes, in silence. */
@@ -322,7 +335,7 @@ internal object FilmPlays {
             play(context, key, watch())
             return
         }
-        was.loud(soft, true)
+        was.loud(under, true)
         if (!was.playing || was.ended) was.toggle()
     }
 
@@ -332,7 +345,7 @@ internal object FilmPlays {
     /** Its sound off in the chat: it goes on as one that plays by itself. */
     fun hush() {
         quiet = true
-        current?.loud(soft, true)
+        current?.loud(under, true)
     }
 
     /** What this is composed in is over the chat, and has the picture of the films in it; what is returned is its [top]. */
@@ -397,7 +410,7 @@ internal object FilmPlays {
         of(key)?.let { return it }
         watch ?: return null
         stop()
-        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(soft, off) }
+        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(under, off) }
     }
 
     fun stop() {

@@ -226,10 +226,10 @@ private const val SMALL_SHARE = 0.32f
 
 /**
  * A burst's video, as its sender's camera took it, turned upright and fitted in the space given; drawn by
- * AndroidTalkVideoOut in step with the voice.
+ * AndroidTalkVideoOut in step with the voice. [follows]: with its Follow face pill and pinching; a small one takes no touches.
  */
 @Composable
-internal fun TalkVideoView(modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center, cover: Boolean = false, inset: Boolean = true) {
+internal fun TalkVideoView(modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center, cover: Boolean = false, inset: Boolean = true, follows: Boolean = true) {
     val shown by AndroidTalkVideoOut.shown.collectAsStateWithLifecycle()
     // When the burst ends its shape goes before this view does: kept, so no frame is drawn sideways (2026-11-23, hen:
     // "a one-frame glitch, some horizontal video for a blink").
@@ -302,10 +302,10 @@ internal fun TalkVideoView(modifier: Modifier = Modifier, alignment: Alignment =
             val most = coverRatio
             val pinch = com.chencohen.ptt.ui.calls.rememberPinch("zoom_talk_full", true, coverRatio, most)
             val framing = talkFraming(follow && s != null, s?.clip, local, bw, bh, fit, most, pinch.zoom)
-            Box(Modifier.fillMaxSize().then(pinch.modifier), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().then(if (follows) pinch.modifier else Modifier), contentAlignment = Alignment.Center) {
                 with(density) { picture(fit.first.toDp(), fit.second.toDp(), framing) }
             }
-            followPill(Modifier.align(Alignment.TopStart).then(if (inset) Modifier.statusBarsPadding() else Modifier).padding(if (inset) 12.dp else 8.dp))
+            if (follows) followPill(Modifier.align(Alignment.TopStart).then(if (inset) Modifier.statusBarsPadding() else Modifier).padding(if (inset) 12.dp else 8.dp))
         }
     } else {
         FittedBox(upright, modifier, alignment) { w, h ->
@@ -316,7 +316,7 @@ internal fun TalkVideoView(modifier: Modifier = Modifier, alignment: Alignment =
             val framing = talkFraming(follow && s != null, s?.clip, local, wp, hp, wp to hp, most, pinch.zoom)
             Box(Modifier.fillMaxSize().clipToBounds().then(pinch.modifier), contentAlignment = Alignment.Center) {
                 picture(w, h, framing)
-                followPill(Modifier.align(Alignment.TopStart).padding(8.dp))
+                if (follows) followPill(Modifier.align(Alignment.TopStart).padding(8.dp))
             }
         }
     }

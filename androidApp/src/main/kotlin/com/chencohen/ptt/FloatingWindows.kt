@@ -310,8 +310,11 @@ internal object FloatingWindows {
         // The floating chat's row ([outside]): its chat's items, as the floating chat itself used to say them.
         // Without the bar the row is the floating window itself: only where it may show ([allowed]; drawn once it
         // may, [watchUnlock]). The floating chat's own row shows with the floating chat.
-        val rowChat = next.rowChat?.takeIf { it == front.floatingChat || allowed(app) || lockHost != null }
-        if (next.rowChat != null && rowChat == null) blocked = true
+        // The camera shows who pushes in the chat it films for by itself (OnFilm).
+        val onFilm = com.chencohen.ptt.ui.film.OnFilm.chat
+        val asked = next.rowChat?.takeIf { it != onFilm }
+        val rowChat = asked?.takeIf { it == front.floatingChat || allowed(app) || lockHost != null }
+        if (asked != null && rowChat == null) blocked = true
         if (rowChat != null) {
             if (next.bar == null) blocked = false
             liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))
@@ -328,7 +331,7 @@ internal object FloatingWindows {
         // screen nothing floats anyway ([allowed]), and it stayed on for as long as they were heard, so a hands-free
         // call whose renewal woke the screen had no bar and no call pill over other apps until it ended. 2026-12-14,
         // hen's S25: "why i don't see the call pill".)
-        val bar = next.bar
+        val bar = next.bar?.takeIf { it.chat != onFilm }
         if (bar == null) {
             // Nothing floats: a top row left with no bar (its last pill came as the call's window closed) goes too.
             if (pillWindow == null && next.row.isEmpty() && outside == null && topWindow != null) hideTop()

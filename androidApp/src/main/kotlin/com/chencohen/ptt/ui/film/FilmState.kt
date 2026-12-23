@@ -98,6 +98,10 @@ data class FilmState(
     val test: Boolean = false,
     /** Whom the live film goes to, by name. */
     val to: String = "",
+    /** The live film's chat, and its message and film there, which its comments answer; "" while nothing is live. */
+    val chat: String = "",
+    val film: String = "",
+    val filmItem: String = "",
     /** How the live film is going up; null: nothing is. */
     val sending: LiveSending? = null,
     /** Who watches the live film now. */

@@ -2063,6 +2063,17 @@
     <string name="film_tap_to_hear">אפשר להקיש כדי לשמוע</string>
     <string name="film_heard">הקול פועל</string>
     <string name="film_more_watching">ועוד %1$d</string>
+    <string name="film_comments">תגובות על התמונה</string>
+    <string name="film_comments_note">כשהן מוסתרות, הכפתור בצד מראה מי כתב</string>
+    <string name="film_comments_hide">הסתרת התגובות</string>
+    <string name="film_comments_show">הצגת התגובות</string>
+    <string name="film_comments_show_new">הצגת התגובות, %1$d חדשות</string>
+    <string name="film_comments_newest">לתגובה האחרונה, %1$d חדשות</string>
+    <string name="film_comment_write">כתיבת תגובה</string>
+    <string name="film_comment_hint">כתיבת תגובה…</string>
+    <string name="film_comment_answer">תשובה אל %1$s…</string>
+    <string name="film_comment_back">חזרה לתמונה המלאה</string>
+    <string name="film_more_behind">+%1$d · עד %2$s שנ׳ פיגור</string>
     <string name="film_nobody">אין צופים עכשיו</string>
     <string name="film_flip">מעבר למצלמה השנייה</string>
     <string name="film_cant_flip">המצלמה השנייה לא נפתחה.</string>

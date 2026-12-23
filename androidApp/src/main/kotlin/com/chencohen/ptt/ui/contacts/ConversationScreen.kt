@@ -942,6 +942,13 @@ private fun ConversationScreenIn(
         }
         // Writing in the chat (2026-11-23, hen): the draft bubble at the end of the list.
         val draft = remember(user) { ChatDraft() }
+        // A comment that was being written on a live film as it ended goes on here (OnFilm).
+        val left = com.chencohen.ptt.ui.film.OnFilm.left[user]
+        LaunchedEffect(left) {
+            if (left == null) return@LaunchedEffect
+            if (draft.text.isBlank()) draft.text = left
+            com.chencohen.ptt.ui.film.OnFilm.left.remove(user)
+        }
         // The box as the rows have it: none from Send on (its words are their chip), so the move's end, closing the box, doesn't work the rows out again (it did, one heavy frame as the move landed: hen, 17:44 "janky on the last frame").
         val rowsBox = boxUi.box.let { b -> if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending) null else chatBox?.let { com.chencohen.ptt.messaging.SentBox(b.key.orEmpty(), it.id, it.item, "", 0) } }
         val rowsInput = remember(

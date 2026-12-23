@@ -634,6 +634,12 @@ fun sendDraft(context: Context, chat: String, text: String, selStart: Int = -1, 
     background.launch { if (text.isEmpty()) messaging.draftDone(chat, com.chencohen.ptt.messaging.Messaging.WRITES_WINDOW) else messaging.draft(chat, text, selStart, selEnd) }
 }
 
+/** A comment on live film [film]'s [item] in [chat], from the film's own screens: a reply in its thread, answering [comment] there ("" none). */
+fun sendComment(context: Context, chat: String, body: String, film: String, item: String, comment: String) {
+    val messaging = hub(context)
+    background.launch { messaging.sendReply(chat, body, film, item, comment) }
+}
+
 /** Edit my sent text from the quick-reply window (2026-11-24, hen). */
 fun editText(context: Context, id: String, body: String) {
     val messaging = hub(context)
