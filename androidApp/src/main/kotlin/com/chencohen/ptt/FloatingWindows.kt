@@ -236,9 +236,13 @@ internal object FloatingWindows {
 
     internal suspend fun step(app: TalkApp): Unit = floatLock.withLock {
         val state = messagingState(app).value
+        // The camera shows who pushes in the chat it films live for by itself (OnFilm): nothing of it floats, but its room is held.
+        val onFilm = com.chencohen.ptt.ui.film.OnFilm.chat
         val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             // Their pill at the top turns ended (or live) at once, before the names below are read (FloatChip).
-            store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis()).also { FloatingCall.ahead(it) }
+            val all = store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis())
+            onFilmLive = onFilm?.takeIf { c -> c == all.rowChat || c in all.calls || all.row.any { it.chat == c } }
+            all.without(onFilm).also { FloatingCall.ahead(it) }
         }
         // The words it needs (names are read from the store, off the main thread).
         val titles = HashMap<String, String>()
@@ -274,6 +278,9 @@ internal object FloatingWindows {
         holdWhileFloating(app, next, front)
     }
 
+    /** The camera's chat while someone pushes in it: held like what floats, though nothing of it does. */
+    private var onFilmLive: String? = null
+
     /** The chat held for what floats without the bar ([holdWhileFloating]), null: none. */
     private var heldNoBar: String? = null
 
@@ -286,7 +293,7 @@ internal object FloatingWindows {
      */
     private fun holdWhileFloating(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front) {
         if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN || lockHost != null) return
-        val chat = front.floatingChat ?: next.rowChat ?: FloatingCall.chat ?: next.chip?.chat
+        val chat = front.floatingChat ?: onFilmLive ?: next.rowChat ?: FloatingCall.chat ?: next.chip?.chat
         if (chat == heldNoBar) return
         heldNoBar = chat
         Log.i(TAG, "no bar: holding ${chat ?: "nothing"} (room and connection) while it floats")
@@ -310,11 +317,8 @@ internal object FloatingWindows {
         // The floating chat's row ([outside]): its chat's items, as the floating chat itself used to say them.
         // Without the bar the row is the floating window itself: only where it may show ([allowed]; drawn once it
         // may, [watchUnlock]). The floating chat's own row shows with the floating chat.
-        // The camera shows who pushes in the chat it films for by itself (OnFilm).
-        val onFilm = com.chencohen.ptt.ui.film.OnFilm.chat
-        val asked = next.rowChat?.takeIf { it != onFilm }
-        val rowChat = asked?.takeIf { it == front.floatingChat || allowed(app) || lockHost != null }
-        if (asked != null && rowChat == null) blocked = true
+        val rowChat = next.rowChat?.takeIf { it == front.floatingChat || allowed(app) || lockHost != null }
+        if (next.rowChat != null && rowChat == null) blocked = true
         if (rowChat != null) {
             if (next.bar == null) blocked = false
             liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))
@@ -331,7 +335,7 @@ internal object FloatingWindows {
         // screen nothing floats anyway ([allowed]), and it stayed on for as long as they were heard, so a hands-free
         // call whose renewal woke the screen had no bar and no call pill over other apps until it ended. 2026-12-14,
         // hen's S25: "why i don't see the call pill".)
-        val bar = next.bar?.takeIf { it.chat != onFilm }
+        val bar = next.bar
         if (bar == null) {
             // Nothing floats: a top row left with no bar (its last pill came as the call's window closed) goes too.
             if (pillWindow == null && next.row.isEmpty() && outside == null && topWindow != null) hideTop()
