@@ -559,8 +559,10 @@ internal fun ChatButtons(
      */
     hangUps: List<com.chencohen.ptt.HangUpLook> = emptyList(),
     hangUp: (chat: String) -> Unit = {},
-    /** This chat is silenced: Push is grey with a crossed microphone, and a tap on it only turns the silence off. */
+    /** This chat is silenced: Silence is lit, and with [silencedPush] Push is grey with a crossed microphone, a tap on it only turning the silence off. */
     silenced: Boolean = false,
+    /** Push shows the silence too (the floating chat); else it stays red and pushes as always (the chat's and the Talk screen's). */
+    silencedPush: Boolean = true,
     /** Silence left of Push, always there (2026-12-01, hen); on or off. Null: none. */
     silence: ((on: Boolean) -> Unit)? = null,
     /** A finger came down on the Hang up's menu, which is a window of its own over this row's. */
@@ -795,7 +797,7 @@ internal fun ChatButtons(
             // the whole of it, the Mute button's size (PushRing.red, the bar's rule), never bigger.
             val red = PushRing.red(cover).dp * pushScale
             // Not under a finger that holds Push: a mute that comes then (a volume key) shows once it lifts.
-            val pushSilenced = silenced && silence != null && !handsFree && !talking && lifting < 0f
+            val pushSilenced = silencedPush && silenced && silence != null && !handsFree && !talking && lifting < 0f
             // The finger is read on Push's own place, which never moves; only what is drawn travels with the thumb
             // ([travelPx], PushHalves). Read on the moving circle, each move took back part of the last and the circle
             // shook under the thumb (2026-12-21, hen on the S25: "it flicker when dragging").
@@ -935,7 +937,7 @@ internal fun ChatButtons(
             } } }
             Box(contentAlignment = Alignment.Center) {
             if (half) {
-                val look = com.chencohen.ptt.talk.live.PushHalves.of(handsFree, muteTarget, silenced && silence != null && !handsFree, cantHear || urgentNow)
+                val look = com.chencohen.ptt.talk.live.PushHalves.of(handsFree, muteTarget, silencedPush && silenced && silence != null && !handsFree, cantHear || urgentNow)
                 val held = lifting >= 0f && !handsFree
                 val muting = handsFree && muteHeld != null
                 // How near each half the finger is (0 to 1, 1 on it), and whether it is on it.
