@@ -66,6 +66,12 @@ object AppUpdate {
      */
     const val TEST_BUILD_BASE = 1_000_000_000L
 
+    /**
+     * Whether a test build with this version [code] was built on a branch, with commits main doesn't have: main's own
+     * builds end in 0. It waits for a tap on Update (2026-12-23, hen: a build being tried isn't replaced by itself).
+     */
+    fun branchBuild(code: Long): Boolean = code > TEST_BUILD_BASE && (code - TEST_BUILD_BASE) % 10 != 0L
+
     /** The "Version code: N" line of debug-latest's notes; null without one. */
     fun testBuildCode(notes: String): Long? =
         Regex("""(?m)^\s*Version code:\s*(\d+)\s*$""").find(notes)?.groupValues?.get(1)?.toLongOrNull()

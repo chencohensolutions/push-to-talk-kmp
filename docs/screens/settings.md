@@ -333,7 +333,7 @@ Its own page (its row on Settings shows the first line). Where the app's update 
 update…"; "Talk 1.2.0 is available", tap to update; "Downloading Talk 1.2.0… 40%"; "Installing…"; "Allow Talk to
 install updates" when Android's Install unknown apps is off; "Update failed: <why>", tap to try again),
 **Install updates automatically** (a switch, on: "When nothing is going on: no call or talk, the app closed. Off: a
-notification, and you tap to update."), and **Check now** (asks the server, which watches the releases). A test (debug) build shows the same rows, for CI's newest build of main (debug-latest) instead of the releases. How updates work: [design.md](../design.md),
+notification, and you tap to update."), and **Check now** (asks the server, which watches the releases). A test (debug) build shows the same rows, for CI's newest build of main (debug-latest) instead of the releases; a test build of a branch, not yet in main, always waits for the tap. How updates work: [design.md](../design.md),
 "App updates".
 
 The Play build (from Google Play) has no switch: "Talk 1.5.0 is available", "Tap to update through Google Play"

@@ -32,7 +32,10 @@ class UpdateMachineTest {
         assertEquals(UnattendedStep.DOWNLOAD, step())
         assertEquals(UnattendedStep.NOTHING, step(offer = null))
         assertEquals(UnattendedStep.NOTHING, step(automatic = false))
-        assertEquals(UnattendedStep.NOTHING, UpdateMachine.unattended(true, true, release, true, false) { false })
+        // A branch's build is told of main's next one and waits for the tap.
+        assertEquals(UnattendedStep.NOTIFY_ONCE, UpdateMachine.unattended(true, true, release, true, false) { false })
+        assertEquals(UnattendedStep.NOTHING, UpdateMachine.unattended(true, true, null, true, false) { false })
+        assertEquals(UnattendedStep.NOTHING, UpdateMachine.unattended(true, false, release, true, false) { false })
         assertEquals(UnattendedStep.NOTIFY_ONCE, step(can = false, busy = true))
         assertEquals(UnattendedStep.LATER, step(busy = true))
         assertEquals(UnattendedStep.LATER, step(inUse = true))

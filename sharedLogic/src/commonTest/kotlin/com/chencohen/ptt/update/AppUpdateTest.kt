@@ -90,6 +90,13 @@ class AppUpdateTest {
     }
 
     @Test
+    fun aBranchBuildIsKnownByItsCode() {
+        assertTrue(AppUpdate.branchBuild(1_000_015_213L))
+        assertFalse(AppUpdate.branchBuild(1_000_015_210L), "main's own build")
+        assertFalse(AppUpdate.branchBuild(1_004_083L), "a release's code")
+    }
+
+    @Test
     fun noTestBuildToOffer() {
         val url = "https://github.com/x/releases/download/debug-latest/talk-debug.apk"
         val digest = "sha256:" + sha.lowercase()
