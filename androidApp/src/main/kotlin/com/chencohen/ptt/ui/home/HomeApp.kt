@@ -300,6 +300,10 @@ fun HomeApp(
     val mediaDrafts = remember { androidx.compose.runtime.mutableStateMapOf<String, List<com.chencohen.ptt.messaging.TextMessage>>() }
     // Crop and focus open (2026-11-28, hen), over everything: the pictures, the first shown, and what Done does.
     var cropping by remember { mutableStateOf<CropSession?>(null) }
+    // The Play build's downloaded update may restart Talk here: home or App updates in front, no pictures left unsent in
+    // a chat (PlayUpdates.installWhenFree).
+    val restPage = (stack.isEmpty() || stack.last() == "appupdates") && cropping == null && mediaDrafts.values.all { it.isEmpty() }
+    androidx.compose.runtime.SideEffect { com.chencohen.ptt.PlayUpdates.restPage = restPage }
     // Bumped when a sent picture's composition changed, so an open viewer reads its message again.
     var recropped by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     fun cropDraft(chat: String, messageId: String, itemId: String) {
@@ -1622,7 +1626,8 @@ private fun HomeCards(state: HomeState, actions: HomeActions) {
 
 /**
  * The Play build's card (docs/design.md, "The Play build"): "Talk 1.5.0 is available", Update; nothing while Play
- * downloads it in the background (Settings shows how far); then "Talk 1.5.0 is ready to install", Restart.
+ * downloads it in the background (Settings shows how far); then it installs by itself, or while something is going on
+ * "Talk 1.5.0 is ready to install", Restart.
  */
 @Composable
 private fun PlayUpdateCard(update: com.chencohen.ptt.update.PlayProgress, onAction: () -> Unit) {

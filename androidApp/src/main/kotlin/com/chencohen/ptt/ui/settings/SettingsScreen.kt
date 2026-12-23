@@ -283,7 +283,8 @@ private fun DeleteAccountRow() {
 /**
  * The Play build's App updates (2026-12-04, hen): "Talk 1.5.0 is available", tap to update (Play's dialog, which
  * downloads in the background, or Talk's page in the Play Store while Play doesn't show the build yet); "Downloading
- * the update… 40%"; "Talk 1.5.0 is ready to install", tap to restart; or "Talk is up to date"; and Check now.
+ * the update… 40%", then it installs by itself; "Talk 1.5.0 is ready to install", tap to restart, while something is
+ * going on; or "Talk is up to date"; and Check now.
  */
 @Composable
 private fun PlayUpdatesSection(

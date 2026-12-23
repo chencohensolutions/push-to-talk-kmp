@@ -699,7 +699,7 @@
 "update_automatic_body" = "When nothing is going on: no call or talk, the app closed. Off: a notification, and you tap to update.";
 "update_play_tap" = "Tap to update through Google Play";
 "update_play_body" = "Google Play installs Talk’s updates.";
-"update_play_card_body" = "One tap, and Google Play downloads it while you use Talk.";
+"update_play_card_body" = "Google Play downloads it while you use Talk, then Talk restarts.";
 "update_play_downloading" = "Downloading the update… %1$ld%%";
 "update_play_ready" = "Talk %1$@ is ready to install";
 "update_play_ready_any" = "A new version of Talk is ready to install";
