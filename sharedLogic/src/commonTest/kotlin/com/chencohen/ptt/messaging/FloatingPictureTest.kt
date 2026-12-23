@@ -92,22 +92,40 @@ class FloatingPictureTest {
     }
 
     @Test
-    fun theCentreIsInTheMiddleOfTheRoomUnderTheDrawer() {
-        // A 411 dp wide screen, the drawer down to 300, the navigation bar from 870.
-        val p = FloatingPicture.centre(411f, 300f, 870f, 1080, 810, 2.625f)!!
+    fun aloneItRestsAtTheTopWhereTheListWillBeginCentredAcross() {
+        // A 411 dp wide screen, the drawer's list from 72, the navigation bar from 870.
+        val p = FloatingPicture.alone(411f, 72f, 870f, 1080, 810, 2.625f)!!
         near(p.w, 240f); near(p.h, 180f)
         near(p.x, (411f - 240f) / 2)
-        near(p.y + p.h / 2, (300f + 870f) / 2)
+        near(p.y, 72f)
+        // A tall one keeps its 280: over where Push will be.
+        val tall = FloatingPicture.alone(411f, 72f, 870f, 1080, 2400, 2.625f)!!
+        near(tall.h, 280f); near(tall.w, 126f); near(tall.y, 72f)
     }
 
     @Test
-    fun aSmallerRoomMakesItSmallerAndUnderOneHundredTwentyThereIsNone() {
-        // 200 dp between them: 168 of room after the margins.
-        val p = FloatingPicture.centre(411f, 600f, 800f, 1080, 1440, 2.625f)!!
-        near(p.h, 168f)
-        assertTrue(p.y >= 616f - 0.01f && p.bottom <= 784f + 0.01f)
-        assertNull(FloatingPicture.centre(411f, 600f, 600f + 32f + 119f, 1080, 1440, 2.625f))
-        assertTrue(FloatingPicture.centre(411f, 600f, 600f + 32f + 120f, 1080, 1440, 2.625f) != null)
+    fun theNamePillIsCentredWhereTheHeaderWillBe() {
+        // The header 40 dp high from 30: its centre at 50, the pill from 34 to 66.
+        near(FloatingPicture.pillTop(50f), 34f)
+        near(FloatingPicture.pillTop(50f) + FloatingPicture.PILL_H, 66f)
+    }
+
+    @Test
+    fun overAnOpenDrawerItStaysClearOfTheBottomRow() {
+        // The list from 72, the bottom row from 300: 220 of room after the gap.
+        val p = FloatingPicture.overOpen(411f, 72f, 300f, 1080, 1440, 2.625f)!!
+        near(p.y, 72f); near(p.h, 220f)
+        assertTrue(p.bottom <= 300f - FloatingPicture.ROW_GAP + 0.01f)
+        // Under 120 dp of room: only the bubble.
+        assertNull(FloatingPicture.overOpen(411f, 72f, 72f + 8f + 119f, 1080, 1440, 2.625f))
+        assertTrue(FloatingPicture.overOpen(411f, 72f, 72f + 8f + 120f, 1080, 1440, 2.625f) != null)
+    }
+
+    @Test
+    fun aloneOnASmallScreenItIsSmallerAndNeverUnderTheBar() {
+        val p = FloatingPicture.alone(320f, 72f, 300f, 1080, 1440, 2.625f)!!
+        assertTrue(p.bottom <= 300f - FloatingPicture.MARGIN + 0.01f)
+        assertTrue(p.w <= 320f - 2 * FloatingPicture.MARGIN + 0.01f)
     }
 
     @Test
@@ -132,12 +150,15 @@ class FloatingPictureTest {
     @Test
     fun itArrivesRestsASecondAndGoesHome() {
         val at = 10_000L
-        // Sharp from the start: 400 in, 1 s rest, 300 home.
-        assertEquals(Stage.ARRIVING, FloatingPicture.stage(at + 399, at, sharpAt = at))
-        assertEquals(Stage.RESTING, FloatingPicture.stage(at + 400, at, sharpAt = at))
-        assertEquals(Stage.RESTING, FloatingPicture.stage(at + 1_399, at, sharpAt = at))
-        assertEquals(Stage.HOMING, FloatingPicture.stage(at + 1_400, at, sharpAt = at))
+        // Alone, sharp from the start: 300 in, 1 s rest, then the drawer's 400 as it shrinks home.
+        assertEquals(Stage.ARRIVING, FloatingPicture.stage(at + 299, at, sharpAt = at))
+        assertEquals(Stage.RESTING, FloatingPicture.stage(at + 300, at, sharpAt = at))
+        assertEquals(Stage.RESTING, FloatingPicture.stage(at + 1_299, at, sharpAt = at))
+        assertEquals(Stage.HOMING, FloatingPicture.stage(at + 1_300, at, sharpAt = at))
+        assertEquals(Stage.HOMING, FloatingPicture.stage(at + 1_699, at, sharpAt = at))
         assertEquals(Stage.HOME, FloatingPicture.stage(at + 1_700, at, sharpAt = at))
+        // Into an open drawer: home in 300.
+        assertEquals(Stage.HOME, FloatingPicture.stage(at + 1_600, at, sharpAt = at, alone = false))
     }
 
     @Test
@@ -146,16 +167,16 @@ class FloatingPictureTest {
         // Sharp at 1.2 s: it rests until 2.2 s.
         assertEquals(at + 2_200, FloatingPicture.homeAt(at, sharpAt = at + 1_200))
         // Never sharp: home 3 s after landing, blurry.
-        assertEquals(at + 400 + 3_000, FloatingPicture.homeAt(at, sharpAt = null))
+        assertEquals(at + 300 + 3_000, FloatingPicture.homeAt(at, sharpAt = null))
         // Sharp late: still 3 s after landing at most.
-        assertEquals(at + 3_400, FloatingPicture.homeAt(at, sharpAt = at + 3_000))
+        assertEquals(at + 3_300, FloatingPicture.homeAt(at, sharpAt = at + 3_200))
     }
 
     @Test
     fun itComesInFromNinetyFourPercent() {
         near(FloatingPicture.scaleIn(0f), 0.94f)
         near(FloatingPicture.scaleIn(1f), 1f)
-        near(FloatingPicture.arrived(10_200, 10_000), 0.5f)
+        near(FloatingPicture.arrived(10_150, 10_000), 0.5f)
     }
 
     @Test
@@ -168,10 +189,21 @@ class FloatingPictureTest {
         assertEquals(to, end.place); near(end.corner, 14f); near(end.shadow, 0f)
         val mid = FloatingPicture.flight(from, to, 0.5f)
         near(mid.place.x, 48.5f); near(mid.place.w, 189.5f); near(mid.corner, 16f); near(mid.shadow, 8f)
-        // On the app's ease: slow at both ends.
-        assertTrue(FloatingPicture.homing(10_150, 10_000) in 0.5f..0.95f)
-        near(FloatingPicture.homing(10_300, 10_000), 1f)
-        near(FloatingPicture.homing(10_000, 10_000), 0f)
+        // Into an open drawer on the app's ease, 300 ms.
+        assertTrue(FloatingPicture.homing(10_150, 10_000, alone = false) in 0.5f..0.95f)
+        near(FloatingPicture.homing(10_300, 10_000, alone = false), 1f)
+        near(FloatingPicture.homing(10_000, 10_000, alone = false), 0f)
+        // Alone on the drawer's own curve, 400 ms: as far as the drawer at each moment.
+        near(FloatingPicture.homing(10_200, 10_000, alone = true), 1f - 0.125f)
+        near(FloatingPicture.homing(10_400, 10_000, alone = true), 1f)
+    }
+
+    @Test
+    fun theNamePillIsGoneAsTheHeaderLands() {
+        near(FloatingPicture.pillAlpha(0f), 1f)
+        near(FloatingPicture.pillAlpha(0.4f), 0.5f)
+        near(FloatingPicture.pillAlpha(0.8f), 0f)
+        near(FloatingPicture.pillAlpha(1f), 0f)
     }
 
     @Test
