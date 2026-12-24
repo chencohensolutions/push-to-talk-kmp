@@ -115,6 +115,8 @@ class LiveKitTalkTransport(
             joinedAsCall = asCall
             if (asCall) Log.i(TAG, "joining with the room's audio as call audio (no background media rights)")
             pendingKeys.forEach { (who, k) -> provider.setKey(k.first, who, k.second) }
+            // Before the room's audio starts, which is before it is joined (CallSpeaker: the music went to the earpiece).
+            if (asCall) callSpeaker(true)
             val room = LiveKit.create(
                 appContext,
                 RoomOptions(
@@ -163,7 +165,6 @@ class LiveKitTalkTransport(
                 // Joined listen-only (2026-11-25, hen: "don't open microphone if the user entered the room in the
                 // background"): no microphone or camera track until this phone's chat is on screen (prepareAudio).
                 Log.i(TAG, if (onlyListening) "in a second room, listening only" else "in the room, listening only")
-                if (asCall && !onlyListening) callSpeaker(true)
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -173,6 +174,9 @@ class LiveKitTalkTransport(
                 false
             }
         }
+
+    /** This room's name as a holder of CallSpeaker: its own, or the Main room, left first, took the speaker from under one only listened in. */
+    private val speakerHolder = "room-${System.identityHashCode(this)}"
 
     /** The room's audio plays as call audio (TalkAudio.playAsCall when it was joined). */
     @Volatile private var joinedAsCall = false
@@ -184,7 +188,6 @@ class LiveKitTalkTransport(
         liveNow = false
         // After talkingNow: a tuning still on its way for a press (tune) finds the press over and doesn't begin.
         synchronized(tuning) { speakerphone.end() }
-        if (joinedAsCall && !onlyListening) callSpeaker(false)
         if (!onlyListening) SpeakerphoneMic.settle(appContext)
         silenced.clear()
         if (!onlyListening) MicGuard.roomClosed()
@@ -217,6 +220,8 @@ class LiveKitTalkTransport(
             runCatching { r.disconnect() }
             runCatching { r.release() }
         }
+        // Only now that its audio stopped (CallSpeaker).
+        callSpeaker(false)
         room = null
         keys = null
         decrypting.clear()
@@ -528,7 +533,7 @@ class LiveKitTalkTransport(
                 liveNow = false
                 liveEdge = android.os.SystemClock.elapsedRealtime()
                 synchronized(tuning) { if (!talkingNow) speakerphone.end() }
-                // Its clearing took the call audio's speaker too.
+                // Not chosen at the join (a headset was on, gone since): asked again.
                 if (joinedAsCall && this@LiveKitTalkTransport.room != null) callSpeaker(true)
                 // Every end of a push (release, Mute, hands-free stop): the recorder opens again, nothing is sent.
                 prewarm("after a push")
@@ -720,8 +725,8 @@ class LiveKitTalkTransport(
     /**
      * Demoted to a room only listened in ([on], refactor step 4: my push moved to another chat, this one's talker still
      * heard) or made the Main room again: the room stays joined. Demoted, the microphone and the camera are
-     * unpublished here, and the app-wide state (the talk video's room, the speakerphone's tuning, call audio's speaker,
-     * the microphone guard) is let go for the Main room's; made Main, it takes them.
+     * unpublished here, and the app-wide state (the talk video's room, the speakerphone's tuning, the
+     * microphone guard) is let go for the Main room's; made Main, it takes them.
      */
     override suspend fun listenOnly(on: Boolean) {
         if (on == onlyListening) return
@@ -749,7 +754,6 @@ class LiveKitTalkTransport(
             ready = false
             liveVideo = false
             videoWanted = false
-            if (joinedAsCall) callSpeaker(false)
             SpeakerphoneMic.settle(appContext)
             MicGuard.roomClosed()
             if (room != null && LiveTalkVideo.room === room) LiveTalkVideo.room = null
@@ -761,7 +765,6 @@ class LiveKitTalkTransport(
             if (room != null) {
                 SpeakerphoneMic.settle(appContext)
                 LiveTalkVideo.room = room
-                if (joinedAsCall) callSpeaker(true)
                 Log.i(TAG, "the room is the main one again (kept joined)")
             }
         }
@@ -994,7 +997,7 @@ class LiveKitTalkTransport(
      * is on (CallSpeaker, shared with the clips).
      */
     private fun callSpeaker(on: Boolean) {
-        if (on) CallSpeaker.take(appContext, "room") else CallSpeaker.release(appContext, "room")
+        if (on) CallSpeaker.take(appContext, speakerHolder) else CallSpeaker.release(appContext, speakerHolder)
     }
 
     private fun onEvent(event: RoomEvent) {

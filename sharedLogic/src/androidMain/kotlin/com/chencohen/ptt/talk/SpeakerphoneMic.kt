@@ -22,8 +22,7 @@ import android.util.Log
  *   list; the request then put the phone back into communication mode at every later press, with no speaker chosen,
  *   and the room played on the earpiece (the S25's audio log, 2026-11-27 03:09);
  * - [settle] takes it back whenever no press is on (the room joined or left), in case an end was missed;
- * - taking it back clears the communication device, so the speaker talk on the call volume holds (CallSpeaker) is
- *   chosen again right after.
+ * - taking it back leaves the speaker chosen while talk on the call volume holds it (CallSpeaker), else clears it.
  *
  * One state for the whole app: the room's microphone and the clip recorder each hold one of these.
  */
@@ -63,10 +62,6 @@ class SpeakerphoneMic(context: Context) {
         // Taken back already when the call took the audio (yieldToCall); never under a call.
         if (TalkAudio.callHasAudio) return
         normal(audio)
-        // Talk heard on the call volume keeps the speaker it chose (CallSpeaker): normal() cleared the communication
-        // device the room holds for as long as it is joined, and its voice went to the earpiece from the next push on
-        // (2026-12-11, hen: Sharon heard hen loud, then very low after a couple of pushes back and forth).
-        CallSpeaker.reapply(audio)
         Log.i(TAG, "talk microphone: back to normal")
     }
 
@@ -100,8 +95,6 @@ class SpeakerphoneMic(context: Context) {
                     set = false
                     holders.clear()
                     normal(audio)
-                    // Talk heard on the call volume keeps the speaker it chose (CallSpeaker).
-                    CallSpeaker.reapply(audio)
                     Log.i(TAG, "talk microphone: back to normal (incoming talk is heard)")
                 }
             }, "talk-mic-yield").start()
@@ -135,10 +128,13 @@ class SpeakerphoneMic(context: Context) {
 
         /**
          * This app's communication device and mode request both go. The mode is set to normal whatever it reads now:
-         * that only removes this app's own request (a phone call's, Telecom's, stays).
+         * that only removes this app's own request (a phone call's, Telecom's, stays). The speaker stays chosen while talk
+         * on the call volume holds it (CallSpeaker): cleared, its voice went to the earpiece from the next push on
+         * (2026-12-11, hen: Sharon heard hen loud, then very low after a couple of pushes back and forth), and cleared
+         * even for a moment, call audio can take other apps' music there with it (2026-12-24).
          */
         private fun normal(audio: AudioManager) {
-            runCatching { audio.clearCommunicationDevice() }
+            if (!CallSpeaker.keeps(audio)) runCatching { audio.clearCommunicationDevice() }
             runCatching { audio.mode = AudioManager.MODE_NORMAL }
         }
     }
