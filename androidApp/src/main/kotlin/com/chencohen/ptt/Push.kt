@@ -95,10 +95,12 @@ class TalkApp : Application() {
         }
         com.chencohen.ptt.talk.TalkAudio.boost = { messagingState(this).value.talkSettings.boostVoice }
         com.chencohen.ptt.talk.TalkAudio.output = { messagingState(this).value.talkSettings.talkOutput }
-        com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady && !com.chencohen.ptt.talk.TalkAudio.filmCamera }
-        // The switch turned on or off: the recorder opens or closes at once (LiveKitTalkTransport.keepReadyChanged).
+        // Not while this phone saves its battery (BatterySaver): a press opens it then.
+        com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.let { it.talkSettings.keepMicReady && !it.saver.own } && !com.chencohen.ptt.talk.TalkAudio.filmCamera }
+        // The switch turned on or off, or the saving begun or over: the recorder opens or closes at once
+        // (LiveKitTalkTransport.keepReadyChanged).
         scope.launch {
-            messagingState(this@TalkApp).map { it.talkSettings.keepMicReady }.distinctUntilChanged().drop(1)
+            messagingState(this@TalkApp).map { it.talkSettings.keepMicReady && !it.saver.own }.distinctUntilChanged().drop(1)
                 .collect { com.chencohen.ptt.talk.TalkAudio.keepReadyChanged() }
         }
         // The silent warm-up (2026-11-24, hen): someone opened a chat with this user; the room is joined quietly, the

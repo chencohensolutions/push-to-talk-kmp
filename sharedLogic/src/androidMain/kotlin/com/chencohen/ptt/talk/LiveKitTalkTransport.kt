@@ -87,6 +87,8 @@ class LiveKitTalkTransport(
     /** The first buffer of a published microphone track makes it quiet (the recorder starts after the publish). */
     private val quietOnBuffer = QuietOnFirstBuffer()
     private val sampleCapture = SampleCapture {
+        // Nothing is read from a microphone, which is what keeps the recorder's loop to real time.
+        if (micShut) Thread.sleep(10)
         if (quietOnBuffer.onBuffer(talkingNow)) {
             // Off the recorder's thread: the edges stop that very recorder.
             val track = mic
@@ -115,6 +117,8 @@ class LiveKitTalkTransport(
             joinedAsCall = asCall
             if (asCall) Log.i(TAG, "joining with the room's audio as call audio (no background media rights)")
             pendingKeys.forEach { (who, k) -> provider.setKey(k.first, who, k.second) }
+            // Before the room's audio starts, which is before it is joined (CallSpeaker: the music went to the earpiece).
+            if (asCall) callSpeaker(true)
             val room = LiveKit.create(
                 appContext,
                 RoomOptions(
@@ -163,7 +167,6 @@ class LiveKitTalkTransport(
                 // Joined listen-only (2026-11-25, hen: "don't open microphone if the user entered the room in the
                 // background"): no microphone or camera track until this phone's chat is on screen (prepareAudio).
                 Log.i(TAG, if (onlyListening) "in a second room, listening only" else "in the room, listening only")
-                if (asCall && !onlyListening) callSpeaker(true)
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -173,6 +176,9 @@ class LiveKitTalkTransport(
                 false
             }
         }
+
+    /** This room's name as a holder of CallSpeaker: its own, or the Main room, left first, took the speaker from under one only listened in. */
+    private val speakerHolder = "room-${System.identityHashCode(this)}"
 
     /** The room's audio plays as call audio (TalkAudio.playAsCall when it was joined). */
     @Volatile private var joinedAsCall = false
@@ -184,7 +190,6 @@ class LiveKitTalkTransport(
         liveNow = false
         // After talkingNow: a tuning still on its way for a press (tune) finds the press over and doesn't begin.
         synchronized(tuning) { speakerphone.end() }
-        if (joinedAsCall && !onlyListening) callSpeaker(false)
         if (!onlyListening) SpeakerphoneMic.settle(appContext)
         silenced.clear()
         if (!onlyListening) MicGuard.roomClosed()
@@ -217,6 +222,8 @@ class LiveKitTalkTransport(
             runCatching { r.disconnect() }
             runCatching { r.release() }
         }
+        // Only now that its audio stopped (CallSpeaker).
+        callSpeaker(false)
         room = null
         keys = null
         decrypting.clear()
@@ -354,6 +361,21 @@ class LiveKitTalkTransport(
     private fun deviceModule(room: Room): JavaAudioDeviceModule? =
         runCatching { room.lkObjects.audioDeviceModule as? JavaAudioDeviceModule }.getOrNull()
 
+    /**
+     * The engine's recorder may not open the phone's microphone ([micOpens]): it hands out silence instead. WebRTC starts
+     * the recorder for a track as it is published, without looking at its mute, so the microphone (and Android's green
+     * dot) came on for a moment at each chat opened (2026-12-24, hen: "why the mic is opening for a brief time when
+     * opening a chat?" "fix it").
+     */
+    @Volatile private var micShut = false
+
+    /** Only a press and [prewarm] open the microphone; a recorder that runs shut opens it at once. Under [quietLock]. */
+    private fun micOpens(room: Room, on: Boolean) {
+        val adm = deviceModule(room) ?: return
+        micShut = !on
+        adm.setAudioRecordEnabled(on)
+    }
+
     private val prewarming = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
@@ -372,6 +394,7 @@ class LiveKitTalkTransport(
             try {
                 if (mic !== track || talkingNow || liveNow || !TalkAudio.keepMicReady()) return@launch
                 val t0 = android.os.SystemClock.elapsedRealtime()
+                synchronized(quietLock) { micOpens(room, true) }
                 val ok = runCatching { deviceModule(room)?.prewarmRecording() }.getOrNull()
                 Log.i(TAG, "microphone prewarmed ($why): $ok, ${android.os.SystemClock.elapsedRealtime() - t0} ms")
                 // The microphone was let go while the call ran (releaseMic, leave): the recorder it opened goes too.
@@ -407,6 +430,8 @@ class LiveKitTalkTransport(
         val adm = deviceModule(room)
         synchronized(quietLock) {
             if (talkingNow || liveNow) return
+            // The edges start a recorder that was stopped already: not with the microphone.
+            micOpens(room, false)
             runCatching { adm?.setMicrophoneMute(true) }
             try {
                 track.enabled = true
@@ -445,6 +470,7 @@ class LiveKitTalkTransport(
         if (FakeMic.enabled(appContext)) track.setAudioBufferCallback(FakeMic.callback())
         sampleCapture.attach(track)
         quietOnBuffer.arm()
+        synchronized(quietLock) { micOpens(room, press) }
         // Silent from before it is published: nothing of the microphone leaves the phone between the publish and the
         // mute below (2026-11-27: the server's recorder kept audio that came with no press, right as a track was
         // published). The publication's mute then only tells the room; a press enables it again.
@@ -503,6 +529,7 @@ class LiveKitTalkTransport(
             if (!talkingNow) return
             // The unmute first: the first words go out at once. The tuning follows (tune).
             val pub = publication() ?: return
+            synchronized(quietLock) { micOpens(room, true) }
             pub.muted = false
             // The publication enables its track only when its own mute changes: said outright, whatever it believed.
             synchronized(quietLock) { track.enabled = true }
@@ -523,12 +550,13 @@ class LiveKitTalkTransport(
                 synchronized(quietLock) {
                     if (!talkingNow) {
                         mic?.enabled = false
+                        micOpens(room, false)
                     }
                 }
                 liveNow = false
                 liveEdge = android.os.SystemClock.elapsedRealtime()
                 synchronized(tuning) { if (!talkingNow) speakerphone.end() }
-                // Its clearing took the call audio's speaker too.
+                // Not chosen at the join (a headset was on, gone since): asked again.
                 if (joinedAsCall && this@LiveKitTalkTransport.room != null) callSpeaker(true)
                 // Every end of a push (release, Mute, hands-free stop): the recorder opens again, nothing is sent.
                 prewarm("after a push")
@@ -720,8 +748,8 @@ class LiveKitTalkTransport(
     /**
      * Demoted to a room only listened in ([on], refactor step 4: my push moved to another chat, this one's talker still
      * heard) or made the Main room again: the room stays joined. Demoted, the microphone and the camera are
-     * unpublished here, and the app-wide state (the talk video's room, the speakerphone's tuning, call audio's speaker,
-     * the microphone guard) is let go for the Main room's; made Main, it takes them.
+     * unpublished here, and the app-wide state (the talk video's room, the speakerphone's tuning, the
+     * microphone guard) is let go for the Main room's; made Main, it takes them.
      */
     override suspend fun listenOnly(on: Boolean) {
         if (on == onlyListening) return
@@ -749,7 +777,6 @@ class LiveKitTalkTransport(
             ready = false
             liveVideo = false
             videoWanted = false
-            if (joinedAsCall) callSpeaker(false)
             SpeakerphoneMic.settle(appContext)
             MicGuard.roomClosed()
             if (room != null && LiveTalkVideo.room === room) LiveTalkVideo.room = null
@@ -761,7 +788,6 @@ class LiveKitTalkTransport(
             if (room != null) {
                 SpeakerphoneMic.settle(appContext)
                 LiveTalkVideo.room = room
-                if (joinedAsCall) callSpeaker(true)
                 Log.i(TAG, "the room is the main one again (kept joined)")
             }
         }
@@ -994,7 +1020,7 @@ class LiveKitTalkTransport(
      * is on (CallSpeaker, shared with the clips).
      */
     private fun callSpeaker(on: Boolean) {
-        if (on) CallSpeaker.take(appContext, "room") else CallSpeaker.release(appContext, "room")
+        if (on) CallSpeaker.take(appContext, speakerHolder) else CallSpeaker.release(appContext, speakerHolder)
     }
 
     private fun onEvent(event: RoomEvent) {
@@ -1120,7 +1146,7 @@ class LiveKitTalkTransport(
             }
             this.onPacket = onPacket
             filled = 0
-            // The moment before the press first (as the app's own warm microphone does).
+            // The moment before the press first (kept from [take] while the recorder is warm).
             val enc = encoder!!
             val n = if (beforeFull) before.size else beforeAt
             val start = if (beforeFull) beforeAt else 0
@@ -1311,7 +1337,7 @@ class LiveKitTalkTransport(
         /** The longest the camera's track may take to be published into the room. */
         const val PUBLISH_CAMERA_MS = 10_000L
 
-        /** How much of the moment before a press the clip starts with (as the app's own warm microphone). */
+        /** How much of the moment before a press the clip starts with, while the recorder is warm. */
         const val BEFORE_MS = 300
 
         /** The microphone stays unmuted this long after the release, so the last words still on their way leave. */
@@ -1323,8 +1349,13 @@ class LiveKitTalkTransport(
          */
         const val PREWARM_AFTER_QUIET_MS = 100L
 
-        /** How long after a publish the microphone is made quiet (the send stream's recorder opens by then). */
-        const val QUIET_AFTER_PUBLISH_MS = 150L
+        /**
+         * How long after a publish the microphone is made quiet when no buffer of its recorder came by then
+         * (QuietOnFirstBuffer). Well after it: 150 ms ran beside the first buffer, and the second quiet, on a recorder
+         * the first had just stopped, opened the microphone again (2 of 3 chats opened on the S25, 2026-12-24).
+         */
+        const val QUIET_AFTER_PUBLISH_MS = 1_000L
+
         /**
          * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only from
          * the start of the slide up, PushGesture's Warm, or while video is live). A quick press again opens it anew, one step at a time

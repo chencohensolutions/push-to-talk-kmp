@@ -182,8 +182,11 @@ battery is low and Turn the screen off right after talk). The two floating windo
     after trying the three on the S25, "make the call volume as default"): clips and the room
     play as call audio (`USAGE_VOICE_COMMUNICATION`; the room joins as call audio, `TalkAudio.playAsCall`), and the
     built-in speaker is made the communication device while they play (`CallSpeaker`, shared by the room and the
-    clips) unless a wired or Bluetooth headset is on, and chosen again after each press's speakerphone tuning
-    (`SpeakerphoneMic`) clears it; call audio is always boosted (`TalkSound.boost`).
+    clips) unless a wired or Bluetooth headset is on, and kept as each press's speakerphone tuning
+    (`SpeakerphoneMic`) ends. It is chosen before the call audio starts and let go after it stops: otherwise the call
+    audio opens the earpiece, and a Samsung S25 moved other apps' music there with it for about 2 s each time a chat
+    was opened (2026-12-24, hen). It stays chosen 3 s after the last of it stops, as the phone closes its call output
+    only about 2 s later; call audio is always boosted (`TalkSound.boost`).
   Talk volume sets only the media volume (Android gives apps no way to set the assistant's), so it shows only with
   Media volume; nor is "can't hear: media at 0" judged otherwise. The live room reads the choice when it is joined, so
   a change is heard from its next join (leaving the call volume makes it rejoin at once).
@@ -225,8 +228,10 @@ battery is low and Turn the screen off right after talk). The two floating windo
   idle after Stop too) the recorder is prewarmed (LiveKit's `prewarmRecording`) while a Push button shows, and again
   after every push, the Mute button's and a hands-free stop included, so a press is live at once. Android's green
   microphone dot stays on while Push shows, and nothing is sent until the press (`LiveKitTalkTransport.quietNow` and its
-  watchdog keep it so); the dot goes when the button does, at the screen lock too. On the bar it also keeps the
-  microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
+  watchdog keep it so). LiveKit's warm recorder is the only one (2026-12-24, hen: "should use the warm feature of
+  livekit"): the Talk screen had opened a second one of the app's own, whatever the switch said. Not while this phone
+  saves its battery; with no room joined the microphone opens on the press. The dot goes when the button does,
+  at the screen lock too. On the bar it also keeps the microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
   turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
   still shows ready (the track is published muted).
 - **Talk › Send my pushes as text** (on by default; 2026-12-10, hen: "it should be enabled on the sender", "and it on
