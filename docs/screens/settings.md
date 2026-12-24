@@ -228,9 +228,11 @@ battery is low and Turn the screen off right after talk). The two floating windo
   idle after Stop too) the recorder is prewarmed (LiveKit's `prewarmRecording`) while a Push button shows, and again
   after every push, the Mute button's and a hands-free stop included, so a press is live at once. Android's green
   microphone dot stays on while Push shows, and nothing is sent until the press (`LiveKitTalkTransport.quietNow` and its
-  watchdog keep it so); the dot goes when the button does, at the screen lock too. On the bar it also keeps the
-  microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
-  turns it on at once. Off: the recorder opens only on a press, on every surface (until 2026-12-24 the Talk screen held it open all the same), and closes after the push; the ring
+  watchdog keep it so). LiveKit's warm recorder is the only one (2026-12-24, hen: "should use the warm feature of
+  livekit"): the Talk screen had opened a second one of the app's own, whatever the switch said. Not while this phone
+  saves its battery; with no room joined the microphone opens on the press. The dot goes when the button does,
+  at the screen lock too. On the bar it also keeps the microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
+  turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
   still shows ready (the track is published muted).
 - **Talk › Send my pushes as text** (on by default; 2026-12-10, hen: "it should be enabled on the sender", "and it on
   by default"): what I say while I hold Push is written out on this phone, fills my writing box, and goes to the chat

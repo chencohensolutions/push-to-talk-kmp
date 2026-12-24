@@ -1146,7 +1146,7 @@ class LiveKitTalkTransport(
             }
             this.onPacket = onPacket
             filled = 0
-            // The moment before the press first (as the app's own warm microphone does).
+            // The moment before the press first (kept from [take] while the recorder is warm).
             val enc = encoder!!
             val n = if (beforeFull) before.size else beforeAt
             val start = if (beforeFull) beforeAt else 0
@@ -1337,7 +1337,7 @@ class LiveKitTalkTransport(
         /** The longest the camera's track may take to be published into the room. */
         const val PUBLISH_CAMERA_MS = 10_000L
 
-        /** How much of the moment before a press the clip starts with (as the app's own warm microphone). */
+        /** How much of the moment before a press the clip starts with, while the recorder is warm. */
         const val BEFORE_MS = 300
 
         /** The microphone stays unmuted this long after the release, so the last words still on their way leave. */
