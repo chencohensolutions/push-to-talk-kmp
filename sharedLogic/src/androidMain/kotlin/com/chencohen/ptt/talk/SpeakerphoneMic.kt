@@ -81,6 +81,9 @@ class SpeakerphoneMic(context: Context) {
         /** Whether a press holds the tuning (communication mode) now. */
         val on: Boolean get() = synchronized(lock) { set }
 
+        /** [run], told whether a press holds the tuning, with none beginning or ending meanwhile. */
+        fun locked(run: (Boolean) -> Unit): Unit = synchronized(lock) { run(set) }
+
         /**
          * Incoming talk starts being heard (someone went live in the room, a clip starts): the tuning goes for the rest
          * of this press, so what is heard plays as media on the loudspeaker. Off the caller's thread: Android can take

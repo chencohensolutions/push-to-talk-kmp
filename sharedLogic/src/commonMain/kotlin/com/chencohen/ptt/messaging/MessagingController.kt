@@ -617,10 +617,14 @@ class MessagingController internal constructor(
 
     fun setRoomCallMedia(microphone: Boolean, camera: Boolean) = onWork { messaging.setRoomCallMedia(microphone, camera) }
 
-    /** A Talk screen shown ([on]) or left: the microphone open ahead of a press, or closed. */
+    /**
+     * A Talk screen shown ([on]) or left: the microphone open ahead of a press, or closed. Only with Keep the microphone
+     * ready while Push shows on (off by default since 2026-12-06, hen): the Talk screen used to open it whatever it said.
+     */
     fun warmMicrophone(on: Boolean) = onWork {
         // Not while this phone saves its battery (BatterySaver): a press opens it then.
-        messaging.talk.warmMicrophone(on && !messaging.state.value.saver.own)
+        val state = messaging.state.value
+        messaging.talk.warmMicrophone(on && state.talkSettings.keepMicReady && !state.saver.own)
     }
 
     /**

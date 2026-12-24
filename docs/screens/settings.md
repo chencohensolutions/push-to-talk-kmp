@@ -185,7 +185,8 @@ battery is low and Turn the screen off right after talk). The two floating windo
     clips) unless a wired or Bluetooth headset is on, and kept as each press's speakerphone tuning
     (`SpeakerphoneMic`) ends. It is chosen before the call audio starts and let go after it stops: otherwise the call
     audio opens the earpiece, and a Samsung S25 moved other apps' music there with it for about 2 s each time a chat
-    was opened (2026-12-24, hen); call audio is always boosted (`TalkSound.boost`).
+    was opened (2026-12-24, hen). It stays chosen 3 s after the last of it stops, as the phone closes its call output
+    only about 2 s later; call audio is always boosted (`TalkSound.boost`).
   Talk volume sets only the media volume (Android gives apps no way to set the assistant's), so it shows only with
   Media volume; nor is "can't hear: media at 0" judged otherwise. The live room reads the choice when it is joined, so
   a change is heard from its next join (leaving the call volume makes it rejoin at once).
@@ -229,7 +230,7 @@ battery is low and Turn the screen off right after talk). The two floating windo
   microphone dot stays on while Push shows, and nothing is sent until the press (`LiveKitTalkTransport.quietNow` and its
   watchdog keep it so); the dot goes when the button does, at the screen lock too. On the bar it also keeps the
   microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
-  turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
+  turns it on at once. Off: the recorder opens only on a press, on every surface (until 2026-12-24 the Talk screen held it open all the same), and closes after the push; the ring
   still shows ready (the track is published muted).
 - **Talk › Send my pushes as text** (on by default; 2026-12-10, hen: "it should be enabled on the sender", "and it on
   by default"): what I say while I hold Push is written out on this phone, fills my writing box, and goes to the chat

@@ -1326,8 +1326,13 @@ class LiveKitTalkTransport(
          */
         const val PREWARM_AFTER_QUIET_MS = 100L
 
-        /** How long after a publish the microphone is made quiet (the send stream's recorder opens by then). */
-        const val QUIET_AFTER_PUBLISH_MS = 150L
+        /**
+         * How long after a publish the microphone is made quiet when no buffer of its recorder came by then
+         * (QuietOnFirstBuffer). Well after it: 150 ms ran beside the first buffer, and the second quiet, on a recorder
+         * the first had just stopped, opened the microphone again (2 of 3 chats opened on the S25, 2026-12-24).
+         */
+        const val QUIET_AFTER_PUBLISH_MS = 1_000L
+
         /**
          * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only from
          * the start of the slide up, PushGesture's Warm, or while video is live). A quick press again opens it anew, one step at a time
