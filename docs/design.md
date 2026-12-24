@@ -561,6 +561,11 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
   appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
+  **It lingers after a push** (2026-12-24, hen: "keep the microphone warm but muted for 10 seconds after push"): with the
+  setting below off, each end of a push prewarms the recorder for 10 s more (`MicLinger`, `lingerMic`), muted and sending
+  nothing, so the next push of a quick back and forth goes live at once. A new push starts the time over. It closes when
+  the time ends, the chat is left, or Talk goes off the screen (looked at every 250 ms: a recorder in the background needs
+  Android's microphone service); not while this phone saves its battery.
   **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, off by default since 2026-12-06 (on before); hen:
   "every time the button is visible, open the mic to be able to push quickly"): `LiveKitTalkTransport.prewarm` calls
   the device module's `prewarmRecording()`, which starts the Java AudioRecord and its thread without the native and

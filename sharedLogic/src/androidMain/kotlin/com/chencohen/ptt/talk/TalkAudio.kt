@@ -44,9 +44,13 @@ object TalkAudio {
     @Volatile
     var roomHearing: () -> Boolean = { false }
 
-    /** Settings › Talk › Keep the microphone ready while Push shows (on by default). Set by the app. */
+    /** Settings › Talk › Keep the microphone ready while Push shows (off by default). Set by the app. */
     @Volatile
     var keepMicReady: () -> Boolean = { false }
+
+    /** The microphone may stay open a while after a push ([MicLinger]): the app on screen, the phone not saving its battery. Set by the app. */
+    @Volatile
+    var lingerMic: () -> Boolean = { false }
 
     /** The keep-ready switch changed (LiveKitTalkTransport.keepReadyChanged for the Main room). Set by [com.chencohen.ptt.AndroidPtt]. */
     @Volatile

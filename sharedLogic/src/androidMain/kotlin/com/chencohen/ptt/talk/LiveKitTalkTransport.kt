@@ -186,6 +186,7 @@ class LiveKitTalkTransport(
     override fun stale(): Boolean = room != null && joinedAsCall && !TalkAudio.playAsCall()
 
     override fun leave() {
+        stopLinger()
         talkingNow = false
         liveNow = false
         // After talkingNow: a tuning still on its way for a press (tune) finds the press over and doesn't begin.
@@ -347,6 +348,7 @@ class LiveKitTalkTransport(
         val room = room ?: return
         val track = mic ?: return
         if (talkingNow) return
+        stopLinger()
         mic = null
         liveNow = false
         MicGuard.roomClosed()
@@ -376,10 +378,41 @@ class LiveKitTalkTransport(
         adm.setAudioRecordEnabled(on)
     }
 
+    /** Open but muted for a while after a push ([MicLinger]). Its job closes the recorder as the time ends, or as the app is left. */
+    private val linger = MicLinger()
+    private var cooling: Job? = null
+
+    /** The recorder may be open with no push on: Keep the microphone ready, or a push that just ended. */
+    private fun holdsMic() = linger.holds(android.os.SystemClock.elapsedRealtime(), TalkAudio.keepMicReady(), TalkAudio.lingerMic())
+
+    /** A push ended with the chat still on screen: the recorder stays open [MicLinger.LINGER_MS] more, sending nothing. */
+    private fun lingerMic() {
+        if (!micWanted || TalkAudio.keepMicReady() || !TalkAudio.lingerMic()) return
+        linger.pushed(android.os.SystemClock.elapsedRealtime())
+        cooling?.cancel()
+        cooling = scope.launch {
+            // Looked at often, so the green dot goes with the app (left, or the phone locked).
+            while (holdsMic() && mic != null) kotlinx.coroutines.delay(LINGER_LOOK_MS)
+            linger.drop()
+            val room = room ?: return@launch
+            synchronized(quietLock) {
+                if (mic == null || talkingNow || liveNow) return@launch
+                micOpens(room, false)
+                deviceModule(room)?.requestStopRecording()
+            }
+            Log.i(TAG, "microphone closed: no push for a while, or the app left")
+        }
+    }
+
+    private fun stopLinger() {
+        cooling?.cancel()
+        linger.drop()
+    }
+
     private val prewarming = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
-     * Opens LiveKit's recorder ahead of a press ([TalkAudio.keepMicReady], Settings › Talk): the device module's
+     * Opens LiveKit's recorder ahead of a press ([holdsMic]): the device module's
      * prewarmRecording starts the Java AudioRecord and its thread without the native and client flags, so no sample
      * reaches the engine or the encoder until a press starts native recording (and a native stop, such as the one a
      * disable brings, closes a prewarmed recorder again). Never while a push is on; one call at a time. The quiet
@@ -388,11 +421,11 @@ class LiveKitTalkTransport(
     private fun prewarm(why: String) {
         val room = room ?: return
         val track = mic ?: return
-        if (!TalkAudio.keepMicReady() || talkingNow || liveNow) return
+        if (!holdsMic() || talkingNow || liveNow) return
         if (!prewarming.compareAndSet(false, true)) return
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                if (mic !== track || talkingNow || liveNow || !TalkAudio.keepMicReady()) return@launch
+                if (mic !== track || talkingNow || liveNow || !holdsMic()) return@launch
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 synchronized(quietLock) { micOpens(room, true) }
                 val ok = runCatching { deviceModule(room)?.prewarmRecording() }.getOrNull()
@@ -407,6 +440,7 @@ class LiveKitTalkTransport(
 
     /** Settings › Talk › Keep the microphone ready was switched: off closes the recorder at once, on opens it. */
     fun keepReadyChanged() {
+        stopLinger()
         if (talkingNow || liveNow) return
         if (TalkAudio.keepMicReady()) prewarm("switch on")
         else room?.let { r -> if (mic != null) deviceModule(r)?.requestStopRecording() }
@@ -521,6 +555,7 @@ class LiveKitTalkTransport(
         val publication = { room.localParticipant.getTrackPublication(Track.Source.MICROPHONE) }
         if (on) {
             muting?.cancel()
+            stopLinger()
             talkingNow = true
             val pressed = android.os.SystemClock.elapsedRealtime()
             val ready = mic != null
@@ -558,7 +593,9 @@ class LiveKitTalkTransport(
                 synchronized(tuning) { if (!talkingNow) speakerphone.end() }
                 // Not chosen at the join (a headset was on, gone since): asked again.
                 if (joinedAsCall && this@LiveKitTalkTransport.room != null) callSpeaker(true)
-                // Every end of a push (release, Mute, hands-free stop): the recorder opens again, nothing is sent.
+                // Every end of a push (release, Mute, hands-free stop): the recorder opens again, nothing is sent; with
+                // Keep the microphone ready off, for [MicLinger.LINGER_MS].
+                lingerMic()
                 prewarm("after a push")
             }
         }
@@ -757,6 +794,7 @@ class LiveKitTalkTransport(
         if (on) {
             talkingNow = false
             micWanted = false
+            stopLinger()
             micRetry?.cancel()
             muting?.cancel()
             stopping?.cancel()
@@ -1348,6 +1386,9 @@ class LiveKitTalkTransport(
          * call returns and closes a recorder prewarmed before it (seen closed 1 of 5 on the emulator, 2026-12-01).
          */
         const val PREWARM_AFTER_QUIET_MS = 100L
+
+        /** How often the microphone held open after a push is looked at ([lingerMic]). */
+        const val LINGER_LOOK_MS = 250L
 
         /**
          * How long after a publish the microphone is made quiet when no buffer of its recorder came by then
