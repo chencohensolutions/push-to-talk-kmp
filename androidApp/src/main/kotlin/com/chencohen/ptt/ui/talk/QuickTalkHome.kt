@@ -143,7 +143,6 @@ internal fun QuickTalkHome(
     modifier: Modifier = Modifier,
     /** What needs doing (Home's cards), at the top of the list. */
     cards: @Composable () -> Unit = {},
-    warmMicrophone: (Boolean) -> Unit = {},
     setHere: (String?) -> Unit = {},
     viewing: (String) -> Boolean = { false },
     chat: @Composable (chat: String, header: @Composable () -> Unit, stage: @Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit) -> Unit = { _, _, _ -> },
@@ -179,7 +178,6 @@ internal fun QuickTalkHome(
         if (loaded) Empty(modifier, cards, add) else Box(modifier.fillMaxSize())
         return
     }
-    WarmMicrophone(warmMicrophone)
     // Which chat is on the stage is shared (TalkTabChoice): who just started talking to me, unless my push runs; else
     // the one asked for; else the first (the latest).
     val busy = com.chencohen.ptt.talk.live.TalkTabChoice.busy(view)

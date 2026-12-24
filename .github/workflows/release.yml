@@ -5,8 +5,8 @@
 #
 # It runs by itself when something is merged or pushed into the `release` branch (2026-11-25, hen): the version is
 # the latest release's plus one (1.4.24 -> 1.4.25), or androidApp/build.gradle.kts's when that is higher, and the
-# notes are the description of the pull request that merged into `release` (else its commit message). It can also be
-# run by hand from the Actions tab, where the version and notes typed there win.
+# notes are the description of the pull request that merged into `release` (else its commit message), without its
+# lines about the project. It can also be run by hand from the Actions tab, where the version and notes typed there win.
 #
 # The release key comes from the repository's secrets, never from git: TALK_KEYSTORE_BASE64 (the keystore file,
 # base64), TALK_KEYSTORE_PASSWORD, TALK_KEY_ALIAS and TALK_KEY_PASSWORD. Without them the run stops before building,
@@ -78,7 +78,14 @@ jobs:
           else
             body=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].body // empty' 2>/dev/null || true)
             [ -n "$body" ] || body=$(git log -1 --format=%B)
-            printf '%s\n' "$body" > notes.md
+            # The notes are public: the pull request's lines about the project (its attribution comment, "Requested by"
+            # with a link to a private thread, the "Generated" footer) stay out of them (1.4.103 and 1.4.104 had them).
+            printf '%s\n' "$body" | tr -d '\r' | sed -E \
+              -e '/^<!-- claude-projects-attribution:.*-->$/d' \
+              -e '/^_Requested by .*_$/d' \
+              -e '/^(🤖 |_)?Generated (by|with) \[Claude Code\]/d' \
+              -e '/^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/d' \
+              | sed -e '/./,$!d' | sed -e ':a' -e '/^[[:space:]-]*$/{$d;N;ba' -e '}' > notes.md
           fi
           cat notes.md
 

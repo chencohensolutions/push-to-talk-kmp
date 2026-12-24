@@ -116,7 +116,9 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
 /**
  * Woken bursts played as media through TalkReadyService (2026-11-22, hen's idea: the app stays in the notifications,
  * not connected). The service runs from the last app open, so it has while-in-use rights; a burst takes transient
- * audio focus (others duck) while it plays and gives it back 20 s after the last one, so a reply can follow.
+ * audio focus (others duck) as it comes and gives it back 20 s later, or 20 s after the last clip played, so a reply
+ * can follow; one heard for longer is ducked for by TalkDuck. It doesn't wait to be told that the burst is over: one
+ * heard live in the room, or never heard after all, says nothing here, and the focus was then kept (2026-12-24).
  */
 object TalkReady {
     const val TAG = "TalkReady"
@@ -132,8 +134,10 @@ object TalkReady {
 
     /** Ready to play a woken burst as media: the service runs and audio focus is granted. */
     fun play(app: TalkApp): Boolean {
-        ending?.cancel()
-        if (active) return true
+        if (active) {
+            endSoon(app)
+            return true
+        }
         if (!TalkReadyService.running || !TalkReadyService.withRights) {
             // Started by a push (after a restart or an install): Android mutes its media, so the call session plays it.
             Log.i(TAG, if (TalkReadyService.running) "no background media rights: the call session plays it" else "not running: the call session plays it")
@@ -150,11 +154,12 @@ object TalkReady {
             focused = true
         }
         active = true
+        endSoon(app)
         Log.i(TAG, "ready to play; media ${audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)}")
         return true
     }
 
-    /** Nothing plays: the focus goes back after the reply time unless another burst comes. */
+    /** The focus goes back after the reply time, counted from now, unless another burst comes. */
     fun endSoon(app: TalkApp) {
         if (!active) return
         ending?.cancel()

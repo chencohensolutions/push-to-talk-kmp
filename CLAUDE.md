@@ -26,7 +26,7 @@ exists there, copy it and adapt it rather than invent a new one, and keep journa
   for the screens; `ApolloMessagingApi`). `talk/` (phase 5a): `Talk` (floor, bursts out and in, voice messages,
   playback queue), `ClipCrypto` and `ClipRecords` (segments and clip files), `Blobs.kt` (`/blob`, `ClipFiles`),
   `TalkAudio.kt` (`TalkCapture`, `TalkPlayer`, `CatchUp`); phase 5b's `LiveTalk` (the live room, talk keys,
-  `TalkTransport`); `NoticeRules` (a chat's notification id, a missed push's kind, sound or vibrate or nothing), `HeardPushes` (the pushes heard and not answered, a chat's notification). `calls/Calls.kt` (phase 6): call signalling, the call log, `CallTransport`, `CallHost`. `face/`: `FaceFrame` (where a face sits in its picture, the face tapped among many) and `FaceMotion` (the expressions' point moves and the thin-plate warp), `FaceTurn` (3DDFA_V2's pose and points, and the warp that turns a face to look straight). GraphQL schema and operations in `commonMain/graphql/` (the schema and the
+  `TalkTransport`); `MicLinger` (the microphone open and muted for 10 s after a push); `NoticeRules` (a chat's notification id, a missed push's kind, sound or vibrate or nothing), `HeardPushes` (the pushes heard and not answered, a chat's notification). `calls/Calls.kt` (phase 6): call signalling, the call log, `CallTransport`, `CallHost`. `face/`: `FaceFrame` (where a face sits in its picture, the face tapped among many) and `FaceMotion` (the expressions' point moves and the thin-plate warp), `FaceTurn` (3DDFA_V2's pose and points, and the warp that turns a face to look straight). GraphQL schema and operations in `commonMain/graphql/` (the schema and the
   .proto are the server's: `./gradlew :sharedLogic:syncServerSchema`).
   `androidMain`: Keystore keys (`AndroidDeviceKeyStore`), the OkHttp mTLS client with the pinned key and the
   server's CA (`AndroidMtlsHttpClientFactory`, with Ktor's WebSockets), Opus capture and playback (`talk/OpusCodec.kt`, `AndroidTalkCapture`, `AndroidTalkPlayer`), LiveKit (`talk/LiveKitTalkTransport.kt`, `calls/LiveKitCallTransport.kt`, `calls/CallRecorder.kt` for Save calls),
@@ -84,7 +84,8 @@ cd iosApp && xcodegen && open Talk.xcodeproj # the iOS app (a Mac; brew install 
 ```
 
 Releases are built and signed on GitHub's servers (`.github/workflows/release.yml`, the key in the repository's
-secrets): merge main into the `release` branch through a pull request whose description is the release notes. The
+secrets): merge main into the `release` branch through a pull request whose description is the release notes (its
+"Requested by" and "Generated" lines are left out). The
 version is the latest release's plus one (a bigger jump: set `versionName` in `androidApp/build.gradle.kts`, the
 higher wins) and the version code follows from it (major * 1000000 + minor * 1000 + patch). A build
 without `-PversionName` (debug) takes the newest `v*` tag in the clone, or the build file's version when higher. Actions › Release › Run

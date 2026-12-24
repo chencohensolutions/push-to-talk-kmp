@@ -219,7 +219,7 @@ android {
         // The release workflow passes both. A build without them (a debug build on the Mac) takes the newest release
         // tag in the clone (v1.4.57 -> 1.4.57), or the version below when that is higher or there are no tags, so it
         // shows the version it is built on and offers only a newer release. The workflow reads the quoted default.
-        versionName = findProperty("versionName") as String? ?: "1.4.24".let { localVersion(latestReleaseTag(), it) }
+        versionName = findProperty("versionName") as String? ?: "1.5.0".let { localVersion(latestReleaseTag(), it) }
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: versionCodeOf(versionName!!)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Firebase's settings from google-services.json, as the resources its own plugin would make (google_app_id

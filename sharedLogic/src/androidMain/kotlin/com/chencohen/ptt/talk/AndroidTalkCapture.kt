@@ -15,15 +15,12 @@ import java.util.concurrent.CountDownLatch
  * automatic gain control where the phone has them), 48 kHz mono, encoded to Opus on a thread of its own. With
  * [speakerphone], the speakerphone's microphone tuning while it records (SpeakerphoneMic), so a voice at arm's length
  * is heard. The first second's level is logged (TalkCapture, "first second RMS").
- *
- * [warm] opens the microphone ahead of a press (the Talk screens, 2026-11-22, hen: a press transmits at once): it
- * reads all the time and keeps only the last [RING_MS] in memory, sending nothing; [start] sends those first, so the
- * first syllable isn't cut. [cool] closes it again (the screen left).
+ * It opens on a press only. Keep the microphone ready (Settings › Talk) is the live room's warm recorder
+ * (LiveKitTalkTransport.prewarm; 2026-12-24, hen: "should use the warm feature of livekit").
  */
 class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : TalkCapture {
     private val lock = Any()
     private var mic: Mic? = null
-    private var warmWanted = false
 
     /** Packets go to [onPacket] through [encoder] while it is set; [ending] drains and finishes it. */
     private class Sink(val encoder: OpusEncoder, val onPacket: (ByteArray) -> Unit) {
@@ -39,26 +36,9 @@ class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : Ta
         lateinit var thread: Thread
         @Volatile var closing = false
         @Volatile var sink: Sink? = null
+
+        /** What was recorded while [start] was still making its encoder: sent first, so the first syllable isn't cut. */
         val ring = ArrayDeque<ShortArray>()
-    }
-
-    override fun warm() {
-        synchronized(lock) {
-            warmWanted = true
-            if (mic == null) mic = open()?.also { Log.i(TAG, "microphone warm") }
-        }
-    }
-
-    override fun cool() {
-        val m = synchronized(lock) {
-            warmWanted = false
-            val m = mic ?: return
-            if (m.sink != null) return
-            mic = null
-            m
-        }
-        close(m)
-        Log.i(TAG, "microphone closed")
     }
 
     /** False when the microphone can't be opened; also while already recording. */
@@ -70,10 +50,8 @@ class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : Ta
             OpusEncoder()
         } catch (e: Exception) {
             Log.w(TAG, "no Opus encoder", e)
-            if (!warmWanted) {
-                mic = null
-                close(m)
-            }
+            mic = null
+            close(m)
             speakerphone?.end()
             return false
         }
@@ -92,7 +70,7 @@ class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : Ta
         sink.done.await()
         speakerphone?.end()
         synchronized(lock) {
-            if (!warmWanted && mic === m) {
+            if (mic === m) {
                 mic = null
                 close(m)
             }
@@ -148,7 +126,6 @@ class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : Ta
                 if (read < 0) break
                 filled += read
                 if (sink == null) {
-                    // Warm: keep the last RING_MS, send nothing.
                     if (filled == frame.size) {
                         m.ring.addLast(frame.copyOf())
                         while (m.ring.size > RING_FRAMES) m.ring.removeFirst()
@@ -158,8 +135,7 @@ class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : Ta
                 }
                 if (!sink.flushed) {
                     sink.flushed = true
-                    // Press to first sample: with the microphone warm, the ring is from before the press.
-                    Log.i(TAG, "press to first sample ${android.os.SystemClock.elapsedRealtime() - sink.pressedAt} ms, ${m.ring.size * TalkAudioFormat.FRAME_MS} ms from before the press")
+                    Log.i(TAG, "press to first sample ${android.os.SystemClock.elapsedRealtime() - sink.pressedAt} ms")
                     m.ring.forEach { encode(sink, it, it.size) }
                     m.ring.clear()
                 }
@@ -241,7 +217,7 @@ class AndroidTalkCapture(private val speakerphone: SpeakerphoneMic? = null) : Ta
     private companion object {
         const val TAG = "TalkCapture"
 
-        /** Kept while warm, and sent first on a press: about 300 ms. */
+        /** The most kept before the encoder is there: about 300 ms. */
         const val RING_MS = 300
         const val RING_FRAMES = RING_MS / TalkAudioFormat.FRAME_MS
     }

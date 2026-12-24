@@ -1067,12 +1067,6 @@ internal class Talk(
         }
     }
 
-    /** A Talk screen is on screen ([on]) or left: the microphone is kept open for an instant press, or closed. */
-    fun warmMicrophone(on: Boolean) {
-        val c = capture ?: return
-        if (on) c.warm() else c.cool()
-    }
-
     /** The composer's microphone went down: a voice message, without the floor. */
     fun startVoice(chat: String) = begin(chat, voiceOnly = true)
 

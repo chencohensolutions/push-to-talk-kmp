@@ -432,7 +432,9 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     Android's settings and the service keeps working). A woken burst takes transient audio focus through it
     (`TalkReady`, through `AndroidTalkFocus`, shared with the room's dimming; none with Lower other audio while
     someone talks off) and plays as media: the loudspeaker (or the headset in use) at media volume. The focus goes back
-    20 s after the last burst. Never started at boot (Android would mute it).
+    20 s after the last burst came, or after the last clip played (one heard for longer is dimmed for by `TalkDuck`);
+    until 2026-12-24 a push heard live in the room off screen kept it, so music could stay low. Never started at boot
+    (Android would mute it).
     **Without media rights** (2026-11-25, hen: "i don't hear some times"): Talk is ready started by a push (after a
     restart or an install, the app not opened since) has no while-in-use rights, so Android mutes its media ("AudioHardening
     background playback muted") and refuses its focus. `TalkReadyService.withRights` says whether it was started (or
@@ -549,11 +551,21 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   mute around two enabled edges (the second makes the engine stop native recording). It runs on the published track's
   first audio buffer while no press is on (`QuietOnFirstBuffer`, once per publish, off the recorder's thread), because
   the engine started its recorder after the old fixed 150 ms in 3 of 9 publishes (emulators) and packets left until the
-  watchdog; the 150 ms timer stays as the fallback when no buffer came by then.
+  watchdog; a timer stays as the fallback when no buffer came by then, 1 s since 2026-12-24 (at 150 ms it ran beside the
+  first buffer, and the second quiet opened the just stopped recorder again).
+  **The microphone opens only for a push** (2026-12-24, hen: "why the mic is opening for a brief time when opening a
+  chat?"): WebRTC starts the recorder for a new track without looking at its mute, so the phone's microphone came on for
+  a moment at each chat opened. `micOpens` (the device module's `setAudioRecordEnabled`) keeps it shut from the publish
+  until a press or a prewarm; the recorder that runs meanwhile hands out silence, 10 ms at a time.
   `probeAudio` is the watchdog: every 2 s it reads the outbound `packetsSent` and `bytesSent`, muted or not; growth with
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
   appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
+  **It lingers after a push** (2026-12-24, hen: "keep the microphone warm but muted for 10 seconds after push"): with the
+  setting below off, each end of a push prewarms the recorder for 10 s more (`MicLinger`, `lingerMic`), muted and sending
+  nothing, so the next push of a quick back and forth goes live at once. A new push starts the time over. It closes when
+  the time ends, the chat is left, or Talk goes off the screen (looked at every 250 ms: a recorder in the background needs
+  Android's microphone service); not while this phone saves its battery.
   **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, off by default since 2026-12-06 (on before); hen:
   "every time the button is visible, open the mic to be able to push quickly"): `LiveKitTalkTransport.prewarm` calls
   the device module's `prewarmRecording()`, which starts the Java AudioRecord and its thread without the native and

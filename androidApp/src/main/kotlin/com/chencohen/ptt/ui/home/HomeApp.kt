@@ -160,7 +160,6 @@ class HomeActions(
     /** A text from the Talk tab's open row (it reads the chat too, as answering does). */
     val sendText: (chat: String, body: String) -> Unit = { _, _ -> },
     val micDenied: () -> Unit = {},
-    val warmMicrophone: (Boolean) -> Unit = {},
     /** The home card's Update (docs/design.md, "App updates"). */
     val update: (com.chencohen.ptt.update.AppRelease) -> Unit = {},
     /** The Play build's card: Update (Play's dialog or the Store page) or Restart (installs the downloaded build). */
@@ -586,7 +585,6 @@ fun HomeApp(
                             if (talk.quickTalkPage != chat) messaging.setTalkSettings(talk.copy(quickTalkPage = chat))
                         },
                         micDenied = { messages.post(resources.getString(R.string.talk_mic_denied)) },
-                        warmMicrophone = messaging::warmMicrophone,
                         talkChat = { c, h, s ->
                             // The Talk tab: the chat's own bottom, its writing bubble naming the chat and opening it to write.
                             ChatScreenFor(c, h, s, writeHint = resources.getString(R.string.talk_reply_to, chatName(c))) {
@@ -1515,7 +1513,6 @@ internal fun HomeScreen(state: HomeState, actions: HomeActions) {
                 // The chat's own insets are the screen's here (it already keeps clear of the bars).
                 modifier = Modifier.weight(1f).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.Companion.systemBars),
                 cards = { HomeCards(state, actions) },
-                warmMicrophone = actions.warmMicrophone,
                 setHere = actions.setHere,
                 viewing = { c -> viewingIn(chats.viewing, c, nowMs, Group.idOf(c) != null).isNotEmpty() },
                 chat = actions.talkChat,

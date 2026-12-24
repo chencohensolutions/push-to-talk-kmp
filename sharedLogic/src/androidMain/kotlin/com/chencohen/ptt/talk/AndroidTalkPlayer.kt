@@ -109,12 +109,13 @@ private class TrackPlayback(
             Log.w(TAG, "playback failed", e)
         } finally {
             if (counted) TalkAudio.clipsPlaying.decrementAndGet()
-            TalkAudio.appContext?.let { CallSpeaker.release(it, speakerHolder) }
             TalkAudio.playLevel = 0f
             if (::track.isInitialized) {
                 if (stopped) runCatching { track.pause(); track.flush() }
                 track.release()
             }
+            // After its track (CallSpeaker: call audio with no speaker chosen goes to the earpiece, the music with it).
+            TalkAudio.appContext?.let { CallSpeaker.release(it, speakerHolder) }
             decoder?.release()
             if (done.compareAndSet(false, true)) onDone()
         }
