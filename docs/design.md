@@ -552,8 +552,11 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   first audio buffer while no press is on (`QuietOnFirstBuffer`, once per publish, off the recorder's thread), because
   the engine started its recorder after the old fixed 150 ms in 3 of 9 publishes (emulators) and packets left until the
   watchdog; a timer stays as the fallback when no buffer came by then, 1 s since 2026-12-24 (at 150 ms it ran beside the
-  first buffer, and the second quiet opened the just stopped recorder again). So opening a chat still opens the
-  microphone for a moment: WebRTC starts the recorder for a new track without looking at its mute.
+  first buffer, and the second quiet opened the just stopped recorder again).
+  **The microphone opens only for a push** (2026-12-24, hen: "why the mic is opening for a brief time when opening a
+  chat?"): WebRTC starts the recorder for a new track without looking at its mute, so the phone's microphone came on for
+  a moment at each chat opened. `micOpens` (the device module's `setAudioRecordEnabled`) keeps it shut from the publish
+  until a press or a prewarm; the recorder that runs meanwhile hands out silence, 10 ms at a time.
   `probeAudio` is the watchdog: every 2 s it reads the outbound `packetsSent` and `bytesSent`, muted or not; growth with
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone

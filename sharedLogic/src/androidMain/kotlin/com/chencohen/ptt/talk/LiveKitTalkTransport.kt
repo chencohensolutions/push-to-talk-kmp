@@ -87,6 +87,8 @@ class LiveKitTalkTransport(
     /** The first buffer of a published microphone track makes it quiet (the recorder starts after the publish). */
     private val quietOnBuffer = QuietOnFirstBuffer()
     private val sampleCapture = SampleCapture {
+        // Nothing is read from a microphone, which is what keeps the recorder's loop to real time.
+        if (micShut) Thread.sleep(10)
         if (quietOnBuffer.onBuffer(talkingNow)) {
             // Off the recorder's thread: the edges stop that very recorder.
             val track = mic
@@ -359,6 +361,21 @@ class LiveKitTalkTransport(
     private fun deviceModule(room: Room): JavaAudioDeviceModule? =
         runCatching { room.lkObjects.audioDeviceModule as? JavaAudioDeviceModule }.getOrNull()
 
+    /**
+     * The engine's recorder may not open the phone's microphone ([micOpens]): it hands out silence instead. WebRTC starts
+     * the recorder for a track as it is published, without looking at its mute, so the microphone (and Android's green
+     * dot) came on for a moment at each chat opened (2026-12-24, hen: "why the mic is opening for a brief time when
+     * opening a chat?" "fix it").
+     */
+    @Volatile private var micShut = false
+
+    /** Only a press and [prewarm] open the microphone; a recorder that runs shut opens it at once. Under [quietLock]. */
+    private fun micOpens(room: Room, on: Boolean) {
+        val adm = deviceModule(room) ?: return
+        micShut = !on
+        adm.setAudioRecordEnabled(on)
+    }
+
     private val prewarming = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
@@ -377,6 +394,7 @@ class LiveKitTalkTransport(
             try {
                 if (mic !== track || talkingNow || liveNow || !TalkAudio.keepMicReady()) return@launch
                 val t0 = android.os.SystemClock.elapsedRealtime()
+                synchronized(quietLock) { micOpens(room, true) }
                 val ok = runCatching { deviceModule(room)?.prewarmRecording() }.getOrNull()
                 Log.i(TAG, "microphone prewarmed ($why): $ok, ${android.os.SystemClock.elapsedRealtime() - t0} ms")
                 // The microphone was let go while the call ran (releaseMic, leave): the recorder it opened goes too.
@@ -412,6 +430,8 @@ class LiveKitTalkTransport(
         val adm = deviceModule(room)
         synchronized(quietLock) {
             if (talkingNow || liveNow) return
+            // The edges start a recorder that was stopped already: not with the microphone.
+            micOpens(room, false)
             runCatching { adm?.setMicrophoneMute(true) }
             try {
                 track.enabled = true
@@ -450,6 +470,7 @@ class LiveKitTalkTransport(
         if (FakeMic.enabled(appContext)) track.setAudioBufferCallback(FakeMic.callback())
         sampleCapture.attach(track)
         quietOnBuffer.arm()
+        synchronized(quietLock) { micOpens(room, press) }
         // Silent from before it is published: nothing of the microphone leaves the phone between the publish and the
         // mute below (2026-11-27: the server's recorder kept audio that came with no press, right as a track was
         // published). The publication's mute then only tells the room; a press enables it again.
@@ -508,6 +529,7 @@ class LiveKitTalkTransport(
             if (!talkingNow) return
             // The unmute first: the first words go out at once. The tuning follows (tune).
             val pub = publication() ?: return
+            synchronized(quietLock) { micOpens(room, true) }
             pub.muted = false
             // The publication enables its track only when its own mute changes: said outright, whatever it believed.
             synchronized(quietLock) { track.enabled = true }
@@ -528,6 +550,7 @@ class LiveKitTalkTransport(
                 synchronized(quietLock) {
                     if (!talkingNow) {
                         mic?.enabled = false
+                        micOpens(room, false)
                     }
                 }
                 liveNow = false
