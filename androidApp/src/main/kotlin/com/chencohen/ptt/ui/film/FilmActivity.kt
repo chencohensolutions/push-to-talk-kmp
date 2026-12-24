@@ -7,6 +7,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
+import com.chencohen.ptt.FloatingWindows
+import com.chencohen.ptt.TalkApp
 import com.chencohen.ptt.filmCamera
 import com.chencohen.ptt.filmEarphones
 import com.chencohen.ptt.filmSaved
@@ -33,11 +35,19 @@ class FilmActivity : FilmCameraActivity() {
         // Pushes are seen while a film is made, and silent unless earphones are on (FilmHush).
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(sounds, null)
         lifecycleScope.launch { filmer.state.map { it.filming }.distinctUntilChanged().collect { filming(applicationContext, it) } }
+        // Who pushes in this chat and what is written on the film are on the camera's screen: nowhere else meanwhile.
+        lifecycleScope.launch {
+            filmer.state.map { if (it.filming) it.film else "" }.distinctUntilChanged().collect { film ->
+                if (film.isEmpty()) OnFilm.over() else OnFilm.shows(intent.getStringExtra(CHAT).orEmpty(), film)
+                (application as? TalkApp)?.let(FloatingWindows::refloat)
+            }
+        }
     }
 
     override fun onDestroy() {
         getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(sounds)
         filming(applicationContext, false)
+        OnFilm.over()
         super.onDestroy()
     }
 

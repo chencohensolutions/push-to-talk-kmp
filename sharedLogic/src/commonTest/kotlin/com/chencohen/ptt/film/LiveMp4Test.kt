@@ -92,6 +92,21 @@ class LiveMp4Test {
     }
 
     @Test
+    fun aFifthOfASecondGoesAtOnceAndAKeyPictureAlwaysBeginsOne() {
+        val film = film()
+        // 30 pictures a second, a key picture each second.
+        val parts = (0..70).mapNotNull { film.picture(picture(it % 30 == 0, it), it * 33_333L, it % 30 == 0) }
+        assertEquals(listOf(true, false, false, false, false), parts.take(5).map { it.starts })
+        assertEquals(listOf(0L, 999L, 1999L), parts.filter { it.starts }.map { it.atMs })
+        assertTrue(parts.all { it.lastsMs <= 200 }, "${parts.map { it.lastsMs }}")
+        parts.zipWithNext { a, b -> assertTrue(b.atMs - a.atMs - a.lastsMs in 0..1, "no gap") }
+        // After a pause it begins only with a key picture again.
+        assertNotNull(film.end())
+        assertNull(film.picture(picture(false, 1), 3_000_000, false))
+        assertNull(film.end())
+    }
+
+    @Test
     fun aPlaceComesBackAsItWas() {
         val place = FilmPlace(32.0853, 34.7818, 1_766_364_000_123, 21.5, 2.5f, 270f, 4f)
         val back = assertNotNull(FilmPlaceTrack.read(FilmPlaceTrack.sample(place)))

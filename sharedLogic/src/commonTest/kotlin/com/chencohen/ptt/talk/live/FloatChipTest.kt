@@ -103,4 +103,16 @@ class FloatChipTest {
         chips.update(emptyList(), 2_000, false, never, never)
         assertNull(chips.update(listOf(mine("testbot").copy(handsFree = true)), 3_000, false, never, never))
     }
+
+    @Test
+    fun whatTheCameraShowsByItselfDoesNotFloat() {
+        val all = FloatingView.NONE.copy(row = listOf(theirs("dana"), theirs("film")), rowChat = "film", calls = listOf("film", "dana"), chip = ChipItem("film", "film", 1))
+        val left = all.without("film")
+        assertEquals(listOf("dana"), left.row.map { it.chat })
+        assertEquals("dana", left.rowChat)
+        assertEquals(listOf("dana"), left.calls)
+        assertEquals(null, left.chip)
+        assertEquals(all, all.without(null))
+        assertEquals(false, FloatingView.NONE.copy(row = listOf(theirs("film")), rowChat = "film").without("film").showing)
+    }
 }

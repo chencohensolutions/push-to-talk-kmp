@@ -115,6 +115,14 @@ internal object FilmIcons {
     val Flip = icon("M4.5 9.5A8 8 0 0 1 19 8M19.5 4v4.5H15M19.5 14.5A8 8 0 0 1 5 16M4.5 20v-4.5H9")
     val Zoom = icon(circle(10.5f, 10.5f, 6.5f) + "M15.5 15.5L21 21")
 
+    val Comments = icon("M5.5 5h13A2.5 2.5 0 0 1 21 7.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17h-1A2.5 2.5 0 0 1 3 14.5v-7A2.5 2.5 0 0 1 5.5 5zM7.5 9.5h9M7.5 12.8h6")
+    val NoComments = icon("M5.5 5h13A2.5 2.5 0 0 1 21 7.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17h-1A2.5 2.5 0 0 1 3 14.5v-7A2.5 2.5 0 0 1 5.5 5zM3.5 2.5l17 19")
+    val Pen = icon("M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3.5 3.5L8.5 19 4 20zM14.5 6l3.5 3.5")
+    val Answer = icon("M10 6L4.5 11.5 10 17M4.5 11.5H14a5.5 5.5 0 0 1 5.5 5.5v1")
+    val NewLine = icon("M19.5 6v5a3 3 0 0 1-3 3H5M9 10l-4 4 4 4")
+    val Silent = icon("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4zM16 9.5l5 5M21 9.5l-5 5")
+    val Grow = icon("M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5")
+
     private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
 
     private fun icon(path: String): ImageVector = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
@@ -207,3 +215,10 @@ internal fun <T> FilmChoiceRow(all: List<Pair<T, String>>, chosen: T, tag: (T) -
 
 internal val BandShape = RoundedCornerShape(18.dp)
 internal val CardShape = RoundedCornerShape(16.dp)
+
+/** How bright a small picture is, 0 to 1, as the eye weighs the colours. */
+internal fun android.graphics.Bitmap.brightness(): Float {
+    val all = IntArray(width * height)
+    getPixels(all, 0, width, 0, 0, width, height)
+    return all.sumOf { 0.299 * (it shr 16 and 255) + 0.587 * (it shr 8 and 255) + 0.114 * (it and 255) }.toFloat() / 255f / all.size
+}

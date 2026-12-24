@@ -44,9 +44,9 @@ internal class LiveSpeed(most: Int = LEVELS.first()) {
     companion object {
         val LEVELS = listOf(5_000_000, 3_000_000, 1_500_000)
 
-        /** Behind by this much and growing: a level down. By the way a part is a second long, so two seconds are usual. */
-        const val LATE_MS = 5_000L
-        const val FINE_MS = 3_500L
+        /** Behind by this much and growing: a level down. Half a second is usual, and who watches has about a second in hand. */
+        const val LATE_MS = 3_000L
+        const val FINE_MS = 2_000L
         const val DOWN_EVERY_MS = 4_000L
         const val UP_AFTER_MS = 20_000L
 

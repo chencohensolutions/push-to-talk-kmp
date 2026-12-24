@@ -79,6 +79,15 @@ internal class FakeServer {
     /** Who hides whether they can hear (setHearVisible), and what each user's phone last said (HearState). */
     val hearHidden = mutableSetOf<String>()
     val hears = mutableMapOf<String, com.chencohen.ptt.talk.Hear>()
+    /** Set: a HearState frame waits for it before it is through. */
+    var stallHears: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    /** Set: a presence answer, already made, waits for it. */
+    var stallPresence: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** The Presence frame a change of [user]'s sends to [to]. */
+    internal fun tellPresence(to: DeviceAddress, user: String, hear: com.chencohen.ptt.talk.Hear) {
+        connections[to]?.incoming?.trySend(Frames.encode(Frame(com.chencohen.ptt.relay.PresenceFrame(com.chencohen.ptt.relay.Presence(user = user, online = true, hear = hear.proto)))))
+    }
     /** The push kind of each accepted Send, in order. */
     val pushKinds = mutableListOf<Int>()
 
@@ -253,7 +262,7 @@ internal class FakeServer {
             val hidden = u in presenceHidden || device.user in presenceHidden
             val online = !hidden && connections.keys.any { it.user == u }
             UserPresence(u, online, null, if (online && u !in hearHidden) hears[u] ?: com.chencohen.ptt.talk.Hear.UNKNOWN else com.chencohen.ptt.talk.Hear.UNKNOWN)
-        }
+        }.also { stallPresence?.await() }
 
         override suspend fun myFiles(): List<com.chencohen.ptt.messaging.StoredFile> =
             files.filterKeys { owners[it] == device.user }.map { (id, bytes) ->
@@ -916,7 +925,10 @@ internal class FakeServer {
                 }
                 is ClipSegmentFrame -> clipSegment(device, kind.clipSegment)
                 is TalkAckFrame -> talkAcks += device to kind.talkAck.burstId
-                is com.chencohen.ptt.relay.HearStateFrame -> hears[device.user] = com.chencohen.ptt.talk.Hear.fromProto(kind.hearState.hear)
+                is com.chencohen.ptt.relay.HearStateFrame -> {
+                    stallHears?.await()
+                    hears[device.user] = com.chencohen.ptt.talk.Hear.fromProto(kind.hearState.hear)
+                }
                 is com.chencohen.ptt.relay.SavingBatteryFrame -> {
                     check(batterySaver) { "an older server closes the connection on this frame" }
                     if (kind.savingBattery.saving) saving[device.user] = kind.savingBattery.connect else saving -= device.user

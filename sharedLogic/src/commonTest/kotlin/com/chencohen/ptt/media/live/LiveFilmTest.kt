@@ -241,4 +241,87 @@ class LiveFilmTest {
         repeat(3) { ask(1500, 9_000_000) }
         assertEquals(5_000_000, speed.bitrate)
     }
+
+    /** A film's pieces of a fifth of a second at [bitrate], the key picture's much bigger. */
+    private fun pieces(seconds: Int, bitrate: Int = 5_000_000) = (0 until seconds * 5).map { n ->
+        LiveMp4.Fragment(n, n * 200L, 200, Random(n).nextBytes(bitrate / 8 / 5 * (if (n % 5 == 0) 2 else 3) / (if (n % 5 == 0) 1 else 4)), starts = n % 5 == 0)
+    }
+
+    @Test
+    fun whatIsFilmedIsThereHalfASecondLaterAndIsJoinedCloseToNow() = runTest {
+        for (bitrate in listOf(5_000_000, 1_500_000)) {
+            val server = Server(this).apply { line = 12_000_000 }
+            val send = LiveSend(film, index, server, MemoryMediaFiles(), "dana", null, { currentTime }, backgroundScope)
+            val began = currentTime
+            send.begin(header, began)
+            val watch = LiveWatch(film, index, server, backgroundScope)
+            val behind = ArrayList<Long>()
+            pieces(20, bitrate).forEachIndexed { n, piece ->
+                advanceTimeBy(200)
+                send.add(piece)
+                if (n == 10) backgroundScope.launch { watch.follow() }
+                if (n > 20) behind += currentTime - began - watch.timeline.value.lengthMs
+            }
+            assertTrue(behind.max() <= if (bitrate == 5_000_000) 500 else 800, "$bitrate: $behind")
+            val t = watch.timeline.value
+            assertTrue(t.small)
+            assertEquals(t.lengthMs - 1200, t.liveStart())
+            assertEquals(0, t.part(t.liveStart())!!.atMs % 1000, "read from a picture to start from")
+            assertEquals(1000, t.part(5_500)!!.lastsMs)
+            assertTrue(send.state.value.behindMs < 1000, "${send.state.value}")
+            assertEquals(5_000_000, send.state.value.bitrate)
+            send.cancel()
+        }
+    }
+
+    @Test
+    fun aPauseIsToldThoughTheLastPieceFillsNoChunk() = runTest {
+        val server = Server(this)
+        val send = send(server)
+        send.begin(header, 0)
+        val all = pieces(3, 500_000)
+        all.take(8).forEach { advanceTimeBy(200); send.add(it) }
+        send.paused(1700)
+        advanceTimeBy(100)
+        val watch = LiveWatch(film, index, server, backgroundScope)
+        backgroundScope.launch { watch.follow() }
+        runCurrent()
+        assertEquals(1700, watch.timeline.value.pausedAt)
+        send.end()
+        advanceTimeBy(1000)
+        assertTrue(watch.timeline.value.ended)
+        assertEquals(1600, watch.timeline.value.lengthMs)
+    }
+
+    @Test
+    fun aLongFilmIsJoinedAtItsEndNotWhereItsFirstLinesAre() = runTest {
+        val server = Server(this)
+        var bytes = ByteArray(0)
+        repeat(1000) { bytes += LiveIndexCrypto.seal(index.key, index.id, it.toLong(), LiveEntry(LiveEntry.PART, it * 1000L, 900L + it, 1000)) }
+        server.putLive(index.id, null, null, 0, bytes, false)
+        val watch = LiveWatch(film, index, server, backgroundScope)
+        val first = backgroundScope.async { watch.timeline.first { it.lengthMs > 0 } }
+        backgroundScope.launch { watch.follow() }
+        runCurrent()
+        assertEquals(1_000_000, first.await().lengthMs)
+    }
+
+    @Test
+    fun whoWatchesStaysCloseAndFurtherWhereThePictureWaits() {
+        val pace = LivePace()
+        var now = 1000L
+        assertEquals(1f, pace.speed(now, 1400, 1200, true))
+        assertEquals(LivePace.HURRY, pace.speed(now, 1900, 1500, true))
+        assertEquals(LivePace.HURRY, pace.speed(now, 1300, 900, true), "until it is there")
+        assertEquals(1f, pace.speed(now, 1200, 900, true))
+        pace.waited(now)
+        assertEquals(1800, pace.backMs)
+        assertEquals(1f, pace.speed(now, 1900, 1500, true))
+        repeat(9) { pace.waited(now) }
+        assertEquals(4200, pace.backMs)
+        repeat(400) { now += 1000; pace.speed(now, 1000, 900, true) }
+        assertEquals(1200, pace.backMs)
+        assertEquals(1f, pace.speed(now, 4000, 3000, false), "an older app's film")
+        assertEquals(LivePace.HURRY, pace.speed(now, 5500, 3000, false))
+    }
 }

@@ -194,6 +194,17 @@ data class FloatingView(
     /** Anything shows. */
     val showing: Boolean get() = bar != null || row.isNotEmpty() || ended != null || chip != null
 
+    /** The view with nothing of [chat] (null: as it is), which another screen of Talk shows by itself: the camera, of the chat it films live for. */
+    fun without(chat: String?): FloatingView {
+        if (chat == null) return this
+        val others = row.filter { it.chat != chat }
+        return copy(
+            bar = bar?.takeIf { it.chat != chat }, row = others, rowChat = if (rowChat == chat) others.lastOrNull()?.chat else rowChat,
+            card = card.takeIf { rowChat != chat }, ended = ended?.takeIf { it.chat != chat }, merged = merged?.takeIf { it.chat != chat },
+            chip = chip?.takeIf { it.chat != chat }, calls = calls - chat,
+        )
+    }
+
     /** [chat]'s items in the row. */
     fun rowOf(chat: String): List<RowItem> = row.filter { it.chat == chat }
 

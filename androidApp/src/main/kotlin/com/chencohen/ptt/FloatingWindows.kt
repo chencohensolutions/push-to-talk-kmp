@@ -236,9 +236,13 @@ internal object FloatingWindows {
 
     internal suspend fun step(app: TalkApp): Unit = floatLock.withLock {
         val state = messagingState(app).value
+        // The camera shows who pushes in the chat it films live for by itself (OnFilm): nothing of it floats, but its room is held.
+        val onFilm = com.chencohen.ptt.ui.film.OnFilm.chat
         val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             // Their pill at the top turns ended (or live) at once, before the names below are read (FloatChip).
-            store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis()).also { FloatingCall.ahead(it) }
+            val all = store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis())
+            onFilmLive = onFilm?.takeIf { c -> c == all.rowChat || c in all.calls || all.row.any { it.chat == c } }
+            all.without(onFilm).also { FloatingCall.ahead(it) }
         }
         // The words it needs (names are read from the store, off the main thread).
         val titles = HashMap<String, String>()
@@ -274,6 +278,9 @@ internal object FloatingWindows {
         holdWhileFloating(app, next, front)
     }
 
+    /** The camera's chat while someone pushes in it: held like what floats, though nothing of it does. */
+    private var onFilmLive: String? = null
+
     /** The chat held for what floats without the bar ([holdWhileFloating]), null: none. */
     private var heldNoBar: String? = null
 
@@ -286,7 +293,7 @@ internal object FloatingWindows {
      */
     private fun holdWhileFloating(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front) {
         if (com.chencohen.ptt.talk.live.FloatingView.BAR_SHOWN || lockHost != null) return
-        val chat = front.floatingChat ?: next.rowChat ?: FloatingCall.chat ?: next.chip?.chat
+        val chat = front.floatingChat ?: onFilmLive ?: next.rowChat ?: FloatingCall.chat ?: next.chip?.chat
         if (chat == heldNoBar) return
         heldNoBar = chat
         Log.i(TAG, "no bar: holding ${chat ?: "nothing"} (room and connection) while it floats")

@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.talk.live.hearOf
 import com.chencohen.ptt.crypto.DeviceAddress
 import com.chencohen.ptt.discovery.KeptDiscovery
 import com.chencohen.ptt.messaging.ClipKind
@@ -625,6 +626,62 @@ class TalkTest {
         advanceUntilIdle()
         assertEquals(Hear.UNKNOWN, hen.state.presence["testbot"]?.hear)
         assertEquals(false, bot.settings.hearVisible)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aCallThatEndedWhileThisPhoneWasAwayStopsShowing() = runTest {
+        // 2026-12-23 (hen): Sharon's chat said "In a call" long after her call; its end was missed.
+        val (server, hen, bot) = paired("testbot")
+        fun shown() = hen.state.hearOf("testbot", "testbot")
+        bot.messaging.setHear(Hear.IN_CALL)
+        server.tellPresence(hen.address, "testbot", Hear.IN_CALL)
+        advanceUntilIdle()
+        assertEquals(Hear.IN_CALL, shown())
+        // The call ends, and no Presence frame reaches this phone: the server's answer is all it gets.
+        bot.messaging.setHear(Hear.OK)
+        advanceUntilIdle()
+        hen.messaging.refreshPresence()
+        assertEquals(Hear.IN_CALL, shown(), "held 2 s, as any change")
+        hen.clock += SteadyHear.HOLD_MS
+        advanceUntilIdle()
+        assertEquals(Hear.OK, shown())
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aPresenceAnswerOlderThanAFrameDoesntBringTheCallBack() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        bot.messaging.setHear(Hear.IN_CALL)
+        advanceUntilIdle()
+        server.stallPresence = kotlinx.coroutines.CompletableDeferred()
+        val asking = hen.work.launch { hen.messaging.refreshPresence() }
+        advanceTimeBy(100)
+        server.tellPresence(hen.address, "testbot", Hear.OK)
+        advanceTimeBy(100)
+        server.stallPresence!!.complete(Unit)
+        asking.join()
+        advanceUntilIdle()
+        assertEquals(Hear.OK, hen.state.hearOf("testbot", "testbot"))
+        assertEquals(Hear.OK, hen.state.presence["testbot"]?.hear)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aCallThatEndsWhileItsStartIsStillGoingOutIsToldToo() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        advanceUntilIdle()
+        server.stallHears = kotlinx.coroutines.CompletableDeferred()
+        bot.messaging.setHear(Hear.IN_CALL)
+        advanceTimeBy(100)
+        bot.messaging.setHear(Hear.OK)
+        advanceTimeBy(100)
+        server.stallHears!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(Hear.OK, server.hears["testbot"])
         hen.stop()
         bot.stop()
     }

@@ -19,7 +19,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
@@ -30,6 +32,7 @@ import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
 import com.chencohen.ptt.media.SeekPicture
 import com.chencohen.ptt.media.live.LiveFilmWatch
+import com.chencohen.ptt.media.live.LivePace
 import com.chencohen.ptt.media.live.LiveTimeline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +60,7 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     var playing by mutableStateOf(start.playing)
         private set
 
-    /** It plays what is live, a few seconds behind the stage. */
+    /** It plays what is live, a second or two behind the stage. */
     var live by mutableStateOf(false)
         private set
 
@@ -89,9 +92,13 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     // Who watches wants to be live; not once they went back or paused.
     private var wantsLive = false
     private var waitingSince = 0L
+    private val pace = LivePace()
+
+    // It plays, and didn't jump since: when it holds now, more came too late.
+    private var flowing = false
     private var focus = true
 
-    private val player: ExoPlayer = (given ?: ExoPlayer.Builder(context).setLoadControl(viewerLoadControl()).build()).apply {
+    private val player: ExoPlayer = (given ?: ExoPlayer.Builder(context).setLoadControl(filmLoadControl()).build()).apply {
         // The film gives way to a talk that comes in, and goes on after it. A given one keeps its own kind of sound, or it would break off.
         // In silence it leaves alone what else plays on the phone.
         focus = given != null || !FilmPlays.off
@@ -156,12 +163,15 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
         loaded = player.bufferedPosition
         loading = holds
         waiting = holds && System.currentTimeMillis() - waitingSince > WAITING_MS && behind < LiveTimeline.LIVE_WITHIN_MS
-        // Each wait leaves a live viewer further behind: a little faster, which isn't heard, until they are close again.
-        val hurry = wantsLive && playing && !timeline.over && behind > FAR_MS && player.totalBufferedDuration > ROOM_MS
+        val follows = wantsLive && playing && !timeline.over
+        val now = System.currentTimeMillis()
+        if (holds && flowing && follows && timeline.pausedAt == null) pace.waited(now)
+        flowing = playing && !ended && player.playbackState == Player.STATE_READY
+        // The start and each wait leave a live viewer further behind: a little faster, which isn't heard, until they are close again.
+        val speed = if (follows) pace.speed(now, behind, player.totalBufferedDuration, timeline.small) else 1f
+        if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
         // Before its first picture it shows nothing yet.
         if (shown) watch.shows(position, moving = playing && !ended && player.playbackState == Player.STATE_READY, paused = !playing || ended)
-        val easy = !wantsLive || timeline.over || behind < NEAR_MS || player.totalBufferedDuration < ROOM_MS / 2
-        if (hurry) player.setPlaybackSpeed(HURRY) else if (easy && player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
     }
 
     fun toggle() {
@@ -202,6 +212,9 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     /** The picture it shows now, as large as it is shown. */
     fun still(): android.graphics.Bitmap? = view?.takeIf { it.isAvailable }?.bitmap
 
+    /** How bright the picture is in a part of the window (pixels). */
+    fun glance(x: Float, y: Float, width: Float, height: Float): Float? = view?.brightness(x, y, width, height)
+
     /** Moves to another view by [move]; back once its picture is seen there. */
     suspend fun moves(move: () -> Unit) = VideoHandOver.seen(player, move)
 
@@ -216,6 +229,8 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     private fun go(ms: Long, toLive: Boolean) {
         wantsLive = toLive
         ended = false
+        flowing = false
+        pace.jumped()
         player.setPlaybackSpeed(1f)
         player.seekTo(ms)
         position = ms
@@ -245,12 +260,19 @@ internal class FilmPlay(context: Context, val key: String, private val watch: Li
     private companion object {
         const val TICK_MS = 250L
         const val WAITING_MS = 1_500L
-        const val FAR_MS = 5_000L
-        const val NEAR_MS = 3_500L
-        const val ROOM_MS = 2_500L
-        const val HURRY = 1.05f
     }
 }
+
+/**
+ * The viewer's read-ahead ([viewerLoadControl]), but it begins with less in hand: a live film has only about a second to have, and
+ * waiting for all of it would be that much more delay.
+ */
+@OptIn(UnstableApi::class)
+private fun filmLoadControl(): LoadControl = DefaultLoadControl.Builder()
+    .setBufferDurationsMs(5_000, 15_000, 300, 700)
+    .setTargetBufferBytes(VIEWER_BUFFER_BYTES)
+    .setPrioritizeTimeOverSizeThresholds(false)
+    .build()
 
 /**
  * The film that plays now, if any. It stops when nothing shows it any more and when the app is left, and where it was is
@@ -269,7 +291,17 @@ internal object FilmPlays {
     var soft = false
         set(value) {
             field = value
-            current?.loud(value, off)
+            current?.loud(under, off)
+        }
+
+    private val under get() = soft || talked
+
+    /** Someone is heard pushing over the film: it is soft for them too (FilmWatch). */
+    var talked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            current?.loud(under, off)
         }
 
     /** The films' sound is off, until it is turned on or the app closes. */
@@ -284,14 +316,14 @@ internal object FilmPlays {
     fun mute(on: Boolean) {
         muted = on
         quiet = false
-        current?.loud(soft, on)
+        current?.loud(under, on)
     }
 
     /** It is watched now, by hand: with its sound, unless the films' is off. */
     fun asked() {
         if (!quiet) return
         quiet = false
-        current?.loud(soft, muted)
+        current?.loud(under, muted)
     }
 
     /** Film [key] plays as its turn in the chat comes, in silence. */
@@ -303,7 +335,7 @@ internal object FilmPlays {
             play(context, key, watch())
             return
         }
-        was.loud(soft, true)
+        was.loud(under, true)
         if (!was.playing || was.ended) was.toggle()
     }
 
@@ -313,7 +345,7 @@ internal object FilmPlays {
     /** Its sound off in the chat: it goes on as one that plays by itself. */
     fun hush() {
         quiet = true
-        current?.loud(soft, true)
+        current?.loud(under, true)
     }
 
     /** What this is composed in is over the chat, and has the picture of the films in it; what is returned is its [top]. */
@@ -378,7 +410,7 @@ internal object FilmPlays {
         of(key)?.let { return it }
         watch ?: return null
         stop()
-        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(soft, off) }
+        return FilmPlay(context.applicationContext, key, watch, start).also { current = it; it.loud(under, off) }
     }
 
     fun stop() {

@@ -222,10 +222,11 @@ data class Seen(val id: String, val at: Long)
 
 /**
  * What a reply answers: the message [id] (always a thread's first message: a reply to a reply answers that one's), and
- * [item], the id of one picture, video or file of it, or "" for the whole message.
+ * [item], the id of one picture, video or file of it, or "" for the whole message. [comment]: in a thread, the reply it
+ * answers (2026-12-24: a comment on a live film answers another's); "" none.
  */
 @Serializable
-data class ReplyRef(val id: String, val item: String = "")
+data class ReplyRef(val id: String, val item: String = "", val comment: String = "")
 
 /** The push a text's words were said in ([TextMessage.voice]): the burst's [clip] id and its length. */
 @Serializable

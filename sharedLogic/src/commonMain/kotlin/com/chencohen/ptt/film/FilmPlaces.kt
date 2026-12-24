@@ -96,6 +96,18 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     val panel = if (wide) FilmBox(rowEnd - 336, top + 56, 336f, low - 12 - top - 56) else FilmBox(start, top + 52, rowEnd - start, low - top - 64)
     val card = FilmBox(start, top + if (wide) 54 else 48, minOf(312f, rowEnd - start), low - 12 - top - if (wide) 54 else 48)
 
+    /**
+     * While the film is live: the comments, their two buttons and who pushes (hen, 2026-12-24), at the left where no thumb
+     * films from. Upright three comments fit, sideways four.
+     */
+    val talk: FilmTalkPlaces = run {
+        val hide = FilmBox(start, if (wide) low - 64 else low - 272, 48f, 48f)
+        val list = if (wide) FilmBox(start + 132, low - 172, minOf(276f, end - 324 - start - 132), 164f) else FilmBox(start, low - 408, 276f, 132f)
+        val push = if (wide) FilmBox(start, low - 168, 72f, 96f) else FilmBox(end - 84, row3 + 26, 72f, 96f)
+        val small = List(2) { FilmBox(if (wide) push.right + 4 else push.x - 48, push.y + 48 * it, 48f, 48f) }
+        FilmTalkPlaces(list, hide, hide.copy(x = hide.x + 56), push, small, FilmBox(small[0].x, if (wide) push.y - 18 else push.bottom, 48f, 18f))
+    }
+
     /** Whether a finger at [along] the slide's way (from the left, or from the top) is at the screen's edge: 1 where more is, -1 where less is. */
     fun atEdge(along: Float): Int {
         val far = if (wide) height else width

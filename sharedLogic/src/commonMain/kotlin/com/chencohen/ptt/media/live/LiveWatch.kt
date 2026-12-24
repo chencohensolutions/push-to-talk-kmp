@@ -49,13 +49,25 @@ internal class LiveWatch(
         if (kept != null) runCatching { reader.feed(kept) }.onSuccess { _timeline.value = _timeline.value.with(it) }
     }
 
-    /** Reads the index as it grows, until the film ends; again after a lost connection. Throws when it is gone (404). */
+    /**
+     * Reads the index as it grows, until the film ends; again after a lost connection. Throws when it is gone (404). What the
+     * server has already is told in one: a long film's first lines alone would have its live moment minutes ago.
+     */
     suspend fun follow() {
         var tries = 0
+        var there = -1L
+        val early = ArrayList<LiveEntry>()
         while (!_timeline.value.over) {
             try {
                 val before = reader.read
-                blobs.readFrom(index.id, reader.read, follow = !cut) { _timeline.value = _timeline.value.with(reader.feed(it)) }
+                if (there < 0) there = blobs.state(index.id)?.size ?: 0
+                blobs.readFrom(index.id, reader.read, follow = !cut) {
+                    early += reader.feed(it)
+                    if (reader.seen >= there) {
+                        _timeline.value = _timeline.value.with(early)
+                        early.clear()
+                    }
+                }
                 if (_timeline.value.ended) return
                 // The answer ended with nothing new for a minute, or because the server ended the file for a phone that never did.
                 if (blobs.state(index.id)?.let { (it.complete || cut) && it.size <= reader.read } == true) _timeline.value = _timeline.value.cutOff()
