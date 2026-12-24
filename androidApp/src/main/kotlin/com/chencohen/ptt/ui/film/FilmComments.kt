@@ -141,6 +141,7 @@ internal class FilmTalk(context: Context, val chat: String, val film: String, va
 
     /** What is being written, whether its box is open, and whose comment it answers. */
     var words by mutableStateOf(TextFieldValue())
+        private set
     var writing by mutableStateOf(false)
         private set
     var answers by mutableStateOf<LiveComment?>(null)
@@ -164,6 +165,14 @@ internal class FilmTalk(context: Context, val chat: String, val film: String, va
         if (!writing) return
         writing = false
         change { writing(false, it) }
+    }
+
+    /**
+     * The box's words changed. A keyboard gives back the word it was still composing just after Send or as it goes: a box
+     * already closed takes nothing, or what was sent would wait in it again (hen, 2026-12-24).
+     */
+    fun typed(value: TextFieldValue) {
+        if (writing && value.text.length <= 4_000) words = value
     }
 
     fun send() {
@@ -455,7 +464,7 @@ internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = 
         fun newLine() {
             if (talk.words.text.isBlank()) return
             val next = MessageBar.newLine(talk.words.text, talk.words.selection.start, talk.words.selection.end)
-            if (next.text.length <= 4_000) talk.words = TextFieldValue(next.text, TextRange(next.caret))
+            talk.typed(TextFieldValue(next.text, TextRange(next.caret)))
         }
         val to = talk.answers
         val hint = if (to != null) stringResource(R.string.film_comment_answer, folk.name(to.user)) else stringResource(R.string.film_comment_hint)
@@ -469,7 +478,7 @@ internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = 
                 Spacer(Modifier.width(8.dp))
             }
             BasicTextField(
-                talk.words, { if (it.text.length <= 4_000) talk.words = it },
+                talk.words, talk::typed,
                 Modifier.weight(1f).padding(vertical = 10.dp).focusRequester(focus)
                     // A keyboard with keys, as in the chat: Enter sends, Shift+Enter breaks the line.
                     .onPreviewKeyEvent { e ->
