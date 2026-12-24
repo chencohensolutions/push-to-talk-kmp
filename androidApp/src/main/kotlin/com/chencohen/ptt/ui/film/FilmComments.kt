@@ -66,6 +66,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -446,6 +452,11 @@ internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = 
             focus.requestFocus()
             keyboard?.show()
         }
+        fun newLine() {
+            if (talk.words.text.isBlank()) return
+            val next = MessageBar.newLine(talk.words.text, talk.words.selection.start, talk.words.selection.end)
+            if (next.text.length <= 4_000) talk.words = TextFieldValue(next.text, TextRange(next.caret))
+        }
         val to = talk.answers
         val hint = if (to != null) stringResource(R.string.film_comment_answer, folk.name(to.user)) else stringResource(R.string.film_comment_hint)
         Row(
@@ -459,7 +470,14 @@ internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = 
             }
             BasicTextField(
                 talk.words, { if (it.text.length <= 4_000) talk.words = it },
-                Modifier.weight(1f).padding(vertical = 10.dp).focusRequester(focus).testTag("film-comment-box").semantics { contentDescription = hint },
+                Modifier.weight(1f).padding(vertical = 10.dp).focusRequester(focus)
+                    // A keyboard with keys, as in the chat: Enter sends, Shift+Enter breaks the line.
+                    .onPreviewKeyEvent { e ->
+                        val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
+                        if (enter && e.type == KeyEventType.KeyDown) { if (e.isShiftPressed) newLine() else if (talk.words.text.isNotBlank()) talk.send() }
+                        enter
+                    }
+                    .testTag("film-comment-box").semantics { contentDescription = hint },
                 textStyle = WORDS.copy(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp, shadow = null), cursorBrush = SolidColor(FilmColors.Go), maxLines = 3,
                 // The keyboard never takes the whole screen sideways: the film has to be seen.
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send, platformImeOptions = PlatformImeOptions("nm")),
@@ -468,11 +486,7 @@ internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = 
             )
             val line = stringResource(R.string.chat_new_line)
             Box(
-                Modifier.size(44.dp).testTag("film-comment-line").semantics { contentDescription = line }.press {
-                    if (talk.words.text.isBlank()) return@press
-                    val next = MessageBar.newLine(talk.words.text, talk.words.selection.start, talk.words.selection.end)
-                    if (next.text.length <= 4_000) talk.words = TextFieldValue(next.text, TextRange(next.caret))
-                },
+                Modifier.size(44.dp).testTag("film-comment-line").semantics { contentDescription = line }.press { newLine() },
                 Alignment.Center,
             ) { FilmIcon(FilmIcons.NewLine, 19.dp, FilmColors.Second) }
         }

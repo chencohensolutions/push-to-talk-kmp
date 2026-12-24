@@ -1,6 +1,9 @@
 package com.chencohen.ptt.ui.film
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.chencohen.ptt.messaging.TextMessage
 
 /**
@@ -26,6 +29,9 @@ internal object OnFilm {
 
     /** [message] of [chat] is a comment the camera shows. */
     fun shows(chat: String, message: TextMessage): Boolean = chat == this.chat && message.replyTo?.id == film
+
+    /** The chat whose live film is watched on the whole screen: who pushes there is drawn over the film, and not at the top of the app too. */
+    var watched by mutableStateOf<String?>(null)
 
     /** What was being written over a film as it ended or was left, by chat: the chat's own box goes on with it. */
     val left = mutableStateMapOf<String, String>()

@@ -429,6 +429,11 @@ internal fun MediaViewer(
                 FilmWatch(message, film, talk, folk, watch, screen.height / density) { talk.change { pictureTapped(it) }; chrome = !chrome }
             }
         }
+        // Who pushes is over the film, my own picture over Push: the app's call at the top leaves them to it.
+        if (talk != null && !info && !message.outgoing) androidx.compose.runtime.DisposableEffect(message.user) {
+            com.chencohen.ptt.ui.film.OnFilm.watched = message.user
+            onDispose { com.chencohen.ptt.ui.film.OnFilm.watched = null }
+        }
         // While a comment is written the keyboard has the bottom.
         val writing = talk?.writing == true
         // A finger on the bar has its picture where Push is.

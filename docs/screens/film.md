@@ -114,12 +114,12 @@ film's own thread, so it stays in the chat after. Only this film's comments show
 - **The button at the left hides them** until it is tapped again, also in the next film. Then nothing shows over the picture, and the button has the newest writer's face and how many wrote; its edge
   lights once for each. My own comment shows for four seconds. **Comments on the picture** in the card under the time is the same switch.
 - **Writing**: the pen (upright on the full screen, the box under the film) writes to everyone, a tap on a comment answers it: the answer's bubble has a small arrow and that writer's face
-  (`ReplyRef.comment`; an older app shows it as any reply in the thread). Send on the keyboard sends, the arrow in the box begins a new line.
+  (`ReplyRef.comment`; an older app shows it as any reply in the thread). Send on the keyboard sends, the arrow in the box begins a new line. On a keyboard with keys, Enter sends and Shift+Enter breaks the line, as in the chat.
   While filming, the camera's whole picture stays in view, small, over the keyboard, with the comments and who pushes beside it, and filming goes on; Stop isn't there, so it can't be
   touched by mistake. A tap on another comment answers that one instead, on the same one everyone. Back, the keyboard put away or a tap on the small picture close it, and the words wait: the pen has a red dot.
   Not sent when the film ends or is left, they are in the chat's own box.
 - **Who pushes, for who watches**: with their picture (96 by 128 upright, 60 by 80 sideways, in the black beside the film), two more small, the rest counted. All are heard, the film is soft meanwhile, and they show also without the
-  controls. They take no touches.
+  controls. They take no touches. The app's call at the top doesn't show that chat meanwhile (`OnFilm.watched`), so nobody is there twice; my own picture and my Stop are at Push.
 - Upright nothing lies on the film when there is black over and under it: the comments are over it, the button, the box and Push in a row under it. Sideways the two buttons are in the black at the left.
 
 When they are seen, what was missed and what a tap does are `media/live/LiveComments.kt` (`CommentView`), where everything is `film/FilmTalkPlaces.kt`, both tested. The

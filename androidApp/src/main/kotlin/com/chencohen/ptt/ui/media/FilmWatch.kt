@@ -87,7 +87,7 @@ internal fun FilmWatch(message: TextMessage, item: AttachmentContent, talk: Film
     BackHandler(talk.writing) { talk.stopWriting() }
     Box(Modifier.fillMaxSize()) {
         // The box stands on the keyboard, and the comments over it when they don't fit where they were.
-        val box = FilmBox(if (places.row) 12f else places.list.x, height - keyboard - 54, if (places.row) places.push.right else maxOf(places.list.width, places.push.x - 16 - places.list.x), 48f)
+        val box = FilmBox(if (places.row) 12f else places.list.x, height - keyboard - 54, if (places.row) places.push.right - 12 else maxOf(places.list.width, places.push.x - 16 - places.list.x), 48f)
         val list = if (!talk.writing || places.list.bottom <= box.y - 4) places.list else {
             val low = box.y - 4
             places.list.copy(y = maxOf(4f, low - places.list.height), height = low - maxOf(4f, low - places.list.height))

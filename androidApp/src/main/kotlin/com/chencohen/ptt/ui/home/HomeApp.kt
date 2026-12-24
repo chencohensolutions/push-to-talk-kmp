@@ -1356,7 +1356,9 @@ fun HomeApp(
             val callDrawn = callChat?.takeIf { messagingState.call == null && messagingState.talk.roomCall == null && !inPip }
             // The chat it is drawn for: its own live row draws nothing then, whatever its own state says a moment later.
             androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.live.CallTopRoom.chat = callDrawn }
-            if (callChat != null && messagingState.call == null && messagingState.talk.roomCall == null && !inPip) {
+            // Over a live film watched on the whole screen its own people show instead (FilmWatch), unless the call is full screen.
+            val overFilm = callChat != null && callChat == com.chencohen.ptt.ui.film.OnFilm.watched && messagingState.fullScreen?.chat != callChat
+            if (callChat != null && !overFilm && messagingState.call == null && messagingState.talk.roomCall == null && !inPip) {
                 val open = messagingState.fullScreen?.takeIf { it.chat == callChat }
                 fun floatingAllowed(): Boolean = com.chencohen.ptt.TalkBubble.allowed(context)
                 // Shrinking keeps the call (2026-12-09, hen: the chevron goes back to the pill); from the floating
