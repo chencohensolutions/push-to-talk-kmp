@@ -97,6 +97,8 @@ class TalkApp : Application() {
         com.chencohen.ptt.talk.TalkAudio.output = { messagingState(this).value.talkSettings.talkOutput }
         // Not while this phone saves its battery (BatterySaver): a press opens it then.
         com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.let { it.talkSettings.keepMicReady && !it.saver.own } && !com.chencohen.ptt.talk.TalkAudio.filmCamera }
+        // Open and muted for 10 s after a push (MicLinger): only with Talk on the screen, and never saving the battery.
+        com.chencohen.ptt.talk.TalkAudio.lingerMic = { MainActivity.onScreen && !messagingState(this).value.saver.own && !com.chencohen.ptt.talk.TalkAudio.filmCamera }
         // The switch turned on or off, or the saving begun or over: the recorder opens or closes at once
         // (LiveKitTalkTransport.keepReadyChanged).
         scope.launch {

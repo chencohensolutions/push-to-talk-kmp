@@ -232,7 +232,9 @@ battery is low and Turn the screen off right after talk). The two floating windo
   livekit"): the Talk screen had opened a second one of the app's own, whatever the switch said. Not while this phone
   saves its battery; with no room joined the microphone opens on the press. The dot goes when the button does,
   at the screen lock too. On the bar it also keeps the microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
-  turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
+  turns it on at once. Off: the recorder opens only on a press, on every surface, and stays open, muted, for 10 s
+  after the push while Talk is on the screen (2026-12-24, hen: "keep the microphone warm but muted for 10 seconds after
+  push"), so a quick next push goes live at once; it closes sooner when the chat or the app is left. The ring
   still shows ready (the track is published muted).
 - **Talk › Send my pushes as text** (on by default; 2026-12-10, hen: "it should be enabled on the sender", "and it on
   by default"): what I say while I hold Push is written out on this phone, fills my writing box, and goes to the chat
