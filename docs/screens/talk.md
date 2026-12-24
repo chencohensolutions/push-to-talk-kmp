@@ -282,6 +282,9 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   without Do Not Disturb access, it asks for it (Android's Do Not Disturb access page). Without access, the note says
   urgent pushes still arrive, silently. With it, an urgent push from them opens Do Not Disturb while it plays and puts it
   back after; on silent it plays anyway.
+- **What shows of a contact** (the header's words, the face's badge) follows their phone's word as it changes, once a
+  change held 2 s (`SteadyHear`), and the server's answer when this phone comes back or opens a chat: a call that ended
+  while this phone was away stops showing (2026-12-23, hen: "why sharon seems at call and she isn't in call").
 - **Settings › Privacy › Show when I can't hear**: on by default; off, contacts see nothing of it.
 - **Talker's bubble labels** (under my push): "Saved: Do Not Disturb", "Saved: silent", "Saved: in a call", "Saved:
   urgent not allowed", "Saved: phone asleep" (it reached their phone, which couldn't sound it: 2026-11-30), "URGENT ✓ Heard", "URGENT ✓ Heard through Do Not Disturb", "URGENT ✓ Heard through silent"; red

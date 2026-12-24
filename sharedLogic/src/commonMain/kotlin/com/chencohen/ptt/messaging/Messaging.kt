@@ -28,6 +28,8 @@ import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.talk.live.FullScreen
 import com.chencohen.ptt.talk.live.FullScreenOpen
 import com.chencohen.ptt.talk.live.PushEvent
+import com.chencohen.ptt.util.SyncLock
+import com.chencohen.ptt.util.locked
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -1389,8 +1391,7 @@ internal class Messaging(
         onTalk = { talk.onFrame(it) },
         onLive = {
             // Whether this user can hear talk, again for this connection (the server forgets it with the last one).
-            hearSent = null
-            scope.launch { sendHear() }
+            scope.launch { sendHear(newConnection = true) }
             // Floors whose end may have been missed while away, and an end of mine that didn't go out.
             scope.launch { talk.reconnected() }
             scope.launch {
@@ -3281,6 +3282,7 @@ internal class Messaging(
     suspend fun refreshPresence() {
         val users = store.contacts().filter { it.paired }.map { it.user }
         if (users.isEmpty()) return
+        val before = presenceLock.locked { presenceFrames.toMap() }
         val answer = try {
             api.presence(users)
         } catch (e: CancellationException) {
@@ -3288,29 +3290,56 @@ internal class Messaging(
         } catch (_: Exception) {
             return
         }
-        _state.update { it.copy(presence = answer.associateBy { p -> p.user }) }
-        answer.filter { !it.online }.forEach { forgetTyping(it.user) }
+        presenceLock.locked {
+            // A Presence frame that came while asking is newer than the answer.
+            val current = answer.filter { presenceFrames[it.user] == before[it.user] }
+            val newer = answer.map { it.user } - current.map { it.user }.toSet()
+            _state.update { s -> s.copy(presence = current.associateBy { it.user } + s.presence.filterKeys { it in newer }) }
+            // What shows follows the answer too (2026-12-23, hen: "why sharon seems at call and she isn't in call"): the
+            // frame that ended her call was missed while this phone was away, and only frames changed what shows.
+            current.forEach(::showHear)
+            current
+        }.filter { !it.online }.forEach { forgetTyping(it.user) }
     }
 
     private fun updatePresence(p: UserPresence) {
-        _state.update { it.copy(presence = it.presence + (p.user to p)) }
+        presenceLock.locked {
+            presenceFrames[p.user] = (presenceFrames[p.user] ?: 0) + 1
+            _state.update { it.copy(presence = it.presence + (p.user to p)) }
+            showHear(p)
+        }
         if (!p.online) forgetTyping(p.user)
+    }
+
+    /** What shows of whether [p]'s user can hear, held steady ([SteadyHear]). Holding [presenceLock]. */
+    private fun showHear(p: UserPresence) {
         val (shown, waiting) = steadyHear.offer(p.user, com.chencohen.ptt.talk.Hear.of(p.online, p.hear), now())
         if (_state.value.hearShown[p.user] != shown) _state.update { it.copy(hearShown = it.hearShown + (p.user to shown)) }
         if (waiting) scope.launch {
             delay(com.chencohen.ptt.talk.SteadyHear.HOLD_MS)
-            val settled = steadyHear.settle(p.user, now()) ?: return@launch
-            if (_state.value.hearShown[p.user] != settled) _state.update { it.copy(hearShown = it.hearShown + (p.user to settled)) }
+            presenceLock.locked {
+                val settled = steadyHear.settle(p.user, now())
+                if (settled != null && _state.value.hearShown[p.user] != settled) _state.update { it.copy(hearShown = it.hearShown + (p.user to settled)) }
+            }
         }
     }
 
+    /** Over [steadyHear] and [presenceFrames]: the frames and the server's answers come on different threads. */
+    private val presenceLock = SyncLock()
     private val steadyHear = com.chencohen.ptt.talk.SteadyHear()
+
+    /** How many Presence frames came of each user. */
+    private val presenceFrames = mutableMapOf<String, Int>()
 
     // --- Who can hear you (2026-11-25, hen) -------------------------------------------------------------------
 
     /** Whether this user can hear talk now, as the platform sees it (Android: ringer, Do Not Disturb, a call). */
+    @kotlin.concurrent.Volatile
     private var hearNow: com.chencohen.ptt.talk.Hear = com.chencohen.ptt.talk.Hear.OK
+
+    /** What this connection's server was last told; read and written holding [hearLock]. */
     private var hearSent: com.chencohen.ptt.talk.Hear? = null
+    private val hearLock = kotlinx.coroutines.sync.Mutex()
 
     /**
      * The platform's word on whether this user can hear talk now: pushes that come while they can't are saved
@@ -3322,10 +3351,19 @@ internal class Messaging(
         scope.launch { sendHear() }
     }
 
-    private suspend fun sendHear() {
-        val h = hearNow
-        if (hearSent == h || socket.state.value !is SocketState.Live) return
-        if (socket.sendFrame(com.chencohen.ptt.relay.HearStateFrame(com.chencohen.ptt.relay.HearState(h.proto)))) hearSent = h
+    /**
+     * Tells the server [hearNow] if it wasn't told. One at a time, looking again after each send: a change while one was
+     * going out (a call that ended at once) was taken as already told, and contacts kept seeing the call (2026-12-23).
+     * [newConnection]: the server forgot what the last connection told it.
+     */
+    private suspend fun sendHear(newConnection: Boolean = false) = hearLock.withLock {
+        if (newConnection) hearSent = null
+        while (socket.state.value is SocketState.Live) {
+            val h = hearNow
+            if (hearSent == h) break
+            if (!socket.sendFrame(com.chencohen.ptt.relay.HearStateFrame(com.chencohen.ptt.relay.HearState(h.proto)))) break
+            hearSent = h
+        }
     }
 
     /** Whether this user shows contacts when they can't hear (Settings › Privacy › Show when I can't hear). */
