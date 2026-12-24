@@ -116,6 +116,8 @@ internal fun MediaViewer(
     onServer: (messageId: String, itemId: String) -> Boolean = { _, _ -> true },
     /** Push over someone's film while it is live (FilmPush), with the controls or without them; null: none. */
     push: (@Composable (shown: Boolean) -> Unit)? = null,
+    /** The comments and who pushes, over a film while it is live (FilmWatch): only over the chat it is in. */
+    comments: Boolean = false,
 ) {
     VideoAutoplay.Covered()
     val media = message.media ?: return back()
@@ -187,6 +189,8 @@ internal fun MediaViewer(
     var wayOpen by remember(pager.currentPage) { mutableStateOf(false) }
     var touches by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val zoomedNow = items.getOrNull(pager.currentPage)?.let { zooms[it.id]?.isZoomed } == true
+    // The comments over a live film: a tap on the film sends them away too.
+    val overFilm = remember { arrayOfNulls<com.chencohen.ptt.ui.film.FilmTalk>(1) }
     val p = shown.value
     Box(Modifier.fillMaxSize().onGloballyPositioned { box = it.boundsInWindow() }.background(Color.Black.copy(alpha = p))) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { items[it].id }, userScrollEnabled = p >= 1f && !zoomedNow) { page ->
@@ -303,7 +307,7 @@ internal fun MediaViewer(
                 translationY = lerp(chat.center.y - centre.y - start * keptShift, restY)
                 clipTo(minOf(at, unfolded))
             }) {
-                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, fetchClip = fetchClip, streamClip = streamClip, muted = muted, active = current, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { chrome = !chrome }, whole = {
+                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, fetchClip = fetchClip, streamClip = streamClip, muted = muted, active = current, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { overFilm[0]?.let { t -> if (t.writing) { t.stopWriting(); return@ItemPage }; t.change { pictureTapped(it) } }; chrome = !chrome }, whole = {
                     zoomScope.launch {
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }
@@ -411,10 +415,37 @@ internal fun MediaViewer(
         val videoPlayer = item?.let { players[it.id] }
         val film = item?.takeIf { it.live != null }
         val controls = (videoPlayer != null || film != null) && bar > 0f && !info
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            if (push != null && film != null && !message.outgoing) {
-                // Live, or over while I still talk: Push stays until I stop. A finger on the bar has its picture there.
-                Box(Modifier.graphicsLayer { alpha = p }) { push(film.live?.endedAt == 0L && chrome && !info && !seeking.held) }
+        // The film's comments, the box to write one, and who pushes, over it while it is live (FilmWatch).
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val screen = box?.takeIf { comments && film?.live?.endedAt == 0L && it.width > 0 && it.height > 0 }
+        val talk = if (film != null && screen != null) com.chencohen.ptt.ui.film.rememberFilmTalk(message.user, message.id, film.id) else null
+        androidx.compose.runtime.SideEffect { overFilm[0] = talk }
+        var lowPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val low by androidx.compose.animation.core.animateFloatAsState(if (controls && chrome) lowPx / density else 0f, androidx.compose.animation.core.tween(200), label = "over the bars")
+        val watch = if (film != null && screen != null) rememberWatchPlaces(screen.width / density, screen.height / density, shapeOf(film).takeIf { it > 0f } ?: (16f / 9), low) else null
+        if (talk != null && film != null && watch != null && screen != null && p >= 1f && !info && !seeking.held && !wayOpen) {
+            val folk = com.chencohen.ptt.ui.film.rememberFilmFolk(message.user)
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                FilmWatch(message, film, talk, folk, watch, screen.height / density) { talk.change { pictureTapped(it) }; chrome = !chrome }
+            }
+        }
+        // Who pushes is over the film, my own picture over Push: the app's call at the top leaves them to it.
+        if (talk != null && !info && !message.outgoing) androidx.compose.runtime.DisposableEffect(message.user) {
+            com.chencohen.ptt.ui.film.OnFilm.watched = message.user
+            onDispose { com.chencohen.ptt.ui.film.OnFilm.watched = null }
+        }
+        // While a comment is written the keyboard has the bottom.
+        val writing = talk?.writing == true
+        // A finger on the bar has its picture where Push is.
+        val pushShown = film?.live?.endedAt == 0L && !info && !seeking.held && !writing
+        // Upright, Push ends the row under the film, and stays there with the comment's box.
+        if (push != null && film != null && !message.outgoing && watch?.row == true) {
+            Box(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).padding(top = (watch.write.centreY - 160).dp).size(156.dp, 200.dp).graphicsLayer { alpha = p }, contentAlignment = Alignment.BottomCenter) { push(pushShown) }
+        }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { lowPx = it.height }.graphicsLayer { alpha = if (writing) 0f else 1f }) {
+            if (push != null && film != null && !message.outgoing && watch?.row != true) {
+                // Live, or over while I still talk: Push stays until I stop.
+                Box(Modifier.graphicsLayer { alpha = p }) { push(pushShown && chrome) }
                 if (!controls) Box(Modifier.navigationBarsPadding())
             }
             if (controls) Box(

@@ -694,9 +694,13 @@ object AndroidTalkVideoOut : TalkVideoOut {
 
     data class Shown(val clip: String, val width: Int, val height: Int, val rotation: Int)
 
+    /** Views that had the picture before the one that has it now, and are still there: a film's screen over the chat (2026-12-24). */
+    private val under = ArrayList<Surface>()
+
     fun attach(target: Surface) {
         synchronized(lock) {
             if (surface === target) return
+            surface?.let { under += it }
             surface = target
             val dec = decoder
             if (dec != null && runCatching { dec.setOutputSurface(target) }.isSuccess) {
@@ -722,8 +726,11 @@ object AndroidTalkVideoOut : TalkVideoOut {
 
     fun detach(target: Surface) {
         synchronized(lock) {
+            under.remove(target)
             if (surface !== target) return
             surface = null
+            // Back to the one under it.
+            under.removeLastOrNull()?.let { return attach(it) }
             // The decoder stays, drawing to the parking surface, unless it can't move there.
             val dec = decoder ?: return
             val park = parkingSurface()

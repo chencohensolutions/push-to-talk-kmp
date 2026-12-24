@@ -26,14 +26,17 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
   Beside it is **how many MB of the film their phone hasn't downloaded** (hen, 2026-12-22: "i want also to know how much mb each user missed
   downloading"): what was filmed before they came, what they jumped over and what they are behind. Their phone counts what it read (a piece read
   twice counts once, for as long as the app runs) and says it with its place; this phone takes it from what the server had then. Under 1 MB nothing is said.
-- **A push while filming** (hen, 2026-12-22: "i want to be able to receive video push while filming and streaming", then "Silent, tap to hear"):
-  it shows in the floating row over the camera, as over any other app, so Talk needs its Display over other apps right. Without earphones
-  its sound is off, because the phone's speaker is beside its microphone and their voice would be in both films: "Tap to hear" with a crossed
-  speaker is on their video, the speaker is in the bell's place on their voice pill. A tap turns it on, and another off (the chat doesn't open over
-  the camera). It stays on through their renewals and for 10 seconds after, then the next push is silent again. With wired or Bluetooth earphones it
-  plays at once (Android says a Bluetooth speaker the same way, so it plays there too). A push never heard stays unheard in its chat, to play later, with a
-  silent notice, and its talker sees what they see for a phone on silent. While the camera is open talk plays as media, not on the call volume, so the
-  phone's sound isn't turned to a call's under the film's microphone. The rules are `talk/FilmHush.kt`.
+- **A push while filming** (hen, 2026-12-22: "i want to be able to receive video push while filming and streaming", then "Silent, tap to hear"; 2026-12-24: "i want to
+  view it on the screen, not as a notification"): who pushes in the film's chat is drawn by the camera itself, so it needs no right to show over other apps, and
+  neither the floating window nor a heads-up notification comes for them (`OnFilm`). One is large (72 by 96, with a ring in their colour and their time), two more are small
+  beside it, the rest are counted. The first with a picture is the large one and stays until they stop; a tap on a small picture makes it the large one
+  (`media/live/LivePushes.kt`, tested). A voice alone is a face. In a group a picture that comes only by the clips is a face until the talk room has it.
+  Without earphones their sound is off, because the phone's speaker is beside its microphone and their voice would be in both films: a crossed speaker is on
+  the large one, and a tap on it turns the sound on, another off. The sound is the chat's: all who push there or none. It stays on through their renewals
+  and for 10 seconds after, then the next push is silent again. With wired or Bluetooth earphones it plays at once (Android says a Bluetooth speaker the same way, so
+  it plays there too). A push never heard stays unheard in its chat, to play later, with a silent notice, and its talker sees what they see for a phone on silent.
+  While the camera is open talk plays as media, not on the call volume, so the phone's sound isn't turned to a call's under the film's microphone. The rules are `talk/FilmHush.kt`.
+  A push in another chat, and any push while only the original is filmed, shows in the floating row over the camera as over any other app.
 - **The live quality** goes between 5, 3 and 1.5 Mbit/s by itself (`LiveSpeed`): down as soon as the server falls behind, up after 20
   seconds with room for more; the card's choice is the most it may be.
 - **A lost connection loses nothing.** The film is sealed into a file here and goes up from there, so the server falls behind and
@@ -60,7 +63,7 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
 - **Push over the live film** (hen, 2026-12-22: "maybe add push button when viewing live?", "i want to be able to see their expressions"): on the
   full screen the chat's own Push, with its camera and lock halves, is over the controls while someone else's film is live (`ui/contacts/FilmPush.kt`). It comes and goes with them,
   and stays while I push, with my own picture over it when I send video. The film plays softly here meanwhile. Who films sees and hears it as any push while
-  filming. Only when the film was opened from its chat, which stays under it and keeps the push going.
+  filming. Only when the film was opened from its chat, which stays under it and keeps the push going. Upright with black under the film it stands beside the comment's box and stays when the controls go.
 - **Marks** are yellow lines on the bar; a finger let go beside one lands on it.
 - **The place** (hen, 2026-12-22) is a line over the controls, naming where the film is at this moment. A tap opens the way it was filmed along,
   north up, with a dot that moves with the film; a tap on the way goes to that moment. It is drawn by Talk (`FilmMap`), without streets: a map
@@ -92,7 +95,43 @@ sent, and who watched began two to three seconds behind that. Now about two seco
 - The index is read whole before the start (`LiveWatch.follow`), so a long film doesn't begin at where its first lines end.
 - The film's start is when its first picture was filmed; it was when the file was made, a little before, and every "behind" said that much too much.
 
-Not built: the chat's messages while filming, a film exported with its way as GPX, and iOS (neither the camera nor watching; what it shows of such a message is untried).
+Not built: the chat's other messages while filming, a film exported with its way as GPX, and iOS (neither the camera nor watching; what it shows of such a message is untried).
+
+## Comments on the picture
+
+hen, 2026-12-24, after several rounds of Fable's mocks ([scroll-spec.md](mocks/live-reactions/scroll-spec.md), [type-spec.md](mocks/live-reactions/type-spec.md)): "the bubbles should
+look similar to chat bubbles but more compact ... i want to be able to scroll in the comments ... toggle the scroll view to hide the messages, when hidden, i want to see some
+indication that someone messaged". What is written on a live film shows over it, for who films and for who watches it on the full screen from its chat. A comment is a reply in the
+film's own thread, so it stays in the chat after. Only this film's comments show, only while it is live; the chat's other messages come as notifications as always.
+
+- **The bubbles** are the chat's, small: one line or two, in the writer's colour in that chat (the dark page's grey where none was chosen), see-through, their words solid
+  ("the text itself is not transparent, only the bubble"). The writer's face is beside the first of a run; mine are at the end without one. No name and no time.
+  Over a bright picture a bubble is darker and more solid (`CommentShade`): the picture under them is looked at once a second, a few points of it.
+- **The list** holds about four, three when filming upright. A new one pushes the others up. It fades out at the top, and at the bottom too while scrolled back. A
+  drag on it scrolls; nothing moves by itself meanwhile, and a small sign with the newest writer's face and how many came goes to the newest. Left alone for 20 seconds it goes there by itself.
+- **They go away for now** after 15 seconds with nothing new, with a tap on the picture (which still does its own: the camera focuses there, the viewer's controls turn), or pulled
+  down past the oldest. The next comment brings them back. One that came within the last second isn't sent away by a tap: it wasn't read yet.
+- **The button at the left hides them** until it is tapped again, also in the next film. Then nothing shows over the picture, and the button has the newest writer's face and how many wrote; its edge
+  lights once for each. My own comment shows for four seconds. **Comments on the picture** in the card under the time is the same switch.
+- **Writing**: the pen (upright on the full screen, the box under the film) writes to everyone, a tap on a comment answers it: the answer's bubble has a small arrow and that writer's face
+  (`ReplyRef.comment`; an older app shows it as any reply in the thread). Send on the keyboard sends, the arrow in the box begins a new line. On a keyboard with keys, Enter sends and Shift+Enter breaks the line, as in the chat.
+  While filming, the camera's whole picture stays in view, small, over the keyboard, with the comments and who pushes beside it, and filming goes on; Stop isn't there, so it can't be
+  touched by mistake. A tap on another comment answers that one instead, on the same one everyone. Back, the keyboard put away or a tap on the small picture close it, and the words wait: the pen has a red dot.
+  Not sent when the film ends or is left, they are in the chat's own box.
+- **Who pushes, for who watches**: with their picture (96 by 128 upright, 60 by 80 sideways, in the black beside the film), two more small, the rest counted. All are heard, the film is soft meanwhile, and they show also without the
+  controls. They take no touches. The app's call at the top doesn't show that chat meanwhile (`OnFilm.watched`), so nobody is there twice; my own picture and my Stop are at Push.
+- Upright nothing lies on the film when there is black over and under it: the comments are over it, the button, the box and Push in a row under it. Sideways the two buttons are in the black at the left.
+
+When they are seen, what was missed and what a tap does are `media/live/LiveComments.kt` (`CommentView`), where everything is `film/FilmTalkPlaces.kt`, both tested. The
+screens are `ui/film/FilmComments.kt` (`FilmTalk`), `ui/film/FilmPeople.kt` and `ui/media/FilmWatch.kt`. In Hebrew the list and its buttons keep their place, and the sides inside it turn.
+
+| Control | Tag |
+|---|---|
+| The list, a comment, the sign to the newest | `film-comments`, `film-comment`, `film-comments-newest` |
+| Hide or show, its switch in the card | `film-comments-hide`, `film-comments-switch` |
+| The pen or the resting box, the box, its new line | `film-comment-write`, `film-comment-box`, `film-comment-line` |
+| The small picture while writing | `film-write-back` |
+| Who pushes: large, small | `film-push-large`, `film-push-small` |
 
 ## The camera
 

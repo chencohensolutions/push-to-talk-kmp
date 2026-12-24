@@ -28,9 +28,14 @@ import kotlinx.coroutines.launch
  */
 class Notifications(private val context: Context) : MessageNotifier {
     override fun incoming(contact: Contact, unread: List<TextMessage>) {
+        @Suppress("NAME_SHADOWING") val unread = besideFilm(contact.user, unread) ?: return
         if (live(contact.user, contact.name, null, contact.user, unread) { contactListed(contact, unread) }) return
         contactListed(contact, com.chencohen.ptt.talk.NoticeRules.listed(unread))
     }
+
+    /** [unread] of [chat] without the comments the camera shows on its own screen (OnFilm); null when the newest is one of them: nothing to say. */
+    private fun besideFilm(chat: String, unread: List<TextMessage>): List<TextMessage>? =
+        if (unread.lastOrNull()?.let { com.chencohen.ptt.ui.film.OnFilm.shows(chat, it) } == true) null else unread.filter { !com.chencohen.ptt.ui.film.OnFilm.shows(chat, it) }
 
     private fun contactListed(contact: Contact, unread: List<TextMessage>) =
         showOrHold(contact.user, styleOf(contact, unread), unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user), voice = unread.lastOrNull()?.voice != null, beep = chatBeeps(context, contact.user))
@@ -153,6 +158,7 @@ class Notifications(private val context: Context) : MessageNotifier {
 
     /** A group's: the group's name on top, each line with who wrote it (their contact's name, ChatNames.user). */
     override fun incomingGroup(group: Group, unread: List<TextMessage>) {
+        @Suppress("NAME_SHADOWING") val unread = besideFilm(group.chat, unread) ?: return
         val author = unread.lastOrNull()?.author.orEmpty()
         val name = com.chencohen.ptt.messaging.ChatNames.user(messagingState(context).value, author)
         if (live(group.chat, name, group.name.ifBlank { context.getString(R.string.group_unnamed) }, author, unread) { groupListed(group, unread) }) return

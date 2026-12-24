@@ -1921,6 +1921,17 @@
 "film_tap_to_hear" = "אפשר להקיש כדי לשמוע";
 "film_heard" = "הקול פועל";
 "film_more_watching" = "ועוד %1$ld";
+"film_comments" = "תגובות על התמונה";
+"film_comments_note" = "כשהן מוסתרות, הכפתור בצד מראה מי כתב";
+"film_comments_hide" = "הסתרת התגובות";
+"film_comments_show" = "הצגת התגובות";
+"film_comments_show_new" = "הצגת התגובות, %1$ld חדשות";
+"film_comments_newest" = "לתגובה האחרונה, %1$ld חדשות";
+"film_comment_write" = "כתיבת תגובה";
+"film_comment_hint" = "כתיבת תגובה…";
+"film_comment_answer" = "תשובה אל %1$@…";
+"film_comment_back" = "חזרה לתמונה המלאה";
+"film_more_behind" = "+%1$ld · עד %2$@ שנ׳ פיגור";
 "film_nobody" = "אין צופים עכשיו";
 "film_flip" = "מעבר למצלמה השנייה";
 "film_cant_flip" = "המצלמה השנייה לא נפתחה.";

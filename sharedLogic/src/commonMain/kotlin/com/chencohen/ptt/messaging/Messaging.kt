@@ -4392,10 +4392,11 @@ internal class Messaging(
      * a thread sends. What it answers goes with the call, so it doesn't depend on what the composer answers by the time
      * the send runs (2026-12-02: a box that closed on Send cleared it first, and its reply went as a plain message). A
      * reply to a reply answers that one's message, as [replyTo]; a message not in the chat any more: a plain message.
+     * [comment]: the one in the thread it answers, where that is said (a live film's comments); "" none.
      */
-    suspend fun sendReply(chat: String, body: String, id: String, item: String): TextMessage {
+    suspend fun sendReply(chat: String, body: String, id: String, item: String, comment: String = ""): TextMessage {
         markRead(chat)
-        val ref = replyRef(chat, id, item)
+        val ref = replyRef(chat, id, item)?.copy(comment = comment)
         if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
         val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, secret = takePrivate(chat), replyTo = ref, tone = takeTone(chat), sound = takeSound(chat))
         store.putMessage(message)
@@ -4406,7 +4407,7 @@ internal class Messaging(
     /** What a reply to message [id]'s [item] in [chat] answers: its own message when it is a reply, the picture only when the message has it; null when it isn't there. */
     private fun replyRef(chat: String, id: String?, item: String): ReplyRef? {
         val target = id?.let { store.message(it) }?.takeIf { it.user == chat && !it.deleted }
-        return target?.let { it.replyTo ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
+        return target?.let { it.replyTo?.copy(comment = "") ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
     }
 
     // --- Quiet and urgent (2026-12-01, hen: the options button; ChatTones) ------------------------------------------

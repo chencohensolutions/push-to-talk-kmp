@@ -267,6 +267,7 @@
         <activity
             android:name=".ui.film.FilmActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Talk"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection|density|fontScale"
             android:screenOrientation="fullSensor" />

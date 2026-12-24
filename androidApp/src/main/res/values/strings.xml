@@ -2040,6 +2040,17 @@
     <string name="film_tap_to_hear">Tap to hear</string>
     <string name="film_heard">Sound on</string>
     <string name="film_more_watching">and %1$d more</string>
+    <string name="film_comments">Comments on the picture</string>
+    <string name="film_comments_note">Hidden, the button at the side says who wrote</string>
+    <string name="film_comments_hide">Hide the comments</string>
+    <string name="film_comments_show">Show the comments</string>
+    <string name="film_comments_show_new">Show the comments, %1$d new</string>
+    <string name="film_comments_newest">To the newest comment, %1$d new</string>
+    <string name="film_comment_write">Write a comment</string>
+    <string name="film_comment_hint">Write a comment…</string>
+    <string name="film_comment_answer">Answer %1$s…</string>
+    <string name="film_comment_back">Back to the whole picture</string>
+    <string name="film_more_behind">+%1$d · up to %2$s s behind</string>
     <string name="film_nobody">Nobody is watching now</string>
     <string name="film_flip">Turn to the other camera</string>
     <string name="film_cant_flip">The other camera didn\'t start.</string>
