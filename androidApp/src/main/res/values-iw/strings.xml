@@ -1449,10 +1449,12 @@
     <string name="server_files_delete_only">בשרת נמצא העותק היחיד של המקור הזה. אחרי המחיקה אי אפשר יהיה לפתוח אותו שוב באיכות מלאה. ההודעה והתצוגה המקדימה נשארות.</string>
     <string name="server_files_delete">מחיקה</string>
     <string name="server_files_cancel">ביטול</string>
-    <string name="media_gallery_show">הצגה באלבום התמונות</string>
+    <string name="media_gallery_show">שמירה באלבום התמונות</string>
     <string name="media_gallery_hide">הסרה מאלבום התמונות</string>
-    <string name="media_gallery_shown">באלבום התמונות, בתיקייה Talk</string>
+    <string name="media_gallery_shown">נשמר באלבום התמונות, בתיקייה Talk</string>
     <string name="media_gallery_hidden">הוסר מאלבום התמונות</string>
+    <string name="media_gallery_preview">נשמר באלבום התמונות באיכות תצוגה מקדימה</string>
+    <string name="media_gallery_failed">השמירה לא הצליחה. אפשר לנסות שוב.</string>
     <string name="media_share_wait">המקור עוד בדרך. אפשר לשתף שוב כשיגיע.</string>
     <string name="media_share">שיתוף</string>
     <string name="media_remove_item">הסרה מההודעה</string>

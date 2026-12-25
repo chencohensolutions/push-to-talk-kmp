@@ -93,12 +93,17 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   original comes, solid teal "Original" once it plays or is drawn. No resolution (2026-12-07, hen: "don't mention the
   4k ... i just want to know thats the original"): Info has the size. It is part of the bars, so a tap hides it with
   them.
-- **Share** and **Gallery** (2026-11-28, hen: "add also share button, preferably the original"; "view image and mark
-  it as visible in android gallery"), beside ⓘ: Share sends the original to another app when it is here (my own from
-  the Gallery; one that came as a copy named as sent, `GalleryCopy.kt` `shareItem`), else a picture's preview as a JPEG;
-  a video without its original asks for it and says so. Gallery (shown on a received picture or video once its original
-  is here) copies the original, untouched, into Pictures/Talk or Movies/Talk, an entry Talk owns; teal while it is
-  there, a tap again takes it out; a short toast says which (`GalleryCopy`, the "talk_gallery" preferences).
+- **Share** (2026-11-28, hen: "add also share button, preferably the original"): sends the original to another app when
+  it is here (my own from the Gallery; one that came as a copy named as sent, `GalleryCopy.kt` `shareItem`), else a
+  picture's preview as a JPEG; a video without its original asks for it and says so.
+- **Save to Gallery** (2026-12-24, hen: "add a button save to gallery near the share button"), an arrow into a tray
+  between Share and ⓘ, on every picture and video. It copies the original, untouched, into Pictures/Talk or Movies/Talk,
+  an entry Talk owns; an original still coming is waited for up to 10 s; without one it saves the preview (a picture's
+  as a JPEG with its date, a video's 1080p clip) and says "in preview quality". It turns while it saves, and goes on
+  when the viewer closes; teal while the copy is there, and a tap again takes it out. A saved preview turns white again
+  once the original is here: a tap puts the original in its place. Not on my own that came from the Gallery, nor on a
+  film still filmed. The rules are shared (`media/GallerySave.kt`), the copying `GalleryCopy` (the "talk_gallery"
+  preferences). Until then it was "Show in Gallery" (2026-11-28), only once a received original was here.
 - **Info** (the ⓘ at the top right, `ui/media/MediaInfo.kt`): a sheet over the picture, 3/4 of the screen at most,
   scrolling; back or a tap above it closes it. First a box saying what shows now ("Shown now: the preview 1080p",
   "…the original 4K"), the original's resolution and size, and Get the original while it is offered (2026-12-06, hen; the

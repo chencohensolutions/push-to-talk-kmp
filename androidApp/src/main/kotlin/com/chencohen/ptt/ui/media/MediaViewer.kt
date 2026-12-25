@@ -57,10 +57,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.GallerySave
 import com.chencohen.ptt.media.OriginalState
 import com.chencohen.ptt.media.ViewerQuality
 import com.chencohen.ptt.messaging.AttachmentContent
@@ -375,31 +377,11 @@ internal fun MediaViewer(
                     contentAlignment = Alignment.Center,
                 ) { Icon(LibraryIcons.Share, stringResource(R.string.media_share), tint = Color.White) }
             }
-            // In the Gallery (2026-11-28, hen: "view image and mark it as visible in android gallery"): a received
-            // original, once it is here, copied into Pictures/Talk (or Movies/Talk); teal while it is there, a tap
-            // again takes the copy out. My own pictures are in the Gallery already.
-            val ready = item?.let { originals["${message.id}/${it.id}"] as? OriginalState.Ready }
-            if (item != null && ready != null && !ready.local && (item.kind == MediaKind.IMAGE || item.kind == MediaKind.VIDEO)) {
-                val context = LocalContext.current
-                val key = "${message.id}/${item.id}"
-                var inGallery by remember(key) { mutableStateOf<Boolean?>(null) }
-                LaunchedEffect(key) { inGallery = withContext(Dispatchers.IO) { GalleryCopy.shown(context, key) } }
-                var busy by remember(key) { mutableStateOf(false) }
-                val label = stringResource(if (inGallery == true) R.string.media_gallery_hide else R.string.media_gallery_show)
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy && inGallery != null, onClickLabel = label) {
-                        busy = true
-                        val showing = inGallery != true
-                        scope.launch {
-                            inGallery = withContext(Dispatchers.IO) {
-                                if (showing) GalleryCopy.show(context, key, ready.path, item) else { GalleryCopy.hide(context, key); false }
-                            }
-                            busy = false
-                            android.widget.Toast.makeText(context, if (inGallery == true) R.string.media_gallery_shown else R.string.media_gallery_hidden, android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(LibraryIcons.Photo, label, tint = if (inGallery == true) LibraryColors.Accent else Color.White) }
+            // Save to Gallery (2026-12-24, hen: "add a button save to gallery near the share button"; before, only on a
+            // received one whose original was here): the original, else the preview; teal while it is there, a tap again
+            // takes the copy out.
+            if (item != null && GallerySave.offered(item, originals["${message.id}/${item.id}"], message.outgoing)) {
+                GalleryButton(message.id, item, originals["${message.id}/${item.id}"], preview, stream, streamClip, fetchClip)
             }
             // Info (2026-11-28, hen): the original's EXIF, what this phone keeps of it, and who holds what.
             if (item != null) Box(Modifier.size(48.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) {
@@ -502,6 +484,56 @@ internal fun MediaViewer(
             if (small != null && part != null) ZoomMinimap(small, part, sharp = zoomHere?.atOriginalQuality == true)
         }
         if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, quality = quality, getOriginal = getOriginal, sender = sender, close = { info = false })
+    }
+}
+
+/** How long Save to Gallery waits for an original on its way before it saves the preview. */
+private const val GALLERY_WAIT_MS = 10_000L
+
+/** Save to Gallery on [item] ([GalleryCopy]): an arrow into a tray, turning while it saves, teal once it is there. */
+@Composable
+private fun GalleryButton(
+    messageId: String,
+    item: AttachmentContent,
+    state: OriginalState?,
+    preview: suspend (String, String) -> ByteArray?,
+    stream: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?,
+    streamClip: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?,
+    fetchClip: suspend (String, String) -> Boolean,
+) {
+    val context = LocalContext.current
+    val key = "$messageId/${item.id}"
+    val busy = key in GalleryCopy.saving.collectAsStateWithLifecycle().value
+    val there by produceState<GallerySave.Saved?>(null, key, busy) { if (!busy) value = withContext(Dispatchers.IO) { GalleryCopy.saved(context, key) } }
+    val inGallery = there?.let { GallerySave.isSaved(it, item, state) } == true
+    val now by androidx.compose.runtime.rememberUpdatedState(state)
+    val label = stringResource(if (inGallery) R.string.media_gallery_hide else R.string.media_gallery_show)
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).testTag("viewer-gallery").clickable(enabled = !busy && there != null, onClickLabel = label) {
+            GalleryCopy.run(context, key) {
+                val said = if (inGallery) {
+                    GalleryCopy.remove(context, key)
+                    R.string.media_gallery_hidden
+                } else {
+                    // An original on its way is worth a moment.
+                    if (now?.busy == true) kotlinx.coroutines.withTimeoutOrNull(GALLERY_WAIT_MS) { androidx.compose.runtime.snapshotFlow { now }.first { it?.busy != true } }
+                    val saved = GalleryCopy.save(
+                        context, key, item, now, preview = { preview(messageId, item.id) }, original = { stream(messageId, item.id, 0) },
+                        clip = { streamClip(messageId, item.id, 0) }, fetchClip = { fetchClip(messageId, item.id) },
+                    )
+                    when (saved) {
+                        GallerySave.Saved.ORIGINAL -> R.string.media_gallery_shown
+                        GallerySave.Saved.PREVIEW -> R.string.media_gallery_preview
+                        GallerySave.Saved.NO -> R.string.media_gallery_failed
+                    }
+                }
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_SHORT).show() }
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+        else Icon(LibraryIcons.Download, label, tint = if (inGallery) LibraryColors.Accent else Color.White)
     }
 }
 

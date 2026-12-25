@@ -1358,10 +1358,12 @@
 "server_files_delete_only" = "בשרת נמצא העותק היחיד של המקור הזה. אחרי המחיקה אי אפשר יהיה לפתוח אותו שוב באיכות מלאה. ההודעה והתצוגה המקדימה נשארות.";
 "server_files_delete" = "מחיקה";
 "server_files_cancel" = "ביטול";
-"media_gallery_show" = "הצגה באלבום התמונות";
+"media_gallery_show" = "שמירה באלבום התמונות";
 "media_gallery_hide" = "הסרה מאלבום התמונות";
-"media_gallery_shown" = "באלבום התמונות, בתיקייה Talk";
+"media_gallery_shown" = "נשמר באלבום התמונות, בתיקייה Talk";
 "media_gallery_hidden" = "הוסר מאלבום התמונות";
+"media_gallery_preview" = "נשמר באלבום התמונות באיכות תצוגה מקדימה";
+"media_gallery_failed" = "השמירה לא הצליחה. אפשר לנסות שוב.";
 "media_share_wait" = "המקור עוד בדרך. אפשר לשתף שוב כשיגיע.";
 "media_share" = "שיתוף";
 "media_remove_item" = "הסרה מההודעה";

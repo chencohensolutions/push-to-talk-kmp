@@ -1435,10 +1435,12 @@
     <string name="server_files_delete_only">The server has the only copy of this original. Once deleted, nobody can open it in full quality again. The message and its preview stay.</string>
     <string name="server_files_delete">Delete</string>
     <string name="server_files_cancel">Cancel</string>
-    <string name="media_gallery_show">Show in Gallery</string>
+    <string name="media_gallery_show">Save to Gallery</string>
     <string name="media_gallery_hide">Remove from Gallery</string>
-    <string name="media_gallery_shown">In your Gallery, in Talk</string>
+    <string name="media_gallery_shown">Saved to your Gallery, in Talk</string>
     <string name="media_gallery_hidden">Removed from your Gallery</string>
+    <string name="media_gallery_preview">Saved to your Gallery in preview quality</string>
+    <string name="media_gallery_failed">Couldn\'t save it. Try again.</string>
     <string name="media_share_wait">The original is still coming. Share again once it is here.</string>
     <string name="media_share">Share</string>
     <string name="media_remove_item">Remove from the message</string>
