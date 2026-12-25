@@ -73,6 +73,7 @@ object AppLinks {
         com.chencohen.ptt.enrollment.SignInLink.parse(text)?.let { signIn -> return if (enrolled) LinkRoute.Ignore else LinkRoute.SignIn(signIn) }
         com.chencohen.ptt.messaging.ApproveLink.parse(text)?.let { approve -> return if (enrolled) LinkRoute.Approve(approve) else LinkRoute.Ignore }
         com.chencohen.ptt.messaging.LinkCode.parse(text)?.let { code -> return if (enrolled) LinkRoute.Ignore else LinkRoute.LinkPhone(code) }
+        com.chencohen.ptt.backup.JournalLink.parse(text)?.let { journal -> return if (enrolled) LinkRoute.Journal(journal) else LinkRoute.Ignore }
         val enroll = com.chencohen.ptt.enrollment.parseEnrollmentLink(text) ?: return LinkRoute.Ignore
         return if (enrolled) LinkRoute.Ignore else LinkRoute.Enroll(enroll)
     }
@@ -100,6 +101,12 @@ sealed interface LinkRoute {
 
     /** A mailed sign-in link on a phone not enrolled: signs back in (EnrollmentController.openSignIn). */
     class SignIn(val link: com.chencohen.ptt.enrollment.SignInLink) : LinkRoute
+
+    /**
+     * The Journal app's link on an enrolled phone: the Backup page, which asks before it connects
+     * (MessagingController.connectJournal), since any app or page can open a link.
+     */
+    class Journal(val link: com.chencohen.ptt.backup.JournalLink) : LinkRoute
 
     /** An enrollment link on a phone not enrolled (the wizard). */
     class Enroll(val link: com.chencohen.ptt.enrollment.EnrollmentLink) : LinkRoute

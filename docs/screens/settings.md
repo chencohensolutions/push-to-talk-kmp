@@ -11,7 +11,7 @@ changes.
 - **Talk and chats**: **Privacy** ("Online, live typing, read marks, status"; `PrivacySettingsScreen.kt`),
   **Notifications and sounds** ("Sounds, floating windows, the lock screen"; `NotificationSettingsScreen.kt`), **Talk**
   ("Hearing, talking, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
-  card as a chat's, on its own page), **Storage**.
+  card as a chat's, on its own page), **Storage**, **Backup** (2026-12-25, hen; [backup.md](backup.md)).
 - **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **Run in background**
   (2026-12-10, hen: "Unrestricted: messages arrive right away" or "Restricted: messages may come late. Tap to allow";
   a tap shows Android's dialog, or once allowed opens Talk's App info, where Battery is), **App updates** (its state:

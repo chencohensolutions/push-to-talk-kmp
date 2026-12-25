@@ -1994,3 +1994,28 @@ contact may connect it anyway: [screens/contacts.md](screens/contacts.md), "Savi
 Sent while Private is on in a chat's options, covered on every phone until its own fingerprint, face or PIN:
 [screens/conversation.md](screens/conversation.md), "Private messages". `PrivateMessages` (sharedLogic) has the rules;
 `Content.privately` (field 51) carries the content, so older apps show only a placeholder. The server knows nothing of it.
+
+## Backup into Journal (2026-12-25, hen)
+
+hen: "keep everything forever and avoid saving an encryption key because the key can be destroyed". A user may connect their
+own Journal server; the Talk server then hands it the pictures, videos and voice messages of their chats, opened. The
+server's side is push-to-talk-server-go `docs/backup.md`, the page [screens/backup.md](screens/backup.md). This changes the
+rule that a file's key never goes to the server (2026-11-28), **only for a user who connected a Journal**: without one no key
+leaves the phone.
+
+- **Nothing is uploaded twice.** The files are on the Talk server already, sealed; the phone sends each one's own key
+  (`MediaCrypto.partKey`, or the voice message's), never a message's or a chat's.
+- **What goes** (`backup/BackupFiles.kt`): of a picture its biggest preview, of a video its 1080p clip, of both the original
+  once it is on the server, and voice messages, sent and received. Not private messages, deleted ones, or ones not sent yet.
+  A preview names its original's SHA-256, so the original takes its place in Journal; a cropped picture's doesn't, as it
+  shows only a part.
+- **When** (`backup/JournalBackup.kt`): a whole look over the chats once connected to the server (at most every 10 minutes),
+  5 seconds after new messages, and a few times while files wait. So on connecting, everything the server still has of the
+  old chats goes too. What was asked for is kept in the store (`Spaces.BACKUP`), so it isn't asked again; a file that was gone
+  or failed is asked for again after 10 minutes, an hour and a day.
+- **The link** `ptt://journal?…` comes from the Journal app (`JournalLink`). The page always asks before it connects.
+- The sealed formats are now the server's to read too: `theServerOpensWhatIsSealedHere` and
+  `theServerOpensAVoiceMessageSealedHere` check the same hashes as its `TestTheAppsFormat`.
+
+Not built yet: texts, pushes, other files and saved calls; uploading again what the server no longer has; restoring on a new
+phone; telling contacts, in the chat, that a message they delete for everyone stays in the backup; a switch per chat.

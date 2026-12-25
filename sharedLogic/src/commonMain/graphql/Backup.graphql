@@ -1,0 +1,35 @@
+# Settings › Backup (docs/screens/backup.md): the account kept in the user's own Journal.
+fragment BackupFields on Backup {
+  journal { owner serverId connectedAt }
+  paused
+  waiting
+  saved
+  gone
+  failed
+  lastSavedAt
+  problem
+}
+
+query Backup {
+  backup { ...BackupFields }
+}
+
+query BackupStates($ids: [ID!]!) {
+  backupStates(ids: $ids) { id state }
+}
+
+mutation ConnectJournal($link: String!) {
+  connectJournal(link: $link) { ...BackupFields }
+}
+
+mutation DisconnectJournal {
+  disconnectJournal { ...BackupFields }
+}
+
+mutation PauseBackup($paused: Boolean!) {
+  pauseBackup(paused: $paused) { ...BackupFields }
+}
+
+mutation BackUpFiles($files: [BackupFileInput!]!) {
+  backUpFiles(files: $files) { id state }
+}
