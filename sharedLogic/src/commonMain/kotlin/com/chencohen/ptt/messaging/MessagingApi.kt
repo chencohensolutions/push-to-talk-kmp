@@ -1,5 +1,22 @@
 package com.chencohen.ptt.messaging
 
+import com.chencohen.ptt.backup.BackupFile
+import com.chencohen.ptt.backup.BackupFileState
+import com.chencohen.ptt.backup.BackupJournal
+import com.chencohen.ptt.backup.BackupProblem
+import com.chencohen.ptt.backup.BackupStatus
+import com.chencohen.ptt.graphql.BackUpFilesMutation
+import com.chencohen.ptt.graphql.BackupQuery
+import com.chencohen.ptt.graphql.BackupStatesQuery
+import com.chencohen.ptt.graphql.ConnectJournalMutation
+import com.chencohen.ptt.graphql.DisconnectJournalMutation
+import com.chencohen.ptt.graphql.PauseBackupMutation
+import com.chencohen.ptt.graphql.fragment.BackupFields
+import com.chencohen.ptt.graphql.type.BackupFileInput
+import com.chencohen.ptt.graphql.type.BackupKind
+import com.chencohen.ptt.graphql.type.BackupMessageInput
+import com.chencohen.ptt.graphql.type.BackupOriginalInput
+import com.chencohen.ptt.graphql.type.BackupPart
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.ApolloResponse
 import com.apollographql.apollo.api.Operation
@@ -234,9 +251,30 @@ internal interface MessagingApi {
     /** myFiles: the files this user made that the server keeps, the biggest first. */
     suspend fun myFiles(): List<StoredFile> = emptyList()
 
+    /**
+     * The account kept in the user's own Journal (Settings › Backup): how it is. A server from before it answers with a
+     * GraphQL validation error ([ApiException]), as to the rest of these.
+     */
+    suspend fun backup(): BackupStatus = throw noBackup()
+
+    /** How far the server is with files it was asked for, by [BackupFile.id]; one it doesn't know is left out. */
+    suspend fun backupStates(ids: List<String>): Map<String, BackupFileState> = throw noBackup()
+
+    /** Connects the account to the Journal that made [link] (`ptt://journal?…`). */
+    suspend fun connectJournal(link: String): BackupStatus = throw noBackup()
+
+    suspend fun disconnectJournal(): BackupStatus = throw noBackup()
+
+    suspend fun pauseBackup(paused: Boolean): BackupStatus = throw noBackup()
+
+    /** Gives the server the keys of [files] (at most 100), to hand them to Journal. */
+    suspend fun backUpFiles(files: List<BackupFile>): Map<String, BackupFileState> = throw noBackup()
+
     /** revokeMyDevice: the server's `RevokeMyDeviceResult` (REVOKED, NOT_FOUND or CURRENT_DEVICE). */
     suspend fun revokeMyDevice(deviceNumber: Int): String = "NOT_FOUND"
 }
+
+private fun noBackup() = ApiException("GRAPHQL_VALIDATION_FAILED", "Cannot query field \"backup\" on type \"Query\".")
 
 /**
  * One of this user's phones (Settings › Your devices): its number, the name it enrolled with, when it enrolled and when
@@ -416,6 +454,56 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
     override suspend fun myFiles(): List<StoredFile> =
         run { it.query(com.chencohen.ptt.graphql.MyFilesQuery()).execute() }
             .myFiles.map { StoredFile(it.id, it.size.toLong(), it.createdAt.toString(), it.peers, it.groups, it.media, it.only) }
+
+    override suspend fun backup(): BackupStatus = run { it.query(BackupQuery()).execute() }.backup.backupFields.toStatus()
+
+    override suspend fun backupStates(ids: List<String>): Map<String, BackupFileState> =
+        run { it.query(BackupStatesQuery(ids)).execute() }.backupStates.mapNotNull { f -> fileState(f.state.rawValue)?.let { f.id to it } }.toMap()
+
+    override suspend fun connectJournal(link: String): BackupStatus =
+        run { it.mutation(ConnectJournalMutation(link)).execute() }.connectJournal.backupFields.toStatus()
+
+    override suspend fun disconnectJournal(): BackupStatus =
+        run { it.mutation(DisconnectJournalMutation()).execute() }.disconnectJournal.backupFields.toStatus()
+
+    override suspend fun pauseBackup(paused: Boolean): BackupStatus =
+        run { it.mutation(PauseBackupMutation(paused)).execute() }.pauseBackup.backupFields.toStatus()
+
+    override suspend fun backUpFiles(files: List<BackupFile>): Map<String, BackupFileState> =
+        run { it.mutation(BackUpFilesMutation(files.map { f -> f.toInput() })).execute() }
+            .backUpFiles.mapNotNull { f -> fileState(f.state.rawValue)?.let { f.id to it } }.toMap()
+
+    /** Null: a state a newer server knows; asked about again later. */
+    private fun fileState(name: String): BackupFileState? = BackupFileState.entries.firstOrNull { it.name == name }
+
+    private fun BackupFields.toStatus() = BackupStatus(
+        journal = journal?.let { BackupJournal(it.owner, it.serverId, parseTime(it.connectedAt) ?: 0) },
+        paused = paused, waiting = waiting, saved = saved, gone = gone, failed = failed,
+        lastSavedAt = lastSavedAt?.let(::parseTime),
+        // A problem a newer server knows is shown as one of Journal's.
+        problem = problem?.let { p -> BackupProblem.entries.firstOrNull { it.name == p.rawValue } ?: BackupProblem.JOURNAL_ERROR },
+    )
+
+    private fun BackupFile.toInput() = BackupFileInput(
+        blob = blob,
+        part = if (voice) BackupPart.VOICE else BackupPart.MEDIA,
+        key = Base64.encode(key),
+        fileName = fileName,
+        mimeType = mimeType,
+        kind = BackupKind.safeValueOf(kind.name),
+        takenAt = Optional.presentIfNotNull(takenAt.takeIf { it > 0 }?.let(::rfc3339)),
+        width = Optional.presentIfNotNull(width.takeIf { it > 0 }),
+        height = Optional.presentIfNotNull(height.takeIf { it > 0 }),
+        durationMs = Optional.presentIfNotNull(durationMs.takeIf { it > 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()),
+        // A size over GraphQL's Int can't be said: the preview then stays beside its original.
+        previewOf = Optional.presentIfNotNull(previewOf?.takeIf { it.size <= Int.MAX_VALUE }?.let { BackupOriginalInput(it.sha256, it.size.toInt(), it.fileName) }),
+        message = BackupMessageInput(
+            id = messageId, item = item, chat = chat, chatName = chatName, from = from, fromName = fromName, mine = mine,
+            sentAt = rfc3339(sentAt), caption = Optional.presentIfNotNull(caption.ifBlank { null }),
+        ),
+    )
+
+    private fun rfc3339(at: Long): String = kotlin.time.Instant.fromEpochMilliseconds(at).toString()
 
     override suspend fun myDevices(): List<OwnDevice> =
         run { it.query(MyDevicesQuery()).execute() }.devices.map { d ->

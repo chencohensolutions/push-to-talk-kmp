@@ -189,6 +189,9 @@ fun HomeApp(
     /** An invite link or an Add contact code opened on this enrolled phone (MainActivity), until Add contact took it. */
     openedPairLink: String? = null,
     onPairLinkTaken: () -> Unit = {},
+    /** The Journal app's link (MainActivity), until Settings › Backup took it. */
+    openedJournalLink: com.chencohen.ptt.backup.JournalLink? = null,
+    onJournalLinkTaken: () -> Unit = {},
     /** A conversation a notification opened (MainActivity), until home showed it. */
     openedChat: String? = null,
     /** With [openedChat]: a live film's notification opened it ("message/item"): on the whole screen, over the chat. */
@@ -382,6 +385,10 @@ fun HomeApp(
     // An invite link or a contact code: Add contact asks "Pair with them?" (or says what's wrong with it).
     LaunchedEffect(openedPairLink) {
         if (openedPairLink != null && stack.lastOrNull() != "join") push("join")
+    }
+    // The Journal app let Talk in: Settings › Backup asks, then connects.
+    LaunchedEffect(openedJournalLink) {
+        if (openedJournalLink != null && stack.lastOrNull() != "backup") push("backup")
     }
     // A contact's name as the user sees it: the name they gave, or their user name.
     fun setNotifyOnly(chat: String, on: Boolean) {
@@ -636,6 +643,8 @@ fun HomeApp(
                         openCalls = { push("callsettings") },
                         openChatColors = { push("chatcolors") },
                         openStorage = { push("storagesettings") },
+                        openBackup = { push("backup") },
+                        backup = messaging.backup.collectAsStateWithLifecycle().value,
                         openUpdates = { push("appupdates") },
                         openServer = { push("serverinfo") },
                         openAdvanced = { push("advancedsettings") },
@@ -759,6 +768,18 @@ fun HomeApp(
                     change = { new -> onTalkSettings(new) },
                     waiting = messaging::waitingUploads,
                     openWaiting = { push("waitinguploads") },
+                )
+                name == "backup" -> com.chencohen.ptt.ui.settings.BackupScreen(
+                    state = messaging.backup.collectAsStateWithLifecycle().value,
+                    link = openedJournalLink,
+                    linkTaken = onJournalLinkTaken,
+                    back = ::pop,
+                    refresh = messaging::refreshBackup,
+                    glance = messaging::glanceBackup,
+                    connect = messaging::connectJournal,
+                    disconnect = messaging::disconnectJournal,
+                    pause = messaging::pauseBackup,
+                    clearError = messaging::clearBackupError,
                 )
                 name == "waitinguploads" -> com.chencohen.ptt.ui.settings.WaitingUploadsScreen(
                     load = messaging::waitingUploads,

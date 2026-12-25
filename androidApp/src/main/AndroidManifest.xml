@@ -170,6 +170,15 @@
 
                 <data android:scheme="ptt" android:host="signin" />
             </intent-filter>
+            <!-- ptt://journal?…: the Journal app lets Talk in (Settings › Backup asks before it connects). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="ptt" android:host="journal" />
+            </intent-filter>
             <!-- The same links as web addresses (AppLinks, 2026-11-24: mail apps drop ptt:// links), the repo's
                  GitHub Pages; the words after # are the link's. Verified through
                  https://chencohensolutions.github.io/.well-known/assetlinks.json (the release and debug keys), so a

@@ -1099,6 +1099,12 @@ internal class MediaSharing(
         return item.key.takeIf { it.size == MediaCrypto.KEY_BYTES }?.let { MediaCrypto.partKey(it, blob, MediaCrypto.Part.ORIGINAL) }
     }
 
+    /** The original of [item] in [messageId] as this phone knows it on the server: its blob and that file's own key (JournalBackup). */
+    internal fun originalOnServer(messageId: String, item: AttachmentContent): Pair<String, ByteArray>? {
+        val blob = store.mediaSource(messageId, "${item.id}$ORIGINAL_BLOB")?.takeIf { validBlob(it) } ?: return null
+        return originalKey(messageId, item, blob)?.let { blob to it }
+    }
+
     private fun keepOriginalKey(messageId: String, itemId: String, blob: String, key: ByteArray) {
         store.putMediaSource(messageId, "$itemId$ORIGINAL_KEY", "$blob:" + key.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') })
     }

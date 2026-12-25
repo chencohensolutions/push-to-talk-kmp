@@ -2089,4 +2089,55 @@
     <string name="live_open_maps">Open in Maps</string>
     <string name="live_metres">%1$d m</string>
     <string name="live_original_later">The original comes once filming ends.</string>
+    <!-- Settings › Backup (docs/screens/backup.md; 2026-12-25, hen): the chats kept in the user's own Journal. -->
+    <string name="backup_title">Backup</string>
+    <string name="backup_row_off">Keep your chats’ pictures, videos and voice messages in Journal</string>
+    <string name="backup_connected">Connected to %1$s’s Journal</string>
+    <string name="backup_paused">Paused</string>
+    <string name="backup_all_saved">Everything is saved</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d file waiting to be saved</item>
+        <item quantity="other">%d files waiting to be saved</item>
+    </plurals>
+    <plurals name="backup_saved">
+        <item quantity="one">%d file saved</item>
+        <item quantity="other">%d files saved</item>
+    </plurals>
+    <plurals name="backup_lost">
+        <item quantity="one">%d file couldn’t be saved</item>
+        <item quantity="other">%d files couldn’t be saved</item>
+    </plurals>
+    <string name="backup_lost_body">Your server no longer has them, or couldn’t open them</string>
+    <string name="backup_last">Last saved %1$s</string>
+    <string name="backup_section_saved">In Journal</string>
+    <string name="backup_on">Back up to Journal</string>
+    <string name="backup_on_body">Off: new files wait, and go when you turn it on again</string>
+    <string name="backup_connect">Connect Journal</string>
+    <string name="backup_connecting">Connecting…</string>
+    <string name="backup_connect_body">Opens the Journal app, which asks you to let Talk in</string>
+    <string name="backup_scan">Scan Journal’s code</string>
+    <string name="backup_scan_body">If the Journal app is on another phone</string>
+    <string name="backup_note">Every picture, video and voice message you send or get is kept in your own Journal, forever, with no key to keep. For that, your Talk server gets the key of each file and opens it on its way to Journal. Private messages stay out.</string>
+    <string name="backup_what_note">Pictures, videos and voice messages of all your chats. Not private messages, and not yet texts, pushes, files and saved calls. Every phone on your account uses the same connection.</string>
+    <string name="backup_disconnect">Disconnect</string>
+    <string name="backup_disconnect_body">What is saved stays in Journal</string>
+    <string name="backup_disconnect_title">Disconnect Journal?</string>
+    <string name="backup_disconnect_text">New pictures, videos and voice messages won’t be kept in Journal. What is saved stays there.</string>
+    <string name="backup_ask_title">Back up to %1$s’s Journal?</string>
+    <string name="backup_ask_title_any">Back up to this Journal?</string>
+    <string name="backup_ask_body">All your chats’ pictures, videos and voice messages will be readable there. Only connect a Journal of your own that you just opened this from.</string>
+    <string name="backup_ask_connect">Connect</string>
+    <string name="backup_no_journal_app">Journal can’t be opened on this phone. Install or update it, or scan the code it shows on another phone.</string>
+    <string name="backup_problem_unreachable">Your Journal server doesn’t answer. Files wait and go by themselves.</string>
+    <string name="backup_problem_disconnected">Talk was disconnected in Journal. Connect it again.</string>
+    <string name="backup_problem_space">Your Journal server’s disk is full</string>
+    <string name="backup_problem_error">Your Journal server has a problem. Files wait and go by themselves.</string>
+    <string name="backup_error_link">That isn’t Journal’s code</string>
+    <string name="backup_error_old">That code was used or is too old. Open it again in Journal.</string>
+    <string name="backup_error_many">Too many tries. Wait a minute.</string>
+    <string name="backup_error_unreachable">Your Talk server can’t reach that Journal server</string>
+    <string name="backup_error_offline">Your Talk server didn’t answer. Try again.</string>
+    <string name="backup_error_server">Your Talk server couldn’t do it. Try again later.</string>
+    <string name="backup_unsupported">Your Talk server needs an update</string>
+    <string name="backup_unsupported_body">This version of it can’t back up to Journal yet</string>
 </resources>

@@ -1406,6 +1406,7 @@ internal class Messaging(
                 finishCaptions()
             }
             scope.launch { films.finishLeft() }
+            backup.connected()
             scope.launch { refreshPresence() }
             // Not awaited either: the request's SendResult comes through the same read loop.
             if (store.linkJoin != null) scope.launch { sendLinkRequest() }
@@ -1627,6 +1628,17 @@ internal class Messaging(
         tellWatching = ::sendWatching,
         nameOf = { user -> store.contact(user)?.name?.ifBlank { null } ?: user },
     ).also { films -> media.onRevoked = films::dropped }
+
+    /** The account kept in the user's own Journal (hen, 2026-12-25): this phone's part of it. */
+    internal val backup = com.chencohen.ptt.backup.JournalBackup(
+        scope = scope, store = store, api = api, now = now,
+        files = com.chencohen.ptt.backup.BackupFiles(
+            me = { device()?.user },
+            nameOf = { who -> (Group.idOf(who)?.let { store.group(it)?.name } ?: store.contact(who)?.name)?.ifBlank { null } ?: who },
+            partKey = media::keyOf,
+            original = media::originalOnServer,
+        ),
+    )
 
     /** Originals of mine wait for Wi-Fi and a charger: the platform runs [uploadOriginalsNow] when both are there, or ([either]) one. */
     var scheduleOriginalUploads: (either: Boolean) -> Unit = {}
@@ -6321,6 +6333,7 @@ internal class Messaging(
             )
         }
         checkTells(conversations)
+        backup.changed(conversations)
     }
 
     companion object {

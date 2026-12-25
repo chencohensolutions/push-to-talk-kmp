@@ -2112,4 +2112,57 @@
     <string name="live_open_maps">פתיחה במפות</string>
     <string name="live_metres">%1$d מ׳</string>
     <string name="live_original_later">המקור יגיע כשהצילום יסתיים.</string>
+    <string name="backup_title">גיבוי</string>
+    <string name="backup_row_off">שמירת התמונות, הסרטונים וההודעות הקוליות מהצ׳אטים ב-Journal</string>
+    <string name="backup_connected">מחובר ל-Journal של %1$s</string>
+    <string name="backup_paused">מושהה</string>
+    <string name="backup_all_saved">הכול שמור</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">קובץ אחד ממתין לשמירה</item>
+        <item quantity="two">%d קבצים ממתינים לשמירה</item>
+        <item quantity="other">%d קבצים ממתינים לשמירה</item>
+    </plurals>
+    <plurals name="backup_saved">
+        <item quantity="one">קובץ אחד נשמר</item>
+        <item quantity="two">%d קבצים נשמרו</item>
+        <item quantity="other">%d קבצים נשמרו</item>
+    </plurals>
+    <plurals name="backup_lost">
+        <item quantity="one">קובץ אחד לא נשמר</item>
+        <item quantity="two">%d קבצים לא נשמרו</item>
+        <item quantity="other">%d קבצים לא נשמרו</item>
+    </plurals>
+    <string name="backup_lost_body">הם כבר לא בשרת שלך, או שלא ניתן היה לפתוח אותם</string>
+    <string name="backup_last">נשמר לאחרונה %1$s</string>
+    <string name="backup_section_saved">ב-Journal</string>
+    <string name="backup_on">גיבוי ל-Journal</string>
+    <string name="backup_on_body">כבוי: קבצים חדשים ממתינים, ונשלחים כשמפעילים שוב</string>
+    <string name="backup_connect">חיבור Journal</string>
+    <string name="backup_connecting">מתבצע חיבור…</string>
+    <string name="backup_connect_body">פותח את אפליקציית Journal, ששואלת אם לאפשר ל-Talk גישה</string>
+    <string name="backup_scan">סריקת הקוד של Journal</string>
+    <string name="backup_scan_body">אם אפליקציית Journal נמצאת בטלפון אחר</string>
+    <string name="backup_note">כל תמונה, סרטון והודעה קולית שנשלחו או התקבלו נשמרים ב-Journal שלך, לתמיד, בלי מפתח שצריך לשמור. לשם כך שרת Talk שלך מקבל את המפתח של כל קובץ ופותח אותו בדרך ל-Journal. הודעות פרטיות לא נכללות.</string>
+    <string name="backup_what_note">תמונות, סרטונים והודעות קוליות מכל הצ׳אטים. לא הודעות פרטיות, ועדיין לא טקסטים, הודעות Push, קבצים ושיחות שמורות. כל הטלפונים בחשבון משתמשים באותו חיבור.</string>
+    <string name="backup_disconnect">ניתוק</string>
+    <string name="backup_disconnect_body">מה שנשמר נשאר ב-Journal</string>
+    <string name="backup_disconnect_title">לנתק את Journal?</string>
+    <string name="backup_disconnect_text">תמונות, סרטונים והודעות קוליות חדשים לא יישמרו ב-Journal. מה שנשמר נשאר שם.</string>
+    <string name="backup_ask_title">לגבות ל-Journal של %1$s?</string>
+    <string name="backup_ask_title_any">לגבות ל-Journal הזה?</string>
+    <string name="backup_ask_body">אפשר יהיה לראות שם את כל התמונות, הסרטונים וההודעות הקוליות מהצ׳אטים שלך. יש לחבר רק Journal שלך, שממנו נפתח הקישור הזה עכשיו.</string>
+    <string name="backup_ask_connect">חיבור</string>
+    <string name="backup_no_journal_app">לא ניתן לפתוח את Journal בטלפון הזה. אפשר להתקין או לעדכן אותו, או לסרוק את הקוד שהוא מציג בטלפון אחר.</string>
+    <string name="backup_problem_unreachable">שרת Journal שלך לא עונה. הקבצים ממתינים ויישלחו מעצמם.</string>
+    <string name="backup_problem_disconnected">Talk נותק ב-Journal. יש לחבר שוב.</string>
+    <string name="backup_problem_space">הדיסק של שרת Journal שלך מלא</string>
+    <string name="backup_problem_error">יש תקלה בשרת Journal שלך. הקבצים ממתינים ויישלחו מעצמם.</string>
+    <string name="backup_error_link">זה לא הקוד של Journal</string>
+    <string name="backup_error_old">הקוד הזה נוצל או ישן מדי. יש לפתוח אותו שוב ב-Journal.</string>
+    <string name="backup_error_many">יותר מדי ניסיונות. יש להמתין דקה.</string>
+    <string name="backup_error_unreachable">שרת Talk שלך לא מצליח להגיע לשרת Journal הזה</string>
+    <string name="backup_error_offline">שרת Talk שלך לא ענה. יש לנסות שוב.</string>
+    <string name="backup_error_server">שרת Talk שלך לא הצליח. יש לנסות שוב מאוחר יותר.</string>
+    <string name="backup_unsupported">שרת Talk שלך צריך עדכון</string>
+    <string name="backup_unsupported_body">הגרסה הזאת שלו עדיין לא יודעת לגבות ל-Journal</string>
 </resources>
