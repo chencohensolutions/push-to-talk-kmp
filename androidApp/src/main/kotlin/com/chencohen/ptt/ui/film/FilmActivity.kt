@@ -32,6 +32,8 @@ class FilmActivity : FilmCameraActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.getStringExtra(CHAT).isNullOrEmpty()) finish()
+        // What was in the chat's box goes on here, as the message that goes with the film.
+        filmer.caption((savedInstanceState ?: intent.extras)?.getString(CAPTION).orEmpty())
         // Pushes are seen while a film is made, and silent unless earphones are on (FilmHush).
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(sounds, null)
         lifecycleScope.launch { filmer.state.map { it.filming }.distinctUntilChanged().collect { filming(applicationContext, it) } }
@@ -48,6 +50,7 @@ class FilmActivity : FilmCameraActivity() {
         getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(sounds)
         filming(applicationContext, false)
         OnFilm.over()
+        giveBack()
         super.onDestroy()
     }
 
@@ -68,17 +71,36 @@ class FilmActivity : FilmCameraActivity() {
         filmCamera(applicationContext, false)
     }
 
+    // Before the chat is seen again.
+    override fun onPause() {
+        super.onPause()
+        giveBack()
+    }
+
+    /** Left for good: words that no film took go back into the chat's box. */
+    private fun giveBack() {
+        if (!isFinishing) return
+        OnFilm.leave(intent.getStringExtra(CHAT).orEmpty(), filmer.state.value.caption)
+        filmer.caption("")
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(CAPTION, filmer.state.value.caption)
+    }
+
     companion object {
         private const val CHAT = "chat"
         private const val NAME = "name"
+        private const val CAPTION = "caption"
 
         private val EARPHONES = setOf(
             AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
         )
 
-        /** [name]: [chat]'s, as its screen shows it. */
-        fun open(context: Context, chat: String, name: String) =
-            context.startActivity(Intent(context, FilmActivity::class.java).putExtra(CHAT, chat).putExtra(NAME, name))
+        /** [name]: [chat]'s, as its screen shows it. [words]: what was in its box, which the camera has from now on. */
+        fun open(context: Context, chat: String, name: String, words: String) =
+            context.startActivity(Intent(context, FilmActivity::class.java).putExtra(CHAT, chat).putExtra(NAME, name).putExtra(CAPTION, words))
     }
 }

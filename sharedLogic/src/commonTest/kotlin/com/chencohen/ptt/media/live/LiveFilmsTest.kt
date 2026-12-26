@@ -115,6 +115,35 @@ class LiveFilmsTest {
     }
 
     @Test
+    fun theMessageGoesWithTheFilmAsItsCaption() = runTest {
+        val (_, hen, dana) = paired()
+        val film = hen.messaging.films.begin("dana", LiveFilms.Look(1080, 1920, true, 1_000_000, 120, null, " Noa is third \n"), header)
+        parts.take(3).forEach(film::add)
+        pass()
+        for (phone in listOf(hen, dana)) {
+            val message = assertNotNull(phone.store.message(film.messageId), phone.user)
+            assertEquals("Noa is third", message.media?.caption)
+            assertEquals("Noa is third", message.body, "what the chat's row, a notification and an older app show")
+            assertNull(message.replyTo)
+        }
+        film.end()
+        pass()
+        val over = assertNotNull(dana.store.message(film.messageId))
+        assertFalse(over.media!!.items.single().filmedNow)
+        assertEquals("Noa is third", over.media!!.caption, "the film's end leaves its words")
+
+        val silent = hen.messaging.films.begin("dana", look, header)
+        parts.take(3).forEach(silent::add)
+        pass()
+        assertEquals("", dana.store.message(silent.messageId)?.media?.caption)
+        assertEquals("🎬", dana.store.message(silent.messageId)?.body)
+        silent.end()
+        pass()
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aLiveFilmHasItsOwnNotificationUntilItEnds() = runTest {
         val (_, hen, dana) = paired()
         val told = mutableListOf<String>()

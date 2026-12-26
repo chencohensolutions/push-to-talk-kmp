@@ -2,6 +2,7 @@ package com.chencohen.ptt.media.live
 
 import com.chencohen.ptt.messaging.Clip
 import com.chencohen.ptt.messaging.ClipKind
+import com.chencohen.ptt.messaging.MediaContent
 import com.chencohen.ptt.messaging.PreviewKind
 import com.chencohen.ptt.messaging.ReplyRef
 import com.chencohen.ptt.messaging.TextMessage
@@ -35,6 +36,20 @@ class LiveCommentsTest {
         assertEquals(PreviewKind.TEXT, all[0].kind)
         assertEquals("dana", all[4].answers)
         assertNull(all[0].answers)
+    }
+
+    @Test
+    fun theMessageThatWentWithTheFilmIsTheFirst() {
+        fun film(caption: String, author: String? = "dana") = said("film", author, 5, null, body = caption.ifEmpty { "🎬" }).copy(media = MediaContent("film", 5, caption))
+        val all = LiveComments.of(listOf(film("Noa is third"), said("a", "dana", 1), said("mine", null, 7)), "film")
+        assertEquals(listOf("film", "a", "mine"), all.map { it.id })
+        assertEquals("Noa is third", all[0].text)
+        assertNull(all[0].answers)
+        assertEquals(listOf(true, false, true), all.map { it.first })
+        assertTrue(LiveComments.of(listOf(film("Noa is third", null)), "film").single().mine)
+        assertEquals(emptyList(), LiveComments.of(listOf(film("")), "film"))
+        assertEquals(emptyList(), LiveComments.of(listOf(film("Noa").copy(deleted = true)), "film"))
+        assertEquals(emptyList(), LiveComments.of(listOf(film("Noa").copy(covered = true)), "film"))
     }
 
     @Test

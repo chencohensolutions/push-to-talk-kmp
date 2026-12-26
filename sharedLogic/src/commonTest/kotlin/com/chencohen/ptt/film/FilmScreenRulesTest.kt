@@ -117,6 +117,39 @@ class FilmScreenRulesTest {
     }
 
     @Test
+    fun theMessagesBoxStandsOverTheSlide() {
+        val without = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4)
+        val p = FilmPlaces(360f, 780f, 0f, 32f, 0f, 24f, zooms = 4, message = true)
+        val m = p.messages
+        assertEquals(FilmBox(48f, 630f, 264f, 44f), m.box)
+        assertEquals(m.box, m.written)
+        assertNull(m.told)
+        assertTrue(m.box.bottom <= p.slide.y && (p.zoom + p.flip).all { it.bottom <= m.box.y })
+        // The thumb's rows and what is over them rise together; the slide and Stop stay.
+        assertEquals(without.hands.map { it.y - 20 }, p.hands.map { it.y })
+        assertEquals(listOf(without.steady.y, without.zoom[0].y, without.flip.y, without.ruler.y, without.stripsBottom, without.talk.hide.y, without.talk.list.y).map { it - 20 }, listOf(p.steady.y, p.zoom[0].y, p.flip.y, p.ruler.y, p.stripsBottom, p.talk.hide.y, p.talk.list.y))
+        assertEquals(listOf(without.slide, without.stop, without.photo), listOf(p.slide, p.stop, p.photo))
+        assertTrue(p.ruler.bottom <= p.hands[0].y && p.talk.hide.bottom <= p.hands[0].y)
+    }
+
+    @Test
+    fun sidewaysTheMessagesBoxIsAtTheLowerLeft() {
+        val without = FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4)
+        val p = FilmPlaces(780f, 360f, 32f, 0f, 0f, 0f, zooms = 4, message = true)
+        val m = p.messages
+        val told = checkNotNull(m.told)
+        assertEquals(FilmBox(48f, 300f, 300f, 44f), m.box)
+        assertEquals(344f, m.written.width)
+        assertTrue(m.written.bottom <= told.y && told.bottom <= 360f - 16)
+        assertTrue(m.written.right <= p.rowEnd && p.hint + 18 <= m.written.y)
+        // Nothing else moves.
+        assertEquals(without.hands + without.zoom + without.flip + without.ruler, p.hands + p.zoom + p.flip + p.ruler)
+        assertEquals(without.talk.list, p.talk.list)
+        // A narrow one keeps the ✕ out of the ruler too.
+        FilmPlaces(640f, 360f, 32f, 0f, 24f, 0f, zooms = 4, message = true).let { assertTrue(it.messages.written.right <= it.rowEnd && it.messages.box.width >= 200f) }
+    }
+
+    @Test
     fun sidewaysNothingOverlaps() {
         for ((w, h) in listOf(780f to 360f, 830f to 384f, 780f to 344f)) {
             val p = FilmPlaces(w, h, 24f, 0f, 24f, 0f, zooms = 4)

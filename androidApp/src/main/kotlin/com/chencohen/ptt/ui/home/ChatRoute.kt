@@ -311,9 +311,9 @@ internal fun ChatRoute(
             encoding = host.encoding,
             attach = if (writable) attachPicker else null,
             camera = if (writable) camera else null,
-            film = if (!writable) null else ({
+            film = if (!writable) null else ({ words ->
                 val now = messaging.currentState
-                com.chencohen.ptt.ui.film.FilmActivity.open(context, chat, Group.idOf(chat)?.let { id -> now.groups.firstOrNull { it.id == id }?.name } ?: com.chencohen.ptt.messaging.ChatNames.user(now, chat))
+                com.chencohen.ptt.ui.film.FilmActivity.open(context, chat, Group.idOf(chat)?.let { id -> now.groups.firstOrNull { it.id == id }?.name } ?: com.chencohen.ptt.messaging.ChatNames.user(now, chat), words)
             }),
         )
     }
