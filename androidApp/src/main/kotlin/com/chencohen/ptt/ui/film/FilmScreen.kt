@@ -542,9 +542,12 @@ private fun BoxScope.Top(
         }
     } else {
         Box(Modifier.absoluteOffset(places.rowStart.dp, (places.row1 - 22).dp).height(44.dp).then(least).testTag("film-live-chip").press(press = onCard), Alignment.Center) {
-            Row(Modifier.height(32.dp).background(FilmColors.Live, CircleShape).border(1.dp, Color(0x2EFFFFFF), CircleShape).padding(start = 11.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The line's other end says the quality or the time left.
+            Row(Modifier.widthIn(max = (places.rowEnd - places.rowStart - 100).dp).height(32.dp).background(FilmColors.Live, CircleShape).border(1.dp, Color(0x2EFFFFFF), CircleShape).padding(start = 11.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(8.dp).background(FilmColors.LiveDot, CircleShape))
                 Words(stringResource(if (choice.live) R.string.film_live_time else R.string.film_filming_time, time), FilmType.BodyStrong, Modifier.testTag("film-time"))
+                // Whom it is streamed to (hen, 2026-12-26: "it said only live"); a long name is cut, the card has it whole.
+                if (choice.live && state.to.isNotEmpty()) Words("· \u2068${state.to}\u2069", FilmType.Caption, Modifier.weight(1f, fill = false).testTag("film-live-to"))
                 FilmIcon(FilmIcons.Down, 14.dp)
             }
         }
@@ -562,7 +565,11 @@ private fun BoxScope.Top(
         SoundLevel(camera, choice.natural, dim, onCard)
     }
     // How it goes to the server, under the time: orange once it falls behind more and more (hen, 2026-12-22).
-    ThirdRow(state, camera, places, dim, tell) { state.sending?.takeIf { !state.paused }?.let { Sending(it, if (it.late) Modifier else dim) } }
+    // Paused, nothing goes: whom it is for stands there, as Resume takes the name's room above.
+    ThirdRow(state, camera, places, dim, tell) {
+        if (!state.paused) state.sending?.let { Sending(it, if (it.late) Modifier else dim) }
+        else if (state.to.isNotEmpty()) Told(stringResource(R.string.film_goes_to, state.to), Modifier.testTag("film-live-to"))
+    }
     Column(said.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         state.heat?.let { Heat(it, if (it.hot) Modifier else dim) }
         if (state.viewers.isNotEmpty()) Viewers(state, dim, if (places.wide) 2 else 1)
