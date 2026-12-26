@@ -1139,13 +1139,12 @@ chose it over copies). **Talk asks for no photo access** (2026-11-30, hen: "remo
 `READ_MEDIA_*` is out of the manifest; the photo picker is Android's own and needs none).
 
 **Where it was taken, and every other detail, go along** (2026-12-26, hen: "i want the preview in talk will also have the
-location and every metadata", for everyone in the chat). Android takes the place out of
-what a gallery or another app gives Talk until `ACCESS_MEDIA_LOCATION` is allowed (`PhotoPlaces`, asked for once, with the
-first thing shared). Android words the question as "access photos and videos", though no `READ_MEDIA_*` comes with it and
-the photo library stays closed to Talk after "Allow all" (after "limited access" it could read the pictures chosen there;
-it never looks). Android adds `READ_MEDIA_VISUAL_USER_SELECTED` by itself, which alone also keeps the place in. Never
-through `setRequireOriginal`: when the permission was refused, such a URI can't be opened. Android's own photo picker takes the place out whatever is allowed,
-unless it is asked to offer it (`PickWithPlaces`), which needs no permission. A picture's previews,
+location and every metadata", for everyone in the chat). **Talk asks for no permission
+for it** (2026-12-26, hen: "i don't want to allow photos and videos because play store will cancel me"):
+`ACCESS_MEDIA_LOCATION` alone makes Android ask "access photos and videos". So + picks in Android's own photo picker
+instead of Samsung's Gallery, asked to offer the place (`PickWithPlaces`: "Include location info?", which Android
+remembers). What another app shares, and what File opens, comes without its place: Android takes it out. Never through
+`setRequireOriginal`, which can't open such a URI. A picture's previews,
 cropped ones too, carry its EXIF tags written again (`PictureExif`: without the turn, the maker's notes and serial
 numbers) in the JPEG XL's `Exif` box (`JxlBoxes`), which Info, Save to Gallery and Journal read. A video's clip gets the
 place its original starts at, and the path of a film (`FilmPlaceTrack`), which Media3's Transformer drops: `Mp4Places`
@@ -1157,7 +1156,7 @@ sent. Such a copy isn't byte for byte the gallery's, so Journal may keep it besi
 this yet.
 
 What is shared is checked first (`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
-(Samsung's Gallery, a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
+(a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
 original goes up when any other would, by When originals go up below (`MediaPreparer.temporaryCopy`; until
 2026-12-11 it went at once on any network, and hen: "don't upload the original video by default"), so the copy stays

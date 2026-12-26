@@ -1304,10 +1304,8 @@
 "storage_mine_note" = "Your originals stay on your phone until they go up. An upload that is cut off goes on from where it stopped.";
 "storage_places_section" = "Where they were taken";
 "storage_places" = "Send where my pictures were taken";
-"storage_places_body" = "Every picture and video you send shows its place to everyone in the chat, your home too. A film made with Talk keeps the path you filmed along.";
-"storage_places_note" = "What you sent before stays as it is. Film live has its own switch: the pin at the top of the camera.";
-"storage_places_refused" = "Android hides the places";
-"storage_places_refused_body" = "Tap to allow Photos and videos for Talk. It still can't look through your photos.";
+"storage_places_body" = "Pictures and videos you pick with + show their place to everyone in the chat, your home too. A film made with Talk keeps the path you filmed along.";
+"storage_places_note" = "What another app shares to Talk comes without its place: Android takes it out. What you sent before stays as it is. Film live has its own switch: the pin at the top of the camera.";
 "waiting_title" = "Waiting to upload";
 "waiting_none" = "Every original you shared is on the server, or goes up only when someone asks for it.";
 "waiting_item" = "%1$@ · %2$@ MB · %3$@";

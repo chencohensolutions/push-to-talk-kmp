@@ -39,7 +39,7 @@ import kotlinx.coroutines.flow.map
 internal class ChatHostCalls(
     val push: (String) -> Unit,
     val leaveChat: () -> Unit,
-    /** Pictures picked for a chat (asking for the photos first), and shots taken for it. */
+    /** Pictures picked for a chat, and shots taken for it. */
     val shareIn: (chat: String, uris: List<String>) -> Unit,
     val sendShared: (chat: String, uris: List<String>) -> Unit,
     val cropDraft: (chat: String, messageId: String, itemId: String) -> Unit,
