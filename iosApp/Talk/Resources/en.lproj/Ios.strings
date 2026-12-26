@@ -1,2 +1,5 @@
 /* Words only the iOS app has (Android's are in Localizable.strings, written by tools/ios-strings.py). */
 "ios_copy" = "Copy";
+"ios_write_out_body" = "Voice messages and pushes I miss are written out as text on this phone, with Play to hear them. Nothing is sent: each phone writes its own words, using Apple's speech recognition on the phone itself. A language the phone can't recognize without the network gets no words.";
+"ios_speech_language_note" = "The language voice bubbles are written out in. Each chat's page can choose its own.";
+"ios_speech_language_now" = "Now: %@";
