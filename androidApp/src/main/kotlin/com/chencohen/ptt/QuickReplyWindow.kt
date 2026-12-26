@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import com.chencohen.ptt.OverlayTime.glideTo
 import com.chencohen.ptt.OverlayTime.keepsTime
@@ -2233,8 +2234,13 @@ object QuickReplyWindow {
                         Spacer(Modifier.height(if (merged) 0.dp else 6.dp))
                         val openLabel = stringResource(R.string.quick_reply_open)
                         Box(
-                            (if (handList != null) Modifier.height(handList) else Modifier.weight(1f, fill = false)).onSizeChanged { listPx = it.height }
-                                .onGloballyPositioned { listTopAt = it.positionInRoot().y.toInt() },
+                            (if (handList != null) Modifier.height(handList) else Modifier.weight(1f, fill = false)).fillMaxWidth().onSizeChanged { listPx = it.height }
+                                .onGloballyPositioned { listTopAt = it.positionInRoot().y.toInt() }
+                                // A tap anywhere on the messages' part opens the chat, not only on the header or a bubble
+                                // (2026-12-26, hen): beside the bubbles, between them, on the faces. A bubble, its play
+                                // button and a scroll take their own touches first; the writing row is outside it. No
+                                // semantics of its own: TalkBack has the header and the bubbles for it.
+                                .then(if (merged) Modifier else Modifier.pointerInput(current) { detectTapGestures { openChat(context, current) } }),
                             // Sized by hand and more than its messages need: they sit at its foot, by the writing row.
                             contentAlignment = Alignment.BottomCenter,
                         ) {
