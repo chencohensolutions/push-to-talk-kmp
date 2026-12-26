@@ -14,12 +14,28 @@ final class TalkModel: ObservableObject {
     let settings: SettingsStore
     let messages = Messages()
     let pictures: Pictures
+    let mediaProgress: MediaProgress
+    let clipSound = ClipSound()
 
     /// The enrollment wizard is on screen: a phone without an identity, or Register again.
     @Published var showWizard: Bool
 
     /// Pages over home, pushed by a link or a notification (HomeScreen follows it).
     @Published var opened: Route?
+
+    /// What other apps shared to Talk (the share extension's inbox in the app group): the sheet to pick a chat shows
+    /// while there is any (docs/screens/share.md, "On iOS").
+    @Published var sharedWaiting = 0
+    let shareInbox: IosShareInbox? = {
+        guard let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.chencohen.ptt") else { return nil }
+        let url = base.appendingPathComponent("inbox", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        MediaWork.inboxPath = url.path
+        return IosShareInbox(directory: url.path)
+    }()
+
+    /// Looks for what the share extension left.
+    func checkShared() { sharedWaiting = shareInbox?.waiting().count ?? 0 }
 
     private var inFront = false
 
@@ -37,12 +53,14 @@ final class TalkModel: ObservableObject {
         // Live talk's room (LiveKit): from now on a chat on screen joins its room. Its pipe to /rtc reads how the
         // server is known anew for each connection.
         ptt.setTalkRoom(room: LiveRoom(serverCheck: { [weak ptt] in ptt?.serverCheck() }))
+        ptt.setMediaHost(host: MediaWork.shared)
         connection = Store(ptt.connection.currentState) { ptt.connection.observe(onChange: $0) }
         enrollment = Store(ptt.enrollment.currentState) { ptt.enrollment.observe(onChange: $0) }
         chats = Store(ptt.messaging.currentState) { ptt.messaging.observe(onChange: $0) }
         pairing = Store(ptt.pairing.currentState) { ptt.pairing.observe(onChange: $0) }
         settings = Store(ptt.settingsController.currentState) { ptt.settingsController.observe(onChange: $0) }
         pictures = Pictures(ptt: ptt)
+        mediaProgress = MediaProgress(ptt: ptt)
         showWizard = !ptt.connection.currentState.enrolled
         // In its last 30 days the certificate is renewed; offline, it is tried again at the next start.
         ptt.renewal.renewIfDue(onDone: { result in
@@ -55,6 +73,7 @@ final class TalkModel: ObservableObject {
     /// The app came to the front: the connection check, keys and /ws.
     func cameToFront() {
         inFront = true
+        checkShared()
         guard ptt.connection.currentState.enrolled, !showWizard else { return }
         ptt.connection.connect()
         ptt.messaging.start()
