@@ -297,7 +297,8 @@ A row, "Storage Â· Cache size, low storage, streaming videos", opens Settings â€
 - **My originals** (2026-12-06, hen: "the original will upload to server only when connected to charger and on wifi";
   "automatically upload original disabled by default"; `OriginalUploads.kt` in sharedLogic and androidApp):
   **Send where my pictures were taken** (in its own card, on by default, 2026-12-26, hen): the place, and a film's path,
-  for everyone in the chat. Off, the originals go without them too. Film live has its own pin.
+  for everyone in the chat. Off, the originals go without them too. On
+  but not allowed by Android, a row says so and opens Talk's page in the phone's settings. Film live has its own pin.
   **Upload my original pictures** (on by default, 2026-12-11, hen: "images should upload the original by default"): a
   picture's original goes up at once, on any network, so it opens sharp for everyone. **Upload my original videos**
   (`uploadOriginals`, off by default): videos and files I share go up to the server by themselves; under it, while on, **Only on

@@ -1382,6 +1382,8 @@
     <string name="storage_places">Send where my pictures were taken</string>
     <string name="storage_places_body">Every picture and video you send shows its place to everyone in the chat, your home too. A film made with Talk keeps the path you filmed along.</string>
     <string name="storage_places_note">What you sent before stays as it is. Film live has its own switch: the pin at the top of the camera.</string>
+    <string name="storage_places_refused">Android hides the places</string>
+    <string name="storage_places_refused_body">Tap to allow Photos and videos for Talk. It still can\'t look through your photos.</string>
     <string name="waiting_title">Waiting to upload</string>
     <string name="waiting_none">Every original you shared is on the server, or goes up only when someone asks for it.</string>
     <string name="waiting_item">%1$s · %2$s MB · %3$s</string>

@@ -31,9 +31,9 @@ import kotlin.math.roundToInt
  * quality 95 (hen: "max", as Journal's previews). The file itself isn't copied: its URI is kept.
  *
  * The previews carry the original's EXIF ([PictureExif]) and a video's clip its place and its path ([Mp4Places])
- * (2026-12-26, hen). Android leaves the place in a file another app or a gallery gives Talk; its own photo picker takes it
- * out unless the user includes it there (`rememberMediaPicker`). Never through MediaStore.setRequireOriginal: without
- * ACCESS_MEDIA_LOCATION such a URI can't be opened at all (every video went as a plain file, 2026-12-01).
+ * (2026-12-26, hen). Android leaves the place in what it gives Talk once ACCESS_MEDIA_LOCATION is allowed; its own photo
+ * picker only when the user includes it there. Never through MediaStore.setRequireOriginal: without that permission such
+ * a URI can't be opened at all (every video went as a plain file, 2026-12-01).
  */
 class AndroidMediaPreparer(
     context: Context,

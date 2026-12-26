@@ -1396,6 +1396,8 @@
     <string name="storage_places">שליחת המקום שבו התמונות שלי צולמו</string>
     <string name="storage_places_body">כל תמונה וסרטון שלך מראים לכולם בצ\'אט איפה הם צולמו, גם בבית שלך. סרט שצולם ב־Talk שומר גם את המסלול.</string>
     <string name="storage_places_note">מה שכבר נשלח נשאר כמו שהוא. לצילום חי יש מתג משלו: הסיכה שבראש המצלמה.</string>
+    <string name="storage_places_refused">Android מסתיר את המקומות</string>
+    <string name="storage_places_refused_body">הקישו כדי לאשר ל־Talk "תמונות וסרטונים". הוא עדיין לא יכול לעיין בתמונות שלך.</string>
     <string name="waiting_title">ממתינים להעלאה</string>
     <string name="waiting_none">כל מקור ששיתפת כבר בשרת, או יעלה רק כשמישהו יבקש אותו.</string>
     <string name="waiting_item">%1$s · %2$s MB · %3$s</string>

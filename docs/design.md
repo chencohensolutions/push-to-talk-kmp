@@ -1139,10 +1139,12 @@ chose it over copies). **Talk asks for no photo access** (2026-11-30, hen: "remo
 `READ_MEDIA_*` is out of the manifest; the photo picker is Android's own and needs none).
 
 **Where it was taken, and every other detail, go along** (2026-12-26, hen: "i want the preview in talk will also have the
-location and every metadata", for everyone in the chat). This needs no permission: what a gallery or another app gives
-Talk is the file as it is, place included, with or without `ACCESS_MEDIA_LOCATION` (tested on Android 17, 2026-12-26;
-that permission is only for reading the photo library itself, and Android asks for it as "access photos and videos").
-Android's own photo picker takes the place out, unless it is asked to offer it (`PickWithPlaces`). A picture's previews,
+location and every metadata", for everyone in the chat). Android takes the place out of
+what a gallery or another app gives Talk until `ACCESS_MEDIA_LOCATION` is allowed (`PhotoPlaces`, asked for once, with the
+first thing shared). Android words the question as "access photos and videos", though no `READ_MEDIA_*` comes with it and
+the photo library stays closed to Talk; "limited access" lasts only until Talk stops. Never
+through `setRequireOriginal`: when the permission was refused, such a URI can't be opened. Android's own photo picker takes the place out whatever is allowed,
+unless it is asked to offer it (`PickWithPlaces`), which needs no permission. A picture's previews,
 cropped ones too, carry its EXIF tags written again (`PictureExif`: without the turn, the maker's notes and serial
 numbers) in the JPEG XL's `Exif` box (`JxlBoxes`), which Info, Save to Gallery and Journal read. A video's clip gets the
 place its original starts at, and the path of a film (`FilmPlaceTrack`), which Media3's Transformer drops: `Mp4Places`
