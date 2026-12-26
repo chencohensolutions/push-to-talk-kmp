@@ -1246,9 +1246,9 @@ sent them; her app had gone to the back, or was killed, with the box open, so no
 
 
 **The + button** (inside the writing pill at its start; its tray: "The writing pill and +'s tray"): Gallery picks
-pictures and videos in Samsung's Gallery (Android's photo picker on phones without it), File picks files (Open
-document, kept readable). What is picked is shared in this chat at once. The first time, Android asks for the phone's
-pictures and videos and their places: the original is read again from there when someone opens it.
+pictures and videos in Android's photo picker, which asks "Include location info?" (it was Samsung's Gallery until
+2026-12-26, whose pictures come without their place; design.md, "Where it was taken"), File picks files (Open
+document, kept readable). What is picked is shared in this chat at once, and no permission is asked for.
 
 Pictures in the writing bubble each have Aa (words above it), crop (teal once set) and ✕ (take it out) together in their
 top end corner, held at the top of what shows of the picture while the draft scrolls (2026-11-28, hen: "keep the x and

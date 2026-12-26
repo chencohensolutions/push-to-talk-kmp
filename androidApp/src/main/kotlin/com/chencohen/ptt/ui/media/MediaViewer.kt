@@ -483,7 +483,7 @@ internal fun MediaViewer(
         ) {
             if (small != null && part != null) ZoomMinimap(small, part, sharp = zoomHere?.atOriginalQuality == true)
         }
-        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, quality = quality, getOriginal = getOriginal, sender = sender, close = { info = false })
+        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, preview = { if (item.kind == MediaKind.IMAGE) preview(message.id, item.id) else null }, quality = quality, getOriginal = getOriginal, sender = sender, close = { info = false })
     }
 }
 

@@ -595,6 +595,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_UPLOAD_ORIGINALS) == "true"
         set(value) = store.putString(KEY_UPLOAD_ORIGINALS, value.toString())
 
+    /** Settings › Storage › Where my pictures were taken (2026-12-26, hen: on by default). */
+    var sendPlaces: Boolean
+        get() = store.getString(KEY_SEND_PLACES) != "false"
+        set(value) = store.putString(KEY_SEND_PLACES, value.toString())
+
     /** Settings › Storage › Upload my original pictures (2026-12-11, hen: on by default). */
     var uploadPictures: Boolean
         get() = store.getString(KEY_UPLOAD_PICTURES) != "false"
@@ -733,6 +738,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_STREAM_VIDEOS = "media_stream_videos"
         private const val KEY_UPLOAD_ORIGINALS = "media_upload_originals"
         private const val KEY_UPLOAD_WIFI_CHARGING = "media_upload_wifi_charging"
+        private const val KEY_SEND_PLACES = "media_send_places"
         private const val KEY_UPLOAD_PICTURES = "media_upload_pictures"
         private const val KEY_REQUESTED_ORIGINALS = "media_requested_originals"
         private const val KEY_ORIGINAL_VIDEOS = "media_original_videos_at_once"

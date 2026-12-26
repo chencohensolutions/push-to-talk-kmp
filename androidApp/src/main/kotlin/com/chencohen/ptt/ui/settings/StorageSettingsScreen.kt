@@ -135,6 +135,14 @@ internal fun StorageSettingsScreen(
             )
         }
         PageNote(stringResource(R.string.storage_mine_note))
+        // Where my pictures were taken (2026-12-26, hen: for everyone in the chat, with a switch).
+        SectionTitle(stringResource(R.string.storage_places_section))
+        SettingsCard {
+            SwitchRow(stringResource(R.string.storage_places), stringResource(R.string.storage_places_body), settings.sendPlaces) { on ->
+                change(settings.copy(sendPlaces = on))
+            }
+        }
+        PageNote(stringResource(R.string.storage_places_note))
         // What I share stays on the server (2026-11-28, hen: "keep forever everything").
         SectionTitle(stringResource(R.string.storage_server_section))
         // What of mine the server keeps, and deleting it (2026-11-30, hen: "with ability to manage it from client").

@@ -332,6 +332,12 @@ data class TalkSettings(
      * [uploadOriginals] is then for videos and files only.
      */
     val uploadPictures: Boolean = true,
+    /**
+     * Settings › Storage › Where my pictures were taken (2026-12-26, hen: "the preview in talk will also have the
+     * location", for everyone in the chat): what is sent from here on says where. On by default; off, the originals
+     * go without it too.
+     */
+    val sendPlaces: Boolean = true,
     /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default); off, at once on any network. */
     val uploadWifiCharging: Boolean = true,
     /** Settings › Storage › When someone asks for an original (2026-12-06, hen): one of [com.chencohen.ptt.media.RequestedOriginals]. */
@@ -2958,6 +2964,7 @@ internal class Messaging(
         streamVideos = settings.streamVideos,
         uploadOriginals = settings.uploadOriginals,
         uploadPictures = settings.uploadPictures,
+        sendPlaces = settings.sendPlaces,
         uploadWifiCharging = settings.uploadWifiCharging,
         requestedOriginals = settings.requestedOriginals,
         originalVideosAtOnce = settings.originalVideosAtOnce,
@@ -3083,6 +3090,7 @@ internal class Messaging(
         // Written only when changed, so a later change of the default reaches phones that never chose.
         if (talk.uploadOriginals != before.uploadOriginals) settings.uploadOriginals = talk.uploadOriginals
         if (talk.uploadPictures != before.uploadPictures) settings.uploadPictures = talk.uploadPictures
+        if (talk.sendPlaces != before.sendPlaces) settings.sendPlaces = talk.sendPlaces
         if (talk.uploadWifiCharging != before.uploadWifiCharging) settings.uploadWifiCharging = talk.uploadWifiCharging
         if (talk.requestedOriginals != before.requestedOriginals) settings.requestedOriginals = talk.requestedOriginals
         settings.originalVideosAtOnce = talk.originalVideosAtOnce

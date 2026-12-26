@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.JxlBoxes
 import com.chencohen.ptt.media.MediaKeeping
 import com.chencohen.ptt.media.OriginalState
 import com.chencohen.ptt.media.ServerPart
@@ -64,6 +65,8 @@ internal fun MediaInfoSheet(
     original: OriginalState?,
     keeping: suspend (messageId: String, itemId: String) -> MediaKeeping?,
     serverParts: suspend (messageId: String, itemId: String) -> List<ServerPart>,
+    /** The preview's bytes. */
+    preview: suspend () -> ByteArray? = { null },
     /** What the viewer shows now, said first (2026-12-06, hen); null: a file. */
     quality: com.chencohen.ptt.media.ViewerQuality? = null,
     /** Get the original, as the viewer's button. */
@@ -83,8 +86,9 @@ internal fun MediaInfoSheet(
     // What the server has: asked once as the sheet opens (and again when the original arrives); null while it is asked.
     val server by produceState<List<ServerPart>?>(null, message.id, item.id, ready) { value = serverParts(message.id, item.id) }
     val path = ready ?: kept?.originalPath
+    // The original's, or what its preview carries of it (2026-12-26, hen).
     val exif by produceState<List<Pair<String, String>>?>(null, path) {
-        value = path?.let { withContext(Dispatchers.IO) { exifOf(context, it) } }
+        value = withContext(Dispatchers.IO) { if (path != null) exifOf(context, path) else preview()?.let(::exifOf) }
     }
     val names = LocalNames.current
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable(onClick = close)) {
@@ -238,13 +242,23 @@ private fun exifOf(context: Context, path: String): List<kotlin.Pair<String, Str
     exif
 }.getOrDefault(emptyList())
 
-private fun read(exif: ExifInterface): List<kotlin.Pair<String, String>> =
-    ExifInterface::class.java.fields
+/** What a preview carries of its original's EXIF. */
+private fun exifOf(preview: ByteArray): List<kotlin.Pair<String, String>> = runCatching {
+    JxlBoxes.exif(preview)?.let { JxlBoxes.jpegHead(it, end = true) }?.let { read(ExifInterface(it.inputStream())) }
+}.getOrNull().orEmpty()
+
+private fun read(exif: ExifInterface): List<kotlin.Pair<String, String>> {
+    // A place written over (Settings › Storage) leaves its tags behind, at zero.
+    @Suppress("DEPRECATION")
+    val place = FloatArray(2).let { exif.getLatLong(it) && (it[0] != 0f || it[1] != 0f) }
+    return ExifInterface::class.java.fields
         .filter { it.name.startsWith("TAG_") && it.type == String::class.java }
         .mapNotNull { field -> (field.get(null) as? String) }
         .distinct()
+        .filter { place || !it.startsWith("GPS") }
         .mapNotNull { tag -> exif.getAttribute(tag)?.trim()?.takeIf { it.isNotEmpty() && it.length < 200 }?.let { tag to it } }
         .sortedBy { it.first }
+}
 
 private val Teal = Color(0xFF5CC1B5)
 private val Faint = Color(0x99FFFFFF)

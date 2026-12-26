@@ -367,7 +367,7 @@ fun HomeApp(
         if (uris.isNotEmpty()) mediaPreparing[chat] = com.chencohen.ptt.ui.media.MediaPreparing(uris)
         shareScope.launch {
             val sources = try {
-                com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris)
+                com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris, places = messagingState.talkSettings.sendPlaces)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 mediaPreparing.remove(chat)
                 throw e

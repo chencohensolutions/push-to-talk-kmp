@@ -1580,6 +1580,7 @@ class MediaOriginalTest {
         assertEquals(0, OriginalUploads.ahead(default, picture = true, unmetered = false, charging = false), "a picture's goes at once by default")
         assertEquals(WaitFor.NEVER, OriginalUploads.ahead(default.copy(pictures = false), picture = true, unmetered = true, charging = true))
         assertTrue(com.chencohen.ptt.messaging.TalkSettings().uploadPictures, "on by default")
+        assertTrue(com.chencohen.ptt.messaging.TalkSettings().sendPlaces, "everyone in the chat sees where, by default")
         val on = default.copy(ahead = true)
         assertEquals(WaitFor.CHARGING, OriginalUploads.ahead(on, picture = false, unmetered = true, charging = false))
         assertEquals(0, OriginalUploads.ahead(on.copy(wifiCharging = false), picture = false, unmetered = false, charging = false))
@@ -1605,7 +1606,8 @@ class MediaOriginalTest {
     @Test
     fun picturesOriginalsGoUpAtOnceVideosWait() = runTest {
         val (_, hen, dana) = paired()
-        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(uploadPictures = true))
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(uploadPictures = true, sendPlaces = false))
+        assertFalse(hen.settings.sendPlaces, "kept")
         hen.messaging.unmetered = { false }
         advanceUntilIdle()
         val preparer = hen.messaging.media.preparer as FakePreparer
