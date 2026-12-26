@@ -162,11 +162,11 @@ internal fun StorageSettingsScreen(
             }
             if (settings.sendPlaces && !allowed) {
                 RowDivider()
-                com.chencohen.ptt.ui.style.InfoRow(stringResource(R.string.storage_places_refused), stringResource(R.string.storage_places_refused_body)) {
+                com.chencohen.ptt.ui.style.InfoRow(stringResource(R.string.storage_places_refused), stringResource(R.string.storage_places_refused_body), onClick = {
                     runCatching {
                         context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)))
                     }
-                }
+                })
             }
         }
         PageNote(stringResource(R.string.storage_places_note))
