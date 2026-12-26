@@ -943,7 +943,10 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   15 minutes old while the drawer shows drops out (it fades and the rest close up). No deleted ones, no calls' lines, no
   push still being said (the live row has it), a push only where the chat keeps it as a bubble. A long text is cut at 8
   lines; shared media is a bubble of one line ("Picture", or its caption). A tap on a bubble opens the chat; a voice
-  message's play button plays it there. With none left only the sender and the writing line show.
+  message's play button plays it there.
+  Since 2026-12-26 (hen: "tapping on the chat itself will open the chat screen, not only the header") so does a tap
+  anywhere else on the messages' part: beside the bubbles, between them, on the faces. A scroll there still scrolls,
+  and the writing row is as it was: a tap in the text box writes, Send sends, and the floating chat stays. With none left only the sender and the writing line show.
 - **Only what it showed is read** (2026-12-10, hen: "mark only the revealed messages on screen as read so that if
   there are many messages that opt out up of the window that somehow he know that he missed messages"; Fable's option A,
   project files `floating-read/`). Looking reads nothing; sending does (a text, Push, the bar's face, the live typing
