@@ -16,7 +16,8 @@ woken by the server's push and reads the texts from its queue; nothing of a text
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
 - **Live film** (2026-12-22, hen: "when someone streaming live to me show me a special notification, not just a video
-  icon"; `LiveNotices.kt`; [film.md](film.md)): **🔴 Dana is live**, "Filming now. Tap to watch." (or its caption), the
+  icon"; `LiveNotices.kt`; [film.md](film.md)): **🔴 Dana is live**, "Filming now. Tap to watch." or the message that went with it
+  (never a private one's, which would show on the lock screen), the
   film's first picture, how long it has been going, counting, and an icon of its own; a group's name in the top line. A
   tap or **Watch** opens the film live on the whole screen, over its chat; **Reply** and **Mark as read** as above. It is
   apart from the chat's messages, on a channel of its own (**Live films**, Talk's sound), always sounds (unless the chat

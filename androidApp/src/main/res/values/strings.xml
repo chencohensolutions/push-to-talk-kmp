@@ -2052,6 +2052,10 @@
     <string name="film_comment_hint">Write a comment…</string>
     <string name="film_comment_answer">Answer %1$s…</string>
     <string name="film_comment_back">Back to the whole picture</string>
+    <string name="film_caption_hint">Message to %1$s…</string>
+    <string name="film_caption_goes">Goes to %1$s with the film</string>
+    <string name="film_caption_told">Goes with the film · tap to change</string>
+    <string name="film_caption_clear">Remove the message</string>
     <string name="film_more_behind">+%1$d · up to %2$s s behind</string>
     <string name="film_nobody">Nobody is watching now</string>
     <string name="film_flip">Turn to the other camera</string>

@@ -45,7 +45,37 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
 - **A lost connection loses nothing.** The film is sealed into a file here and goes up from there, so the server falls behind and
   catches up. What is left when filming ends goes on in the back, with the sending notification. If the app dies while filming, the live film ends where the
   server has it, and the original, whose file is only whole at its end, is lost.
-- **Stream live** off: only the original is filmed, and nothing is written in the chat.
+- **Stream live** off: only the original is filmed, and nothing is written in the chat, the message neither.
+
+## A message with the film
+
+hen, 2026-12-26: "suggest a ux to add a message to the stream, before streaming"; chosen of three: Fable's A
+([sideways](mocks/live-message/a-box-sideways.png), [upright and live](mocks/live-message/a-box-upright-and-live.png)). Left empty, all is as without it.
+
+- **The box** is the chat's resting one, dashed in my colour there, with a pen and "Message to Family…": sideways at the lower left, where the comments'
+  buttons are once it is live, with the line that says how to start over it; upright just over the slide and as wide, in the place of "The original stays on
+  this phone". Upright the round buttons and the zoom stand 20 dp higher for it, also while filming, so nothing moves under a thumb as the film starts.
+  It is there while **Stream live** is on: with only the original filmed nothing is written in the chat. Turned on again, the words are still there.
+- **Writing**: a tap opens the screen the comments have, the whole picture small over the keyboard, with "Goes to Family with the film" over the box. The slide isn't there, so nothing
+  starts by mistake. Send on the keyboard only closes it, and nothing is sent yet; the arrow in the box begins a new line. Back, the keyboard put away or a tap on
+  the small picture close it too, and the words stay.
+- **Written**, it is my bubble, as small as a comment's: two lines at most, the rest cut with "…". A tap writes on, the ✕ beside it takes the message off. Sideways "Goes with the film ·
+  tap to change" is under it, in plain words.
+- **The slide sends it with the film.** It is the film's own words, as a picture's caption is (`MediaContent.caption`, so an older app shows it as one): in the film's bubble under the
+  video's row, in the chat list, and in the live film's notification ([notifications.md](notifications.md)). It isn't a reply in the film's thread. Over the live film it is the first
+  bubble among the comments, on the camera and on the full screen of who watches, and it leaves with them; a tap on it writes a comment to everyone.
+- **What was in the chat's box comes along** (hen: "if text was already in the message before opening live screen fill that text in the message in the stream screen"): with **+ › Film
+  live** the words leave the box and are the message, written already.
+- **The chat's box is empty after** (hen: "don't forget to empty the textbox after stream ends and exit streaming screen"). Left without streaming, or with only the original filmed, the message
+  as it is then goes back into the box; one taken off with ✕ doesn't. A comment not sent as the film ended is in the box as before, and a message written after that film comes under it.
+
+What goes, and what comes back, is `film/FilmMessage.kt`, its places are `FilmPlaces.messages`, both tested; the screen is `ui/film/FilmCaption.kt`. The camera holds the words (`FilmState.caption`) until
+its film begins, so a film that couldn't start doesn't lose them.
+
+| Control | Tag |
+|---|---|
+| The resting box; written: the bubble, its ✕ | `film-caption-box`; `film-caption`, `film-caption-clear` |
+| Writing: the box, its new line, the small picture | `film-caption-write-box`, `film-caption-write-line`, `film-write-back` |
 
 ## In the chat
 
@@ -106,7 +136,7 @@ Not built: the chat's other messages while filming, a film exported with its way
 hen, 2026-12-24, after several rounds of Fable's mocks ([scroll-spec.md](mocks/live-reactions/scroll-spec.md), [type-spec.md](mocks/live-reactions/type-spec.md)): "the bubbles should
 look similar to chat bubbles but more compact ... i want to be able to scroll in the comments ... toggle the scroll view to hide the messages, when hidden, i want to see some
 indication that someone messaged". What is written on a live film shows over it, for who films and for who watches it on the full screen from its chat. A comment is a reply in the
-film's own thread, so it stays in the chat after. Only this film's comments show, only while it is live; the chat's other messages come as notifications as always.
+film's own thread, so it stays in the chat after. The message that went with the film is the first of them. Only this film's comments show, only while it is live; the chat's other messages come as notifications as always.
 
 - **The bubbles** are the chat's, small: one line or two, in the writer's colour in that chat (the dark page's grey where none was chosen), see-through, their words solid
   ("the text itself is not transparent, only the bubble"). The writer's face is beside the first of a run; mine are at the end without one. No name and no time.
@@ -121,7 +151,7 @@ film's own thread, so it stays in the chat after. Only this film's comments show
   (`ReplyRef.comment`; an older app shows it as any reply in the thread). Send on the keyboard sends, the arrow in the box begins a new line. On a keyboard with keys, Enter sends and Shift+Enter breaks the line, as in the chat.
   While filming, the camera's whole picture stays in view, small, over the keyboard, with the comments and who pushes beside it, and filming goes on; Stop isn't there, so it can't be
   touched by mistake. A tap on another comment answers that one instead, on the same one everyone. Back, the keyboard put away or a tap on the small picture close it, and the words wait: the pen has a red dot.
-  Not sent when the film ends or is left, they are in the chat's own box.
+  Not sent when the film ends or is left, they are in the chat's own box, under what is written there already.
 - **Who pushes, for who watches**: with their picture (96 by 128 upright, 60 by 80 sideways, in the black beside the film), two more small, the rest counted. All are heard, the film is soft meanwhile, and they show also without the
   controls. They take no touches. The app's call at the top doesn't show that chat meanwhile (`OnFilm.watched`), so nobody is there twice; my own picture and my Stop are at Push.
 - Upright nothing lies on the film when there is black over and under it: the comments are over it, the button, the box and Push in a row under it. Sideways the two buttons are in the black at the left.

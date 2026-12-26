@@ -75,6 +75,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 
 /** Whom a live film goes to: [chat], by its [name]. [saved]: the original of a film is whole, in the gallery. */
@@ -643,6 +644,11 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         _state.update { it.copy(pictures = it.pictures + 1, picture = small) }
     }
 
+    override fun caption(words: String) = _state.update { it.copy(caption = words) }
+
+    /** The message for the film that begins now: it goes with this one only. */
+    private fun takeCaption(): String = _state.getAndUpdate { it.copy(caption = "") }.caption
+
     override fun film() = post { if (film == null && _state.value.ready) begin() }
 
     override fun end() = post { endFilm(null) }
@@ -1036,7 +1042,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             val deep = way?.deep == true
             if (choice.live && to != null) {
                 chat = LiveToChat(to.films, to.chat, choice.liveBitrate) { started ->
-                    LiveFilms.Look(w, h, deep, started, TimeZone.getDefault().getOffset(started) / 60_000, here)
+                    LiveFilms.Look(w, h, deep, started, TimeZone.getDefault().getOffset(started) / 60_000, here, takeCaption())
                 }
             }
             val liveFile = (chat ?: opened.getOrNull(1)?.let { LiveToFile(it.second.fileDescriptor) })?.let { LiveFile(it, w, h, deep, choice.liveSound, here, placed) }
