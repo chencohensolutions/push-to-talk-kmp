@@ -660,6 +660,7 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat does
   the same since 2026-12-22 (conversation.md, "Enter sends, and a new-line button in Send's place").
+  With Settings › Talk › Enter sends the message off (2026-12-26, hen), Enter breaks the line here too, and ↑ sends.
 - **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
   (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
   breaks, and Shift+Enter on a hardware keyboard still breaks the line. (The app's own chat has one since 2026-12-22.)

@@ -602,7 +602,7 @@
     <string name="clip_play">Play</string>
     <string name="clip_stop">Stop</string>
     <string name="settings_talk_title">Talk</string>
-    <string name="settings_talk_body">Hearing, talking, buttons, voice as text</string>
+    <string name="settings_talk_body">Hearing, talking, writing, buttons, voice as text</string>
     <string name="stay_title">Talk is connected</string>
     <string name="stay_body">Talk plays and answers with the screen off</string>
     <string name="stay_channel">Stay connected</string>
@@ -1883,6 +1883,10 @@
     <string name="notifications_screen_off">When the screen is off</string>
     <string name="talk_section_hear">When someone talks to me</string>
     <string name="talk_section_talk">When I talk</string>
+    <string name="talk_section_write">When I write</string>
+    <string name="talk_enter_sends">Enter sends the message</string>
+    <string name="talk_enter_sends_on">The keyboard\'s Enter key sends, and the button in the text box starts a new line.</string>
+    <string name="talk_enter_sends_off">The keyboard\'s Enter key starts a new line, and the button in the text box sends.</string>
     <string name="talk_section_text">Voice as text</string>
     <string name="speech_language_phone_value">Phone’s language (%1$s)</string>
     <string name="speech_models_none">None on this phone yet</string>

@@ -545,6 +545,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_READ_NEW) != "false"
         set(value) = store.putString(KEY_READ_NEW, value.toString())
 
+    /** Settings › Talk › Enter sends the message: on unless turned off (TalkSettings.enterSends). */
+    var enterSends: Boolean
+        get() = store.getString(KEY_ENTER_SENDS) != "false"
+        set(value) = store.putString(KEY_ENTER_SENDS, value.toString())
+
     /** The chats that show what I read whatever the default for new ones (TalkSettings.readKnown). */
     var readKnown: Set<String>
         get() = store.getString(KEY_READ_KNOWN)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -725,6 +730,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TELL_WATCH_UNSENT = "tell_watches_unsent"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
+        private const val KEY_ENTER_SENDS = "enter_sends"
         private const val KEY_READ_NEW = "read_new_chats"
         private const val KEY_READ_KNOWN = "read_known_chats"
         private const val KEY_QUICK_REPLY_FOR = "quick_reply_for"

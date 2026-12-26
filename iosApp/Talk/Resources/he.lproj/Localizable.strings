@@ -545,7 +545,7 @@
 "clip_play" = "השמעה";
 "clip_stop" = "עצירה";
 "settings_talk_title" = "דיבור";
-"settings_talk_body" = "שמיעה, דיבור, כפתורים, דיבור בכתב";
+"settings_talk_body" = "שמיעה, דיבור, כתיבה, כפתורים, דיבור בכתב";
 "stay_title" = "הדיבור מחובר";
 "stay_body" = "דיבור מושמע ונענה גם כשהמסך כבוי";
 "stay_channel" = "חיבור קבוע";
@@ -1767,6 +1767,10 @@
 "notifications_screen_off" = "כשהמסך כבוי";
 "talk_section_hear" = "כשמדברים אליי";
 "talk_section_talk" = "כשאני מדבר";
+"talk_section_write" = "בכתיבה";
+"talk_enter_sends" = "Enter שולח את ההודעה";
+"talk_enter_sends_on" = "מקש Enter במקלדת שולח, והכפתור בתיבת הטקסט מתחיל שורה חדשה.";
+"talk_enter_sends_off" = "מקש Enter במקלדת מתחיל שורה חדשה, והכפתור בתיבת הטקסט שולח.";
 "talk_section_text" = "דיבור בכתב";
 "speech_language_phone_value" = "שפת הטלפון (%1$@)";
 "speech_models_none" = "עוד אין בטלפון הזה";

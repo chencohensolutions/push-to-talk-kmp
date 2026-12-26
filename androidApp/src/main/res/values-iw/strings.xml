@@ -609,7 +609,7 @@
     <string name="clip_play">השמעה</string>
     <string name="clip_stop">עצירה</string>
     <string name="settings_talk_title">דיבור</string>
-    <string name="settings_talk_body">שמיעה, דיבור, כפתורים, דיבור בכתב</string>
+    <string name="settings_talk_body">שמיעה, דיבור, כתיבה, כפתורים, דיבור בכתב</string>
     <string name="stay_title">הדיבור מחובר</string>
     <string name="stay_body">דיבור מושמע ונענה גם כשהמסך כבוי</string>
     <string name="stay_channel">חיבור קבוע</string>
@@ -1906,6 +1906,10 @@
     <string name="notifications_screen_off">כשהמסך כבוי</string>
     <string name="talk_section_hear">כשמדברים אליי</string>
     <string name="talk_section_talk">כשאני מדבר</string>
+    <string name="talk_section_write">בכתיבה</string>
+    <string name="talk_enter_sends">Enter שולח את ההודעה</string>
+    <string name="talk_enter_sends_on">מקש Enter במקלדת שולח, והכפתור בתיבת הטקסט מתחיל שורה חדשה.</string>
+    <string name="talk_enter_sends_off">מקש Enter במקלדת מתחיל שורה חדשה, והכפתור בתיבת הטקסט שולח.</string>
     <string name="talk_section_text">דיבור בכתב</string>
     <string name="speech_language_phone_value">שפת הטלפון (%1$s)</string>
     <string name="speech_models_none">עוד אין בטלפון הזה</string>

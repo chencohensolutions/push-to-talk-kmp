@@ -10,18 +10,27 @@ import kotlin.test.assertEquals
 class MessageBarTest {
     @Test
     fun theCameraTurnsIntoNewLineWithWords() {
-        assertEquals(End.CAMERA, MessageBar.end("", camera = true, saying = false))
-        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = true, saying = false))
+        assertEquals(End.CAMERA, MessageBar.end("", camera = true, saying = false, enterSends = true))
+        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = true, saying = false, enterSends = true))
         // Only spaces are no words.
-        assertEquals(End.CAMERA, MessageBar.end("  \n", camera = true, saying = false))
+        assertEquals(End.CAMERA, MessageBar.end("  \n", camera = true, saying = false, enterSends = true))
     }
 
     @Test
     fun noCameraWhereThereIsNoneOrWhileMyPushFillsThePill() {
-        assertEquals(End.NOTHING, MessageBar.end("", camera = false, saying = false))
-        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = false, saying = false))
-        assertEquals(End.NOTHING, MessageBar.end("", camera = true, saying = true))
-        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = true, saying = true))
+        assertEquals(End.NOTHING, MessageBar.end("", camera = false, saying = false, enterSends = true))
+        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = false, saying = false, enterSends = true))
+        assertEquals(End.NOTHING, MessageBar.end("", camera = true, saying = true, enterSends = true))
+        assertEquals(End.NEW_LINE, MessageBar.end("hi", camera = true, saying = true, enterSends = true))
+    }
+
+    @Test
+    fun whereEnterBreaksTheLineTheButtonIsSend() {
+        assertEquals(End.SEND, MessageBar.end("hi", camera = true, saying = false, enterSends = false))
+        assertEquals(End.SEND, MessageBar.end("hi", camera = false, saying = true, enterSends = false))
+        // Without words nothing changes.
+        assertEquals(End.CAMERA, MessageBar.end(" ", camera = true, saying = false, enterSends = false))
+        assertEquals(End.NOTHING, MessageBar.end("", camera = false, saying = false, enterSends = false))
     }
 
     @Test

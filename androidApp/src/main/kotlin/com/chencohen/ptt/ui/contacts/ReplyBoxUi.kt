@@ -557,7 +557,7 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                         clock?.placeRelative(words.width + gap, h - clock.height)
                     }
                 }
-                // The box's new-line button, where the box has it, fading with the same progress (it used to vanish at the
+                // The box's new-line button (or Send, where Enter breaks the line), where the box has it, fading with the same progress (it used to vanish at the
                 // Send, before anything moved: hen's recording of 16:26).
                 Box(
                     Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(36.dp)
@@ -569,7 +569,10 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.NewLine, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp))
+                    if (rememberEnterSends()) androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.NewLine, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp))
+                    else Box(Modifier.fillMaxSize().background(LibraryColors.Writing, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.ArrowUp, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

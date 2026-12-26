@@ -24,7 +24,7 @@ import com.chencohen.ptt.ui.talk.SwitchRow
 
 /**
  * Settings › Talk (docs/screens/settings.md), grouped by the moment since 2026-12-06 (hen: the settings
- * reorganization): When someone talks to me, When I talk, and Voice as text. A list of choices is one row showing the
+ * reorganization): When someone talks to me, When I talk, When I write, and Voice as text. A list of choices is one row showing the
  * chosen one. How Talk gets attention (the floating windows, the lock screen) is on Notifications and sounds.
  */
 @Composable
@@ -149,6 +149,13 @@ internal fun TalkSettingsScreen(
             RowDivider()
             SwitchRow(stringResource(R.string.talk_stay_connected), stringResource(R.string.talk_stay_connected_note), settings.stayConnected) {
                 change(settings.copy(stayConnected = it))
+            }
+        }
+        SectionTitle(stringResource(R.string.talk_section_write))
+        SettingsCard {
+            // Which of the two the keyboard's Enter is, Send or a new line; the text box's button is the other (2026-12-26, hen).
+            SwitchRow(stringResource(R.string.talk_enter_sends), stringResource(if (settings.enterSends) R.string.talk_enter_sends_on else R.string.talk_enter_sends_off), settings.enterSends) {
+                change(settings.copy(enterSends = it))
             }
         }
         com.chencohen.ptt.ui.talk.SaverSettings(settings, change)
