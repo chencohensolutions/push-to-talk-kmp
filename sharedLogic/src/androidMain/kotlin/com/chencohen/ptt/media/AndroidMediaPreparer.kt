@@ -14,7 +14,6 @@ import com.awxkee.jxlcoder.JxlChannelsConfiguration
 import com.awxkee.jxlcoder.JxlCoder
 import com.awxkee.jxlcoder.JxlCompressionOption
 import com.awxkee.jxlcoder.JxlEffort
-import com.chencohen.ptt.film.FileBytes
 import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.Mp4Places
 import com.chencohen.ptt.messaging.MediaKind
@@ -32,9 +31,9 @@ import kotlin.math.roundToInt
  * quality 95 (hen: "max", as Journal's previews). The file itself isn't copied: its URI is kept.
  *
  * The previews carry the original's EXIF ([PictureExif]) and a video's clip its place and its path ([Mp4Places])
- * (2026-12-26, hen). Android leaves the place in what it gives Talk once it has ACCESS_MEDIA_LOCATION, the only thing of
- * the photo library Talk asks for. Never through MediaStore.setRequireOriginal: without that permission such a URI can't
- * be opened at all (every video from the pictures and videos went as a plain file, 2026-12-01).
+ * (2026-12-26, hen). Android leaves the place in a file another app or a gallery gives Talk; its own photo picker takes it
+ * out unless the user includes it there (`rememberMediaPicker`). Never through MediaStore.setRequireOriginal: without
+ * ACCESS_MEDIA_LOCATION such a URI can't be opened at all (every video went as a plain file, 2026-12-01).
  */
 class AndroidMediaPreparer(
     context: Context,
@@ -222,7 +221,7 @@ class AndroidMediaPreparer(
         )
     }
 
-    /** Where a picture was taken; null when it isn't known, or not to be said. A place Android took out reads as 0, 0. */
+    /** Where a picture was taken; null when it isn't known, or not to be said. One taken out reads as 0, 0. */
     private fun placeOf(exif: ExifInterface): DoubleArray? {
         if (!places()) return null
         val at = FloatArray(2)
@@ -429,15 +428,6 @@ class AndroidMediaPreparer(
         }
     }
 
-    private class ChannelBytes(private val channel: java.nio.channels.FileChannel) : FileBytes {
-        override val size: Long = channel.size()
-        override fun read(at: Long, n: Int): ByteArray {
-            val into = java.nio.ByteBuffer.allocate(n)
-            while (into.hasRemaining() && channel.read(into, at + into.position()) >= 0) Unit
-            return into.array().copyOf(into.position())
-        }
-    }
-
     /** A clip's file read in pieces (its SHA-256 isn't needed: the clip is a preview). */
     private class FileReader(file: java.io.File) : OriginalReader {
         private val input = file.inputStream().buffered(1 shl 16)
@@ -470,7 +460,8 @@ class AndroidMediaPreparer(
     /** "+32.0853+034.7818/" → degrees. */
     private fun iso6709(text: String): Pair<Double, Double>? {
         val m = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)""").find(text) ?: return null
-        return (m.groupValues[1].toDoubleOrNull() ?: return null) to (m.groupValues[2].toDoubleOrNull() ?: return null)
+        // 0, 0: it was taken out, or never known.
+        return ((m.groupValues[1].toDoubleOrNull() ?: return null) to (m.groupValues[2].toDoubleOrNull() ?: return null)).takeIf { it.first != 0.0 || it.second != 0.0 }
     }
 
     /** The scale (at most 1) that makes a picture [width] pixels wide (upright) [most] wide. */

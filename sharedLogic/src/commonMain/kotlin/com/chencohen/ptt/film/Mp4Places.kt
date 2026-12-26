@@ -1,5 +1,8 @@
 package com.chencohen.ptt.film
 
+import com.chencohen.ptt.media.Patch
+import com.chencohen.ptt.media.PlaceEraser
+
 /** A file read here and there. */
 interface FileBytes {
     val size: Long
@@ -25,14 +28,44 @@ object Mp4Places {
 
     private fun placesOf(file: FileBytes): List<Point> {
         val moov = moovOf(file)?.bytes ?: return emptyList()
+        val out = ArrayList<Point>()
+        path(moov) { atMs, at -> out += Point(atMs, file.read(at, SAMPLE)) }
+        return out
+    }
+
+    /**
+     * What to write over [file] so that it says nothing of where it was filmed: neither the starting place nor the path.
+     * Fails for a film in pieces with a path (a live one), whose points are not found here.
+     */
+    fun hide(file: FileBytes): List<Patch> {
+        val found = moovOf(file) ?: return emptyList()
+        val moov = found.bytes
+        val out = ArrayList<Patch>()
+        out += PlaceEraser.words(file, found.at, found.at + moov.data.size)
+        fun loci(of: Box) {
+            for (b in moov.boxes(of.from, of.to)) when (b.name) {
+                "loci" -> out += Patch(found.at + b.at + 4, "free".encodeToByteArray() + ByteArray(b.to - b.from))
+                "udta", "trak" -> loci(b)
+            }
+        }
+        val top = moov.boxes(0, moov.data.size).first()
+        loci(top)
+        val path = path(moov) { _, at -> out += Patch(at, FilmPlaceTrack.sample(null)) }
+        check(!path || moov.child(top, "mvex") == null) { "a film in pieces, with its path" }
+        return out
+    }
+
+    /** Each point of the track of places: when it is, and where in the file. Whether there is such a track. */
+    private fun path(moov: Boxes, each: (atMs: Long, at: Long) -> Unit): Boolean {
         for (trak in moov.all("moov", "trak")) {
             val mdia = moov.child(trak, "mdia") ?: continue
             val scale = moov.child(mdia, "mdhd")?.let { moov.u32(it.from + if (moov.u8(it.from) == 1) 20 else 12) } ?: continue
             val stbl = moov.child(mdia, "minf")?.let { moov.child(it, "stbl") } ?: continue
             if (scale <= 0 || !isPlaces(moov, moov.child(stbl, "stsd") ?: continue)) continue
-            return samples(file, moov, stbl, scale)
+            samples(moov, stbl, scale, each)
+            return true
         }
-        return emptyList()
+        return false
     }
 
     /**
@@ -203,13 +236,13 @@ object Mp4Places {
         return entry.name == "mett" && moov.text(entry.from + 8, entry.to).contains(FilmPlaceTrack.MIME)
     }
 
-    private fun samples(file: FileBytes, moov: Boxes, stbl: Box, scale: Long): List<Point> {
-        val stts = moov.child(stbl, "stts") ?: return emptyList()
-        val stsc = moov.child(stbl, "stsc") ?: return emptyList()
-        val stsz = moov.child(stbl, "stsz") ?: return emptyList()
+    private fun samples(moov: Boxes, stbl: Box, scale: Long, each: (atMs: Long, at: Long) -> Unit) {
+        val stts = moov.child(stbl, "stts") ?: return
+        val stsc = moov.child(stbl, "stsc") ?: return
+        val stsz = moov.child(stbl, "stsz") ?: return
         val stco = moov.child(stbl, "stco")
         val co64 = moov.child(stbl, "co64")
-        val chunks = (stco ?: co64 ?: return emptyList()).let { moov.u32(it.from + 4).toInt() }
+        val chunks = (stco ?: co64 ?: return).let { moov.u32(it.from + 4).toInt() }
         fun chunkAt(n: Int) = if (stco != null) moov.u32(stco.from + 8 + 4 * n) else moov.u64(co64!!.from + 8 + 8 * n)
         val same = moov.u32(stsz.from + 4).toInt()
         val count = moov.u32(stsz.from + 8).toInt().coerceAtMost(MAX_POINTS)
@@ -226,7 +259,6 @@ object Mp4Places {
                 t += lasts
             }
         }
-        val out = ArrayList<Point>()
         val runs = moov.u32(stsc.from + 4).toInt()
         var run = 0
         n = 0
@@ -234,14 +266,13 @@ object Mp4Places {
             while (run + 1 < runs && moov.u32(stsc.from + 8 + 12 * (run + 1)) <= chunk + 1) run++
             var at = chunkAt(chunk)
             for (k in 0 until moov.u32(stsc.from + 12 + 12 * run)) {
-                if (n >= count) return out
+                if (n >= count) return
                 val size = sizeOf(n)
-                if (size == SAMPLE) out += Point(times[n] * 1000 / scale, file.read(at, SAMPLE))
+                if (size == SAMPLE) each(times[n] * 1000 / scale, at)
                 at += size
                 n++
             }
         }
-        return out
     }
 
     private class Moov(val at: Long, val bytes: Boxes)

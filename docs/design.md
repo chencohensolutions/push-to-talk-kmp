@@ -1139,19 +1139,21 @@ chose it over copies). **Talk asks for no photo access** (2026-11-30, hen: "remo
 `READ_MEDIA_*` is out of the manifest; the photo picker is Android's own and needs none).
 
 **Where it was taken, and every other detail, go along** (2026-12-26, hen: "i want the preview in talk will also have the
-location and every metadata", for everyone in the chat). Talk asks for `ACCESS_MEDIA_LOCATION` alone, once, with the
-first thing shared (`PhotoPlaces`): it opens no picture, but with it Android leaves the place in what is picked, and the
-file Talk reads is byte for byte the gallery's own (Android's photo picker still hides the place). Never
-`setRequireOriginal`: without the permission such a URI can't be opened. A picture's previews, cropped ones too, carry
-its EXIF tags written again (`PictureExif`: without the turn, the maker's notes and serial numbers) in the JPEG XL's
-`Exif` box (`JxlBoxes`), which Info, Save to Gallery and Journal read. A video's clip gets the place its original starts
-at, and the path of a film (`FilmPlaceTrack`), which Media3's Transformer drops: `Mp4Places` reads the points from the original and
-adds them to the finished clip. Settings › Storage › Send where my pictures were taken (`sendPlaces`, on) turns it off:
-previews and clips are made without places, and the permission is given back (`revokeSelfPermissionOnKill`, Talk starts
-again), so an original has none either. iOS doesn't do any of this yet.
+location and every metadata", for everyone in the chat). This needs no permission: what a gallery or another app gives
+Talk is the file as it is, place included, with or without `ACCESS_MEDIA_LOCATION` (tested on Android 17, 2026-12-26;
+that permission is only for reading the photo library itself, and Android asks for it as "access photos and videos").
+Android's own photo picker takes the place out, unless it is asked to offer it (`PickWithPlaces`). A picture's previews,
+cropped ones too, carry its EXIF tags written again (`PictureExif`: without the turn, the maker's notes and serial
+numbers) in the JPEG XL's `Exif` box (`JxlBoxes`), which Info, Save to Gallery and Journal read. A video's clip gets the
+place its original starts at, and the path of a film (`FilmPlaceTrack`), which Media3's Transformer drops: `Mp4Places`
+reads the points from the original and adds them to the finished clip. Settings › Storage › Send where my pictures were
+taken (`sendPlaces`, on) turns it off: every picture and video shared is then copied first, and the place written over
+with zeros in the copy (`SharedSources`: the EXIF's GPS values, XMP's, a video's starting place and its path;
+`PlaceEraser`, `Mp4Places.hide`), so the original that goes up has none either; one it can't be taken out of isn't
+sent. Such a copy isn't byte for byte the gallery's, so Journal may keep it beside the phone's own. iOS doesn't do any of
+this yet.
 
-What is shared is checked first
-(`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
+What is shared is checked first (`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
 (Samsung's Gallery, a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
 original goes up when any other would, by When originals go up below (`MediaPreparer.temporaryCopy`; until

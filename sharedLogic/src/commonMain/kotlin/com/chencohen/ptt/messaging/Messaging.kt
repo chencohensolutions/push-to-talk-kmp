@@ -334,8 +334,8 @@ data class TalkSettings(
     val uploadPictures: Boolean = true,
     /**
      * Settings › Storage › Where my pictures were taken (2026-12-26, hen: "the preview in talk will also have the
-     * location", for everyone in the chat): what is sent from here on says where. On by default; the phone's own
-     * permission is asked for with the first picture.
+     * location", for everyone in the chat): what is sent from here on says where. On by default; off, the originals
+     * go without it too.
      */
     val sendPlaces: Boolean = true,
     /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default); off, at once on any network. */

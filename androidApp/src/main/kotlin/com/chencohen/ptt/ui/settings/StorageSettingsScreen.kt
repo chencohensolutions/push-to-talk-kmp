@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TalkSettings
-import com.chencohen.ptt.ui.media.PhotoPlaces
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.style.PageNote
@@ -49,7 +46,6 @@ internal fun StorageSettingsScreen(
     change: (TalkSettings) -> Unit,
     waiting: suspend () -> List<com.chencohen.ptt.media.WaitingUpload> = { emptyList() },
     openWaiting: () -> Unit = {},
-    inCall: Boolean = false,
 ) {
     SettingsScaffold(stringResource(R.string.storage_title), back) {
         var usedBytes by remember { mutableLongStateOf(-1L) }
@@ -139,7 +135,14 @@ internal fun StorageSettingsScreen(
             )
         }
         PageNote(stringResource(R.string.storage_mine_note))
-        PlacesSection(settings, change, inCall)
+        // Where my pictures were taken (2026-12-26, hen: for everyone in the chat, with a switch).
+        SectionTitle(stringResource(R.string.storage_places_section))
+        SettingsCard {
+            SwitchRow(stringResource(R.string.storage_places), stringResource(R.string.storage_places_body), settings.sendPlaces) { on ->
+                change(settings.copy(sendPlaces = on))
+            }
+        }
+        PageNote(stringResource(R.string.storage_places_note))
         // What I share stays on the server (2026-11-28, hen: "keep forever everything").
         SectionTitle(stringResource(R.string.storage_server_section))
         // What of mine the server keeps, and deleting it (2026-11-30, hen: "with ability to manage it from client").
@@ -148,58 +151,6 @@ internal fun StorageSettingsScreen(
         }
         PageNote(stringResource(R.string.storage_server_note))
     }
-}
-
-/**
- * Where my pictures were taken (2026-12-26, hen: for everyone in the chat, with a switch). On, it needs Android's leave,
- * asked for here again; off, that is given back, and Talk starts again for it (not during a call).
- */
-@Composable
-private fun PlacesSection(settings: TalkSettings, change: (TalkSettings) -> Unit, inCall: Boolean) {
-    val activity = androidx.activity.compose.LocalActivity.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var refused by remember { mutableStateOf(false) }
-    var turningOff by remember { mutableStateOf(false) }
-    // Before the first picture it hasn't been asked for yet: on is then what will be.
-    var allowed by remember { mutableStateOf(PhotoPlaces.allowed(context) || !PhotoPlaces.asked(context)) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        allowed = PhotoPlaces.allowed(context) || !PhotoPlaces.asked(context)
-        onPauseOrDispose {}
-    }
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-        allowed = granted
-        refused = !granted
-    }
-    SectionTitle(stringResource(R.string.storage_places_section))
-    SettingsCard {
-        SwitchRow(stringResource(R.string.storage_places), stringResource(R.string.storage_places_body), settings.sendPlaces && allowed) { on ->
-            when {
-                on -> {
-                    change(settings.copy(sendPlaces = true))
-                    if (!PhotoPlaces.allowed(context)) {
-                        PhotoPlaces.markAsked(context)
-                        ask.launch(PhotoPlaces.PERMISSION)
-                    }
-                }
-                PhotoPlaces.allowed(context) -> turningOff = true
-                else -> change(settings.copy(sendPlaces = false))
-            }
-        }
-    }
-    PageNote(stringResource(if (refused) R.string.storage_places_refused else R.string.storage_places_note))
-    if (turningOff) AlertDialog(
-        onDismissRequest = { turningOff = false },
-        title = { Text(stringResource(R.string.storage_places_off_title)) },
-        text = { Text(stringResource(if (inCall) R.string.storage_places_off_call else R.string.storage_places_off_body)) },
-        confirmButton = {
-            if (!inCall) TextButton(onClick = {
-                turningOff = false
-                change(settings.copy(sendPlaces = false))
-                activity?.let(PhotoPlaces::giveBack)
-            }) { Text(stringResource(R.string.storage_places_off)) }
-        },
-        dismissButton = { TextButton(onClick = { turningOff = false }) { Text(stringResource(R.string.devices_cancel)) } },
-    )
 }
 
 private fun gb(bytes: Long): String = com.chencohen.ptt.util.ByteSizes.gib(bytes)

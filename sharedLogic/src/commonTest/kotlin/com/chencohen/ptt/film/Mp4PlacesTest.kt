@@ -86,6 +86,20 @@ class Mp4PlacesTest {
     }
 
     @Test
+    fun theWayIsTakenOut() {
+        val clip = clip(first = true)
+        val made = clip.with(assertNotNull(Mp4Places.add(InMemory(clip), way, start)))
+        val hidden = made.copyOf()
+        Mp4Places.hide(InMemory(made)).forEach { it.bytes.copyInto(hidden, it.at.toInt()) }
+        assertEquals(made.size, hidden.size)
+        val read = Mp4Places.read(InMemory(hidden))
+        assertEquals(4, read.size)
+        assertTrue(read.all { FilmPlaceTrack.read(it.sample) == null })
+        assertTrue(hidden.decodeToString().contains("+00.0000+000.0000/"))
+        assertTrue(Mp4Places.hide(InMemory(clip)).isEmpty())
+    }
+
+    @Test
     fun whatItCantReadStaysAsItIs() {
         assertNull(Mp4Places.add(InMemory(clip(true)), emptyList(), null))
         assertNull(Mp4Places.add(InMemory(clip(true)), listOf(Mp4Places.Point(0, FilmPlaceTrack.sample(null))), null), "no place was ever known")

@@ -1306,11 +1306,6 @@
 "storage_places" = "Send where my pictures were taken";
 "storage_places_body" = "Every picture and video you send shows its place to everyone in the chat, your home too. A film made with Talk keeps the path you filmed along.";
 "storage_places_note" = "What you sent before stays as it is. Film live has its own switch: the pin at the top of the camera.";
-"storage_places_refused" = "Android hides the places until you allow them for Talk in the phone's settings.";
-"storage_places_off_title" = "Stop sending places?";
-"storage_places_off_body" = "Talk closes and opens again, so Android hides the places from it.";
-"storage_places_off_call" = "Hang up first: Talk has to close and open again for this.";
-"storage_places_off" = "Stop sending";
 "waiting_title" = "Waiting to upload";
 "waiting_none" = "Every original you shared is on the server, or goes up only when someone asks for it.";
 "waiting_item" = "%1$@ · %2$@ MB · %3$@";
