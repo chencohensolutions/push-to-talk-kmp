@@ -115,12 +115,13 @@ internal fun ChatRoute(
     val contact = slice.contact
     // The composer's + (2026-11-28, hen): what is picked is shared here.
     val writable = if (isGroup) group != null && !group.gone && group.isReader(me) else contact?.let { it.paired && !it.blocked && !it.awaitsApproval } == true
-    val attachPicker = com.chencohen.ptt.ui.media.rememberMediaPicker { uris -> host.now.shareIn(chat, uris.map { it.toString() }) }
+    val attachPicker = com.chencohen.ptt.ui.media.rememberMediaPicker(places = { messaging.currentState.talkSettings.sendPlaces }) { uris -> host.now.shareIn(chat, uris.map { it.toString() }) }
     val camera = com.chencohen.ptt.ui.media.rememberCamera { uri ->
         val shots = listOf(uri.toString())
         // Shown at once, while its previews are made.
         host.mediaPreparing[chat] = com.chencohen.ptt.ui.media.MediaPreparing(shots)
-        host.now.sendShared(chat, shots)
+        // Mine to read again whenever; but its place is only taken out in a copy.
+        if (messaging.currentState.talkSettings.sendPlaces) host.now.sendShared(chat, shots) else host.now.shareIn(chat, shots)
     }
     // "typing…" ends by itself when its time is up.
     var now by remember { mutableStateOf(System.currentTimeMillis()) }

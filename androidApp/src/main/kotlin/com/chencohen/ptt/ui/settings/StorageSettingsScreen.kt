@@ -1,5 +1,8 @@
 package com.chencohen.ptt.ui.settings
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,10 +20,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TalkSettings
+import com.chencohen.ptt.ui.media.PhotoPlaces
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.style.PageNote
@@ -135,6 +141,35 @@ internal fun StorageSettingsScreen(
             )
         }
         PageNote(stringResource(R.string.storage_mine_note))
+        // Where my pictures were taken (2026-12-26, hen: for everyone in the chat, with a switch).
+        SectionTitle(stringResource(R.string.storage_places_section))
+        SettingsCard {
+            val context = LocalContext.current
+            // Before the first picture Android hasn't been asked yet: on is then what will be.
+            fun allowed() = PhotoPlaces.allowed(context) || !PhotoPlaces.asked(context)
+            var allowed by remember { mutableStateOf(allowed()) }
+            LifecycleResumeEffect(Unit) {
+                allowed = allowed()
+                onPauseOrDispose {}
+            }
+            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+            SwitchRow(stringResource(R.string.storage_places), stringResource(R.string.storage_places_body), settings.sendPlaces) { on ->
+                change(settings.copy(sendPlaces = on))
+                if (on && !PhotoPlaces.allowed(context)) {
+                    PhotoPlaces.markAsked(context)
+                    ask.launch(PhotoPlaces.PERMISSION)
+                }
+            }
+            if (settings.sendPlaces && !allowed) {
+                RowDivider()
+                com.chencohen.ptt.ui.style.InfoRow(stringResource(R.string.storage_places_refused), stringResource(R.string.storage_places_refused_body), onClick = {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)))
+                    }
+                })
+            }
+        }
+        PageNote(stringResource(R.string.storage_places_note))
         // What I share stays on the server (2026-11-28, hen: "keep forever everything").
         SectionTitle(stringResource(R.string.storage_server_section))
         // What of mine the server keeps, and deleting it (2026-11-30, hen: "with ability to manage it from client").

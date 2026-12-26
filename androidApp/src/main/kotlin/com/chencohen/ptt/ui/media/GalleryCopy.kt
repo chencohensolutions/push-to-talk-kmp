@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import com.chencohen.ptt.media.GallerySave
+import com.chencohen.ptt.media.JxlBoxes
 import com.chencohen.ptt.media.OriginalState
 import com.chencohen.ptt.media.OriginalStream
 import com.chencohen.ptt.messaging.AttachmentContent
@@ -162,12 +163,13 @@ internal object GalleryCopy {
     private fun openPath(context: Context, path: String): InputStream =
         if (path.startsWith("content:")) checkNotNull(context.contentResolver.openInputStream(Uri.parse(path))) else File(path.removePrefix("file://")).inputStream()
 
-    /** When the picture was taken, written in the preview's JPEG: the Gallery sorts by it. */
+    /** When the picture was taken, written in the preview's JPEG when it doesn't say (one from before 2026-12-26): the Gallery sorts by it. */
     private fun dated(file: File, item: AttachmentContent) {
         if (item.takenAt <= 0) return
         runCatching {
             val at = Instant.ofEpochMilli(item.takenAt).atOffset(ZoneOffset.ofTotalSeconds(item.takenOffsetMin * 60))
             ExifInterface(file.path).apply {
+                if (getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) != null) return
                 setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, at.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.US)))
                 setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, at.format(DateTimeFormatter.ofPattern("xxx", Locale.US)))
                 saveAttributes()
@@ -183,10 +185,16 @@ private fun nameOf(item: AttachmentContent): String = item.name.ifEmpty {
     "Talk_${item.id.take(12)}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeOf(item)) ?: if (item.kind == MediaKind.VIDEO) "mp4" else "jpg")
 }.replace('/', '_')
 
-/** Preview [bytes] (JPEG XL or JPEG) written to [file] as a JPEG; false when they aren't a picture. */
+/** Preview [bytes] (JPEG XL or JPEG) written to [file] as a JPEG, with its EXIF; false when they aren't a picture. */
 private fun previewJpeg(bytes: ByteArray, file: File): Boolean {
     val bitmap = runCatching { if (com.awxkee.jxlcoder.JxlCoder.isJXL(bytes)) com.awxkee.jxlcoder.JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return false
-    return file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }
+    val jpeg = java.io.ByteArrayOutputStream().also { if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) return false }.toByteArray()
+    val head = JxlBoxes.exif(bytes)?.let { JxlBoxes.jpegHead(it) }
+    file.outputStream().use {
+        if (head != null) it.write(head)
+        it.write(jpeg, if (head != null) 2 else 0, jpeg.size - if (head != null) 2 else 0)
+    }
+    return true
 }
 
 /**

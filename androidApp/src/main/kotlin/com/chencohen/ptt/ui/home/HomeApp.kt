@@ -362,17 +362,21 @@ fun HomeApp(
     // Shared in from another app or a gallery: what Talk can't read again later is copied into its own storage until
     // its original is on the server (2026-11-30, hen: no full photo access; SharedSources, MediaSharing.uploadAhead).
     val shareScope = androidx.compose.runtime.rememberCoroutineScope()
+    // Asked before they are read: Android takes out where they were taken until then (2026-12-26, hen).
+    val placesFirst = com.chencohen.ptt.ui.media.rememberPlacesFirst(messagingState.talkSettings.sendPlaces)
     fun shareIn(chat: String, uris: List<String>) {
         // Shown at once: copying and making the previews of many can take a while.
         if (uris.isNotEmpty()) mediaPreparing[chat] = com.chencohen.ptt.ui.media.MediaPreparing(uris)
-        shareScope.launch {
-            val sources = try {
-                com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                mediaPreparing.remove(chat)
-                throw e
+        placesFirst {
+            shareScope.launch {
+                val sources = try {
+                    com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris, places = messagingState.talkSettings.sendPlaces)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    mediaPreparing.remove(chat)
+                    throw e
+                }
+                sendShared(chat, sources)
             }
-            sendShared(chat, sources)
         }
     }
     // A talk notification's Play: the burst plays from the chat's history.

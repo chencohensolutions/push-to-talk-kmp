@@ -1233,7 +1233,7 @@
     <string name="crop_wait_original">The whole picture is still coming. Try again in a moment</string>
     <string name="media_info_close">Close info</string>
     <string name="media_info_original">The original</string>
-    <string name="media_info_exif_later">Its EXIF shows once the original is on this phone.</string>
+    <string name="media_info_exif_later">Its details show once the original is on this phone.</string>
     <string name="media_info_reading">Reading…</string>
     <string name="media_info_no_exif">The file has no EXIF.</string>
     <string name="media_info_here">On this phone</string>
@@ -1378,6 +1378,12 @@
     <string name="storage_waiting_none">Nothing waits</string>
     <string name="storage_waiting_body">%1$s MB</string>
     <string name="storage_mine_note">Your originals stay on your phone until they go up. An upload that is cut off goes on from where it stopped.</string>
+    <string name="storage_places_section">Where they were taken</string>
+    <string name="storage_places">Send where my pictures were taken</string>
+    <string name="storage_places_body">Every picture and video you send shows its place to everyone in the chat, your home too. A film made with Talk keeps the path you filmed along.</string>
+    <string name="storage_places_note">What you sent before stays as it is. Film live has its own switch: the pin at the top of the camera.</string>
+    <string name="storage_places_refused">Android hides the places</string>
+    <string name="storage_places_refused_body">Tap to allow Photos and videos for Talk. It still can\'t look through your photos.</string>
     <string name="waiting_title">Waiting to upload</string>
     <string name="waiting_none">Every original you shared is on the server, or goes up only when someone asks for it.</string>
     <string name="waiting_item">%1$s · %2$s MB · %3$s</string>
