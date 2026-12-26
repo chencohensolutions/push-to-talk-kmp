@@ -37,7 +37,8 @@ tools/emu.sh type chat-input "hi"        # the box under the chat
 adb shell input keyevent 66              # Enter: sends
 ```
 
-A line break: `tap chat-newline`.
+A line break: `tap chat-newline`. With Settings › Talk › Enter sends the message off it is the other way: Enter breaks the
+line and `tap chat-send` sends.
 
 ## State as text (debug builds)
 

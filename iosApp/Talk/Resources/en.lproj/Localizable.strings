@@ -546,7 +546,7 @@
 "clip_play" = "Play";
 "clip_stop" = "Stop";
 "settings_talk_title" = "Talk";
-"settings_talk_body" = "Hearing, talking, buttons, voice as text";
+"settings_talk_body" = "Hearing, talking, writing, buttons, voice as text";
 "stay_title" = "Talk is connected";
 "stay_body" = "Talk plays and answers with the screen off";
 "stay_channel" = "Stay connected";
@@ -1768,6 +1768,10 @@
 "notifications_screen_off" = "When the screen is off";
 "talk_section_hear" = "When someone talks to me";
 "talk_section_talk" = "When I talk";
+"talk_section_write" = "When I write";
+"talk_enter_sends" = "Enter sends the message";
+"talk_enter_sends_on" = "The keyboard's Enter key sends, and the button in the text box starts a new line.";
+"talk_enter_sends_off" = "The keyboard's Enter key starts a new line, and the button in the text box sends.";
 "talk_section_text" = "Voice as text";
 "speech_language_phone_value" = "Phone’s language (%1$@)";
 "speech_models_none" = "None on this phone yet";

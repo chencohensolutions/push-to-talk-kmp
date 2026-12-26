@@ -234,6 +234,11 @@ data class TalkSettings(
      * while I hold Push my phone writes my words and sends them live, and on release they land as a text with my voice.
      */
     val pushWords: Boolean = true,
+    /**
+     * Settings › Talk › Enter sends the message (on by default; 2026-12-26, hen: "when enabled, the enter button on the
+     * keyboard is sent and in the textbox is breakline. when disabled is other way"): this phone only.
+     */
+    val enterSends: Boolean = true,
     /** A chat's own My pushes as text (its page and options drawer); a chat not in it follows [pushWords]. */
     val pushWordsFor: Map<String, Boolean> = emptyMap(),
     /** Settings › Talk › Speech language: [com.chencohen.ptt.talk.SpeechLanguages.PHONE] (the phone's language, the default; 2026-12-01, hen), or a language's code. */
@@ -2910,6 +2915,7 @@ internal class Messaging(
         lowerOthersForTalk = settings.lowerOthersForTalk,
         writeOutPushes = settings.writeOutPushes,
         pushWords = settings.pushWords,
+        enterSends = settings.enterSends,
         pushWordsFor = settings.pushWordsFor,
         speechLanguage = settings.speechLanguage,
         speechLanguageFor = settings.speechLanguageFor,
@@ -3073,6 +3079,7 @@ internal class Messaging(
         if (talk.tellArrives != before.tellArrives) settings.tellArrives = talk.tellArrives
         if (talk.tellReads != before.tellReads) settings.tellReads = talk.tellReads
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
+        if (talk.enterSends != before.enterSends) settings.enterSends = talk.enterSends
         if (talk.showReadNew != before.showReadNew) settings.showReadNew = talk.showReadNew
         // Show I've read's default turned off: the chats there are now keep showing, only new ones follow it.
         val readKnown = if (!talk.showReadNew && before.showReadNew) talk.readKnown + knownChats() else talk.readKnown

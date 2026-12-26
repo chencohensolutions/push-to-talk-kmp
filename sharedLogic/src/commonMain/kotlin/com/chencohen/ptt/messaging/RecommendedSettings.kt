@@ -35,6 +35,7 @@ object RecommendedSettings {
             lowerOthersForTalk = d.lowerOthersForTalk,
             writeOutPushes = d.writeOutPushes,
             pushWords = d.pushWords,
+            enterSends = d.enterSends,
             speechLanguage = d.speechLanguage,
             softRing = d.softRing,
             softMessage = d.softMessage,

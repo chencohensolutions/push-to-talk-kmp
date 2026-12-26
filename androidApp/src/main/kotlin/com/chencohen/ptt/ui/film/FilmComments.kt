@@ -468,13 +468,13 @@ internal fun OwnSides(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
 }
 
-/** Where a comment is written, over the keyboard: Enter sends it, the arrow at its end begins a new line. It grows up. */
+/** Where a comment is written, over the keyboard: Enter sends it and the arrow at its end begins a new line, or the other way (Settings › Talk › Enter sends the message). It grows up. */
 @Composable
 internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = Box(modifier, Alignment.BottomCenter) {
     val to = talk.answers
     val hint = if (to != null) stringResource(R.string.film_comment_answer, folk.name(to.user)) else stringResource(R.string.film_comment_hint)
     OwnSides {
-        WriteBox(talk.words, talk::typed, hint, "film-comment", talk::send) {
+        WriteBox(talk.words, talk::typed, hint, "film-comment", talk::send, enterSends = com.chencohen.ptt.ui.contacts.rememberEnterSends()) {
             if (to != null) {
                 FilmIcon(FilmIcons.Answer, 15.dp, FilmColors.Second)
                 Avatar(to.user, 20.dp, folk.name(to.user))
@@ -484,9 +484,9 @@ internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = 
     }
 }
 
-/** The box over the keyboard, with the focus from the start: a comment's, and the message's that goes with a film. [tag]: its tags' beginning; [lead]: before the words. */
+/** The box over the keyboard, with the focus from the start: a comment's, and the message's that goes with a film. [tag]: its tags' beginning; [enterSends]: off, Enter breaks the line and the button is Send; [lead]: before the words. */
 @Composable
-internal fun WriteBox(words: TextFieldValue, typed: (TextFieldValue) -> Unit, hint: String, tag: String, send: () -> Unit, lead: @Composable () -> Unit) {
+internal fun WriteBox(words: TextFieldValue, typed: (TextFieldValue) -> Unit, hint: String, tag: String, send: () -> Unit, enterSends: Boolean = true, lead: @Composable () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
@@ -506,23 +506,31 @@ internal fun WriteBox(words: TextFieldValue, typed: (TextFieldValue) -> Unit, hi
         BasicTextField(
             words, typed,
             Modifier.weight(1f).padding(vertical = 10.dp).focusRequester(focus)
-                // A keyboard with keys, as in the chat: Enter sends, Shift+Enter breaks the line.
+                // A keyboard with keys, as in the chat: Enter sends, Shift+Enter breaks the line, or the other way.
                 .onPreviewKeyEvent { e ->
                     val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
-                    if (enter && e.type == KeyEventType.KeyDown) { if (e.isShiftPressed) newLine() else if (words.text.isNotBlank()) send() }
-                    enter
+                    val sends = e.isShiftPressed != enterSends
+                    if (enter && e.type == KeyEventType.KeyDown) { if (sends) { if (words.text.isNotBlank()) send() } else if (enterSends) newLine() }
+                    enter && (enterSends || sends)
                 }
                 .testTag("$tag-box").semantics { contentDescription = hint },
             textStyle = WORDS.copy(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp, shadow = null), cursorBrush = SolidColor(FilmColors.Go), maxLines = 3,
             // The keyboard never takes the whole screen sideways: the film has to be seen.
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send, platformImeOptions = PlatformImeOptions("nm")),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (enterSends) ImeAction.Send else ImeAction.Default, platformImeOptions = PlatformImeOptions("nm")),
             keyboardActions = KeyboardActions(onSend = { send() }),
             decorationBox = { field -> Box { if (words.text.isEmpty()) Words(hint, FilmType.Row.copy(fontWeight = FontWeight.Normal), color = FilmColors.Muted); field() } },
         )
-        val line = stringResource(R.string.chat_new_line)
-        Box(
-            Modifier.size(44.dp).testTag("$tag-line").semantics { contentDescription = line }.press { newLine() },
-            Alignment.Center,
-        ) { FilmIcon(FilmIcons.NewLine, 19.dp, FilmColors.Second) }
+        if (!enterSends) {
+            val sendIt = stringResource(R.string.chat_send)
+            Box(Modifier.size(44.dp).testTag("$tag-send").semantics { contentDescription = sendIt }.press { if (words.text.isNotBlank()) send() }, Alignment.Center) {
+                Box(Modifier.size(32.dp).background(if (words.text.isBlank()) FilmColors.Go.copy(alpha = 0.4f) else FilmColors.Go, CircleShape), Alignment.Center) { FilmIcon(FilmIcons.Send, 18.dp) }
+            }
+        } else {
+            val line = stringResource(R.string.chat_new_line)
+            Box(
+                Modifier.size(44.dp).testTag("$tag-line").semantics { contentDescription = line }.press { newLine() },
+                Alignment.Center,
+            ) { FilmIcon(FilmIcons.NewLine, 19.dp, FilmColors.Second) }
+        }
     }
 }

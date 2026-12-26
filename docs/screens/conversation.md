@@ -807,6 +807,11 @@ same `ComposeBubble`).
   `MessageBarTest`). It is a plain icon like the camera, not a filled circle: it isn't the main action.
 - **The chat's tone** (Quiet, Urgent), which Send wore: the wide pill's button shows none, the options button beside it
   does. In a reply's box the options button is away, so a small `ToneBadge` is on ↵'s corner.
+- **The other way round** (2026-12-26, hen: "when enabled, the enter button on the keyboard is sent and in the textbox is
+  breakline. when disabled is other way"): Settings › Talk › **Enter sends the message** (`TalkSettings.enterSends`, on
+  by default). Off, the keyboard's Enter is its own new-line key, and the button in the box is Send (↑ on a filled
+  circle, `chat-send`), coming with words as ↵ does; on a hardware keyboard Shift+Enter sends then. The same in a
+  reply's box, the floating chat (its ↑ is there either way) and a comment on a live film (`rememberEnterSends`).
 - **Not changed**: the floating chat (Enter already sent there; it keeps its ↑, and hen took a new-line button off it on
   2026-12-21), editing a sent message (Enter is a new line, ✓ saves) and captions.
 

@@ -6,15 +6,16 @@ package com.chencohen.ptt.messaging
  */
 object MessageBar {
     /** What the pill's end shows. */
-    enum class End { CAMERA, NEW_LINE, NOTHING }
+    enum class End { CAMERA, NEW_LINE, SEND, NOTHING }
 
     /**
      * [text], what is written: with words, the new-line button (2026-12-22, hen: "the keyboard enter key will send the
      * message and to replace the send button with break line button"; it was Send); without, the camera, where there is one ([camera]). [saying]: my push's
      * words stand in the pill while I hold Push, so it isn't empty though nothing is typed, and no camera comes.
+     * [enterSends] ([TalkSettings.enterSends]): off, the keyboard's Enter begins a new line and this button is Send.
      */
-    fun end(text: String, camera: Boolean, saying: Boolean): End = when {
-        text.isNotBlank() -> End.NEW_LINE
+    fun end(text: String, camera: Boolean, saying: Boolean, enterSends: Boolean): End = when {
+        text.isNotBlank() -> if (enterSends) End.NEW_LINE else End.SEND
         camera && !saying -> End.CAMERA
         else -> End.NOTHING
     }
