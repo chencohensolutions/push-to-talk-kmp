@@ -35,6 +35,8 @@ struct PushButton: View {
     /// Push before it is pressed (PushRing, shared): grey dashes out of the room, the red grown over them in it, grey
     /// with a bell while someone can't hear.
     let ring: PushRing
+    /// This chat is silenced (5 minutes): Push is grey with the crossed microphone, and a tap turns it off, sending nothing.
+    var silenced = false
     @EnvironmentObject var model: TalkModel
     @EnvironmentObject var messages: Messages
     /// The shared gesture for this chat (made at the first touch).
@@ -54,7 +56,9 @@ struct PushButton: View {
 
     var body: some View {
         ZStack {
-            if handsFree {
+            if silenced && !handsFree {
+                silencedPush
+            } else if handsFree {
                 stop
             } else {
                 button
@@ -137,6 +141,22 @@ struct PushButton: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    /// Silenced: grey with the crossed microphone, the size of Push; a tap ends the mute.
+    private var silencedPush: some View {
+        Button {
+            controller.undismissTalk(chat: chat)
+        } label: {
+            ZStack {
+                Circle().fill(Palette.muted)
+                Image(systemName: "mic.slash.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color.white)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("talk_silence"))
+    }
+
     /// Hands-free: a calm grey round button with the crossed microphone (Android's Stop sending); a tap stops.
     private var stop: some View {
         Button {
@@ -197,36 +217,54 @@ struct PushButton: View {
 }
 
 /// The voice pills under the header (docs/screens/conversation.md, "Voice pills"): theirs while they talk ("Dana is
-/// talking", a teal ring), mine while I push ("You · 0:03", a coral ring; grey dashes and no time while it
-/// connects). They come down from under the header in one move and go back up the same way; the places are the same
-/// in Hebrew and English, only the order follows the language.
+/// talking", a teal ring, a small red battery on their face while theirs is low), mine while I push (my own face alone,
+/// "You · 0:03": its ring grey dashes until the other end plays my voice, then solid coral with one buzz; no one else's
+/// face beside it), and, when they hang up on me while I was live, my call-ended pill: a crossed microphone where the
+/// clock was, for 2 s or until a tap, then up and away. They come down from under the header in one move and go back
+/// up the same way.
 struct TalkPills: View {
     let chat: String
     let push: Int32
     let talking: [String]
     let state: MessagingState
+    @EnvironmentObject var model: TalkModel
+    /// The call end whose pill was tapped away.
+    @State private var tapped: Int64 = 0
+    @State private var buzzed: String?
 
     private var mine: Bool { push == IosViews.shared.PUSH_LIVE || push == IosViews.shared.PUSH_CONNECTING }
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(talking, id: \.self) { user in
-                pill(user: user, name: IosViews.shared.nameOf(state: state, user: user))
-                    .transition(.move(edge: .top).combined(with: .opacity))
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let now = Int64(context.date.timeIntervalSince1970 * 1000)
+            let ended = IosViews.shared.callEnded(state: state, chat: chat, me: model.ptt.myUser, now: now, tapped: tapped)
+            HStack(spacing: 8) {
+                ForEach(talking, id: \.self) { user in
+                    pill(user: user, name: IosViews.shared.nameOf(state: state, user: user), low: IosViews.shared.lowBattery(state: state, user: user, now: now) != nil)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if mine || ended != nil {
+                    ownPill(ended: ended != nil)
+                        .onTapGesture { if let ended { tapped = ended.at } }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
-            if mine {
-                ownPill.transition(.move(edge: .top).combined(with: .opacity))
-            }
+            .padding(.top, 6)
+            .frame(maxWidth: .infinity)
+            .animation(.easeOut(duration: 0.25), value: talking)
+            .animation(.easeOut(duration: 0.25), value: mine || ended != nil)
         }
-        .padding(.top, 6)
-        .frame(maxWidth: .infinity)
-        .animation(.easeOut(duration: 0.25), value: talking)
-        .animation(.easeOut(duration: 0.25), value: mine)
+        .onChange(of: IosViews.shared.heardBuzz(state: state, chat: chat, me: model.ptt.myUser)) { _, burst in
+            // One short buzz under the finger, once per burst, when the other end plays my voice.
+            if let burst, burst != buzzed { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
+            buzzed = burst
+        }
     }
 
-    private func pill(user: String, name: String) -> some View {
+    private func pill(user: String, name: String, low: Bool) -> some View {
         HStack(spacing: 8) {
             Avatar(user: user, name: name, size: 26)
+                .overlay(alignment: .bottom) { if low { BatteryBadge(size: 12).offset(y: 6) } }
                 .padding(2)
                 .overlay(Circle().strokeBorder(Palette.accent, lineWidth: 2))
             Text(LG("talk_someone", user: user, state: state, name))
@@ -241,29 +279,41 @@ struct TalkPills: View {
         .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
     }
 
-    private var ownPill: some View {
+    private func ownPill(ended: Bool) -> some View {
         let live = push == IosViews.shared.PUSH_LIVE
+        let heard = IosViews.shared.heardFace(state: state, chat: chat, me: model.ptt.myUser)
+        // Grey dashes from the press until every listener plays it (or while it connects); hands-free has no wait.
+        let waiting = !ended && (!live || heard == IosViews.shared.HEARD_WAITING)
+        let me = model.ptt.myUser
         return HStack(spacing: 8) {
-            Circle()
-                .fill(live ? Palette.inverse : Palette.muted.opacity(0.35))
-                .frame(width: 26, height: 26)
-                .overlay(Image(systemName: "mic.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white))
+            Avatar(user: me, name: IosViews.shared.nameOf(state: state, user: me), size: 26)
+                .opacity(waiting ? 0.7 : 1)
                 .padding(2)
-                .overlay(Circle().strokeBorder(live ? Palette.inverse : Palette.muted, style: StrokeStyle(lineWidth: 2, dash: live ? [] : [3, 3])))
+                .overlay(Circle().strokeBorder(waiting ? Palette.muted : Palette.inverse.opacity(ended ? 0.5 : 1), style: StrokeStyle(lineWidth: 2, dash: waiting ? [3, 3] : [])))
+                .animation(.easeInOut(duration: 0.3), value: waiting)
                 .accessibilityHidden(true)
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(ownLine(live: live, now: context.date))
-                    .font(.small.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(live ? Palette.onBackground : Palette.muted)
-                    .lineLimit(1)
+            if ended {
+                Image(systemName: "mic.slash.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 16, height: 16)
+                    .background(Circle().fill(Palette.inverse))
+                    .accessibilityLabel(L("call_ended"))
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(ownLine(live: live, now: context.date))
+                        .font(.small.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(live ? Palette.onBackground : Palette.muted)
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.leading, 4)
         .padding(.trailing, 12)
         .padding(.vertical, 4)
         .background(Palette.raised, in: Capsule())
-        .overlay(Capsule().strokeBorder(live ? Palette.inverse : Palette.muted, style: StrokeStyle(lineWidth: 1.5, dash: live ? [] : [6, 5])))
-        .animation(.easeInOut(duration: 0.3), value: live)
+        .overlay(Capsule().strokeBorder(waiting ? Palette.muted : Palette.inverse, style: StrokeStyle(lineWidth: 1.5, dash: waiting ? [6, 5] : [])))
+        .animation(.easeInOut(duration: 0.3), value: waiting)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(L("talk_you"))
     }
