@@ -1014,8 +1014,8 @@ https://claude.ai/artifact/K8LQASQNarMxVAYKQdMQoQ. The server side is done (ptt-
 
 - **Sending (A2).** `MediaSharing.prepare` reads each item through the platform's `MediaPreparer`
   (`AndroidMediaPreparer`: name, size, type, SHA-256, EXIF time and place, a video's own
-  metadata; never through `setRequireOriginal`, which without `ACCESS_MEDIA_LOCATION` makes a URI unopenable; for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
-  quality, and on hen's photos a 1080 × 1440 preview is about 450 to 500 KB). The widths are `PreviewSpec.widths`:
+  metadata, for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
+  quality, with the original's EXIF in it (below), and on hen's photos a 1080 × 1440 preview is about 450 to 500 KB). The widths are `PreviewSpec.widths`:
   each receiving screen's (from `AboutContent`, kept in `contact_screens`; 1080 when a phone didn't say) and this
   phone's, none wider than the picture, at most three. Each item gets its own key; its previews are sealed and kept in
   `MediaFiles` (the sender's in app storage, `media-sent`; what came in the cache, `media`). The message is a text
@@ -1135,9 +1135,22 @@ else has one, nor a Journal) is moved out of the cache (`MediaFiles.keepOriginal
 no-backup files), so neither Android nor Clear deletes it; once another holder is known it goes back to the cache.
 
 Talk keeps no copy of what it shares, so it reads each original again from where it was picked (2026-11-28, hen
-chose it over copies). **Talk asks for no photo permission** (2026-11-30, hen: "remove completely full photo access";
-`READ_MEDIA_*` and `ACCESS_MEDIA_LOCATION` are out of the manifest; the photo picker is Android's own and needs none; it
-hides a picture's place from the app, so a picked picture has none). What is shared is checked first
+chose it over copies). **Talk asks for no photo access** (2026-11-30, hen: "remove completely full photo access";
+`READ_MEDIA_*` is out of the manifest; the photo picker is Android's own and needs none).
+
+**Where it was taken, and every other detail, go along** (2026-12-26, hen: "i want the preview in talk will also have the
+location and every metadata", for everyone in the chat). Talk asks for `ACCESS_MEDIA_LOCATION` alone, once, with the
+first thing shared (`PhotoPlaces`): it opens no picture, but with it Android leaves the place in what is picked, and the
+file Talk reads is byte for byte the gallery's own (Android's photo picker still hides the place). Never
+`setRequireOriginal`: without the permission such a URI can't be opened. A picture's previews, cropped ones too, carry
+its EXIF tags written again (`PictureExif`: without the turn, the maker's notes and serial numbers) in the JPEG XL's
+`Exif` box (`JxlBoxes`), which Info, Save to Gallery and Journal read. A video's clip gets the place its original starts
+at, and the path of a film (`FilmPlaceTrack`), which Media3's Transformer drops: `Mp4Places` reads the points from the original and
+adds them to the finished clip. Settings › Storage › Send where my pictures were taken (`sendPlaces`, on) turns it off:
+previews and clips are made without places, and the permission is given back (`revokeSelfPermissionOnKill`, Talk starts
+again), so an original has none either. iOS doesn't do any of this yet.
+
+What is shared is checked first
 (`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
 (Samsung's Gallery, a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
@@ -2007,7 +2020,7 @@ leaves the phone.
   (`MediaCrypto.partKey`, or the voice message's), never a message's or a chat's.
 - **What goes** (`backup/BackupFiles.kt`): of a picture its biggest preview, of a video its 1080p clip, of both the original
   once it is on the server, and voice messages, sent and received. Not private messages, deleted ones, or ones not sent yet.
-  A preview names its original's SHA-256, so the original takes its place in Journal; a cropped picture's doesn't, as it
+  They carry the place and the camera's details, which Journal reads. A preview names its original's SHA-256, so the original takes its place in Journal; a cropped picture's doesn't, as it
   shows only a part.
 - **When** (`backup/JournalBackup.kt`): a whole look over the chats once connected to the server (at most every 10 minutes),
   5 seconds after new messages, and a few times while files wait. So on connecting, everything the server still has of the

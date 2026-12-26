@@ -1157,7 +1157,7 @@
 "crop_wait_original" = "התמונה המלאה עוד בדרך. נסו שוב בעוד רגע";
 "media_info_close" = "סגירת המידע";
 "media_info_original" = "המקור";
-"media_info_exif_later" = "נתוני ה־EXIF יוצגו כשהמקור יהיה בטלפון הזה.";
+"media_info_exif_later" = "הפרטים יוצגו כשהמקור יהיה בטלפון הזה.";
 "media_info_reading" = "קורא…";
 "media_info_no_exif" = "אין בקובץ נתוני EXIF.";
 "media_info_here" = "בטלפון הזה";
@@ -1301,6 +1301,15 @@
 "storage_waiting_none" = "אין מה להעלות";
 "storage_waiting_body" = "%1$@ MB";
 "storage_mine_note" = "המקורות נשארים בטלפון עד שהם עולים. העלאה שנקטעה ממשיכה מאותה נקודה.";
+"storage_places_section" = "איפה הם צולמו";
+"storage_places" = "שליחת המקום שבו התמונות שלי צולמו";
+"storage_places_body" = "כל תמונה וסרטון שלך מראים לכולם בצ'אט איפה הם צולמו, גם בבית שלך. סרט שצולם ב־Talk שומר גם את המסלול.";
+"storage_places_note" = "מה שכבר נשלח נשאר כמו שהוא. לצילום חי יש מתג משלו: הסיכה שבראש המצלמה.";
+"storage_places_refused" = "Android מסתיר את המקומות עד שמאשרים אותם ל־Talk בהגדרות הטלפון.";
+"storage_places_off_title" = "להפסיק לשלוח מקומות?";
+"storage_places_off_body" = "Talk ייסגר וייפתח מחדש, כדי ש־Android יסתיר ממנו את המקומות.";
+"storage_places_off_call" = "צריך קודם לסיים את השיחה: Talk צריך להיסגר ולהיפתח מחדש.";
+"storage_places_off" = "להפסיק לשלוח";
 "waiting_title" = "ממתינים להעלאה";
 "waiting_none" = "כל מקור ששיתפת כבר בשרת, או יעלה רק כשמישהו יבקש אותו.";
 "waiting_item" = "%1$@ · %2$@ MB · %3$@";

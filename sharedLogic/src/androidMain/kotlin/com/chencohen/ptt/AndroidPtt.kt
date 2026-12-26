@@ -138,7 +138,7 @@ private fun hub(context: Context): Messaging {
         mediaFiles = com.chencohen.ptt.media.AndroidMediaFiles(context.applicationContext),
     ).also {
         // Shared media (2026-11-28, hen): previews as wide as each screen, so this one's is told to contacts.
-        it.media.preparer = com.chencohen.ptt.media.AndroidMediaPreparer(context)
+        it.media.preparer = com.chencohen.ptt.media.AndroidMediaPreparer(context) { settings.sendPlaces }
         runCatching {
             val bounds = context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
             it.screenWidthPx = minOf(bounds.width(), bounds.height())

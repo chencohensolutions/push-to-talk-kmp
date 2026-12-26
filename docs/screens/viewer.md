@@ -99,7 +99,7 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
 - **Save to Gallery** (2026-12-24, hen: "add a button save to gallery near the share button"), an arrow into a tray
   between Share and ⓘ, on every picture and video. It copies the original, untouched, into Pictures/Talk or Movies/Talk,
   an entry Talk owns; an original still coming is waited for up to 10 s; without one it saves the preview (a picture's
-  as a JPEG with its date, a video's 1080p clip) and says "in preview quality". It turns while it saves, and goes on
+  as a JPEG with its date, place and camera, a video's 1080p clip) and says "in preview quality". It turns while it saves, and goes on
   when the viewer closes; teal while the copy is there, and a tap again takes it out. A saved preview turns white again
   once the original is here: a tap puts the original in its place. Not on my own that came from the Gallery, nor on a
   film still filmed. The rules are shared (`media/GallerySave.kt`), the copying `GalleryCopy` (the "talk_gallery"
@@ -108,8 +108,8 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   scrolling; back or a tap above it closes it. First a box saying what shows now ("Shown now: the preview 1080p",
   "…the original 4K"), the original's resolution and size, and Get the original while it is offered (2026-12-06, hen; the
   only place it is since 2026-12-11). *The original*: its size, type, taken time and place as shared, then
-  every EXIF tag the file has once the original is on this phone ("Its EXIF shows once the original is on this phone"
-  until then). *On this phone*: each preview (and a video's poster) made for it, with its size, type, bytes, whether
+  every EXIF tag the file has, once the original is on this phone; until then the ones the preview carries (2026-12-26,
+  hen), or "Its details show once the original is on this phone" for one sent before that, or a video. *On this phone*: each preview (and a video's poster) made for it, with its size, type, bytes, whether
   it is kept here and which one is drawn here; then the original: the file shared from this phone, a copy fetched here
   (its size), or not here; and, once it went up to the server for someone, until when the server keeps it, from
   the message's own days (`MediaSharing.onServerUntil`: its days less one, an older app's 30 less one), or that it

@@ -296,6 +296,9 @@ A row, "Storage Â· Cache size, low storage, streaming videos", opens Settings â€
   the phone. A video bigger than the cache limit always streams.
 - **My originals** (2026-12-06, hen: "the original will upload to server only when connected to charger and on wifi";
   "automatically upload original disabled by default"; `OriginalUploads.kt` in sharedLogic and androidApp):
+  **Send where my pictures were taken** (in its own card, on by default, 2026-12-26, hen): the place, and a film's path,
+  for everyone in the chat. Turning it on asks Android's leave when it is missing; turning it off closes and opens Talk
+  again (it says so first; not during a call). Film live has its own pin.
   **Upload my original pictures** (on by default, 2026-12-11, hen: "images should upload the original by default"): a
   picture's original goes up at once, on any network, so it opens sharp for everyone. **Upload my original videos**
   (`uploadOriginals`, off by default): videos and files I share go up to the server by themselves; under it, while on, **Only on

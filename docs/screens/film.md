@@ -260,7 +260,8 @@ a summary line at the end.
   the pictures and the sound: a point each second on the move, one in ten seconds standing still (`film/FilmPlace.kt`, `FilmPath`), under 1 MB an hour.
   Each has the time, the place, height, speed and accuracy, in Google's open camera motion format (CAMM, kind 6), so other programs can read it.
   A film begins with a point that says "not known" when there is none yet. Android's writer lets a track's last sample last as long as the one before it, so the gallery showed a film longer than it was;
-  the last place is written twice more just before the end (`endPlaces`).
+  the last place is written twice more just before the end (`endPlaces`). Sent again as an ordinary video, its 1080p clip keeps the path too
+  (2026-12-26, hen: "also the trace path location in video streams"; `Mp4Places`), unless Settings › Storage › Send where my pictures were taken is off.
 - **The pin at the top** (hen, 2026-12-22: "i want to see the location accuracy on screen and toggle") says to within how many metres the place is
   known; a tap turns the location off or on for both films and the photos, also while filming. Off while filming, the track says "not known"
   from there on; the starting place already written stays.

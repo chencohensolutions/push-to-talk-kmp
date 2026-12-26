@@ -1248,7 +1248,7 @@
     <string name="crop_wait_original">התמונה המלאה עוד בדרך. נסו שוב בעוד רגע</string>
     <string name="media_info_close">סגירת המידע</string>
     <string name="media_info_original">המקור</string>
-    <string name="media_info_exif_later">נתוני ה־EXIF יוצגו כשהמקור יהיה בטלפון הזה.</string>
+    <string name="media_info_exif_later">הפרטים יוצגו כשהמקור יהיה בטלפון הזה.</string>
     <string name="media_info_reading">קורא…</string>
     <string name="media_info_no_exif">אין בקובץ נתוני EXIF.</string>
     <string name="media_info_here">בטלפון הזה</string>
@@ -1392,6 +1392,15 @@
     <string name="storage_waiting_none">אין מה להעלות</string>
     <string name="storage_waiting_body">%1$s MB</string>
     <string name="storage_mine_note">המקורות נשארים בטלפון עד שהם עולים. העלאה שנקטעה ממשיכה מאותה נקודה.</string>
+    <string name="storage_places_section">איפה הם צולמו</string>
+    <string name="storage_places">שליחת המקום שבו התמונות שלי צולמו</string>
+    <string name="storage_places_body">כל תמונה וסרטון שלך מראים לכולם בצ\'אט איפה הם צולמו, גם בבית שלך. סרט שצולם ב־Talk שומר גם את המסלול.</string>
+    <string name="storage_places_note">מה שכבר נשלח נשאר כמו שהוא. לצילום חי יש מתג משלו: הסיכה שבראש המצלמה.</string>
+    <string name="storage_places_refused">Android מסתיר את המקומות עד שמאשרים אותם ל־Talk בהגדרות הטלפון.</string>
+    <string name="storage_places_off_title">להפסיק לשלוח מקומות?</string>
+    <string name="storage_places_off_body">Talk ייסגר וייפתח מחדש, כדי ש־Android יסתיר ממנו את המקומות.</string>
+    <string name="storage_places_off_call">צריך קודם לסיים את השיחה: Talk צריך להיסגר ולהיפתח מחדש.</string>
+    <string name="storage_places_off">להפסיק לשלוח</string>
     <string name="waiting_title">ממתינים להעלאה</string>
     <string name="waiting_none">כל מקור ששיתפת כבר בשרת, או יעלה רק כשמישהו יבקש אותו.</string>
     <string name="waiting_item">%1$s · %2$s MB · %3$s</string>

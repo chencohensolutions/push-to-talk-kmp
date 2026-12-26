@@ -14,6 +14,9 @@ import com.awxkee.jxlcoder.JxlChannelsConfiguration
 import com.awxkee.jxlcoder.JxlCoder
 import com.awxkee.jxlcoder.JxlCompressionOption
 import com.awxkee.jxlcoder.JxlEffort
+import com.chencohen.ptt.film.FileBytes
+import com.chencohen.ptt.film.FilmPlace
+import com.chencohen.ptt.film.Mp4Places
 import com.chencohen.ptt.messaging.MediaKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,10 +31,16 @@ import kotlin.math.roundToInt
  * (EXIF, or a video's own metadata), and for a picture or a video one JPEG XL preview per width asked for, upright, at
  * quality 95 (hen: "max", as Journal's previews). The file itself isn't copied: its URI is kept.
  *
- * Never through MediaStore.setRequireOriginal: Talk doesn't ask for ACCESS_MEDIA_LOCATION (2026-11-30), and without it
- * such a URI can't be opened at all (every video from the pictures and videos went as a plain file, 2026-12-01).
+ * The previews carry the original's EXIF ([PictureExif]) and a video's clip its place and its path ([Mp4Places])
+ * (2026-12-26, hen). Android leaves the place in what it gives Talk once it has ACCESS_MEDIA_LOCATION, the only thing of
+ * the photo library Talk asks for. Never through MediaStore.setRequireOriginal: without that permission such a URI can't
+ * be opened at all (every video from the pictures and videos went as a plain file, 2026-12-01).
  */
-class AndroidMediaPreparer(context: Context) : MediaPreparer {
+class AndroidMediaPreparer(
+    context: Context,
+    /** Whether what is sent says where it was taken (Settings › Storage). */
+    private val places: () -> Boolean = { true },
+) : MediaPreparer {
     private val app = context.applicationContext
     private val resolver: ContentResolver = app.contentResolver
 
@@ -124,7 +133,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
             }
         }.getOrNull() ?: return@withContext null
         val started = System.nanoTime()
-        val previews = previews(part, widths(keptAcross))
+        val previews = previews(part, widths(keptAcross), exifBlock(runCatching { openExif(uri) }.getOrNull()))
         part.recycle()
         Log.i(TAG, "Cropped ${crop.top}/${crop.bottom}/${crop.left}/${crop.right}: previews " + previews.joinToString { "${it.width}px ${it.bytes.size / 1024} KB" } + " in ${(System.nanoTime() - started) / 1_000_000} ms")
         PreparedCrop(previews)
@@ -191,7 +200,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
         }.getOrNull() ?: return null
         val width = (full.width / scale).roundToInt()
         val height = (full.height / scale).roundToInt()
-        val previews = previews(full, widths(width))
+        val previews = previews(full, widths(width), exifBlock(exif))
         full.recycle()
         val at = imageTakenWhere(uri, exif)
         return PreparedItem(
@@ -204,14 +213,27 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
     /** When and where the picture at [uri] was taken: its EXIF ([exif]), else the date the gallery has. */
     private fun imageTakenWhere(uri: Uri, exif: ExifInterface?): TakenWhere {
         val taken = exif?.let(::takenAt) ?: storeTakenAt(uri)?.let { at -> at to java.util.TimeZone.getDefault().getOffset(at) / 60_000 }
-        val place = exif?.let { e -> FloatArray(2).takeIf { @Suppress("DEPRECATION") e.getLatLong(it) }?.let { doubleArrayOf(it[0].toDouble(), it[1].toDouble()) } }
+        val place = exif?.let(::placeOf)
         Log.i(TAG, "picked ${uri.authority}: exif ${exif != null}, taken ${taken != null}, place ${place != null}")
         return TakenWhere(
             takenAt = taken?.first ?: 0, takenOffsetMin = taken?.second ?: 0,
             latE7 = place?.let { (it[0] * 1e7).roundToInt() } ?: 0, lonE7 = place?.let { (it[1] * 1e7).roundToInt() } ?: 0,
-            hasPlace = place != null && !(place[0] == 0.0 && place[1] == 0.0),
+            hasPlace = place != null,
         )
     }
+
+    /** Where a picture was taken; null when it isn't known, or not to be said. A place Android took out reads as 0, 0. */
+    private fun placeOf(exif: ExifInterface): DoubleArray? {
+        if (!places()) return null
+        val at = FloatArray(2)
+        @Suppress("DEPRECATION")
+        if (!exif.getLatLong(at) || at[0] == 0f && at[1] == 0f) return null
+        return doubleArrayOf(at[0].toDouble(), at[1].toDouble())
+    }
+
+    /** What the original says about itself, for its previews. */
+    private fun exifBlock(exif: ExifInterface?): ByteArray? =
+        exif?.let { e -> runCatching { PictureExif.of(place = placeOf(e) != null) { e.getAttribute(it) } }.onFailure { Log.w(TAG, "no EXIF for the previews", it) }.getOrNull() }
 
     override suspend fun takenWhere(source: String): TakenWhere? = withContext(Dispatchers.IO) {
         val uri = Uri.parse(source)
@@ -222,7 +244,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(app, uri)
-                    val place = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::iso6709)
+                    val place = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::iso6709)?.takeIf { places() }
                     TakenWhere(
                         takenAt = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(::videoTakenAt) ?: 0,
                         latE7 = place?.let { (it.first * 1e7).roundToInt() } ?: 0, lonE7 = place?.let { (it.second * 1e7).roundToInt() } ?: 0,
@@ -274,7 +296,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
             val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             val (width, height) = if (rotation == 90 || rotation == 270) h to w else w to h
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-            val place = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::iso6709)
+            val place = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::iso6709)?.takeIf { places() }
             val taken = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(::videoTakenAt)
             // Its first picture stands for it in the chat until its clip plays, and where there is none.
             val wanted = widths(width).maxOrNull() ?: width
@@ -358,6 +380,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
                 }
             }
             if (!made || !out.exists() || out.length() == 0L) return null
+            if (places()) addPlaces(uri, out)
             val (w, h) = uprightSize(out) ?: (width to height)
             val size = out.length()
             Log.i(TAG, "Clip ${w}x$h, ${size / 1024} KB for ${durationMs / 1000} s in ${(System.nanoTime() - started) / 1_000_000} ms")
@@ -365,6 +388,53 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
             return PreparedClip(w, h, size, "video/mp4", open = { withContext(Dispatchers.IO) { FileReader(out) } }, dispose = { out.delete() })
         } finally {
             if (!handed) out.delete()
+        }
+    }
+
+    /** Puts where the video at [uri] was filmed, and its path if it has one, into its clip [out], which is as it was if that can't be done. */
+    private fun addPlaces(uri: Uri, out: java.io.File) {
+        val added = runCatching {
+            val retriever = MediaMetadataRetriever()
+            val start = try {
+                retriever.setDataSource(app, uri)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::iso6709)
+            } finally {
+                retriever.release()
+            }
+            val way = resolver.openFileDescriptor(uri, "r")?.use { fd ->
+                java.io.FileInputStream(fd.fileDescriptor).channel.use { Mp4Places.read(ChannelBytes(it)) }
+            }.orEmpty()
+            java.io.RandomAccessFile(out, "r").use { f -> Mp4Places.add(ChannelBytes(f.channel), way, start?.let { FilmPlace(it.first, it.second) }) }
+                ?.also { Log.i(TAG, "The clip's place: ${start != null}, ${way.size} along its way") }
+        }.onFailure { Log.w(TAG, "no place for the clip", it) }.getOrNull() ?: return
+        // From here a failure leaves half a file: it is the clip's own.
+        java.io.RandomAccessFile(out, "rw").use { f ->
+            val size = f.length()
+            val grew = added.moov.size - (added.moovEnd - added.moovAt)
+            f.setLength(size + grew + added.places.size)
+            val buffer = ByteArray(1 shl 20)
+            var end = size
+            while (end > added.moovEnd) {
+                val n = minOf(buffer.size.toLong(), end - added.moovEnd).toInt()
+                f.seek(end - n)
+                f.readFully(buffer, 0, n)
+                f.seek(end - n + grew)
+                f.write(buffer, 0, n)
+                end -= n
+            }
+            f.seek(added.moovAt)
+            f.write(added.moov)
+            f.seek(size + grew)
+            f.write(added.places)
+        }
+    }
+
+    private class ChannelBytes(private val channel: java.nio.channels.FileChannel) : FileBytes {
+        override val size: Long = channel.size()
+        override fun read(at: Long, n: Int): ByteArray {
+            val into = java.nio.ByteBuffer.allocate(n)
+            while (into.hasRemaining() && channel.read(into, at + into.position()) >= 0) Unit
+            return into.array().copyOf(into.position())
         }
     }
 
@@ -406,13 +476,13 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
     /** The scale (at most 1) that makes a picture [width] pixels wide (upright) [most] wide. */
     private fun fit(width: Int, most: Int): Double = minOf(1.0, most.toDouble() / width.coerceAtLeast(1))
 
-    /** [picture] (upright) as one JPEG XL per width, none wider than it. */
-    private fun previews(picture: Bitmap, wanted: List<Int>): List<PreparedPreview> = wanted.mapNotNull { w ->
+    /** [picture] (upright) as one JPEG XL per width, none wider than it, each with [exif]. */
+    private fun previews(picture: Bitmap, wanted: List<Int>, exif: ByteArray? = null): List<PreparedPreview> = wanted.mapNotNull { w ->
         val scaled = if (w >= picture.width) picture else Bitmap.createScaledBitmap(picture, w, PreviewSpec.heightAt(picture.width, picture.height, w), true)
         val bytes = runCatching {
             JxlCoder.encode(scaled, JxlChannelsConfiguration.RGB, JxlCompressionOption.LOSSY, JxlEffort.SQUIRREL, quality = QUALITY)
         }.onFailure { Log.w(TAG, "JPEG XL encoding failed", it) }.getOrNull()
-        val preview = bytes?.let { PreparedPreview(scaled.width, scaled.height, it) }
+        val preview = bytes?.let { PreparedPreview(scaled.width, scaled.height, if (exif == null) it else JxlBoxes.withExif(it, exif)) }
         if (scaled !== picture) scaled.recycle()
         preview
     }
