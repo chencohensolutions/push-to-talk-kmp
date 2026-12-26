@@ -1142,7 +1142,8 @@ chose it over copies). **Talk asks for no photo access** (2026-11-30, hen: "remo
 location and every metadata", for everyone in the chat). Android takes the place out of
 what a gallery or another app gives Talk until `ACCESS_MEDIA_LOCATION` is allowed (`PhotoPlaces`, asked for once, with the
 first thing shared). Android words the question as "access photos and videos", though no `READ_MEDIA_*` comes with it and
-the photo library stays closed to Talk; "limited access" lasts only until Talk stops. Never
+the photo library stays closed to Talk after "Allow all" (after "limited access" it could read the pictures chosen there;
+it never looks). Android adds `READ_MEDIA_VISUAL_USER_SELECTED` by itself, which alone also keeps the place in. Never
 through `setRequireOriginal`: when the permission was refused, such a URI can't be opened. Android's own photo picker takes the place out whatever is allowed,
 unless it is asked to offer it (`PickWithPlaces`), which needs no permission. A picture's previews,
 cropped ones too, carry its EXIF tags written again (`PictureExif`: without the turn, the maker's notes and serial

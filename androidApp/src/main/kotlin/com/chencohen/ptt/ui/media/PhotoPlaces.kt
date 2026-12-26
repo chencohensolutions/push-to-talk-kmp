@@ -16,8 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 /**
  * Where a picked picture or video was taken (2026-12-26, hen: "the preview in talk will also have the location", for
  * everyone in the chat). Android takes the place out of what a gallery or another app gives Talk until
- * ACCESS_MEDIA_LOCATION is allowed. Its question says "access photos and videos", but nothing in the photo library can be
- * read with it. Asked for once, with the first thing shared, and again by the switch in Settings › Storage.
+ * ACCESS_MEDIA_LOCATION is allowed. Its question says "access photos and videos", but "Allow all" opens
+ * nothing in the photo library to Talk ("limited access", the pictures chosen there). Asked for once, with the first thing shared, and again by the switch in Settings › Storage.
  */
 internal object PhotoPlaces {
     const val PERMISSION = Manifest.permission.ACCESS_MEDIA_LOCATION
@@ -25,7 +25,12 @@ internal object PhotoPlaces {
 
     private fun prefs(context: Context) = context.getSharedPreferences("talk_photo_places", Context.MODE_PRIVATE)
 
-    fun allowed(context: Context) = context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
+    /**
+     * Whether Android leaves the place in. After "limited access" [PERMISSION] is gone once Talk stops, but the other one,
+     * which Android gives with it by itself, stays, and is enough.
+     */
+    fun allowed(context: Context) = listOf(PERMISSION, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        .any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     fun asked(context: Context) = prefs(context).getBoolean(ASKED, false)
 
