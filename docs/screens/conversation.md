@@ -836,7 +836,8 @@ the writing bubble's from before.
   its badges as they were; with words in it, the pill gives way. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
   with **Gallery, Camera, Film live, File and Send one of your faces** in one row, each a round coloured button with its word under
-  it (`chat-attach-gallery`, `-camera`, `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md)). The colours are the chat colours' violet,
+  it (`chat-attach-gallery`, `-camera`, `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md), which takes the words in the box along as the message that goes with the film,
+  and gives them back when nothing was streamed). The colours are the chat colours' violet,
   pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), the same in both themes. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.

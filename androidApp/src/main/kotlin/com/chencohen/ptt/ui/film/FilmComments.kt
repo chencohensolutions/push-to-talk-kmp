@@ -145,6 +145,7 @@ internal class FilmTalk(context: Context, val chat: String, val film: String, va
     var writing by mutableStateOf(false)
         private set
     var answers by mutableStateOf<LiveComment?>(null)
+        private set
 
     val seen: Boolean get() = view.seen(now)
 
@@ -156,10 +157,18 @@ internal class FilmTalk(context: Context, val chat: String, val film: String, va
     }
 
     fun write(to: LiveComment?) {
-        answers = to?.takeIf { !it.mine }
+        answers = to?.takeIf(::answered)
         writing = true
         change { writing(true, it) }
     }
+
+    /** While writing: to [comment] instead; on the same one, or one that can't be answered, to everyone. */
+    fun answer(comment: LiveComment) {
+        answers = comment.takeIf { answered(it) && it.id != answers?.id }
+    }
+
+    /** Mine aren't answered, and the film's own words are to everyone, as a comment is. */
+    private fun answered(comment: LiveComment) = !comment.mine && comment.id != film
 
     fun stopWriting() {
         if (!writing) return
@@ -245,6 +254,9 @@ internal class FilmFolk(private val fills: (String) -> Color, private val names:
     /** [user]'s bubble ("" mine), in its deep shade: its words are white. */
     fun fill(user: String) = fills(user)
     fun name(user: String) = names(user)
+
+    /** The same see-through, over a picture as bright as [light]. */
+    fun fill(user: String, light: Float): Color = CommentShade.over(light).let { lerp(fill(user), Color.Black, it.deeper).copy(alpha = it.alpha) }
 }
 
 @Composable
@@ -276,7 +288,8 @@ internal fun rememberFilmFolk(chat: String): FilmFolk {
 /** Their bubbles where no colour was chosen: the dark page's raised grey. */
 private val THEIRS = Color(0xFF1E2725)
 
-private val WORDS = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, shadow = Shadow(Color(0x99000000), Offset(0f, 1f), 3f))
+/** A comment's words. */
+internal val WORDS = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, shadow = Shadow(Color(0x99000000), Offset(0f, 1f), 3f))
 
 /**
  * The list, in the box [modifier] gives it. [light]: how bright the picture under it is. [lines] of each at most; [picked]: the one
@@ -376,9 +389,7 @@ private fun Newest(talk: FilmTalk, modifier: Modifier) {
 
 @Composable
 private fun CommentRow(c: LiveComment, folk: FilmFolk, light: Float, lines: Int, picked: Boolean, modifier: Modifier, tap: () -> Unit) {
-    val shade = CommentShade.over(light)
-    val base = folk.fill(c.user)
-    val fill = lerp(base, Color.Black, shade.deeper).copy(alpha = shade.alpha)
+    val fill = folk.fill(c.user, light)
     val round = 12.dp
     val near = 4.dp
     val shape = if (c.mine) RoundedCornerShape(round, if (c.first) round else near, if (c.last) round else near, round)
@@ -450,54 +461,68 @@ internal fun FilmWriteButton(talk: FilmTalk, modifier: Modifier) {
     }
 }
 
+/** What [content] is lies as the app's language does, though the camera's screen is left to right in every one. */
+@Composable
+internal fun OwnSides(content: @Composable () -> Unit) {
+    val direction = if (LocalConfiguration.current.layoutDirection == View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
+}
+
 /** Where a comment is written, over the keyboard: Enter sends it, the arrow at its end begins a new line. It grows up. */
 @Composable
 internal fun FilmWriteBox(talk: FilmTalk, folk: FilmFolk, modifier: Modifier) = Box(modifier, Alignment.BottomCenter) {
-    val direction = if (LocalConfiguration.current.layoutDirection == View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
-    CompositionLocalProvider(LocalLayoutDirection provides direction) {
-        val focus = remember { FocusRequester() }
-        val keyboard = LocalSoftwareKeyboardController.current
-        LaunchedEffect(Unit) {
-            focus.requestFocus()
-            keyboard?.show()
-        }
-        fun newLine() {
-            if (talk.words.text.isBlank()) return
-            val next = MessageBar.newLine(talk.words.text, talk.words.selection.start, talk.words.selection.end)
-            talk.typed(TextFieldValue(next.text, TextRange(next.caret)))
-        }
-        val to = talk.answers
-        val hint = if (to != null) stringResource(R.string.film_comment_answer, folk.name(to.user)) else stringResource(R.string.film_comment_hint)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).background(FilmColors.Card, RoundedCornerShape(22.dp)).border(1.5.dp, FilmColors.Go, RoundedCornerShape(22.dp)).padding(start = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    val to = talk.answers
+    val hint = if (to != null) stringResource(R.string.film_comment_answer, folk.name(to.user)) else stringResource(R.string.film_comment_hint)
+    OwnSides {
+        WriteBox(talk.words, talk::typed, hint, "film-comment", talk::send) {
             if (to != null) {
                 FilmIcon(FilmIcons.Answer, 15.dp, FilmColors.Second)
                 Avatar(to.user, 20.dp, folk.name(to.user))
                 Spacer(Modifier.width(8.dp))
             }
-            BasicTextField(
-                talk.words, talk::typed,
-                Modifier.weight(1f).padding(vertical = 10.dp).focusRequester(focus)
-                    // A keyboard with keys, as in the chat: Enter sends, Shift+Enter breaks the line.
-                    .onPreviewKeyEvent { e ->
-                        val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
-                        if (enter && e.type == KeyEventType.KeyDown) { if (e.isShiftPressed) newLine() else if (talk.words.text.isNotBlank()) talk.send() }
-                        enter
-                    }
-                    .testTag("film-comment-box").semantics { contentDescription = hint },
-                textStyle = WORDS.copy(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp, shadow = null), cursorBrush = SolidColor(FilmColors.Go), maxLines = 3,
-                // The keyboard never takes the whole screen sideways: the film has to be seen.
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send, platformImeOptions = PlatformImeOptions("nm")),
-                keyboardActions = KeyboardActions(onSend = { talk.send() }),
-                decorationBox = { field -> Box { if (talk.words.text.isEmpty()) Words(hint, FilmType.Row.copy(fontWeight = FontWeight.Normal), color = FilmColors.Muted); field() } },
-            )
-            val line = stringResource(R.string.chat_new_line)
-            Box(
-                Modifier.size(44.dp).testTag("film-comment-line").semantics { contentDescription = line }.press { newLine() },
-                Alignment.Center,
-            ) { FilmIcon(FilmIcons.NewLine, 19.dp, FilmColors.Second) }
         }
+    }
+}
+
+/** The box over the keyboard, with the focus from the start: a comment's, and the message's that goes with a film. [tag]: its tags' beginning; [lead]: before the words. */
+@Composable
+internal fun WriteBox(words: TextFieldValue, typed: (TextFieldValue) -> Unit, hint: String, tag: String, send: () -> Unit, lead: @Composable () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        keyboard?.show()
+    }
+    fun newLine() {
+        if (words.text.isBlank()) return
+        val next = MessageBar.newLine(words.text, words.selection.start, words.selection.end)
+        typed(TextFieldValue(next.text, TextRange(next.caret)))
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).background(FilmColors.Card, RoundedCornerShape(22.dp)).border(1.5.dp, FilmColors.Go, RoundedCornerShape(22.dp)).padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        lead()
+        BasicTextField(
+            words, typed,
+            Modifier.weight(1f).padding(vertical = 10.dp).focusRequester(focus)
+                // A keyboard with keys, as in the chat: Enter sends, Shift+Enter breaks the line.
+                .onPreviewKeyEvent { e ->
+                    val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
+                    if (enter && e.type == KeyEventType.KeyDown) { if (e.isShiftPressed) newLine() else if (words.text.isNotBlank()) send() }
+                    enter
+                }
+                .testTag("$tag-box").semantics { contentDescription = hint },
+            textStyle = WORDS.copy(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp, shadow = null), cursorBrush = SolidColor(FilmColors.Go), maxLines = 3,
+            // The keyboard never takes the whole screen sideways: the film has to be seen.
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send, platformImeOptions = PlatformImeOptions("nm")),
+            keyboardActions = KeyboardActions(onSend = { send() }),
+            decorationBox = { field -> Box { if (words.text.isEmpty()) Words(hint, FilmType.Row.copy(fontWeight = FontWeight.Normal), color = FilmColors.Muted); field() } },
+        )
+        val line = stringResource(R.string.chat_new_line)
+        Box(
+            Modifier.size(44.dp).testTag("$tag-line").semantics { contentDescription = line }.press { newLine() },
+            Alignment.Center,
+        ) { FilmIcon(FilmIcons.NewLine, 19.dp, FilmColors.Second) }
     }
 }

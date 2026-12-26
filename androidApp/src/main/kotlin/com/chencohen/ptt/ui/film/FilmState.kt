@@ -98,6 +98,8 @@ data class FilmState(
     val test: Boolean = false,
     /** Whom the live film goes to, by name. */
     val to: String = "",
+    /** The message that goes with the next live film, as it is written now; it empties once a film took it. */
+    val caption: String = "",
     /** The live film's chat, and its message and film there, which its comments answer; "" while nothing is live. */
     val chat: String = "",
     val film: String = "",
@@ -119,6 +121,8 @@ interface FilmActions {
     val exposureNow: FilmExposure
     fun choose(choice: FilmChoice)
     fun touch(spot: FilmSpot, hold: Boolean)
+    /** The message that goes with the live film is [words] now. */
+    fun caption(words: String)
     fun film()
     /** To the front camera, or back; a film goes on in the same file. */
     fun flip()

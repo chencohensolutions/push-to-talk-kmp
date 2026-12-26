@@ -1933,6 +1933,10 @@
 "film_comment_hint" = "כתיבת תגובה…";
 "film_comment_answer" = "תשובה אל %1$@…";
 "film_comment_back" = "חזרה לתמונה המלאה";
+"film_caption_hint" = "הודעה אל %1$@…";
+"film_caption_goes" = "נשלחת אל %1$@ עם הסרט";
+"film_caption_told" = "נשלחת עם הסרט · הקשה לשינוי";
+"film_caption_clear" = "הסרת ההודעה";
 "film_more_behind" = "+%1$ld · עד %2$@ שנ׳ פיגור";
 "film_nobody" = "אין צופים עכשיו";
 "film_flip" = "מעבר למצלמה השנייה";

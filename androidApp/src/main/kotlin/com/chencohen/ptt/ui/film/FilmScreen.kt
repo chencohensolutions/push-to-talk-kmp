@@ -145,7 +145,9 @@ fun FilmScreen(state: FilmState, camera: FilmActions, edges: FilmEdges, film: ()
         var high by remember { mutableFloatStateOf(0f) }
         Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { wide = it.width / density; high = it.height / density }) {
             if (wide > 0 && high > 0) {
-                val places = remember(wide, high, edges, state.zooms.size) { FilmPlaces(wide, high, edges.left, edges.top, edges.right, edges.bottom, state.zooms.size) }
+                // A message can go with it only when it goes to a chat live.
+                val message = state.chat.isNotEmpty() && state.choice.live
+                val places = remember(wide, high, edges, state.zooms.size, message) { FilmPlaces(wide, high, edges.left, edges.top, edges.right, edges.bottom, state.zooms.size, message) }
                 Screen(state, camera, places, edges, film, close, light, picture)
             }
         }
@@ -180,7 +182,9 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
     val folk = rememberFilmFolk(state.chat)
     val pushes = if (talk != null) rememberPushes(state.chat) else null
     val talk0 by rememberUpdatedState(talk)
-    val writes = writePlaces(talk, places, edges)
+    // The message that goes with it, before filming.
+    val caption = remember(camera) { FilmCaption(camera::caption) }
+    val writes = writePlaces(talk?.writing == true || caption.writing, places, edges) { talk?.stopWriting(); caption.close() }
     val taps = remember { Taps() }
 
     LaunchedEffect(Unit) {
@@ -241,7 +245,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
             talk?.change { pictureTapped(it) }
             puts
         }
-        // While a comment is written only the film, the comments and the box are there; the rest waits as it was.
+        // While a comment or the film's message is written only the film, the comments and the box are there; the rest waits as it was.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (writes != null) 0f else 1f }) {
         Shades(places)
         if (grid) Grid(places.picture(choice.whole))
@@ -298,7 +302,10 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
         }
         Ruler(hands, places, slid ?: open, if (slid != null) pull else null)
         Strips(state, camera, places, if (talk != null) places.talk.list.y - 4 else places.stripsBottom, hidden = open != null || slid != null)
-        GoAndStop(state, places, least, hinted = open == null && slid == null, film)
+        GoAndStop(state, places, least, hinted = open == null && slid == null && (places.wide || !places.message), film)
+        if (places.message && !state.filming && !state.ending && writes == null) {
+            FilmCaptionBox(caption, state.caption, state.to, folk, places.messages, brightness(state.caption.isNotBlank(), places.messages.written, light)) { camera.caption("") }
+        }
         AnimatedVisibility(state.filming, enter = fadeIn(tween(MOVE)) + scaleIn(tween(MOVE), 0.6f), exit = fadeOut(tween(MOVE))) {
             Box(Modifier.fillMaxSize()) {
                 Mark(state, places, less) { open = null; touch.performHapticFeedback(HapticFeedbackType.LongPress); camera.mark() }
@@ -324,7 +331,9 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
         // Its own pill over the shade, so it closes what it opened.
         if (settings) SettingsPill(state, true, Modifier.align(Alignment.TopStart), places) { settings = false }
         }
-        if (talk != null && writes != null) Writing(talk, folk, pushes, state, writes)
+        if (writes != null) {
+            if (talk != null) Writing(talk, folk, pushes, state, writes) else WritingCaption(caption, state, writes)
+        }
     }
 }
 
@@ -335,9 +344,12 @@ private class Taps {
 
 /** How bright the picture under the comments is, looked at once a second while they are seen. */
 @Composable
-internal fun brightness(talk: FilmTalk, box: FilmBox, look: suspend (FilmBox) -> Float?): Float {
+internal fun brightness(talk: FilmTalk, box: FilmBox, look: suspend (FilmBox) -> Float?): Float = brightness(talk.seen && talk.shown.isNotEmpty(), box, look)
+
+/** The same under anything in [box], while it is [seen]. */
+@Composable
+private fun brightness(seen: Boolean, box: FilmBox, look: suspend (FilmBox) -> Float?): Float {
     var found by remember { mutableFloatStateOf(0.5f) }
-    val seen = talk.seen && talk.shown.isNotEmpty()
     val asks by rememberUpdatedState(look)
     LaunchedEffect(seen, box) {
         while (seen) {
@@ -350,18 +362,18 @@ internal fun brightness(talk: FilmTalk, box: FilmBox, look: suspend (FilmBox) ->
 }
 
 /**
- * Where all is while a comment is written, null while none is: by how much the keyboard takes in the end, so the film's picture
- * moves once. The keyboard put away puts the box away too.
+ * Where all is while a comment, or the message that goes with the film, is written ([writing]), null while none is: by how much
+ * the keyboard takes in the end, so the film's picture moves once. The keyboard put away puts the box away too ([stop]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun writePlaces(talk: FilmTalk?, places: FilmPlaces, edges: FilmEdges): FilmWritePlaces? {
+private fun writePlaces(writing: Boolean, places: FilmPlaces, edges: FilmEdges, stop: () -> Unit): FilmWritePlaces? {
     val density = LocalDensity.current
     val keyboard = WindowInsets.imeAnimationTarget.getBottom(density) / density.density
-    val writing = talk?.writing == true
+    val stops by rememberUpdatedState(stop)
     var up by remember(writing) { mutableStateOf(false) }
-    LaunchedEffect(writing, keyboard > 0) { if (writing) { if (keyboard > 0) up = true else if (up) talk?.stopWriting() } }
-    BackHandler(writing) { talk?.stopWriting() }
+    LaunchedEffect(writing, keyboard > 0) { if (writing) { if (keyboard > 0) up = true else if (up) stops() } }
+    BackHandler(writing) { stops() }
     if (!writing) return null
     return remember(places, edges, keyboard) { FilmWritePlaces.of(places.width, places.height, edges.left, edges.top, edges.right, keyboard) }
 }
@@ -369,17 +381,7 @@ private fun writePlaces(talk: FilmTalk?, places: FilmPlaces, edges: FilmEdges): 
 /** A comment is written: the whole film small, what is said beside it, and the box over the keyboard. Filming goes on. */
 @Composable
 private fun Writing(talk: FilmTalk, folk: FilmFolk, pushes: FilmPushes?, state: FilmState, at: FilmWritePlaces) {
-    val small = at.film
-    // What waits under this answers nothing, Stop least of all.
-    Box(Modifier.fillMaxSize().press {})
-    // The camera's picture has square corners and can't be cut: what is round it is drawn over them.
-    Canvas(Modifier.at(small)) {
-        val round = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(12.dp.toPx()))) }
-        clipPath(round, ClipOp.Difference) { drawRect(Color.Black) }
-        drawPath(round, FilmColors.Outline, style = Stroke(1.dp.toPx()))
-    }
-    val back = stringResource(R.string.film_comment_back)
-    Box(Modifier.at(small).testTag("film-write-back").semantics { contentDescription = back }.press { talk.stopWriting() }) {
+    SmallFilm(at.film, { talk.stopWriting() }) {
         Row(
             Modifier.align(Alignment.TopStart).padding(6.dp).height(22.dp).background(if (state.paused) FilmColors.Deep else FilmColors.Live, CircleShape).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -388,15 +390,39 @@ private fun Writing(talk: FilmTalk, folk: FilmFolk, pushes: FilmPushes?, state: 
             if (!state.paused) Box(Modifier.size(6.dp).background(FilmColors.LiveDot, CircleShape))
             Words(stringResource(if (state.paused) R.string.film_paused else R.string.film_live_time, time), FilmType.Tiny)
         }
-        Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).background(FilmColors.Deep, CircleShape), Alignment.Center) { FilmIcon(FilmIcons.Grow, 15.dp) }
     }
     // Black under them: no picture to read against.
     FilmCommentList(
         talk, folk, 0f, Modifier.at(at.list), lines = 1, picked = talk.answers?.id,
-        tap = { c -> talk.answers = if (c.mine || c.id == talk.answers?.id) null else c }, beside = {},
+        tap = talk::answer, beside = {},
     )
     FilmWriteBox(talk, folk, Modifier.at(FilmBox(at.box.x, at.box.bottom - 100, at.box.width, 100f)))
     if (pushes != null) FilmPeople(state.chat, pushes, folk, at.push, at.small, null, touch = true)
+}
+
+/** The message that goes with the film is written: the whole picture small and the box over the keyboard. The slide isn't there, so nothing starts by mistake. */
+@Composable
+private fun WritingCaption(caption: FilmCaption, state: FilmState, at: FilmWritePlaces) {
+    SmallFilm(at.film, caption::close) {}
+    FilmCaptionWrite(caption, state.to, FilmBox(at.box.x, at.box.bottom - 126, at.box.width, 126f))
+}
+
+/** The camera's whole picture small, over the keyboard: a tap on it goes [back]. [over]: what stands on it. */
+@Composable
+private fun SmallFilm(small: FilmBox, back: () -> Unit, over: @Composable BoxScope.() -> Unit) {
+    // What waits under this answers nothing, Stop least of all.
+    Box(Modifier.fillMaxSize().press {})
+    // The camera's picture has square corners and can't be cut: what is round it is drawn over them.
+    Canvas(Modifier.at(small)) {
+        val round = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(12.dp.toPx()))) }
+        clipPath(round, ClipOp.Difference) { drawRect(Color.Black) }
+        drawPath(round, FilmColors.Outline, style = Stroke(1.dp.toPx()))
+    }
+    val label = stringResource(R.string.film_comment_back)
+    Box(Modifier.at(small).testTag("film-write-back").semantics { contentDescription = label }.press(press = back)) {
+        over()
+        Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).background(FilmColors.Deep, CircleShape), Alignment.Center) { FilmIcon(FilmIcons.Grow, 15.dp) }
+    }
 }
 
 private class Fingers {
