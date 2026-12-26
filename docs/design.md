@@ -1151,7 +1151,7 @@ numbers) in the JPEG XL's `Exif` box (`JxlBoxes`), which Info, Save to Gallery a
 place its original starts at, and the path of a film (`FilmPlaceTrack`), which Media3's Transformer drops: `Mp4Places`
 reads the points from the original and adds them to the finished clip. Settings › Storage › Send where my pictures were
 taken (`sendPlaces`, on) turns it off: every picture and video shared is then copied first, and the place written over
-with zeros in the copy (`SharedSources`: the EXIF's GPS values, XMP's, a video's starting place and its path;
+in the copy (`SharedSources`: the EXIF's GPS values, XMP's, a video's starting place and its path;
 `PlaceEraser`, `Mp4Places.hide`), so the original that goes up has none either; one it can't be taken out of isn't
 sent. Such a copy isn't byte for byte the gallery's, so Journal may keep it beside the phone's own. iOS doesn't do any of
 this yet.

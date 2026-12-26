@@ -42,14 +42,14 @@ object Mp4Places {
         val moov = found.bytes
         val out = ArrayList<Patch>()
         out += PlaceEraser.words(file, found.at, found.at + moov.data.size)
-        fun loci(of: Box) {
+        fun boxed(of: Box) {
             for (b in moov.boxes(of.from, of.to)) when (b.name) {
-                "loci" -> out += Patch(found.at + b.at + 4, "free".encodeToByteArray() + ByteArray(b.to - b.from))
-                "udta", "trak" -> loci(b)
+                XYZ, "loci" -> out += Patch(found.at + b.at + 4, "free".encodeToByteArray() + ByteArray(b.to - b.from))
+                "udta", "trak" -> boxed(b)
             }
         }
         val top = moov.boxes(0, moov.data.size).first()
-        loci(top)
+        boxed(top)
         val path = path(moov) { _, at -> out += Patch(at, FilmPlaceTrack.sample(null)) }
         check(!path || moov.child(top, "mvex") == null) { "a film in pieces, with its path" }
         return out

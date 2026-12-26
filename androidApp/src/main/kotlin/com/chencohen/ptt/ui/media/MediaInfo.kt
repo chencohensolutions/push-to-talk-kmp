@@ -247,13 +247,18 @@ private fun exifOf(preview: ByteArray): List<kotlin.Pair<String, String>> = runC
     JxlBoxes.exif(preview)?.let { JxlBoxes.jpegHead(it, end = true) }?.let { read(ExifInterface(it.inputStream())) }
 }.getOrNull().orEmpty()
 
-private fun read(exif: ExifInterface): List<kotlin.Pair<String, String>> =
-    ExifInterface::class.java.fields
+private fun read(exif: ExifInterface): List<kotlin.Pair<String, String>> {
+    // A place written over (Settings › Storage) leaves its tags behind, at zero.
+    @Suppress("DEPRECATION")
+    val place = FloatArray(2).let { exif.getLatLong(it) && (it[0] != 0f || it[1] != 0f) }
+    return ExifInterface::class.java.fields
         .filter { it.name.startsWith("TAG_") && it.type == String::class.java }
         .mapNotNull { field -> (field.get(null) as? String) }
         .distinct()
+        .filter { place || !it.startsWith("GPS") }
         .mapNotNull { tag -> exif.getAttribute(tag)?.trim()?.takeIf { it.isNotEmpty() && it.length < 200 }?.let { tag to it } }
         .sortedBy { it.first }
+}
 
 private val Teal = Color(0xFF5CC1B5)
 private val Faint = Color(0x99FFFFFF)

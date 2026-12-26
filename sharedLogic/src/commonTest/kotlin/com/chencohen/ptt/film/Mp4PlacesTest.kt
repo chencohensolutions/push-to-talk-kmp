@@ -95,7 +95,7 @@ class Mp4PlacesTest {
         val read = Mp4Places.read(InMemory(hidden))
         assertEquals(4, read.size)
         assertTrue(read.all { FilmPlaceTrack.read(it.sample) == null })
-        assertTrue(hidden.decodeToString().contains("+00.0000+000.0000/"))
+        assertTrue(hidden.none { it == 0xA9.toByte() }, "no box for a place, not even one at 0, 0")
         assertTrue(Mp4Places.hide(InMemory(clip)).isEmpty())
     }
 
