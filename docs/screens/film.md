@@ -11,6 +11,9 @@ camera app or a shared screen.
 Slide to go live, hold Stop to end. Leaving the screen or locking the phone ends the film too; Back does nothing while filming, so a hand at the
 edge can't end it. What was chosen is remembered (`FilmKept`), but never that the live film was off.
 
+- **Whom it is streamed to** (hen, 2026-12-26: "when filming live i want to see which contact or group im streaming, it said only 'live'"): the contact's or
+  group's name is in the teal pill with the time, "LIVE 12:40 · Family", which stays readable when the rest dims. A long name is cut there, and the pill's card has it whole. While the live is
+  paused, "Live to Family" is under the time instead. Filming only the original, no name shows.
 - **"4.8 Mbit/s · 0.6 s behind"** under the time (hen: "i want to be able to see the streaming speed, and how much seconds the server
   behind"): what goes up now, and how long ago the newest moment the server has was filmed. A fifth of a second is sent as soon as it
   is filmed, so about half a second is usual. Orange when it keeps falling behind.
@@ -187,7 +190,7 @@ The screen is hen's chosen design (A of Fable's camera mocks, 2026-12-22; drawin
 | Before filming and during it: natural sound, test numbers | `film-natural`, `film-show-numbers` |
 | While filming: the chip, Pause, Resume, the live film's bitrate | `film-live-chip`, `film-live-pause`, `film-live-resume`, `film-live-5000000` / `-3000000` / `-1500000` |
 | The location: how exact, off or on | `film-place` |
-| Whom it goes to (turns the live film), how it goes up | `film-to`, `film-sending` |
+| Whom it goes to (turns the live film), its name while filming, how it goes up | `film-to`, `film-live-to`, `film-sending` |
 | Who watches: on the picture, and in the live card | `film-viewers`, `film-viewer-<user>` |
 | All of the film or a filled screen | `film-whole` |
 | What is told: the camera (in the test), what was saved, the room, the time left, the sound | `film-camera`, `film-message`, `film-room`, `film-time-left`, `film-sound` |
