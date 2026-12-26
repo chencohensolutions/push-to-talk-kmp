@@ -53,8 +53,9 @@ is scrolled away, when the chat is left and when the app is (hen: "when user exi
   Play starts at the live moment, with sound. A finger on the bar goes anywhere since the start; Live is teal words while it is now, and a white button back to now once it isn't. On the full screen it stands in the deck ([viewer.md](viewer.md), "A video's controls").
 - **Nothing new came**: the picture holds and says whose connection it waits for, or that they paused the live. It goes on by itself.
   After waits a live viewer is a little further behind, so it plays 5% faster until it is close again ("The delay", under).
-- **Over**: a dark "○ Streamed live" stands where LIVE was, so it is told from an ordinary video (hen, 2026-12-22: "i want some indication in
-  the bubble that it was a live stream"); it is away while the film plays. Its length is in the row under it, and it plays as any video. Its original can be asked for (Info) once it is whole.
+- **Over**: the line over it, with the place and the time, ends with "Streamed live" ("Tel Aviv · Yesterday 18:40 · Streamed live"), so it is told from
+  an ordinary video (hen, 2026-12-22: "i want some indication in the bubble that it was a live stream"; 2026-12-26: "in the header, near the location and
+  time instead of a pill on the video"). Nothing is over its picture. Sent on among other pictures, the film has it in the strip right above itself. Its length is in the row under it, and it plays as any video. Its original can be asked for (Info) once it is whole.
 - **Full screen** (`FilmPage`, `FilmBar`): the same film at the same moment, since there is one player in the app (`FilmPlays`).
   In the chat a film can stand twice, in its bubble and over its thread's latest part: the one tapped has the moving picture, or the one
   more on the screen once it shows over twice as much (`FilmSeats`; 2026-12-22, hen: "the video freezes i can hear audio"). The other shows its still picture.
