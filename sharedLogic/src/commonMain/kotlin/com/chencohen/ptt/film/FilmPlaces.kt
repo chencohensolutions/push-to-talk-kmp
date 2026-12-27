@@ -14,16 +14,24 @@ data class FilmBox(val x: Float, val y: Float, val width: Float, val height: Flo
 }
 
 /**
+ * Where the message that goes with a film is before filming: its resting [box]; once [written], its bubble with the ✕ beside it;
+ * and the line that tells it goes with the film, where there is room for one.
+ */
+class FilmMessagePlaces(val box: FilmBox, val written: FilmBox, val told: FilmBox?)
+
+/**
  * Where everything on the camera's screen is (hen chose Fable's design A, 2026-12-22; its numbers are for 360 by 780 dp
  * with 32 above and 24 below). Held to the safe edges: [left], [top], [right], [bottom] are what the phone keeps for its
  * cutout and bars. Upright, everything a thumb does is at the bottom; sideways ([wide]) it is one column at the right.
- * [zooms] is how many zoom buttons there are.
+ * [zooms] is how many zoom buttons there are. [message]: a message can go with the film ([FilmMessagePlaces]); upright the
+ * thumb's rows stand 20 dp higher for its box, also while filming, so nothing moves as the film starts.
  */
-class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, right: Float, bottom: Float, val zooms: Int) {
+class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, right: Float, bottom: Float, val zooms: Int, val message: Boolean = false) {
     val wide = width > height
     private val start = left + if (wide) 16 else 12
     private val end = width - right
     private val low = height - bottom
+    private val up = if (message && !wide) 20 else 0
 
     /**
      * Where the film's 16:9 picture lies: all of it, or ([whole] false) enlarged until it fills the screen, which cuts its
@@ -44,7 +52,7 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
 
     private val round: List<FilmBox> = List(6) {
         if (wide) FilmBox(end - 204, column + 279 - 50 * it, 48f, 48f)
-        else FilmBox.around((start + end - 12) / 2 + (it - 2.5f) * 50, low - 184, 48f)
+        else FilmBox.around((start + end - 12) / 2 + (it - 2.5f) * 50, low - 184 - up, 48f)
     }
 
     /** Focus, Light, Colour, ISO and Shutter, by their place in that order; sideways from the bottom up. Close together (hen, 2026-12-22). */
@@ -56,11 +64,11 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     /** The zoom buttons, the widest view first. */
     val zoom: List<FilmBox> = List(zooms) {
         if (wide) FilmBox(end - 146, column + 222 - 44 * it, 44f, 44f)
-        else FilmBox((start + end - 12) / 2 - (zooms * 48 - 4) / 2f + it * 48, low - 152, 44f, 44f)
+        else FilmBox((start + end - 12) / 2 - (zooms * 48 - 4) / 2f + it * 48, low - 152 - up, 44f, 44f)
     }
 
     /** The front camera or the back one: at the zoom row's end, over Photo; sideways under the zoom's column. */
-    val flip = if (wide) FilmBox(end - 146, column + 272, 44f, 44f) else FilmBox(end - 56, low - 152, 44f, 44f)
+    val flip = if (wide) FilmBox(end - 146, column + 272, 44f, 44f) else FilmBox(end - 56, low - 152 - up, 44f, 44f)
 
     // Upright Mark and Photo stand in the middles of the outer thirds.
     private val third = (end - start - 36) / 3
@@ -74,10 +82,10 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     val slide = if (wide) FilmBox(end - 84, column + 48, 56f, 264f) else FilmBox((start + end - 12) / 2 - 132, low - 78, 264f, 56f)
 
     /** The ruler's band, the zoom dial's too: above the buttons, or standing beside them. */
-    val ruler = if (wide) FilmBox(end - 312, column + 14, 96f, 328f) else FilmBox(start - 4, low - 320, end - start - 4, 104f)
+    val ruler = if (wide) FilmBox(end - 312, column + 14, 96f, 328f) else FilmBox(start - 4, low - 320 - up, end - start - 4, 104f)
 
     /** The two strips' lower edge, and where the photo's ends (sideways it starts after the mark's). */
-    val stripsBottom = if (wide) low - 16 else low - 216
+    val stripsBottom = if (wide) low - 16 else low - 216 - up
 
     /** The top rows: their ends, and their middles. */
     val rowStart = start
@@ -89,8 +97,16 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     /** What is said for a moment, under them. */
     val notices = row3 + 20
 
-    /** The line that says who will see it. */
-    val hint = if (wide) low - 44 else low - 101
+    /** The line that says how to start and that the original stays; over the message's box sideways, and upright the box has its place. */
+    val hint = if (!wide) low - 101 else if (message) low - 106 else low - 44
+
+    /** The message that goes with the film: at the lower left, where the comments' buttons are once it is live, or just over the slide and as wide. */
+    val messages: FilmMessagePlaces = if (wide) {
+        val across = minOf(300f, rowEnd - start - 44)
+        FilmMessagePlaces(FilmBox(start, low - 60, across, 44f), FilmBox(start, low - 80, across + 44, 44f), FilmBox(start, low - 34, across + 44, 18f))
+    } else {
+        FilmBox(slide.x, low - 126, slide.width, 44f).let { FilmMessagePlaces(it, it, null) }
+    }
 
     /** The panel of what is set before filming, and the live card: where each starts, and the lowest it may reach. */
     val panel = if (wide) FilmBox(rowEnd - 336, top + 56, 336f, low - 12 - top - 56) else FilmBox(start, top + 52, rowEnd - start, low - top - 64)
@@ -101,8 +117,8 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
      * films from. Upright three comments fit, sideways four.
      */
     val talk: FilmTalkPlaces = run {
-        val hide = FilmBox(start, if (wide) low - 64 else low - 272, 48f, 48f)
-        val list = if (wide) FilmBox(start + 132, low - 172, minOf(276f, end - 324 - start - 132), 164f) else FilmBox(start, low - 408, 276f, 132f)
+        val hide = FilmBox(start, if (wide) low - 64 else low - 272 - up, 48f, 48f)
+        val list = if (wide) FilmBox(start + 132, low - 172, minOf(276f, end - 324 - start - 132), 164f) else FilmBox(start, low - 408 - up, 276f, 132f)
         val push = if (wide) FilmBox(start, low - 168, 72f, 96f) else FilmBox(end - 84, row3 + 26, 72f, 96f)
         val small = List(2) { FilmBox(if (wide) push.right + 4 else push.x - 48, push.y + 48 * it, 48f, 48f) }
         FilmTalkPlaces(list, hide, hide.copy(x = hide.x + 56), push, small, FilmBox(small[0].x, if (wide) push.y - 18 else push.bottom, 48f, 18f))

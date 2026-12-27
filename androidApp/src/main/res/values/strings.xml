@@ -602,7 +602,7 @@
     <string name="clip_play">Play</string>
     <string name="clip_stop">Stop</string>
     <string name="settings_talk_title">Talk</string>
-    <string name="settings_talk_body">Hearing, talking, buttons, voice as text</string>
+    <string name="settings_talk_body">Hearing, talking, writing, buttons, voice as text</string>
     <string name="stay_title">Talk is connected</string>
     <string name="stay_body">Talk plays and answers with the screen off</string>
     <string name="stay_channel">Stay connected</string>
@@ -1233,7 +1233,7 @@
     <string name="crop_wait_original">The whole picture is still coming. Try again in a moment</string>
     <string name="media_info_close">Close info</string>
     <string name="media_info_original">The original</string>
-    <string name="media_info_exif_later">Its EXIF shows once the original is on this phone.</string>
+    <string name="media_info_exif_later">Its details show once the original is on this phone.</string>
     <string name="media_info_reading">Reading…</string>
     <string name="media_info_no_exif">The file has no EXIF.</string>
     <string name="media_info_here">On this phone</string>
@@ -1378,6 +1378,10 @@
     <string name="storage_waiting_none">Nothing waits</string>
     <string name="storage_waiting_body">%1$s MB</string>
     <string name="storage_mine_note">Your originals stay on your phone until they go up. An upload that is cut off goes on from where it stopped.</string>
+    <string name="storage_places_section">Where they were taken</string>
+    <string name="storage_places">Send where my pictures were taken</string>
+    <string name="storage_places_body">Pictures and videos you pick with + show their place to everyone in the chat, your home too. A film made with Talk keeps the path you filmed along.</string>
+    <string name="storage_places_note">What another app shares to Talk comes without its place: Android takes it out. What you sent before stays as it is. Film live has its own switch: the pin at the top of the camera.</string>
     <string name="waiting_title">Waiting to upload</string>
     <string name="waiting_none">Every original you shared is on the server, or goes up only when someone asks for it.</string>
     <string name="waiting_item">%1$s · %2$s MB · %3$s</string>
@@ -1435,10 +1439,12 @@
     <string name="server_files_delete_only">The server has the only copy of this original. Once deleted, nobody can open it in full quality again. The message and its preview stay.</string>
     <string name="server_files_delete">Delete</string>
     <string name="server_files_cancel">Cancel</string>
-    <string name="media_gallery_show">Show in Gallery</string>
+    <string name="media_gallery_show">Save to Gallery</string>
     <string name="media_gallery_hide">Remove from Gallery</string>
-    <string name="media_gallery_shown">In your Gallery, in Talk</string>
+    <string name="media_gallery_shown">Saved to your Gallery, in Talk</string>
     <string name="media_gallery_hidden">Removed from your Gallery</string>
+    <string name="media_gallery_preview">Saved to your Gallery in preview quality</string>
+    <string name="media_gallery_failed">Couldn\'t save it. Try again.</string>
     <string name="media_share_wait">The original is still coming. Share again once it is here.</string>
     <string name="media_share">Share</string>
     <string name="media_remove_item">Remove from the message</string>
@@ -1877,6 +1883,10 @@
     <string name="notifications_screen_off">When the screen is off</string>
     <string name="talk_section_hear">When someone talks to me</string>
     <string name="talk_section_talk">When I talk</string>
+    <string name="talk_section_write">When I write</string>
+    <string name="talk_enter_sends">Enter sends the message</string>
+    <string name="talk_enter_sends_on">The keyboard\'s Enter key sends, and the button in the text box starts a new line.</string>
+    <string name="talk_enter_sends_off">The keyboard\'s Enter key starts a new line, and the button in the text box sends.</string>
     <string name="talk_section_text">Voice as text</string>
     <string name="speech_language_phone_value">Phone’s language (%1$s)</string>
     <string name="speech_models_none">None on this phone yet</string>
@@ -2050,6 +2060,10 @@
     <string name="film_comment_hint">Write a comment…</string>
     <string name="film_comment_answer">Answer %1$s…</string>
     <string name="film_comment_back">Back to the whole picture</string>
+    <string name="film_caption_hint">Message to %1$s…</string>
+    <string name="film_caption_goes">Goes to %1$s with the film</string>
+    <string name="film_caption_told">Goes with the film · tap to change</string>
+    <string name="film_caption_clear">Remove the message</string>
     <string name="film_more_behind">+%1$d · up to %2$s s behind</string>
     <string name="film_nobody">Nobody is watching now</string>
     <string name="film_flip">Turn to the other camera</string>
@@ -2087,4 +2101,55 @@
     <string name="live_open_maps">Open in Maps</string>
     <string name="live_metres">%1$d m</string>
     <string name="live_original_later">The original comes once filming ends.</string>
+    <!-- Settings › Backup (docs/screens/backup.md; 2026-12-25, hen): the chats kept in the user's own Journal. -->
+    <string name="backup_title">Backup</string>
+    <string name="backup_row_off">Keep your chats’ pictures, videos and voice messages in Journal</string>
+    <string name="backup_connected">Connected to %1$s’s Journal</string>
+    <string name="backup_paused">Paused</string>
+    <string name="backup_all_saved">Everything is saved</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d file waiting to be saved</item>
+        <item quantity="other">%d files waiting to be saved</item>
+    </plurals>
+    <plurals name="backup_saved">
+        <item quantity="one">%d file saved</item>
+        <item quantity="other">%d files saved</item>
+    </plurals>
+    <plurals name="backup_lost">
+        <item quantity="one">%d file couldn’t be saved</item>
+        <item quantity="other">%d files couldn’t be saved</item>
+    </plurals>
+    <string name="backup_lost_body">Your server no longer has them, or couldn’t open them</string>
+    <string name="backup_last">Last saved %1$s</string>
+    <string name="backup_section_saved">In Journal</string>
+    <string name="backup_on">Back up to Journal</string>
+    <string name="backup_on_body">Off: new files wait, and go when you turn it on again</string>
+    <string name="backup_connect">Connect Journal</string>
+    <string name="backup_connecting">Connecting…</string>
+    <string name="backup_connect_body">Opens the Journal app, which asks you to let Talk in</string>
+    <string name="backup_scan">Scan Journal’s code</string>
+    <string name="backup_scan_body">If the Journal app is on another phone</string>
+    <string name="backup_note">Every picture, video and voice message you send or get is kept in your own Journal, forever, with no key to keep. For that, your Talk server gets the key of each file and opens it on its way to Journal. Private messages stay out.</string>
+    <string name="backup_what_note">Pictures, videos and voice messages of all your chats. Not private messages, and not yet texts, pushes, files and saved calls. Every phone on your account uses the same connection.</string>
+    <string name="backup_disconnect">Disconnect</string>
+    <string name="backup_disconnect_body">What is saved stays in Journal</string>
+    <string name="backup_disconnect_title">Disconnect Journal?</string>
+    <string name="backup_disconnect_text">New pictures, videos and voice messages won’t be kept in Journal. What is saved stays there.</string>
+    <string name="backup_ask_title">Back up to %1$s’s Journal?</string>
+    <string name="backup_ask_title_any">Back up to this Journal?</string>
+    <string name="backup_ask_body">All your chats’ pictures, videos and voice messages will be readable there. Only connect a Journal of your own that you just opened this from.</string>
+    <string name="backup_ask_connect">Connect</string>
+    <string name="backup_no_journal_app">Journal can’t be opened on this phone. Install or update it, or scan the code it shows on another phone.</string>
+    <string name="backup_problem_unreachable">Your Journal server doesn’t answer. Files wait and go by themselves.</string>
+    <string name="backup_problem_disconnected">Talk was disconnected in Journal. Connect it again.</string>
+    <string name="backup_problem_space">Your Journal server’s disk is full</string>
+    <string name="backup_problem_error">Your Journal server has a problem. Files wait and go by themselves.</string>
+    <string name="backup_error_link">That isn’t Journal’s code</string>
+    <string name="backup_error_old">That code was used or is too old. Open it again in Journal.</string>
+    <string name="backup_error_many">Too many tries. Wait a minute.</string>
+    <string name="backup_error_unreachable">Your Talk server can’t reach that Journal server</string>
+    <string name="backup_error_offline">Your Talk server didn’t answer. Try again.</string>
+    <string name="backup_error_server">Your Talk server couldn’t do it. Try again later.</string>
+    <string name="backup_unsupported">Your Talk server needs an update</string>
+    <string name="backup_unsupported_body">This version of it can’t back up to Journal yet</string>
 </resources>

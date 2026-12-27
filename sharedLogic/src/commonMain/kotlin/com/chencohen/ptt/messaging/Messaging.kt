@@ -234,6 +234,11 @@ data class TalkSettings(
      * while I hold Push my phone writes my words and sends them live, and on release they land as a text with my voice.
      */
     val pushWords: Boolean = true,
+    /**
+     * Settings › Talk › Enter sends the message (on by default; 2026-12-26, hen: "when enabled, the enter button on the
+     * keyboard is sent and in the textbox is breakline. when disabled is other way"): this phone only.
+     */
+    val enterSends: Boolean = true,
     /** A chat's own My pushes as text (its page and options drawer); a chat not in it follows [pushWords]. */
     val pushWordsFor: Map<String, Boolean> = emptyMap(),
     /** Settings › Talk › Speech language: [com.chencohen.ptt.talk.SpeechLanguages.PHONE] (the phone's language, the default; 2026-12-01, hen), or a language's code. */
@@ -332,6 +337,12 @@ data class TalkSettings(
      * [uploadOriginals] is then for videos and files only.
      */
     val uploadPictures: Boolean = true,
+    /**
+     * Settings › Storage › Where my pictures were taken (2026-12-26, hen: "the preview in talk will also have the
+     * location", for everyone in the chat): what is sent from here on says where. On by default; off, the originals
+     * go without it too.
+     */
+    val sendPlaces: Boolean = true,
     /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default); off, at once on any network. */
     val uploadWifiCharging: Boolean = true,
     /** Settings › Storage › When someone asks for an original (2026-12-06, hen): one of [com.chencohen.ptt.media.RequestedOriginals]. */
@@ -1406,6 +1417,7 @@ internal class Messaging(
                 finishCaptions()
             }
             scope.launch { films.finishLeft() }
+            backup.connected()
             scope.launch { refreshPresence() }
             // Not awaited either: the request's SendResult comes through the same read loop.
             if (store.linkJoin != null) scope.launch { sendLinkRequest() }
@@ -1627,6 +1639,17 @@ internal class Messaging(
         tellWatching = ::sendWatching,
         nameOf = { user -> store.contact(user)?.name?.ifBlank { null } ?: user },
     ).also { films -> media.onRevoked = films::dropped }
+
+    /** The account kept in the user's own Journal (hen, 2026-12-25): this phone's part of it. */
+    internal val backup = com.chencohen.ptt.backup.JournalBackup(
+        scope = scope, store = store, api = api, now = now,
+        files = com.chencohen.ptt.backup.BackupFiles(
+            me = { device()?.user },
+            nameOf = { who -> (Group.idOf(who)?.let { store.group(it)?.name } ?: store.contact(who)?.name)?.ifBlank { null } ?: who },
+            partKey = media::keyOf,
+            original = media::originalOnServer,
+        ),
+    )
 
     /** Originals of mine wait for Wi-Fi and a charger: the platform runs [uploadOriginalsNow] when both are there, or ([either]) one. */
     var scheduleOriginalUploads: (either: Boolean) -> Unit = {}
@@ -2892,6 +2915,7 @@ internal class Messaging(
         lowerOthersForTalk = settings.lowerOthersForTalk,
         writeOutPushes = settings.writeOutPushes,
         pushWords = settings.pushWords,
+        enterSends = settings.enterSends,
         pushWordsFor = settings.pushWordsFor,
         speechLanguage = settings.speechLanguage,
         speechLanguageFor = settings.speechLanguageFor,
@@ -2946,6 +2970,7 @@ internal class Messaging(
         streamVideos = settings.streamVideos,
         uploadOriginals = settings.uploadOriginals,
         uploadPictures = settings.uploadPictures,
+        sendPlaces = settings.sendPlaces,
         uploadWifiCharging = settings.uploadWifiCharging,
         requestedOriginals = settings.requestedOriginals,
         originalVideosAtOnce = settings.originalVideosAtOnce,
@@ -3054,6 +3079,7 @@ internal class Messaging(
         if (talk.tellArrives != before.tellArrives) settings.tellArrives = talk.tellArrives
         if (talk.tellReads != before.tellReads) settings.tellReads = talk.tellReads
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
+        if (talk.enterSends != before.enterSends) settings.enterSends = talk.enterSends
         if (talk.showReadNew != before.showReadNew) settings.showReadNew = talk.showReadNew
         // Show I've read's default turned off: the chats there are now keep showing, only new ones follow it.
         val readKnown = if (!talk.showReadNew && before.showReadNew) talk.readKnown + knownChats() else talk.readKnown
@@ -3071,6 +3097,7 @@ internal class Messaging(
         // Written only when changed, so a later change of the default reaches phones that never chose.
         if (talk.uploadOriginals != before.uploadOriginals) settings.uploadOriginals = talk.uploadOriginals
         if (talk.uploadPictures != before.uploadPictures) settings.uploadPictures = talk.uploadPictures
+        if (talk.sendPlaces != before.sendPlaces) settings.sendPlaces = talk.sendPlaces
         if (talk.uploadWifiCharging != before.uploadWifiCharging) settings.uploadWifiCharging = talk.uploadWifiCharging
         if (talk.requestedOriginals != before.requestedOriginals) settings.requestedOriginals = talk.requestedOriginals
         settings.originalVideosAtOnce = talk.originalVideosAtOnce
@@ -6321,6 +6348,7 @@ internal class Messaging(
             )
         }
         checkTells(conversations)
+        backup.changed(conversations)
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package com.chencohen.ptt.media.live
 
+import com.chencohen.ptt.film.FilmMessage
 import com.chencohen.ptt.film.FilmPlace
 import com.chencohen.ptt.film.LiveMp4
 import com.chencohen.ptt.media.MediaCrypto
@@ -68,8 +69,8 @@ class LiveFilms internal constructor(
     /** The films this phone sends now, by message id. */
     val filming: StateFlow<Map<String, LiveFilm>> = _filming.asStateFlow()
 
-    /** What a film is, as its camera begins it. [width] and [height]: of the live picture, upright. */
-    class Look(val width: Int, val height: Int, val hdr: Boolean, val startedAt: Long, val offsetMin: Int, val place: FilmPlace?)
+    /** What a film is, as its camera begins it. [width] and [height]: of the live picture, upright. [words]: the message that goes with it, "" with none. */
+    class Look(val width: Int, val height: Int, val hdr: Boolean, val startedAt: Long, val offsetMin: Int, val place: FilmPlace?, val words: String = "")
 
     /** Begins a film in [chat]: [header] is the beginning of its file. [most]: the best quality to send it in, in bits a second. */
     fun begin(chat: String, look: Look, header: ByteArray, most: Int = LiveSpeed.LEVELS.first()): LiveFilm {
@@ -93,7 +94,7 @@ class LiveFilms internal constructor(
                 live = LiveContent(PartContent(index.id), look.startedAt),
             )
             val at = now()
-            val shared = MediaContent(id, at, "", listOf(item), keepDays = MediaContent.FOREVER)
+            val shared = MediaContent(id, at, FilmMessage.sent(look.words), listOf(item), keepDays = MediaContent.FOREVER)
             store.putMessage(TextMessage(id, chat, outgoing = true, body = MediaSharing.fallback(shared), at = at, status = MessageStatus.PENDING, media = shared, secret = media.takePrivate(chat)))
             store.putMediaSource(id, itemId + STATE, GOING)
             going[id] = live

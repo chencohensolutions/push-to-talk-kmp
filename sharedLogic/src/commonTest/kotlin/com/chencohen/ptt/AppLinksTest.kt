@@ -105,4 +105,16 @@ class AppLinksTest {
         assertEquals(null, AppLinks.fromReferrer("invite=https%3A%2F%2Fexample.com%2F"))
         assertEquals("a b é", AppLinks.percentDecode("a+b%20%C3%A9"))
     }
+
+    /** The Journal app's link connects the account's backup, on a phone that is enrolled; anything else in its form isn't one. */
+    @Test
+    fun journalsLinkOpensTheBackupPage() {
+        val link = "ptt://journal?code=GOOD1234&id=ABCD-EFG&key=aa&address=203.0.113.9%3A56398&user=Hen%20C"
+        val route = AppLinks.route(link, enrolled = true, thisServer = null)
+        assertTrue(route is LinkRoute.Journal)
+        assertEquals(com.chencohen.ptt.backup.JournalLink(link, "Hen C", "ABCD-EFG"), route.link)
+        assertEquals(LinkRoute.Ignore, AppLinks.route(link, enrolled = false, thisServer = null))
+        assertEquals(LinkRoute.Ignore, AppLinks.route("ptt://journal?user=hen", enrolled = true, thisServer = null))
+        assertEquals(null, com.chencohen.ptt.backup.JournalLink.parse("https://example.com/?code=GOOD&id=x&address=y"))
+    }
 }

@@ -346,11 +346,11 @@ private fun Modifier.middle(l: MediaLook): Modifier {
 @Composable
 internal fun androidx.compose.foundation.layout.ColumnScope.MediaTopPart(message: TextMessage, l: MediaLook, author: String?, over: Boolean) {
     val media = message.media ?: return
-    val taken = takenAndWhere(media.items)
+    val taken = takenAndWhere(media.items) { wasLive(message, it) }
     Box(Modifier.align(l.side)) {
         Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = true).pictureShade(over = over).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
             if (author != null) Text(author, color = if (com.chencohen.ptt.ui.contacts.LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small)
-            if (taken != null) Text(taken, color = l.muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (taken != null) Text(taken, color = l.muted, style = LibraryType.Tiny, maxLines = takenLines(media.items), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -398,7 +398,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     // Said once on top for them all; above a picture only where its place or time changed from the one before,
     // in a strip of the bubble (2026-11-28, hen: "show less redundancy about time and location"; "no chip, make
     // the details above the image").
-    val change = if (index > 0) changeFrom(media.items[index - 1], item) else null
+    val change = changeAt(media.items, index) { wasLive(message, it) }
     // The picture's own shadow falls on the strip right over it (its fold's line or card is there instead when it has one).
     val lifted = item.kind != MediaKind.FILE && fold == null
     // Words written above this picture, in a strip of the bubble (2026-11-28, hen: "add text above any image").
@@ -612,12 +612,15 @@ private fun halfShape(top: Boolean) = if (top) RoundedCornerShape(topStart = 16.
  * images"): one picture's place and when it was taken ("Tel Aviv · Yesterday 18:40"); several pictures' places, each
  * once in the order taken (three, then "+2"), and the span from the first taken to the last ("Yesterday 18:40 – 21:05",
  * the day again when it changed). Places are named on this phone, in its own language, by Android's Geocoder from the
- * items' coordinates (they came end to end).
+ * items' coordinates (they came end to end). Films that were live ([wasLive]) say so at its end ("Tel Aviv · Yesterday
+ * 18:40 · Streamed live"; 2026-12-26, hen: "i want to see "streamed live" in the header, near the location and time
+ * instead of a pill on the video"); among other pictures each film says it right above itself ([changeAt]).
  */
 @Composable
-internal fun takenAndWhere(items: List<AttachmentContent>): String? {
+internal fun takenAndWhere(items: List<AttachmentContent>, wasLive: (AttachmentContent) -> Boolean = ::filmOver): String? {
     val first = items.firstOrNull() ?: return null
-    if (items.size == 1) return takenLine(first)
+    val live = if (items.all(wasLive)) stringResource(R.string.live_was) else null
+    if (items.size == 1) return listOfNotNull(takenLine(first), live).joinToString(" · ").ifEmpty { null }
     val places = items.map { placeOf(it) }.filterNotNull().distinct()
     val where = when {
         places.isEmpty() -> null
@@ -633,7 +636,25 @@ internal fun takenAndWhere(items: List<AttachmentContent>): String? {
         localDay(earliest) == localDay(latest) -> dayAndClock(earliest) + " – " + clockOf(latest)
         else -> dayAndClock(earliest) + " – " + dayAndClock(latest)
     }
-    return listOfNotNull(where, span).joinToString(" · ").ifEmpty { null }
+    return listOfNotNull(where, span, live).joinToString(" · ").ifEmpty { null }
+}
+
+/** By its message alone. */
+private fun filmOver(item: AttachmentContent) = item.live?.let { it.endedAt != 0L } == true
+
+/** The lines [takenAndWhere] may take: a second one for a film's, so a long place name doesn't cut off "Streamed live". */
+internal fun takenLines(items: List<AttachmentContent>) = if (items.any { it.live != null }) 2 else 1
+
+/**
+ * The strip right above item [index]: what changed from the picture above it ([changeFrom]), and that it was live where
+ * the top line can't say it for them all. Null when there is nothing to say.
+ */
+@Composable
+internal fun changeAt(items: List<AttachmentContent>, index: Int, wasLive: (AttachmentContent) -> Boolean = ::filmOver): String? {
+    val item = items[index]
+    val change = if (index > 0) changeFrom(items[index - 1], item) else null
+    val live = if (wasLive(item) && !items.all(wasLive)) stringResource(R.string.live_was) else null
+    return listOfNotNull(change, live).joinToString(" · ").ifEmpty { null }
 }
 
 /**
@@ -641,7 +662,7 @@ internal fun takenAndWhere(items: List<AttachmentContent>): String? {
  * minutes or more passed (with the day when that changed too); null when neither did.
  */
 @Composable
-internal fun changeFrom(before: AttachmentContent, item: AttachmentContent): String? {
+private fun changeFrom(before: AttachmentContent, item: AttachmentContent): String? {
     val place = placeOf(item)?.takeIf { it != placeOf(before) }
     val time = when {
         item.takenAt <= 0 || before.takenAt <= 0 -> null

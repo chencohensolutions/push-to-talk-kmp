@@ -1014,8 +1014,8 @@ https://claude.ai/artifact/K8LQASQNarMxVAYKQdMQoQ. The server side is done (ptt-
 
 - **Sending (A2).** `MediaSharing.prepare` reads each item through the platform's `MediaPreparer`
   (`AndroidMediaPreparer`: name, size, type, SHA-256, EXIF time and place, a video's own
-  metadata; never through `setRequireOriginal`, which without `ACCESS_MEDIA_LOCATION` makes a URI unopenable; for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
-  quality, and on hen's photos a 1080 × 1440 preview is about 450 to 500 KB). The widths are `PreviewSpec.widths`:
+  metadata, for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
+  quality, with the original's EXIF in it (below), and on hen's photos a 1080 × 1440 preview is about 450 to 500 KB). The widths are `PreviewSpec.widths`:
   each receiving screen's (from `AboutContent`, kept in `contact_screens`; 1080 when a phone didn't say) and this
   phone's, none wider than the picture, at most three. Each item gets its own key; its previews are sealed and kept in
   `MediaFiles` (the sender's in app storage, `media-sent`; what came in the cache, `media`). The message is a text
@@ -1135,11 +1135,28 @@ else has one, nor a Journal) is moved out of the cache (`MediaFiles.keepOriginal
 no-backup files), so neither Android nor Clear deletes it; once another holder is known it goes back to the cache.
 
 Talk keeps no copy of what it shares, so it reads each original again from where it was picked (2026-11-28, hen
-chose it over copies). **Talk asks for no photo permission** (2026-11-30, hen: "remove completely full photo access";
-`READ_MEDIA_*` and `ACCESS_MEDIA_LOCATION` are out of the manifest; the photo picker is Android's own and needs none; it
-hides a picture's place from the app, so a picked picture has none). What is shared is checked first
-(`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
-(Samsung's Gallery, a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
+chose it over copies). **Talk asks for no photo access** (2026-11-30, hen: "remove completely full photo access";
+`READ_MEDIA_*` is out of the manifest; the photo picker is Android's own and needs none).
+
+**Where it was taken, and every other detail, go along** (2026-12-26, hen: "i want the preview in talk will also have the
+location and every metadata", for everyone in the chat). **Talk asks for no permission
+for it** (2026-12-26, hen: "i don't want to allow photos and videos because play store will cancel me"):
+`ACCESS_MEDIA_LOCATION` alone makes Android ask "access photos and videos". So + picks in Android's own photo picker
+instead of Samsung's Gallery, asked to offer the place (`PickWithPlaces`: "Include location info?", which Android
+remembers). What another app shares, and what File opens, comes without its place: Android takes it out. Never through
+`setRequireOriginal`, which can't open such a URI. A picture's previews,
+cropped ones too, carry its EXIF tags written again (`PictureExif`: without the turn, the maker's notes and serial
+numbers) in the JPEG XL's `Exif` box (`JxlBoxes`), which Info, Save to Gallery and Journal read. A video's clip gets the
+place its original starts at, and the path of a film (`FilmPlaceTrack`), which Media3's Transformer drops: `Mp4Places`
+reads the points from the original and adds them to the finished clip. Settings › Storage › Send where my pictures were
+taken (`sendPlaces`, on) turns it off: every picture and video shared is then copied first, and the place written over
+in the copy (`SharedSources`: the EXIF's GPS values, XMP's, a video's starting place and its path;
+`PlaceEraser`, `Mp4Places.hide`), so the original that goes up has none either; one it can't be taken out of isn't
+sent. Such a copy isn't byte for byte the gallery's, so Journal may keep it beside the phone's own. iOS doesn't do any of
+this yet.
+
+What is shared is checked first (`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
+(a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
 original goes up when any other would, by When originals go up below (`MediaPreparer.temporaryCopy`; until
 2026-12-11 it went at once on any network, and hen: "don't upload the original video by default"), so the copy stays
@@ -1994,3 +2011,28 @@ contact may connect it anyway: [screens/contacts.md](screens/contacts.md), "Savi
 Sent while Private is on in a chat's options, covered on every phone until its own fingerprint, face or PIN:
 [screens/conversation.md](screens/conversation.md), "Private messages". `PrivateMessages` (sharedLogic) has the rules;
 `Content.privately` (field 51) carries the content, so older apps show only a placeholder. The server knows nothing of it.
+
+## Backup into Journal (2026-12-25, hen)
+
+hen: "keep everything forever and avoid saving an encryption key because the key can be destroyed". A user may connect their
+own Journal server; the Talk server then hands it the pictures, videos and voice messages of their chats, opened. The
+server's side is push-to-talk-server-go `docs/backup.md`, the page [screens/backup.md](screens/backup.md). This changes the
+rule that a file's key never goes to the server (2026-11-28), **only for a user who connected a Journal**: without one no key
+leaves the phone.
+
+- **Nothing is uploaded twice.** The files are on the Talk server already, sealed; the phone sends each one's own key
+  (`MediaCrypto.partKey`, or the voice message's), never a message's or a chat's.
+- **What goes** (`backup/BackupFiles.kt`): of a picture its biggest preview, of a video its 1080p clip, of both the original
+  once it is on the server, and voice messages, sent and received. Not private messages, deleted ones, or ones not sent yet.
+  They carry the place and the camera's details, which Journal reads. A preview names its original's SHA-256, so the original takes its place in Journal; a cropped picture's doesn't, as it
+  shows only a part.
+- **When** (`backup/JournalBackup.kt`): a whole look over the chats once connected to the server (at most every 10 minutes),
+  5 seconds after new messages, and a few times while files wait. So on connecting, everything the server still has of the
+  old chats goes too. What was asked for is kept in the store (`Spaces.BACKUP`), so it isn't asked again; a file that was gone
+  or failed is asked for again after 10 minutes, an hour and a day.
+- **The link** `ptt://journal?…` comes from the Journal app (`JournalLink`). The page always asks before it connects.
+- The sealed formats are now the server's to read too: `theServerOpensWhatIsSealedHere` and
+  `theServerOpensAVoiceMessageSealedHere` check the same hashes as its `TestTheAppsFormat`.
+
+Not built yet: texts, pushes, other files and saved calls; uploading again what the server no longer has; restoring on a new
+phone; telling contacts, in the chat, that a message they delete for everyone stays in the backup; a switch per chat.

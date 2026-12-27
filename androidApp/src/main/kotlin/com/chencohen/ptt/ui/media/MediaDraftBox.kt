@@ -174,14 +174,14 @@ internal fun MediaDraftBox(
         // The top half: where and when they were taken, as on the message it becomes.
         val taken = takenAndWhere(items.map { it.second })
         Box(Modifier.padding(horizontal = 12.dp).width(width).heightIn(min = 10.dp).writingHalf(coral, top = true).padding(horizontal = 14.dp, vertical = if (taken != null) 6.dp else 0.dp)) {
-            if (taken != null) Text(taken, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (taken != null) Text(taken, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = takenLines(items.map { it.second }), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Column(
             Modifier.fillMaxWidth().heightIn(max = maxPictures).onSizeChanged { picturesPx = it.height }.verticalScroll(scroll),
         ) {
             items.forEachIndexed { index, (message, item) ->
                 // As on the message it becomes: what changed from the picture above, in a strip above it.
-                val change = if (index > 0) changeFrom(items[index - 1].second, item) else null
+                val change = changeAt(items.map { it.second }, index)
                 // Words above this picture: a field in a strip of the writing outline, as on the message it becomes.
                 val above = texts[item.id].orEmpty()
                 if (writingAbove == item.id || above.isNotEmpty()) {

@@ -59,6 +59,26 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { messaging.stop() } }
     }
 
+    /** Settings › Backup (docs/screens/backup.md): the account kept in the user's own Journal. */
+    val backup: StateFlow<com.chencohen.ptt.backup.BackupState> = messaging.backup.state
+
+    /** Same as `backup.value`, typed for Swift. */
+    val currentBackup: com.chencohen.ptt.backup.BackupState get() = backup.value
+
+    /** The Backup page came on screen: how the backup is, and what the server wasn't asked for yet. */
+    fun refreshBackup() = onWork { messaging.backup.refresh() }
+
+    /** The page's numbers again, while it is on screen and files wait. */
+    fun glanceBackup() = onWork { messaging.backup.glance() }
+
+    fun connectJournal(link: com.chencohen.ptt.backup.JournalLink) = onWork { messaging.backup.connect(link) }
+
+    fun disconnectJournal() = onWork { messaging.backup.disconnect() }
+
+    fun pauseBackup(paused: Boolean) = onWork { messaging.backup.pause(paused) }
+
+    fun clearBackupError() = messaging.backup.clearError()
+
     fun refreshContacts() {
         scope.launch { withContext(work) { messaging.refreshContacts() } }
     }

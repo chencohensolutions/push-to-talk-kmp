@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -66,13 +65,17 @@ import kotlinx.coroutines.launch
 /** Whether film [item] is still filmed, by its message and by what was read of it. */
 private fun going(item: AttachmentContent, play: FilmPlay?) = item.live?.endedAt == 0L && play?.timeline?.over != true
 
+/** Whether [item] of [message] is a film that was live and is over. */
+internal fun wasLive(message: TextMessage, item: AttachmentContent) = item.live != null && !going(item, FilmPlays.of(key(message, item)))
+
 internal fun filmKey(message: TextMessage, item: AttachmentContent) = key(message, item)
 
 private fun key(message: TextMessage, item: AttachmentContent) = "${message.id}/${item.id}/${item.live?.cut == true}"
 
 /**
  * What a film of Film live has over its picture in the chat (docs/screens/film.md): the film itself once Play was
- * tapped or its turn came ([VideoAutoplay], in silence), "LIVE 12:40" while it is filmed, "Streamed live" once it is over, and why nothing moves.
+ * tapped or its turn came ([VideoAutoplay], in silence), "LIVE 12:40" while it is filmed, and why nothing moves.
+ * That it was live is said over it, once it is over ([takenAndWhere]).
  * [place]: where this is, as the controls under it know it ([FilmRow]): the film may be in the chat twice, and one has its picture.
  */
 @Composable
@@ -93,8 +96,6 @@ internal fun BoxScope.FilmOverPicture(message: TextMessage, item: AttachmentCont
     }
     // At the bottom: the top of an upright film is scrolled away when the chat opens on it.
     if (going(item, play) && play?.waiting != true) LiveChip(stringResource(R.string.live_chip, ticking(live.startedAt)), Modifier.align(Alignment.BottomStart).padding(8.dp))
-    // Over: that it was live, where LIVE was, out of the way while it plays.
-    else if (!going(item, play) && (play == null || !play.playing || play.ended)) WasLiveChip(Modifier.align(Alignment.BottomStart).padding(8.dp))
 }
 
 /** The film plays by itself while it is its turn, and nothing of it is downloaded once it isn't. */
@@ -156,19 +157,6 @@ private fun LiveChip(words: String, modifier: Modifier) = Row(
 ) {
     Box(Modifier.size(6.dp).background(LiveInk, CircleShape))
     Text(words, color = LiveInk, style = LibraryType.Tiny, maxLines = 1)
-}
-
-/**
- * "○ Streamed live" (2026-12-22, hen: "i want some indication in the bubble that it was a live stream"): the live chip
- * put out, dark with an empty dot, since teal is only for what is live now.
- */
-@Composable
-private fun WasLiveChip(modifier: Modifier) = Row(
-    modifier.background(Color(0x99000000), TagShape).padding(horizontal = 8.dp, vertical = 3.dp).testTag("film-was-live"),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-) {
-    Box(Modifier.size(7.dp).border(1.5.dp, Color.White, CircleShape))
-    Text(stringResource(R.string.live_was), color = Color.White, style = LibraryType.Tiny, maxLines = 1)
 }
 
 /** What [play] shows on its controls; before it plays, its length is known from its message, or from the clock. */

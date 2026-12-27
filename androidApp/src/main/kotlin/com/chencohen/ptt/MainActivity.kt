@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
     /** An invite link or an Add contact code opened on an enrolled phone, for Add contact. */
     private var openedPairLink by mutableStateOf<String?>(null)
 
+    /** The Journal app's link (Settings › Backup), until the page took it. */
+    private var openedJournalLink by mutableStateOf<com.chencohen.ptt.backup.JournalLink?>(null)
+
     /** A conversation to open: a notification was tapped. */
     private var openedChat by mutableStateOf<String?>(null)
     /** With [openedChat]: the live film to open over it ("message/item"). */
@@ -278,6 +281,8 @@ class MainActivity : ComponentActivity() {
                         },
                         openedPairLink = openedPairLink,
                         onPairLinkTaken = { openedPairLink = null },
+                        openedJournalLink = openedJournalLink,
+                        onJournalLinkTaken = { openedJournalLink = null },
                         openedChat = openedChat,
                         openedFilm = openedFilm,
                         onChatTaken = {
@@ -730,6 +735,10 @@ class MainActivity : ComponentActivity() {
         when (val route = viewModel.pairing.route(data, viewModel.connection.currentState.enrolled)) {
             is com.chencohen.ptt.LinkRoute.Pair, is com.chencohen.ptt.LinkRoute.Contact -> {
                 openedPairLink = data
+                return
+            }
+            is com.chencohen.ptt.LinkRoute.Journal -> {
+                openedJournalLink = route.link
                 return
             }
             com.chencohen.ptt.LinkRoute.ContactBeforeEnrolling -> viewModel.enrollment.openContactCode()

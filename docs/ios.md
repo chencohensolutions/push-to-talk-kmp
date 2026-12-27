@@ -102,6 +102,10 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
 - **The hands-free call at the top** (Android since 2026-12-09, calls.md "The call at the top"): its rules are shared
   (`CallCard`, `CallOfLive`, `CallHold`), the SwiftUI pill, card, full screen with its bar, and the teal live
   microphone in Push's place are still to draw.
+- **Settings › Backup** (Android since 2026-12-25, hen; [screens/backup.md](screens/backup.md)): the shared part runs on the
+  iPhone too (`MessagingController.backup`, `connectJournal`, `pauseBackup`, `disconnectJournal`), and a Journal connected
+  from an Android phone gets this phone's files. The page is still to draw, and `LinkRouteJournal` to open it from
+  `TalkModel.open`; the strings (`backup_…`) are there.
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that

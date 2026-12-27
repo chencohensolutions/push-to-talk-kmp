@@ -274,5 +274,53 @@
 			<string>%ld replies</string>
 		</dict>
 	</dict>
+	<key>backup_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld file waiting to be saved</string>
+			<key>other</key>
+			<string>%ld files waiting to be saved</string>
+		</dict>
+	</dict>
+	<key>backup_saved</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld file saved</string>
+			<key>other</key>
+			<string>%ld files saved</string>
+		</dict>
+	</dict>
+	<key>backup_lost</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld file couldn’t be saved</string>
+			<key>other</key>
+			<string>%ld files couldn’t be saved</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -17,11 +17,15 @@ data class LiveComment(
 }
 
 object LiveComments {
-    /** The film's comments: the replies in its thread, oldest first, the latest [MOST]. A push isn't one, it shows by itself. */
+    /**
+     * The film's comments: the replies in its thread, oldest first, the latest [MOST]. A push isn't one, it shows by itself.
+     * The message that went with the film is before them all, as its writer's first (hen, 2026-12-26).
+     */
     fun of(messages: List<TextMessage>, film: String): List<LiveComment> {
         val all = messages.filter { m -> m.replyTo?.id == film && !m.deleted && m.call == null && m.clip?.kind != ClipKind.BURST }
         val writers = all.associate { it.id to writer(it) }
-        val shown = all.sortedBy { it.at }.takeLast(MOST)
+        val own = messages.firstOrNull { it.id == film && !it.deleted && !it.covered && !it.media?.caption.isNullOrBlank() }
+        val shown = (listOfNotNull(own) + all.sortedBy { it.at }).takeLast(MOST)
         return shown.mapIndexed { i, m ->
             val user = writer(m)
             val said = MessagePreview.of(m)

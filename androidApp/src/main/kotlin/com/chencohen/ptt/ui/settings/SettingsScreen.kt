@@ -59,6 +59,9 @@ internal fun SettingsScreen(
     openChatColors: () -> Unit = {},
     /** Settings › Storage (2026-11-28, hen). */
     openStorage: () -> Unit = {},
+    /** Settings › Backup (2026-12-25, hen), and its row's line. */
+    openBackup: () -> Unit = {},
+    backup: com.chencohen.ptt.backup.BackupState = com.chencohen.ptt.backup.BackupState(),
     openUpdates: () -> Unit = {},
     openServer: () -> Unit = {},
     openAdvanced: () -> Unit = {},
@@ -101,6 +104,10 @@ internal fun SettingsScreen(
             InfoRow(stringResource(R.string.chat_colors), stringResource(R.string.settings_chat_colors_body), onClick = openChatColors)
             RowDivider()
             InfoRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_body), onClick = openStorage)
+            RowDivider()
+            androidx.compose.foundation.layout.Box(Modifier.testTag("settings-backup")) {
+                InfoRow(stringResource(R.string.backup_title), backupLine(backup), onClick = openBackup)
+            }
         }
         SectionTitle(stringResource(R.string.settings_section_phone))
         SettingsCard {

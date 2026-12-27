@@ -233,7 +233,7 @@ class ConversationActions(
     /** The composer's + › Camera: the phone's own camera, its shots into a draft here (2026-11-28, hen); null: not here. */
     val camera: (() -> Unit)? = null,
     /** + › Film live: Talk's own camera, its film seen here while it is filmed; null: not here. */
-    val film: (() -> Unit)? = null,
+    val film: ((words: String) -> Unit)? = null,
     /** Pictures picked here, not sent yet: in the writing bubble, the caption written under them. */
     val mediaDraft: com.chencohen.ptt.ui.media.MediaDraft? = null,
     /** Pictures sent before their caption: the caption box under them, until it is sent. */
@@ -942,12 +942,11 @@ private fun ConversationScreenIn(
         }
         // Writing in the chat (2026-11-23, hen): the draft bubble at the end of the list.
         val draft = remember(user) { ChatDraft() }
-        // A comment that was being written on a live film as it ended goes on here (OnFilm).
+        // A comment that was being written on a live film as it ended goes on here, and the camera's message that no film took (OnFilm).
         val left = com.chencohen.ptt.ui.film.OnFilm.left[user]
         LaunchedEffect(left) {
-            if (left == null) return@LaunchedEffect
-            if (draft.text.isBlank()) draft.text = left
-            com.chencohen.ptt.ui.film.OnFilm.left.remove(user)
+            val words = com.chencohen.ptt.ui.film.OnFilm.left.remove(user) ?: return@LaunchedEffect
+            draft.text = com.chencohen.ptt.film.FilmMessage.box(draft.text, words)
         }
         // The box as the rows have it: none from Send on (its words are their chip), so the move's end, closing the box, doesn't work the rows out again (it did, one heavy frame as the move landed: hen, 17:44 "janky on the last frame").
         val rowsBox = boxUi.box.let { b -> if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending) null else chatBox?.let { com.chencohen.ptt.messaging.SentBox(b.key.orEmpty(), it.id, it.item, "", 0) } }
@@ -4742,6 +4741,14 @@ private fun SendFlightOverlay(flight: SendFlight) {
     }
 }
 
+/** Its words went elsewhere (a caption, the film camera): no longer a draft of their own, nor live on their phones. */
+private fun ChatDraft.taken(actions: ConversationActions) {
+    text = ""
+    actions.draft("", -1, -1)
+    if (teller != null) actions.typing(false)
+    teller = null
+}
+
 /** Opens +'s tray, or closes it; my faces' own tray is never open beside it. */
 private fun ChatDraft.toggleTray() {
     trayOpen = !trayOpen
@@ -4800,7 +4807,11 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                             when (entry) {
                                 com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> actions.attach?.invoke(true)
                                 com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> actions.camera?.invoke()
-                                com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> actions.film?.invoke()
+                                com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> actions.film?.let { film ->
+                                    // The words go along, as the message that goes with the film: what no film took comes back (OnFilm).
+                                    film(draft.text)
+                                    if (draft.text.isNotEmpty()) draft.taken(actions)
+                                }
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> actions.attach?.invoke(false)
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> draft.facesOpen = true
                             }
@@ -4913,13 +4924,8 @@ private fun PinnedDraft(
             com.chencohen.ptt.ui.media.MediaDraftBox(
                 mediaDraft, actions.mediaPreview,
                 words = draft.text,
-                wordsTaken = {
-                    // The words are the pictures' caption now, no longer a draft of their own (nor live on their phones).
-                    draft.text = ""
-                    actions.draft("", -1, -1)
-                    if (draft.teller != null) actions.typing(false)
-                    draft.teller = null
-                },
+                // They are the pictures' caption now.
+                wordsTaken = { draft.taken(actions) },
                 wordsBack = { draft.text = it },
                 fly = { shot, bounds -> if (!isPrivate) flyMedia(shot, bounds) },
             )

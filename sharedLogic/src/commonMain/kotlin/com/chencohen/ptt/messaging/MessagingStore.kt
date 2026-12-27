@@ -1,5 +1,6 @@
 package com.chencohen.ptt.messaging
 
+import com.chencohen.ptt.backup.BackupMark
 import com.chencohen.ptt.store.SecureStore
 import com.chencohen.ptt.store.Spaces
 import com.chencohen.ptt.util.SyncLock
@@ -495,6 +496,20 @@ internal class MessagingStore(val store: SecureStore) {
     var meta: Meta
         get() = read(Spaces.META, "meta", Meta.serializer()) ?: Meta()
         set(value) = write(Spaces.META, "meta", Meta.serializer(), value)
+
+    /** What this phone asked the server to back up into Journal (JournalBackup), by file, and for which connection. */
+    fun backupMarks(): Map<String, BackupMark> =
+        store.entries(Spaces.BACKUP).mapNotNull { (id, bytes) -> decode(BackupMark.serializer(), bytes)?.let { id to it } }.toMap()
+
+    fun putBackupMark(id: String, mark: BackupMark) = write(Spaces.BACKUP, id, BackupMark.serializer(), mark)
+
+    fun removeBackupMark(id: String) = store.remove(Spaces.BACKUP, id)
+
+    fun clearBackupMarks() = store.clear(Spaces.BACKUP)
+
+    var backupJournal: String?
+        get() = store.get(Spaces.META, "backup_journal")?.decodeToString()
+        set(value) = if (value == null) store.remove(Spaces.META, "backup_journal") else store.put(Spaces.META, "backup_journal", value.encodeToByteArray())
 
     /** Buffered pushes read before their key came (Talk; 2026-11-26, hen), by burst: kept here, encrypted, until it does. */
     fun lateKey(id: String): LateHeld? = read(LATE_KEYS, id, LateHeld.serializer())

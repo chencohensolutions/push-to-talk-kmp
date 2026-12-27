@@ -177,7 +177,83 @@ internal class FakeServer {
     /** The next asks whether the server has live talk fail (the phone is offline, the server not found yet). */
     var liveTalkFails = 0
 
+    /** Backup into Journal, by user: the Journal connected, what phones asked for in order, and each file's state. */
+    class Backup {
+        /** Null: a server from before backups. */
+        var status: com.chencohen.ptt.backup.BackupStatus? = com.chencohen.ptt.backup.BackupStatus()
+        val asked = mutableListOf<com.chencohen.ptt.backup.BackupFile>()
+        val states = mutableMapOf<String, com.chencohen.ptt.backup.BackupFileState>()
+        /** Files answered so instead of WAITING, by blob; and ones the server won't take at all (INVALID_FILE). */
+        val answers = mutableMapOf<String, com.chencohen.ptt.backup.BackupFileState>()
+        val refused = mutableSetOf<String>()
+        /** At most this many wait (BACKUP_FULL). */
+        var most = Int.MAX_VALUE
+        var calls = 0
+        var queries = 0
+
+        fun saveAll() {
+            states.keys.toList().forEach { states[it] = com.chencohen.ptt.backup.BackupFileState.SAVED }
+        }
+    }
+
+    private val backups = mutableMapOf<String, Backup>()
+
+    fun backupOf(user: String): Backup = backups.getOrPut(user) { Backup() }
+
     fun api(device: DeviceAddress): MessagingApi = object : MessagingApi {
+        private fun status(): com.chencohen.ptt.backup.BackupStatus {
+            val b = backupOf(device.user)
+            val status = b.status ?: throw ApiException("GRAPHQL_VALIDATION_FAILED", "Cannot query field \"backup\" on type \"Query\".")
+            fun count(state: com.chencohen.ptt.backup.BackupFileState) = b.states.values.count { it == state }
+            return status.copy(
+                waiting = count(com.chencohen.ptt.backup.BackupFileState.WAITING), saved = count(com.chencohen.ptt.backup.BackupFileState.SAVED),
+                gone = count(com.chencohen.ptt.backup.BackupFileState.GONE), failed = count(com.chencohen.ptt.backup.BackupFileState.FAILED),
+            )
+        }
+
+        override suspend fun backup(): com.chencohen.ptt.backup.BackupStatus {
+            backupOf(device.user).queries++
+            return status()
+        }
+
+        override suspend fun backupStates(ids: List<String>): Map<String, com.chencohen.ptt.backup.BackupFileState> {
+            if (status().journal == null) throw ApiException("NO_JOURNAL", "no Journal")
+            return backupOf(device.user).states.filterKeys { it in ids }
+        }
+
+        override suspend fun connectJournal(link: String): com.chencohen.ptt.backup.BackupStatus {
+            if ("code=GOOD" !in link) throw ApiException("INVALID_CODE", "that code doesn't work")
+            val b = backupOf(device.user)
+            b.status = status().copy(journal = com.chencohen.ptt.backup.BackupJournal("hen", "JOURNAL", 1_000L + ++b.calls))
+            return status()
+        }
+
+        override suspend fun disconnectJournal(): com.chencohen.ptt.backup.BackupStatus {
+            val b = backupOf(device.user)
+            b.status = status().copy(journal = null)
+            b.states.entries.removeAll { it.value == com.chencohen.ptt.backup.BackupFileState.WAITING }
+            return status()
+        }
+
+        override suspend fun pauseBackup(paused: Boolean): com.chencohen.ptt.backup.BackupStatus {
+            backupOf(device.user).status = status().copy(paused = paused)
+            return status()
+        }
+
+        override suspend fun backUpFiles(files: List<com.chencohen.ptt.backup.BackupFile>): Map<String, com.chencohen.ptt.backup.BackupFileState> {
+            val b = backupOf(device.user)
+            if (status().journal == null) throw ApiException("NO_JOURNAL", "no Journal")
+            check(files.size <= 100) { "at most 100 files at once" }
+            if (files.any { it.blob in b.refused }) throw ApiException("INVALID_FILE", "names are at most 300 bytes")
+            return files.associate { f ->
+                val state = b.answers[f.blob] ?: b.states[f.id]?.takeIf { it == com.chencohen.ptt.backup.BackupFileState.SAVED } ?: com.chencohen.ptt.backup.BackupFileState.WAITING
+                if (state == com.chencohen.ptt.backup.BackupFileState.WAITING && b.states.values.count { it == state } >= b.most) throw ApiException("BACKUP_FULL", "full")
+                b.asked += f
+                b.states[f.id] = state
+                f.id to state
+            }
+        }
+
         override suspend fun myIdentityKey(): ByteArray? = identityKeys[device.user]
 
         override suspend fun liveTalk(): Boolean {

@@ -10,8 +10,8 @@ changes.
   Opens **Your details** (`ProfileScreen.kt`): Your picture, Your email, How should the app refer to you? (below).
 - **Talk and chats**: **Privacy** ("Online, live typing, read marks, status"; `PrivacySettingsScreen.kt`),
   **Notifications and sounds** ("Sounds, floating windows, the lock screen"; `NotificationSettingsScreen.kt`), **Talk**
-  ("Hearing, talking, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
-  card as a chat's, on its own page), **Storage**.
+  ("Hearing, talking, writing, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
+  card as a chat's, on its own page), **Storage**, **Backup** (2026-12-25, hen; [backup.md](backup.md)).
 - **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **Run in background**
   (2026-12-10, hen: "Unrestricted: messages arrive right away" or "Restricted: messages may come late. Tap to allow";
   a tap shows Android's dialog, or once allowed opens Talk's App info, where Battery is), **App updates** (its state:
@@ -97,7 +97,7 @@ Status) and **On this phone** (Show in Android Contacts, below).
 
 Settings › Talk (`TalkSettingsScreen.kt`) is grouped by the moment since 2026-12-06 (hen): **When someone talks to me**
 (Catch up to live, Play voice on, Talk volume (only on the media volume), Boost voice, Lower other audio, Follow face in video talk), **When I talk** (Keep the
-microphone ready, Talk with a button, Buttons talk in, Stay connected), **Battery** (Save battery when it's low, Let contacts connect me
+microphone ready, Talk with a button, Buttons talk in, Stay connected), **When I write** (Enter sends the message), **Battery** (Save battery when it's low, Let contacts connect me
 anyway; 2026-12-22, [contacts.md](contacts.md), "Saving battery") and **Voice as text** (Send my pushes as text, Write out voice bubbles,
 Speech language, Speech models). Catch up to live, Buttons talk in, Speech language and Speech models are one row
 each, showing the choice. What follows describes each; a few now live on other pages, as said at each.
@@ -241,6 +241,9 @@ battery is low and Turn the screen off right after talk). The two floating windo
   as my live draft marked as voice (a teal mic for its caret), landing as a text with a voice chip on release. Not
   hands-free or video. A chat's own **My pushes as text** (its page, its options drawer) wins (design.md, "My pushes
   as live words").
+- **Talk › Enter sends the message** (on by default; 2026-12-26, hen): the keyboard's Enter key sends and the button in
+  the text box starts a new line. Off: Enter starts a new line and the button sends. The line under it says which it is
+  now. This phone only, every chat ([conversation.md](conversation.md), "Enter sends").
 - **Talk › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): a push that
   came without its talker's words (their Send my pushes as text off, or hands-free) as a fallback (2026-12-10, hen), the
   pushes I miss, the voice messages I send or get and my pushes kept for someone away are written out on this phone (in the Speech language below: Hebrew with ivrit.ai's Zipformer, English with icefall's;
@@ -296,6 +299,9 @@ A row, "Storage · Cache size, low storage, streaming videos", opens Settings �
   the phone. A video bigger than the cache limit always streams.
 - **My originals** (2026-12-06, hen: "the original will upload to server only when connected to charger and on wifi";
   "automatically upload original disabled by default"; `OriginalUploads.kt` in sharedLogic and androidApp):
+  **Send where my pictures were taken** (in its own card, on by default, 2026-12-26, hen): the place, and a film's path,
+  for everyone in the chat. Off, the originals go without them too. Only what is
+  picked with + has its place; Android takes it out of what other apps share. Film live has its own pin.
   **Upload my original pictures** (on by default, 2026-12-11, hen: "images should upload the original by default"): a
   picture's original goes up at once, on any network, so it opens sharp for everyone. **Upload my original videos**
   (`uploadOriginals`, off by default): videos and files I share go up to the server by themselves; under it, while on, **Only on

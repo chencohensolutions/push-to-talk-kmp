@@ -95,7 +95,7 @@ internal fun FilmWatch(message: TextMessage, item: AttachmentContent, talk: Film
         val look: suspend (FilmBox) -> Float? = { part -> if (places.row) 0f else FilmPlays.of(filmKey(message, item))?.glance(with(density) { part.x.dp.toPx() }, with(density) { part.y.dp.toPx() }, with(density) { part.width.dp.toPx() }, with(density) { part.height.dp.toPx() }) }
         FilmCommentList(
             talk, folk, brightness(talk, list, look), Modifier.at(list), lines = if (talk.writing) 1 else 2, picked = talk.answers?.id.takeIf { talk.writing },
-            tap = { c -> if (talk.writing) talk.answers = if (c.mine || c.id == talk.answers?.id) null else c else talk.write(c) },
+            tap = { c -> if (talk.writing) talk.answer(c) else talk.write(c) },
         ) { _: Offset -> if (talk.writing) talk.stopWriting() else tap() }
         FilmPeople(message.user, pushes, folk, places.push, places.small, places.more, touch = false)
         if (talk.writing) {

@@ -545,6 +545,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_READ_NEW) != "false"
         set(value) = store.putString(KEY_READ_NEW, value.toString())
 
+    /** Settings › Talk › Enter sends the message: on unless turned off (TalkSettings.enterSends). */
+    var enterSends: Boolean
+        get() = store.getString(KEY_ENTER_SENDS) != "false"
+        set(value) = store.putString(KEY_ENTER_SENDS, value.toString())
+
     /** The chats that show what I read whatever the default for new ones (TalkSettings.readKnown). */
     var readKnown: Set<String>
         get() = store.getString(KEY_READ_KNOWN)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -594,6 +599,11 @@ internal class PttSettings(private val store: KeyValueStore) {
     var uploadOriginals: Boolean
         get() = store.getString(KEY_UPLOAD_ORIGINALS) == "true"
         set(value) = store.putString(KEY_UPLOAD_ORIGINALS, value.toString())
+
+    /** Settings › Storage › Where my pictures were taken (2026-12-26, hen: on by default). */
+    var sendPlaces: Boolean
+        get() = store.getString(KEY_SEND_PLACES) != "false"
+        set(value) = store.putString(KEY_SEND_PLACES, value.toString())
 
     /** Settings › Storage › Upload my original pictures (2026-12-11, hen: on by default). */
     var uploadPictures: Boolean
@@ -720,6 +730,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TELL_WATCH_UNSENT = "tell_watches_unsent"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
+        private const val KEY_ENTER_SENDS = "enter_sends"
         private const val KEY_READ_NEW = "read_new_chats"
         private const val KEY_READ_KNOWN = "read_known_chats"
         private const val KEY_QUICK_REPLY_FOR = "quick_reply_for"
@@ -733,6 +744,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_STREAM_VIDEOS = "media_stream_videos"
         private const val KEY_UPLOAD_ORIGINALS = "media_upload_originals"
         private const val KEY_UPLOAD_WIFI_CHARGING = "media_upload_wifi_charging"
+        private const val KEY_SEND_PLACES = "media_send_places"
         private const val KEY_UPLOAD_PICTURES = "media_upload_pictures"
         private const val KEY_REQUESTED_ORIGINALS = "media_requested_originals"
         private const val KEY_ORIGINAL_VIDEOS = "media_original_videos_at_once"

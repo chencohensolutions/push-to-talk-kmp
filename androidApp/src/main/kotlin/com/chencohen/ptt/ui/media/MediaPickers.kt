@@ -1,7 +1,6 @@
 package com.chencohen.ptt.ui.media
 
 import android.Manifest
-import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -17,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,22 +32,19 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Samsung's Gallery, whose picker picks many (2026-11-28, hen: "can i call galaxy gallery app to pick images?"). */
-private const val SAMSUNG_GALLERY = "com.sec.android.gallery3d"
-
 /**
- * The composer's + (2026-11-28, hen): [open] with true picks pictures and videos in Samsung's Gallery (Android's photo
- * picker where there is none), with false files (Open document, kept readable: the original is read again when
- * someone opens it). [picked] gets what was chosen.
+ * The composer's + (2026-11-28, hen): [open] with true picks pictures and videos in Android's photo
+ * picker, with false files (Open document, kept readable: the original is read again when
+ * someone opens it). [picked] gets what was chosen; with [places] the picker offers to include where they were
+ * taken. It was Samsung's Gallery until 2026-12-26: Android takes the place out of what that gives, unless Talk asks for
+ * "photos and videos", which hen won't ("play store will cancel me").
  */
 @Composable
-internal fun rememberMediaPicker(picked: (List<Uri>) -> Unit): (gallery: Boolean) -> Unit {
+internal fun rememberMediaPicker(places: () -> Boolean, picked: (List<Uri>) -> Unit): (gallery: Boolean) -> Unit {
     val context = LocalContext.current
+    val withPlaces by rememberUpdatedState(places)
     val onPicked by rememberUpdatedState(picked)
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) onPicked(urisOf(result.data))
-    }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
+    val photoPicker = rememberLauncherForActivityResult(remember { PickWithPlaces { withPlaces() } }) { uris ->
         if (uris.isNotEmpty()) onPicked(uris)
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -56,21 +53,17 @@ internal fun rememberMediaPicker(picked: (List<Uri>) -> Unit): (gallery: Boolean
     }
     return { pickGallery ->
         if (pickGallery) {
-            val samsung = Intent(Intent.ACTION_GET_CONTENT).apply {
-                type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                setPackage(SAMSUNG_GALLERY)
-            }
-            if (samsung.resolveActivity(context.packageManager) != null) {
-                runCatching { gallery.launch(samsung) }.onFailure { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-            } else {
-                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            }
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         } else {
             files.launch(arrayOf("*/*"))
         }
     }
+}
+
+/** Android's photo picker, which takes the place out of what it gives unless it is asked to offer it ([places]; 2026-12-26). */
+private class PickWithPlaces(private val places: () -> Boolean) : ActivityResultContracts.PickMultipleVisualMedia(30) {
+    override fun createIntent(context: Context, input: PickVisualMediaRequest): Intent =
+        super.createIntent(context, input).putExtra("android.provider.extra.REQUEST_LOCATION_METADATA_ACCESS", places())
 }
 
 /** The URIs a picker or a Share gave: its data, or each of its clip's. */

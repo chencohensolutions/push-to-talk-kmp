@@ -16,7 +16,8 @@ woken by the server's push and reads the texts from its queue; nothing of a text
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
 - **Live film** (2026-12-22, hen: "when someone streaming live to me show me a special notification, not just a video
-  icon"; `LiveNotices.kt`; [film.md](film.md)): **🔴 Dana is live**, "Filming now. Tap to watch." (or its caption), the
+  icon"; `LiveNotices.kt`; [film.md](film.md)): **🔴 Dana is live**, "Filming now. Tap to watch." or the message that went with it
+  (never a private one's, which would show on the lock screen), the
   film's first picture, how long it has been going, counting, and an icon of its own; a group's name in the top line. A
   tap or **Watch** opens the film live on the whole screen, over its chat; **Reply** and **Mark as read** as above. It is
   apart from the chat's messages, on a channel of its own (**Live films**, Talk's sound), always sounds (unless the chat
@@ -659,6 +660,7 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   hardware Enter sends too; a blank box sends nothing; after it the box clears and the keyboard stays, as with the
   Send button (`ComposeBubble`, while `LocalDraftBorder` marks the floating chat). The app's own chat does
   the same since 2026-12-22 (conversation.md, "Enter sends, and a new-line button in Send's place").
+  With Settings › Talk › Enter sends the message off (2026-12-26, hen), Enter breaks the line here too, and ↑ sends.
 - **No new-line button** (2026-12-21, hen: "remove the breakline button"): the ↵ that broke a line at the caret
   (2026-12-20, hen's A) is gone. The keyboard's Send key and a hardware Enter send; a pasted message keeps its line
   breaks, and Shift+Enter on a hardware keyboard still breaks the line. (The app's own chat has one since 2026-12-22.)
@@ -942,7 +944,10 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   15 minutes old while the drawer shows drops out (it fades and the rest close up). No deleted ones, no calls' lines, no
   push still being said (the live row has it), a push only where the chat keeps it as a bubble. A long text is cut at 8
   lines; shared media is a bubble of one line ("Picture", or its caption). A tap on a bubble opens the chat; a voice
-  message's play button plays it there. With none left only the sender and the writing line show.
+  message's play button plays it there.
+  Since 2026-12-26 (hen: "tapping on the chat itself will open the chat screen, not only the header") so does a tap
+  anywhere else on the messages' part: beside the bubbles, between them, on the faces. A scroll there still scrolls,
+  and the writing row is as it was: a tap in the text box writes, Send sends, and the floating chat stays. With none left only the sender and the writing line show.
 - **Only what it showed is read** (2026-12-10, hen: "mark only the revealed messages on screen as read so that if
   there are many messages that opt out up of the window that somehow he know that he missed messages"; Fable's option A,
   project files `floating-read/`). Looking reads nothing; sending does (a text, Push, the bar's face, the live typing

@@ -330,5 +330,59 @@
 			<string>%ld תגובות</string>
 		</dict>
 	</dict>
+	<key>backup_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>קובץ אחד ממתין לשמירה</string>
+			<key>two</key>
+			<string>%ld קבצים ממתינים לשמירה</string>
+			<key>other</key>
+			<string>%ld קבצים ממתינים לשמירה</string>
+		</dict>
+	</dict>
+	<key>backup_saved</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>קובץ אחד נשמר</string>
+			<key>two</key>
+			<string>%ld קבצים נשמרו</string>
+			<key>other</key>
+			<string>%ld קבצים נשמרו</string>
+		</dict>
+	</dict>
+	<key>backup_lost</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>קובץ אחד לא נשמר</string>
+			<key>two</key>
+			<string>%ld קבצים לא נשמרו</string>
+			<key>other</key>
+			<string>%ld קבצים לא נשמרו</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

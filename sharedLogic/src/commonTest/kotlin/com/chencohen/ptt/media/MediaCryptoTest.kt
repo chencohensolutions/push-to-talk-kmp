@@ -1,5 +1,6 @@
 package com.chencohen.ptt.media
 
+import okio.ByteString.Companion.toByteString
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -77,5 +78,16 @@ class MediaCryptoTest {
         assertNull(MediaCrypto.plainSize(5))
         assertNull(MediaCrypto.plainSize(MediaCrypto.SEALED + 3L))
         assertEquals(0L, MediaCrypto.plainSize(MediaCrypto.TAG.toLong()))
+    }
+
+    /**
+     * The Talk server opens files for the user's own Journal (docs/design.md, "Backup into Journal"): the same key, blob
+     * and bytes seal to the same file in its `TestTheAppsFormat` (backup/open_test.go). Change both together.
+     */
+    @Test
+    fun theServerOpensWhatIsSealedHere() {
+        val key = ByteArray(32) { it.toByte() }
+        val sealed = MediaCrypto.sealAll(key, "000102030405060708090a0b0c0d0e0f", ByteArray(100_000) { (it * 7).toByte() })
+        assertEquals("addafd08bf5aa2fa7e2c52c40e4e1c53c0185e41e3b4e9e487814ccd1e65fc03", sealed.toByteString().sha256().hex())
     }
 }

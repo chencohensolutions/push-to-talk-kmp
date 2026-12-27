@@ -807,6 +807,11 @@ same `ComposeBubble`).
   `MessageBarTest`). It is a plain icon like the camera, not a filled circle: it isn't the main action.
 - **The chat's tone** (Quiet, Urgent), which Send wore: the wide pill's button shows none, the options button beside it
   does. In a reply's box the options button is away, so a small `ToneBadge` is on ↵'s corner.
+- **The other way round** (2026-12-26, hen: "when enabled, the enter button on the keyboard is sent and in the textbox is
+  breakline. when disabled is other way"): Settings › Talk › **Enter sends the message** (`TalkSettings.enterSends`, on
+  by default). Off, the keyboard's Enter is its own new-line key, and the button in the box is Send (↑ on a filled
+  circle, `chat-send`), coming with words as ↵ does; on a hardware keyboard Shift+Enter sends then. The same in a
+  reply's box, the floating chat (its ↑ is there either way) and a comment on a live film (`rememberEnterSends`).
 - **Not changed**: the floating chat (Enter already sent there; it keeps its ↑, and hen took a new-line button off it on
   2026-12-21), editing a sent message (Enter is a new line, ✓ saves) and captions.
 
@@ -836,7 +841,8 @@ the writing bubble's from before.
   its badges as they were; with words in it, the pill gives way. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
   with **Gallery, Camera, Film live, File and Send one of your faces** in one row, each a round coloured button with its word under
-  it (`chat-attach-gallery`, `-camera`, `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md)). The colours are the chat colours' violet,
+  it (`chat-attach-gallery`, `-camera`, `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md), which takes the words in the box along as the message that goes with the film,
+  and gives them back when nothing was streamed). The colours are the chat colours' violet,
   pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), the same in both themes. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.
@@ -1245,9 +1251,9 @@ sent them; her app had gone to the back, or was killed, with the box open, so no
 
 
 **The + button** (inside the writing pill at its start; its tray: "The writing pill and +'s tray"): Gallery picks
-pictures and videos in Samsung's Gallery (Android's photo picker on phones without it), File picks files (Open
-document, kept readable). What is picked is shared in this chat at once. The first time, Android asks for the phone's
-pictures and videos and their places: the original is read again from there when someone opens it.
+pictures and videos in Android's photo picker, which asks "Include location info?" (it was Samsung's Gallery until
+2026-12-26, whose pictures come without their place; design.md, "Where it was taken"), File picks files (Open
+document, kept readable). What is picked is shared in this chat at once, and no permission is asked for.
 
 Pictures in the writing bubble each have Aa (words above it), crop (teal once set) and ✕ (take it out) together in their
 top end corner, held at the top of what shows of the picture while the draft scrolls (2026-11-28, hen: "keep the x and

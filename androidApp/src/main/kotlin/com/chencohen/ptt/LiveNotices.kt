@@ -76,7 +76,8 @@ object LiveNotices {
             Tone.URGENT -> Notifications.urgentChannelId(context)
             else -> Notifications.LIVE_CHANNEL
         }
-        val words = film.media?.caption?.ifBlank { null } ?: context.getString(R.string.notify_live_text)
+        // The message that went with it; never a private one's, which would show on the lock screen.
+        val words = film.media?.caption?.takeIf { it.isNotBlank() && !film.secret } ?: context.getString(R.string.notify_live_text)
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_live)
             .setColor(TEAL)
