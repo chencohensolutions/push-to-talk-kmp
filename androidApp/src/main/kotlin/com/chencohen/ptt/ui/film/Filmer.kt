@@ -85,9 +85,10 @@ class FilmFor(val films: LiveFilms, val chat: String, val name: String, val save
  * Talk's camera (docs/screens/film.md): one camera, one microphone, two H.265 films at the same time, the original in
  * 4K and the live one in 1080p, both in HDR when the phone can. The live one is sent to [to] while it is filmed; in the
  * camera test (debug builds; docs/screens/film-test.md) [to] is null, and it goes to the gallery too. Everything about the
- * camera happens on [handler]'s thread.
+ * camera happens on [handler]'s thread. [hdrPhotos]: tries photos as Ultra HDR beside the films first (the camera test only,
+ * until it is known what a phone manages; 2026-12-28).
  */
-class Filmer(private val context: Context, private val to: FilmFor?) : FilmActions {
+class Filmer(private val context: Context, private val to: FilmFor?, private val hdrPhotos: Boolean = false) : FilmActions {
     private val thread = HandlerThread("film-camera").apply { start() }
     private val handler = Handler(thread.looper)
     private val executor = Executor { handler.post(it) }
@@ -209,7 +210,17 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     private val stills = HashMap<Still, ImageReader>()
 
     /** How the camera hands a photo over: before any compression, for [HeicPhoto] to make the file, or as a finished JPEG. Never one made of the other. */
-    private data class Still(val size: Size, val heic: Boolean)
+    private data class Still(val size: Size, val kind: Kind) {
+        enum class Kind(val format: Int, val words: String) {
+            HEIC(ImageFormat.YUV_420_888, "HEIC"), JPEG(ImageFormat.JPEG, "JPEG"),
+
+            /** A JPEG with what makes it glow on an HDR screen, asked of the camera as an ordinary output, or as an HLG one. */
+            ULTRA_HDR(ImageFormat.JPEG_R, "Ultra HDR"), ULTRA_HDR_HLG(ImageFormat.JPEG_R, "Ultra HDR (HLG)"),
+        }
+
+        val heic get() = kind == Kind.HEIC
+        val ultra get() = kind.format == ImageFormat.JPEG_R
+    }
 
     // A HEIC photo failed: JPEG from the next setting up on.
     @Volatile private var noHeic = false
@@ -223,8 +234,12 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
     /** The turn of each photo on its way, as it was when it was taken, by the picture's own time. */
     private val turns = HashMap<Long, Int>()
 
+    // Ultra HDR photos take turns, without and with the camera's HDR scene, to be compared; which were with it, by their time.
+    private var sceneNext = false
+    private val scenes = HashSet<Long>()
+
     private fun reader(still: Still) = stills.getOrPut(still) {
-        ImageReader.newInstance(still.size.width, still.size.height, if (still.heic) ImageFormat.YUV_420_888 else ImageFormat.JPEG, 2).apply {
+        ImageReader.newInstance(still.size.width, still.size.height, still.kind.format, 2).apply {
             setOnImageAvailableListener({ r -> post { r.acquireNextImage()?.use { savePicture(it) } } }, handler)
         }
     }
@@ -547,11 +562,17 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         if (film == null || still == null) return@post
         val before = dropped
         val turn = photoTurn()
+        val scene = still.ultra && sceneNext
+        if (still.ultra) sceneNext = !sceneNext
         s.capture(
             request(camera, w, both = true, CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
                 addTarget(reader(still).surface)
                 set(CaptureRequest.JPEG_ORIENTATION, turn)
-                set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+                set(CaptureRequest.JPEG_QUALITY, (if (still.ultra) 100 else 95).toByte())
+                if (scene) {
+                    set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
+                    set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
+                }
                 site.now?.let { set(CaptureRequest.JPEG_GPS_LOCATION, it) }
                 // The camera's slow, best cleaning: a film's picture is lit for one film picture's time only, so it is grainy.
                 best(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES, CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY)
@@ -560,7 +581,8 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             }.build(),
             object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
-                    turns[timestamp] = turn
+                    if (still.heic) turns[timestamp] = turn
+                    if (scene) scenes += timestamp
                 }
 
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
@@ -595,9 +617,10 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
 
     private fun savePicture(image: Image) {
         val words = "${image.width}x${image.height}"
-        if (image.format == ImageFormat.JPEG) {
+        if (image.format == ImageFormat.JPEG || image.format == ImageFormat.JPEG_R) {
             val bytes = image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
-            photos.execute { keepPicture("JPEG", words) { FileOutputStream(it).write(bytes) } }
+            val kind = if (image.format == ImageFormat.JPEG) "JPEG" else if (scenes.remove(image.timestamp)) "Ultra HDR, HDR scene" else "Ultra HDR"
+            photos.execute { keepPicture(kind, words) { FileOutputStream(it).write(bytes) } }
             return
         }
         // Copied out at once, so the camera has its room back; compressed aside, so it never waits for it.
@@ -620,7 +643,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         val began = SystemClock.elapsedRealtime()
         try {
             uri = checkNotNull(r.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "Talk " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss.SSS", Locale.US).format(Date()) + if (kind == "HEIC") ".heic" else ".jpg")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "Talk " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss.SSS", Locale.US).format(Date()) + (if (hdrPhotos) " $kind" else "") + if (kind == "HEIC") ".heic" else ".jpg")
                 put(MediaStore.MediaColumns.MIME_TYPE, if (kind == "HEIC") "image/heic" else "image/jpeg")
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + folder)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -728,7 +751,7 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
                 else -> "live 1080p, ordinary from the camera"
-            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no digital stabilizer" else if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION) " · stabilizer for every picture" else " · stabilizer") + if (stills != null) " · ${if (stills.heic) "HEIC" else "JPEG"} photos ${(stills.size.width * stills.size.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
+            } + (if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF) " · no digital stabilizer" else if (steady == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION) " · stabilizer for every picture" else " · stabilizer") + if (stills != null) " · ${stills.kind.words} photos ${(stills.size.width * stills.size.height + 500_000) / 1_000_000} MP" else " · no photos while filming"
     }
 
     /** What the choice asks for, then each less of it, so it always films something and says what. */
@@ -746,7 +769,11 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
         // A photo as the phone's camera takes it: the largest the sensor gives, not the film's 16:9 of it.
         fun most(format: Int) = map?.getOutputSizes(format)?.maxByOrNull { it.width.toLong() * it.height }
         val raw = most(ImageFormat.YUV_420_888).takeIf { !noHeic }
-        val sizes = listOfNotNull(raw?.let { Still(it, true) }, most(ImageFormat.JPEG)?.let { Still(it, false) }, Still(Size(WIDTH, HEIGHT), false)).distinct() + null
+        val glowing = if (hdrPhotos) most(ImageFormat.JPEG_R) else null
+        val sizes = listOfNotNull(
+            glowing?.let { Still(it, Still.Kind.ULTRA_HDR) }, glowing?.let { Still(it, Still.Kind.ULTRA_HDR_HLG) },
+            raw?.let { Still(it, Still.Kind.HEIC) }, most(ImageFormat.JPEG)?.let { Still(it, Still.Kind.JPEG) }, Still(Size(WIDTH, HEIGHT), Still.Kind.JPEG),
+        ).distinct() + null
         val lights = buildList {
             if (choice.hdr && tenBit && profiles != null && DynamicRangeProfiles.HLG10 in profiles.supportedProfiles) {
                 if (choice.liveHdr) add(Triple(true, true, true))
@@ -823,7 +850,9 @@ class Filmer(private val context: Context, private val to: FilmFor?) : FilmActio
             mirrorMode = OutputConfiguration.MIRROR_MODE_NONE
         }
         val outputs = listOfNotNull(if (drawn) null else output(encoder.surface, way.hdr), output(picture.input, way.liveHdr)) +
-            way.stills?.let { listOf(OutputConfiguration(reader(it).surface)) }.orEmpty()
+            way.stills?.let {
+                listOf(OutputConfiguration(reader(it).surface).apply { if (it.kind == Still.Kind.ULTRA_HDR_HLG) dynamicRangeProfile = DynamicRangeProfiles.HLG10 })
+            }.orEmpty()
         val wanted = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
                 if (turn != asked || device !== camera) {
