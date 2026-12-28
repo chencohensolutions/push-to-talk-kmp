@@ -18,8 +18,8 @@ photos). The one-photo + › Camera stays as it was.
   wanders; a tap says how it works. The film joins the same message, or is its first. The shortest is a second. The shutter answers meanwhile.
   The screen keeps its turn until the film ended.
 - **Its films are 4:3, all that the photos see** (hen, 2026-12-28: "is it possible to take the video 4/3?"; `WholeFilm`): the live film in
-  1920x1440 ( the front camera's 1440x1080) with as many bits to a pixel as Film live's, the original in the largest 4:3 the camera has at the film's rate, up to
-  4096 wide (4080x3060 on the S25), else the smallest from 2880 wide up. The front camera goes straight to that one. A camera that refuses these films in 16:9 as before, and what a photo has over that is dim
+  1920x1440 (the front camera's 1440x1080) with as many bits to a pixel as Film live's, the original in the largest 4:3 the camera has at the film's rate, up to
+  4096 wide (4080x3060 on the S25), else the smallest from 2880 wide up. The front camera goes straight to that one. A camera that refuses these films 16:9 as before, and what a photo has over that is dim
   while filming. Film live stays 16:9.
 - **Message** writes the words that go with the photos, on Film live's writing screen: with the first photo, or put on the message that
   went. What was in the chat's box comes along, and goes back there when nothing was taken.
