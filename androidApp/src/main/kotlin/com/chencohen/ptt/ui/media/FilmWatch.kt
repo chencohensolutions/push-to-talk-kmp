@@ -97,7 +97,7 @@ internal fun FilmWatch(message: TextMessage, item: AttachmentContent, talk: Film
             talk, folk, brightness(talk, list, look), Modifier.at(list), lines = if (talk.writing) 1 else 2, picked = talk.answers?.id.takeIf { talk.writing },
             tap = { c -> if (talk.writing) talk.answer(c) else talk.write(c) },
         ) { _: Offset -> if (talk.writing) talk.stopWriting() else tap() }
-        FilmPeople(message.user, pushes, folk, places.push, places.small, places.more, touch = false)
+        FilmPeople(message.user, pushes, folk, places.push, places.small, places.more, sound = null)
         if (talk.writing) {
             FilmWriteBox(talk, folk, Modifier.at(FilmBox(box.x, box.bottom - 100, box.width, 100f)))
         } else {

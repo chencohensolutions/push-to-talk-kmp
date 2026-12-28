@@ -411,6 +411,10 @@ private fun CommentRow(c: LiveComment, folk: FilmFolk, light: Float, lines: Int,
                 Avatar(to, 14.dp, folk.name(to))
                 Spacer(Modifier.width(5.dp))
             }
+            if (c.spoken) {
+                FilmIcon(FilmIcons.Mic, 14.dp)
+                Spacer(Modifier.width(4.dp))
+            }
             Words(said, WORDS, lines = lines)
         }
     }

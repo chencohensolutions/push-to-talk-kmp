@@ -24,6 +24,13 @@ class SeriesPlacesTest {
     }
 
     @Test
+    fun whileAFilmStreamsItsCommentsAndWhoPushesHaveRoom() {
+        for (p in listOf(SeriesPlaces(360f, 780f, 0f, 32f, 0f, 24f, 4), SeriesPlaces(780f, 360f, 32f, 0f, 0f, 0f, 4))) {
+            apart(listOf(p.talk.list, p.talk.hide, p.talk.push, p.strip, p.counts, p.shutter, p.hold) + p.talk.small + p.base.hands)
+        }
+    }
+
+    @Test
     fun theWholePhotoIsSeenOverTheStrip() {
         val p = SeriesPlaces(360f, 780f, 0f, 32f, 0f, 24f, 4)
         assertEquals(FilmBox(0f, 76f, 360f, 480f), p.picture(tall = true))

@@ -798,6 +798,12 @@ fun filming(context: Context, on: Boolean) {
     background.launch { withContext(messagingWork) { messaging.talk.filming(on) } }
 }
 
+/** I film live for [chat] and its pushes play on this phone's speaker; null: they don't. */
+fun filmAloud(context: Context, chat: String?) {
+    val messaging = hub(context)
+    background.launch { withContext(messagingWork) { messaging.talk.filmAloud(chat) } }
+}
+
 /** The sound goes to earphones now ([on]): pushes play as always, also while filming. */
 fun filmEarphones(context: Context, on: Boolean) {
     val messaging = hub(context)

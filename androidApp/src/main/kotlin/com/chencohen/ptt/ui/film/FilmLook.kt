@@ -50,6 +50,7 @@ internal object FilmColors {
     val Deep = Color(0x8C000000)
     val Panel = Color(0xCC080C0C)
     val Card = Color(0xFA0F1413)
+    val Solid = Color(0xFF0F1413)
     val Hairline = Color(0x24FFFFFF)
     val Outline = Color(0x66FFFFFF)
     val Hand = Color(0xF0FFFFFF)
@@ -125,6 +126,7 @@ internal object FilmIcons {
     val NoClean = icon("M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9zM4 4l16.5 16.5")
     val Send = icon("M12 19V5M6 11l6-6 6 6")
     val Silent = icon("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4zM16 9.5l5 5M21 9.5l-5 5")
+    val Speaker = icon("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4zM15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11")
     val Grow = icon("M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5")
 
     private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"

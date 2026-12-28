@@ -41,8 +41,10 @@ object HeardNotices {
             HeardPushes.Now(p.chat, p.clip, p.from, p.video, handsFree)
         }
         val mine = view.chats.values.filter { it.mine != null }.map { it.chat }.toSet()
+        // Who pushes to my live film was on the camera's screen, as in the floating chat: nothing of them is left to say.
+        val seen = com.chencohen.ptt.ui.film.OnFilm.chat ?: state.front.floatingChat
         val changed = synchronized(pushes) {
-            pushes.step(heard, mine, state.front.chatInFront, state.front.floatingChat, System.currentTimeMillis())
+            pushes.step(heard, mine, state.front.chatInFront, seen, System.currentTimeMillis())
         }
         changed.forEach { draw(app, it) }
     }

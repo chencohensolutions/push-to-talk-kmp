@@ -98,7 +98,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun SeriesScreen(
     state: FilmState, camera: FilmActions, view: SeriesView, online: Boolean, words: String, edges: FilmEdges,
-    write: (String) -> Unit, takeBack: (source: String) -> Unit, hold: (Boolean) -> Unit, close: () -> Unit, picture: @Composable (Modifier) -> Unit,
+    write: (String) -> Unit, takeBack: (source: String) -> Unit, hold: (Boolean) -> Unit, close: () -> Unit, light: suspend (FilmBox) -> Float?, picture: @Composable (Modifier) -> Unit,
 ) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     val density = LocalDensity.current.density
     var wide by remember { mutableFloatStateOf(0f) }
@@ -106,7 +106,7 @@ internal fun SeriesScreen(
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { wide = it.width / density; high = it.height / density }) {
         if (wide > 0 && high > 0) {
             val places = remember(wide, high, edges, state.zooms.size) { SeriesPlaces(wide, high, edges.left, edges.top, edges.right, edges.bottom, state.zooms.size) }
-            Series(state, camera, places, edges, view, online, words, write, takeBack, hold, close, picture)
+            Series(state, camera, places, edges, view, online, words, write, takeBack, hold, close, light, picture)
         }
     }
 }
@@ -114,9 +114,10 @@ internal fun SeriesScreen(
 @Composable
 private fun Series(
     state: FilmState, camera: FilmActions, places: SeriesPlaces, edges: FilmEdges, view: SeriesView, online: Boolean, words: String,
-    write: (String) -> Unit, takeBack: (String) -> Unit, hold: (Boolean) -> Unit, close: () -> Unit, picture: @Composable (Modifier) -> Unit,
+    write: (String) -> Unit, takeBack: (String) -> Unit, hold: (Boolean) -> Unit, close: () -> Unit, light: suspend (FilmBox) -> Float?, picture: @Composable (Modifier) -> Unit,
 ) {
     val base = places.base
+    val density = LocalDensity.current.density
     val now by rememberUpdatedState(state)
     val touch = LocalHapticFeedback.current
     val resources = LocalResources.current
@@ -130,6 +131,10 @@ private fun Series(
     fun tell(what: String) { told = what; telling++ }
     // The photo looked at, by its address.
     var card by remember { mutableStateOf<String?>(null) }
+    // While a film streams: its comments, and who pushes in the chat.
+    val talk = if (state.filming && state.film.isNotEmpty()) rememberFilmTalk(state.chat, state.film, state.filmItem) else null
+    val folk = rememberFilmFolk(state.chat)
+    val pushes = if (talk != null) rememberPushes(state.chat) else null
     val fingers = remember { Fingers() }
     val taps = remember { Taps() }
 
@@ -176,13 +181,14 @@ private fun Series(
         Picture(state, camera, places.picture(state.tall), writes?.film, taps, picture) {
             val puts = open != null || nanos() - fingers.left < 600_000_000
             open = null
+            talk?.change { pictureTapped(it) }
             puts
         }
         Box(Modifier.fillMaxSize().alpha(if (writes != null) 0f else 1f)) {
             // What a photo has and a 16:9 film doesn't.
             if (state.filming && !state.whole) places.outside(state.tall).forEach { Box(Modifier.at(it).background(Color(0x99000000))) }
             Shades(base)
-            Top(state, camera, places, told, close)
+            Top(state, camera, places, folk, pushes?.talkers?.isNotEmpty() == true, told, close)
 
             val buzz = buzzing()
             val hands = remember(camera, resources) { FilmHands({ now }, camera, buzz, resources::getString) }
@@ -224,6 +230,16 @@ private fun Series(
                 camera.takePicture()
             }
 
+            if (talk != null && (places.wide || open == null && slid == null)) {
+                val list = places.talk.list
+                FilmCommentList(talk, folk, brightness(talk, list, light), Modifier.at(list), tap = {}) { at -> taps.tap(Offset(at.x + list.x * density, at.y + list.y * density)) }
+                FilmCommentsButton(talk, folk, Modifier.at(places.talk.hide))
+            }
+            if (pushes != null) FilmPeople(state.chat, pushes, folk, places.talk.push, places.talk.small, places.talk.more) {
+                tell(resources.getString(if (now.choice.hear) R.string.film_hear_off else R.string.film_hear_on))
+                camera.choose(now.choice.copy(hear = !now.choice.hear))
+            }
+
             val shown = view.photos.firstOrNull { it.source == card }
             if (shown != null) PhotoCard(state, places, shown, online, keep = { card = null }) { card = null; takeBack(shown.source) }
         }
@@ -233,7 +249,7 @@ private fun Series(
 
 /** The way out, whether the place goes into the photos, and what they are told; while a film streams, its time. */
 @Composable
-private fun BoxScope.Top(state: FilmState, camera: FilmActions, places: SeriesPlaces, told: String?, close: () -> Unit) {
+private fun BoxScope.Top(state: FilmState, camera: FilmActions, places: SeriesPlaces, folk: FilmFolk, pushed: Boolean, told: String?, close: () -> Unit) {
     val base = places.base
     val from = base.rowStart
     val line = Modifier.absoluteOffset(from.dp).width((base.rowEnd - from).dp)
@@ -252,6 +268,7 @@ private fun BoxScope.Top(state: FilmState, camera: FilmActions, places: SeriesPl
         Row(line.absoluteOffset(y = (base.row1 - 22).dp).height(44.dp), Arrangement.End, Alignment.CenterVertically) { PlacePill(state, camera, Modifier) }
     }
     Column(line.absoluteOffset(y = (base.row1 + 28).dp).then(if (state.filming) Modifier.padding(top = 28.dp) else Modifier), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (state.filming) WatchBar(state.viewers, state.paused, if (places.wide || !pushed) 6 else 4, folk, open = null)
         if (told != null) Notice(told, "series-notice", lines = 3)
         if (state.message.isNotEmpty()) Notice(state.message, "film-message", lines = 6)
     }

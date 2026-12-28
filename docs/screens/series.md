@@ -23,6 +23,9 @@ photos). The one-photo + › Camera stays as it was.
   while filming. Film live stays 16:9.
 - **Message** writes the words that go with the photos, on Film live's writing screen: with the first photo, or put on the message that
   went. What was in the chat's box comes along, and goes back there when nothing was taken.
+- **While it streams it is a live film's screen** (hen, 2026-12-28): who watches with their delay, the comments and who pushes are over the picture as in Film live
+  ([film.md](film.md)), so nothing of them comes as a notification. Before, they did. Writing and the live card aren't there, as a finger holds the button; **Hear pushes aloud** is Film
+  live's, and a tap on who pushes turns it.
 - **Cleaning** (`series-clean`, in the stabilizer's place): one tap, on or off, remembered; on at first. Off, the photos keep the sensor's grain.
 - Focus, Light, Colour, ISO, Shutter, the zooms and the other camera are Film live's own ([film.md](film.md)).
 - **Offline** the shutter is orange with a clock, and the photos go when there is a connection.
