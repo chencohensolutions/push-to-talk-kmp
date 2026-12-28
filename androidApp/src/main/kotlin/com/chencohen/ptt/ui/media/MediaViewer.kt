@@ -592,6 +592,7 @@ private fun ItemPage(
             onDispose { android.os.Handler(android.os.Looper.getMainLooper()).post(back) }
         }
     }
+    // A live film says so itself; any other video when it is played ([Player]).
     if (item.kind == MediaKind.VIDEO) HdrWindow(active && (item.clip?.hdr ?: com.chencohen.ptt.messaging.MediaHdr.SDR) != com.chencohen.ptt.messaging.MediaHdr.SDR)
     when {
         // A video beside the one shown: its poster only, no player buffering it.
@@ -719,12 +720,15 @@ private fun Player(
     var still by remember(player) { mutableStateOf(at.still) }
     var drawn by remember(player) { mutableStateOf(false) }
     var covered by remember(player) { mutableStateOf(true) }
+    var hdr by remember(player) { mutableStateOf(false) }
+    HdrWindow(hdr)
     val view = remember(player) { android.view.TextureView(context).apply { isOpaque = false; player.setVideoTextureView(this) } }
     LaunchedEffect(drawn) { if (drawn) { kotlinx.coroutines.delay(200); view.isOpaque = true; covered = false; still = null } }
     DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() {
                 drawn = true
+                hdr = androidx.media3.common.ColorInfo.isTransferHdr(player.videoFormat?.colorInfo)
                 at.still = null
                 at.shows(player, view)
                 VideoHandOver.drawnOn(player, view)
