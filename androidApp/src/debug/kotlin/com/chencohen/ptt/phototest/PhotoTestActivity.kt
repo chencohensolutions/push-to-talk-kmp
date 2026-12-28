@@ -65,8 +65,8 @@ import kotlin.math.abs
  * puts them in the gallery to compare with the phone's own camera. Nothing is sent.
  */
 class PhotoTestActivity : Activity() {
-    /** One way to take a photo. [extension]: the maker's own processing (Android's camera extensions), null: the camera itself. */
-    private class Way(val name: String, val format: Int, val size: Size, val extension: Int? = null, val sceneHdr: Boolean = false)
+    /** One way to take a photo. [quality]: how little a JPEG is compressed, to 100. [extension]: the maker's own processing (Android's camera extensions), null: the camera itself. */
+    private class Way(val name: String, val format: Int, val size: Size, val extension: Int? = null, val sceneHdr: Boolean = false, val quality: Int = 95)
 
     /** A photo asked for and not here yet. [began]: when its light was taken, on the clock of [pressed]. */
     private class Shot(val way: Way, val pressed: Long, val turn: Int, var began: Long = 0, var iso: Int = 0, var light: Long = 0)
@@ -233,6 +233,7 @@ class PhotoTestActivity : Activity() {
         val found = mutableListOf<Way>()
         largest(map.getOutputSizes(ImageFormat.JPEG_R))?.let {
             found += Way("Ultra HDR", ImageFormat.JPEG_R, it)
+            found += Way("Ultra HDR, quality 100", ImageFormat.JPEG_R, it, quality = 100)
             if (t.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR) == true) {
                 found += Way("Ultra HDR, HDR scene", ImageFormat.JPEG_R, it, sceneHdr = true)
             }
@@ -386,7 +387,7 @@ class PhotoTestActivity : Activity() {
         val shot = Shot(now, SystemClock.elapsedRealtimeNanos(), FilmTurn.photo(traits?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, held, false))
         val asked = request(camera, now, to, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
             set(CaptureRequest.JPEG_ORIENTATION, shot.turn)
-            set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            set(CaptureRequest.JPEG_QUALITY, now.quality.toByte())
             // From the pictures the camera already has, where it does that.
             if (now.extension == null) set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
         }.build()
