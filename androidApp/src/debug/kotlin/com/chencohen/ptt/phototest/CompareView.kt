@@ -14,8 +14,8 @@ import android.view.View
 import kotlin.math.roundToInt
 
 /**
- * Two photos of one scene in the same place (2026-12-28, hen: "i want to toggle between images while zooming on specific
- * region"): two fingers zoom, one moves, a tap switches, and the zoom and place stay. [told] hears which is shown, and how
+ * Photos of one scene in the same place (2026-12-28, hen: "i want to toggle between images while zooming on specific
+ * region"): two fingers zoom, one moves, a tap shows the next, and the zoom and place stay. [told] hears which is shown, and how
  * large its pixels are in percent.
  */
 @SuppressLint("ViewConstructor")
@@ -89,7 +89,7 @@ class CompareView(context: Context, private val photos: List<Bitmap>, private va
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.BLACK)
         val photo = photos[shown]
-        // Both fill the same place, should their sizes ever differ.
+        // All fill the same place, should their sizes ever differ.
         matrix.setScale(scale * photos[0].width / photo.width, scale * photos[0].height / photo.height)
         matrix.postTranslate(left, top)
         // Very near, the photo's own pixels, not smoothed: that is where grain is judged.

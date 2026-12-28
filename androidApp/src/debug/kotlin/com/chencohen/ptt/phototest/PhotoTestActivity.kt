@@ -111,16 +111,16 @@ class PhotoTestActivity : Activity() {
     private var rest = emptyList<Way>()
     private var running = false
 
-    /** The two ways Compare takes, while it waits for the camera to be ready; and its photos, as they come. */
-    private var pair = emptyList<Way>()
+    /** The ways Compare takes, from the strongest cleaning to none; whether it waits for the camera to be ready; its photos, as they come. */
+    private var cleanings = emptyList<Way>()
     private var pairWaits = false
     private var comparing = false
     private val compared = mutableListOf<Uri>()
 
-    /** What Compare takes this time: [pair], or its first twice, to see how alike two photos of one kind are. */
+    /** What Compare takes this time: [cleanings], or the first twice, to see how alike two photos of one kind are. */
     private var asking = emptyList<Way>()
 
-    /** The two last compared, to look at again; the screen's thread. */
+    /** The photos last compared, to look at again; the screen's thread. */
     private var last = emptyList<Pair<String, Uri>>()
     private var looking: View? = null
     private val back = OnBackInvokedCallback { close() }
@@ -146,7 +146,7 @@ class PhotoTestActivity : Activity() {
             addView(button("Compare") { handler.post { compare() } }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val below = ScrollView(this).apply {
-            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(button("Compare: strong cleaning twice") { handler.post { compare(twice = true) } }); addView(button("Look at the last two again") { look() }); addView(wayButtons); addView(told) })
+            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(button("Compare: strong cleaning twice") { handler.post { compare(twice = true) } }); addView(button("Look at the last ones again") { look() }); addView(wayButtons); addView(told) })
         }
         screen = FrameLayout(this)
         setContentView(screen)
@@ -265,14 +265,15 @@ class PhotoTestActivity : Activity() {
             found += Way("Ultra HDR", ImageFormat.JPEG_R, it)
             if (t.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR) == true) {
                 found += Way("Ultra HDR, HDR scene", ImageFormat.JPEG_R, it, sceneHdr = true)
-                val cleanings = t.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList().orEmpty()
+                val cleaners = t.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList().orEmpty()
                 val sharpenings = t.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.toList().orEmpty()
                 for ((name, cleaning, edges) in listOf(
                     Triple("strong cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY, CameraMetadata.EDGE_MODE_OFF),
                     Triple("strong cleaning, sharpened", CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY, CameraMetadata.EDGE_MODE_HIGH_QUALITY),
+                    Triple("fast cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_FAST, CameraMetadata.EDGE_MODE_OFF),
                     Triple("light cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL, CameraMetadata.EDGE_MODE_OFF),
                     Triple("no cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_OFF, CameraMetadata.EDGE_MODE_OFF),
-                )) if (cleaning in cleanings && edges in sharpenings) found += Way("HDR scene, $name", ImageFormat.JPEG_R, it, sceneHdr = true, cleaning = cleaning, edges = edges)
+                )) if (cleaning in cleaners && edges in sharpenings) found += Way("HDR scene, $name", ImageFormat.JPEG_R, it, sceneHdr = true, cleaning = cleaning, edges = edges)
             }
         }
         val names = mapOf(
@@ -294,10 +295,7 @@ class PhotoTestActivity : Activity() {
         }
         largest(map.getOutputSizes(ImageFormat.YUV_420_888))?.let { found += Way("HEIC as Film live", ImageFormat.YUV_420_888, it) }
         ways = found
-        pair = listOfNotNull(
-            found.firstOrNull { it.cleaning == CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY && it.edges == CameraMetadata.EDGE_MODE_OFF },
-            found.firstOrNull { it.cleaning == CameraMetadata.NOISE_REDUCTION_MODE_OFF },
-        )
+        cleanings = found.filter { it.cleaning != null && it.edges == CameraMetadata.EDGE_MODE_OFF }
         runOnUiThread {
             wayButtons.removeAllViews()
             for (one in found) wayButtons.addView(button(one.name) { handler.post { if (!running) use(one) } })
@@ -548,18 +546,18 @@ class PhotoTestActivity : Activity() {
     ).bytes()
 
     /**
-     * Takes both of [pair] in one press, or its first [twice], the camera set up once; then shows them in one place. The
-     * second waits until the first is saved and [BETWEEN_MS] more: taken at once, one of them often came out too bright on
+     * Takes each of [cleanings] in one press, or the first [twice], the camera set up once; then shows them in one place.
+     * Each waits until the one before is saved and [BETWEEN_MS] more: two taken at once, one of them often came out too bright on
      * the S25 (2026-12-28), as if its HDR were left out.
      */
     private fun compare(twice: Boolean = false) {
         if (running || pairWaits || comparing || shots.isNotEmpty() || device == null) return
-        if (pair.size < 2) return say("This camera can't be asked for both")
-        asking = if (twice) listOf(pair[0], pair[0]) else pair
-        say("Hold still: two photos")
-        if (way in pair && ready) return shootPair()
+        if (cleanings.size < 2) return say("This camera can't be asked for them")
+        asking = if (twice) listOf(cleanings[0], cleanings[0]) else cleanings
+        say("Hold still: ${asking.size} photos")
+        if (way in cleanings && ready) return shootPair()
         pairWaits = true
-        use(pair[0])
+        use(cleanings[0])
     }
 
     private fun shootPair() {
@@ -585,7 +583,7 @@ class PhotoTestActivity : Activity() {
         }
     }
 
-    /** The two last compared, over everything: pinch, move, tap to switch. */
+    /** The photos last compared, over everything: pinch, move, tap to switch. */
     private fun look() {
         val two = last
         if (two.isEmpty()) return say("Press Compare first")
