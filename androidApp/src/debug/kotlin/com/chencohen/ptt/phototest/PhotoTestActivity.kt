@@ -58,6 +58,7 @@ import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * "Talk photo test" (debug builds only; docs/screens/photo-test.md; 2026-12-28, hen: "i want to be able to take instant hdr
@@ -462,7 +463,7 @@ class PhotoTestActivity : Activity() {
             val glows = ImageDecoder.decodeBitmap(ImageDecoder.createSource(r, uri)) { decoder, info, _ -> wide = info.size.width; decoder.setTargetSampleSize(8) }.hasGainmap()
             val same = traits?.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
             say(
-                "${shot.way.name}: ${if (glows) "HDR" else "not HDR"}, $wide wide, ${size / 1000} KB. " +
+                "${shot.way.name}: ${if (glows) "HDR" else "not HDR"}, $wide wide, ${size / 1000} KB" + (bytes?.let(::jpegQuality)?.let { ", compressed at quality $it" } ?: "") + ". " +
                     (if (same && shot.began > 0) "Light taken ${(shot.began - shot.pressed) / 1_000_000} ms after the press, photo" else "Photo") +
                     " here after ${(here - shot.pressed) / 1_000_000} ms, saved after ${(saved - shot.pressed) / 1_000_000} ms" +
                     if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs" else "",
@@ -471,6 +472,30 @@ class PhotoTestActivity : Activity() {
             uri?.let { r.delete(it, null, null) }
             say("${shot.way.name}: not saved, $e")
         }
+    }
+
+    /**
+     * The quality a JPEG was really compressed at, by its first (brightness) table against the standard's own; null: can't
+     * be told. The S25's Ultra HDR photos came as large at 95 as at 100, as if the asked quality were ignored.
+     */
+    private fun jpegQuality(file: ByteArray): Int? {
+        fun at(i: Int) = file[i].toInt() and 0xff
+        var i = 2
+        while (i + 4 < file.size && at(i) == 0xff) {
+            val length = at(i + 2) * 256 + at(i + 3)
+            if (at(i + 1) == 0xda) return null
+            if (at(i + 1) == 0xdb) {
+                val wide = at(i + 4) shr 4 != 0
+                val from = i + 5
+                if (from + (if (wide) 128 else 64) > file.size) return null
+                val sum = (0 until 64).sumOf { if (wide) at(from + it * 2) * 256 + at(from + it * 2 + 1) else at(from + it) }
+                if (sum <= 64) return 100
+                val scale = sum * 100.0 / STANDARD_SUM
+                return (if (scale <= 100) (200 - scale) / 2 else 5_000 / scale).roundToInt()
+            }
+            i += 2 + length
+        }
+        return null
     }
 
     private fun exif(shot: Shot, now: ZonedDateTime) = PhotoExif(
@@ -504,5 +529,8 @@ class PhotoTestActivity : Activity() {
         const val CLOSING_MS = 400L
         const val SETTLING_MS = 1_500L
         const val LONGEST_MS = 12_000L
+
+        /** The 64 numbers of the JPEG standard's brightness table (Annex K), which is quality 50, added up. */
+        const val STANDARD_SUM = 3688
     }
 }

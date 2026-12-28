@@ -10,7 +10,7 @@ starts nothing.
   quick presses show how fast a series is.
 - The photos go to Pictures › Talk photo test, each named by its way.
 - Under the buttons, and in the log (`adb logcat -s PhotoTest`): which extensions the phone has, and for each photo whether it
-  is really HDR (has a gain map), its size, how long after the press its light was taken, and when it was here and saved.
+  is really HDR (has a gain map), its size, the quality a JPEG was really compressed at (read from its own table), how long after the press its light was taken, and when it was here and saved.
 
 | Way | What it is |
 |---|---|
@@ -23,3 +23,6 @@ starts nothing.
 
 Read from the S25 (Android 17, One UI 9): `JPEG_R` to 4080x3060 on the main camera with an 80 ms stall, no HEIC from the camera,
 nothing above 12 megapixels.
+
+The first run on the S25 (2026-12-28): the Ultra HDR ways took their light about 150 ms after the press and were here after about
+1.1 s; the file was as large at quality 95 as at 100 (2.7 MB), so the camera seems to ignore the asked quality.
