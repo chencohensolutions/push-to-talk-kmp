@@ -11,7 +11,7 @@ val LiveViewer.pace: WatchPace get() = when {
 }
 
 /**
- * Who watches, as small faces in one bar on the camera's screen (hen, 2026-12-28: "i want to see who connected with small face
+ * Who watches, as small faces in a row on the camera's screen (hen, 2026-12-28: "i want to see who connected with small face
  * and the delay"): in the order they came, as many as there is room for, and how many [Shown.more]. Who just came or left is
  * told by name for [NEWS_MS], also one there is no room for, in the last place.
  */

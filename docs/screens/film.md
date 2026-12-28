@@ -22,9 +22,9 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
   to the heat where it slows the phone down hard (100%). Read every ten seconds, orange from 90% or once Android itself warns. What a phone
   doesn't say is left out. The rule is `film/FilmHeat.kt`, tested; the tag `film-heat`.
 - **Who watches, and how far behind the stage** (hen, 2026-12-22: "i want to be able to see each user that viewing with the delay he watch"):
-  under that, one solid bar that never dims, a small face and a delay for each (hen, 2026-12-28: "i want to see who connected with small face and the
-  delay, and don't make this half transparent"; Fable's design A, project files `live-viewers/`): "1.8 s" in white, orange from 5 seconds, a grey clock "4:50" for
-  who went back a minute or more, a pause sign for who paused. Four faces sideways, three upright (two while someone pushes, who needs the other side), in the order they came;
+  under that, a small face for each, ringed in their colour, with the seconds on a solid tag under it, never dimmed (hen, 2026-12-28: "i want to see who connected with small face
+  and the delay, and don't make this half transparent"; of Fable's designs hen chose B, project files `live-viewers/`): "1.8" in white, orange from 5 seconds, a grey clock "4:50" for
+  who went back a minute or more, a pause sign for who paused. Six faces, upright four while someone pushes, who needs the other side; in the order they came,
   the rest are "+8". Who just came shows their name and a teal ring for 3 seconds, who just left their name struck (`media/live/WatchFaces.kt`, tested; `ui/film/FilmWatchers.kt`).
   A tap opens the card under the time, which has everyone by name, "1.8 s behind". A phone that watches says where in the film it is when that
   changes and every ten seconds (`WatchingContent`, end to end, live only; `media/live/LiveViewers.kt`), and one not heard of for 25 seconds is gone.

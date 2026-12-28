@@ -2053,7 +2053,6 @@
     <string name="film_hear_note">On this phone’s speaker. Their voice gets into the film too.</string>
     <string name="film_hear_on">Pushes play aloud</string>
     <string name="film_hear_off">Pushes are silent</string>
-    <string name="film_viewer_short">%1$s s</string>
     <string name="film_comments">Comments on the picture</string>
     <string name="film_comments_note">Hidden, the button at the side says who wrote</string>
     <string name="film_comments_hide">Hide the comments</string>

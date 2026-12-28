@@ -188,7 +188,7 @@ private fun Series(
             // What a photo has and a 16:9 film doesn't.
             if (state.filming && !state.whole) places.outside(state.tall).forEach { Box(Modifier.at(it).background(Color(0x99000000))) }
             Shades(base)
-            Top(state, camera, places, pushes?.talkers?.isNotEmpty() == true, told, close)
+            Top(state, camera, places, folk, pushes?.talkers?.isNotEmpty() == true, told, close)
 
             val buzz = buzzing()
             val hands = remember(camera, resources) { FilmHands({ now }, camera, buzz, resources::getString) }
@@ -249,7 +249,7 @@ private fun Series(
 
 /** The way out, whether the place goes into the photos, and what they are told; while a film streams, its time. */
 @Composable
-private fun BoxScope.Top(state: FilmState, camera: FilmActions, places: SeriesPlaces, pushed: Boolean, told: String?, close: () -> Unit) {
+private fun BoxScope.Top(state: FilmState, camera: FilmActions, places: SeriesPlaces, folk: FilmFolk, pushed: Boolean, told: String?, close: () -> Unit) {
     val base = places.base
     val from = base.rowStart
     val line = Modifier.absoluteOffset(from.dp).width((base.rowEnd - from).dp)
@@ -268,7 +268,7 @@ private fun BoxScope.Top(state: FilmState, camera: FilmActions, places: SeriesPl
         Row(line.absoluteOffset(y = (base.row1 - 22).dp).height(44.dp), Arrangement.End, Alignment.CenterVertically) { PlacePill(state, camera, Modifier) }
     }
     Column(line.absoluteOffset(y = (base.row1 + 28).dp).then(if (state.filming) Modifier.padding(top = 28.dp) else Modifier), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (state.filming) WatchBar(state.viewers, state.paused, if (places.wide) 4 else if (pushed) 2 else 3, open = null)
+        if (state.filming) WatchBar(state.viewers, state.paused, if (places.wide || !pushed) 6 else 4, folk, open = null)
         if (told != null) Notice(told, "series-notice", lines = 3)
         if (state.message.isNotEmpty()) Notice(state.message, "film-message", lines = 6)
     }

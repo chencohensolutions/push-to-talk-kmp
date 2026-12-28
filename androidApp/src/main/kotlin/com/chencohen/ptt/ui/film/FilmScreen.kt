@@ -256,7 +256,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
         if (grid) Grid(places.picture(choice.whole))
 
         // Above: what it is doing, and for whom.
-        Top(state, places, pushes?.talkers?.isNotEmpty() == true, told, ::tell, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
+        Top(state, places, folk, pushes?.talkers?.isNotEmpty() == true, told, ::tell, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
         if (numbers && state.filming && !card) {
             Words(state.numbers, FilmType.Small, Modifier.absoluteOffset(places.rowStart.dp, (places.notices + if (state.paused) 36 else 0).dp).widthIn(max = 300.dp).background(FilmColors.Panel, RoundedCornerShape(14.dp)).padding(10.dp, 7.dp).testTag("film-numbers"), lines = 8)
         }
@@ -542,7 +542,7 @@ private fun Grid(picture: FilmBox) = Canvas(Modifier.at(picture).testTag("film-g
 
 @Composable
 private fun BoxScope.Top(
-    state: FilmState, places: FilmPlaces, pushed: Boolean, told: String?, tell: (String) -> Unit, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
+    state: FilmState, places: FilmPlaces, folk: FilmFolk, pushed: Boolean, told: String?, tell: (String) -> Unit, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
 ) {
     val choice = state.choice
     val room = FilmRoom.seconds(state.free, choice.written)
@@ -611,7 +611,7 @@ private fun BoxScope.Top(
     Column(said.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         state.heat?.let { Heat(it, if (it.hot) Modifier else dim) }
         // Upright, who pushes needs the other side.
-        WatchBar(state.viewers, state.paused, if (places.wide) 4 else if (pushed) 2 else 3, onCard)
+        WatchBar(state.viewers, state.paused, if (places.wide || !pushed) 6 else 4, folk, onCard)
         if (told != null) Notice(told, "film-notice")
         else if (state.paused) Notice(stringResource(R.string.film_still_filming), "film-notice", icon = true)
         else if (choice.held) Passing(choice.spot) { Notice(stringResource(R.string.film_locked_tap), "film-notice") }

@@ -73,7 +73,7 @@ class SeriesPlaces(val width: Float, val height: Float, left: Float, top: Float,
             val y = maxOf(t.list.y, t.push.bottom + 4)
             return@let FilmTalkPlaces(t.list.copy(y = y, height = t.list.bottom - y), t.hide, t.write, t.push, t.small, t.more)
         }
-        val y = counts.y - 4 - t.push.height
+        val y = counts.y - t.push.height
         val push = t.push.copy(y = y)
         val small = List(2) { FilmBox(push.right + 4, y + 48 * it, 48f, 48f) }
         FilmTalkPlaces(t.list.copy(y = counts.y - 4 - 132, height = 132f), t.hide.copy(y = y - 52), t.write.copy(y = y - 52), push, small, FilmBox(small[1].right - 22, small[1].bottom - 18, 26f, 18f))

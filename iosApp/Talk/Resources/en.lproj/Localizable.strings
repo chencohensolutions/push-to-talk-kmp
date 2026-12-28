@@ -1935,7 +1935,6 @@
 "film_hear_note" = "On this phone’s speaker. Their voice gets into the film too.";
 "film_hear_on" = "Pushes play aloud";
 "film_hear_off" = "Pushes are silent";
-"film_viewer_short" = "%1$@ s";
 "film_comments" = "Comments on the picture";
 "film_comments_note" = "Hidden, the button at the side says who wrote";
 "film_comments_hide" = "Hide the comments";
