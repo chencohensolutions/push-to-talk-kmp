@@ -16,6 +16,7 @@ starts nothing.
 |---|---|
 | Ultra HDR | The camera's own HDR JPEG (`JPEG_R`), from the pictures it already has where it can (zero shutter lag) |
 | Ultra HDR, HDR scene | The same with the camera's HDR scene mode |
+| HDR scene, strong cleaning, not sharpened | hen's choice for Talk's photos (2026-12-28: "i want to clean noise without sharpening") |
 | HDR scene, strong cleaning, sharpened | As above, asking for the camera's best noise cleaning and sharpening, as Film live's photos do |
 | HDR scene, light cleaning, not sharpened; no cleaning, not sharpened | More of the fine texture, and more grain |
 | Samsung HDR, Auto, Night | The phone maker's processing, as Android's camera extensions give it; only those the phone has. Not usable while filming |

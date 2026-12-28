@@ -577,7 +577,8 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
                 site.now?.let { set(CaptureRequest.JPEG_GPS_LOCATION, it) }
                 // The camera's slow, best cleaning: a film's picture is lit for one film picture's time only, so it is grainy.
                 best(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES, CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY)
-                best(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES, CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY)
+                // The Ultra HDR ones cleaned but not sharpened (hen, 2026-12-28: "i want to clean noise without sharpening").
+                best(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES, CaptureRequest.EDGE_MODE, if (still.ultra) CameraMetadata.EDGE_MODE_OFF else CameraMetadata.EDGE_MODE_HIGH_QUALITY)
                 best(CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES, CaptureRequest.HOT_PIXEL_MODE, CameraMetadata.HOT_PIXEL_MODE_HIGH_QUALITY)
             }.build(),
             object : CameraCaptureSession.CaptureCallback() {

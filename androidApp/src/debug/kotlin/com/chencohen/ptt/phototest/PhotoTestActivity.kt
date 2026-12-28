@@ -242,6 +242,7 @@ class PhotoTestActivity : Activity() {
                 val cleanings = t.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList().orEmpty()
                 val sharpenings = t.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.toList().orEmpty()
                 for ((name, cleaning, edges) in listOf(
+                    Triple("strong cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY, CameraMetadata.EDGE_MODE_OFF),
                     Triple("strong cleaning, sharpened", CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY, CameraMetadata.EDGE_MODE_HIGH_QUALITY),
                     Triple("light cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL, CameraMetadata.EDGE_MODE_OFF),
                     Triple("no cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_OFF, CameraMetadata.EDGE_MODE_OFF),
