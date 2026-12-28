@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
@@ -27,6 +28,7 @@ import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
 import android.media.ImageReader
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -40,12 +42,15 @@ import android.view.Gravity
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.TextureView
+import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.chencohen.ptt.film.FilmTurn
 import com.chencohen.ptt.film.JpegQuality
 import com.chencohen.ptt.film.PhotoExif
@@ -82,6 +87,7 @@ class PhotoTestActivity : Activity() {
 
     private lateinit var picture: TextureView
     private lateinit var told: TextView
+    private lateinit var screen: FrameLayout
     private lateinit var wayButtons: LinearLayout
     private lateinit var turning: OrientationEventListener
     @Volatile private var held = 0
@@ -105,6 +111,17 @@ class PhotoTestActivity : Activity() {
     private var rest = emptyList<Way>()
     private var running = false
 
+    /** The two ways Compare takes, while it waits for the camera to be ready; and its photos, as they come. */
+    private var pair = emptyList<Way>()
+    private var pairWaits = false
+    private var comparing = false
+    private val compared = LinkedHashMap<Way, Uri>()
+
+    /** The two last compared, to look at again; the screen's thread. */
+    private var last = emptyList<Pair<String, Uri>>()
+    private var looking: View? = null
+    private val back = OnBackInvokedCallback { close() }
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -123,11 +140,14 @@ class PhotoTestActivity : Activity() {
         val shutter = LinearLayout(this).apply {
             addView(button("Take a photo") { handler.post { take() } }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(button("Every way") { handler.post { every() } }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(button("Compare") { handler.post { compare() } }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val below = ScrollView(this).apply {
-            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(wayButtons); addView(told) })
+            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(button("Look at the last two again") { look() }); addView(wayButtons); addView(told) })
         }
-        setContentView(LinearLayout(this).apply {
+        screen = FrameLayout(this)
+        setContentView(screen)
+        screen.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
             addView(frame, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
@@ -213,6 +233,9 @@ class PhotoTestActivity : Activity() {
         ready = false
         running = false
         rest = emptyList()
+        pairWaits = false
+        comparing = false
+        compared.clear()
         shots.clear()
         runCatching { extended?.close() }
         extended = null
@@ -268,6 +291,10 @@ class PhotoTestActivity : Activity() {
         }
         largest(map.getOutputSizes(ImageFormat.YUV_420_888))?.let { found += Way("HEIC as Film live", ImageFormat.YUV_420_888, it) }
         ways = found
+        pair = listOfNotNull(
+            found.firstOrNull { it.cleaning == CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY && it.edges == CameraMetadata.EDGE_MODE_OFF },
+            found.firstOrNull { it.cleaning == CameraMetadata.NOISE_REDUCTION_MODE_OFF },
+        )
         runOnUiThread {
             wayButtons.removeAllViews()
             for (one in found) wayButtons.addView(button(one.name) { handler.post { if (!running) use(one) } })
@@ -301,6 +328,7 @@ class PhotoTestActivity : Activity() {
     private fun failed(next: Way, mine: Int, why: String) {
         if (mine != setup) return
         say("${next.name}: can't be set up ($why)")
+        pairWaits = false
         following()
     }
 
@@ -327,7 +355,7 @@ class PhotoTestActivity : Activity() {
                 if (mine == setup) {
                     ready = true
                     say("${next.name}: ready")
-                    if (running) take()
+                    if (running) take() else if (pairWaits) shootPair()
                 }
             }, SETTLING_MS)
         }
@@ -389,16 +417,16 @@ class PhotoTestActivity : Activity() {
     }
 
     /** Takes one in the way that is set up; pressed again before the last is here, they queue in the camera, as a series would. */
-    private fun take() {
+    private fun take(now: Way? = way) {
         val camera = device ?: return
-        val now = way ?: return
+        now ?: return
         val to = reader?.surface ?: return
         if (!ready) return say("Not ready yet")
         if (shots.size >= 3) return say("Still busy with the last three")
         val shot = Shot(now, SystemClock.elapsedRealtimeNanos(), FilmTurn.photo(traits?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, held, false))
         val asked = request(camera, now, to, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
             set(CaptureRequest.JPEG_ORIENTATION, shot.turn)
-            set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            set(CaptureRequest.JPEG_QUALITY, 100.toByte())
             now.cleaning?.let { set(CaptureRequest.NOISE_REDUCTION_MODE, it) }
             now.edges?.let { set(CaptureRequest.EDGE_MODE, it) }
             // From the pictures the camera already has, where it does that.
@@ -438,6 +466,7 @@ class PhotoTestActivity : Activity() {
 
     private fun lost(shot: Shot, why: String) {
         say("${shot.way.name}: no photo, $why")
+        comparing = false
         following()
     }
 
@@ -448,12 +477,15 @@ class PhotoTestActivity : Activity() {
         val heic = if (image.format == ImageFormat.YUV_420_888) HeicPhoto(image) else null
         val bytes = if (heic == null) image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also(b::get) } else null
         files.execute {
-            save(shot, here, heic, bytes)
-            handler.post(::following)
+            val uri = save(shot, here, heic, bytes)
+            handler.post {
+                if (uri != null) came(shot.way, uri)
+                following()
+            }
         }
     }
 
-    private fun save(shot: Shot, here: Long, heic: HeicPhoto?, bytes: ByteArray?) {
+    private fun save(shot: Shot, here: Long, heic: HeicPhoto?, bytes: ByteArray?): Uri? {
         val r = contentResolver
         val now = ZonedDateTime.now()
         val uri = r.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
@@ -480,9 +512,11 @@ class PhotoTestActivity : Activity() {
                     " here after ${(here - shot.pressed) / 1_000_000} ms, saved after ${(saved - shot.pressed) / 1_000_000} ms" +
                     if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs, ${shot.done}" else "",
             )
+            return uri
         } catch (e: Exception) {
             uri?.let { r.delete(it, null, null) }
             say("${shot.way.name}: not saved, $e")
+            return null
         }
     }
 
@@ -490,6 +524,88 @@ class PhotoTestActivity : Activity() {
         Build.MANUFACTURER, Build.MODEL, now.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.US)), now.format(DateTimeFormatter.ofPattern("xxx", Locale.US)),
         shot.iso, shot.light, null, null, null, null, shot.turn,
     ).bytes()
+
+    /** Takes both of [pair] in one press, the camera set up once, so nearly nothing moves between them; then shows them in one place. */
+    private fun compare() {
+        if (running || pairWaits || shots.isNotEmpty() || device == null) return
+        if (pair.size < 2) return say("This camera can't be asked for both")
+        if (way in pair && ready) return shootPair()
+        pairWaits = true
+        use(pair[0])
+    }
+
+    private fun shootPair() {
+        pairWaits = false
+        compared.clear()
+        comparing = true
+        pair.forEach(::take)
+    }
+
+    private fun came(way: Way, uri: Uri) {
+        if (!comparing || way !in pair) return
+        compared[way] = uri
+        if (compared.size < pair.size) return
+        comparing = false
+        val two = pair.map { it.name.substringAfter(", ") to checkNotNull(compared[it]) }
+        runOnUiThread {
+            last = two
+            look()
+        }
+    }
+
+    /** The two last compared, over everything: pinch, move, tap to switch. */
+    private fun look() {
+        val two = last
+        if (two.isEmpty()) return say("Press Compare first")
+        close()
+        files.execute {
+            // Whole, each pixel of it: what is compared is the finest detail.
+            val photos = try {
+                two.map { (_, uri) -> ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) }
+            } catch (e: Exception) {
+                say("They can't be opened: $e")
+                return@execute
+            }
+            runOnUiThread { if (!isFinishing && !isDestroyed) show(two.map { it.first }, photos) }
+        }
+    }
+
+    private fun show(names: List<String>, photos: List<Bitmap>) {
+        close()
+        val gap = (12 * resources.displayMetrics.density).toInt()
+        val name = TextView(this).apply { setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER; setPadding(gap, gap, gap, gap) }
+        val view = CompareView(this, photos) { shown, percent -> name.text = "${shown + 1} of ${photos.size}: ${names[shown]} · $percent%" }
+        val over = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            isClickable = true
+            addView(name, LinearLayout.LayoutParams(-1, -2))
+            addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(LinearLayout(context).apply {
+                addView(button("Switch") { view.performClick() }, LinearLayout.LayoutParams(0, -2, 2f))
+                addView(button("Close") { close() }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        }
+        looking = over
+        screen.addView(over, FrameLayout.LayoutParams(-1, -1))
+        over.requestApplyInsets()
+        // As the gallery shows them: both glow alike.
+        window.colorMode = ActivityInfo.COLOR_MODE_HDR
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+    }
+
+    private fun close() {
+        val over = looking ?: return
+        looking = null
+        screen.removeView(over)
+        window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
+        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
+    }
 
     /** Takes one photo in each way, one after the other. */
     private fun every() {
