@@ -42,6 +42,23 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The photo test (docs/screens/photo-test.md): the same scene in every way the camera gives an app a photo, timed,
+             nothing sent. In the lab's process too. -->
+        <activity
+            android:name=".phototest.PhotoTestActivity"
+            android:exported="true"
+            android:label="Talk photo test"
+            android:icon="@mipmap/ic_ui_lab"
+            android:roundIcon="@mipmap/ic_ui_lab"
+            android:process=":uilab"
+            android:taskAffinity="com.chencohen.ptt.phototest"
+            android:theme="@style/Theme.Talk"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <provider android:name=".TalkStateLog" android:authorities="${applicationId}.talkstate" android:exported="false" />
     </application>
 </manifest>

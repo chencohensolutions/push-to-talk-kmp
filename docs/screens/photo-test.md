@@ -1,0 +1,23 @@
+# Photo test (debug builds only)
+
+"Talk photo test" on the phone's home screen, or
+`adb shell am start -n com.chencohen.ptt/.phototest.PhotoTestActivity`. hen, 2026-12-28: "i want to be able to take instant hdr
+images as galaxy camera does". It takes the same scene in every way the back camera gives an app a photo, so they can be
+compared in the gallery with one from the phone's own camera. Nothing is sent. It runs in the UI lab's process, where the app
+starts nothing.
+
+- **Every way** takes one photo in each, one after the other. **Take a photo** takes one in the way chosen under it; several
+  quick presses show how fast a series is.
+- The photos go to Pictures › Talk photo test, each named by its way.
+- Under the buttons, and in the log (`adb logcat -s PhotoTest`): which extensions the phone has, and for each photo whether it
+  is really HDR (has a gain map), its size, how long after the press its light was taken, and when it was here and saved.
+
+| Way | What it is |
+|---|---|
+| Ultra HDR | The camera's own HDR JPEG (`JPEG_R`), from the pictures it already has where it can (zero shutter lag) |
+| Ultra HDR, HDR scene | The same with the camera's HDR scene mode |
+| Samsung HDR, Auto, Night | The phone maker's processing, as Android's camera extensions give it; only those the phone has. Not usable while filming |
+| HEIC as Film live | One picture compressed here, as Film live's photos are; not HDR |
+
+Read from the S25 (Android 17, One UI 9): `JPEG_R` to 4080x3060 on the main camera with an 80 ms stall, no HEIC from the camera,
+nothing above 12 megapixels.

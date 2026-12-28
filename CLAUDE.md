@@ -54,6 +54,7 @@ exists there, copy it and adapt it rather than invent a new one, and keep journa
   `ui/film/`: Film live's camera ([docs/screens/film.md](docs/screens/film.md)): `FilmActivity` over `FilmCameraActivity`, `Filmer` (the camera), `FilmComments` and `FilmPeople` (what is written on a live film and who pushes, over its picture; `ui/media/FilmWatch.kt` has them for who watches), `FilmFile` (the original and the live film, `LiveTo`: where it goes), `FilmCaption` (the message that goes with it), `FilmScreen`;
   `ui/media/FilmPlay.kt` (the one player of a live film) and `FilmParts.kt` (its bubble's row, its full screen, the way on it). Its rules: sharedLogic `film/` (`HandScale`, `HandSlide`, `FilmPlaces`, `FilmTalkPlaces`, `FilmMessage`, `ZoomDial`, `FilmSpot`, `FilmRoom`, `LiveMp4`, `HevcParts`, `FilmPlace`) and `media/live/` (`LiveSend`, `LiveWatch`, `LiveIndex`, `LiveSpeed`, `LiveComments` (when the comments over a live film show), `LivePushes`, `LivePace`, `LiveFilms`, `FilmMap`).
   `androidApp/src/debug/.../filmtest/`: "Talk camera test" ([docs/screens/film-test.md](docs/screens/film-test.md)), the same camera with nothing sent.
+  `androidApp/src/debug/.../phototest/`: "Talk photo test" ([docs/screens/photo-test.md](docs/screens/photo-test.md)), the ways a camera gives an app an HDR photo, compared.
 
 ## Conventions
 
