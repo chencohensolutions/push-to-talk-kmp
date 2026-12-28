@@ -130,6 +130,27 @@ private class PictureSpot(private val key: String) {
     }
 }
 
+/** The pictures loaded here that have HDR, by [drawnKey]. */
+private val glowing = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+/**
+ * The chat's window shows HDR while a picture with HDR is on the screen (hen, 2026-12-28: "when scrolling on an hdr image the view should
+ * change to hdr"). By what [list] has in view: its rows are made a screen ahead and kept a while after.
+ */
+@Composable
+internal fun HdrInView(list: androidx.compose.foundation.lazy.LazyListState, rows: com.chencohen.ptt.messaging.ChatRows) {
+    val latest = androidx.compose.runtime.rememberUpdatedState(rows)
+    val on by remember(list) {
+        androidx.compose.runtime.derivedStateOf {
+            glowing.isNotEmpty() && list.layoutInfo.visibleItemsInfo.any { info ->
+                val row = latest.value.index[info.key]?.let { latest.value.rows.getOrNull(it) }?.let(::picturesOf)
+                row != null && row.full.any { drawnKey(row.message.id, it) in glowing }
+            }
+        }
+    }
+    HdrWindow(on)
+}
+
 /** The picture drawn in the chat, if it is kept (the viewer shows it at once). */
 internal fun drawnPicture(messageId: String, item: AttachmentContent): Bitmap? = drawn.get(drawnKey(messageId, item))
 
@@ -169,6 +190,7 @@ private suspend fun loadPicture(messageId: String, item: AttachmentContent, prev
                 val decoded = com.chencohen.ptt.media.PreviewPicture.decode(bytes, hardware = true) ?: return@async null
                 val ready = if (decoded.config == Bitmap.Config.HARDWARE) decoded else decoded.copy(Bitmap.Config.HARDWARE, false)?.also { decoded.recycle() } ?: decoded.also { it.prepareToDraw() }
                 drawn.put(key, ready)
+                if (ready.hasGainmap()) glowing[key] = true
                 ready
             } finally {
                 loading.remove(key)
@@ -843,7 +865,6 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
             .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
-        HdrWindow(bitmap?.hasGainmap() == true)
         bitmap?.let { b ->
             // A crop someone asked for that the sender's phone hasn't drawn yet (2026-11-29, hen: anyone in the chat
             // edits a picture's crop): its part cut from the preview this phone has.
@@ -1358,7 +1379,6 @@ internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemI
             .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
             .clickable(role = androidx.compose.ui.semantics.Role.Image) { spot.claim(); open() },
     ) {
-        HdrWindow(bitmap?.hasGainmap() == true)
         image?.let { Image(it, null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
         if (playing && clip != null && item.live != null) FilmOverPicture(message, item, clip)
         else if (playing && clip != null && item.clip != null) ClipInChat(message.id, item, clip)

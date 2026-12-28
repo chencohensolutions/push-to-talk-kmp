@@ -1387,6 +1387,7 @@ private fun ConversationScreenIn(
         // those a thread's later part shows, its picture across the screen or the tiny one in its corner (2026-11-29,
         // hen: "it's happening when revealing threads"; a part's picture is its message's, often far up the chat and
         // not drawn lately, and was only decoded once the part's row was being made).
+        com.chencohen.ptt.ui.media.HdrInView(list, rows)
         com.chencohen.ptt.ui.media.PrefetchPictures(list, rows, actions.mediaPreview) { message, item -> loadReplyThumb(message, item, actions.mediaPreview, PIECE_THUMB_SIDE) }
         // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
         val seenReplies = remember(user) { HashSet<String>(replies.inThread) }
