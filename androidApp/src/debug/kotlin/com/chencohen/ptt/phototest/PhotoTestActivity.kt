@@ -115,7 +115,10 @@ class PhotoTestActivity : Activity() {
     private var pair = emptyList<Way>()
     private var pairWaits = false
     private var comparing = false
-    private val compared = LinkedHashMap<Way, Uri>()
+    private val compared = mutableListOf<Uri>()
+
+    /** What Compare takes this time: [pair], or its first twice, to see how alike two photos of one kind are. */
+    private var asking = emptyList<Way>()
 
     /** The two last compared, to look at again; the screen's thread. */
     private var last = emptyList<Pair<String, Uri>>()
@@ -143,7 +146,7 @@ class PhotoTestActivity : Activity() {
             addView(button("Compare") { handler.post { compare() } }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val below = ScrollView(this).apply {
-            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(button("Look at the last two again") { look() }); addView(wayButtons); addView(told) })
+            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(button("Compare: strong cleaning twice") { handler.post { compare(twice = true) } }); addView(button("Look at the last two again") { look() }); addView(wayButtons); addView(told) })
         }
         screen = FrameLayout(this)
         setContentView(screen)
@@ -504,13 +507,18 @@ class PhotoTestActivity : Activity() {
             r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             // Whether it really is an HDR photo: only one with a gain map glows on the screen.
             var wide = 0
-            val glows = ImageDecoder.decodeBitmap(ImageDecoder.createSource(r, uri)) { decoder, info, _ -> wide = info.size.width; decoder.setTargetSampleSize(8) }.hasGainmap()
+            val small = ImageDecoder.decodeBitmap(ImageDecoder.createSource(r, uri)) { decoder, info, _ ->
+                wide = info.size.width
+                decoder.setTargetSampleSize(8)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            val glows = small.hasGainmap()
             val same = traits?.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
             say(
                 "${shot.way.name}: ${if (glows) "HDR" else "not HDR"}, $wide wide, ${size / 1000} KB" + (bytes?.let(JpegQuality::of)?.let { ", compressed at quality $it" } ?: "") + ". " +
                     (if (same && shot.began > 0) "Light taken ${(shot.began - shot.pressed) / 1_000_000} ms after the press, photo" else "Photo") +
                     " here after ${(here - shot.pressed) / 1_000_000} ms, saved after ${(saved - shot.pressed) / 1_000_000} ms" +
-                    if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs, ${shot.done}" else "",
+                    (if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs, ${shot.done}" else "") + ". " + brightness(small),
             )
             return uri
         } catch (e: Exception) {
@@ -520,15 +528,35 @@ class PhotoTestActivity : Activity() {
         }
     }
 
+    /** How bright a photo is in numbers, to see whether two were made alike: as a plain JPEG, and what its gain map adds on an HDR screen. */
+    private fun brightness(photo: Bitmap): String {
+        fun pixels(of: Bitmap) = of.copy(Bitmap.Config.ARGB_8888, false).let { b -> IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) } }
+        val all = pixels(photo)
+        val light = all.sumOf { (Color.red(it) * 0.2126 + Color.green(it) * 0.7152 + Color.blue(it) * 0.0722) } / all.size / 255
+        val blown = all.count { minOf(Color.red(it), Color.green(it), Color.blue(it)) >= 250 } * 100.0 / all.size
+        val map = photo.gainmap ?: return "Light %.0f%%, blown %.1f%%, no gain map".format(Locale.US, light * 100, blown)
+        // Some gain maps keep their numbers in the alpha channel alone.
+        val gains = map.gainmapContents.let { if (it.config == Bitmap.Config.ALPHA_8) pixels(it).map(Color::alpha) else pixels(it).map(Color::green) }
+        return "Light %.0f%%, blown %.1f%%, glows up to %.1f times, its map %.0f%% on average, whole from %.1f".format(
+            Locale.US, light * 100, blown, map.ratioMax.max(), gains.average() / 255 * 100, map.displayRatioForFullHdr,
+        )
+    }
+
     private fun exif(shot: Shot, now: ZonedDateTime) = PhotoExif(
         Build.MANUFACTURER, Build.MODEL, now.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.US)), now.format(DateTimeFormatter.ofPattern("xxx", Locale.US)),
         shot.iso, shot.light, null, null, null, null, shot.turn,
     ).bytes()
 
-    /** Takes both of [pair] in one press, the camera set up once, so nearly nothing moves between them; then shows them in one place. */
-    private fun compare() {
-        if (running || pairWaits || shots.isNotEmpty() || device == null) return
+    /**
+     * Takes both of [pair] in one press, or its first [twice], the camera set up once; then shows them in one place. The
+     * second waits until the first is saved and [BETWEEN_MS] more: taken at once, one of them often came out too bright on
+     * the S25 (2026-12-28), as if its HDR were left out.
+     */
+    private fun compare(twice: Boolean = false) {
+        if (running || pairWaits || comparing || shots.isNotEmpty() || device == null) return
         if (pair.size < 2) return say("This camera can't be asked for both")
+        asking = if (twice) listOf(pair[0], pair[0]) else pair
+        say("Hold still: two photos")
         if (way in pair && ready) return shootPair()
         pairWaits = true
         use(pair[0])
@@ -538,15 +566,19 @@ class PhotoTestActivity : Activity() {
         pairWaits = false
         compared.clear()
         comparing = true
-        pair.forEach(::take)
+        take(asking[0])
     }
 
     private fun came(way: Way, uri: Uri) {
-        if (!comparing || way !in pair) return
-        compared[way] = uri
-        if (compared.size < pair.size) return
+        if (!comparing) return
+        compared += uri
+        if (compared.size < asking.size) {
+            val mine = setup
+            handler.postDelayed({ if (mine == setup && comparing) take(asking[compared.size]) }, BETWEEN_MS)
+            return
+        }
         comparing = false
-        val two = pair.map { it.name.substringAfter(", ") to checkNotNull(compared[it]) }
+        val two = asking.mapIndexed { n, one -> one.name.substringAfter(", ") to compared[n] }
         runOnUiThread {
             last = two
             look()
@@ -583,6 +615,10 @@ class PhotoTestActivity : Activity() {
             addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(LinearLayout(context).apply {
                 addView(button("Switch") { view.performClick() }, LinearLayout.LayoutParams(0, -2, 2f))
+                // Without the glow both are plain JPEGs: what is left of a difference is in the picture itself.
+                addView(button("HDR on/off") {
+                    window.colorMode = if (window.colorMode == ActivityInfo.COLOR_MODE_HDR) ActivityInfo.COLOR_MODE_DEFAULT else ActivityInfo.COLOR_MODE_HDR
+                }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(button("Close") { close() }, LinearLayout.LayoutParams(0, -2, 1f))
             })
             setOnApplyWindowInsetsListener { v, insets ->
@@ -633,5 +669,6 @@ class PhotoTestActivity : Activity() {
         const val CLOSING_MS = 400L
         const val SETTLING_MS = 1_500L
         const val LONGEST_MS = 12_000L
+        const val BETWEEN_MS = 1_500L
     }
 }

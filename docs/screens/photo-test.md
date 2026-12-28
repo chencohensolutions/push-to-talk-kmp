@@ -9,12 +9,16 @@ starts nothing.
 - **Every way** takes one photo in each, one after the other. **Take a photo** takes one in the way chosen under it; several
   quick presses show how fast a series is.
 - **Compare** (hen, 2026-12-28: "i want to compare between strong cleaning and no cleaning ... toggle between images while zooming on
-  specific region") takes HDR scene, not sharpened, with strong and with no noise cleaning, in one press and one after the other, and shows
+  specific region") takes HDR scene, not sharpened, with strong and with no noise cleaning, in one press, the second once the first is
+  saved and 1.5 seconds more, and shows
   them whole, in one place: two fingers zoom (to 800%), one moves, a tap or **Switch** changes the photo while the zoom and place stay.
   Its name and how large its pixels are stand over it. **Look at the last two again** opens them once more (`CompareView`).
+  **HDR on/off** shows them without their glow. **Compare: strong cleaning twice** takes two of the same kind, to see how much two photos differ
+  anyway (hen: "hdr is different between two samples, one is light blown": taken at once, one of a pair was half the other's size, not always the
+  same setting, with the same light).
 - The photos go to Pictures › Talk photo test, each named by its way.
 - Under the buttons, and in the log (`adb logcat -s PhotoTest`): which extensions the phone has, and for each photo whether it
-  is really HDR (has a gain map), its size, the quality a JPEG was really compressed at (read from its own table), how long after the press its light was taken, and when it was here and saved.
+  is really HDR (has a gain map), its size, the quality a JPEG was really compressed at (read from its own table), how long after the press its light was taken, and when it was here and saved, how bright it is, how much of it is blown, and how much its gain map adds.
 
 | Way | What it is |
 |---|---|
