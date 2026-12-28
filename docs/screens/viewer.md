@@ -37,6 +37,9 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   15% around it) is decoded from the original at the screen's detail each time the picture stops for 150 ms, and
   fades in over it (JPEG, PNG, WebP, HEIF; the EXIF turn kept). A picture always opens fitted: unlike Journal, the zoom
   it was left at isn't brought back (2026-11-28, hen, on Sharon's phone: "doesn't zoom to fit screen").
+- **HDR glows** (hen, 2026-12-28: "does the images viewed in hdr?"; `HdrWindow`): while an Ultra HDR photo's original, or an HDR film, is on the
+  screen, the window is an HDR one, as the gallery's. The preview shown first is ordinary, so the glow comes with the original. The chat's own
+  pictures are previews, and ordinary.
 - **The original's pill**, at the bottom while it isn't here: "Asking for the original", then "Getting the original ·
   3 of 8 MB" with a thin red bar and ✕ (stops; what came is kept and opening it again goes on). If it can't come:
   "The original is no longer on their phone", "The file on their phone was changed since it was shared", or "The

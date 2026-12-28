@@ -592,6 +592,7 @@ private fun ItemPage(
             onDispose { android.os.Handler(android.os.Looper.getMainLooper()).post(back) }
         }
     }
+    if (item.kind == MediaKind.VIDEO) HdrWindow(active && (item.clip?.hdr ?: com.chencohen.ptt.messaging.MediaHdr.SDR) != com.chencohen.ptt.messaging.MediaHdr.SDR)
     when {
         // A video beside the one shown: its poster only, no player buffering it.
         (item.kind == MediaKind.VIDEO || videoFile) && !active -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -629,6 +630,8 @@ private fun ItemPage(
             // The whole original is drawn: a cropped picture opens out to it.
             LaunchedEffect(full != null || sharp != null) { if (full != null || sharp != null) whole() }
             val image = sharp ?: full ?: small
+            // The original of an Ultra HDR photo glows; its preview is ordinary.
+            HdrWindow(active && image?.hasGainmap() == true)
             // The minimap's picture is the whole one its outline is measured on: a cropped picture's preview is only its
             // crop, so the original's (2026-11-28, hen: "i don't think the zoom minimap rectangle is accurate").
             val whole = if (item.drawnCrop != null) full ?: sharp else small ?: full
