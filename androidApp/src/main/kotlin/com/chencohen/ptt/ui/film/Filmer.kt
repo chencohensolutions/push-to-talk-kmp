@@ -55,6 +55,7 @@ import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.FilmSpot
 import com.chencohen.ptt.film.FilmSteady
 import com.chencohen.ptt.film.FilmTurn
+import com.chencohen.ptt.film.JpegQuality
 import com.chencohen.ptt.film.LookAway
 import com.chencohen.ptt.film.PhotoExif
 import com.chencohen.ptt.media.live.LiveFilm
@@ -568,7 +569,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
             request(camera, w, both = true, CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
                 addTarget(reader(still).surface)
                 set(CaptureRequest.JPEG_ORIENTATION, turn)
-                set(CaptureRequest.JPEG_QUALITY, (if (still.ultra) 100 else 95).toByte())
+                set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 if (scene) {
                     set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
                     set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
@@ -620,7 +621,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         if (image.format == ImageFormat.JPEG || image.format == ImageFormat.JPEG_R) {
             val bytes = image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
             val kind = if (image.format == ImageFormat.JPEG) "JPEG" else if (scenes.remove(image.timestamp)) "Ultra HDR, HDR scene" else "Ultra HDR"
-            photos.execute { keepPicture(kind, words) { FileOutputStream(it).write(bytes) } }
+            photos.execute { keepPicture(kind, "$words at quality ${JpegQuality.of(bytes)}") { FileOutputStream(it).write(bytes) } }
             return
         }
         // Copied out at once, so the camera has its room back; compressed aside, so it never waits for it.

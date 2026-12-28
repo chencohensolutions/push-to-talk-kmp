@@ -15,14 +15,17 @@ starts nothing.
 | Way | What it is |
 |---|---|
 | Ultra HDR | The camera's own HDR JPEG (`JPEG_R`), from the pictures it already has where it can (zero shutter lag) |
-| Ultra HDR, quality 100 | The same, compressed as little as a JPEG can be (the others ask for 95); hen, 2026-12-28: "as much details as possible" |
 | Ultra HDR, HDR scene | The same with the camera's HDR scene mode |
-| Ultra HDR, HDR scene, quality 100 | Both together: hen's choice for Talk's photos (2026-12-28) |
+| HDR scene, strong cleaning, sharpened | As above, asking for the camera's best noise cleaning and sharpening, as Film live's photos do |
+| HDR scene, light cleaning, not sharpened; no cleaning, not sharpened | More of the fine texture, and more grain |
 | Samsung HDR, Auto, Night | The phone maker's processing, as Android's camera extensions give it; only those the phone has. Not usable while filming |
 | HEIC as Film live | One picture compressed here, as Film live's photos are; not HDR |
 
 Read from the S25 (Android 17, One UI 9): `JPEG_R` to 4080x3060 on the main camera with an 80 ms stall, no HEIC from the camera,
 nothing above 12 megapixels.
 
-The first run on the S25 (2026-12-28): the Ultra HDR ways took their light about 150 ms after the press and were here after about
-1.1 s; the file was as large at quality 95 as at 100 (2.7 MB), so the camera seems to ignore the asked quality.
+**What the S25 answered** (2026-12-28): the Ultra HDR ways take their light about 150 ms after the press and are here after about 1.1 s.
+It compresses them at about 96 whether asked for 95 or 100, so there is nothing to set (hen: "i don't think 95 compression vs 100
+compression changes anything in file size"). Of the extensions it gives apps only Night (and face retouch and background blur). Beside
+both of Film live's films (the camera test) it gives them too, no picture of the film lost; those files were larger (4.7 MB, not 3.5),
+which is why the cleaning and sharpening are compared here.

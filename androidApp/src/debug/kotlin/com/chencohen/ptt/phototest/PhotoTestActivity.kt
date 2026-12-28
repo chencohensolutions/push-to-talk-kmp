@@ -47,6 +47,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.chencohen.ptt.film.FilmTurn
+import com.chencohen.ptt.film.JpegQuality
 import com.chencohen.ptt.film.PhotoExif
 import com.chencohen.ptt.ui.film.HeicPhoto
 import java.io.FileOutputStream
@@ -58,7 +59,6 @@ import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * "Talk photo test" (debug builds only; docs/screens/photo-test.md; 2026-12-28, hen: "i want to be able to take instant hdr
@@ -66,11 +66,14 @@ import kotlin.math.roundToInt
  * puts them in the gallery to compare with the phone's own camera. Nothing is sent.
  */
 class PhotoTestActivity : Activity() {
-    /** One way to take a photo. [quality]: how little a JPEG is compressed, to 100. [extension]: the maker's own processing (Android's camera extensions), null: the camera itself. */
-    private class Way(val name: String, val format: Int, val size: Size, val extension: Int? = null, val sceneHdr: Boolean = false, val quality: Int = 95)
+    /**
+     * One way to take a photo. [cleaning] and [edges]: the noise cleaning and sharpening asked for, null: as the camera
+     * likes. [extension]: the maker's own processing (Android's camera extensions), null: the camera itself.
+     */
+    private class Way(val name: String, val format: Int, val size: Size, val extension: Int? = null, val sceneHdr: Boolean = false, val cleaning: Int? = null, val edges: Int? = null)
 
     /** A photo asked for and not here yet. [began]: when its light was taken, on the clock of [pressed]. */
-    private class Shot(val way: Way, val pressed: Long, val turn: Int, var began: Long = 0, var iso: Int = 0, var light: Long = 0)
+    private class Shot(val way: Way, val pressed: Long, val turn: Int, var began: Long = 0, var iso: Int = 0, var light: Long = 0, var done: String = "")
 
     private val thread = HandlerThread("photo test").apply { start() }
     private val handler = Handler(thread.looper)
@@ -234,10 +237,15 @@ class PhotoTestActivity : Activity() {
         val found = mutableListOf<Way>()
         largest(map.getOutputSizes(ImageFormat.JPEG_R))?.let {
             found += Way("Ultra HDR", ImageFormat.JPEG_R, it)
-            found += Way("Ultra HDR, quality 100", ImageFormat.JPEG_R, it, quality = 100)
             if (t.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR) == true) {
                 found += Way("Ultra HDR, HDR scene", ImageFormat.JPEG_R, it, sceneHdr = true)
-                found += Way("Ultra HDR, HDR scene, quality 100", ImageFormat.JPEG_R, it, sceneHdr = true, quality = 100)
+                val cleanings = t.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList().orEmpty()
+                val sharpenings = t.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.toList().orEmpty()
+                for ((name, cleaning, edges) in listOf(
+                    Triple("strong cleaning, sharpened", CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY, CameraMetadata.EDGE_MODE_HIGH_QUALITY),
+                    Triple("light cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL, CameraMetadata.EDGE_MODE_OFF),
+                    Triple("no cleaning, not sharpened", CameraMetadata.NOISE_REDUCTION_MODE_OFF, CameraMetadata.EDGE_MODE_OFF),
+                )) if (cleaning in cleanings && edges in sharpenings) found += Way("HDR scene, $name", ImageFormat.JPEG_R, it, sceneHdr = true, cleaning = cleaning, edges = edges)
             }
         }
         val names = mapOf(
@@ -389,7 +397,9 @@ class PhotoTestActivity : Activity() {
         val shot = Shot(now, SystemClock.elapsedRealtimeNanos(), FilmTurn.photo(traits?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, held, false))
         val asked = request(camera, now, to, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
             set(CaptureRequest.JPEG_ORIENTATION, shot.turn)
-            set(CaptureRequest.JPEG_QUALITY, now.quality.toByte())
+            set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            now.cleaning?.let { set(CaptureRequest.NOISE_REDUCTION_MODE, it) }
+            now.edges?.let { set(CaptureRequest.EDGE_MODE, it) }
             // From the pictures the camera already has, where it does that.
             if (now.extension == null) set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
         }.build()
@@ -413,6 +423,7 @@ class PhotoTestActivity : Activity() {
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     shot.iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: 0
                     shot.light = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0
+                    shot.done = "cleaning ${result.get(CaptureResult.NOISE_REDUCTION_MODE)}, edges ${result.get(CaptureResult.EDGE_MODE)}"
                 }
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
@@ -463,39 +474,15 @@ class PhotoTestActivity : Activity() {
             val glows = ImageDecoder.decodeBitmap(ImageDecoder.createSource(r, uri)) { decoder, info, _ -> wide = info.size.width; decoder.setTargetSampleSize(8) }.hasGainmap()
             val same = traits?.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
             say(
-                "${shot.way.name}: ${if (glows) "HDR" else "not HDR"}, $wide wide, ${size / 1000} KB" + (bytes?.let(::jpegQuality)?.let { ", compressed at quality $it" } ?: "") + ". " +
+                "${shot.way.name}: ${if (glows) "HDR" else "not HDR"}, $wide wide, ${size / 1000} KB" + (bytes?.let(JpegQuality::of)?.let { ", compressed at quality $it" } ?: "") + ". " +
                     (if (same && shot.began > 0) "Light taken ${(shot.began - shot.pressed) / 1_000_000} ms after the press, photo" else "Photo") +
                     " here after ${(here - shot.pressed) / 1_000_000} ms, saved after ${(saved - shot.pressed) / 1_000_000} ms" +
-                    if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs" else "",
+                    if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs, ${shot.done}" else "",
             )
         } catch (e: Exception) {
             uri?.let { r.delete(it, null, null) }
             say("${shot.way.name}: not saved, $e")
         }
-    }
-
-    /**
-     * The quality a JPEG was really compressed at, by its first (brightness) table against the standard's own; null: can't
-     * be told. The S25's Ultra HDR photos came as large at 95 as at 100, as if the asked quality were ignored.
-     */
-    private fun jpegQuality(file: ByteArray): Int? {
-        fun at(i: Int) = file[i].toInt() and 0xff
-        var i = 2
-        while (i + 4 < file.size && at(i) == 0xff) {
-            val length = at(i + 2) * 256 + at(i + 3)
-            if (at(i + 1) == 0xda) return null
-            if (at(i + 1) == 0xdb) {
-                val wide = at(i + 4) shr 4 != 0
-                val from = i + 5
-                if (from + (if (wide) 128 else 64) > file.size) return null
-                val sum = (0 until 64).sumOf { if (wide) at(from + it * 2) * 256 + at(from + it * 2 + 1) else at(from + it) }
-                if (sum <= 64) return 100
-                val scale = sum * 100.0 / STANDARD_SUM
-                return (if (scale <= 100) (200 - scale) / 2 else 5_000 / scale).roundToInt()
-            }
-            i += 2 + length
-        }
-        return null
     }
 
     private fun exif(shot: Shot, now: ZonedDateTime) = PhotoExif(
@@ -529,8 +516,5 @@ class PhotoTestActivity : Activity() {
         const val CLOSING_MS = 400L
         const val SETTLING_MS = 1_500L
         const val LONGEST_MS = 12_000L
-
-        /** The 64 numbers of the JPEG standard's brightness table (Annex K), which is quality 50, added up. */
-        const val STANDARD_SUM = 3688
     }
 }
