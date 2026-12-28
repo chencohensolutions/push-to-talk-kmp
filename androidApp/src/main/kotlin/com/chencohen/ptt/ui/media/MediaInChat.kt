@@ -52,7 +52,6 @@ import androidx.compose.ui.draw.drawWithCache
 import com.chencohen.ptt.ui.contacts.liveCaret
 import com.chencohen.ptt.ui.contacts.LiveTime
 import com.chencohen.ptt.ui.contacts.myMiddleBubble
-import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.MediaKind
@@ -167,9 +166,8 @@ private suspend fun loadPicture(messageId: String, item: AttachmentContent, prev
         loadScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val bytes = preview(messageId, itemId) ?: return@async null
-                val decoded = runCatching { if (JxlCoder.isJXL(bytes)) JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
-                    ?: return@async null
-                val ready = decoded.copy(Bitmap.Config.HARDWARE, false)?.also { decoded.recycle() } ?: decoded.also { it.prepareToDraw() }
+                val decoded = com.chencohen.ptt.media.PreviewPicture.decode(bytes, hardware = true) ?: return@async null
+                val ready = if (decoded.config == Bitmap.Config.HARDWARE) decoded else decoded.copy(Bitmap.Config.HARDWARE, false)?.also { decoded.recycle() } ?: decoded.also { it.prepareToDraw() }
                 drawn.put(key, ready)
                 ready
             } finally {
@@ -845,6 +843,7 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
             .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
+        HdrWindow(bitmap?.hasGainmap() == true)
         bitmap?.let { b ->
             // A crop someone asked for that the sender's phone hasn't drawn yet (2026-11-29, hen: anyone in the chat
             // edits a picture's crop): its part cut from the preview this phone has.
@@ -1359,6 +1358,7 @@ internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemI
             .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
             .clickable(role = androidx.compose.ui.semantics.Role.Image) { spot.claim(); open() },
     ) {
+        HdrWindow(bitmap?.hasGainmap() == true)
         image?.let { Image(it, null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
         if (playing && clip != null && item.live != null) FilmOverPicture(message, item, clip)
         else if (playing && clip != null && item.clip != null) ClipInChat(message.id, item, clip)
@@ -1393,6 +1393,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
             .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
             .clickable { spot.claim(); open() },
     ) {
+        HdrWindow(bitmap?.hasGainmap() == true)
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
         if (clip != null && item.live != null) FilmOverPicture(message, item, clip, top)
         else if (clip != null && item.clip != null) ClipInChat(message.id, item, clip)

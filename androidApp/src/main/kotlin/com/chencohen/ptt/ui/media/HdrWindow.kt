@@ -9,8 +9,8 @@ import androidx.compose.runtime.DisposableEffect
 
 /**
  * The window shows HDR while [on]: a photo with a gain map (Ultra HDR) and an HDR film glow as in the gallery (hen, 2026-12-28: "does the
- * images viewed in hdr?"). What isn't HDR on it, the bars and the words, stays as it was. Several may ask at once: a page swiped away
- * and the one that comes.
+ * images viewed in hdr?"), in the chat too. What isn't HDR on it, the bars and the words, stays as it was. Several may ask at once, as the
+ * pictures of a chat do, and it turns back only a while after the last one is gone, so scrolling past them doesn't turn it over and over.
  */
 @Composable
 internal fun HdrWindow(on: Boolean) {
@@ -22,11 +22,14 @@ internal fun HdrWindow(on: Boolean) {
 }
 
 private object HdrWindows {
+    private const val STAYS_MS = 2_000L
     private val asked = java.util.WeakHashMap<Activity, Int>()
 
     fun ask(activity: Activity) = count(activity, 1)
 
-    fun done(activity: Activity) = count(activity, -1)
+    fun done(activity: Activity) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ count(activity, -1) }, STAYS_MS)
+    }
 
     private fun count(activity: Activity, by: Int) {
         val was = asked[activity] ?: 0

@@ -60,5 +60,5 @@ for byte, the HDR gain map behind the picture included.
   JPEG, uploaded again from its file. iOS doesn't unpack yet and doesn't say it does.
 - A connected Journal gets the packed file ("….jxl"): the server can't unpack it. Shown as a JPEG XL it has no HDR glow, and a preview Journal
   already has isn't replaced by it.
-- The small preview in the chat is made as for every picture: JPEG XL, quality 95, without HDR.
+- The small preview in the chat is made as for every picture: JPEG XL, quality 95, with the HDR of a photo that has it ([viewer.md](viewer.md)).
 - The time and sizes are in the log: `TalkMedia`, "Packed an original".

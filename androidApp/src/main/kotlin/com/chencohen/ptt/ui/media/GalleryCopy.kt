@@ -187,7 +187,7 @@ private fun nameOf(item: AttachmentContent): String = item.name.ifEmpty {
 
 /** Preview [bytes] (JPEG XL or JPEG) written to [file] as a JPEG, with its EXIF; false when they aren't a picture. */
 private fun previewJpeg(bytes: ByteArray, file: File): Boolean {
-    val bitmap = runCatching { if (com.awxkee.jxlcoder.JxlCoder.isJXL(bytes)) com.awxkee.jxlcoder.JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return false
+    val bitmap = com.chencohen.ptt.media.PreviewPicture.decode(bytes) ?: return false
     val jpeg = java.io.ByteArrayOutputStream().also { if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) return false }.toByteArray()
     val head = JxlBoxes.exif(bytes)?.let { JxlBoxes.jpegHead(it) }
     file.outputStream().use {

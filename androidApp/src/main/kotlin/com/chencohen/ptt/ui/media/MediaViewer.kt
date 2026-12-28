@@ -60,7 +60,6 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
-import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.GallerySave
 import com.chencohen.ptt.media.OriginalState
@@ -562,7 +561,7 @@ private fun ItemPage(
         drawnPicture(message.id, item)?.let { value = it; return@produceState }
         val bytes = preview(message.id, item.id) ?: return@produceState
         value = withContext(Dispatchers.Default) {
-            runCatching { if (JxlCoder.isJXL(bytes)) JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+            com.chencohen.ptt.media.PreviewPicture.decode(bytes)
         }
     }
     // The preview clip streams through the video cache (2026-12-11, hen: as Journal plays). When that fails (its blob
@@ -631,7 +630,7 @@ private fun ItemPage(
             // The whole original is drawn: a cropped picture opens out to it.
             LaunchedEffect(full != null || sharp != null) { if (full != null || sharp != null) whole() }
             val image = sharp ?: full ?: small
-            // The original of an Ultra HDR photo glows; its preview is ordinary.
+            // An Ultra HDR photo glows, its preview too.
             HdrWindow(active && image?.hasGainmap() == true)
             // The minimap's picture is the whole one its outline is measured on: a cropped picture's preview is only its
             // crop, so the original's (2026-11-28, hen: "i don't think the zoom minimap rectangle is accurate").
