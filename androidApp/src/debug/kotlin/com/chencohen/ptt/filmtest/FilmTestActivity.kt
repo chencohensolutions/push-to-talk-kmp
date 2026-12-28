@@ -5,8 +5,8 @@ import com.chencohen.ptt.ui.film.Filmer
 
 /**
  * "Talk camera test" (debug builds only; docs/screens/film-test.md): Talk's camera with nothing sent. Both films go to the
- * gallery, and it can show its numbers. Its photos are Ultra HDR where the camera gives them beside the films.
+ * gallery, and it can show its numbers. Its photos are the ones Film live takes.
  */
 class FilmTestActivity : FilmCameraActivity() {
-    override fun camera() = Filmer(applicationContext, to = null, hdrPhotos = true)
+    override fun camera() = Filmer(applicationContext, to = null)
 }

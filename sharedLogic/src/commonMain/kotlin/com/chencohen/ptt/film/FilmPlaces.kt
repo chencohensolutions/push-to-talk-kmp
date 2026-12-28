@@ -24,14 +24,15 @@ class FilmMessagePlaces(val box: FilmBox, val written: FilmBox, val told: FilmBo
  * with 32 above and 24 below). Held to the safe edges: [left], [top], [right], [bottom] are what the phone keeps for its
  * cutout and bars. Upright, everything a thumb does is at the bottom; sideways ([wide]) it is one column at the right.
  * [zooms] is how many zoom buttons there are. [message]: a message can go with the film ([FilmMessagePlaces]); upright the
- * thumb's rows stand 20 dp higher for its box, also while filming, so nothing moves as the film starts.
+ * thumb's rows stand 20 dp higher for its box, also while filming, so nothing moves as the film starts. [lift]: how much
+ * higher still those rows stand upright, for the photo series' strip under them ([SeriesPlaces]).
  */
-class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, right: Float, bottom: Float, val zooms: Int, val message: Boolean = false) {
+class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, right: Float, bottom: Float, val zooms: Int, val message: Boolean = false, lift: Float = 0f) {
     val wide = width > height
     private val start = left + if (wide) 16 else 12
     private val end = width - right
     private val low = height - bottom
-    private val up = if (message && !wide) 20 else 0
+    private val up = if (wide) 0f else lift + if (message) 20 else 0
 
     /**
      * Where the film's 16:9 picture lies: all of it, or ([whole] false) enlarged until it fills the screen, which cuts its

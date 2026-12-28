@@ -7,6 +7,7 @@ import com.chencohen.ptt.media.MediaCrypto
 import com.chencohen.ptt.media.MediaFiles
 import com.chencohen.ptt.media.MediaSharing
 import com.chencohen.ptt.media.OriginalStream
+import com.chencohen.ptt.media.PhotoSeries
 import com.chencohen.ptt.media.PreviewSpec
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.Content
@@ -61,26 +62,37 @@ class LiveFilms internal constructor(
     private val tellWatching: suspend (chat: String, watching: WatchingContent) -> Unit = { _, _ -> },
     private val nameOf: (user: String) -> String = { it },
 ) {
-    /** The films being sent, by message id: while filming, and after it until the server has all. */
+    /** The films being sent, by their item's id: while filming, and after it until the server has all. */
     private val going = HashMap<String, LiveFilm>()
 
     private val _filming = MutableStateFlow<Map<String, LiveFilm>>(emptyMap())
 
-    /** The films this phone sends now, by message id. */
+    /** The films this phone sends now, by their item's id. */
     val filming: StateFlow<Map<String, LiveFilm>> = _filming.asStateFlow()
+
+    /** The photo series, whose message a film can join; set once both are made. */
+    internal var series: PhotoSeries? = null
+
+    init {
+        media.notYet = { itemId -> waitsItem(itemId) }
+        media.onRemoved = ::droppedItem
+    }
 
     /** What a film is, as its camera begins it. [width] and [height]: of the live picture, upright. [words]: the message that goes with it, "" with none. */
     class Look(val width: Int, val height: Int, val hdr: Boolean, val startedAt: Long, val offsetMin: Int, val place: FilmPlace?, val words: String = "")
 
-    /** Begins a film in [chat]: [header] is the beginning of its file. [most]: the best quality to send it in, in bits a second. */
-    fun begin(chat: String, look: Look, header: ByteArray, most: Int = LiveSpeed.LEVELS.first()): LiveFilm {
+    /**
+     * Begins a film in [chat]: [header] is the beginning of its file. [most]: the best quality to send it in, in bits a second.
+     * [joins]: filmed from the photo series' camera: it joins the series' message, or starts it (hen, 2026-12-28).
+     */
+    fun begin(chat: String, look: Look, header: ByteArray, most: Int = LiveSpeed.LEVELS.first(), joins: Boolean = false): LiveFilm {
         val id = newId()
         val itemId = newId()
         val key = random.nextBytes(MediaCrypto.KEY_BYTES)
         val film = media.blobId().let { LiveSend.Blob(it, MediaCrypto.partKey(key, it, MediaCrypto.Part.CLIP)) }
         val index = media.blobId().let { LiveSend.Blob(it, MediaCrypto.partKey(key, it, MediaCrypto.Part.LIVE_INDEX)) }
         val group = Group.idOf(chat)
-        val live = LiveFilm(id, itemId, chat, LiveViewers(look.startedAt, now, nameOf)) { scope.launch { if (id in going) onLeft(id, true) } }
+        val live = LiveFilm(id, itemId, chat, LiveViewers(look.startedAt, now, nameOf)) { scope.launch { going[itemId]?.let { onLeft(it.messageId, true) } } }
         live.sending = LiveSend(film, index, blobs, files, chat.takeIf { group == null }, group, now, scope) { size, lastsMs -> ended(live, size, lastsMs, cut = false) }
         // At once: the parts may come before this phone gets to the rest.
         live.sending.begin(header, look.startedAt)
@@ -93,21 +105,42 @@ class LiveFilms internal constructor(
                 clip = PartContent(film.id, width = look.width, height = look.height, mime = "video/mp4", hdr = if (look.hdr) MediaHdr.HLG else 0, growing = true),
                 live = LiveContent(PartContent(index.id), look.startedAt),
             )
-            val at = now()
-            val shared = MediaContent(id, at, FilmMessage.sent(look.words), listOf(item), keepDays = MediaContent.FOREVER)
-            store.putMessage(TextMessage(id, chat, outgoing = true, body = MediaSharing.fallback(shared), at = at, status = MessageStatus.PENDING, media = shared, secret = media.takePrivate(chat)))
-            store.putMediaSource(id, itemId + STATE, GOING)
-            going[id] = live
-            _filming.update { it + (id to live) }
+            // Known before the message holds it: it waits until there is something to play.
+            going[itemId] = live
+            _filming.update { it + (itemId to live) }
+            fun put(into: String?, words: String): String {
+                val there = into?.let { store.message(it) }
+                if (there != null) {
+                    live.messageId = there.id
+                    media.addJoined(there, item)
+                } else {
+                    val at = now()
+                    val shared = MediaContent(id, at, FilmMessage.sent(words), listOf(item), keepDays = MediaContent.FOREVER)
+                    store.putMessage(TextMessage(id, chat, outgoing = true, body = MediaSharing.fallback(shared), at = at, status = MessageStatus.PENDING, media = shared, secret = media.takePrivate(chat)))
+                }
+                store.putMediaSource(live.messageId, itemId + STATE, GOING)
+                return live.messageId
+            }
+            val sharing = series?.takeIf { joins }
+            if (sharing != null) sharing.film(chat, itemId, ::put) else put(null, look.words)
             publish()
             launch { watchRefusal(live) }
             // Its first picture, to stand for it, then the message as soon as there is something to play.
             val first = live.first.await()
             val stills = runCatching { media.preparer?.still(header + first) { PreviewSpec.widths(screens(chat), it) } }.getOrNull().orEmpty()
-            change(id, itemId) { it.copy(previews = stills.map { p -> media.sealPreview(key, p) }) }
+            change(live.messageId, itemId) { it.copy(previews = stills.map { p -> media.sealPreview(key, p) }) }
             publish()
             val state = live.state.first { it.playable || it.done || it.refused != null }
-            store.message(id)?.let { if (state.playable || state.done) deliver(it) else fail(it) }
+            val good = state.playable || state.done
+            val message = store.message(live.messageId) ?: return@launch
+            if (!good && message.media!!.items.size > 1) {
+                // Nothing of it ever went: the photos beside it go without it.
+                media.dropJoined(message, itemId)
+                store.removeMediaSource(message.id, itemId + STATE)
+                gone(itemId)
+            } else if (!good) return@launch fail(message)
+            // The message it joined goes by itself, and what joined it follows ([MediaSharing.went]).
+            if (message.id == id) store.message(id)?.let { deliver(it) } else media.tellJoined(message.id)
         }
         return live
     }
@@ -117,8 +150,10 @@ class LiveFilms internal constructor(
         publish()
     }
 
-    /** Film [messageId] can't be played yet by whoever its message would reach: [begin] sends it once it can. */
-    internal fun waits(messageId: String): Boolean = going[messageId]?.state?.value?.let { !it.playable && !it.done } == true
+    /** A film [messageId] began with can't be played yet by whoever the message would reach: [begin] sends it once it can. */
+    internal fun waits(messageId: String): Boolean = store.message(messageId)?.media?.items?.firstOrNull()?.let { waitsItem(it.id) } == true
+
+    private fun waitsItem(itemId: String): Boolean = going[itemId]?.state?.value?.let { !it.playable && !it.done } == true
 
     private suspend fun watchRefusal(live: LiveFilm) {
         val state = live.state.first { it.refused != null || it.done }
@@ -129,7 +164,7 @@ class LiveFilms internal constructor(
     private suspend fun ended(live: LiveFilm, size: Long, lastsMs: Long, cut: Boolean) {
         change(live.messageId, live.itemId) { it.over(now(), lastsMs, size, cut) }
         store.putMediaSource(live.messageId, live.itemId + STATE, TO_TELL)
-        gone(live.messageId)
+        gone(live.itemId)
         publish()
         tell(live.messageId)
     }
@@ -152,7 +187,7 @@ class LiveFilms internal constructor(
         } ?: return
         publish()
         // While the rest of the film still goes up, its end tells this too.
-        if (going[told.id] != null) return
+        if (going[live.itemId] != null) return
         store.putMediaSource(live.messageId, live.itemId + STATE, TO_TELL)
         tell(told.id)
     }
@@ -165,9 +200,16 @@ class LiveFilms internal constructor(
 
     /** Tells the chat what became of film [messageId], once its message went; kept to be told until it did. */
     internal suspend fun tell(messageId: String) {
+        for (item in store.message(messageId)?.media?.items.orEmpty()) if (item.live != null) tellOf(messageId, item.id)
+    }
+
+    private suspend fun tellOf(messageId: String, itemId: String) {
+        if (store.mediaSource(messageId, itemId + STATE) != TO_TELL) return
+        // It joined a message, and the chat doesn't know of it yet.
+        if (media.joins(messageId, itemId)) media.tellJoined(messageId)
+        if (media.joins(messageId, itemId)) return
         val message = store.message(messageId) ?: return
-        val item = message.media?.items?.firstOrNull { it.live != null } ?: return
-        if (store.mediaSource(messageId, item.id + STATE) != TO_TELL) return
+        val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return
         if (message.status == MessageStatus.PENDING || message.status == MessageStatus.FAILED) return
         try {
             send(message.user, Content(edit = EditContent(messageId, editedAt = now(), item = item)))
@@ -186,11 +228,13 @@ class LiveFilms internal constructor(
      */
     internal suspend fun finishLeft() {
         for (message in store.messages()) {
-            if (!message.outgoing || message.deleted || message.id in going) continue
-            val item = message.media?.items?.firstOrNull { it.live != null } ?: continue
-            when (store.mediaSource(message.id, item.id + STATE)) {
-                TO_TELL -> tell(message.id)
-                GOING -> cutOff(message, item)
+            if (!message.outgoing || message.deleted) continue
+            for (item in message.media?.items.orEmpty()) {
+                if (item.live == null || item.id in going) continue
+                when (store.mediaSource(message.id, item.id + STATE)) {
+                    TO_TELL -> tellOf(message.id, item.id)
+                    GOING -> cutOff(message, item)
+                }
             }
         }
     }
@@ -216,27 +260,40 @@ class LiveFilms internal constructor(
         files.dropGrowing(clip.blob)
         change(message.id, item.id) { it.over(now(), 0, 0, cut = true) }
         store.putMediaSource(message.id, item.id + STATE, TO_TELL)
-        // Nothing of it ever went: there is no message to send.
         val kept = store.message(message.id)
+        if (!there && kept != null && kept.media!!.items.size > 1 && (kept.status == MessageStatus.PENDING || media.joins(message.id, item.id))) {
+            // Nothing of it ever went, and what is beside it goes without it.
+            media.dropJoined(kept, item.id)
+            store.removeMediaSource(message.id, item.id + STATE)
+            publish()
+            return
+        }
+        // Nothing of it ever went: there is no message to send.
         if (!there && kept != null && kept.status == MessageStatus.PENDING) fail(kept) else publish()
         tell(message.id)
     }
 
     /** Message [messageId] was deleted. */
     internal fun dropped(messageId: String) {
-        gone(messageId)?.sending?.cancel()
+        for (live in going.values.filter { it.messageId == messageId }) gone(live.itemId)?.sending?.cancel()
     }
 
-    private fun gone(messageId: String): LiveFilm? {
-        _filming.update { it - messageId }
-        onLeft(messageId, false)
-        return going.remove(messageId)
+    /** Film [itemId] was taken out of its message. */
+    internal fun droppedItem(itemId: String) {
+        gone(itemId)?.sending?.cancel()
+    }
+
+    private fun gone(itemId: String): LiveFilm? {
+        _filming.update { it - itemId }
+        val live = going.remove(itemId) ?: return null
+        onLeft(live.messageId, false)
+        return live
     }
 
     /** The rest of the films whose filming ended isn't sent (the sending notification's Stop): they end where the server has them. */
     internal suspend fun stopLeft() {
         for (live in going.values.filter { it.over }) {
-            dropped(live.messageId)
+            droppedItem(live.itemId)
             val message = store.message(live.messageId) ?: continue
             cutOff(message, message.media?.items?.firstOrNull { it.id == live.itemId } ?: continue)
         }
@@ -244,7 +301,7 @@ class LiveFilms internal constructor(
 
     /** [user]'s phone says where in a film of [chat]'s it is. */
     internal fun heard(chat: String, user: String, watching: WatchingContent) {
-        going[watching.id]?.takeIf { it.chat == chat }?.let { it.viewers.heard(user, watching, it.sending.there) }
+        (if (watching.item.isEmpty()) going.values.lastOrNull { it.messageId == watching.id } else going[watching.item])?.takeIf { it.chat == chat && it.messageId == watching.id }?.let { it.viewers.heard(user, watching, it.sending.there) }
     }
 
     /** What of each film watched here was downloaded, by its file, for as long as the app runs. */
@@ -265,7 +322,7 @@ class LiveFilms internal constructor(
                 kept = files.read(live.index.blob), cut = live.cut, got = got,
             ),
             // Who films it hears of it; nobody hears of my own, or of one that is over.
-            if (message.outgoing || live.endedAt != 0L) null else LiveReport(messageId, now, { got.bytes }) { told -> scope.launch { tellWatching(message.user, told) } },
+            if (message.outgoing || live.endedAt != 0L) null else LiveReport(messageId, now, { got.bytes }, itemId) { told -> scope.launch { tellWatching(message.user, told) } },
         ) { at -> media.streamClip(messageId, itemId, at) }
     }
 
@@ -278,8 +335,13 @@ class LiveFilms internal constructor(
 }
 
 /** A film this phone sends while it films it. Called from any thread. */
-class LiveFilm internal constructor(val messageId: String, val itemId: String, val chat: String, internal val viewers: LiveViewers, private val onEnd: () -> Unit) {
+class LiveFilm internal constructor(messageId: String, val itemId: String, val chat: String, internal val viewers: LiveViewers, private val onEnd: () -> Unit) {
     internal lateinit var sending: LiveSend
+
+    /** The message it is in: its own, or from its first moment on the photo series' it joined. */
+    @kotlin.concurrent.Volatile
+    var messageId: String = messageId
+        internal set
 
     val state: StateFlow<LiveSending> get() = sending.state
 

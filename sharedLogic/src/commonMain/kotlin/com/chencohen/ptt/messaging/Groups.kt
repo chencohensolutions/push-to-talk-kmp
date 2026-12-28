@@ -82,6 +82,8 @@ internal class Groups(
     private val onRestore: (group: Group, author: String, device: Int, restore: RestoreContent) -> Unit = { _, _, _, _ -> },
     /** A member has the group's chat in view, or left it (ViewingContent). */
     private val onViewing: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
+    /** A photo joins a member's message, or more are being taken for it (PhotosContent). */
+    private val onPhotos: (group: Group, author: String, photos: PhotosContent) -> Unit = { _, _, _ -> },
     /** A member watches a live film of the group's (WatchingContent). */
     private val onWatching: (group: Group, author: String, watching: WatchingContent) -> Unit = { _, _, _ -> },
     private val onProfile: (group: Group, author: String, profile: ProfileContent) -> Unit = { _, _, _ -> },
@@ -925,6 +927,7 @@ internal class Groups(
         }
         val content = ContentCodec.decode(plaintext)?.takeIf { it.group == group.id } ?: return
         ContentCodec.note(author, content)
+        store.noteCaps(author, content)
         // A member's message opened, and this install still wants the group's history: their phones trust it now.
         if (author != self.user && wantsHistory(group.id)) scope.launch { askForHistory(group.id) }
         content.text?.let { text ->
@@ -942,6 +945,7 @@ internal class Groups(
         }
         content.typing?.let { if (author != self.user) onTyping(group, author, it) }
         content.edit?.let { onEdit(group, author, it) }
+        content.photos?.let { onPhotos(group, author, it) }
         content.delete?.let { onDelete(group, author, it) }
         content.restore?.let { onRestore(group, author, envelope.senderDevice, it) }
         content.viewing?.let { onViewing(group, author, it.open) }

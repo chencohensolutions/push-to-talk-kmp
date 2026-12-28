@@ -47,11 +47,11 @@ object MessageBar {
     fun flown(progress: Float): Float = (progress / 0.25f).coerceIn(0f, 1f)
 
     /** An entry of +'s tray. */
-    enum class Entry { GALLERY, CAMERA, FILM, FILE, FACE }
+    enum class Entry { GALLERY, CAMERA, SERIES, FILM, FILE, FACE }
 
     /**
      * +'s tray, in its order: [attach], files can be sent here (none of it without); [camera], the phone's camera can be
-     * opened; [film], Talk's own can (Film live); [faces], I have faces to send.
+     * opened; [film], Talk's own can (Film live, and the photo series, 2026-12-28); [faces], I have faces to send.
      */
     fun tray(attach: Boolean, camera: Boolean, film: Boolean, faces: Boolean): List<Entry> =
         if (!attach) emptyList()
@@ -59,7 +59,7 @@ object MessageBar {
             when (it) {
                 Entry.GALLERY, Entry.FILE -> true
                 Entry.CAMERA -> camera
-                Entry.FILM -> film
+                Entry.SERIES, Entry.FILM -> film
                 Entry.FACE -> faces
             }
         }

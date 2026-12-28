@@ -88,6 +88,10 @@ data class MessagingState(
      * [Draft.FRESH_MS] without a word.
      */
     val liveEdits: Map<String, LiveEdit> = emptyMap(),
+    /** My photo series that can still grow ([com.chencohen.ptt.media.PhotoSeries]): its message, by chat. */
+    val growing: Map<String, String> = emptyMap(),
+    /** Their messages that more photos are being taken for now: by message id, when that was last said. */
+    val photosComing: Map<String, Long> = emptyMap(),
     /** Contacts whose Talk screen or reply bubble for this chat is open now (HereContent): until when. */
     val here: Map<String, Long> = emptyMap(),
     /** Each contact's phones' app versions, as they told them (AboutContent): user → device → version and when. */
@@ -752,6 +756,9 @@ interface MessageNotifier {
      */
     fun filmOver(contact: Contact?, group: Group?, unread: List<TextMessage>) {}
 
+    /** More photos joined a message in that chat of [contact] or [group]: its notification, if it is still there, says so, without a sound. */
+    fun photosJoined(contact: Contact?, group: Group?, unread: List<TextMessage>) {}
+
     /**
      * [contact]'s safety number changed (a new install of theirs): shown until accepted, so nobody misses it
      * (2026-12-04, hen: "the approval step in chat with a notification so no one misses it").
@@ -1167,6 +1174,49 @@ internal class Messaging(
         }
     }
 
+    /** Tells [chat] that more photos are being taken for my message there, or no longer. */
+    private suspend fun sendTaking(chat: String, messageId: String, taking: Boolean) {
+        if (socket.state.value !is SocketState.Live) return
+        val content = Content(photos = PhotosContent(messageId, taking = taking))
+        try {
+            Group.idOf(chat)?.let { id ->
+                groups.send(id, content, PushKind.NONE, ephemeral = true)
+                return
+            }
+            val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return
+            sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Said again in twenty seconds.
+        }
+    }
+
+    /**
+     * A photo joins a message of [author] (in [chat]), or they take more for it: only their own ([mine]: this user's, from
+     * another phone). Silent: the first photo's message was the notification, which now counts them all.
+     */
+    private fun takePhotos(chat: String, author: String?, mine: Boolean, photos: PhotosContent) {
+        val message = store.message(photos.id)
+        if (message != null && (message.user != chat || message.outgoing != mine || message.deleted || author != null && !mine && message.author != author)) return
+        if (photos.item != null) {
+            if (message == null || !media.takeJoined(message, photos.item)) return
+            scope.launch { runCatching { media.fetchPreviews(message.id, videos = false) } }
+            if (mine || message.read) return
+            val group = Group.idOf(chat)?.let { store.group(it) ?: return }
+            val contact = if (group == null) store.contact(chat) ?: return else null
+            notifier?.photosJoined(contact, group, unreadShown(chat))
+            return
+        }
+        if (mine) return
+        val at = now()
+        _state.update { it.copy(photosComing = if (photos.taking) it.photosComing + (photos.id to at) else it.photosComing - photos.id) }
+        if (photos.taking) scope.launch {
+            delay(com.chencohen.ptt.media.PhotoSeries.SAID_MS)
+            _state.update { s -> if (s.photosComing[photos.id] == at) s.copy(photosComing = s.photosComing - photos.id) else s }
+        }
+    }
+
     /** Tells [chat] this user is live and waiting for the floor there ([waiting]), or not any more. */
     fun sendLiveWaiting(chat: String, waiting: Boolean) {
         scope.launch {
@@ -1417,6 +1467,7 @@ internal class Messaging(
                 finishCaptions()
             }
             scope.launch { films.finishLeft() }
+            scope.launch { media.tellAllJoined() }
             backup.connected()
             scope.launch { refreshPresence() }
             // Not awaited either: the request's SendResult comes through the same read loop.
@@ -1522,6 +1573,7 @@ internal class Messaging(
         onRestore = { group, author, device, restore -> takeRestore(group.chat, author, mine = author == device()?.user, device, restore) },
         onViewing = { group, author, open -> if (author != device()?.user) takeViewing(typingKey(group.chat, author), open) },
         onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
+        onPhotos = { group, author, photos -> takePhotos(group.chat, author, mine = author == device()?.user, photos) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
         onWarm = { group, author, warm -> if (author != device()?.user) takeWarm(group.chat, author, warm) },
         onColors = { group, author, colors -> if (author != device()?.user) takeGroupColors(group.chat, author, colors) },
@@ -1624,7 +1676,15 @@ internal class Messaging(
             _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals, it.uploadPictures) }
         },
         myFiles = { api.myFiles() },
+        unpacks = ::unpacks,
     )
+
+    /** Whether every app that may open an original shared in [chat] unpacks it: its readers', and this user's other phones unless they said no. */
+    private fun unpacks(chat: String): Boolean {
+        val me = device()?.user ?: return false
+        val readers = Group.idOf(chat)?.let { id -> store.group(id)?.readers?.map { it.user } ?: return false } ?: listOf(chat)
+        return store.unpacks(me) != false && readers.filter { it != me }.all { store.unpacks(it) == true }
+    }
 
     /** Film live (hen, 2026-12-21): the films sent while they are filmed, and watching them. */
     val films: com.chencohen.ptt.media.live.LiveFilms = com.chencohen.ptt.media.live.LiveFilms(
@@ -1639,6 +1699,18 @@ internal class Messaging(
         tellWatching = ::sendWatching,
         nameOf = { user -> store.contact(user)?.name?.ifBlank { null } ?: user },
     ).also { films -> media.onRevoked = films::dropped }
+
+    /** Photo series (hen, 2026-12-28): photos that join one message as they are taken. */
+    val series: com.chencohen.ptt.media.PhotoSeries = com.chencohen.ptt.media.PhotoSeries(
+        store = store, media = media, now = now, scope = scope, deliver = { deliver(it) },
+        delete = { deleteMessage(it) }, write = { id, words -> editText(id, words) }, tellTaking = ::sendTaking,
+        onGrowing = { growing -> _state.update { it.copy(growing = growing) } },
+    ).also { films.series = it }
+
+    /** Photo [source], taken while film [messageId] is streamed, joins the film's message; a full one is followed by another message. */
+    suspend fun joinFilm(chat: String, messageId: String, source: String) {
+        if (media.join(messageId, source) != null) media.tellJoined(messageId) else shareMedia(chat, listOf(source), "")
+    }
 
     /** The account kept in the user's own Journal (hen, 2026-12-25): this phone's part of it. */
     internal val backup = com.chencohen.ptt.backup.JournalBackup(
@@ -1682,6 +1754,8 @@ internal class Messaging(
     private val _mediaSends = MutableStateFlow<Set<String>>(emptySet())
 
     init {
+        // Photos that join a message go on in the back too, with the sending notification.
+        media.onJoining = { id, going -> _mediaSends.update { if (going) it + id else it - id } }
         // The last original got (or given up) with the app in the back: the connection kept for it closes (2026-12-01).
         scope.launch {
             media.originals.map { all -> all.values.any { it.busy } }.distinctUntilChanged().drop(1).collect { getting ->
@@ -4919,9 +4993,10 @@ internal class Messaging(
             if (message.outgoing && message.media != null) uploadMedia(message)
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
-            sentMedia = going.media
+            // A photo that joined it while the others went up follows by itself ([MediaSharing.tellJoined]).
+            sentMedia = media.ready(going)
             val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
-            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), media = going.media, replyTo = going.replyTo?.toContent(), faceGift = gift).let { if (going.secret) it.sealed() else it }
+            val text = Content(text = TextContent(if (sentMedia !== going.media) com.chencohen.ptt.media.MediaSharing.fallback(sentMedia!!) else going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), media = sentMedia, replyTo = going.replyTo?.toContent(), faceGift = gift).let { if (going.secret) it.sealed() else it }
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -4955,6 +5030,7 @@ internal class Messaging(
         publish()
         // "Tell me when" is on in the chat: told again behind this message, naming it.
         if (status == MessageStatus.SENT) tellAfterSend(updated.user)
+        if (status == MessageStatus.SENT) sentMedia?.let { media.went(updated, it) }
         // A film that ended while its message waited to go.
         if (status == MessageStatus.SENT && updated.media != null) films.tell(updated.id)
         // A face made for them went: its bytes needn't be kept for another try.
@@ -5717,7 +5793,7 @@ internal class Messaging(
 
     /** [message] (mine) as it is now, to its chat: the others put it back (RestoreContent). */
     internal suspend fun sendRestore(message: TextMessage) {
-        val content = Content(restore = RestoreContent(message.id, message.body, message.at, message.editedAt ?: 0L, message.media, message.face, message.secret)).let { if (message.secret) it.sealed() else it }
+        val content = Content(restore = RestoreContent(message.id, message.body, message.at, message.editedAt ?: 0L, media.ready(message), message.face, message.secret)).let { if (message.secret) it.sealed() else it }
         try {
             Group.idOf(message.user)?.let { group -> groups.send(group, content, PushKind.SYNC) } ?: sender.send(message.user, content, pushKind = PushKind.SYNC)
         } catch (e: CancellationException) {
@@ -5725,6 +5801,8 @@ internal class Messaging(
         } catch (e: Exception) {
             println("TalkDelete: restore of ${message.id} not sent: $e")
         }
+        // A photo that joined it just before it was deleted.
+        scope.launch { media.tellJoined(message.id) }
     }
 
     /**
@@ -6012,6 +6090,7 @@ internal class Messaging(
         }
         val content = ContentCodec.decode(decrypted.plaintext) ?: return
         ContentCodec.note(envelope.senderUser, content)
+        store.noteCaps(envelope.senderUser, content)
         content.groupChange?.let { return groups.receiveChange(envelope.senderUser, it) }
         content.senderKey?.let { return groups.receiveSenderKey(from, decrypted.senderIdentityKey, it) }
         content.senderKeyRequest?.let { return groups.receiveSenderKeyRequest(from, decrypted.senderIdentityKey, it) }
@@ -6029,6 +6108,7 @@ internal class Messaging(
             }
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
+            content.photos?.let { takePhotos(to, null, mine = true, it) }
             content.delete?.let { takeDelete(to, null, mine = true, it) }
             content.restore?.let { takeRestore(to, null, mine = true, envelope.senderDevice, it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
@@ -6070,6 +6150,7 @@ internal class Messaging(
             if (!read && content.media?.quiet != true) notifier?.incoming(contact, unreadShown(contact.user))
         }
         content.edit?.let { takeEdit(contact.user, null, mine = false, it) }
+        content.photos?.let { takePhotos(contact.user, null, mine = false, it) }
         content.delete?.let { takeDelete(contact.user, null, mine = false, it) }
         content.restore?.let { takeRestore(contact.user, null, mine = false, envelope.senderDevice, it) }
         content.historyRequest?.let { request ->
@@ -6349,6 +6430,7 @@ internal class Messaging(
         }
         checkTells(conversations)
         backup.changed(conversations)
+        series.look()
     }
 
     companion object {

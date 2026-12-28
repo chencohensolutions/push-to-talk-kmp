@@ -61,7 +61,7 @@ object LiveNotices {
 
     private fun post(context: Context, chat: String, name: String, group: String?, film: TextMessage, tone: Int, picture: Bitmap?) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val item = film.media?.items?.firstOrNull { it.live != null } ?: return
+        val item = film.media?.items?.let { all -> all.firstOrNull { it.filmedNow } ?: all.firstOrNull { it.live != null } } ?: return
         val id = NoticeRules.chatId(chat)
         val watch = PendingIntent.getActivity(
             context, id + OFFSET,

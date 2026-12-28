@@ -72,6 +72,10 @@ data class ChatSlice(
     val autoCall: Boolean,
     /** Who here saves battery, and who connected whom all the same ([BatterySaver]). */
     val saving: ChatSaving = ChatSaving.NONE,
+    /** My message here that a photo series can still add to; null: none. */
+    val growing: String? = null,
+    /** Their messages here that more photos are being taken for now. */
+    val photosComing: Set<String> = emptySet(),
 ) {
     val isGroup: Boolean get() = Group.idOf(chat) != null
 
@@ -193,6 +197,8 @@ class ChatSlicer(private val chat: String, private val me: String) {
             keepVideo = look.keepVideo,
             autoCall = look.autoCall,
             saving = state.saver.of(chat, if (groupId == null) people else others),
+            growing = state.growing[chat],
+            photosComing = if (state.photosComing.isEmpty()) emptySet() else messages.mapNotNullTo(HashSet()) { m -> m.id.takeIf { it in state.photosComing } },
         )
         val was = last
         if (was != null && was == next) return was

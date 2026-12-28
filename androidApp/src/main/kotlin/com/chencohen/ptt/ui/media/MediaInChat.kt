@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -282,6 +284,31 @@ internal fun MediaMessage(
 }
 
 /**
+ * The photo series (hen, 2026-12-28; docs/screens/series.md) in the chat: [mine], my message that can still grow; [coming], theirs
+ * that more photos are being taken for now, with their writers' [names]; [open], the series' camera ([adds]: for more photos in [mine]).
+ */
+internal data class Growth(
+    val mine: String? = null,
+    val coming: Set<String> = emptySet(),
+    val open: ((words: String, adds: Boolean) -> Unit)? = null,
+    val names: Map<String, String> = emptyMap(),
+)
+
+internal val LocalGrowth = androidx.compose.runtime.compositionLocalOf { Growth() }
+
+/** "3 photos · 1 video", for a message with more than one of them; "" else. */
+@Composable
+private fun howMany(items: List<AttachmentContent>): String {
+    val photos = items.count { it.kind == MediaKind.IMAGE }
+    val videos = items.count { it.kind == MediaKind.VIDEO }
+    if (photos + videos < 2) return ""
+    return listOfNotNull(
+        photos.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.chat_photos, it, it) },
+        videos.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.chat_videos, it, it) },
+    ).joinToString(" · ")
+}
+
+/**
  * How a picture message's parts are drawn, the same for each of its rows: whose it is, how far mine got ([look]: the
  * half bubbles' line and fill; [progress]: its previews going up), and its ink.
  */
@@ -300,9 +327,12 @@ internal class MediaLook(
 @Composable
 internal fun mediaLook(message: TextMessage, reach: com.chencohen.ptt.messaging.ReadMarks.Reach?, progress: Float?): MediaLook {
     val mine = message.outgoing
-    val look = if (mine) com.chencohen.ptt.ui.contacts.rememberBubbleLook(reach ?: com.chencohen.ptt.messaging.ReadMarks.Reach.RECEIVED) else null
+    val growth = LocalGrowth.current
+    // Dashed for as long as more photos can join it.
+    val grows = mine && growth.mine == message.id && message.status != MessageStatus.FAILED
+    val look = if (mine) com.chencohen.ptt.ui.contacts.rememberBubbleLook(if (grows) com.chencohen.ptt.messaging.ReadMarks.Reach.SENDING else reach ?: com.chencohen.ptt.messaging.ReadMarks.Reach.RECEIVED) else null
     return MediaLook(
-        mine = mine, failed = mine && message.status == MessageStatus.FAILED, quiet = message.media?.quiet == true, look = look, progress = progress,
+        mine = mine, failed = mine && message.status == MessageStatus.FAILED, quiet = message.media?.quiet == true || !mine && message.id in growth.coming, look = look, progress = progress,
         ink = look?.ink() ?: LibraryColors.OnTheirs, side = if (mine) Alignment.End else Alignment.Start,
     )
 }
@@ -467,6 +497,29 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaTrayPart(l: Med
     Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = under, over = over, onTop = true)) { tray() }
 }
 
+/** The photo series under its message: mine takes more photos (Add photos), or theirs says more are on their way. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.SeriesPart(message: TextMessage, ink: Color, selecting: Boolean) {
+    val growth = LocalGrowth.current
+    val open = growth.open
+    if (message.outgoing) {
+        if (growth.mine != message.id || message.status == MessageStatus.FAILED || open == null || selecting) return
+        Row(
+            Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 2.dp).clip(CircleShape).border(1.2.dp, ink.copy(alpha = 0.6f), CircleShape)
+                .testTag("series-add").clickable { open("", true) }.heightIn(min = 44.dp).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(LibraryIcons.Series, null, tint = ink, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.series_add), color = ink, style = LibraryType.Small)
+        }
+    } else if (message.id in growth.coming) {
+        Row(Modifier.padding(top = 2.dp).testTag("series-coming"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(7.dp).background(LibraryColors.Accent, CircleShape))
+            Text(stringResource(R.string.series_coming, (message.author ?: message.user).let { growth.names[it] ?: it }), color = ink, style = LibraryType.Tiny)
+        }
+    }
+}
+
 /** A picture message's bottom half bubble: the caption and the time, and the whole message's replies as its [foot]. */
 @Composable
 internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
@@ -547,11 +600,17 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
         else Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             // A private message's pictures, open now.
             if (message.secret) com.chencohen.ptt.ui.contacts.PrivateMark(muted, Modifier.padding(end = 4.dp))
+            val growth = LocalGrowth.current
+            val more = mine && growth.mine == message.id && !failed && growth.open != null
             Text(
-                if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
+                listOfNotNull(
+                    howMany(media.items).ifEmpty { null }, if (failed) stringResource(R.string.chat_status_failed) else null, time,
+                    if (more) stringResource(R.string.series_can_grow) else null,
+                ).joinToString(" · "),
                 color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny,
             )
         }
+        SeriesPart(message, ink, selecting)
         foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
     }
     }

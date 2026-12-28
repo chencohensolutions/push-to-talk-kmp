@@ -83,6 +83,23 @@ class AndroidMediaPreparer(
         }
     }
 
+    override suspend fun pack(jpeg: ByteArray): ByteArray? = withContext(Dispatchers.Default) {
+        packing("Packed", jpeg) { JxlCoder.Convenience.construct(it) }
+    }
+
+    override suspend fun unpack(packed: ByteArray): ByteArray? = withContext(Dispatchers.Default) {
+        packing("Unpacked", packed) { JxlCoder.Convenience.reconstructJPEG(it) }
+    }
+
+    /** What [make] makes of [bytes], with the time it took in the log; null when it can't (the file then goes as it is). */
+    private fun packing(what: String, bytes: ByteArray, make: (ByteArray) -> ByteArray): ByteArray? {
+        val from = android.os.SystemClock.elapsedRealtime()
+        return runCatching { make(bytes) }
+            .onSuccess { android.util.Log.i("TalkMedia", "$what an original: ${bytes.size} to ${it.size} bytes in ${android.os.SystemClock.elapsedRealtime() - from} ms") }
+            .onFailure { android.util.Log.w("TalkMedia", "$what an original: no", it) }
+            .getOrNull()
+    }
+
     override suspend fun open(source: String): OriginalReader? = withContext(Dispatchers.IO) {
         val uri = Uri.parse(source)
         val input = runCatching { resolver.openInputStream(uri) }.getOrNull() ?: return@withContext null

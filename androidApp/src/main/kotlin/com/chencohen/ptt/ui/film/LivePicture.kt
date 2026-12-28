@@ -75,6 +75,9 @@ class LivePicture {
     /** The live encoder gets no pictures while this is on: the live film is paused. */
     @Volatile var hushed = false
 
+    /** The camera's pictures are 4:3, the sensor's whole: the screen shows all of them, a film their 16:9 middle. */
+    @Volatile var tall = false
+
     /** Pictures given to the live encoder since it was set. */
     @Volatile var encoded = 0
         private set
@@ -274,7 +277,14 @@ class LivePicture {
         encoder?.let { t ->
             if (!hushed && at - lastEncodedNs >= LIVE_FRAME_NS && current(t.surface)) {
                 lastEncodedNs = at
-                paint(t, ordinary = !deep, matrix)
+                if (tall) {
+                    // Of the longer side of the film there is all, of the other the middle three quarters.
+                    val upright = t.height > t.width
+                    Matrix.translateM(seen, 0, matrix, 0, 0.5f, 0.5f, 0f)
+                    Matrix.scaleM(seen, 0, if (upright) 0.75f else 1f, if (upright) 1f else 0.75f, 1f)
+                    Matrix.translateM(seen, 0, -0.5f, -0.5f, 0f)
+                }
+                paint(t, ordinary = !deep, if (tall) seen else matrix)
                 EGLExt.eglPresentationTimeANDROID(display, t.surface, at)
                 EGL14.eglSwapBuffers(display, t.surface)
                 encoded++

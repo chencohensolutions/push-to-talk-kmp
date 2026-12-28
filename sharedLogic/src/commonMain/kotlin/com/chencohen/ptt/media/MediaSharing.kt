@@ -23,6 +23,7 @@ import com.chencohen.ptt.messaging.MediaRequestContent
 import com.chencohen.ptt.messaging.HeldOriginal
 import com.chencohen.ptt.messaging.HoldingContent
 import com.chencohen.ptt.messaging.HoldingsContent
+import com.chencohen.ptt.messaging.PhotosContent
 import com.chencohen.ptt.relay.PushKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -94,6 +95,11 @@ interface MediaPreparer {
 
     /** The file at [source] opened again, to send its untouched original; null when it is gone or can't be read. */
     suspend fun open(source: String): OriginalReader? = null
+
+    /** [jpeg] packed into a JPEG XL that [unpack] turns back into the same bytes ([PackedOriginal]); null: this phone can't. */
+    suspend fun pack(jpeg: ByteArray): ByteArray? = null
+
+    suspend fun unpack(packed: ByteArray): ByteArray? = null
 
     /** The size of the file at [source] without reading it (-1: not known). */
     suspend fun sizeOf(source: String): Long = -1
@@ -400,6 +406,8 @@ internal class MediaSharing(
     private val uploadPolicy: () -> UploadPolicy = { UploadPolicy(requests = RequestedOriginals.AT_ONCE) },
     /** The server's myFiles: what of mine it keeps (Settings › Storage › On the server). */
     private val myFiles: suspend () -> List<com.chencohen.ptt.messaging.StoredFile> = { emptyList() },
+    /** Whether every app that reads [chat] unpacks a [PackedOriginal]. */
+    private val unpacks: (chat: String) -> Boolean = { false },
 ) {
     var preparer: MediaPreparer? = null
 
@@ -874,6 +882,9 @@ internal class MediaSharing(
     /** My message [messageId] deleted: a film of it being sent stops (LiveFilms). */
     var onRevoked: (messageId: String) -> Unit = {}
 
+    /** An item was taken out of my message, to be told to whoever still sends it. */
+    internal var onRemoved: (itemId: String) -> Unit = {}
+
     /**
      * Sets the words above item [itemId] of my message [messageId] (2026-11-28, hen: a long press shows Aa on each of a
      * message's pictures and videos, "so i can add text to each image"): kept here and, once sent, told to the chat as
@@ -908,6 +919,7 @@ internal class MediaSharing(
         val rest = media.copy(items = media.items.filter { it.id != itemId })
         val updated = message.copy(media = rest, body = fallback(rest))
         store.putMessage(updated)
+        onRemoved(itemId)
         publish()
         // Gone for the others at once (2026-11-28, hen: "delete them from other peer instantly"); this phone's files and
         // the server's copy wait [UNDO_MS] for [undoRemoval], which puts the item back for everyone.
@@ -916,6 +928,7 @@ internal class MediaSharing(
         val cleanup: suspend () -> Unit = {
             removing.remove(key)
             cleanups.remove(key)
+            store.removeMediaSource(messageId, "$itemId$JOINS")
             uploading.remove(key)?.cancel()
             val original = store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")
             original?.let { files.deleteOriginal(it) }
@@ -933,7 +946,148 @@ internal class MediaSharing(
             removing[key] = message to later
             cleanups[key] = cleanup
         }
-        if (message.status != MessageStatus.PENDING) send(message.user, Content(edit = EditContent(messageId, editedAt = now(), removedItem = itemId)), PushKind.SYNC, "")
+        // Behind its joining, when that is on its way: the other way round it would stay on their phones.
+        if (message.status != MessageStatus.PENDING) telling.withLock { if (!joins(messageId, itemId)) tellRemoved(message.user, messageId, itemId) }
+        return true
+    }
+
+    private suspend fun tellRemoved(chat: String, messageId: String, itemId: String) =
+        send(chat, Content(edit = EditContent(messageId, editedAt = now(), removedItem = itemId)), PushKind.SYNC, "")
+
+    // ---- photos that join a message (hen, 2026-12-28) ----
+
+    /** Held while the chat is told that an item joined a message or left it, so the two keep their order. */
+    private val telling = Mutex()
+
+    /** The messages whose joined items go up now, and the items the server refused in this run of the app. */
+    private val joining = HashMap<String, Mutex>()
+    private val refused = mutableSetOf<String>()
+
+    /** Items of a message of mine that joined it still go up ([joined]), or no longer. */
+    var onJoining: (messageId: String, going: Boolean) -> Unit = { _, _ -> }
+
+    /** Item [itemId] is in my message [messageId] here, and the chat doesn't know of it yet. */
+    fun joins(messageId: String, itemId: String): Boolean = store.mediaSource(messageId, "$itemId$JOINS") != null
+
+    /** The server won't take it: it stays on this phone. */
+    fun refused(messageId: String, itemId: String): Boolean = "$messageId/$itemId" in refused
+
+    /**
+     * [source] read and put at the end of my message [messageId], whether that went already or not; [tellJoined] sends it.
+     * Null: it can't be read, the message is gone, or it is full ([MAX_ITEMS]).
+     */
+    suspend fun join(messageId: String, source: String): AttachmentContent? {
+        fun open() = store.message(messageId)?.takeIf { it.outgoing && !it.deleted && (it.media?.items?.size ?: MAX_ITEMS) < MAX_ITEMS }
+        val chat = open()?.user ?: return null
+        val widths = screens(chat)
+        val read = try {
+            preparer?.prepare(source) { PreviewSpec.widths(widths, it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        // As it is by now.
+        val message = open() ?: return null
+        val item = seal(messageId, read)
+        addJoined(message, item)
+        publish()
+        return item
+    }
+
+    /** Whether an item, a live film, has nothing to play yet: the chat isn't told of it until it does ([com.chencohen.ptt.media.live.LiveFilms]). */
+    internal var notYet: (itemId: String) -> Boolean = { false }
+
+    /** [item] stands at the end of my [message] here from now on. */
+    internal fun addJoined(message: TextMessage, item: AttachmentContent) {
+        store.putMediaSource(message.id, "${item.id}$JOINS", "1")
+        val media = message.media!!.let { it.copy(items = it.items + item) }
+        store.putMessage(message.copy(media = media, body = fallback(media)))
+    }
+
+    /** Item [itemId] of my [message], of which nobody was told, isn't there after all. */
+    internal fun dropJoined(message: TextMessage, itemId: String) {
+        store.removeMediaSource(message.id, "$itemId$JOINS")
+        val media = message.media!!.let { m -> m.copy(items = m.items.filter { it.id != itemId }) }
+        store.putMessage(message.copy(media = media, body = fallback(media)))
+    }
+
+    /** What of [message] goes with it now: all but what joined it while it went up, whose own previews aren't there yet. */
+    internal fun ready(message: TextMessage): MediaContent? {
+        val media = message.media ?: return null
+        val there = media.items.filter { item -> !joins(message.id, item.id) || !notYet(item.id) && item.uploaded.all { "${it.blob}@${message.user}" in uploaded } }
+        return if (there.isEmpty() || there.size == media.items.size) media else media.copy(items = there)
+    }
+
+    /** [message] went with [sent]: what was in it is told, what was taken out while it went is told too, and the rest follows. */
+    internal suspend fun went(message: TextMessage, sent: MediaContent) {
+        val now = store.message(message.id)?.media?.items.orEmpty().map { it.id }
+        for (item in sent.items) {
+            store.removeMediaSource(message.id, "${item.id}$JOINS")
+            if (item.id !in now && store.message(message.id) != null) telling.withLock { tellRemoved(message.user, message.id, item.id) }
+        }
+        scope?.launch { tellJoined(message.id) }
+    }
+
+    /**
+     * Uploads the items that joined my message [messageId], one after another in their order, and tells the chat of each, with
+     * no notification. What a broken connection stops is tried again a few times, and once connected ([tellAllJoined]).
+     */
+    suspend fun tellJoined(messageId: String) {
+        val lock = joining.getOrPut(messageId) { Mutex() }
+        // Whoever has it takes the new one too.
+        if (!lock.tryLock()) return
+        var tries = 0
+        try {
+            while (true) {
+                val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted && it.status != MessageStatus.PENDING && it.status != MessageStatus.FAILED } ?: return
+                val item = message.media?.items?.firstOrNull { joins(messageId, it.id) && !refused(messageId, it.id) && !notYet(it.id) } ?: return
+                onJoining(messageId, true)
+                try {
+                    putPreviews(message.copy(media = message.media.copy(items = listOf(item))))
+                    telling.withLock {
+                        // Taken back while it went up.
+                        val now = store.message(messageId)?.takeIf { !it.deleted }?.media?.items?.firstOrNull { it.id == item.id } ?: return@withLock
+                        send(message.user, Content(photos = PhotosContent(messageId, now)), PushKind.SYNC, "")
+                        store.removeMediaSource(messageId, "${item.id}$JOINS")
+                    }
+                    tries = 0
+                    publish()
+                    changed(message, item.id)
+                    uploadAhead(messageId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    println("TalkPhotos: ${item.id} of $messageId not told: $e")
+                    val never = e is MissingPreviewException || e is BlobException && e.status in 400..499 && e.status !in listOf(408, 409, 429)
+                    if (never) {
+                        refused += "$messageId/${item.id}"
+                        publish()
+                    } else {
+                        if (e is com.chencohen.ptt.relay.SocketUnavailableException || ++tries >= JOIN_TRIES) return
+                        delay(JOIN_AGAIN_MS * tries)
+                    }
+                }
+            }
+        } finally {
+            lock.unlock()
+            onJoining(messageId, false)
+        }
+    }
+
+    /** Once connected: the items that joined a message and weren't told, from before the app was closed too. */
+    internal suspend fun tellAllJoined() {
+        for (message in mediaMessages()) if (message.outgoing && message.media!!.items.any { joins(message.id, it.id) }) tellJoined(message.id)
+    }
+
+    /** [item] joins [message] (someone's, or mine from another phone), by its sender ([Messaging] checks): at its end, silently. */
+    internal fun takeJoined(message: TextMessage, item: AttachmentContent): Boolean {
+        val media = message.media ?: return false
+        if (media.items.size >= MAX_ITEMS || media.items.any { it.id == item.id }) return false
+        val checked = accept(MediaContent(items = listOf(item)), media.items.firstOrNull()?.originDevice ?: 0)?.items?.singleOrNull() ?: return false
+        val now = media.copy(items = media.items + checked)
+        store.putMessage(message.copy(media = now, body = fallback(now)))
+        publish()
         return true
     }
 
@@ -968,9 +1122,11 @@ internal class MediaSharing(
         val updated = now.copy(media = back, body = fallback(back))
         store.putMessage(updated)
         publish()
-        if (updated.status != MessageStatus.PENDING) send(
+        // Taken out before the chat knew of it: it joins as it would have.
+        if (joins(messageId, itemId)) scope?.launch { tellJoined(messageId) }
+        else if (updated.status != MessageStatus.PENDING) send(
             updated.user,
-            Content(restore = RestoreContent(updated.id, updated.body, updated.at, updated.editedAt ?: 0L, updated.media, updated.face)),
+            Content(restore = RestoreContent(updated.id, updated.body, updated.at, updated.editedAt ?: 0L, ready(updated), updated.face)),
             PushKind.SYNC, "",
         )
         return true
@@ -1100,9 +1256,30 @@ internal class MediaSharing(
     }
 
     /** The original of [item] in [messageId] as this phone knows it on the server: its blob and that file's own key (JournalBackup). */
-    internal fun originalOnServer(messageId: String, item: AttachmentContent): Pair<String, ByteArray>? {
+    internal fun originalOnServer(messageId: String, item: AttachmentContent): OriginalOnServer? {
         val blob = store.mediaSource(messageId, "${item.id}$ORIGINAL_BLOB")?.takeIf { validBlob(it) } ?: return null
-        return originalKey(messageId, item, blob)?.let { blob to it }
+        return originalKey(messageId, item, blob)?.let { OriginalOnServer(blob, it, packingOf(messageId, item.id, blob)) }
+    }
+
+    /** How the original [blob] of item [itemId] is packed on the server; null: it is the file as it is. */
+    private fun packingOf(messageId: String, itemId: String, blob: String): Packing? = Packing.of(store.mediaSource(messageId, "$itemId$PACKED"), blob)
+
+    private fun keepPacking(messageId: String, itemId: String, packing: Packing?) {
+        if (packing != null) store.putMediaSource(messageId, "$itemId$PACKED", packing.toString()) else store.removeMediaSource(messageId, "$itemId$PACKED")
+    }
+
+    private fun hex(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+    /** One original is packed at a time: each is held whole in memory. */
+    private val onePacked = kotlinx.coroutines.sync.Mutex()
+
+    /** [item]'s original packed for [chat]'s phones; null: it goes as it is, as does one that began to go up so. */
+    private suspend fun packed(messageId: String, chat: String, item: AttachmentContent, source: String): PackedOriginal? {
+        val preparer = preparer ?: return null
+        if (!unpacks(chat) || !PackedOriginal.fits(item)) return null
+        val began = store.mediaSource(messageId, "${item.id}$PART")
+        if (began != null && packingOf(messageId, item.id, began) == null && (store.mediaSource(messageId, "${item.id}$PART_DONE")?.toLongOrNull() ?: 0) > 0) return null
+        return onePacked.withLock { PackedOriginal.of(preparer, source, item) }
     }
 
     private fun keepOriginalKey(messageId: String, itemId: String, blob: String, key: ByteArray) {
@@ -1339,12 +1516,26 @@ internal class MediaSharing(
         val chat = message.user
         val copy = preparer?.temporaryCopy(source) == true
         uploading[key] = scope.launch {
-            val id = store.mediaSource(message.id, "${item.id}$PART")?.takeIf { validBlob(it) }
-                ?: blobId().also { store.putMediaSource(message.id, "${item.id}$PART", it) }
+            val packed = try {
+                packed(message.id, chat, item, source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            // It goes on as it began only with the very same bytes: a blob's id never seals two files (MediaCrypto.partKey).
+            val began = store.mediaSource(message.id, "${item.id}$PART")?.takeIf { validBlob(it) }
+            val goesOn = began?.takeIf { packingOf(message.id, item.id, it)?.sha256 == packed?.let { p -> hex(p.sha256) } }
+            val id = goesOn ?: blobId().also { new ->
+                if (began != null) runCatching { blobs.delete(began) }
+                store.removeMediaSource(message.id, "${item.id}$PART_DONE")
+                keepPacking(message.id, item.id, packed?.let { Packing(new, it.bytes.size.toLong(), hex(it.sha256)) })
+                store.putMediaSource(message.id, "${item.id}$PART", new)
+            }
             var toldGrowing = false
             val reply = { status: Int, part: PartContent? -> MediaReplyContent(message.id, item.id, MediaPart.ORIGINAL, status, part) }
             val result = try {
-                uploadOriginal(chat, message, item, source, id, progress = { done ->
+                uploadOriginal(chat, message, item, source, id, packed, progress = { done ->
                     store.putMediaSource(message.id, "${item.id}$PART_DONE", done.toString())
                     _uploadDone.update { it + (key to done) }
                 }) {
@@ -2048,15 +2239,17 @@ internal class MediaSharing(
      */
     private suspend fun download(blob: String, item: AttachmentContent, key: String, askingAgain: Boolean): Boolean {
         val partKey = originalKey(key.substringBefore('/'), item, blob) ?: return false.also { setOriginal(key, OriginalState.Failed) }
-        val chunks = MediaCrypto.chunkCount(item.size)
-        val lastSize = (MediaCrypto.sealedSize(item.size) - (chunks - 1) * MediaCrypto.SEALED).toInt()
+        val packing = packingOf(key.substringBefore('/'), item.id, blob)
+        val size = packing?.size ?: item.size
+        val chunks = MediaCrypto.chunkCount(size)
+        val lastSize = (MediaCrypto.sealedSize(size) - (chunks - 1) * MediaCrypto.SEALED).toInt()
         // A broken fetch goes on from its last whole chunk.
         var done = files.partialOriginal(blob) / MediaCrypto.CHUNK
         if (files.partialOriginal(blob) != done * MediaCrypto.CHUNK || done >= chunks) {
             files.deleteOriginal(blob)
             done = 0
         }
-        setOriginal(key, OriginalState.Coming(done * MediaCrypto.CHUNK, item.size))
+        setOriginal(key, OriginalState.Coming(done * MediaCrypto.CHUNK, size))
         var idle = 0
         while (done < chunks) {
             val before = done
@@ -2073,7 +2266,7 @@ internal class MediaSharing(
                         files.appendOriginal(blob, plain)
                         pending = pending.copyOfRange(need, pending.size)
                         done++
-                        setOriginal(key, OriginalState.Coming(minOf(item.size, done * MediaCrypto.CHUNK), item.size))
+                        setOriginal(key, OriginalState.Coming(minOf(size, done * MediaCrypto.CHUNK), size))
                     }
                 }
             } catch (e: BlobException) {
@@ -2100,6 +2293,13 @@ internal class MediaSharing(
                 if (idle >= FETCH_TRIES) return false.also { setOriginal(key, OriginalState.Failed) }
                 delay(RETRY_WAIT * idle)
             }
+        }
+        if (packing != null) {
+            // Back into the JPEG it was; one this phone can't unpack isn't kept.
+            val jpeg = files.readPartialOriginal(blob)?.let { all -> onePacked.withLock { runCatching { preparer?.unpack(all) }.getOrNull() } }
+            files.deleteOriginal(blob)
+            if (jpeg == null) return false.also { setOriginal(key, OriginalState.Failed) }
+            files.appendOriginal(blob, jpeg)
         }
         files.finishOriginal(blob)
         // The untouched original the sharer's message named, or nothing (each chunk is authenticated, but anyone in the
@@ -2146,6 +2346,7 @@ internal class MediaSharing(
                 reply.upload.key.takeIf { it.size == MediaCrypto.KEY_BYTES }?.let { keepOriginalKey(message.id, item.id, blob, it) }
                 store.putMediaSource(message.id, "${item.id}$ORIGINAL_BLOB", blob)
                 store.putMediaSource(message.id, "${item.id}$ORIGINAL_UPLOADED", now().toString())
+                keepPacking(message.id, item.id, reply.upload.takeIf { it.packed.size == 32 && PackedOriginal.fits(item) }?.let { Packing(blob, it.size, hex(it.packed)) })
             }
             // The sharer's answer says whether its file is there (older apps send no holdings).
             if (reply.part == MediaPart.ORIGINAL && reply.status in listOf(MediaReplyStatus.READY, MediaReplyStatus.GONE, MediaReplyStatus.CHANGED)) {
@@ -2193,13 +2394,17 @@ internal class MediaSharing(
         // No source: a temporary copy whose original is on the server (or a file gone); answered from the server below.
         val source = store.mediaSource(message.id, item.id)
         val key = "${message.id}/${item.id}"
-        val blob = store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")
+        // One that is there packed is no use to a phone that doesn't unpack it: it goes up again as it is, from its file.
+        val packedForThem = { of: String, from: Pair<String, String> -> packingOf(from.first, from.second, of) == null || unpacks(chat) }
+        val blob = store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")?.takeIf {
+            (source == null || packedForThem(it, message.id to item.id)).also { fits -> if (!fits) store.removeMediaSource(message.id, "${item.id}$ORIGINAL_BLOB") }
+        }
         val reply = { status: Int, part: PartContent? -> MediaReplyContent(message.id, item.id, MediaPart.ORIGINAL, status, part) }
         // Shared again: the original already on the server for the first sharing is made readable here too.
         val first = store.mediaSource(message.id, "${item.id}$FROM")?.split('/')
         if ((blob == null || !uploadedRecently(message.id, item.id)) && first?.size == 2 && uploadedRecently(first[0], first[1])) {
             val theirs = store.mediaSource(first[0], "${first[1]}$ORIGINAL_BLOB")
-            if (theirs != null && uploading["${first[0]}/${first[1]}"]?.isActive != true) {
+            if (theirs != null && packedForThem(theirs, first[0] to first[1]) && uploading["${first[0]}/${first[1]}"]?.isActive != true) {
                 scope.launch {
                     val (peer, grp) = conversationOf(chat)
                     val firstItem = store.message(first[0])?.media?.items?.firstOrNull { it.id == first[1] }
@@ -2207,6 +2412,7 @@ internal class MediaSharing(
                     if (theirKey != null && blobs.share(theirs, peer, grp)) {
                         // This chat gets the key of that one file, not the first chat's item key.
                         keepOriginalKey(message.id, item.id, theirs, theirKey)
+                        keepPacking(message.id, item.id, packingOf(first[0], first[1], theirs))
                         store.putMediaSource(message.id, "${item.id}$ORIGINAL_BLOB", theirs)
                         store.putMediaSource(message.id, "${item.id}$ORIGINAL_UPLOADED", now().toString())
                         log(RequestResult.ON_SERVER)
@@ -2300,18 +2506,22 @@ internal class MediaSharing(
         }?.filter { chat == null || it.chat == chat }?.toList().orEmpty()
 
     /** The original [blob] of [item] in [messageId], as a reply names it: with its own key when the item has none here. */
-    private fun part(messageId: String, blob: String, item: AttachmentContent, growing: Boolean) =
-        PartContent(
-            blob = blob, size = item.size, width = item.width, height = item.height, mime = item.mime, growing = growing,
+    private fun part(messageId: String, blob: String, item: AttachmentContent, growing: Boolean): PartContent {
+        val packing = packingOf(messageId, item.id, blob)
+        return PartContent(
+            blob = blob, size = packing?.size ?: item.size, width = item.width, height = item.height,
+            mime = if (packing != null) PackedOriginal.MIME else item.mime, growing = growing,
+            packed = packing?.let { hexBytes(it.sha256) } ?: ByteArray(0),
             key = if (item.key.isEmpty()) originalKey(messageId, item, blob) ?: ByteArray(0) else ByteArray(0),
         )
+    }
 
     /**
      * Reads the file at [source] again and uploads it sealed as blob [id], telling the chat ([started]) once its first
      * piece is on the server, so the asker fetches it as it grows. Its last chunk goes only once the whole file is
      * checked against the SHA-256 that was shared: a file changed since is deleted from the server. What the server has
      * of [id] already (a broken or paused upload, 2026-12-06) isn't sent again: the file is still read whole, for its
-     * SHA-256, and the sealing is the same. [progress]: the sealed bytes the server has. Answers a [MediaReplyStatus].
+     * SHA-256, and the sealing is the same. With [packed], that file goes in its place. [progress]: the sealed bytes the server has. Answers a [MediaReplyStatus].
      */
     private suspend fun uploadOriginal(
         chat: String,
@@ -2319,22 +2529,25 @@ internal class MediaSharing(
         item: AttachmentContent,
         source: String,
         id: String,
+        packed: PackedOriginal? = null,
         progress: (Long) -> Unit = {},
         started: suspend () -> Unit,
     ): Int {
-        val reader = preparer?.open(source) ?: return MediaReplyStatus.GONE
+        val reader = packed?.reader() ?: preparer?.open(source) ?: return MediaReplyStatus.GONE
+        val size = packed?.bytes?.size?.toLong() ?: item.size
+        val sha256 = packed?.sha256 ?: item.sha256
         try {
-            if (reader.size >= 0 && reader.size != item.size) return MediaReplyStatus.CHANGED
+            if (reader.size >= 0 && reader.size != size) return MediaReplyStatus.CHANGED
             // A re-shared item has no item key in this chat: its original gets a key of its own, kept and told.
             // (The same one again when the upload goes on from what the server has.)
             val partKey = if (item.key.size == MediaCrypto.KEY_BYTES) MediaCrypto.partKey(item.key, id, MediaCrypto.Part.ORIGINAL)
             else originalKey(message.id, item, id) ?: random.nextBytes(MediaCrypto.KEY_BYTES).also { keepOriginalKey(message.id, item.id, id, it) }
             val group = Group.idOf(chat)
             val peer = if (group == null) chat else null
-            val total = MediaCrypto.sealedSize(item.size)
+            val total = MediaCrypto.sealedSize(size)
             // A temporary copy is deleted once it is up: the server's is then the only one, and it keeps it.
             val only = preparer?.temporaryCopy(source) == true
-            val chunks = MediaCrypto.chunkCount(item.size)
+            val chunks = MediaCrypto.chunkCount(size)
             // What the server has of it from before; a part it doesn't know (gone, or never) starts from nothing.
             val had = (blobs.uploaded(id) ?: 0L).coerceIn(0L, total)
             var offset = 0L
@@ -2385,9 +2598,9 @@ internal class MediaSharing(
                     plain = ByteArray(0)
                     if (piece.size >= PIECE) flush()
                 }
-                if (index * MediaCrypto.CHUNK + plain.size > item.size) return MediaReplyStatus.CHANGED
+                if (index * MediaCrypto.CHUNK + plain.size > size) return MediaReplyStatus.CHANGED
             }
-            if (index != chunks - 1 || !reader.sha256().contentEquals(item.sha256)) {
+            if (index != chunks - 1 || !reader.sha256().contentEquals(sha256)) {
                 blobs.delete(id)
                 return MediaReplyStatus.CHANGED
             }
@@ -2768,6 +2981,13 @@ internal class MediaSharing(
     companion object {
         const val MAX_ITEMS = 30
 
+        /** Beside an item's source in the store: it joined its message after that was made, and the chat isn't told yet. */
+        private const val JOINS = "#joins"
+
+        /** How often a photo that can't go up is tried again before it waits for the next connection, and after how long. */
+        private const val JOIN_TRIES = 6
+        private const val JOIN_AGAIN_MS = 5_000L
+
         /**
          * Pictures and videos read and made into previews at once when a draft is made: one, as hen asked of every
          * encoding (2026-12-06, "encode only one file at a time"); the draft shows each one's progress meanwhile.
@@ -2858,6 +3078,9 @@ internal class MediaSharing(
         /** An original going up: its blob id until it is all there (so it goes on from what the server has), and how much is. */
         private const val PART = "#part"
         private const val PART_DONE = "#partdone"
+
+        /** How the original on the server is packed ([Packing]), when it is. */
+        private const val PACKED = "#packed"
 
         /** Who asked for an item's original that waits, and what I said: "mode|user:device,..." (2026-12-06). */
         private const val ASKED = "#asked"

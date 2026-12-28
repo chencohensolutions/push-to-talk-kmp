@@ -280,6 +280,14 @@
             android:theme="@style/Theme.Talk"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection|density|fontScale"
             android:screenOrientation="fullSensor" />
+        <!-- The photo series (docs/screens/series.md): the same camera, each photo sent as it is taken. -->
+        <activity
+            android:name=".ui.film.SeriesActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Talk"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection|density|fontScale"
+            android:screenOrientation="fullSensor" />
         <activity
             android:name=".TalkWidgetConfigureActivity"
             android:exported="true"

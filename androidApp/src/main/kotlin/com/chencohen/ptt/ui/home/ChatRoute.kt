@@ -315,6 +315,10 @@ internal fun ChatRoute(
                 val now = messaging.currentState
                 com.chencohen.ptt.ui.film.FilmActivity.open(context, chat, Group.idOf(chat)?.let { id -> now.groups.firstOrNull { it.id == id }?.name } ?: com.chencohen.ptt.messaging.ChatNames.user(now, chat), words)
             }),
+            series = if (!writable) null else ({ words, adds ->
+                val now = messaging.currentState
+                com.chencohen.ptt.ui.film.SeriesActivity.open(context, chat, Group.idOf(chat)?.let { id -> now.groups.firstOrNull { it.id == id }?.name } ?: com.chencohen.ptt.messaging.ChatNames.user(now, chat), words, adds)
+            }),
         )
     }
     // Who can hear in this chat, from its own people (the slice: the shared MessagingState.hearOf, a mute of theirs on
@@ -453,6 +457,9 @@ internal fun ChatRoute(
         com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil,
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,
         com.chencohen.ptt.ui.talk.LocalTogether provides togetherAll.keys,
+        com.chencohen.ptt.ui.media.LocalGrowth provides same(
+            com.chencohen.ptt.ui.media.Growth(slice.growing, slice.photosComing, actions.series, if (isGroup) slice.memberNames else mapOf(chat to (contact?.name ?: chat))),
+        ),
     ) {
       androidx.compose.foundation.layout.Box(if (privateOpen) Modifier.onTouched(chat) { messaging.touchPrivate(chat) } else Modifier) {
         ConversationScreen(

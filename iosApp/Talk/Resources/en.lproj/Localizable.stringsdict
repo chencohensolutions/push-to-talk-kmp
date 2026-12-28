@@ -322,5 +322,37 @@
 			<string>%ld files couldn’t be saved</string>
 		</dict>
 	</dict>
+	<key>chat_photos</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld photo</string>
+			<key>other</key>
+			<string>%ld photos</string>
+		</dict>
+	</dict>
+	<key>chat_videos</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld video</string>
+			<key>other</key>
+			<string>%ld videos</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
