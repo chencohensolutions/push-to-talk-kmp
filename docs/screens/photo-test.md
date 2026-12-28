@@ -17,6 +17,7 @@ starts nothing.
 | Ultra HDR | The camera's own HDR JPEG (`JPEG_R`), from the pictures it already has where it can (zero shutter lag) |
 | Ultra HDR, quality 100 | The same, compressed as little as a JPEG can be (the others ask for 95); hen, 2026-12-28: "as much details as possible" |
 | Ultra HDR, HDR scene | The same with the camera's HDR scene mode |
+| Ultra HDR, HDR scene, quality 100 | Both together: hen's choice for Talk's photos (2026-12-28) |
 | Samsung HDR, Auto, Night | The phone maker's processing, as Android's camera extensions give it; only those the phone has. Not usable while filming |
 | HEIC as Film live | One picture compressed here, as Film live's photos are; not HDR |
 

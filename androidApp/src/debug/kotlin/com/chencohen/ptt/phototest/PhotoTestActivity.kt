@@ -236,6 +236,7 @@ class PhotoTestActivity : Activity() {
             found += Way("Ultra HDR, quality 100", ImageFormat.JPEG_R, it, quality = 100)
             if (t.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR) == true) {
                 found += Way("Ultra HDR, HDR scene", ImageFormat.JPEG_R, it, sceneHdr = true)
+                found += Way("Ultra HDR, HDR scene, quality 100", ImageFormat.JPEG_R, it, sceneHdr = true, quality = 100)
             }
         }
         val names = mapOf(
