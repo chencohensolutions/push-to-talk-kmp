@@ -687,6 +687,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   shape and shadow, the messages scrolling under it and seen round it up to the header; its room is only the list's
   top padding (`LiveRoom.topMore`), so the oldest message can be scrolled clear of it. Before, the list started under
   it, a band of the screen's ground cutting off a picture under it. The unread line the chat opens on sits under it.
+- **Their pill leaves once** (2026-12-28, hen: "the pill fade out and comes back again and exit"): the chat's own row
+  holds their voice pill a second after it ends (so a video right after grows out of it) only if that row drew it, not
+  when the call at the top did; before, it came back in the row after leaving the top. A push of the open chat still
+  playing after they stopped keeps the pill at the top until its sound ends (`CallOfLive.withPlaying`, as over other apps).
 - **A held push is one round pill** (2026-12-09, hen: "there is still the legacy chat pill sometimes"): with nobody
   hands-free, a push held here (mine or theirs) is one small round pill at the same place under the header (its face,
   its ring in the person's colour, no clock), drawn by the call at the top, and locking grows it into the hands-free

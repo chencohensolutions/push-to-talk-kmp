@@ -466,6 +466,16 @@ class FloatingViewTest {
     }
 
     @Test
+    fun lookedAtTwiceForOneEndTheChipIsTheSame() {
+        // The call's pill looks as the talk state changes, the window's own step a moment later (2026-12-28).
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        assertEquals(3_000L, store.update(view(TalkUiState(), 3_000), Front(), 3_000).chip?.since)
+        assertEquals(3_000L, store.update(view(TalkUiState(), 3_040), Front(), 3_040).chip?.since)
+        assertNull(store.update(view(TalkUiState(), 13_000), Front(), 13_000).chip)
+    }
+
+    @Test
     fun noChipAfterAHangUp() {
         val store = FloatingStore()
         store.update(view(theyTalk, 2_000), Front(), 2_000)
