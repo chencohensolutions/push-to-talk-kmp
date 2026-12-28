@@ -30,7 +30,8 @@ How the choices were compared: [photo-test.md](photo-test.md).
 
 ## In the chat
 
-- **Mine is dashed while it can grow**, "3 photos · 16:02 · more can come", with **Add photos** (`series-add`), which opens the camera on the same
+- **Mine is dashed only while a photo of it is on its way**, as every message (hen, 2026-12-28: a bubble that stayed dashed read as one that
+  hadn't been sent). That it can still grow is said in words: "3 photos · 16:02 · more can come", with **Add photos** (`series-add`), which opens the camera on the same
   message. It closes two minutes after the camera was left, or once anything else is sent to the chat (`PhotoSeries`).
 - **Theirs** has the look of a message being written, and "Hen is taking more photos…" (`series-coming`), while the camera is open.
 - Any message with more than one picture or video says how many it has beside its time.

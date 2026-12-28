@@ -106,7 +106,10 @@ class PhotoSeries internal constructor(
     private fun end(series: Series) {
         series.saying?.cancel()
         series.closing?.cancel()
-        if (all[series.chat] === series) all.remove(series.chat)
+        if (all[series.chat] === series) {
+            all.remove(series.chat)
+            println("TalkPhotos: a series of ${series.photos.size} ended")
+        }
     }
 
     /**

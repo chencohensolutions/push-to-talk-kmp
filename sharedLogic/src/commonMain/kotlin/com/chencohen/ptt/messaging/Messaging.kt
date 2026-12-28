@@ -90,6 +90,8 @@ data class MessagingState(
     val liveEdits: Map<String, LiveEdit> = emptyMap(),
     /** My photo series that can still grow ([com.chencohen.ptt.media.PhotoSeries]): its message, by chat. */
     val growing: Map<String, String> = emptyMap(),
+    /** My messages with a photo that joined them and hasn't gone yet. */
+    val joining: Set<String> = emptySet(),
     /** Their messages that more photos are being taken for now: by message id, when that was last said. */
     val photosComing: Map<String, Long> = emptyMap(),
     /** Contacts whose Talk screen or reply bubble for this chat is open now (HereContent): until when. */
@@ -6415,6 +6417,7 @@ internal class Messaging(
             }
         }
         published = true
+        val joining = media.unsent()
         _state.update { state ->
             state.copy(
                 talkSettings = if (state.talkSettings.archived == archived) state.talkSettings else state.talkSettings.copy(archived = archived),
@@ -6422,6 +6425,7 @@ internal class Messaging(
                 requests = store.requests().sortedBy { it.receivedAt },
                 lastMessages = lastNow,
                 conversations = shown,
+                joining = joining,
                 unread = unreadIn(conversations),
                 groups = store.groups().sortedBy { it.createdAt },
                 pictures = store.pictureIds(),

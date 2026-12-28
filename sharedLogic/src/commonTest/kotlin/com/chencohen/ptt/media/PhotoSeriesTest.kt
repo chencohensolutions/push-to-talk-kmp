@@ -158,12 +158,16 @@ class PhotoSeriesTest {
         val (server, hen, dana) = paired()
         hen.messaging.series.open("dana", adds = false, words = "")
         take(hen, "photo 1")
+        assertTrue(hen.messaging.state.value.joining.isEmpty(), "whole once it went, though more can join")
+        assertEquals(1, hen.messaging.state.value.growing.size)
         server.breakUploadsAt = 0
         take(hen, "photo 2", "photo 3")
         assertEquals(listOf(PhotoStep.SENT, PhotoStep.GOING, PhotoStep.GOING), hen.series!!.photos.map { it.step })
         assertEquals(1, dana.pictures("hen").single().media!!.items.size)
+        assertEquals(setOf(hen.pictures("dana").single().id), hen.messaging.state.value.joining, "dashed while a photo of it waits")
         server.breakUploadsAt = Long.MAX_VALUE
         pass(90)
+        assertTrue(hen.messaging.state.value.joining.isEmpty())
         assertEquals(names(hen.pictures("dana").single()), names(dana.pictures("hen").single()))
         assertEquals(3, dana.pictures("hen").single().media!!.items.size)
         assertEquals(List(3) { PhotoStep.SENT }, hen.series!!.photos.map { it.step })

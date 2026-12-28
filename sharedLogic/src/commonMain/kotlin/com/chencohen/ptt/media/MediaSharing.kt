@@ -969,6 +969,17 @@ internal class MediaSharing(
     /** Item [itemId] is in my message [messageId] here, and the chat doesn't know of it yet. */
     fun joins(messageId: String, itemId: String): Boolean = store.mediaSource(messageId, "$itemId$JOINS") != null
 
+    /** Messages an item joined, some of them told since: [unsent] keeps those with one still to tell. From before the app was closed too. */
+    private var joined: Set<String>? = null
+
+    /** My messages with an item that joined and hasn't gone yet: they look unsent until it has. */
+    internal fun unsent(): Set<String> {
+        val some = joined ?: store.mediaSourcesEnding(JOINS)
+        val left = if (some.isEmpty()) some else some.filterTo(HashSet()) { id -> store.message(id)?.takeIf { !it.deleted }?.media?.items.orEmpty().any { joins(id, it.id) } }
+        joined = left
+        return left
+    }
+
     /** The server won't take it: it stays on this phone. */
     fun refused(messageId: String, itemId: String): Boolean = "$messageId/$itemId" in refused
 
@@ -1001,6 +1012,7 @@ internal class MediaSharing(
     /** [item] stands at the end of my [message] here from now on. */
     internal fun addJoined(message: TextMessage, item: AttachmentContent) {
         store.putMediaSource(message.id, "${item.id}$JOINS", "1")
+        joined = joined?.plus(message.id)
         val media = message.media!!.let { it.copy(items = it.items + item) }
         store.putMessage(message.copy(media = media, body = fallback(media)))
     }
@@ -1050,6 +1062,7 @@ internal class MediaSharing(
                         val now = store.message(messageId)?.takeIf { !it.deleted }?.media?.items?.firstOrNull { it.id == item.id } ?: return@withLock
                         send(message.user, Content(photos = PhotosContent(messageId, now)), PushKind.SYNC, "")
                         store.removeMediaSource(messageId, "${item.id}$JOINS")
+                        println("TalkPhotos: ${item.id} joined $messageId, ${store.message(messageId)?.media?.items?.size} in it")
                     }
                     tries = 0
                     publish()

@@ -285,13 +285,14 @@ internal fun MediaMessage(
 
 /**
  * The photo series (hen, 2026-12-28; docs/screens/series.md) in the chat: [mine], my message that can still grow; [coming], theirs
- * that more photos are being taken for now, with their writers' [names]; [open], the series' camera ([adds]: for more photos in [mine]).
+ * that more photos are being taken for now, with their writers' [names]; [joining], mine with a photo that hasn't gone yet; [open], the series' camera ([adds]: for more photos in [mine]).
  */
 internal data class Growth(
     val mine: String? = null,
     val coming: Set<String> = emptySet(),
     val open: ((words: String, adds: Boolean) -> Unit)? = null,
     val names: Map<String, String> = emptyMap(),
+    val joining: Set<String> = emptySet(),
 )
 
 internal val LocalGrowth = androidx.compose.runtime.compositionLocalOf { Growth() }
@@ -328,9 +329,9 @@ internal class MediaLook(
 internal fun mediaLook(message: TextMessage, reach: com.chencohen.ptt.messaging.ReadMarks.Reach?, progress: Float?): MediaLook {
     val mine = message.outgoing
     val growth = LocalGrowth.current
-    // Dashed for as long as more photos can join it.
-    val grows = mine && growth.mine == message.id && message.status != MessageStatus.FAILED
-    val look = if (mine) com.chencohen.ptt.ui.contacts.rememberBubbleLook(if (grows) com.chencohen.ptt.messaging.ReadMarks.Reach.SENDING else reach ?: com.chencohen.ptt.messaging.ReadMarks.Reach.RECEIVED) else null
+    // Dashed only while something of it hasn't gone, a photo that joined it too; that more can join is said in words (hen, 2026-12-28).
+    val going = mine && message.id in growth.joining && message.status != MessageStatus.FAILED
+    val look = if (mine) com.chencohen.ptt.ui.contacts.rememberBubbleLook(if (going) com.chencohen.ptt.messaging.ReadMarks.Reach.SENDING else reach ?: com.chencohen.ptt.messaging.ReadMarks.Reach.RECEIVED) else null
     return MediaLook(
         mine = mine, failed = mine && message.status == MessageStatus.FAILED, quiet = message.media?.quiet == true || !mine && message.id in growth.coming, look = look, progress = progress,
         ink = look?.ink() ?: LibraryColors.OnTheirs, side = if (mine) Alignment.End else Alignment.Start,

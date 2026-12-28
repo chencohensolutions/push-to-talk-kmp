@@ -753,6 +753,9 @@ internal class MessagingStore(val store: SecureStore) {
 
     fun putMediaSource(message: String, item: String, source: String) = store.put(Spaces.MEDIA_SOURCES, "$message/$item", source.encodeToByteArray())
 
+    /** The messages with an item kept under its id and [suffix] ([putMediaSource]). */
+    fun mediaSourcesEnding(suffix: String): Set<String> = store.keys(Spaces.MEDIA_SOURCES).filter { it.endsWith(suffix) }.mapTo(HashSet()) { it.substringBefore('/') }
+
     fun removeMediaSource(message: String, item: String) = store.remove(Spaces.MEDIA_SOURCES, "$message/$item")
 
     /**

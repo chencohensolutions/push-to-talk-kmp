@@ -458,7 +458,7 @@ internal fun ChatRoute(
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,
         com.chencohen.ptt.ui.talk.LocalTogether provides togetherAll.keys,
         com.chencohen.ptt.ui.media.LocalGrowth provides same(
-            com.chencohen.ptt.ui.media.Growth(slice.growing, slice.photosComing, actions.series, if (isGroup) slice.memberNames else mapOf(chat to (contact?.name ?: chat))),
+            com.chencohen.ptt.ui.media.Growth(slice.growing, slice.photosComing, actions.series, if (isGroup) slice.memberNames else mapOf(chat to (contact?.name ?: chat)), slice.joining),
         ),
     ) {
       androidx.compose.foundation.layout.Box(if (privateOpen) Modifier.onTouched(chat) { messaging.touchPrivate(chat) } else Modifier) {
