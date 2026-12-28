@@ -737,9 +737,15 @@ private fun ConversationScreenIn(
             val myUrgent = here.mine?.urgent == true
             // Their voice turning into video: their pill stays a moment after the voice ends, so their video, starting
             // right after, grows out of it instead of the pill leaving and a box coming.
+            // Only a pill this row drew: one the call at the top drew has left there, and held here it came back in this
+            // row for the rest of the moment and left again (2026-12-28, hen: "the pill fade out and comes back again and exit").
             var theirVoiceHeld by remember(user) { mutableStateOf<VoiceSide?>(null) }
-            LaunchedEffect(theirVoice) {
-                if (theirVoice != null) theirVoiceHeld = theirVoice
+            // The call at the top draws this chat's people (below, where the row is drawn). Their push still playing after
+            // they stopped counts too, as over other apps: one pill until its sound ends.
+            val callOnTop = com.chencohen.ptt.talk.live.CallOfLive.onTop(com.chencohen.ptt.talk.live.CallOfLive.withPlaying(here)) ||
+                com.chencohen.ptt.ui.live.CallTopRoom.chat == user
+            LaunchedEffect(theirVoice, callOnTop) {
+                if (theirVoice != null) theirVoiceHeld = theirVoice.takeIf { !callOnTop }
                 else {
                     // Only long enough for their video burst to follow a slide up (2026-11-25, hen: released, and
                     // still shown live here for 3 s).
@@ -793,7 +799,6 @@ private fun ConversationScreenIn(
             // moment (a renewal's gap, CallHold) though this chat's own state no longer says so.
             // Every screen (2026-12-09, hen: "move them all"): the floating chat's split card and its drawer too, where
             // the call over other apps (FloatingCall, under the bar) or the drawer's own (CallInChat) draws it.
-            val callOnTop = com.chencohen.ptt.talk.live.CallOfLive.onTop(here) || com.chencohen.ptt.ui.live.CallTopRoom.chat == user
             if (callOnTop) {
                 // The call draws it.
             } else if (liveElsewhere) {

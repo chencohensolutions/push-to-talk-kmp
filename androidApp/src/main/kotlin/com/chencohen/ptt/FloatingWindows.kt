@@ -178,6 +178,10 @@ internal object FloatingWindows {
 
     /** What the store said last, and the front it said it for. */
     internal var floating = com.chencohen.ptt.talk.live.FloatingView.NONE
+        set(value) {
+            field = value
+            FloatingCall.caughtUp()
+        }
     internal var frontNow = com.chencohen.ptt.talk.live.Front()
     internal var following: kotlinx.coroutines.Job? = null
     internal val floatLock = kotlinx.coroutines.sync.Mutex()
@@ -200,7 +204,11 @@ internal object FloatingWindows {
         // The hands-free call over other apps follows the talk state on its own, at once: a step can take seconds on
         // a slow phone (the names read first), and someone going hands-free came that much late (2026-12-09).
         if (callFollowing?.isActive != true) callFollowing = app.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
-            messagingState(app).map { it.talk }.distinctUntilChanged().conflate().collect { FloatingCall.sync(app) }
+            messagingState(app).map { it.talk }.distinctUntilChanged().conflate().collect {
+                // Their voice's end and the chip in its place are one change: a step comes a moment later, and the pill had begun to leave.
+                look(app, messagingState(app).value)
+                FloatingCall.sync(app)
+            }
         }
     }
 
@@ -234,16 +242,19 @@ internal object FloatingWindows {
         app.scope.launch { step(app) }
     }
 
-    internal suspend fun step(app: TalkApp): Unit = floatLock.withLock {
-        val state = messagingState(app).value
+    /** What the floating window shows for [state], told to the call's pill at once ([FloatingCall.ahead]). Main thread. */
+    private fun look(app: TalkApp, state: com.chencohen.ptt.messaging.MessagingState): com.chencohen.ptt.talk.live.FloatingView {
         // The camera shows who pushes in the chat it films live for by itself (OnFilm): nothing of it floats, but its room is held.
         val onFilm = com.chencohen.ptt.ui.film.OnFilm.chat
-        val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-            // Their pill at the top turns ended (or live) at once, before the names below are read (FloatChip).
-            val all = store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis())
-            onFilmLive = onFilm?.takeIf { c -> c == all.rowChat || c in all.calls || all.row.any { it.chat == c } }
-            all.without(onFilm).also { FloatingCall.ahead(it) }
-        }
+        // Their pill at the top turns ended (or live) at once, before the names are read (FloatChip).
+        val all = store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis())
+        onFilmLive = onFilm?.takeIf { c -> c == all.rowChat || c in all.calls || all.row.any { it.chat == c } }
+        return all.without(onFilm).also { FloatingCall.ahead(it) }
+    }
+
+    internal suspend fun step(app: TalkApp): Unit = floatLock.withLock {
+        val state = messagingState(app).value
+        val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { look(app, state) }
         // The words it needs (names are read from the store, off the main thread).
         val titles = HashMap<String, String>()
         next.bar?.let { bar ->

@@ -697,6 +697,10 @@ said. Now only what is said floats, at the top, and a tap is a way into the repl
   - **A push that played late** (it reached the phone asleep, so it plays after they stopped) has the same pill while it
     plays, and the 10 s start when its sound ends (`CallOfLive.withPlaying`; before, the old row's capsule, which went
     and the ended pill came elsewhere). When its time is over the pill leaves grey, as it was.
+  - **It turns ended in the same change their voice ends** (2026-12-28, hen: "the pill fade out and comes back again and
+    exit"): the call's pill works the view out as the talk state changes (`FloatingWindows.look`), and goes by it until
+    the window has drawn it (`FloatingCall.ahead`). Before, it could go by the view drawn last, with no ended pill yet,
+    and begin to leave before it stayed.
   - One at a time, the newest; none while the drawer is open, while another chat's voice floats, or in the app itself.
 - **The call's pill opens the drawer too** (2026-12-20, hen, on the S25 with only the hands-free pill at the top: "i
   thought that no bar is with option to expand the pill into floating window with hangout and chat"; shared
