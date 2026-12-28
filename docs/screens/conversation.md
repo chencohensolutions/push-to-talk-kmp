@@ -448,11 +448,21 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   in place in one move (300 ms, the same morph as my pill's while my push connects). The model is shared
   (`ChatLive.ringOf`, `FaceRing`; `OtherChatPill.rings` for the other chats' pills; `LiveViewTest`), and the chat's
   row, the Talk tab's chosen row (`TalkRowLive.theirRing`), the other chats' pills and the floating window's pills (`GlowRing.cantHear`) only
-  draw it. The grey chip under my pill ("Sharon can't hear now · Do Not Disturb · saved") stays: it says why, and
-  says it for those not talking too, whose faces aren't in the row.
+  draw it.
+  **Can't hear me, on my own face** (2026-12-28, hen: "why is there text behind the pill"; chose "B: No text, your face
+  shows it", mocks push-hear-notice): the grey chip that stood under my pill is gone (the pill, drawn by the call at the
+  top since 2026-12-09, covered it). While I push and they can't hear it, held or hands-free, in the room or not, my
+  ring in the call at the top is still grey dashes with a crossed bell at my face's bottom right, with one rejecting buzz
+  per held burst, and the header's reason ("Silent · hears it later") turns from grey to white; a reason only
+  this push told of (asleep, low battery) shows there for as long as I push. In a group each one who can't hear is a small
+  face in grey dashes under mine, with their reason's badge (Do Not Disturb, crossed bell, phone, clock; at most 4, then
+  "+N"), the list starts under them, and the header's "2 of 4 can hear now" turns white; my ring there follows only those
+  who can hear. In full screen, in the floating chat's header and in hands-free started from their pill, which have no room for the row, a group's crossed bell
+  is on my face. My camera's picture has no badge: the header says it. On every surface the call at the top draws: the app,
+  over other apps, the floating chat (`ChatLive.unheard`, `myRingDashed`, `CanHearRules.why`, `CallCard.unheardRow`).
   **Heard, on my own face while I hold Push** (2026-11-30, hen: the thumb covers Push, so the sign is in my pill; the
   listeners' faces beside mine, first tried, looked "like two people talking"): my pill shows only my face, its ring in
-  grey dashes until the other end plays my voice: every one here who can hear now (not those under the grey chip) has
+  grey dashes until the other end plays my voice: every one here who can hear now has
   told HEARING for this burst, which their phone sends only when it really sounds. At that moment the dashes grow until
   they meet into the solid ring of my usual live colour (300 ms, the header rings' move), with one short buzz under the
   finger, once per burst. The ring is grey dashes from the press, also while the push still connects (the clip id may

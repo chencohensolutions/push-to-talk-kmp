@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk.live
 
+import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.talk.CanHearRules
 import com.chencohen.ptt.talk.HeardStatus
 import com.chencohen.ptt.talk.Hear
@@ -206,7 +207,18 @@ data class ChatLive(
      * draws a small crossed speaker on my face.
      */
     val unheardBy: Set<String> = emptySet(),
-    /** My held push's clip once [unheardBy] has someone: one short rejecting buzz under the finger, once per burst. */
+    /**
+     * While I push here, held or hands-free: everyone who can't hear it, in the room or not, and why
+     * ([CanHearRules.why]; 2026-12-28, hen chose "B: No text, your face shows it"). Empty otherwise. In a one-to-one
+     * chat my face in the call at the top wears a crossed bell; in a group each of them is a small face under it.
+     */
+    val unheard: Map<String, Hear> = emptyMap(),
+    /**
+     * My face's ring in the call at the top is grey dashes: my held push isn't heard yet ([heardMe] WAITING), or in a
+     * one-to-one chat they can't hear me, hands-free too ([unheard]).
+     */
+    val myRingDashed: Boolean = false,
+    /** My held push's clip once [unheard] has someone: one short rejecting buzz under the finger, once per burst. */
     val cantHearBuzz: String? = null,
     /** Her face's one circle in the merged floating bar, where her face is Push ([FaceCircle]). */
     val faceCircle: FaceCircle = FaceCircle.DASHES,
@@ -296,6 +308,8 @@ data class ChatLive(
             val sending = inputs.sending || inputs.micReady || inputs.room != chat
             val heardMe = heldPush?.let { if (sending) HeardFace.of(listeners, told, present) else HeardFace.WAITING }
             val unheardBy = if (heldPush == null) emptySet() else cantHear.filter { it in present || (told[it] ?: 0) in CanHearRules.SAVED }.toSet()
+            val unheard = if (mine == null) emptyMap() else inputs.hears(chat).filterKeys { it in cantHear }
+                .mapValues { (u, hear) -> CanHearRules.why(if (u in mutedBy) Hear.DISMISSED else hear, told[u] ?: 0) }
             val theirHandsFree = talkers.any { it.handsFree }
             // Her face's circle follows who the chat shows as theirs ([ChatLive.them]).
             val them = talkers.lastOrNull { it.user != me.user } ?: talkers.lastOrNull()
@@ -331,7 +345,9 @@ data class ChatLive(
                 // Solid by presence alone is no news: the buzz is for a phone that said it plays.
                 heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe.takeIf { listeners.all { u -> HeardStatus.heard(told[u] ?: 0) } }, buzzedFor = null) },
                 unheardBy = unheardBy,
-                cantHearBuzz = heldClip?.takeIf { unheardBy.isNotEmpty() },
+                unheard = unheard,
+                myRingDashed = heardMe == HeardFace.WAITING || (unheard.isNotEmpty() && Group.idOf(chat) == null),
+                cantHearBuzz = heldClip?.takeIf { unheard.isNotEmpty() },
                 faceCircle = faceCircle,
                 sendingShown = mine?.live == true && sending,
             )

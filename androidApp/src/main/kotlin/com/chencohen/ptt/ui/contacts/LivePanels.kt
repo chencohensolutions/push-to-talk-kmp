@@ -850,8 +850,9 @@ private fun UnheardRow() {
 
 private const val UNHEARD_FACES = 4
 
+/** One of them; with [why] (the call at the top's row, ChatLive.unheard) the badge is their reason's, as on the header's faces. */
 @Composable
-private fun UnheardFace(user: String) {
+internal fun UnheardFace(user: String, why: com.chencohen.ptt.talk.Hear? = null) {
     val face = com.chencohen.ptt.ui.face.faceOf(user)
     val dash = LibraryColors.Muted
     Box(
@@ -872,7 +873,8 @@ private fun UnheardFace(user: String) {
                 Text(com.chencohen.ptt.messaging.FaceLetter.of(user).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
             }
         }
-        Box(
+        if (why != null) com.chencohen.ptt.ui.talk.HearBadge(why, 12.dp, Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomRight))
+        else Box(
             Modifier.align(Alignment.BottomEnd).size(11.dp).background(LibraryColors.Background, CircleShape).padding(1.dp).background(LibraryColors.Muted, CircleShape),
             contentAlignment = Alignment.Center,
         ) {

@@ -430,6 +430,24 @@ object CallCard {
         return out
     }
 
+    /** The small faces of who in a group can't hear my push (ChatLive.unheard), under the call: at most this many, then "+N". */
+    const val UNHEARD_MAX = 4
+    const val UNHEARD_FACE = 26f
+    const val UNHEARD_GAP = 4f
+    const val UNHEARD_MORE_W = 24f
+
+    /**
+     * Their row's frame for [count] of them: centred under my face or pill ([me]), below everything of [placed] (the
+     * time's chip on the card's edge too), kept inside the screen's margins.
+     */
+    fun unheardRow(placed: Placement, me: LiveRect, count: Int, screen: Screen): LiveRect {
+        val items = min(count, UNHEARD_MAX)
+        val w = items * UNHEARD_FACE + (items - 1).coerceAtLeast(0) * UNHEARD_GAP + if (count > UNHEARD_MAX) UNHEARD_GAP + UNHEARD_MORE_W else 0f
+        val bottom = (listOfNotNull(placed.shell, placed.clock) + placed.pushers.values).maxOfOrNull { it.bottom } ?: me.bottom
+        val x = (me.centreX - w / 2).coerceIn(MARGIN, (screen.width - MARGIN - w).coerceAtLeast(MARGIN))
+        return LiveRect(x, bottom + UNHEARD_GAP, w, UNHEARD_FACE, 0f)
+    }
+
     /**
      * The full call screen (2026-12-08, hen: "make videos take as much screen space as possible, the UI should be
      * togglable by tap, when UI hidden the voices' faces are at the bottom on portrait and on the right on landscape;

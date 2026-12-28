@@ -228,7 +228,8 @@ internal fun PushListener.hearing(): Boolean = HeardStatus.heard(status)
 
 
 /**
- * Under my pill while I push (2026-11-26, hen: "show only when not hearing"): a grey chip for each one who can't hear
+ * In the Talk tab's chosen row while I push, under the name (2026-11-26, hen: "show only when not hearing"; in a chat my
+ * face in the call at the top says it instead, CallTop, 2026-12-28): a grey chip for each one who can't hear
  * it now, "Sharon can't hear now · Do Not Disturb · saved" (in a group "testbot · Do Not Disturb · gets it later"), with
  * one short buzz when the first one shows. Nothing while everyone hears. One who stops hearing mid-push drops in, one who
  * hears again leaves, each in one move.
@@ -292,13 +293,7 @@ private fun ChipFace(p: PushListener, cant: Boolean, small: Boolean = false) {
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(size).graphicsLayer { alpha = grey }) { com.chencohen.ptt.ui.contacts.Avatar(p.user, size, name = p.name) }
-        val reason = when (p.status) {
-            HeardStatus.SAVED_DND -> Hear.DND
-            HeardStatus.SAVED_SILENT -> Hear.SILENT
-            HeardStatus.SAVED_IN_CALL -> Hear.IN_CALL
-            HeardStatus.SAVED_DISMISSED -> Hear.DISMISSED
-            else -> if (p.status == 0) p.hear else Hear.OK
-        }
+        val reason = com.chencohen.ptt.talk.CanHearRules.why(p.hear, p.status)
         HearBadge(if (cant) reason else Hear.OK, if (small) 11.dp else 13.dp, Modifier.align(AbsoluteAlignment.BottomRight))
     }
 }
