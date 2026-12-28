@@ -378,6 +378,22 @@ class CallCardTest {
     }
 
     @Test
+    fun whoCantHearMeIsARowUnderMyFace() {
+        val alone = CallCard.place(CallCard.plan(listOf(p(me, Way.PUSH, 1, mine = true))), screen)
+        val pill = alone.pushers.getValue(me)
+        val two = CallCard.unheardRow(alone, pill, 2, screen)
+        near(two.centreX, pill.centreX)
+        near(two.y, pill.bottom + CallCard.UNHEARD_GAP)
+        near(two.w, 2 * CallCard.UNHEARD_FACE + CallCard.UNHEARD_GAP)
+        near(CallCard.unheardRow(alone, pill, 9, screen).w, 4 * CallCard.UNHEARD_FACE + 4 * CallCard.UNHEARD_GAP + CallCard.UNHEARD_MORE_W)
+        // The card's time hangs over its edge: the row is clear of it.
+        val card = CallCard.place(CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p(me, Way.VIDEO, 2, mine = true))), screen)
+        assertTrue(CallCard.unheardRow(card, card.tiles.getValue(me), 2, screen).y > card.clock!!.bottom)
+        val edge = CallCard.unheardRow(alone, LiveRect(screen.width - 50f, 90f, 44f, 44f, 0f), 4, screen)
+        assertTrue(edge.x + edge.w <= screen.width - CallCard.MARGIN + 0.01f)
+    }
+
+    @Test
     fun aFaceGrowsInsideItsTile() {
         near(CallCard.faceSize(LiveRect(0f, 0f, 30f, 30f, 0f, 0f)), 30f)
         near(CallCard.faceSize(LiveRect(0f, 0f, 56f, 112f, 0f, 1f)), 44f)

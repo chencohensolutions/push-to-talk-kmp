@@ -216,6 +216,7 @@ internal fun CallTop(
     val lastWithMe = remember(chat) { arrayOfNulls<CallCard.Placement>(1) }
     var ui by remember(chat) { mutableStateOf(true) }
     LaunchedEffect(full) { if (full) ui = true }
+    val lastMine = remember(chat) { arrayOfNulls<ChatLive>(1) }
     var dragAt by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     val motion = remember { CallMotion(if (inWindow == null) "app" else "window") }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -237,11 +238,19 @@ internal fun CallTop(
             // During the drawer's move the items are on its clock; its own moves resume from their places after.
             if (morphing) { motion.from = target; motion.to = target } else motion.go(target, com.chencohen.ptt.talk.live.DrawerMorph.MS)
         }
+        // Who can't hear my push (ChatLive.unheard; 2026-12-28, hen's B): as last said while my pill leaves, so its ring
+        // doesn't turn solid on the way out. In a group a row of small faces under mine; where it has no place (full
+        // screen, the floating chat's header, my run from their pill) the crossed bell on my face, as in a one-to-one chat.
+        if (live.mine != null) lastMine[0] = live
+        val told = lastMine[0]?.takeIf { it.chat == chat }
+        val meAt = placed.pushers[CallOfLive.ME] ?: placed.tiles[CallOfLive.ME]
+        val rowFits = com.chencohen.ptt.messaging.Group.idOf(chat) != null && !placed.full && header == null && floating?.run != true && !runGoing
+        val unheardAt = if (rowFits && ending == null && live.unheard.isNotEmpty() && meAt != null) CallCard.unheardRow(placed, meAt, live.unheard.size, screen) else null
         dragAt?.let { (x, y) -> motion.pin(CallMotion.person(CallOfLive.ME), CallLook(x, y, CallCard.SMALL_W, CallCard.SMALL_H, CallCard.TILE_CORNER, 1f, 1f, 1f)) }
         val fullT by animateFloatAsState(if (placed.full) 1f else 0f, tween(300, easing = FastOutSlowInEasing), label = "full")
         // The room the call takes under the header, for the screen under it (none in full screen).
         val room = if (ending != null) (if (endAway) 0f else ending.shell.bottom - line + 8f)
-            else if (placed.full) 0f else listOfNotNull(placed.shell, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
+            else if (placed.full) 0f else listOfNotNull(placed.shell, unheardAt, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
         val headerRoom = if (header == null) room else if (ending != null) 0f else CallCard.headerRow(placed)
         val roomNow by animateFloatAsState(headerRoom.coerceAtLeast(0f), tween(300, easing = FastOutSlowInEasing), label = "room")
         if (onRoom != null) SideEffect { onRoom(roomNow) }
@@ -261,7 +270,7 @@ internal fun CallTop(
             val all = if (ending != null) listOf(ending.shell, ending.copy().away().shell)
                 // My hands-free started from their pill: the call stands around the capsule (PillPush.shift).
                 else if (floating?.run == true || runGoing) target.values.map { it.rect().let { r -> r.copy(h = r.h + 6f) } }
-                else listOfNotNull(placed.shell, placed.more, *placed.pushers.values.toTypedArray(), target[FloatingPush.SILENCE]?.rect(),
+                else listOfNotNull(placed.shell, placed.more, unheardAt, *placed.pushers.values.toTypedArray(), target[FloatingPush.SILENCE]?.rect(),
                     // Push's glow and my time under it: the window keeps their room, so it never changes under the finger.
                     target[FloatingPush.PUSH]?.rect()?.let { it.copy(x = it.x - 6f, y = it.y - 6f, w = it.w + 12f, h = it.h + 12f + FloatingPush.TIME_DP) })
             if (all.isNotEmpty()) SideEffect {
@@ -321,6 +330,7 @@ internal fun CallTop(
                 opens -> onOpen()
             }
         }
+        UnheardFaces(unheardAt, live.unheard, "$tag-unheard")
         CallItems(
             looks, fullT, since, plan.call, placed.moreCount, shellEnabled = opens || ending != null, screen = screen,
             onShellTap = shellTap, tag = tag,
@@ -341,6 +351,8 @@ internal fun CallTop(
                         ring = if (user == chipDrawn?.user) chipTrack() else rings(mine, user.takeIf { !mine }),
                         level = if (mine) mic else if (user == chipDrawn?.user) 0f else if (look.ring > 0.5f || live.talkers.size <= 1) heard else heard * 0.6f,
                         dragged = mine && dragAt != null,
+                        dashed = mine && told?.myRingDashed == true,
+                        unheard = mine && !rowFits && told?.unheard?.isNotEmpty() == true,
                     ) { box ->
                         if (mine) {
                             val track = local

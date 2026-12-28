@@ -169,6 +169,18 @@ object CanHearRules {
      */
     fun cantHear(hear: Hear, status: Int): Boolean = status in SAVED || (status == 0 && hear.cant)
 
+    /**
+     * Why they can't hear it, for a badge on a face: what they told of this push ([status]) before what their phone
+     * says ([hear]); saved for another reason (asleep, low battery, quiet) is a crossed bell too.
+     */
+    fun why(hear: Hear, status: Int): Hear = when (status) {
+        HeardStatus.SAVED_DND -> Hear.DND
+        HeardStatus.SAVED_IN_CALL -> Hear.IN_CALL
+        HeardStatus.SAVED_DISMISSED -> Hear.DISMISSED
+        in SAVED -> Hear.SILENT
+        else -> hear
+    }
+
     /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"): [MuteLength.SHORT]. */
     const val DISMISS_MS = 5 * 60_000L
 
