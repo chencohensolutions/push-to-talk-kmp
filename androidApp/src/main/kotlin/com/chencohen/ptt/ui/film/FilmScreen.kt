@@ -221,6 +221,8 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
                 // While resting the first touch only wakes the screen, but a moment can't wait for that: the buttons below and Resume answer.
                 val p = places0
                 val answers = p.hands.any { it.holds(x, y) } || p.steady.holds(x, y) || p.zoom.any { it.holds(x, y) } || p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220 ||
+                    // Who watches never dims, so it opens at once: with the line over it, or without.
+                    now.viewers.isNotEmpty() && x in p.rowStart..p.rowStart + 280 && y in p.notices..p.notices + 64 ||
                     talk0?.let { t -> p.talk.hide.holds(x, y) || p.talk.write.holds(x, y) || p.talk.push.holds(x, y) || p.talk.small.any { it.holds(x, y) } || t.seen && p.talk.list.holds(x, y) } == true
                 val swallow = resting && !answers
                 fingers.down = true

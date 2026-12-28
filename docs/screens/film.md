@@ -26,7 +26,7 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
   and the delay, and don't make this half transparent"; of Fable's designs hen chose B, project files `live-viewers/`): "1.8" in white, orange from 5 seconds, a grey clock "4:50" for
   who went back a minute or more, a pause sign for who paused. Six faces, upright four while someone pushes, who needs the other side; in the order they came,
   the rest are "+8". Who just came shows their name and a teal ring for 3 seconds, who just left their name struck (`media/live/WatchFaces.kt`, tested; `ui/film/FilmWatchers.kt`).
-  A tap opens the card under the time, which has everyone by name, "1.8 s behind". A phone that watches says where in the film it is when that
+  A tap, also the first one on a dimmed screen, opens the card under the time, which has everyone by name, "1.8 s behind". A phone that watches says where in the film it is when that
   changes and every ten seconds (`WatchingContent`, end to end, live only; `media/live/LiveViewers.kt`), and one not heard of for 25 seconds is gone.
   Who hides being online isn't shown, nor who has an older app.
   Beside it is **how many MB of the film their phone hasn't downloaded** (hen, 2026-12-22: "i want also to know how much mb each user missed

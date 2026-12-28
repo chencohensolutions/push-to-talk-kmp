@@ -160,6 +160,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   answer (Push from the pill or anywhere, once let go; a quick tap sends nothing and leaves it, a text from the floating chat, a typed reply), when the chat is opened or
   read, here or on another phone of mine, or with a swipe. None for a push heard with its chat or its floating chat
   open, or while I was talking there too (a call).
+  While I film live, a push in the chat the film goes to leaves none (hen, 2026-12-28): the camera's screen showed who pushed ([film.md](film.md)).
 - **Missed push** (the Talk channel, high importance, the chosen Notification sound): only for a push the user didn't hear: Notify only,
   muted for an hour, the phone couldn't play it, or it reached the phone too late to play (over 30 s old, the app
   not on screen). "Missed push from Sharon" ("Missed video push from Sharon", "… in Family" in a group), "Tap to open
