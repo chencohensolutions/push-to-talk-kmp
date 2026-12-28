@@ -7,16 +7,14 @@ import kotlin.math.abs
  * video 4/3?"; docs/screens/series.md). Film live's films stay 16:9.
  */
 object WholeFilm {
-    /** What a 16:9 film in 4K has at most: HEVC's level 5.1, which any phone that plays 4K can play. */
-    const val EASY = 8_912_896
-
     /**
-     * The sizes to ask the camera for, the best first, out of what it [offers] (width to height, as the sensor lies): the largest one as wide as a
-     * 4K film or a little wider, so nothing is less sharp than in 16:9, then the largest that is as easy to play as 4K. [easy]: only that one.
+     * The sizes to ask the camera for, the best first, out of what it [offers] (width to height, as the sensor lies): the largest one about as wide as
+     * a 4K film, then the smallest that is still about as tall, which is easier for the camera. [easy]: only that one. One with less than that would
+     * be less sharp than a 16:9 film in 4K, which is filmed instead.
      */
     fun sizes(offers: List<Pair<Int, Int>>, easy: Boolean): List<Pair<Int, Int>> {
-        val whole = offers.filter { (w, h) -> w in 1_920..4_096 && isWhole(w, h) }.sortedByDescending { (w, h) -> w.toLong() * h }
-        return listOfNotNull(whole.firstOrNull().takeIf { !easy }, whole.firstOrNull { (w, h) -> w * h <= EASY }).distinct()
+        val whole = offers.filter { (w, h) -> w in 2_880..4_096 && isWhole(w, h) }.sortedByDescending { (w, _) -> w }
+        return listOfNotNull(whole.firstOrNull().takeIf { !easy }, whole.lastOrNull()).distinct()
     }
 
     fun isWhole(width: Int, height: Int) = abs(width * 3 - height * 4) <= 48
