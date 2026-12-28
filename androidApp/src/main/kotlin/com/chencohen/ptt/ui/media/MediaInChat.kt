@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +52,6 @@ import androidx.compose.ui.draw.drawWithCache
 import com.chencohen.ptt.ui.contacts.liveCaret
 import com.chencohen.ptt.ui.contacts.LiveTime
 import com.chencohen.ptt.ui.contacts.myMiddleBubble
-import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.MediaKind
@@ -129,6 +130,27 @@ private class PictureSpot(private val key: String) {
     }
 }
 
+/** The pictures loaded here that have HDR, by [drawnKey]. */
+private val glowing = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+/**
+ * The chat's window shows HDR while a picture with HDR is on the screen (hen, 2026-12-28: "when scrolling on an hdr image the view should
+ * change to hdr"). By what [list] has in view: its rows are made a screen ahead and kept a while after.
+ */
+@Composable
+internal fun HdrInView(list: androidx.compose.foundation.lazy.LazyListState, rows: com.chencohen.ptt.messaging.ChatRows) {
+    val latest = androidx.compose.runtime.rememberUpdatedState(rows)
+    val on by remember(list) {
+        androidx.compose.runtime.derivedStateOf {
+            glowing.isNotEmpty() && list.layoutInfo.visibleItemsInfo.any { info ->
+                val row = latest.value.index[info.key]?.let { latest.value.rows.getOrNull(it) }?.let(::picturesOf)
+                row != null && row.full.any { drawnKey(row.message.id, it) in glowing }
+            }
+        }
+    }
+    HdrWindow(on)
+}
+
 /** The picture drawn in the chat, if it is kept (the viewer shows it at once). */
 internal fun drawnPicture(messageId: String, item: AttachmentContent): Bitmap? = drawn.get(drawnKey(messageId, item))
 
@@ -165,10 +187,10 @@ private suspend fun loadPicture(messageId: String, item: AttachmentContent, prev
         loadScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val bytes = preview(messageId, itemId) ?: return@async null
-                val decoded = runCatching { if (JxlCoder.isJXL(bytes)) JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
-                    ?: return@async null
-                val ready = decoded.copy(Bitmap.Config.HARDWARE, false)?.also { decoded.recycle() } ?: decoded.also { it.prepareToDraw() }
+                val decoded = com.chencohen.ptt.media.PreviewPicture.decode(bytes, hardware = true) ?: return@async null
+                val ready = if (decoded.config == Bitmap.Config.HARDWARE) decoded else decoded.copy(Bitmap.Config.HARDWARE, false)?.also { decoded.recycle() } ?: decoded.also { it.prepareToDraw() }
                 drawn.put(key, ready)
+                if (ready.hasGainmap()) glowing[key] = true
                 ready
             } finally {
                 loading.remove(key)
@@ -282,6 +304,32 @@ internal fun MediaMessage(
 }
 
 /**
+ * The photo series (hen, 2026-12-28; docs/screens/series.md) in the chat: [mine], my message that can still grow; [coming], theirs
+ * that more photos are being taken for now, with their writers' [names]; [joining], mine with a photo that hasn't gone yet; [open], the series' camera ([adds]: for more photos in [mine]).
+ */
+internal data class Growth(
+    val mine: String? = null,
+    val coming: Set<String> = emptySet(),
+    val open: ((words: String, adds: Boolean) -> Unit)? = null,
+    val names: Map<String, String> = emptyMap(),
+    val joining: Set<String> = emptySet(),
+)
+
+internal val LocalGrowth = androidx.compose.runtime.compositionLocalOf { Growth() }
+
+/** "3 photos · 1 video", for a message with more than one of them; "" else. */
+@Composable
+private fun howMany(items: List<AttachmentContent>): String {
+    val photos = items.count { it.kind == MediaKind.IMAGE }
+    val videos = items.count { it.kind == MediaKind.VIDEO }
+    if (photos + videos < 2) return ""
+    return listOfNotNull(
+        photos.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.chat_photos, it, it) },
+        videos.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.chat_videos, it, it) },
+    ).joinToString(" · ")
+}
+
+/**
  * How a picture message's parts are drawn, the same for each of its rows: whose it is, how far mine got ([look]: the
  * half bubbles' line and fill; [progress]: its previews going up), and its ink.
  */
@@ -300,9 +348,12 @@ internal class MediaLook(
 @Composable
 internal fun mediaLook(message: TextMessage, reach: com.chencohen.ptt.messaging.ReadMarks.Reach?, progress: Float?): MediaLook {
     val mine = message.outgoing
-    val look = if (mine) com.chencohen.ptt.ui.contacts.rememberBubbleLook(reach ?: com.chencohen.ptt.messaging.ReadMarks.Reach.RECEIVED) else null
+    val growth = LocalGrowth.current
+    // Dashed only while something of it hasn't gone, a photo that joined it too; that more can join is said in words (hen, 2026-12-28).
+    val going = mine && message.id in growth.joining && message.status != MessageStatus.FAILED
+    val look = if (mine) com.chencohen.ptt.ui.contacts.rememberBubbleLook(if (going) com.chencohen.ptt.messaging.ReadMarks.Reach.SENDING else reach ?: com.chencohen.ptt.messaging.ReadMarks.Reach.RECEIVED) else null
     return MediaLook(
-        mine = mine, failed = mine && message.status == MessageStatus.FAILED, quiet = message.media?.quiet == true, look = look, progress = progress,
+        mine = mine, failed = mine && message.status == MessageStatus.FAILED, quiet = message.media?.quiet == true || !mine && message.id in growth.coming, look = look, progress = progress,
         ink = look?.ink() ?: LibraryColors.OnTheirs, side = if (mine) Alignment.End else Alignment.Start,
     )
 }
@@ -467,6 +518,29 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaTrayPart(l: Med
     Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(l, top = false) else Modifier.middle(l)).pictureShade(under = under, over = over, onTop = true)) { tray() }
 }
 
+/** The photo series under its message: mine takes more photos (Add photos), or theirs says more are on their way. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.SeriesPart(message: TextMessage, ink: Color, selecting: Boolean) {
+    val growth = LocalGrowth.current
+    val open = growth.open
+    if (message.outgoing) {
+        if (growth.mine != message.id || message.status == MessageStatus.FAILED || open == null || selecting) return
+        Row(
+            Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 2.dp).clip(CircleShape).border(1.2.dp, ink.copy(alpha = 0.6f), CircleShape)
+                .testTag("series-add").clickable { open("", true) }.heightIn(min = 44.dp).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(LibraryIcons.Series, null, tint = ink, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.series_add), color = ink, style = LibraryType.Small)
+        }
+    } else if (message.id in growth.coming) {
+        Row(Modifier.padding(top = 2.dp).testTag("series-coming"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(7.dp).background(LibraryColors.Accent, CircleShape))
+            Text(stringResource(R.string.series_coming, (message.author ?: message.user).let { growth.names[it] ?: it }), color = ink, style = LibraryType.Tiny)
+        }
+    }
+}
+
 /** A picture message's bottom half bubble: the caption and the time, and the whole message's replies as its [foot]. */
 @Composable
 internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
@@ -547,11 +621,17 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
         else Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             // A private message's pictures, open now.
             if (message.secret) com.chencohen.ptt.ui.contacts.PrivateMark(muted, Modifier.padding(end = 4.dp))
+            val growth = LocalGrowth.current
+            val more = mine && growth.mine == message.id && !failed && growth.open != null
             Text(
-                if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
+                listOfNotNull(
+                    howMany(media.items).ifEmpty { null }, if (failed) stringResource(R.string.chat_status_failed) else null, time,
+                    if (more) stringResource(R.string.series_can_grow) else null,
+                ).joinToString(" · "),
                 color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny,
             )
         }
+        SeriesPart(message, ink, selecting)
         foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
     }
     }
@@ -1333,6 +1413,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
             .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
             .clickable { spot.claim(); open() },
     ) {
+        HdrWindow(bitmap?.hasGainmap() == true)
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
         if (clip != null && item.live != null) FilmOverPicture(message, item, clip, top)
         else if (clip != null && item.clip != null) ClipInChat(message.id, item, clip)

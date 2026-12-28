@@ -185,6 +185,8 @@ internal data class Content(
      * never the words on its screen or in its notification. [ContentCodec.decode] puts it back in those fields.
      */
     @ProtoNumber(51) val privately: PrivateContent? = null,
+    /** A photo joins the sender's message ([PhotosContent]; 2026-12-28, hen), or they are taking more for it. Older apps skip it. */
+    @ProtoNumber(52) val photos: PhotosContent? = null,
 ) {
     /** This content as it goes out for a private message: what it says moved into [privately]. */
     fun sealed(): Content {
@@ -222,6 +224,19 @@ internal data class PrivateContent(
 }
 
 /**
+ * More photos for the sender's message [id] (a photo series, or photos taken while filming live; 2026-12-28, hen: "each
+ * image to upload instantly to the same message"). With an [item] it joins the message, kept as any message. Without one,
+ * live only: the sender is [taking] more photos for it now, said every 20 s, or no longer. A field of its own and not an
+ * [EditContent]: an app from before it would take an edit it doesn't know as an emptied caption.
+ */
+@Serializable
+internal data class PhotosContent(
+    @ProtoNumber(1) val id: String = "",
+    @ProtoNumber(2) val item: AttachmentContent? = null,
+    @ProtoNumber(3) val taking: Boolean = false,
+)
+
+/**
  * Where in the live film of message [id] the sender is: at [atMs] of it, [moving] on by itself, or [paused], or [gone]. Said
  * when that changes and every ten seconds; only from those who show when they're online.
  */
@@ -234,6 +249,8 @@ internal data class WatchingContent(
     @ProtoNumber(5) val gone: Boolean = false,
     /** How much of the film's file the sender's phone has downloaded so far, in bytes; null: an app that doesn't say. */
     @ProtoNumber(6) val got: Long? = null,
+    /** Which film of the message, as one can hold a few (a photo series, 2026-12-28); "": an app from before. */
+    @ProtoNumber(7) val item: String = "",
 )
 
 /**
@@ -524,10 +541,15 @@ data class PartContent(
      * of exactly the files it may read. Empty: derived from the item's key (MediaCrypto.partKey).
      */
     @ProtoNumber(9) val key: ByteArray = ByteArray(0),
+    /**
+     * The original came packed into a JPEG XL ([com.chencohen.ptt.media.PackedOriginal]; hen, 2026-12-28): that file's
+     * SHA-256, and [size] is its size. Unpacked it is the item's original. Empty: the file as it is.
+     */
+    @ProtoNumber(10) val packed: ByteArray = ByteArray(0),
 ) {
     override fun equals(other: Any?): Boolean = other is PartContent && blob == other.blob && size == other.size &&
         width == other.width && height == other.height && mime == other.mime && codec == other.codec && hdr == other.hdr &&
-        growing == other.growing && key.contentEquals(other.key)
+        growing == other.growing && key.contentEquals(other.key) && packed.contentEquals(other.packed)
 
     override fun hashCode(): Int = blob.hashCode() * 31 + size.hashCode()
 }
@@ -1175,6 +1197,8 @@ internal object ContentCodec {
     const val CAPS_MEDIA = 2
     /** It plays 10-bit HEVC (HDR video previews keep their HDR for it; otherwise it gets an SDR preview). */
     const val CAPS_HEVC10 = 4
+    /** It unpacks an original that comes as a JPEG XL ([com.chencohen.ptt.media.PackedOriginal]; 2026-12-28). */
+    const val CAPS_UNPACKS = 8
 
     /** This phone's caps, sent with everything it sends (the platform sets them). */
     var myCaps = CAPS_SAID

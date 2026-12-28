@@ -3,14 +3,15 @@ package com.chencohen.ptt.media.live
 import com.chencohen.ptt.messaging.ClipKind
 import com.chencohen.ptt.messaging.MessagePreview
 import com.chencohen.ptt.messaging.PreviewKind
+import com.chencohen.ptt.messaging.ReplyRef
 import com.chencohen.ptt.messaging.TextMessage
 
 /**
  * One comment over a live film: [user] wrote it ("" me), [kind] and [text] as a chat row says it. [answers]: whose
- * comment it answers ("" mine), null: it is to everyone. [first] and [last] of its writer's run.
+ * comment it answers ("" mine), null: it is to everyone. [spoken]: a push's words. [first] and [last] of its writer's run.
  */
 data class LiveComment(
-    val id: String, val user: String, val kind: PreviewKind, val text: String, val answers: String? = null,
+    val id: String, val user: String, val kind: PreviewKind, val text: String, val answers: String? = null, val spoken: Boolean = false,
     val first: Boolean = true, val last: Boolean = true,
 ) {
     val mine: Boolean get() = user.isEmpty()
@@ -30,15 +31,27 @@ object LiveComments {
             val user = writer(m)
             val said = MessagePreview.of(m)
             LiveComment(
-                m.id, user, said.kind, said.text, m.replyTo?.comment?.takeIf { it.isNotEmpty() }?.let { writers[it] },
+                m.id, user, said.kind, said.text, m.replyTo?.comment?.takeIf { it.isNotEmpty() }?.let { writers[it] }, m.voice != null,
                 first = i == 0 || writer(shown[i - 1]) != user, last = i == shown.lastIndex || writer(shown[i + 1]) != user,
             )
         }
     }
 
+    /**
+     * The film a push said since [since] in this chat was said to: its words are a comment on it (hen, 2026-12-28: "it should
+     * sent as a reply"). The newest that was live meanwhile; null: none was. One said to be live for half a day is a phone
+     * that died while filming.
+     */
+    fun filmed(messages: List<TextMessage>, since: Long): ReplyRef? = messages.filter { !it.deleted }.sortedByDescending { it.at }.firstNotNullOfOrNull { m ->
+        m.media?.items?.lastOrNull { item ->
+            item.live?.let { (it.endedAt == 0L || it.endedAt >= since) && maxOf(it.startedAt, m.at) > since - LONGEST_MS } == true
+        }?.let { ReplyRef(m.id, it.id) }
+    }
+
     private fun writer(m: TextMessage): String = if (m.outgoing) "" else m.author ?: m.user
 
     const val MOST = 100
+    private const val LONGEST_MS = 12 * 3_600_000L
 }
 
 /**

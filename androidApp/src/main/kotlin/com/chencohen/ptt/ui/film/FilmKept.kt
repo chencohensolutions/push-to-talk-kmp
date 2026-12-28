@@ -18,7 +18,8 @@ class FilmKept(context: Context) {
             liveBitrate = prefs.getInt("liveBitrate", it.liveBitrate), originalBitrate = original(),
             steady = steady() ?: it.steady, natural = natural(it.natural),
             soundBitrate = prefs.getInt("soundBitrate", it.soundBitrate), placed = prefs.getBoolean("placed", it.placed),
-            whole = prefs.getBoolean("whole", it.whole),
+            whole = prefs.getBoolean("whole", it.whole), clean = prefs.getBoolean("clean", it.clean),
+            hear = prefs.getBoolean("hear", it.hear),
         )
     }
 
@@ -35,6 +36,13 @@ class FilmKept(context: Context) {
 
     private fun natural(usual: Boolean) = if (naturalChosen) prefs.getBoolean("natural", usual) else usual && rawIsStereo != false
 
+    /** From the photo series' camera, which films in its own way: only what is set there. */
+    fun keepPhotos(choice: FilmChoice) = prefs.edit {
+        putBoolean("clean", choice.clean)
+        putBoolean("placed", choice.placed)
+        putBoolean("hear", choice.hear)
+    }
+
     fun keep(choice: FilmChoice) = prefs.edit {
         putBoolean("hdr", choice.hdr)
         putBoolean("liveHdr", choice.liveHdr)
@@ -46,6 +54,7 @@ class FilmKept(context: Context) {
         putInt("soundBitrate", choice.soundBitrate)
         putBoolean("placed", choice.placed)
         putBoolean("whole", choice.whole)
+        putBoolean("hear", choice.hear)
     }
 
     /** [SoundProbe]'s finding; null: not listened yet. */

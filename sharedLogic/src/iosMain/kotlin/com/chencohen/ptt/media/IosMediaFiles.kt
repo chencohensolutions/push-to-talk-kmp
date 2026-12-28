@@ -88,6 +88,9 @@ class IosMediaFiles : MediaFiles {
         }
     }
 
+    override fun readPartialOriginal(blob: String): ByteArray? =
+        original(blob, true)?.takeIf { isFile(it) }?.let { file -> runCatching { fs.read(file) { readByteArray() } }.getOrNull() }
+
     override fun finishOriginal(blob: String) {
         val partial = original(blob, true) ?: return
         val done = original(blob, false) ?: return

@@ -109,6 +109,7 @@ import com.chencohen.ptt.film.LightScale
 import com.chencohen.ptt.film.ZoomDial
 import com.chencohen.ptt.media.live.LiveSending
 import com.chencohen.ptt.media.live.LiveViewer
+import com.chencohen.ptt.ui.contacts.Avatar
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -117,7 +118,7 @@ import kotlinx.coroutines.launch
 /** What the phone keeps of the screen for its cutout and bars, in dp. */
 data class FilmEdges(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f)
 
-private enum class Dial { Focus, Light, Colour, Iso, Shutter, Zoom }
+internal enum class Dial { Focus, Light, Colour, Iso, Shutter, Zoom }
 
 /** Focus as it lies on its ruler: near at the left, far at the right (the camera counts the other way). */
 private val FOCUS = HandScale(0f, 1f, rest = null)
@@ -168,6 +169,10 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
     var telling by remember { mutableStateOf(0) }
     LaunchedEffect(telling) { if (told != null) { delay(3_000); told = null } }
     fun tell(words: String) { told = words; telling++ }
+    fun turnSound() {
+        tell(resources.getString(if (now.choice.hear) R.string.film_hear_off else R.string.film_hear_on))
+        camera.choose(now.choice.copy(hear = !now.choice.hear))
+    }
     var settings by remember { mutableStateOf(false) }
     var card by remember { mutableStateOf(false) }
     var grid by remember { mutableStateOf(false) }
@@ -216,6 +221,8 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
                 // While resting the first touch only wakes the screen, but a moment can't wait for that: the buttons below and Resume answer.
                 val p = places0
                 val answers = p.hands.any { it.holds(x, y) } || p.steady.holds(x, y) || p.zoom.any { it.holds(x, y) } || p.stop.holds(x, y) || p.photo.holds(x, y) || p.mark.holds(x, y) || now.paused && y < p.row1 + 22 && x < p.rowStart + 220 ||
+                    // Who watches never dims, so it opens at once: with the line over it, or without.
+                    now.viewers.isNotEmpty() && x in p.rowStart..p.rowStart + 280 && y in p.notices..p.notices + 64 ||
                     talk0?.let { t -> p.talk.hide.holds(x, y) || p.talk.write.holds(x, y) || p.talk.push.holds(x, y) || p.talk.small.any { it.holds(x, y) } || t.seen && p.talk.list.holds(x, y) } == true
                 val swallow = resting && !answers
                 fingers.down = true
@@ -237,7 +244,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
             }
         },
     ) {
-        Picture(state, camera, places, writes?.film, taps, picture) {
+        Picture(state, camera, places.picture(choice.whole), writes?.film, taps, picture) {
             // A tap beside an open ruler only puts it away, also when it left by itself just before the finger came.
             val puts = open != null || nanos() - fingers.left < 600_000_000
             open = null
@@ -251,7 +258,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
         if (grid) Grid(places.picture(choice.whole))
 
         // Above: what it is doing, and for whom.
-        Top(state, places, told, ::tell, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
+        Top(state, places, folk, pushes?.talkers?.isNotEmpty() == true, told, ::tell, dim, least, settings, { settings = !settings }, { card = true }, { camera.pause(false) }, camera, close)
         if (numbers && state.filming && !card) {
             Words(state.numbers, FilmType.Small, Modifier.absoluteOffset(places.rowStart.dp, (places.notices + if (state.paused) 36 else 0).dp).widthIn(max = 300.dp).background(FilmColors.Panel, RoundedCornerShape(14.dp)).padding(10.dp, 7.dp).testTag("film-numbers"), lines = 8)
         }
@@ -263,31 +270,10 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
         val hands = remember(camera, resources) { FilmHands({ now }, camera, buzz, resources::getString) }
         val scope = rememberCoroutineScope()
         val leaving = remember { arrayOfNulls<Job>(1) }
-        // One button's finger: press and slide on, or a tap ([tap]).
-        fun slideOf(dial: Dial, tap: (Long) -> Unit) = object : SlideTold {
-            override fun look() = if (hands.refusal(dial) == null) hands.look(dial) else null
-            override fun refused() = tell(hands.refusal(dial).orEmpty())
-            override fun shown(finger: PointerId) {
-                leaving[0]?.cancel()
-                fingers.sliding = finger
-                pull = null
-                slid = dial
-            }
-            override fun pulled(to: HandSlide.Pull?) {
-                pull = to
-                touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-            override fun lifted() {
-                fingers.sliding = null
-                open = null
-                leaving[0] = scope.launch { delay(HandSlide.LINGER_MS); slid = null; pull = null }
-            }
-            override fun tapped(ms: Long) {
-                fingers.sliding = null
-                slid = null
-                tap(ms)
-            }
-        }
+        fun slideOf(dial: Dial, tap: (Long) -> Unit) = sliding(
+            hands, dial, fingers, ::tell, slides = { slid = it }, pulls = { pull = it }, buzz = { touch.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+            lifts = { gone -> leaving[0]?.cancel(); if (gone != null) { open = null; leaving[0] = scope.launch { delay(HandSlide.LINGER_MS); gone() } } }, tap = tap,
+        )
         Hands(state, hands, places, slid ?: open, slid, dim, open, { open = it }, ::slideOf)
         SteadyButton(state, camera, places.steady, if (slid != null) Modifier.alpha(0.4f) else dim, ::tell) { open = null; if (state.filming) card = true else settings = true }
         Zooms(state, camera, places, slid, dim, { open = Dial.Zoom }, ::slideOf)
@@ -320,7 +306,7 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
             FilmCommentsButton(talk, folk, Modifier.at(places.talk.hide).then(less))
             FilmWriteButton(talk, Modifier.at(places.talk.write).then(less))
         }
-        if (pushes != null && writes == null) FilmPeople(state.chat, pushes, folk, places.talk.push, places.talk.small, places.talk.more, touch = true)
+        if (pushes != null && writes == null) FilmPeople(state.chat, pushes, folk, places.talk.push, places.talk.small, places.talk.more, ::turnSound)
 
         // Over it all: what opens at the top.
         val shade by animateFloatAsState(if (settings) 0.25f else if (card) 0.2f else 0f, tween(MOVE))
@@ -332,13 +318,13 @@ private fun Screen(state: FilmState, camera: FilmActions, places: FilmPlaces, ed
         if (settings) SettingsPill(state, true, Modifier.align(Alignment.TopStart), places) { settings = false }
         }
         if (writes != null) {
-            if (talk != null) Writing(talk, folk, pushes, state, writes) else WritingCaption(caption, state, writes)
+            if (talk != null) Writing(talk, folk, pushes, state, writes, ::turnSound) else WritingCaption(caption, state, writes)
         }
     }
 }
 
 /** The picture's own tap, for a tap that lands between the comments over it. */
-private class Taps {
+internal class Taps {
     var tap: (Offset) -> Unit = {}
 }
 
@@ -367,7 +353,7 @@ private fun brightness(seen: Boolean, box: FilmBox, look: suspend (FilmBox) -> F
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun writePlaces(writing: Boolean, places: FilmPlaces, edges: FilmEdges, stop: () -> Unit): FilmWritePlaces? {
+internal fun writePlaces(writing: Boolean, places: FilmPlaces, edges: FilmEdges, stop: () -> Unit): FilmWritePlaces? {
     val density = LocalDensity.current
     val keyboard = WindowInsets.imeAnimationTarget.getBottom(density) / density.density
     val stops by rememberUpdatedState(stop)
@@ -380,7 +366,7 @@ private fun writePlaces(writing: Boolean, places: FilmPlaces, edges: FilmEdges, 
 
 /** A comment is written: the whole film small, what is said beside it, and the box over the keyboard. Filming goes on. */
 @Composable
-private fun Writing(talk: FilmTalk, folk: FilmFolk, pushes: FilmPushes?, state: FilmState, at: FilmWritePlaces) {
+private fun Writing(talk: FilmTalk, folk: FilmFolk, pushes: FilmPushes?, state: FilmState, at: FilmWritePlaces, sound: () -> Unit) {
     SmallFilm(at.film, { talk.stopWriting() }) {
         Row(
             Modifier.align(Alignment.TopStart).padding(6.dp).height(22.dp).background(if (state.paused) FilmColors.Deep else FilmColors.Live, CircleShape).padding(horizontal = 8.dp),
@@ -397,14 +383,14 @@ private fun Writing(talk: FilmTalk, folk: FilmFolk, pushes: FilmPushes?, state: 
         tap = talk::answer, beside = {},
     )
     FilmWriteBox(talk, folk, Modifier.at(FilmBox(at.box.x, at.box.bottom - 100, at.box.width, 100f)))
-    if (pushes != null) FilmPeople(state.chat, pushes, folk, at.push, at.small, null, touch = true)
+    if (pushes != null) FilmPeople(state.chat, pushes, folk, at.push, at.small, null, sound)
 }
 
 /** The message that goes with the film is written: the whole picture small and the box over the keyboard. The slide isn't there, so nothing starts by mistake. */
 @Composable
-private fun WritingCaption(caption: FilmCaption, state: FilmState, at: FilmWritePlaces) {
+internal fun WritingCaption(caption: FilmCaption, state: FilmState, at: FilmWritePlaces, goes: Int = R.string.film_caption_goes) {
     SmallFilm(at.film, caption::close) {}
-    FilmCaptionWrite(caption, state.to, FilmBox(at.box.x, at.box.bottom - 126, at.box.width, 126f))
+    FilmCaptionWrite(caption, state.to, FilmBox(at.box.x, at.box.bottom - 126, at.box.width, 126f), goes)
 }
 
 /** The camera's whole picture small, over the keyboard: a tap on it goes [back]. [over]: what stands on it. */
@@ -425,7 +411,35 @@ private fun SmallFilm(small: FilmBox, back: () -> Unit, over: @Composable BoxSco
     }
 }
 
-private class Fingers {
+/**
+ * One button's finger: press and slide on, or a tap ([tap]). [slides]: the ruler it slides now; [lifts]: a finger is down again
+ * (null), or up, and what to do once the ruler has lingered a moment.
+ */
+internal fun sliding(hands: FilmHands, dial: Dial, fingers: Fingers, tell: (String) -> Unit, slides: (Dial?) -> Unit, pulls: (HandSlide.Pull?) -> Unit, buzz: () -> Unit, lifts: ((() -> Unit)?) -> Unit, tap: (Long) -> Unit) = object : SlideTold {
+    override fun look() = if (hands.refusal(dial) == null) hands.look(dial) else null
+    override fun refused() = tell(hands.refusal(dial).orEmpty())
+    override fun shown(finger: PointerId) {
+        lifts(null)
+        fingers.sliding = finger
+        pulls(null)
+        slides(dial)
+    }
+    override fun pulled(pull: HandSlide.Pull?) {
+        pulls(pull)
+        buzz()
+    }
+    override fun lifted() {
+        fingers.sliding = null
+        lifts { slides(null); pulls(null) }
+    }
+    override fun tapped(ms: Long) {
+        fingers.sliding = null
+        slides(null)
+        tap(ms)
+    }
+}
+
+internal class Fingers {
     @Volatile var down = false
     @Volatile var last = System.nanoTime()
 
@@ -436,7 +450,7 @@ private class Fingers {
     @Volatile var sliding: PointerId? = null
 }
 
-private fun nanos() = System.nanoTime()
+internal fun nanos() = System.nanoTime()
 
 @Composable
 private fun Opening(open: Boolean, from: TransformOrigin, box: FilmBox, content: @Composable () -> Unit) =
@@ -449,16 +463,16 @@ private fun Opening(open: Boolean, from: TransformOrigin, box: FilmBox, content:
 
 // ---- the picture ----
 
-/** The camera's picture, filling the screen or all of it, with its touches: a tap, a long press, two fingers. [small]: where it is instead while a comment is written. [onTap]: true when the tap was for something else. */
+/** The camera's picture, in [whole], filling the screen or all of it, with its touches: a tap, a long press, two fingers. [small]: where it is instead while a comment is written. [onTap]: true when the tap was for something else. */
 @Composable
-private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, small: FilmBox?, taps: Taps, picture: @Composable (Modifier) -> Unit, onTap: () -> Boolean) {
+internal fun Picture(state: FilmState, camera: FilmActions, whole: FilmBox, small: FilmBox?, taps: Taps, picture: @Composable (Modifier) -> Unit, onTap: () -> Boolean) {
     val now by rememberUpdatedState(state)
     val taken by rememberUpdatedState(onTap)
     val touch = LocalHapticFeedback.current
     var at by remember { mutableStateOf<Offset?>(null) }
     var hold by remember { mutableStateOf(false) }
     var turn by remember { mutableStateOf(0) }
-    val box = small ?: places.picture(state.choice.whole)
+    val box = small ?: whole
     val density = LocalDensity.current.density
     fun set(p: Offset, long: Boolean) {
         if (taken() && !long) return
@@ -472,11 +486,11 @@ private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, s
     SideEffect { taps.tap = { set(it, false) } }
     Box(
         Modifier.fillMaxSize().testTag("film-view")
-            .pointerInput(places, box) {
+            .pointerInput(box) {
                 // Small, a tap on it only brings the whole screen back.
                 if (small == null) detectTapGestures(onLongPress = { set(it, true) }, onTap = { set(it, false) })
             }
-            .pointerInput(places) {
+            .pointerInput(whole) {
                 detectTransformGestures { _, _, by, _ ->
                     val s = now
                     if (by != 1f) camera.choose(s.choice.copy(zoom = ZoomDial(s.least, s.most).pinched(s.choice.zoom, by)))
@@ -505,7 +519,7 @@ private fun Picture(state: FilmState, camera: FilmActions, places: FilmPlaces, s
 
 /** What makes the words readable over a bright picture. */
 @Composable
-private fun Shades(places: FilmPlaces) = Canvas(Modifier.fillMaxSize()) {
+internal fun Shades(places: FilmPlaces) = Canvas(Modifier.fillMaxSize()) {
     val top = (if (places.wide) 100 else 170).dp.toPx()
     drawRect(Brush.verticalGradient(listOf(Color(0xA8000000), Color.Transparent), 0f, top), size = Size(size.width, top))
     if (places.wide) {
@@ -530,7 +544,7 @@ private fun Grid(picture: FilmBox) = Canvas(Modifier.at(picture).testTag("film-g
 
 @Composable
 private fun BoxScope.Top(
-    state: FilmState, places: FilmPlaces, told: String?, tell: (String) -> Unit, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
+    state: FilmState, places: FilmPlaces, folk: FilmFolk, pushed: Boolean, told: String?, tell: (String) -> Unit, dim: Modifier, least: Modifier, settings: Boolean, onSettings: () -> Unit, onCard: () -> Unit, onResume: () -> Unit, camera: FilmActions, close: () -> Unit,
 ) {
     val choice = state.choice
     val room = FilmRoom.seconds(state.free, choice.written)
@@ -598,7 +612,8 @@ private fun BoxScope.Top(
     }
     Column(said.absoluteOffset(y = places.notices.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         state.heat?.let { Heat(it, if (it.hot) Modifier else dim) }
-        if (state.viewers.isNotEmpty()) Viewers(state, dim, if (places.wide) 2 else 1)
+        // Upright, who pushes needs the other side.
+        WatchBar(state.viewers, state.paused, if (places.wide || !pushed) 6 else 4, folk, onCard)
         if (told != null) Notice(told, "film-notice")
         else if (state.paused) Notice(stringResource(R.string.film_still_filming), "film-notice", icon = true)
         else if (choice.held) Passing(choice.spot) { Notice(stringResource(R.string.film_locked_tap), "film-notice") }
@@ -606,11 +621,11 @@ private fun BoxScope.Top(
 }
 
 /** "0.6", from ten seconds on "12": live is a second or two, where a tenth says something. */
-private fun seconds(ms: Long): String = if (ms < 9_950) "%.1f".format(ms / 1000.0) else "${(ms + 500) / 1000}"
+internal fun seconds(ms: Long): String = if (ms < 9_950) "%.1f".format(ms / 1000.0) else "${(ms + 500) / 1000}"
 
 /** "4.8 Mbit/s · 0.6 s behind". */
 @Composable
-private fun Sending(going: LiveSending, modifier: Modifier) {
+internal fun Sending(going: LiveSending, modifier: Modifier) {
     val behind = seconds(going.behindMs)
     val words = when {
         going.refused != null -> stringResource(R.string.film_refused)
@@ -632,36 +647,9 @@ private fun Heat(heat: FilmHeat, modifier: Modifier) {
     Told(words.joinToString(" · ") { "\u2068$it\u2069" }, modifier.testTag("film-heat"), FilmIcons.Heat, if (heat.hot) FilmColors.Warning else FilmColors.Second, lines = 2)
 }
 
-/**
- * Who watches, a line each, with how far behind the stage they are (hen, 2026-12-22); the live card has them all. Sideways in two
- * [columns], over the comments and who pushes.
- */
-@Composable
-private fun Viewers(state: FilmState, dim: Modifier, columns: Int) = Row(dim.testTag("film-viewers")) {
-    Box(Modifier.height(18.dp), Alignment.Center) { FilmIcon(FilmIcons.Eye, 15.dp, FilmColors.Second) }
-    Spacer(Modifier.width(6.dp))
-    Column {
-        val shown = state.viewers.take(VIEWERS)
-        // Each part by its own direction: Hebrew words would pull the next part's number to them.
-        shown.chunked(columns).forEach { row ->
-            Row(Modifier.height(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                row.forEach { Told(listOfNotNull(it.name, behind(it, state.paused), missing(it)).joinToString(" · ") { part -> "\u2068$part\u2069" }) }
-            }
-        }
-        // The rest in one line: how many, and the furthest behind of them.
-        val rest = state.viewers.drop(VIEWERS)
-        val far = rest.filter { !it.paused }.maxOfOrNull { it.behindMs }
-        if (rest.isNotEmpty()) Box(Modifier.height(18.dp), Alignment.CenterStart) {
-            Told(if (far != null && !state.paused) stringResource(R.string.film_more_behind, rest.size, seconds(far)) else stringResource(R.string.film_more_watching, rest.size))
-        }
-    }
-}
-
-private const val VIEWERS = 4
-
 /** "1.8 s behind", "4:50 behind", "Paused". [held]: the live is paused, so they all wait for it. */
 @Composable
-private fun behind(viewer: LiveViewer, held: Boolean): String {
+internal fun behind(viewer: LiveViewer, held: Boolean): String {
     val seconds = ((viewer.behindMs + 500) / 1000).toInt()
     return when {
         viewer.paused -> stringResource(R.string.film_viewer_paused)
@@ -690,7 +678,7 @@ private fun Passing(key: Any?, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Notice(words: String, tag: String, icon: Boolean = false, lines: Int = 2) = Row(
+internal fun Notice(words: String, tag: String, icon: Boolean = false, lines: Int = 2) = Row(
     Modifier.testTag(tag).clip(RoundedCornerShape(14.dp)).background(FilmColors.Panel).border(1.dp, FilmColors.Hairline, RoundedCornerShape(14.dp)).padding(10.dp, 5.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -722,7 +710,7 @@ private fun SettingsPill(state: FilmState, open: Boolean, modifier: Modifier, pl
 
 /** Whether the place goes into the films, and to within how many metres it is known; a tap turns it (hen, 2026-12-22). */
 @Composable
-private fun PlacePill(state: FilmState, camera: FilmActions, dim: Modifier) {
+internal fun PlacePill(state: FilmState, camera: FilmActions, dim: Modifier) {
     val on = state.choice.placed && state.placeAllowed
     val words = when {
         !on -> stringResource(R.string.film_off)
@@ -886,6 +874,7 @@ private fun Settings(state: FilmState, camera: FilmActions, grid: Boolean, onGri
     Words(stringResource(R.string.film_before), FilmType.Caption, color = FilmColors.Muted)
     Spacer(Modifier.height(12.dp))
     SwitchRow(stringResource(R.string.film_stream), if (choice.live) stringResource(R.string.film_stream_on, state.to) else stringResource(R.string.film_stream_off), choice.live, "film-live") { camera.choose(choice.copy(live = !choice.live)) }
+    if (choice.live) HearPushes(state, camera)
     Rule()
     Spacer(Modifier.height(12.dp))
     Words(stringResource(R.string.film_quality), FilmType.Row)
@@ -925,6 +914,12 @@ private fun Settings(state: FilmState, camera: FilmActions, grid: Boolean, onGri
     if (state.test) SwitchRow("Test numbers", null, numbers, "film-show-numbers", onNumbers)
 }
 
+/** Who pushes in the chat it goes to plays on this phone's speaker: before filming and during it. */
+@Composable
+private fun HearPushes(state: FilmState, camera: FilmActions) = SwitchRow(stringResource(R.string.film_hear), stringResource(R.string.film_hear_note), state.choice.hear, "film-hear") {
+    camera.choose(state.choice.copy(hear = !state.choice.hear))
+}
+
 /** What steadies the pictures, in the panels: the button's choice with its words. */
 @Composable
 private fun Steadies(state: FilmState, camera: FilmActions, note: String) {
@@ -953,9 +948,9 @@ private fun LiveCard(state: FilmState, camera: FilmActions, talk: FilmTalk?, num
         if (state.viewers.isEmpty()) Words(stringResource(R.string.film_nobody), FilmType.Body, color = FilmColors.Second)
         state.viewers.forEach {
             val missing = missing(it)
-            Row(Modifier.fillMaxWidth().height(if (missing == null) 26.dp else 42.dp).testTag("film-viewer-${it.user}"), verticalAlignment = Alignment.CenterVertically) {
-                FilmIcon(FilmIcons.Eye, 15.dp, FilmColors.Second)
-                Spacer(Modifier.width(7.dp))
+            Row(Modifier.fillMaxWidth().height(if (missing == null) 32.dp else 42.dp).testTag("film-viewer-${it.user}"), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(it.user, 24.dp, it.name)
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Words(it.name, FilmType.Body)
                     if (missing != null) Words(missing, FilmType.Caption, color = FilmColors.Muted)
@@ -981,6 +976,7 @@ private fun LiveCard(state: FilmState, camera: FilmActions, talk: FilmTalk?, num
     if (talk != null) SwitchRow(stringResource(R.string.film_comments), stringResource(R.string.film_comments_note), !talk.view.hidden, "film-comments-switch") {
         talk.change { if (hidden) button(it) else copy(hidden = true).away() }
     }
+    if (choice.live && talk != null) HearPushes(state, camera)
     Steadies(state, camera, stringResource(R.string.film_steady_now))
     NaturalSound(state, camera)
     if (choice.live) SettingRow(stringResource(R.string.film_live_quality), stringResource(R.string.film_live_quality_note)) {
@@ -993,7 +989,7 @@ private fun LiveCard(state: FilmState, camera: FilmActions, talk: FilmTalk?, num
 
 /** Focus, Light, Colour, ISO and Shutter: press and slide, or tap to leave the ruler open. */
 @Composable
-private fun Hands(state: FilmState, hands: FilmHands, places: FilmPlaces, shown: Dial?, slid: Dial?, dim: Modifier, open: Dial?, onOpen: (Dial?) -> Unit, told: (Dial, (Long) -> Unit) -> SlideTold) {
+internal fun Hands(state: FilmState, hands: FilmHands, places: FilmPlaces, shown: Dial?, slid: Dial?, dim: Modifier, open: Dial?, onOpen: (Dial?) -> Unit, told: (Dial, (Long) -> Unit) -> SlideTold) {
     val last = remember { LongArray(Dial.entries.size) }
     val opened by rememberUpdatedState(open)
     // The camera's own values change by themselves.
@@ -1026,7 +1022,7 @@ private fun Hands(state: FilmState, hands: FilmHands, places: FilmPlaces, shown:
 }
 
 /** What each of the five and the zoom can do, and how its ruler looks; [now] is the screen's state at any moment. */
-private class FilmHands(val now: () -> FilmState, val camera: FilmActions, val buzz: (Boolean) -> Unit, val say: (Int) -> String) {
+internal class FilmHands(val now: () -> FilmState, val camera: FilmActions, val buzz: (Boolean) -> Unit, val say: (Int) -> String) {
     /** Why [dial] can't do anything now, or null. */
     fun refusal(dial: Dial): String? = when {
         dial == Dial.Light && now().choice.hand.exposure != null -> say(R.string.film_light_by_hand)
@@ -1153,7 +1149,7 @@ private fun signed(value: Float): String {
 
 /** The zoom buttons: a tap jumps, a slide from any of them moves the zoom there is, a long hold leaves the dial open. */
 @Composable
-private fun Zooms(state: FilmState, camera: FilmActions, places: FilmPlaces, slid: Dial?, dim: Modifier, onOpen: () -> Unit, told: (Dial, (Long) -> Unit) -> SlideTold) {
+internal fun Zooms(state: FilmState, camera: FilmActions, places: FilmPlaces, slid: Dial?, dim: Modifier, onOpen: () -> Unit, told: (Dial, (Long) -> Unit) -> SlideTold) {
     val choice = state.choice
     val now by rememberUpdatedState(state)
     val chosen = state.zooms.indexOfLast { it <= choice.zoom + 0.01f }.coerceAtLeast(0)
@@ -1175,7 +1171,7 @@ private fun Zooms(state: FilmState, camera: FilmActions, places: FilmPlaces, sli
 
 /** The one ruler: whichever button is open or slides, or the zoom's dial. It grows out of its button. */
 @Composable
-private fun Ruler(hands: FilmHands, places: FilmPlaces, open: Dial?, pull: HandSlide.Pull?) {
+internal fun Ruler(hands: FilmHands, places: FilmPlaces, open: Dial?, pull: HandSlide.Pull?) {
     var shown by remember { mutableStateOf(Dial.Focus) }
     if (open != null) shown = open
     val from = if (shown == Dial.Zoom) places.zoom.first() else places.hands[shown.ordinal]
@@ -1385,7 +1381,7 @@ private fun GoAndStop(state: FilmState, places: FilmPlaces, least: Modifier, hin
 
 /** Something reached a place worth feeling. */
 @Composable
-private fun buzzing(): (Boolean) -> Unit {
+internal fun buzzing(): (Boolean) -> Unit {
     val touch = LocalHapticFeedback.current
     return { notch -> if (notch) touch.performHapticFeedback(HapticFeedbackType.LongPress) }
 }

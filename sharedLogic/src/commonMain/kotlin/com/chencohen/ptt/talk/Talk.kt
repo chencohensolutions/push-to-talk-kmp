@@ -656,6 +656,13 @@ internal class Talk(
         followHush()
     }
 
+    /** I film live for [chat], and its pushes play on this phone's speaker too; null: none do ([FilmHush.aloud]). */
+    fun filmAloud(chat: String?) {
+        if (chat == hush.aloud) return
+        hush.aloud = chat
+        followHush()
+    }
+
     /** [chat]'s pushes sound while I film ([on]), or are silent again: a tap on them. */
     fun hearWhileFilming(chat: String, on: Boolean) {
         hush.hear(chat, on)

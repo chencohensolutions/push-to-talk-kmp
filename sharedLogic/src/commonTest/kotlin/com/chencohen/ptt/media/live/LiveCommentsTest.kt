@@ -1,11 +1,14 @@
 package com.chencohen.ptt.media.live
 
+import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.Clip
 import com.chencohen.ptt.messaging.ClipKind
+import com.chencohen.ptt.messaging.LiveContent
 import com.chencohen.ptt.messaging.MediaContent
 import com.chencohen.ptt.messaging.PreviewKind
 import com.chencohen.ptt.messaging.ReplyRef
 import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.VoiceRef
 import com.chencohen.ptt.messaging.toContent
 import com.chencohen.ptt.messaging.toRef
 import com.chencohen.ptt.talk.live.LiveTalker
@@ -56,6 +59,26 @@ class LiveCommentsTest {
     fun aPushIsNoComment() {
         val push = said("p", "dana", 1).copy(clip = Clip("p", "key", ClipKind.BURST, durationMs = 900))
         assertEquals(emptyList(), LiveComments.of(listOf(push), "film"))
+    }
+
+    @Test
+    fun aPushsWordsAreACommentThatWasSpoken() {
+        val words = said("w", "dana", 1).copy(voice = VoiceRef("clip", 900))
+        val c = LiveComments.of(listOf(words, said("a", "dana", 2)), "film")
+        assertEquals(listOf(true, false), c.map { it.spoken })
+        assertEquals(PreviewKind.TEXT, c[0].kind)
+    }
+
+    @Test
+    fun aPushGoesToTheFilmThatWasLiveWhileItWasSaid() {
+        fun film(id: String, at: Long, ended: Long) = said(id, "dana", at, null).copy(media = MediaContent(id, at, "", items = listOf(AttachmentContent("photo"), AttachmentContent("item-$id", live = LiveContent(startedAt = at, endedAt = ended)))))
+        val day = 24 * 3_600_000L
+        val old = film("old", day, day + 5_000)
+        assertNull(LiveComments.filmed(listOf(old, said("a", "dana", day + 6_000)), day + 6_000))
+        assertEquals(ReplyRef("old", "item-old"), LiveComments.filmed(listOf(old), day + 4_000), "it ended while I spoke")
+        assertEquals(ReplyRef("now", "item-now"), LiveComments.filmed(listOf(film("now", day + 7_000, 0), old), day + 8_000))
+        assertNull(LiveComments.filmed(listOf(film("now", day, 0)), 2 * day), "a phone that died while filming")
+        assertNull(LiveComments.filmed(listOf(film("now", day, 0).copy(deleted = true)), day + 1))
     }
 
     @Test

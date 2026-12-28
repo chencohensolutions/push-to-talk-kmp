@@ -1993,6 +1993,11 @@ and is the stored record. Who can't hear (`ChatLive.unheardBy`: can't hear and i
 crossed speaker on my face (a group: a row of their own small faces below mine) and one rejecting buzz per burst (`cantHearBuzz`). Android-only: the badge drawing
 (`LocalMyUnheard`, `LocalMyUnheardFaces`, `GlowRing.unheard`, `FloatingPills.UnheardRow`), the haptic, and `LiveKitTalkTransport`.
 
+## The photo series (2026-12-28, hen)
+
++ › Series: Talk's camera, each photo sent as it is taken into one message, a film streamed while a button is held, and JPEG originals packed losslessly into
+JPEG XL: [screens/series.md](screens/series.md).
+
 ## Film live (2026-12-22, hen)
 
 An event filmed in full quality and seen live in a chat: [screens/film.md](screens/film.md). Server: blobs that are open while they grow

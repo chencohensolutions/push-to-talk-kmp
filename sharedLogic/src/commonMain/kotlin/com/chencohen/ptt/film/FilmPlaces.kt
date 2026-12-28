@@ -24,14 +24,15 @@ class FilmMessagePlaces(val box: FilmBox, val written: FilmBox, val told: FilmBo
  * with 32 above and 24 below). Held to the safe edges: [left], [top], [right], [bottom] are what the phone keeps for its
  * cutout and bars. Upright, everything a thumb does is at the bottom; sideways ([wide]) it is one column at the right.
  * [zooms] is how many zoom buttons there are. [message]: a message can go with the film ([FilmMessagePlaces]); upright the
- * thumb's rows stand 20 dp higher for its box, also while filming, so nothing moves as the film starts.
+ * thumb's rows stand 20 dp higher for its box, also while filming, so nothing moves as the film starts. [lift]: how much
+ * higher still those rows stand upright, for the photo series' strip under them ([SeriesPlaces]).
  */
-class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, right: Float, bottom: Float, val zooms: Int, val message: Boolean = false) {
+class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, right: Float, bottom: Float, val zooms: Int, val message: Boolean = false, lift: Float = 0f) {
     val wide = width > height
     private val start = left + if (wide) 16 else 12
     private val end = width - right
     private val low = height - bottom
-    private val up = if (message && !wide) 20 else 0
+    private val up = if (wide) 0f else lift + if (message) 20 else 0
 
     /**
      * Where the film's 16:9 picture lies: all of it, or ([whole] false) enlarged until it fills the screen, which cuts its
@@ -119,9 +120,9 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
     val talk: FilmTalkPlaces = run {
         val hide = FilmBox(start, if (wide) low - 64 else low - 272 - up, 48f, 48f)
         val list = if (wide) FilmBox(start + 132, low - 172, minOf(276f, end - 324 - start - 132), 164f) else FilmBox(start, low - 408 - up, 276f, 132f)
-        val push = if (wide) FilmBox(start, low - 168, 72f, 96f) else FilmBox(end - 84, row3 + 26, 72f, 96f)
+        val push = if (wide) FilmBox(start, low - 162, 72f, 96f) else FilmBox(end - 84, row3 + 26, 72f, 96f)
         val small = List(2) { FilmBox(if (wide) push.right + 4 else push.x - 48, push.y + 48 * it, 48f, 48f) }
-        FilmTalkPlaces(list, hide, hide.copy(x = hide.x + 56), push, small, FilmBox(small[0].x, if (wide) push.y - 18 else push.bottom, 48f, 18f))
+        FilmTalkPlaces(list, hide, hide.copy(x = hide.x + 56), push, small, if (wide) FilmBox(small[1].right - 22, small[1].bottom - 18, 26f, 18f) else FilmBox(small[0].x, push.bottom, 48f, 18f))
     }
 
     /** Whether a finger at [along] the slide's way (from the left, or from the top) is at the screen's edge: 1 where more is, -1 where less is. */

@@ -70,6 +70,8 @@ class AndroidMediaFiles(context: Context) : MediaFiles {
         java.io.FileOutputStream(file, true).use { it.write(bytes) }
     }
 
+    override fun readPartialOriginal(blob: String): ByteArray? = original(blob, true)?.takeIf { it.isFile }?.readBytes()
+
     override fun finishOriginal(blob: String) {
         val partial = original(blob, true) ?: return
         val done = original(blob, false) ?: return

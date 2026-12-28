@@ -260,7 +260,7 @@ private fun hub(context: Context): Messaging {
         // H.265 said only when a decoder is there and it never failed here (remembered: 2026-11-26, hen: one phone that
         // can't play it makes everyone send it VP8).
         val codecPrefs = context.getSharedPreferences("codec", Context.MODE_PRIVATE)
-        com.chencohen.ptt.messaging.ContentCodec.myCaps = com.chencohen.ptt.messaging.ContentCodec.CAPS_SAID or
+        com.chencohen.ptt.messaging.ContentCodec.myCaps = com.chencohen.ptt.messaging.ContentCodec.CAPS_SAID or com.chencohen.ptt.messaging.ContentCodec.CAPS_UNPACKS or
             (if (hasDecoder(android.media.MediaFormat.MIMETYPE_VIDEO_HEVC) && !codecPrefs.getBoolean("h265_failed", false)) com.chencohen.ptt.messaging.ContentCodec.CAPS_H265 else 0)
         com.chencohen.ptt.messaging.ContentCodec.onH265Failed = {
             android.util.Log.w("TalkVideo", "H.265 failed to decode here: VP8 from everyone from now on")
@@ -758,10 +758,50 @@ fun filmSaved(context: Context, film: com.chencohen.ptt.media.live.LiveFilm, sou
     background.launch { messaging.films.original(film, source) }
 }
 
+/** Each chat's photo series (docs/screens/series.md), for its camera. */
+fun photoSeries(context: Context): kotlinx.coroutines.flow.StateFlow<Map<String, com.chencohen.ptt.media.SeriesView>> = hub(context).series.views
+
+private fun onSeries(context: Context, work: suspend (com.chencohen.ptt.media.PhotoSeries) -> Unit) {
+    val messaging = hub(context)
+    background.launch { work(messaging.series) }
+}
+
+/** The series' camera opened in [chat], with the [words] written for it; [adds]: for more photos in the message that can still grow. */
+fun seriesOpen(context: Context, chat: String, adds: Boolean, words: String) = onSeries(context) { it.open(chat, adds, words) }
+
+fun seriesLeave(context: Context, chat: String) = onSeries(context) { it.leave(chat) }
+
+/** Photo [source] was taken for [chat]'s series: it goes at once. */
+fun seriesPhoto(context: Context, chat: String, source: String, words: String) = onSeries(context) { it.take(chat, source, words) }
+
+/** Takes photo [source] back, for everyone. */
+fun seriesTakeBack(context: Context, chat: String, source: String) = onSeries(context) { it.takeBack(chat, source) }
+
+/** The words that go with [chat]'s series. */
+fun seriesWords(context: Context, chat: String, words: String) = onSeries(context) { it.write(chat, words) }
+
+/** Photo [source], taken while film [messageId] is streamed to [chat], joins the film's message. */
+fun filmPhoto(context: Context, chat: String, messageId: String, source: String) {
+    val messaging = hub(context)
+    background.launch { messaging.joinFilm(chat, messageId, source) }
+}
+
+/** The preview of item [itemId] of message [messageId], opened; null: can't be had now. */
+suspend fun sentPreview(context: Context, messageId: String, itemId: String): ByteArray? {
+    val messaging = hub(context)
+    return withContext(messagingWork) { messaging.media.preview(messageId, itemId) }
+}
+
 /** A film is being made now ([on]), or no longer: pushes are silent meanwhile (FilmHush). */
 fun filming(context: Context, on: Boolean) {
     val messaging = hub(context)
     background.launch { withContext(messagingWork) { messaging.talk.filming(on) } }
+}
+
+/** I film live for [chat] and its pushes play on this phone's speaker; null: they don't. */
+fun filmAloud(context: Context, chat: String?) {
+    val messaging = hub(context)
+    background.launch { withContext(messagingWork) { messaging.talk.filmAloud(chat) } }
 }
 
 /** The sound goes to earphones now ([on]): pushes play as always, also while filming. */
@@ -914,7 +954,7 @@ enum class LiveFilmNow { LIVE, OVER, SEEN }
 suspend fun liveFilmNotice(context: Context, messageId: String, post: (LiveFilmNow, ByteArray?) -> Unit) {
     val messaging = hub(context)
     withContext(messagingWork) {
-        val item = messaging.media.message(messageId)?.media?.items?.firstOrNull { it.live != null }
+        val item = messaging.media.message(messageId)?.media?.items?.let { all -> all.firstOrNull { it.filmedNow } ?: all.firstOrNull { it.live != null } }
         val picture = item?.let { kotlinx.coroutines.withTimeoutOrNull(4_000) { runCatching { messaging.media.preview(messageId, it.id) }.getOrNull() } }
         val message = messaging.media.message(messageId)
         post(

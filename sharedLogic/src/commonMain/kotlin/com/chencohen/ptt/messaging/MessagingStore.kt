@@ -520,6 +520,16 @@ internal class MessagingStore(val store: SecureStore) {
 
     fun lateKeys(): List<String> = store.keys(LATE_KEYS)
 
+    /** Whether [user]'s phone last said it unpacks an original ([ContentCodec.CAPS_UNPACKS]); null: it never said anything. */
+    fun unpacks(user: String): Boolean? = store.get(Spaces.META, "unpacks:$user")?.let { it.firstOrNull() == 1.toByte() }
+
+    /** Keeps what [content] from [user] says of it, so it is known after a restart too. */
+    fun noteCaps(user: String, content: Content) {
+        if (content.caps and ContentCodec.CAPS_SAID == 0) return
+        val unpacks = content.caps and ContentCodec.CAPS_UNPACKS != 0
+        if (unpacks(user) != unpacks) store.put(Spaces.META, "unpacks:$user", byteArrayOf(if (unpacks) 1 else 0))
+    }
+
     fun contacts(): List<Contact> = all(Spaces.CONTACTS, Contact.serializer())
 
     fun contact(user: String): Contact? = read(Spaces.CONTACTS, user, Contact.serializer())
@@ -742,6 +752,9 @@ internal class MessagingStore(val store: SecureStore) {
     fun mediaSource(message: String, item: String): String? = store.get(Spaces.MEDIA_SOURCES, "$message/$item")?.decodeToString()
 
     fun putMediaSource(message: String, item: String, source: String) = store.put(Spaces.MEDIA_SOURCES, "$message/$item", source.encodeToByteArray())
+
+    /** The messages with an item kept under its id and [suffix] ([putMediaSource]). */
+    fun mediaSourcesEnding(suffix: String): Set<String> = store.keys(Spaces.MEDIA_SOURCES).filter { it.endsWith(suffix) }.mapTo(HashSet()) { it.substringBefore('/') }
 
     fun removeMediaSource(message: String, item: String) = store.remove(Spaces.MEDIA_SOURCES, "$message/$item")
 

@@ -234,6 +234,8 @@ class ConversationActions(
     val camera: (() -> Unit)? = null,
     /** + › Film live: Talk's own camera, its film seen here while it is filmed; null: not here. */
     val film: ((words: String) -> Unit)? = null,
+    /** + › Series: Talk's own camera, each photo sent as it is taken, all in one message ([adds]: into the one that can still grow); null: not here. */
+    val series: ((words: String, adds: Boolean) -> Unit)? = null,
     /** Pictures picked here, not sent yet: in the writing bubble, the caption written under them. */
     val mediaDraft: com.chencohen.ptt.ui.media.MediaDraft? = null,
     /** Pictures sent before their caption: the caption box under them, until it is sent. */
@@ -1385,6 +1387,7 @@ private fun ConversationScreenIn(
         // those a thread's later part shows, its picture across the screen or the tiny one in its corner (2026-11-29,
         // hen: "it's happening when revealing threads"; a part's picture is its message's, often far up the chat and
         // not drawn lately, and was only decoded once the part's row was being made).
+        com.chencohen.ptt.ui.media.HdrInView(list, rows)
         com.chencohen.ptt.ui.media.PrefetchPictures(list, rows, actions.mediaPreview) { message, item -> loadReplyThumb(message, item, actions.mediaPreview, PIECE_THUMB_SIDE) }
         // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
         val seenReplies = remember(user) { HashSet<String>(replies.inThread) }
@@ -4762,9 +4765,12 @@ private fun PlusIcon(open: Boolean, label: String, size: androidx.compose.ui.uni
     Icon(LibraryIcons.Plus, label, tint = LibraryColors.OnBackground, modifier = Modifier.size(size).graphicsLayer { rotationZ = turn })
 }
 
+/** The series' button in +'s tray: white reads on it, and none of the chat hues is near. */
+private val SeriesTeal = Color(0xFF00796B)
+
 /**
  * +'s tray (2026-12-21, hen, after WhatsApp's; a small menu before): a card just over the writing line with Gallery,
- * Camera, File and my faces (their own tray, over the line too), each a round coloured button with its word under it.
+ * Camera, Series, Film live, File and my faces (their own tray, over the line too), each a round coloured button with its word under it.
  * The ✕ that + turned into, a touch on the chat, Back or a pick closes it. Its colours are the chat colours' violet,
  * pink, blue and green, in the shade white reads on (ChatHuesDeep).
  */
@@ -4794,6 +4800,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                 val (word, tag, color) = when (entry) {
                     com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> Triple(R.string.chat_attach_gallery, "chat-attach-gallery", deep[4])
                     com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> Triple(R.string.chat_attach_camera, "chat-attach-camera", deep[5])
+                    com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> Triple(R.string.chat_attach_series, "chat-attach-series", SeriesTeal)
                     com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Triple(R.string.chat_attach_film, "chat-attach-film", deep[0])
                     com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Triple(R.string.chat_attach_file, "chat-attach-file", deep[3])
                     com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> Triple(R.string.face_send, "chat-attach-face", deep[2])
@@ -4807,6 +4814,11 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                             when (entry) {
                                 com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> actions.attach?.invoke(true)
                                 com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> actions.camera?.invoke()
+                                com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> actions.series?.let { series ->
+                                    // As with a film: the words go with the first photo, or come back.
+                                    series(draft.text, false)
+                                    if (draft.text.isNotEmpty()) draft.taken(actions)
+                                }
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> actions.film?.let { film ->
                                     // The words go along, as the message that goes with the film: what no film took comes back (OnFilm).
                                     film(draft.text)
@@ -4824,6 +4836,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                             when (entry) {
                                 com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> Icon(LibraryIcons.Photo, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> Icon(LibraryIcons.Camera, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> Icon(LibraryIcons.Series, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Icon(LibraryIcons.Video, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Icon(LibraryIcons.Paste, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> if (myFace != null) androidx.compose.foundation.Image(myFace, null, Modifier.size(38.dp))

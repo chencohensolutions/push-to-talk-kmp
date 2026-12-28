@@ -41,6 +41,34 @@ class FilmHushTest {
         assertTrue(h.silent("a"), "a new film")
     }
 
+    // hen, 2026-12-28: "all the users should hear it on speakers, also the streamer".
+    @Test
+    fun theChatItGoesToLiveIsHeardAndTheOthersAreNot() {
+        val h = FilmHush()
+        h.aloud = "a"
+        h.film(true)
+        assertFalse(h.silent("a"))
+        assertTrue(h.silent("b"))
+        assertEquals(setOf("a"), h.chats)
+        h.ends("a", 1_000)
+        h.begins("a", 60_000)
+        assertFalse(h.silent("a"), "not only the first one")
+        h.aloud = null
+        assertTrue(h.silent("a"))
+    }
+
+    @Test
+    fun aPushToALiveFilmIsHeardByWhoFilms() = runTest {
+        val (_, hen, bot) = pairedPhones("testbot")
+        bot.talk.filmAloud("hen")
+        bot.talk.filming(true)
+        val id = push(hen)
+        assertTrue(bot.chat("hen").single { it.id == id }.clip!!.heard)
+        assertTrue(bot.host.notified.isEmpty())
+        hen.stop()
+        bot.stop()
+    }
+
     private fun TestScope.push(hen: TalkPhone): String {
         hen.work.launch { hen.talk.press("testbot") }
         advanceUntilIdle()

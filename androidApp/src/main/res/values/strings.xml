@@ -2049,7 +2049,10 @@
     <string name="film_viewer_missing">%1$d MB not downloaded</string>
     <string name="film_tap_to_hear">Tap to hear</string>
     <string name="film_heard">Sound on</string>
-    <string name="film_more_watching">and %1$d more</string>
+    <string name="film_hear">Hear pushes aloud</string>
+    <string name="film_hear_note">On this phone’s speaker. Their voice gets into the film too.</string>
+    <string name="film_hear_on">Pushes play aloud</string>
+    <string name="film_hear_off">Pushes are silent</string>
     <string name="film_comments">Comments on the picture</string>
     <string name="film_comments_note">Hidden, the button at the side says who wrote</string>
     <string name="film_comments_hide">Hide the comments</string>
@@ -2064,7 +2067,6 @@
     <string name="film_caption_goes">Goes to %1$s with the film</string>
     <string name="film_caption_told">Goes with the film · tap to change</string>
     <string name="film_caption_clear">Remove the message</string>
-    <string name="film_more_behind">+%1$d · up to %2$s s behind</string>
     <string name="film_nobody">Nobody is watching now</string>
     <string name="film_flip">Turn to the other camera</string>
     <string name="film_cant_flip">The other camera didn\'t start.</string>
@@ -2152,4 +2154,43 @@
     <string name="backup_error_server">Your Talk server couldn’t do it. Try again later.</string>
     <string name="backup_unsupported">Your Talk server needs an update</string>
     <string name="backup_unsupported_body">This version of it can’t back up to Journal yet</string>
+    <!-- The photo series (docs/screens/series.md; 2026-12-28) -->
+    <string name="chat_attach_series">Series</string>
+    <string name="series_first">The first photo sends the message. Each one after joins it, by itself.</string>
+    <string name="series_sends_to">Sends to %1$s</string>
+    <string name="series_waits">Sends when online</string>
+    <string name="series_waiting">%1$d wait for a connection</string>
+    <string name="series_sent">%1$d sent</string>
+    <string name="series_going">%1$d going</string>
+    <string name="series_failed">%1$d not sent</string>
+    <string name="series_of">%1$d of %2$d</string>
+    <string name="series_clean">Cleaning</string>
+    <string name="series_on">On</string>
+    <string name="series_clean_on">Grain is cleaned out of the photos</string>
+    <string name="series_clean_off">Photos as the sensor saw them, with their grain</string>
+    <string name="series_message">Message</string>
+    <string name="series_goes">Goes to %1$s with the photos</string>
+    <string name="series_done">Done</string>
+    <string name="series_hold">Hold to stream</string>
+    <string name="series_hold_told">Hold it to stream a film to %1$s. Let go and it ends.</string>
+    <string name="series_let_go">Let go to end</string>
+    <string name="series_take_back">Take the photo back</string>
+    <string name="series_card_sent">Sent. It can still be taken back.</string>
+    <string name="series_card_going">On its way</string>
+    <string name="series_card_waits">Goes when there is a connection</string>
+    <string name="series_card_failed">This one couldn’t be sent</string>
+    <string name="series_keep">Keep</string>
+    <string name="series_remove">Remove for everyone</string>
+    <string name="series_can_grow">more can come</string>
+    <string name="series_add">Add photos</string>
+    <string name="series_coming">%1$s is taking more photos…</string>
+    <string name="film_photo_lost">The photo couldn’t be taken</string>
+    <plurals name="chat_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <plurals name="chat_videos">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
 </resources>

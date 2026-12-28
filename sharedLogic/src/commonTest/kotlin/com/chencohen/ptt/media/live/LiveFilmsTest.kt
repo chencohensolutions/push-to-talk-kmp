@@ -180,6 +180,28 @@ class LiveFilmsTest {
     }
 
     @Test
+    fun whatAPushSaidWhileItIsLiveIsACommentOnIt() = runTest {
+        val (_, hen, dana) = paired()
+        val film = hen.messaging.films.begin("dana", look, header)
+        parts.take(3).forEach(film::add)
+        pass()
+        dana.clock = look.startedAt + 3_000
+        val said = dana.work.async { dana.messaging.sendVoiceText("hen", "wave to grandma", "clip", 900) }.also { pass() }.await()
+        for (phone in listOf(hen, dana)) {
+            val words = assertNotNull(phone.store.message(said.id), phone.user)
+            assertEquals(com.chencohen.ptt.messaging.ReplyRef(film.messageId, film.itemId), words.replyTo)
+            assertEquals("clip", words.voice?.clip)
+        }
+        film.end()
+        pass()
+        dana.clock = look.startedAt + 60_000
+        val after = dana.work.async { dana.messaging.sendVoiceText("hen", "that was nice", "clip2", 900) }.also { pass() }.await()
+        assertNull(assertNotNull(hen.store.message(after.id)).replyTo, "over: a message as any")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun whoFilmsSeesWhoWatchesAndHowFarBehind() = runTest {
         val (_, hen, dana) = paired()
         val film = hen.messaging.films.begin("dana", look, header)

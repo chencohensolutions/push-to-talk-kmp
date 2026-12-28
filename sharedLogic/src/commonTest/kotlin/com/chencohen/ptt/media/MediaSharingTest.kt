@@ -3,6 +3,7 @@ package com.chencohen.ptt.media
 import com.chencohen.ptt.messaging.MediaPart
 import com.chencohen.ptt.messaging.MediaRequestContent
 import com.chencohen.ptt.messaging.Content
+import com.chencohen.ptt.messaging.ContentCodec
 import com.chencohen.ptt.messaging.HeldOriginal
 import com.chencohen.ptt.crypto.DeviceAddress
 import com.chencohen.ptt.discovery.KeptDiscovery
@@ -124,6 +125,25 @@ internal class FakePreparer : MediaPreparer {
                 override fun close() = Unit
             }
         }, dispose = { disposed++ })
+    }
+
+    /** Whether this phone packs JPEGs ([PackedOriginal]), and whether what it packs comes back wrong. */
+    var packs = false
+    var packsBadly = false
+    var packed = 0
+
+    override suspend fun pack(jpeg: ByteArray): ByteArray? {
+        if (!packs) return null
+        packed++
+        return jpeg.copyOf(jpeg.size * 4 / 5).also { it[0] = 1; packedOnes[it.size to sha256(it).toList()] = jpeg.copyOf() }
+    }
+
+    override suspend fun unpack(packed: ByteArray): ByteArray? =
+        packedOnes[packed.size to sha256(packed).toList()]?.copyOf()?.also { if (packsBadly) it[5]++ }
+
+    companion object {
+        /** What every phone of a test packed, by the packed file. */
+        private val packedOnes = mutableMapOf<Pair<Int, List<Byte>>, ByteArray>()
     }
 
     override suspend fun sizeOf(source: String): Long = (files[source] ?: files["content://media/$source"])?.size?.toLong() ?: -1
@@ -1421,6 +1441,86 @@ class MediaOriginalTest {
         assertTrue(hen.messaging.media.waiting().isEmpty(), "nothing waits: it goes only when someone asks")
         hen.stop()
         dana.stop()
+    }
+
+    /** Hen and Dana, their pictures' originals going up at once; [dana]: her app says it unpacks. Hen has heard from her. */
+    private suspend fun TestScope.packing(dana: Boolean = true, test: suspend (FakeServer, MediaPhone, MediaPhone, FakePreparer) -> Unit) {
+        val before = ContentCodec.myCaps
+        try {
+            ContentCodec.myCaps = ContentCodec.CAPS_SAID or if (dana) ContentCodec.CAPS_UNPACKS else 0
+            val (server, hen, her) = paired()
+            hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(uploadOriginals = true))
+            hen.messaging.unmetered = { true }
+            her.work.async { her.messaging.sendText("hen", "hi") }.let { advanceUntilIdle(); it.await() }
+            val preparer = hen.messaging.media.preparer as FakePreparer
+            preparer.packs = true
+            test(server, hen, her, preparer)
+            hen.stop()
+            her.stop()
+        } finally {
+            ContentCodec.myCaps = before
+        }
+    }
+
+    @Test
+    fun aJpegOriginalGoesPackedAndComesOutTheSameFile() = runTest {
+        packing { server, hen, dana, preparer ->
+            val (message, item) = shared(hen)
+            assertEquals(1, preparer.packed)
+            val previews = hen.store.message(message)!!.media!!.items.single().previews.map { it.blob }
+            val blob = server.kept.keys.single { it !in previews }
+            assertEquals(MediaCrypto.sealedSize(originalOf("a").size.toLong() * 4 / 5), server.files.getValue(blob).size.toLong(), "the packed file is what went")
+            dana.messaging.media.openOriginal(message, item)
+            advanceUntilIdle()
+            assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
+            assertContentEquals(originalOf("a"), dana.files.originals[blob])
+
+            // Fetched again after her cache was cleared: the same.
+            dana.messaging.media.clear(sent = false)
+            dana.files.deleteOriginal(blob)
+            dana.messaging.media.openOriginal(message, item)
+            advanceUntilIdle()
+            assertContentEquals(originalOf("a"), dana.files.originals[blob])
+        }
+    }
+
+    @Test
+    fun aJpegGoesAsItIsToAnAppThatDoesntUnpackOrWhenItDoesntComeBackTheSame() = runTest {
+        packing(dana = false) { server, hen, _, preparer ->
+            val (message, _) = shared(hen)
+            assertEquals(0, preparer.packed)
+            val previews = hen.store.message(message)!!.media!!.items.single().previews.map { it.blob }
+            assertEquals(MediaCrypto.sealedSize(originalOf("a").size.toLong()), server.files.getValue(server.kept.keys.single { it !in previews }).size.toLong())
+        }
+        packing { server, hen, dana, preparer ->
+            preparer.packsBadly = true
+            val (message, item) = shared(hen)
+            assertEquals(1, preparer.packed, "packed, checked and left")
+            val previews = hen.store.message(message)!!.media!!.items.single().previews.map { it.blob }
+            val blob = server.kept.keys.single { it !in previews }
+            assertEquals(MediaCrypto.sealedSize(originalOf("a").size.toLong()), server.files.getValue(blob).size.toLong())
+            dana.messaging.media.openOriginal(message, item)
+            advanceUntilIdle()
+            assertContentEquals(originalOf("a"), dana.files.originals[blob])
+        }
+    }
+
+    @Test
+    fun aPackedOriginalGoesUpAgainAsItIsForAnAppThatDoesntUnpack() = runTest {
+        packing { server, hen, dana, _ ->
+            val (message, item) = shared(hen)
+            // Dana went back to an older app, which says so with its next message and then asks.
+            ContentCodec.myCaps = ContentCodec.CAPS_SAID
+            dana.work.async { dana.messaging.sendText("hen", "older now") }.let { advanceUntilIdle(); it.await() }
+            dana.messaging.media.openOriginal(message, item)
+            advanceUntilIdle()
+            // (The first copy, told packed, was enough for this test's Dana; an older app asks because it couldn't open it.)
+            dana.messaging.media.took("hen", "hen", 1, Content())
+            hen.messaging.media.took("dana", "dana", 1, Content(mediaRequest = MediaRequestContent(message, item, MediaPart.ORIGINAL)))
+            advanceUntilIdle()
+            val whole = MediaCrypto.sealedSize(originalOf("a").size.toLong())
+            assertEquals(1, server.files.values.count { it.size.toLong() == whole }, "the JPEG as it is went up too")
+        }
     }
 
     /**

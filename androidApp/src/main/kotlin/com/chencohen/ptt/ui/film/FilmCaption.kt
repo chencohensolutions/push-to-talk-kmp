@@ -109,11 +109,11 @@ internal fun FilmCaptionBox(caption: FilmCaption, written: String, to: String, f
 
 /** The open box, at the bottom of [at], and over it whom it goes to: it rises as the box grows. */
 @Composable
-internal fun FilmCaptionWrite(caption: FilmCaption, to: String, at: FilmBox) {
+internal fun FilmCaptionWrite(caption: FilmCaption, to: String, at: FilmBox, goes: Int = R.string.film_caption_goes) {
     val words = caption.open ?: return
     OwnSides {
         Column(Modifier.at(at), Arrangement.Bottom) {
-            Words(stringResource(R.string.film_caption_goes, to), FilmType.Caption, Modifier.padding(horizontal = 4.dp))
+            Words(stringResource(goes, to), FilmType.Caption, Modifier.padding(horizontal = 4.dp))
             Spacer(Modifier.height(8.dp))
             WriteBox(words, caption::typed, stringResource(R.string.film_caption_hint, to), "film-caption-write", caption::close) {}
         }
