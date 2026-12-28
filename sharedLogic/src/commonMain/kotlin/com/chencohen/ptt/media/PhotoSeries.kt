@@ -247,6 +247,9 @@ class PhotoSeries internal constructor(
     }
 
     companion object {
+        /** The photos and films one message holds; the next one starts a new message. */
+        const val MOST = MediaSharing.MAX_ITEMS
+
         /** How long after its camera closed a series still takes photos ("Add photos" on its message). */
         const val OPEN_MS = 2 * 60_000L
 

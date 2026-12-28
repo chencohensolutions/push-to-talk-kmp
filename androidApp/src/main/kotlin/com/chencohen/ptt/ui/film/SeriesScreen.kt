@@ -78,7 +78,7 @@ import com.chencohen.ptt.film.FilmBox
 import com.chencohen.ptt.film.FilmRoom
 import com.chencohen.ptt.film.HandSlide
 import com.chencohen.ptt.film.SeriesPlaces
-import com.chencohen.ptt.media.MediaSharing
+import com.chencohen.ptt.media.PhotoSeries
 import com.chencohen.ptt.media.PhotoStep
 import com.chencohen.ptt.media.SeriesPhoto
 import com.chencohen.ptt.media.SeriesView
@@ -287,7 +287,7 @@ private fun Counts(places: SeriesPlaces, view: SeriesView, coming: Int, online: 
         if (going > 0 && !online) Told((if (parts.isEmpty()) "" else " · ") + stringResource(R.string.series_waiting, going), ink = FilmColors.Warning)
         if (failed > 0) Told((if (parts.isEmpty()) "" else " · ") + stringResource(R.string.series_failed, failed), ink = FilmColors.Warning)
         Spacer(Modifier.weight(1f))
-        if (view.inMessage > 0) Told(stringResource(R.string.series_of, view.inMessage, MediaSharing.MAX_ITEMS))
+        if (view.inMessage > 0) Told(stringResource(R.string.series_of, view.inMessage, PhotoSeries.MOST))
     }
 }
 
