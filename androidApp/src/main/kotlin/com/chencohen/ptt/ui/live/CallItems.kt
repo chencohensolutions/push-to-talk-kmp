@@ -129,19 +129,27 @@ internal fun CallShell(look: CallLook, fullT: Float, call: Boolean, onTap: () ->
 /**
  * One person in the call: their face in its ring (glowing with the voice), on a tile's ground in the card, their
  * [video] over it while their camera is on (as far as [CallLook.video]), their name on a tile; a push-only pill: the
- * pill's grey round the face, its ring in their colour.
+ * pill's grey round the face, its ring in their colour. [dashed] (mine while I'm not heard, ChatLive.myRingDashed): the
+ * ring is still grey dashes, which grow until they meet in its colour in one 300 ms move; [unheard]: a crossed bell at
+ * the face's bottom right, someone can't hear me.
  */
 @Composable
 internal fun CallPerson(
     user: String, mine: Boolean, name: String, look: CallLook, ring: Color, level: Float, dragged: Boolean,
     muted: Boolean = false,
+    dashed: Boolean = false,
+    unheard: Boolean = false,
     tag: String = "call-person-${user.ifEmpty { "me" }}",
     /** Their face, [it] dp across (the app's: their avatar). */
     face: @Composable (Float) -> Unit = { Avatar(user, it.coerceAtLeast(1f).dp, name) },
     video: @Composable (Modifier) -> Unit,
 ) {
     val lift by animateFloatAsState(if (dragged) 1f else 0f, tween(150), label = "lift")
-    val voice by animateFloatAsState(level.coerceIn(0f, 1f), tween(if (level > 0f) 90 else 220), label = "voice")
+    val loud by animateFloatAsState(level.coerceIn(0f, 1f), tween(if (level > 0f) 90 else 220), label = "voice")
+    val joined by animateFloatAsState(if (dashed) 0f else 1f, tween(300), label = "ring joins")
+    // Not heard: no glow with my voice.
+    val voice = loud * joined
+    val drawn = lerp(LibraryColors.Muted, ring, joined)
     val shape = RoundedCornerShape(look.corner.dp)
     val tileGround = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFDCDAE0) else Color(0xFF30353A)
     val face = CallCard.faceSize(look.rect())
@@ -160,7 +168,8 @@ internal fun CallPerson(
     ) {
         if (look.ring > 0f) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = look.ring }.clip(shape).background(pillGrey()).drawBehind {
-                drawCircle(ring, radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                val r = size.minDimension / 2 - 2.dp.toPx()
+                drawCircle(drawn, radius = r, style = joiningStroke(2.5.dp.toPx(), r, joined))
             })
         }
         if (look.mark > 0f) Box(Modifier.fillMaxSize().clip(shape).graphicsLayer { alpha = look.mark }.background(tileGround))
@@ -174,10 +183,18 @@ internal fun CallPerson(
                     drawCircle(ring.copy(alpha = 0.35f * voice * (1 - g / (glow + 0.01f))), radius = r + g, style = Stroke(2.dp.toPx()))
                     g -= 1.5.dp.toPx()
                 }
-                drawCircle(ring.copy(alpha = 0.55f + 0.45f * voice), radius = r - 1.dp.toPx(), style = Stroke((1.5f + 2f * voice).dp.toPx()))
+                // On a push pill the dashes are the outer ring's alone.
+                val inner = (0.55f + 0.45f * maxOf(voice, 1f - joined)) * (1f - look.ring * (1f - joined))
+                drawCircle(drawn.copy(alpha = inner), radius = r - 1.dp.toPx(), style = joiningStroke((1.5f + 2f * voice).dp.toPx(), r - 1.dp.toPx(), joined))
             }.padding(3.dp),
             contentAlignment = Alignment.Center,
         ) { face(faceDp - 6f) }
+        Box(Modifier.size((faceDp + 10f * look.ring).dp).graphicsLayer { alpha = 1f - look.video }) {
+            com.chencohen.ptt.ui.talk.HearBadge(
+                if (unheard) com.chencohen.ptt.talk.Hear.SILENT else com.chencohen.ptt.talk.Hear.OK, (14f + 3f * look.ring).dp,
+                Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomRight).testTag("call-unheard"),
+            )
+        }
         if (look.video > 0.01f) Box(Modifier.fillMaxSize().clip(shape).graphicsLayer { alpha = look.video }) { video(Modifier.fillMaxSize()) }
         if (look.mark > 0.05f && look.h > 60f) {
             Text(
@@ -191,6 +208,43 @@ internal fun CallPerson(
                 Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Color(0x99000000), CircleShape),
                 contentAlignment = Alignment.Center,
             ) { Icon(LibraryIcons.MicOff, null, tint = Color.White, modifier = Modifier.size(12.dp)) }
+        }
+    }
+}
+
+/** A ring of radius [r] as 12 dashes that lengthen until they meet: [joined] 0 dashes, 1 one solid ring. */
+private fun joiningStroke(width: Float, r: Float, joined: Float): Stroke {
+    if (joined >= 1f || r <= 0f) return Stroke(width)
+    val period = (2 * Math.PI * r / 12).toFloat()
+    val on = period * (0.6f + 0.4f * joined)
+    return Stroke(width, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(on, period - on)))
+}
+
+/**
+ * Under my face in a group's call or push (2026-12-28, hen's B): who can't hear me, a small face each in grey dashes with
+ * their reason's badge ([unheard], ChatLive.unheard), at most CallCard.UNHEARD_MAX and then "+N". It fades in and out,
+ * and stands at [look] (CallCard.unheardRow).
+ */
+@Composable
+internal fun UnheardFaces(look: com.chencohen.ptt.talk.live.LiveRect?, unheard: Map<String, com.chencohen.ptt.talk.Hear>, tag: String) {
+    // Kept as last shown while it goes.
+    val last = remember { arrayOfNulls<Pair<com.chencohen.ptt.talk.live.LiveRect, Map<String, com.chencohen.ptt.talk.Hear>>>(1) }
+    if (look != null) last[0] = look to unheard
+    val (at, who) = last[0] ?: return
+    val x by animateFloatAsState(at.x, tween(300, easing = FastOutSlowInEasing), label = "unheard x")
+    val y by animateFloatAsState(at.y, tween(300, easing = FastOutSlowInEasing), label = "unheard y")
+    // From unseen, so its first showing fades in too.
+    val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    shown.targetState = look != null
+    androidx.compose.animation.AnimatedVisibility(
+        shown, Modifier.offset(x.dp, y.dp),
+        enter = androidx.compose.animation.fadeIn(tween(220)), exit = androidx.compose.animation.fadeOut(tween(220)),
+    ) {
+        Row(Modifier.testTag(tag), horizontalArrangement = Arrangement.spacedBy(CallCard.UNHEARD_GAP.dp), verticalAlignment = Alignment.CenterVertically) {
+            who.entries.take(CallCard.UNHEARD_MAX).forEach { (user, why) ->
+                androidx.compose.runtime.key(user) { com.chencohen.ptt.ui.contacts.UnheardFace(user, why) }
+            }
+            if (who.size > CallCard.UNHEARD_MAX) Text("+${who.size - CallCard.UNHEARD_MAX}", color = LibraryColors.Muted, style = LibraryType.Small, maxLines = 1)
         }
     }
 }

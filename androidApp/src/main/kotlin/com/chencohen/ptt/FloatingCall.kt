@@ -134,13 +134,25 @@ internal object FloatingCall {
 
     /** What the floating window will show in a moment ([next], main thread): the pill drawn now takes its chip from it already. */
     fun ahead(next: com.chencohen.ptt.talk.live.FloatingView) {
+        coming = next
         if (window != null) floatingNow = next
+    }
+
+    /**
+     * Worked out ([ahead]) and not drawn by the floating window yet: a [sync] meanwhile goes by it. By the view drawn
+     * last, which still had their voice and no chip, their pill left as they stopped and came back (2026-12-28).
+     */
+    private var coming: com.chencohen.ptt.talk.live.FloatingView? = null
+
+    /** The floating window's own view is the newest again (FloatingWindows.floating was set). */
+    fun caughtUp() {
+        coming = null
     }
 
     /** As the floating window stands now (main thread): shown for its call, or gone. */
     fun sync(context: Context) {
         val app = context.applicationContext
-        val view = FloatingWindows.floating
+        val view = coming ?: FloatingWindows.floating
         val bar = view.bar
         // The floating chat stands in for the bar while it shows (its chat's call drawn in it, CallInChat).
         val floatingChat = FloatingWindows.frontNow.floatingChat

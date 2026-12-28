@@ -445,6 +445,37 @@ class LiveViewTest {
     }
 
     @Test
+    fun myFaceSaysTheyCantHearMeInTheRoomOrNotHeldOrHandsFree() {
+        // 2026-12-28, hen: "why is there text behind the pill", then "B: No text, your face shows it".
+        fun live(talk: TalkUiState, hear: Hear, chat: String = "testbot", more: Map<String, Hear> = emptyMap()) =
+            ChatLive.of(chat, talk, LiveInputs(LiveMe("hen", 1), 2_000, hears = { mapOf("testbot" to hear) + more }))
+        val held = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))
+        val silent = live(held, Hear.SILENT)
+        assertTrue(silent.unheardBy.isEmpty(), "not in the room")
+        assertEquals(mapOf("testbot" to Hear.SILENT), silent.unheard)
+        assertTrue(silent.myRingDashed)
+        assertEquals("m1", silent.cantHearBuzz)
+        val free = held.copy(myHandsFreeSince = mapOf("testbot" to 1_500L))
+        assertTrue(live(free, Hear.SILENT).myRingDashed, "hands-free too")
+        assertNull(live(free, Hear.SILENT).cantHearBuzz, "no finger to buzz")
+        assertTrue(!live(free, Hear.OK).myRingDashed)
+        assertTrue(live(TalkUiState(), Hear.SILENT).unheard.isEmpty(), "nothing while I don't push")
+        // What they told of this push comes before their phone's state.
+        val told = held.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.SAVED_IN_CALL)))
+        assertEquals(mapOf("testbot" to Hear.IN_CALL), live(told, Hear.OK).unheard)
+        val asleep = held.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.SAVED_ASLEEP)))
+        assertEquals(mapOf("testbot" to Hear.SILENT), live(asleep, Hear.OK).unheard)
+        // A group: they are named, my ring is my own once those who can hear do.
+        val group = TalkUiState(
+            own = OwnTalk("#g", "m2", TalkPhase.TALKING, 1_500),
+            heard = mapOf("m2" to mapOf("dana" to HeardStatus.HEARING)),
+        )
+        val some = live(group, Hear.DND, "#g", mapOf("dana" to Hear.OK))
+        assertEquals(mapOf("testbot" to Hear.DND), some.unheard)
+        assertTrue(!some.myRingDashed)
+    }
+
+    @Test
     fun myFaceStaysGreyDashesInTheRoomUntilMyMicrophoneIsSending() {
         // 2026-12-01, hen: "grey dashes circle until the microphone is on and livekit sending audio", prewarm on or off.
         val pushing = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))

@@ -638,8 +638,8 @@ private fun ConversationScreenIn(
                 }
                 when {
                     embedded && embeddedHeader != null -> Box(Modifier.seeThrough(seeThrough)) { embeddedHeader() }
-                    group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing, thread = threadBack, threadSubtitle = pageSubtitle)
-                    else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty(), thread = threadBack, threadSubtitle = pageSubtitle)
+                    group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing, thread = threadBack, threadSubtitle = pageSubtitle, unheard = here.unheard.keys)
+                    else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty(), thread = threadBack, threadSubtitle = pageSubtitle, unheard = here.unheard.isNotEmpty(), told = here.told[user] ?: 0)
                 }
             }
         }
@@ -737,9 +737,15 @@ private fun ConversationScreenIn(
             val myUrgent = here.mine?.urgent == true
             // Their voice turning into video: their pill stays a moment after the voice ends, so their video, starting
             // right after, grows out of it instead of the pill leaving and a box coming.
+            // Only a pill this row drew: one the call at the top drew has left there, and held here it came back in this
+            // row for the rest of the moment and left again (2026-12-28, hen: "the pill fade out and comes back again and exit").
             var theirVoiceHeld by remember(user) { mutableStateOf<VoiceSide?>(null) }
-            LaunchedEffect(theirVoice) {
-                if (theirVoice != null) theirVoiceHeld = theirVoice
+            // The call at the top draws this chat's people (below, where the row is drawn). Their push still playing after
+            // they stopped counts too, as over other apps: one pill until its sound ends.
+            val callOnTop = com.chencohen.ptt.talk.live.CallOfLive.onTop(com.chencohen.ptt.talk.live.CallOfLive.withPlaying(here)) ||
+                com.chencohen.ptt.ui.live.CallTopRoom.chat == user
+            LaunchedEffect(theirVoice, callOnTop) {
+                if (theirVoice != null) theirVoiceHeld = theirVoice.takeIf { !callOnTop }
                 else {
                     // Only long enough for their video burst to follow a slide up (2026-11-25, hen: released, and
                     // still shown live here for 3 s).
@@ -793,7 +799,6 @@ private fun ConversationScreenIn(
             // moment (a renewal's gap, CallHold) though this chat's own state no longer says so.
             // Every screen (2026-12-09, hen: "move them all"): the floating chat's split card and its drawer too, where
             // the call over other apps (FloatingCall, under the bar) or the drawer's own (CallInChat) draws it.
-            val callOnTop = com.chencohen.ptt.talk.live.CallOfLive.onTop(here) || com.chencohen.ptt.ui.live.CallTopRoom.chat == user
             if (callOnTop) {
                 // The call draws it.
             } else if (liveElsewhere) {
@@ -833,19 +838,6 @@ private fun ConversationScreenIn(
                     myUrgent = myUrgent,
                 ) }
                 // No "Full screen" button under the panel any more (2026-12-01, hen: "remove the full screen button").
-            }
-            if (!liveElsewhere) {
-                // Who can hear me while I push (2026-11-25, hen): under my pill, from what they told of this push, else
-                // their presence.
-                val ownNow = here.mine
-                val hearOf = com.chencohen.ptt.ui.talk.LocalHear.current
-                val told = ownNow?.let { talk.heard[it.clip] }.orEmpty()
-                val listeners = if (group == null) {
-                    listOf(com.chencohen.ptt.ui.talk.PushListener(user, contact?.name ?: user, hearOf(user), told[user] ?: 0))
-                } else {
-                    group.members.map { m -> com.chencohen.ptt.ui.talk.PushListener(m, m, hearOf(m), told[m] ?: 0) }
-                }
-                com.chencohen.ptt.ui.talk.PushHearChip(ownNow?.clip, listeners, group != null)
             }
         }
         if (contact?.changedKey != null) {
@@ -3498,7 +3490,11 @@ private val HEADER_FACE = 44.dp
 private val GROUP_PICTURE = 40.dp
 
 @Composable
-private fun Header(user: String, contact: Contact?, header: ConversationHeader, actions: ConversationActions, canTalk: Boolean, here: Boolean = false, thread: (() -> Unit)? = null, threadSubtitle: String? = null) {
+private fun Header(
+    user: String, contact: Contact?, header: ConversationHeader, actions: ConversationActions, canTalk: Boolean, here: Boolean = false, thread: (() -> Unit)? = null, threadSubtitle: String? = null,
+    /** I push and they can't hear it (ChatLive.unheard), and what they told of it (HeardStatus): why lights up here. */
+    unheard: Boolean = false, told: Int = 0,
+) {
     // Their face's ring (2026-11-25, hen: "ring only, no new words"): solid while they're on this chat's screen, dashed
     // while they're in its talk room (ready to hear) without it on screen, none otherwise.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -3550,7 +3546,12 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                     Text(threadSubtitle ?: stringResource(R.string.chat_thread), color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                 } else {
                     // Can't hear now (2026-11-25, hen): "Do Not Disturb", "Silent · hears it later", "In a call".
-                    val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user), com.chencohen.ptt.ui.talk.LocalDismissedUntil.current(user))
+                    // White while I push and they can't hear it (2026-12-28, hen's B: this line says why, no notice under
+                    // my pill), also a reason only this push told of (asleep, low battery).
+                    val hearOf = com.chencohen.ptt.ui.talk.LocalHear.current(user)
+                    val hearNow = com.chencohen.ptt.ui.talk.hearLine(hearOf, com.chencohen.ptt.ui.talk.LocalDismissedUntil.current(user))
+                        ?: if (unheard) com.chencohen.ptt.ui.talk.hearReason(told, hearOf) else null
+                    val hearInk by androidx.compose.animation.animateColorAsState(if (unheard) LibraryColors.OnBackground else LibraryColors.Muted, androidx.compose.animation.core.tween(220), label = "why ink")
                     // Their shared battery beside it: at 10% or less (2026-11-30, hen: "show indicator in chat screen"), or
                     // always with the chat's "Show their battery in the chat header" on (2026-12-01).
                     val headerSaving = com.chencohen.ptt.ui.talk.LocalChatSaving.current?.takeIf { it.saving.savers.isNotEmpty() }
@@ -3567,7 +3568,7 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                         androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf("") }
                             if (hearNow != null) shown[0] = hearNow
-                            Text(shown[0], color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
+                            Text(shown[0], color = hearInk, style = LibraryType.Caption, maxLines = 1)
                         }
                         if (headerSaving != null) com.chencohen.ptt.ui.talk.SavingLine(user, headerSaving)
                         androidx.compose.animation.AnimatedVisibility(headerBattery != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
@@ -3600,7 +3601,11 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
 /** Voice call and video call, Signal's way, before Talk. */
 
 @Composable
-private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk: Boolean, chat: String = "", here: Set<String> = emptySet(), thread: (() -> Unit)? = null, threadSubtitle: String? = null) {
+private fun GroupHeader(
+    group: GroupChat, actions: ConversationActions, canTalk: Boolean, chat: String = "", here: Set<String> = emptySet(), thread: (() -> Unit)? = null, threadSubtitle: String? = null,
+    /** Who can't hear my push now (ChatLive.unheard): the count lights up. */
+    unheard: Set<String> = emptySet(),
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
     val inRoom = if (live.room == chat) live.present else emptySet()
@@ -3618,8 +3623,11 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 // "2 of 4 can hear now" while someone can't (2026-11-25, hen), else the group's own line.
                 val hearOf = com.chencohen.ptt.ui.talk.LocalHear.current
                 val hears = group.members.map(hearOf)
-                val cant = hears.any { com.chencohen.ptt.ui.talk.cantHearNow(it) }
-                val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
+                val cant = unheard.isNotEmpty() || hears.any { com.chencohen.ptt.ui.talk.cantHearNow(it) }
+                // One who told my push was saved doesn't count as hearing it.
+                val (can, _) = com.chencohen.ptt.talk.CanHearRules.canHearCount(group.members.filter { it !in unheard }.map(hearOf))
+                val all = group.members.size
+                val lineInk by androidx.compose.animation.animateColorAsState(if (thread == null && unheard.isNotEmpty()) LibraryColors.OnBackground else LibraryColors.Muted, androidx.compose.animation.core.tween(220), label = "count ink")
                 // "With Sharon" while someone here is next to me (Together.kt, 2026-12-10, hen).
                 val togetherHere = com.chencohen.ptt.ui.talk.LocalTogether.current
                 val names = LocalMemberNames.current
@@ -3631,7 +3639,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 } else Text(
                     if (thread != null) (threadSubtitle ?: stringResource(R.string.chat_thread)) else if (cant) stringResource(R.string.hear_group_count, can, all)
                     else if (with.isNotEmpty()) stringResource(R.string.together_with, with.joinToString(", ")) else group.line,
-                    color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1,
+                    color = lineInk, style = LibraryType.Caption, maxLines = 1,
                 )
             }
             MemberFaces(group.members, here, inRoom)

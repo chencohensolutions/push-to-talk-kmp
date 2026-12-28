@@ -1336,8 +1336,11 @@ fun HomeApp(
             val callKeep = remember { com.chencohen.ptt.talk.live.CallChatKeep() }
             var callTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             val openChat = chatPage?.removePrefix("chat/")
+            // The open chat's push still playing after they stopped keeps its pill until its sound ends, as over other
+            // apps (CallOfLive.withPlaying): it left, and the chat's own row drew it again (2026-12-28).
+            fun heard(c: String) = liveNow.chat(c).let { if (c == openChat) com.chencohen.ptt.talk.live.CallOfLive.withPlaying(it) else it }
             val found = messagingState.fullScreen?.chat
-                ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.onTop(liveNow.chat(it)) }
+                ?: openChat?.takeIf { com.chencohen.ptt.talk.live.CallOfLive.onTop(heard(it)) }
                 // A push alone too, as in the UI lab, unless the floating bar draws it over this screen.
                 ?: com.chencohen.ptt.talk.live.CallOfLive.shown(liveNow, pushes = com.chencohen.ptt.FloatingWindows.floating.bar == null)
             // A call gone for their renewal's gap stays a moment (CallChatKeep); never after a hang-up or my own Stop alone.
@@ -1346,7 +1349,7 @@ fun HomeApp(
                 found, callNow,
                 theirs = { com.chencohen.ptt.talk.live.CallChatKeep.theirs(liveNow.chat(it)) },
                 keepable = { !com.chencohen.ptt.talk.live.CallChatKeep.over(liveNow.chat(it), callNow) },
-                over = { com.chencohen.ptt.talk.live.CallChatKeep.ended(liveNow.chat(it), callNow) },
+                over = { com.chencohen.ptt.talk.live.CallChatKeep.ended(heard(it), callNow) },
             )
             LaunchedEffect(callKeep.holding, callTick) {
                 if (callKeep.holding) { kotlinx.coroutines.delay(callKeep.nextLook(System.currentTimeMillis())); callTick++ }
@@ -1402,7 +1405,7 @@ fun HomeApp(
                 } ?: (androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value + 64f)
                 com.chencohen.ptt.ui.live.CallTop(
                     chat = callChat,
-                    live = liveNow.chat(callChat),
+                    live = heard(callChat),
                     title = chatName(callChat),
                     nameOf = nameOf,
                     line = line,

@@ -309,7 +309,9 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   either direction; it comes and goes in one move (scale with fade).
 - **Header line**: "Do Not Disturb", "Silent · hears it later", "In a call" (typing… comes first). A group: "2 of 4 can
   hear now" while someone can't.
-- **While pushing** (2026-11-26, hen: "show only when not hearing"): a grey chip under my pill for each one who can't
+- **While pushing** in a chat (2026-12-28, hen's B): no words; my face shows it and the header's line turns white
+  ([conversation.md](conversation.md), "Can't hear me, on my own face").
+- **While pushing on the Talk tab** (2026-11-26, hen: "show only when not hearing"): a grey chip in the row for each one who can't
   hear it now, "Sharon can't hear now · Do Not Disturb · saved" (a group: "testbot · Do Not Disturb · gets it later"),
   with one short buzz when the first shows. Nothing while everyone hears; no "is hearing you". One who stops hearing
   mid-push drops in, one who hears again leaves, each in one move. The labels on my bubbles stay as they are.
@@ -612,8 +614,8 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
 - **Urgent breaks through**: an urgent push plays despite a dismissal (`HEARD_URGENT_DISMISSED`); Do Not Disturb still
   needs the contact's "Let urgent pushes through", as before.
 - **Talker**: told end to end (Content `talkDismissed`, seconds left; 0 on Undo). Their face shows a clock badge, the
-  header says "Dismissed you · 4:12" counting down, the side target is the urgent bell, and while pushing the grey
-  chip says "hen can't hear now · Dismissed you · 4:12 · saved". Bubbles say "Saved: dismissed" or "URGENT ✓ Heard
+  header says "Dismissed you · 4:12" counting down (white while pushing), the side target is the urgent bell, and on the
+  Talk tab the grey chip says "hen can't hear now · Dismissed you · 4:12 · saved". Bubbles say "Saved: dismissed" or "URGENT ✓ Heard
   though dismissed". It ends by itself at the 5 minutes.
 - **Groups**: per member. A dismissal quiets that group for the one who dismissed; every member's phone shows them as
   dismissed there; their one-to-one chats aren't touched.
