@@ -1931,7 +1931,11 @@
 "film_viewer_missing" = "%1$ld MB not downloaded";
 "film_tap_to_hear" = "Tap to hear";
 "film_heard" = "Sound on";
-"film_more_watching" = "and %1$ld more";
+"film_hear" = "Hear pushes aloud";
+"film_hear_note" = "On this phone’s speaker. Their voice gets into the film too.";
+"film_hear_on" = "Pushes play aloud";
+"film_hear_off" = "Pushes are silent";
+"film_viewer_short" = "%1$@ s";
 "film_comments" = "Comments on the picture";
 "film_comments_note" = "Hidden, the button at the side says who wrote";
 "film_comments_hide" = "Hide the comments";
@@ -1946,7 +1950,6 @@
 "film_caption_goes" = "Goes to %1$@ with the film";
 "film_caption_told" = "Goes with the film · tap to change";
 "film_caption_clear" = "Remove the message";
-"film_more_behind" = "+%1$ld · up to %2$@ s behind";
 "film_nobody" = "Nobody is watching now";
 "film_flip" = "Turn to the other camera";
 "film_cant_flip" = "The other camera didn't start.";

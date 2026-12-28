@@ -24,6 +24,7 @@ data class FilmExposure(val iso: Int, val shutter: Long)
  * [soundBitrate]: the original's sound. [placed]: where it is filmed goes into both films and the photos.
  * What each starts as is what hen had set on their own phone (2026-12-22: "make all current camera as default").
  * [whole]: the screen shows all of the picture, not filled by it.
+ * [hear]: who pushes in the chat it goes to live plays on this phone's speaker (hen, 2026-12-28: "also the streamer").
  * [clean]: the camera's own grain is cleaned out of photos (hen, 2026-12-28: "make it optional, the cleaning on or off").
  * [live]: the live film is made too; off, only the original is filmed (hen, 2026-12-22: "record video without streaming").
  */
@@ -33,6 +34,7 @@ data class FilmChoice(
     val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.OPTICAL,
     val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = true, val soundBitrate: Int = 512_000,
     val placed: Boolean = true, val live: Boolean = true, val whole: Boolean = false, val clean: Boolean = true,
+    val hear: Boolean = true,
 ) {
     /** Everything written while filming, in bits a second: both films (the test keeps the live one too) and their sound. */
     val written: Long get() = 0L + originalBitrate + soundBitrate + if (live) liveBitrate + liveSound else 0

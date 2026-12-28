@@ -19,6 +19,7 @@ class FilmKept(context: Context) {
             steady = steady() ?: it.steady, natural = natural(it.natural),
             soundBitrate = prefs.getInt("soundBitrate", it.soundBitrate), placed = prefs.getBoolean("placed", it.placed),
             whole = prefs.getBoolean("whole", it.whole), clean = prefs.getBoolean("clean", it.clean),
+            hear = prefs.getBoolean("hear", it.hear),
         )
     }
 
@@ -39,6 +40,7 @@ class FilmKept(context: Context) {
     fun keepPhotos(choice: FilmChoice) = prefs.edit {
         putBoolean("clean", choice.clean)
         putBoolean("placed", choice.placed)
+        putBoolean("hear", choice.hear)
     }
 
     fun keep(choice: FilmChoice) = prefs.edit {
@@ -52,6 +54,7 @@ class FilmKept(context: Context) {
         putInt("soundBitrate", choice.soundBitrate)
         putBoolean("placed", choice.placed)
         putBoolean("whole", choice.whole)
+        putBoolean("hear", choice.hear)
     }
 
     /** [SoundProbe]'s finding; null: not listened yet. */

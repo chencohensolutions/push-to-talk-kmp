@@ -2049,7 +2049,11 @@
     <string name="film_viewer_missing">%1$d MB not downloaded</string>
     <string name="film_tap_to_hear">Tap to hear</string>
     <string name="film_heard">Sound on</string>
-    <string name="film_more_watching">and %1$d more</string>
+    <string name="film_hear">Hear pushes aloud</string>
+    <string name="film_hear_note">On this phone’s speaker. Their voice gets into the film too.</string>
+    <string name="film_hear_on">Pushes play aloud</string>
+    <string name="film_hear_off">Pushes are silent</string>
+    <string name="film_viewer_short">%1$s s</string>
     <string name="film_comments">Comments on the picture</string>
     <string name="film_comments_note">Hidden, the button at the side says who wrote</string>
     <string name="film_comments_hide">Hide the comments</string>
@@ -2064,7 +2068,6 @@
     <string name="film_caption_goes">Goes to %1$s with the film</string>
     <string name="film_caption_told">Goes with the film · tap to change</string>
     <string name="film_caption_clear">Remove the message</string>
-    <string name="film_more_behind">+%1$d · up to %2$s s behind</string>
     <string name="film_nobody">Nobody is watching now</string>
     <string name="film_flip">Turn to the other camera</string>
     <string name="film_cant_flip">The other camera didn\'t start.</string>

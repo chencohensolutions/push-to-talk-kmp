@@ -22,8 +22,11 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
   to the heat where it slows the phone down hard (100%). Read every ten seconds, orange from 90% or once Android itself warns. What a phone
   doesn't say is left out. The rule is `film/FilmHeat.kt`, tested; the tag `film-heat`.
 - **Who watches, and how far behind the stage** (hen, 2026-12-22: "i want to be able to see each user that viewing with the delay he watch"):
-  under that, a line each, "Dana · 1.8 s behind", in plain words; four at most, the rest are counted, and the card under the time has them all.
-  Someone who went back shows "4:50 behind", someone who paused "Paused". A phone that watches says where in the film it is when that
+  under that, one solid bar that never dims, a small face and a delay for each (hen, 2026-12-28: "i want to see who connected with small face and the
+  delay, and don't make this half transparent"; Fable's design A, project files `live-viewers/`): "1.8 s" in white, orange from 5 seconds, a grey clock "4:50" for
+  who went back a minute or more, a pause sign for who paused. Four faces sideways, three upright (two while someone pushes, who needs the other side), in the order they came;
+  the rest are "+8". Who just came shows their name and a teal ring for 3 seconds, who just left their name struck (`media/live/WatchFaces.kt`, tested; `ui/film/FilmWatchers.kt`).
+  A tap opens the card under the time, which has everyone by name, "1.8 s behind". A phone that watches says where in the film it is when that
   changes and every ten seconds (`WatchingContent`, end to end, live only; `media/live/LiveViewers.kt`), and one not heard of for 25 seconds is gone.
   Who hides being online isn't shown, nor who has an older app.
   Beside it is **how many MB of the film their phone hasn't downloaded** (hen, 2026-12-22: "i want also to know how much mb each user missed
@@ -34,12 +37,15 @@ edge can't end it. What was chosen is remembered (`FilmKept`), but never that th
   neither the floating window nor a heads-up notification comes for them (`OnFilm`). One is large (72 by 96, with a ring in their colour and their time), two more are small
   beside it, the rest are counted. The first with a picture is the large one and stays until they stop; a tap on a small picture makes it the large one
   (`media/live/LivePushes.kt`, tested). A voice alone is a face. In a group a picture that comes only by the clips is a face until the talk room has it.
-  Without earphones their sound is off, because the phone's speaker is beside its microphone and their voice would be in both films: a crossed speaker is on
-  the large one, and a tap on it turns the sound on, another off. The sound is the chat's: all who push there or none. It stays on through their renewals
-  and for 10 seconds after, then the next push is silent again. With wired or Bluetooth earphones it plays at once (Android says a Bluetooth speaker the same way, so
-  it plays there too). A push never heard stays unheard in its chat, to play later, with a silent notice, and its talker sees what they see for a phone on silent.
+  **Hear pushes aloud** (`film-hear`; hen, 2026-12-28: "all the users should hear it on speakers, also the streamer ... it should enabled by default"; before that they were
+  silent until a tap): who pushes in the chat the film goes to live plays on this phone's speaker at once. The speaker is beside the microphone, so their voice is in both films too,
+  and who watches hears it again about two seconds later, through the film; the switch says so. It is before filming under **Stream live**, in the card under the time, and a tap on
+  who pushes turns it, which their picture shows by a speaker or a crossed one. It stays as it was left. Off, a push never heard stays unheard in its chat, to play later, with a silent notice, and
+  its talker sees what they see for a phone on silent. With wired or Bluetooth earphones pushes always play and there is nothing to turn (Android says a Bluetooth speaker the same way).
+  **What a push said is a comment on the film** (hen, 2026-12-28: "it should sent as a reply"): its words, which the talker's phone sends, are a reply in the film's thread with a small microphone,
+  so who films reads them on the picture and no notification comes for them. Any push that was said in the chat while the film was live, also by who doesn't watch it (`LiveComments.filmed`).
   While the camera is open talk plays as media, not on the call volume, so the phone's sound isn't turned to a call's under the film's microphone. The rules are `talk/FilmHush.kt`.
-  A push in another chat, and any push while only the original is filmed, shows in the floating row over the camera as over any other app.
+  A push in another chat, and any push while only the original is filmed, shows in the floating row over the camera as over any other app, silent until a tap unless earphones are on.
 - **The live quality** goes between 5, 3 and 1.5 Mbit/s by itself (`LiveSpeed`): down as soon as the server falls behind, up after 20
   seconds with room for more; the card's choice is the most it may be.
 - **A lost connection loses nothing.** The film is sealed into a file here and goes up from there, so the server falls behind and

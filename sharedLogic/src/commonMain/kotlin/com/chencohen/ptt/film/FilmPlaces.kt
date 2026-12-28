@@ -122,7 +122,7 @@ class FilmPlaces(val width: Float, val height: Float, left: Float, top: Float, r
         val list = if (wide) FilmBox(start + 132, low - 172, minOf(276f, end - 324 - start - 132), 164f) else FilmBox(start, low - 408 - up, 276f, 132f)
         val push = if (wide) FilmBox(start, low - 168, 72f, 96f) else FilmBox(end - 84, row3 + 26, 72f, 96f)
         val small = List(2) { FilmBox(if (wide) push.right + 4 else push.x - 48, push.y + 48 * it, 48f, 48f) }
-        FilmTalkPlaces(list, hide, hide.copy(x = hide.x + 56), push, small, FilmBox(small[0].x, if (wide) push.y - 18 else push.bottom, 48f, 18f))
+        FilmTalkPlaces(list, hide, hide.copy(x = hide.x + 56), push, small, if (wide) FilmBox(small[1].right - 22, small[1].bottom - 18, 26f, 18f) else FilmBox(small[0].x, push.bottom, 48f, 18f))
     }
 
     /** Whether a finger at [along] the slide's way (from the left, or from the top) is at the screen's edge: 1 where more is, -1 where less is. */

@@ -3,15 +3,9 @@ package com.chencohen.ptt.ui.film
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.lifecycle.lifecycleScope
-import com.chencohen.ptt.FloatingWindows
-import com.chencohen.ptt.TalkApp
 import com.chencohen.ptt.filmPhoto
 import com.chencohen.ptt.filmSaved
 import com.chencohen.ptt.liveFilms
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
 /**
  * Film live (docs/screens/film.md): Talk's camera, opened from a chat's + for that chat. What is filmed is seen there while it
@@ -31,17 +25,9 @@ class FilmActivity : ChatCameraActivity() {
         super.onCreate(savedInstanceState)
         // What was in the chat's box goes on here, as the message that goes with the film.
         filmer.caption((savedInstanceState ?: intent.extras)?.getString(CAPTION).orEmpty())
-        // Who pushes in this chat and what is written on the film are on the camera's screen: nowhere else meanwhile.
-        lifecycleScope.launch {
-            filmer.state.map { if (it.filming) it.film else "" }.distinctUntilChanged().collect { film ->
-                if (film.isEmpty()) OnFilm.over() else OnFilm.shows(chat, film)
-                (application as? TalkApp)?.let(FloatingWindows::refloat)
-            }
-        }
     }
 
     override fun onDestroy() {
-        OnFilm.over()
         giveBack()
         super.onDestroy()
     }

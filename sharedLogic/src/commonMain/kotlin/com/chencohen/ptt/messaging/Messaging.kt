@@ -5577,10 +5577,12 @@ internal class Messaging(
     /**
      * My push [clip] in [chat] ended, held, and these are its [words] (2026-12-10, hen: "when i release the push button
      * the message will commit"): a text of mine with the push's voice on its chip ([TextMessage.voice]), sent as any
-     * text (its live draft lands in it over there).
+     * text (its live draft lands in it over there). Said while a film is live here, it is a comment on the film, as what is
+     * written on it is: who films has it on the camera's screen, and no notification comes for it.
      */
     suspend fun sendVoiceText(chat: String, words: String, clip: String, durationMs: Long): TextMessage {
-        val message = TextMessage(newId(), chat, outgoing = true, body = words, at = now(), status = MessageStatus.PENDING, tone = takeTone(chat), voice = VoiceRef(clip, durationMs))
+        val film = com.chencohen.ptt.media.live.LiveComments.filmed(store.messagesWith(chat), now() - durationMs)?.let { replyRef(chat, it.id, it.item) }
+        val message = TextMessage(newId(), chat, outgoing = true, body = words, at = now(), status = MessageStatus.PENDING, replyTo = film, tone = takeTone(chat), voice = VoiceRef(clip, durationMs))
         store.putMessage(message)
         publish()
         return deliver(message)

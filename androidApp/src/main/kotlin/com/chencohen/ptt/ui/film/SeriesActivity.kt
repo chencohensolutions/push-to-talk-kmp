@@ -94,7 +94,7 @@ class SeriesActivity : ChatCameraActivity() {
             state, filmer, view, online, written, edges,
             write = { words = it; seriesWords(context, chat, it) },
             takeBack = { seriesTakeBack(context, chat, it) },
-            hold = ::hold, close = ::finish, picture = picture,
+            hold = ::hold, close = ::finish, light = light, picture = picture,
         )
     }
 
