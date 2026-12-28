@@ -2,6 +2,8 @@ package com.chencohen.ptt.backup
 
 import com.chencohen.ptt.media.MediaCrypto
 import com.chencohen.ptt.media.MediaSharing
+import com.chencohen.ptt.media.OriginalOnServer
+import com.chencohen.ptt.media.PackedOriginal
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.ClipKind
 import com.chencohen.ptt.messaging.Group
@@ -22,7 +24,7 @@ internal class BackupFiles(
     private val nameOf: (chatOrUser: String) -> String,
     /** The key of an item's part, and of its original with its blob when it went up ([MediaSharing]). */
     private val partKey: (item: AttachmentContent, part: com.chencohen.ptt.messaging.PartContent, kind: MediaCrypto.Part) -> ByteArray,
-    private val original: (messageId: String, item: AttachmentContent) -> Pair<String, ByteArray>?,
+    private val original: (messageId: String, item: AttachmentContent) -> OriginalOnServer?,
 ) {
     fun of(m: TextMessage): List<BackupFile> {
         if (m.deleted || m.secret || m.covered || m.status == MessageStatus.PENDING || m.status == MessageStatus.FAILED) return emptyList()
@@ -56,6 +58,10 @@ internal class BackupFiles(
             }
             val caption = item.text.ifBlank { m.media?.caption.orEmpty() }
             val name = nameOf(item, m)
+            val there = original(m.id, item)?.takeIf { MediaSharing.validBlob(it.blob) }
+            // One that went up packed is a JPEG XL there, and Journal gets that file.
+            val packed = there?.packing
+            val fileName = if (packed == null) name else name.substringBeforeLast('.') + ".jxl"
             val out = mutableListOf<BackupFile>()
             val photo = kind == BackupFile.Kind.PHOTO
             val part = if (photo) item.previews.maxByOrNull { it.width } else item.clip
@@ -63,7 +69,7 @@ internal class BackupFiles(
                 val key = partKey(item, part, if (photo) MediaCrypto.Part.PREVIEW else MediaCrypto.Part.CLIP)
                 // A preview of only a part of the picture is a picture of its own: its original doesn't take its place.
                 val whole = !photo || item.drawnCrop == null
-                val of = if (whole && item.sha256.size == 32 && item.size > 0) BackupFile.Original(hex(item.sha256), item.size, name) else null
+                val of = if (whole && item.sha256.size == 32 && item.size > 0) BackupFile.Original(packed?.sha256 ?: hex(item.sha256), packed?.size ?: item.size, fileName) else null
                 if (key.size == MediaCrypto.KEY_BYTES) {
                     val previewName = name.substringBeforeLast('.') + extension(part.mime, if (photo) ".jxl" else ".mp4")
                     out += file(
@@ -72,8 +78,8 @@ internal class BackupFiles(
                     )
                 }
             }
-            original(m.id, item)?.takeIf { MediaSharing.validBlob(it.first) }?.let { (blob, key) ->
-                out += file(at, blob, key, name, item.mime, kind, caption, item.takenAt, item.width, item.height, if (photo) 0 else item.durationMs)
+            there?.let {
+                out += file(at, it.blob, it.key, fileName, if (packed == null) item.mime else PackedOriginal.MIME, kind, caption, item.takenAt, item.width, item.height, if (photo) 0 else item.durationMs)
             }
             out
         }

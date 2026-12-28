@@ -61,7 +61,7 @@ import kotlin.coroutines.resume
 import kotlin.math.abs
 
 /**
- * The screen of Talk's camera: Film live ([FilmActivity]) and the camera test have it in common. It fills the screen, and
+ * The screen of Talk's camera: Film live ([FilmActivity]), the photo series ([SeriesActivity]) and the camera test have it in common. It fills the screen, and
  * leaving it, or locking the phone, ends the film.
  */
 abstract class FilmCameraActivity : ComponentActivity() {
@@ -164,7 +164,7 @@ abstract class FilmCameraActivity : ComponentActivity() {
         val bottom = maxOf(cut.getBottom(density), if (bars) WindowInsets.navigationBarsIgnoringVisibility.getBottom(density) else 0)
         val edges = FilmEdges(cut.getLeft(density, LayoutDirection.Ltr) / density.density, top / density.density, cut.getRight(density, LayoutDirection.Ltr) / density.density, bottom / density.density)
         val screen = remember { arrayOfNulls<SurfaceView>(1) }
-        FilmScreen(state, filmer, edges, ::film, ::finish, light = { box -> screen[0]?.let { brightness(it, box, density.density) } }) { place ->
+        Screen(state, edges, { box -> screen[0]?.let { brightness(it, box, density.density) } }) { place ->
             AndroidView(
                 factory = { context ->
                     SurfaceView(context).apply {
@@ -180,6 +180,11 @@ abstract class FilmCameraActivity : ComponentActivity() {
             )
         }
     }
+
+    /** What is over the camera's [picture] and where that is: Film live's, unless the camera has its own. */
+    @Composable
+    protected open fun Screen(state: FilmState, edges: FilmEdges, light: suspend (FilmBox) -> Float?, picture: @Composable (Modifier) -> Unit) =
+        FilmScreen(state, filmer, edges, ::film, ::finish, light, picture)
 
     /** How bright the camera's picture is in [box] of the screen, by a few points of it; null when it can't be read now. */
     private suspend fun brightness(picture: SurfaceView, box: FilmBox, density: Float): Float? {
@@ -199,7 +204,7 @@ abstract class FilmCameraActivity : ComponentActivity() {
 
     private fun granted() = WANTED.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-    private fun readTurn() {
+    protected fun readTurn() {
         if (filmer.state.value.filming) return
         filmer.picture.rotation = display?.rotation ?: 0
         filmer.held = (360 - filmer.picture.rotation * 90) % 360

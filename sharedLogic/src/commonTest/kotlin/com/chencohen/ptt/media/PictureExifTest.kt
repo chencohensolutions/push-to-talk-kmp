@@ -5,7 +5,9 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class PictureExifTest {
     // As Android's ExifInterface answers them. A made-up place: the Eiffel Tower.
@@ -71,5 +73,15 @@ class PictureExifTest {
         assertNull(JxlBoxes.exif(jpeg))
         assertEquals(tiff.size + 12, JxlBoxes.jpegHead(tiff)!!.size)
         assertNull(JxlBoxes.jpegHead(ByteArray(70_000)))
+    }
+
+    @Test
+    fun aPackedJpegIsKnownFromAnOrdinaryJpegXl() {
+        val tiff = PictureExif.of(place = true) { said[it] }!!
+        val ordinary = JxlBoxes.withExif(byteArrayOf(0xFF.toByte(), 0x0A, 1, 2, 3), tiff)
+        assertFalse(JxlBoxes.fromJpeg(ordinary))
+        val packed = ordinary.copyOfRange(0, 32) + byteArrayOf(0, 0, 0, 9, 'j'.code.toByte(), 'b'.code.toByte(), 'r'.code.toByte(), 'd'.code.toByte(), 1) + ordinary.copyOfRange(32, ordinary.size)
+        assertTrue(JxlBoxes.fromJpeg(packed))
+        assertFalse(JxlBoxes.fromJpeg(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())))
     }
 }

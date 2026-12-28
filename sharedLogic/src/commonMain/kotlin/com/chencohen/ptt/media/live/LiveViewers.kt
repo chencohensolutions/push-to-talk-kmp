@@ -46,7 +46,7 @@ internal class LiveViewers(private val startedAt: Long, private val now: () -> L
  * What a phone that watches a film says of it: at once when it starts, pauses or jumps, and now and then while it plays on,
  * as who films can work out the rest.
  */
-internal class LiveReport(private val messageId: String, private val now: () -> Long, private val got: () -> Long = { 0 }, private val send: (WatchingContent) -> Unit) {
+internal class LiveReport(private val messageId: String, private val now: () -> Long, private val got: () -> Long = { 0 }, private val itemId: String = "", private val send: (WatchingContent) -> Unit) {
     private var last: WatchingContent? = null
     private var lastAt = 0L
 
@@ -60,7 +60,7 @@ internal class LiveReport(private val messageId: String, private val now: () -> 
             val expected = was.atMs + if (was.moving) passed else 0
             if (moving == was.moving && paused == was.paused && abs(atMs - expected) < DRIFT_MS && passed < EVERY_MS) return
         }
-        val told = WatchingContent(messageId, atMs, moving, paused, got = got())
+        val told = WatchingContent(messageId, atMs, moving, paused, got = got(), item = itemId)
         last = told
         lastAt = at
         send(told)
@@ -70,7 +70,7 @@ internal class LiveReport(private val messageId: String, private val now: () -> 
     fun gone() {
         if (last == null) return
         last = null
-        send(WatchingContent(messageId, gone = true))
+        send(WatchingContent(messageId, gone = true, item = itemId))
     }
 
     companion object {

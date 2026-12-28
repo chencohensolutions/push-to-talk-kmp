@@ -120,6 +120,9 @@ internal object FilmIcons {
     val Pen = icon("M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3.5 3.5L8.5 19 4 20zM14.5 6l3.5 3.5")
     val Answer = icon("M10 6L4.5 11.5 10 17M4.5 11.5H14a5.5 5.5 0 0 1 5.5 5.5v1")
     val NewLine = icon("M19.5 6v5a3 3 0 0 1-3 3H5M9 10l-4 4 4 4")
+    /** A photo's grain cleaned out, and left in it. */
+    val Clean = icon("M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9zM18.5 15.5v5M16 18h5")
+    val NoClean = icon("M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9zM4 4l16.5 16.5")
     val Send = icon("M12 19V5M6 11l6-6 6 6")
     val Silent = icon("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4zM16 9.5l5 5M21 9.5l-5 5")
     val Grow = icon("M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5")

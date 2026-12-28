@@ -2177,4 +2177,47 @@
     <string name="backup_error_server">שרת Talk שלך לא הצליח. יש לנסות שוב מאוחר יותר.</string>
     <string name="backup_unsupported">שרת Talk שלך צריך עדכון</string>
     <string name="backup_unsupported_body">הגרסה הזאת שלו עדיין לא יודעת לגבות ל-Journal</string>
+    <!-- The photo series (docs/screens/series.md; 2026-12-28) -->
+    <string name="chat_attach_series">סדרה</string>
+    <string name="series_first">התמונה הראשונה שולחת את ההודעה. כל תמונה אחריה מצטרפת אליה מעצמה.</string>
+    <string name="series_sends_to">נשלחת אל %1$s</string>
+    <string name="series_waits">תישלח כשיהיה חיבור</string>
+    <string name="series_waiting">%1$d ממתינות לחיבור</string>
+    <string name="series_sent">%1$d נשלחו</string>
+    <string name="series_going">%1$d בדרך</string>
+    <string name="series_failed">%1$d לא נשלחו</string>
+    <string name="series_of">%1$d מתוך %2$d</string>
+    <string name="series_clean">ניקוי</string>
+    <string name="series_on">פעיל</string>
+    <string name="series_clean_on">הרעש מנוקה מהתמונות</string>
+    <string name="series_clean_off">התמונות כפי שהחיישן קלט, עם הרעש</string>
+    <string name="series_message">הודעה</string>
+    <string name="series_goes">נשלחת אל %1$s עם התמונות</string>
+    <string name="series_done">סיום</string>
+    <string name="series_hold">החזקה לשידור</string>
+    <string name="series_hold_told">להחזיק כדי לשדר סרטון אל %1$s. כשמרפים, השידור נגמר.</string>
+    <string name="series_let_go">להרפות לסיום</string>
+    <string name="series_take_back">ביטול התמונה</string>
+    <string name="series_card_sent">נשלחה. עדיין אפשר לבטל אותה.</string>
+    <string name="series_card_going">בדרך</string>
+    <string name="series_card_waits">תישלח כשיהיה חיבור</string>
+    <string name="series_card_failed">לא הצלחנו לשלוח אותה</string>
+    <string name="series_keep">להשאיר</string>
+    <string name="series_remove">הסרה אצל כולם</string>
+    <string name="series_can_grow">אפשר להוסיף עוד</string>
+    <string name="series_add">הוספת תמונות</string>
+    <string name="series_coming">עוד תמונות בדרך מאת %1$s…</string>
+    <string name="film_photo_lost">לא הצלחנו לצלם את התמונה</string>
+    <plurals name="chat_photos">
+        <item quantity="one">תמונה אחת</item>
+        <item quantity="two">שתי תמונות</item>
+        <item quantity="many">%d תמונות</item>
+        <item quantity="other">%d תמונות</item>
+    </plurals>
+    <plurals name="chat_videos">
+        <item quantity="one">סרטון אחד</item>
+        <item quantity="two">שני סרטונים</item>
+        <item quantity="many">%d סרטונים</item>
+        <item quantity="other">%d סרטונים</item>
+    </plurals>
 </resources>

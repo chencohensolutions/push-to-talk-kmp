@@ -24,6 +24,7 @@ data class FilmExposure(val iso: Int, val shutter: Long)
  * [soundBitrate]: the original's sound. [placed]: where it is filmed goes into both films and the photos.
  * What each starts as is what hen had set on their own phone (2026-12-22: "make all current camera as default").
  * [whole]: the screen shows all of the picture, not filled by it.
+ * [clean]: the camera's own grain is cleaned out of photos (hen, 2026-12-28: "make it optional, the cleaning on or off").
  * [live]: the live film is made too; off, only the original is filmed (hen, 2026-12-22: "record video without streaming").
  */
 data class FilmChoice(
@@ -31,7 +32,7 @@ data class FilmChoice(
     val liveBitrate: Int = 5_000_000, val originalBitrate: Int = com.chencohen.ptt.film.FilmRoom.ORIGINAL,
     val colourLock: Boolean = false, val hand: FilmHand = FilmHand(), val steady: FilmSteady = FilmSteady.OPTICAL,
     val spot: FilmSpot? = null, val held: Boolean = false, val natural: Boolean = true, val soundBitrate: Int = 512_000,
-    val placed: Boolean = true, val live: Boolean = true, val whole: Boolean = false,
+    val placed: Boolean = true, val live: Boolean = true, val whole: Boolean = false, val clean: Boolean = true,
 ) {
     /** Everything written while filming, in bits a second: both films (the test keeps the live one too) and their sound. */
     val written: Long get() = 0L + originalBitrate + soundBitrate + if (live) liveBitrate + liveSound else 0
@@ -78,6 +79,13 @@ data class FilmState(
     val takesPictures: Boolean = false,
     val pictures: Int = 0,
     val picture: ImageBitmap? = null,
+    /** Photos asked for and not in the gallery yet. */
+    val coming: Int = 0,
+    /** The photo series' camera: every photo taken since it opened, small, by its address in the gallery. */
+    val shots: Map<String, ImageBitmap?> = emptyMap(),
+    /** The camera's picture is all of its 4:3 sensor, as a photo is; a film has all of it too ([whole]), or 16:9 of it. */
+    val tall: Boolean = false,
+    val whole: Boolean = false,
     /** The sound qualities this phone's encoder can put in a film, of [FilmChoice.SOUNDS]. */
     val sounds: List<Int> = FilmChoice.SOUNDS,
     /** What this camera can steady the pictures with, off among them; it can be changed also while filming. */

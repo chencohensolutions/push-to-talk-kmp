@@ -54,6 +54,9 @@ interface MediaFiles {
 
     fun appendOriginal(blob: String, bytes: ByteArray) = Unit
 
+    /** All that is here of the original [blob] being fetched (a packed one, to unpack it); null: nothing. */
+    fun readPartialOriginal(blob: String): ByteArray? = null
+
     /** The original [blob] is all here and checked: it becomes [originalPath]. */
     fun finishOriginal(blob: String) = Unit
 
@@ -169,6 +172,7 @@ class MemoryMediaFiles : MediaFiles {
 
     override fun originalPath(blob: String): String? = if (blob in originals) "memory:$blob" else null
     override fun partialOriginal(blob: String): Long = partials[blob]?.size?.toLong() ?: 0
+    override fun readPartialOriginal(blob: String): ByteArray? = partials[blob]?.copyOf()
     override fun appendOriginal(blob: String, bytes: ByteArray) {
         partials[blob] = (partials[blob] ?: ByteArray(0)) + bytes
     }

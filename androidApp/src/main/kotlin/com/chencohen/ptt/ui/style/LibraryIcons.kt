@@ -67,6 +67,8 @@ internal object LibraryIcons {
     val Person: ImageVector @Composable @ReadOnlyComposable get() = icon("Person")
     val Group: ImageVector @Composable @ReadOnlyComposable get() = icon("Group")
     val Photo: ImageVector @Composable @ReadOnlyComposable get() = icon("Photo")
+    /** A photo series: one photo over another. */
+    val Series: ImageVector @Composable @ReadOnlyComposable get() = icon("Series")
     val Share: ImageVector @Composable @ReadOnlyComposable get() = icon("Share")
     val Edit: ImageVector @Composable @ReadOnlyComposable get() = icon("Edit")
     val Copy: ImageVector @Composable @ReadOnlyComposable get() = icon("Copy")
@@ -180,6 +182,7 @@ internal object LibraryIcons {
         spec("Moon", S("M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7z"), L("M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7z")),
         spec("Person", S("M12 3.85a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z"), L("M12 3.85a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z"), H("M9.9 7a2.4 2.4 0 0 1 1.5-1.4"), S("M4.4 20.5c.9-3.7 3.9-5.9 7.6-5.9s6.7 2.2 7.6 5.9z"), L("M4.4 20.5c.9-3.7 3.9-5.9 7.6-5.9s6.7 2.2 7.6 5.9")),
         spec("Group", L2("M15.6 4.5a3.6 3.6 0 0 1 0 7"), L2("M18.2 15.3c1.9.9 3 2.7 3.4 5.2"), S("M9 4.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2z"), L("M9 4.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2z"), H("M7.1 7.3a2.2 2.2 0 0 1 1.4-1.3"), S("M2.4 20.5c.7-3.6 3.3-5.6 6.6-5.6s5.9 2 6.6 5.6z"), L("M2.4 20.5c.7-3.6 3.3-5.6 6.6-5.6s5.9 2 6.6 5.6")),
+        spec("Series", L("M7.5 3.5h11a2.5 2.5 0 0 1 2.5 2.5v10"), S("M5.5 7.5h9a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-9a2.5 2.5 0 0 1-2.5-2.5v-8a2.5 2.5 0 0 1 2.5-2.5z"), L("M5.5 7.5h9a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-9a2.5 2.5 0 0 1-2.5-2.5v-8a2.5 2.5 0 0 1 2.5-2.5z"), L("M3.4 18.4l3.6-3.6a1 1 0 0 1 1.4 0l5.2 5.2"), F(circ(13f, 11.4f, 1.3f))),
         spec("Photo", L("M5.5 3.5h13a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5h-13a2.5 2.5 0 0 1-2.5-2.5v-12a2.5 2.5 0 0 1 2.5-2.5z"), S("M3.3 17.7l5-5a1 1 0 0 1 1.4 0l3.8 3.8 2-2a1 1 0 0 1 1.4 0l3.8 3.8v.2a2.5 2.5 0 0 1-2.5 2.5h-13a2.5 2.5 0 0 1-2.2-1.3z"), L("M3.4 17.6l4.9-4.9a1 1 0 0 1 1.4 0l5.6 5.6"), L("M13.6 16.4l1.9-1.9a1 1 0 0 1 1.4 0l3.8 3.8"), F("M15.9 6.75a1.55 1.55 0 1 0 0 3.1a1.55 1.55 0 1 0 0-3.1z")),
         spec("Share", L("M8.5 13.4l7 4.1"), L("M15.5 6.5l-7 4.1"), F("M6 9.1a2.9 2.9 0 1 0 0 5.8a2.9 2.9 0 1 0 0-5.8z"), S("M18 2.25a2.75 2.75 0 1 0 0 5.5a2.75 2.75 0 1 0 0-5.5z"), L("M18 2.25a2.75 2.75 0 1 0 0 5.5a2.75 2.75 0 1 0 0-5.5z"), S("M18 16.25a2.75 2.75 0 1 0 0 5.5a2.75 2.75 0 1 0 0-5.5z"), L("M18 16.25a2.75 2.75 0 1 0 0 5.5a2.75 2.75 0 1 0 0-5.5z")),
         spec("Edit", S("M16.2 3.9a2.05 2.05 0 0 1 2.9 2.9L7.4 18.5l-3.9 1 1-3.9z"), L("M16.2 3.9a2.05 2.05 0 0 1 2.9 2.9L7.4 18.5l-3.9 1 1-3.9z"), L("M14.2 5.9l2.9 2.9"), F("M3.5 19.5l1-3.9 2.9 2.9z", round = true), L("M12.5 20.5h8")),

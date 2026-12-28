@@ -330,14 +330,14 @@ class LiveToFile(fd: FileDescriptor) : LiveTo {
     }
 }
 
-/** Film live's: up to the server while it is filmed, as a message in [chat]. [look]: what it is, given when it began. */
-class LiveToChat(private val films: LiveFilms, private val chat: String, private val most: Int, private val look: (startedMs: Long) -> LiveFilms.Look) : LiveTo {
+/** Film live's: up to the server while it is filmed, as a message in [chat], or ([joins]) in the photo series' one there. [look]: what it is, given when it began. */
+class LiveToChat(private val films: LiveFilms, private val chat: String, private val most: Int, private val joins: Boolean, private val look: (startedMs: Long) -> LiveFilms.Look) : LiveTo {
     /** Null until the encoders said what they make. */
     @Volatile var film: LiveFilm? = null
         private set
 
     override fun begin(header: ByteArray, startedMs: Long) {
-        film = films.begin(chat, look(startedMs), header, most)
+        film = films.begin(chat, look(startedMs), header, most, joins)
     }
 
     override fun part(part: LiveMp4.Fragment) = film?.add(part) ?: Unit

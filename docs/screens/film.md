@@ -240,6 +240,8 @@ a summary line at the end.
   colour. The screen shows the same HDR picture while filming (hen, 2026-12-22: "can the video displayed be accurate?") when the phone's screen
   has HDR; another screen, or Live HDR off, gets an ordinary one. With Live HDR off (or refused) the live film is ordinary,
   from the camera when it can give both kinds together, else made so by `LivePicture`'s shader.
+- **A photo is Ultra HDR and joins the film's message** (2026-12-28; [series.md](series.md) has the photo itself), where the camera gives
+  Ultra HDR beside both films; paused, or with only the original filmed, it goes to the gallery alone. Else:
 - **A photo is HEIC, compressed once** (hen, 2026-12-22: "but do not reencode"). The S25's camera gives apps no HEIC, so `HeicPhoto`
   asks it for the picture before any compression and gives that to the phone's HEIC encoder; `film/PhotoExif.kt` writes its time, place
   and light. A photo is turned as the phone is held when it is taken, also when the film keeps another turn; that is said in both places a HEIC has for

@@ -64,6 +64,16 @@ class Notifications(private val context: Context) : MessageNotifier {
         show(chat, style, listed.size, silent = true, tone = toneOf(listed, chat, listed.lastOrNull()?.author ?: chat))
     }
 
+    override fun photosJoined(contact: Contact?, group: Group?, unread: List<TextMessage>) {
+        val chat = group?.chat ?: contact?.user ?: return
+        // Only the one that is there: swiped away, or never shown (the floating chat has it), it doesn't come.
+        val id = idOf(chat)
+        if (context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.tag == TAG && it.id == id }) return
+        val listed = com.chencohen.ptt.talk.NoticeRules.listed(unread)
+        val style = if (group != null) styleOf(group, listed) else styleOf(contact!!, listed)
+        show(chat, style, listed.size, silent = true, tone = toneOf(listed, chat, listed.lastOrNull()?.author ?: chat))
+    }
+
     /**
      * The quick-reply window takes the message when it shows it (2026-11-23, hen): then no notification, only its sound
      * (MessageAlert); one is posted, silently, if the window closes without a reply or the chat opened. Otherwise (the

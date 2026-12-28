@@ -186,6 +186,13 @@ object JxlBoxes {
         return out.bytes()
     }
 
+    /** Whether [jxl] is a JPEG packed without loss, which unpacks to the same file. */
+    fun fromJpeg(jxl: ByteArray): Boolean {
+        var packed = false
+        if (boxed(jxl)) boxes(jxl) { name, _, _, _ -> if (name == "jbrd") packed = true }
+        return packed
+    }
+
     /** The TIFF block of [jxl]'s EXIF; null when it has none (or it isn't a JPEG XL). */
     fun exif(jxl: ByteArray): ByteArray? {
         if (!boxed(jxl)) return null

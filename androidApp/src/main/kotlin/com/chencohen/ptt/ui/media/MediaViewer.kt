@@ -60,7 +60,6 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
-import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.GallerySave
 import com.chencohen.ptt.media.OriginalState
@@ -562,7 +561,7 @@ private fun ItemPage(
         drawnPicture(message.id, item)?.let { value = it; return@produceState }
         val bytes = preview(message.id, item.id) ?: return@produceState
         value = withContext(Dispatchers.Default) {
-            runCatching { if (JxlCoder.isJXL(bytes)) JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+            com.chencohen.ptt.media.PreviewPicture.decode(bytes)
         }
     }
     // The preview clip streams through the video cache (2026-12-11, hen: as Journal plays). When that fails (its blob
@@ -592,6 +591,8 @@ private fun ItemPage(
             onDispose { android.os.Handler(android.os.Looper.getMainLooper()).post(back) }
         }
     }
+    // A live film says so itself; any other video when it is played ([Player]).
+    if (item.kind == MediaKind.VIDEO) HdrWindow(active && (item.clip?.hdr ?: com.chencohen.ptt.messaging.MediaHdr.SDR) != com.chencohen.ptt.messaging.MediaHdr.SDR)
     when {
         // A video beside the one shown: its poster only, no player buffering it.
         (item.kind == MediaKind.VIDEO || videoFile) && !active -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -629,6 +630,8 @@ private fun ItemPage(
             // The whole original is drawn: a cropped picture opens out to it.
             LaunchedEffect(full != null || sharp != null) { if (full != null || sharp != null) whole() }
             val image = sharp ?: full ?: small
+            // An Ultra HDR photo glows, its preview too.
+            HdrWindow(active && image?.hasGainmap() == true)
             // The minimap's picture is the whole one its outline is measured on: a cropped picture's preview is only its
             // crop, so the original's (2026-11-28, hen: "i don't think the zoom minimap rectangle is accurate").
             val whole = if (item.drawnCrop != null) full ?: sharp else small ?: full
@@ -716,12 +719,15 @@ private fun Player(
     var still by remember(player) { mutableStateOf(at.still) }
     var drawn by remember(player) { mutableStateOf(false) }
     var covered by remember(player) { mutableStateOf(true) }
+    var hdr by remember(player) { mutableStateOf(false) }
+    HdrWindow(hdr)
     val view = remember(player) { android.view.TextureView(context).apply { isOpaque = false; player.setVideoTextureView(this) } }
     LaunchedEffect(drawn) { if (drawn) { kotlinx.coroutines.delay(200); view.isOpaque = true; covered = false; still = null } }
     DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() {
                 drawn = true
+                hdr = androidx.media3.common.ColorInfo.isTransferHdr(player.videoFormat?.colorInfo)
                 at.still = null
                 at.shows(player, view)
                 VideoHandOver.drawnOn(player, view)
