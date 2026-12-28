@@ -482,7 +482,7 @@ class PhotoTestActivity : Activity() {
         files.execute {
             val uri = save(shot, here, heic, bytes)
             handler.post {
-                if (uri != null) came(shot.way, uri)
+                if (uri != null) came(uri) else comparing = false
                 following()
             }
         }
@@ -518,7 +518,7 @@ class PhotoTestActivity : Activity() {
                 "${shot.way.name}: ${if (glows) "HDR" else "not HDR"}, $wide wide, ${size / 1000} KB" + (bytes?.let(JpegQuality::of)?.let { ", compressed at quality $it" } ?: "") + ". " +
                     (if (same && shot.began > 0) "Light taken ${(shot.began - shot.pressed) / 1_000_000} ms after the press, photo" else "Photo") +
                     " here after ${(here - shot.pressed) / 1_000_000} ms, saved after ${(saved - shot.pressed) / 1_000_000} ms" +
-                    (if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs, ${shot.done}" else "") + ". " + brightness(small),
+                    (if (shot.iso > 0) ". ISO ${shot.iso}, ${shot.light / 1000} µs, ${shot.done}" else "") + ". " + runCatching { brightness(small) }.getOrElse { "Brightness unknown: $it" },
             )
             return uri
         } catch (e: Exception) {
@@ -569,7 +569,7 @@ class PhotoTestActivity : Activity() {
         take(asking[0])
     }
 
-    private fun came(way: Way, uri: Uri) {
+    private fun came(uri: Uri) {
         if (!comparing) return
         compared += uri
         if (compared.size < asking.size) {
