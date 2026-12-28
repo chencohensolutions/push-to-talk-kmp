@@ -16,7 +16,11 @@ photos). The one-photo + › Camera stays as it was.
   takes the message with it. A tap on any photo shows it large with what became of it, Keep and Remove for everyone.
 - **Hold to stream** (`series-hold`, right of the shutter): held for 0.2 s it streams a film for as long as the finger stays down, wherever it
   wanders; a tap says how it works. The film joins the same message, or is its first. The shortest is a second. The shutter answers meanwhile.
-  The screen keeps its turn until the film ended, and what a photo has over the film's 16:9 is dim.
+  The screen keeps its turn until the film ended.
+- **Its films are 4:3, all that the photos see** (hen, 2026-12-28: "is it possible to take the video 4/3?"; `WholeFilm`): the live film in 1440p
+  (1920x1440; the front camera's 1440x1080) with as many bits to a pixel as Film live's, the original in the largest 4:3 the camera has at the film's rate, up to
+  4096 wide, else one as easy to play as 4K. The front camera goes straight to the easy one. A camera that refuses these films in 16:9 as before, and what a photo has over that is dim
+  while filming. Film live stays 16:9.
 - **Message** writes the words that go with the photos, on Film live's writing screen: with the first photo, or put on the message that
   went. What was in the chat's box comes along, and goes back there when nothing was taken.
 - **Cleaning** (`series-clean`, in the stabilizer's place): one tap, on or off, remembered; on at first. Off, the photos keep the sensor's grain.

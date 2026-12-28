@@ -59,6 +59,7 @@ import com.chencohen.ptt.film.JpegQuality
 import com.chencohen.ptt.film.LookAway
 import com.chencohen.ptt.film.PhotoExif
 import com.chencohen.ptt.film.SeriesPlaces
+import com.chencohen.ptt.film.WholeFilm
 import com.chencohen.ptt.media.live.LiveFilm
 import com.chencohen.ptt.media.live.LiveFilms
 import java.io.FileDescriptor
@@ -266,9 +267,14 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         val turn: Int,
         /** What the original's encoder was made for, for another that goes on where it ends. */
         val fps: Int, val bitrate: Int, val hdr: Boolean,
+        /** The original's size, as the sensor lies. */
+        val size: Size,
     ) {
+        /** Of the sensor's whole 4:3. */
+        val whole = WholeFilm.isWhole(size.width, size.height)
+
         /** [saved]: its own file, in the test. [chat]: where it is sent. */
-        class Live(val saved: Pair<Uri, ParcelFileDescriptor>?, val chat: LiveToChat?, val file: FilmFile, val encoder: PictureEncoder)
+        class Live(val saved: Pair<Uri, ParcelFileDescriptor>?, val chat: LiveToChat?, val file: FilmFile, val encoder: PictureEncoder, val width: Int, val height: Int)
 
         val files = listOfNotNull(originalFile, live?.file)
         val path = FilmPath()
@@ -381,7 +387,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         }
         // Until it says so itself: a surface named HLG is taken as full range.
         if (drawn) picture.squeezed = f.hdr
-        return PictureEncoder("film-original", WIDTH, HEIGHT, f.fps, f.bitrate, f.hdr, drawn = drawn, range = if (drawn) { full -> picture.squeezed = full } else null).also {
+        return PictureEncoder("film-original", f.size.width, f.size.height, f.fps, f.bitrate, f.hdr, drawn = drawn, range = if (drawn) { full -> picture.squeezed = full } else null).also {
             it.into(f.originalFile)
             original = it
         }
@@ -856,9 +862,15 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
     }
 
     /** One way of asking the camera: whether each output is HDR, whether the live film stays so ([deep]), and which steadying. */
-    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Still?, val tall: Size? = null) {
+    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Still?, val tall: Size? = null, val whole: Size? = null) {
+        /** The original's size: 4K, or ([whole]) all of the sensor; the live film has the same shape. */
+        val size get() = whole ?: Size(WIDTH, HEIGHT)
+
+        /** The original's [bitrate], chosen for 4K: more for a larger film, so it is as sharp. */
+        fun bits(bitrate: Int) = if (whole == null) bitrate else WholeFilm.bitrate(bitrate / 4, whole.width, whole.height)
+
         val words: String
-            get() = (if (hdr) "4K HDR" else "4K, no HDR") + " · $fps a second · " + when {
+            get() = (whole?.let { "4:3 ${it.width}x${it.height}" } ?: "4K") + (if (hdr) " HDR" else ", no HDR") + " · $fps a second · " + when {
                 deep -> "live 1080p HDR"
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
@@ -902,7 +914,15 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         // stalled with less.
         val given = map?.getOutputSizes(android.graphics.SurfaceTexture::class.java).orEmpty().toSet()
         val talls = listOf(Size(1920, 1440), Size(1440, 1080)).filter { it in given && (it.width == 1440 || !eye.front) }
-        return talls.flatMap { t -> all.filter { it.stills?.ultra == true }.map { it.copy(tall = t) } } + all
+        val glows = all.filter { it.stills?.ultra == true }
+        // Films of all of the sensor too (hen, 2026-12-28), where the camera has them at the film's rate. Each way that is refused takes time, so
+        // only the best ones are asked for.
+        fun wholes(fps: Int) = WholeFilm.sizes(map?.getOutputSizes(android.media.MediaCodec::class.java).orEmpty()
+            .filter { map!!.getOutputMinFrameDuration(android.media.MediaCodec::class.java, it) <= 1_010_000_000L / fps }
+            .map { it.width to it.height }, easy = eye.front).map { (w, h) -> Size(w, h) }
+        val whole = talls.flatMap { t -> rates.flatMap { fps -> wholes(fps).flatMap { size -> glows.filter { it.fps == fps }.take(2).map { it.copy(tall = t, whole = size) } } } }
+        Log.i(TAG, "camera $id: 4:3 films ${whole.map { it.whole }.distinct()}")
+        return whole + talls.flatMap { t -> glows.map { it.copy(tall = t) } } + all
     }
 
     private fun configure() {
@@ -912,7 +932,8 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         if (f != null) {
             // The same film goes on: only what its files were begun with, and the photos as they can be.
             if (leaving == null || w == null) return
-            attempt(ways(_state.value.choice).filter { it.hdr == w.hdr && it.liveHdr == w.liveHdr && it.deep == w.deep }, 0, ++asked)
+            val drawn = eye.turn() != f.turn
+            attempt(ways(_state.value.choice).filter { it.hdr == w.hdr && it.liveHdr == w.liveHdr && it.deep == w.deep && (if (drawn) f.whole || it.whole == null else it.size == f.size) }, 0, ++asked)
             return
         }
         locked = false
@@ -947,19 +968,18 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         val drawn = f != null && eye.turn() != f.turn
         val encoder = try {
             if (f != null) encoderFor(f, drawn)
-            else PictureEncoder("film-original", WIDTH, HEIGHT, way.fps, _state.value.choice.originalBitrate, way.hdr, drawn = false)
+            else PictureEncoder("film-original", way.size.width, way.size.height, way.fps, way.bits(_state.value.choice.originalBitrate), way.hdr, drawn = false)
         } catch (e: Exception) {
             next("the encoder: ${e.message}")
             return
         }
         original = encoder
+        // Drawn into the original, the pictures come as large as it is.
+        val seen = if (drawn) way.size else way.tall ?: Size(LivePicture.WIDTH, LivePicture.HEIGHT)
         try {
             picture.light(way.liveHdr, way.deep)
-            // Drawn into the original they come 16:9.
-            val tall = way.tall.takeIf { !drawn }
-            picture.tall = tall != null
-            picture.size(tall?.width ?: if (drawn) WIDTH else LivePicture.WIDTH, tall?.height ?: if (drawn) HEIGHT else LivePicture.HEIGHT)
-            picture.setOriginal(encoder.surface.takeIf { drawn }, f?.turn ?: 0)
+            picture.size(seen.width, seen.height)
+            if (drawn && f != null) picture.setOriginal(encoder.surface, f.turn, f.size.width, f.size.height) else picture.setOriginal(null)
         } catch (e: Exception) {
             next("the live picture: ${e.message}")
             return
@@ -991,7 +1011,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
                 }
                 leaving = null
                 Log.i(TAG, "camera $id: ${way.words}${if (drawn) ", the original drawn" else ""}")
-                _state.update { it.copy(ready = true, tall = way.tall != null && !drawn, flips = flips(), camera = way.words, takesPictures = way.stills != null, steadies = FilmSteady.of(lensMoves, way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) }
+                _state.update { it.copy(ready = true, tall = WholeFilm.isWhole(seen.width, seen.height), whole = f?.whole ?: (way.whole != null), flips = flips(), camera = way.words, takesPictures = way.stills != null, steadies = FilmSteady.of(lensMoves, way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) }
                 // Photos pressed for while it was being set up.
                 post(::shoot)
             }
@@ -1188,12 +1208,13 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         var chat: LiveToChat? = null
         var live: PictureEncoder? = null
         try {
-            opened += newFilm("$name original 4K${if (way?.hdr == true) " HDR" else ""}.mp4")
+            opened += newFilm("$name original ${if (way?.whole != null) "4x3" else "4K"}${if (way?.hdr == true) " HDR" else ""}.mp4")
             if (choice.live && to == null) opened += newFilm("$name live 1080p${if (way?.deep == true) " HDR" else ""}.mp4")
             // The live picture is drawn upright by LivePicture; the original as the sensor lies, its turn said in the file.
-            val w = if (upright) LivePicture.HEIGHT else LivePicture.WIDTH
-            val h = if (upright) LivePicture.WIDTH else LivePicture.HEIGHT
-            if (choice.live) live = PictureEncoder("film-live", w, h, 30, choice.liveBitrate, way?.deep == true, even = true)
+            val size = way?.takeIf { it.whole != null }?.tall ?: Size(LivePicture.WIDTH, LivePicture.HEIGHT)
+            val w = if (upright) size.height else size.width
+            val h = if (upright) size.width else size.height
+            if (choice.live) live = PictureEncoder("film-live", w, h, 30, WholeFilm.bitrate(choice.liveBitrate, w, h), way?.deep == true, even = true)
             // Both films say where they were filmed (hen, 2026-12-22).
             val place = site.now
             Log.i(TAG, if (place == null) "no place for this film" else "the place is in ${if (choice.live) "both films" else "the film"}, to within ${place.accuracy.toInt()} m")
@@ -1218,9 +1239,9 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
             val now = SystemClock.elapsedRealtime()
             film = Film(
                 opened[0].first, opened[0].second, originalFile,
-                if (live != null && liveFile != null) Film.Live(opened.getOrNull(1), chat, liveFile, live) else null,
+                if (live != null && liveFile != null) Film.Live(opened.getOrNull(1), chat, liveFile, live, w, h) else null,
                 FilmSound(context, listOfNotNull(FilmSound.Track(originalFile, choice.soundBitrate), liveFile?.let { FilmSound.Track(it, choice.liveSound) }), choice.natural), now, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), eye.turn(),
-                way?.fps ?: 30, choice.originalBitrate, way?.hdr == true,
+                way?.fps ?: 30, way?.bits(choice.originalBitrate) ?: choice.originalBitrate, way?.hdr == true, way?.size ?: Size(WIDTH, HEIGHT),
             )
             picture.hushed = false
             picture.setEncoder(live?.surface, w, h)
@@ -1295,7 +1316,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         val going = f.live?.chat?.film?.state?.value
         if (going != null && going.bitrate != f.liveBitrate) {
             Log.i(TAG, "live bitrate ${going.bitrate}: ${going.behindMs} ms behind")
-            f.live.encoder.bitrate(going.bitrate)
+            f.live.encoder.bitrate(WholeFilm.bitrate(going.bitrate, f.live.width, f.live.height))
             f.liveBitrate = going.bitrate
         }
         _state.update { it.copy(seconds = seconds, numbers = numbers, free = free, heat = warm, sending = going, viewers = f.live?.chat?.film?.watching().orEmpty(),

@@ -83,8 +83,9 @@ data class FilmState(
     val coming: Int = 0,
     /** The photo series' camera: every photo taken since it opened, small, by its address in the gallery. */
     val shots: Map<String, ImageBitmap?> = emptyMap(),
-    /** The camera's picture is all of its 4:3 sensor, as a photo is; a film still has 16:9 of it. */
+    /** The camera's picture is all of its 4:3 sensor, as a photo is; a film has all of it too ([whole]), or 16:9 of it. */
     val tall: Boolean = false,
+    val whole: Boolean = false,
     /** The sound qualities this phone's encoder can put in a film, of [FilmChoice.SOUNDS]. */
     val sounds: List<Int> = FilmChoice.SOUNDS,
     /** What this camera can steady the pictures with, off among them; it can be changed also while filming. */

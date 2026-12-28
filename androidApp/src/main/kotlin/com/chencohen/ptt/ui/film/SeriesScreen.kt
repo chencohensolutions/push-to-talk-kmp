@@ -179,8 +179,8 @@ private fun Series(
             puts
         }
         Box(Modifier.fillMaxSize().alpha(if (writes != null) 0f else 1f)) {
-            // What a photo has and the film doesn't.
-            if (state.filming) places.outside(state.tall).forEach { Box(Modifier.at(it).background(Color(0x99000000))) }
+            // What a photo has and a 16:9 film doesn't.
+            if (state.filming && !state.whole) places.outside(state.tall).forEach { Box(Modifier.at(it).background(Color(0x99000000))) }
             Shades(base)
             Top(state, camera, places, told, close)
 

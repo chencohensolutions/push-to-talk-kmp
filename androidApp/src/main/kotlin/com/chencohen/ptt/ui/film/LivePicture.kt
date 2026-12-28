@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
+import com.chencohen.ptt.film.WholeFilm
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
@@ -75,8 +76,9 @@ class LivePicture {
     /** The live encoder gets no pictures while this is on: the live film is paused. */
     @Volatile var hushed = false
 
-    /** The camera's pictures are 4:3, the sensor's whole: the screen shows all of them, a film their 16:9 middle. */
-    @Volatile var tall = false
+    /** The size of the camera's pictures: the screen shows all of them, a film of another shape their middle ([WholeFilm.part]). */
+    private var wide = WIDTH
+    private var high = HEIGHT
 
     /** Pictures given to the live encoder since it was set. */
     @Volatile var encoded = 0
@@ -121,18 +123,22 @@ class LivePicture {
         if (shown != null && surface != null && surface.isValid) screen = seenOn(surface, shown.width, shown.height)
     }
 
-    /** How large the camera's pictures come: 1080p, or 4K while the original is drawn from them too. */
-    fun size(width: Int, height: Int) = await { camera.setDefaultBufferSize(width, height) }
+    /** How large the camera's pictures come: 1080p or so, or 4K while the original is drawn from them too. */
+    fun size(width: Int, height: Int) = await {
+        wide = width
+        high = height
+        camera.setDefaultBufferSize(width, height)
+    }
 
     /**
      * The original's encoder, for a camera that lies otherwise than the one the film began with: its pictures can't go
-     * straight in, so they are drawn, lying so that turned by [turn], as the file says, they are upright. Null: no more.
+     * straight in, so they are drawn, lying so that turned by [turn], as the file says, they are upright. Null: no more. [width] and [height] are the film's.
      */
-    fun setOriginal(surface: Surface?, turn: Int = 0) = await {
+    fun setOriginal(surface: Surface?, turn: Int = 0, width: Int = 2 * WIDTH, height: Int = 2 * HEIGHT) = await {
         original?.let { drop(it) }
         original = null
         originalTurn = turn
-        original = surface?.let { Target(window(it, hlg = deep), 2 * WIDTH, 2 * HEIGHT) }
+        original = surface?.let { Target(window(it, hlg = deep), width, height) }
     }
 
     fun setScreen(surface: Surface?, width: Int, height: Int) = await {
@@ -269,6 +275,7 @@ class LivePicture {
                 Matrix.translateM(seen, 0, matrix, 0, 0.5f, 0.5f, 0f)
                 Matrix.rotateM(seen, 0, -originalTurn.toFloat(), 0f, 0f, 1f)
                 Matrix.translateM(seen, 0, -0.5f, -0.5f, 0f)
+                part(t)
                 paint(t, ordinary = !deep, seen, squeezed)
                 EGLExt.eglPresentationTimeANDROID(display, t.surface, at)
                 EGL14.eglSwapBuffers(display, t.surface)
@@ -277,19 +284,24 @@ class LivePicture {
         encoder?.let { t ->
             if (!hushed && at - lastEncodedNs >= LIVE_FRAME_NS && current(t.surface)) {
                 lastEncodedNs = at
-                if (tall) {
-                    // Of the longer side of the film there is all, of the other the middle three quarters.
-                    val upright = t.height > t.width
-                    Matrix.translateM(seen, 0, matrix, 0, 0.5f, 0.5f, 0f)
-                    Matrix.scaleM(seen, 0, if (upright) 0.75f else 1f, if (upright) 1f else 0.75f, 1f)
-                    Matrix.translateM(seen, 0, -0.5f, -0.5f, 0f)
-                }
-                paint(t, ordinary = !deep, if (tall) seen else matrix)
+                matrix.copyInto(seen)
+                part(t)
+                paint(t, ordinary = !deep, seen)
                 EGLExt.eglPresentationTimeANDROID(display, t.surface, at)
                 EGL14.eglSwapBuffers(display, t.surface)
                 encoded++
             }
         }
+    }
+
+    /** [seen] shows [t], a film, only the part of the picture that has its shape. */
+    private fun part(t: Target) {
+        val (long, short) = WholeFilm.part(wide, high, t.width, t.height)
+        if (long == 1f && short == 1f) return
+        val upright = t.height > t.width
+        Matrix.translateM(seen, 0, 0.5f, 0.5f, 0f)
+        Matrix.scaleM(seen, 0, if (upright) short else long, if (upright) long else short, 1f)
+        Matrix.translateM(seen, 0, -0.5f, -0.5f, 0f)
     }
 
     /** [ordinary]: an HDR picture is made an ordinary one. */
