@@ -58,6 +58,9 @@ data class FilmState(
     val filming: Boolean = false,
     /** The files are being ended. */
     val ending: Boolean = false,
+
+    /** A film was asked for, and the camera is being set up for it: the photo series' stands ready for photos. */
+    val starting: Boolean = false,
     /** The live film gets nothing; the original goes on. */
     val paused: Boolean = false,
     /** What the camera agreed to, in words. */

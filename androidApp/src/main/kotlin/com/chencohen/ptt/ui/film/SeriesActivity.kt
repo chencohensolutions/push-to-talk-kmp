@@ -111,7 +111,7 @@ class SeriesActivity : ChatCameraActivity() {
         turning = lifecycleScope.launch {
             // It ends at its shortest, or never began.
             delay(SeriesPlaces.SHORTEST_MS + 300)
-            while (filmer.state.value.let { it.filming || it.ending }) delay(200)
+            while (filmer.state.value.let { it.starting || it.filming || it.ending }) delay(200)
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
     }

@@ -35,6 +35,12 @@ photos). The one-photo + › Camera stays as it was.
 and no sharpening asked for. A phone without Ultra HDR photos beside a film gives what Film live's Photo does. Every photo stays in the gallery.
 How the choices were compared: [photo-test.md](photo-test.md).
 
+**The camera is set up for photos until the film's button is held** (hen, 2026-12-29: "the images i take with series look blown out"). Until then it was
+set up as for a film all the time, and the S25 then makes a photo of a single picture, even when its HDR scene is asked for, so the bright parts were
+lost. Set up for photos it can join a picture with a darker one. Holding the button sets it up for films, so a film begins a moment later, and letting go sets it back.
+A photo taken **while a film streams**, here and in Film live, is still a single picture. The camera's log line `picture taken as a photo` or `as a film's`
+says which it was; Samsung's own `PhotoHdr: T` is two pictures joined, `S` a single one.
+
 ## In the chat
 
 - **Mine is dashed only while a photo of it is on its way**, as every message (hen, 2026-12-28: a bubble that stayed dashed read as one that
