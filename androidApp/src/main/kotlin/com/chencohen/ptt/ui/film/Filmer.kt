@@ -248,6 +248,18 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
     private var working = 0
     private var lastShot = 0L
 
+    /**
+     * In the photo series the camera is set up for photos until a film is asked for: this one is, and begins once it is set up for films
+     * ([Way.photos]). [letGo]: its button was already let go.
+     */
+    private var starting = false
+        set(on) {
+            field = on
+            if (!on) letGo = false
+            _state.update { it.copy(starting = on) }
+        }
+    private var letGo = false
+
     /** The film streamed last, and when it ended. */
     private var over: Pair<Film.Live, Long>? = null
 
@@ -409,6 +421,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
 
     /** The screen went: what is being filmed is ended and kept, and the camera let go. */
     fun stop() = post {
+        starting = false
         endFilm(context.getString(R.string.film_left_screen))
         wanted = false
         close()
@@ -654,18 +667,17 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         val before = dropped
         val turn = photoTurn()
         val choice = _state.value.choice
-        // The camera's HDR scene lights and colours the picture by itself, so not over what was set by hand.
-        val scene = still.ultra && choice.hand.exposure == null && choice.hand.warmth == 0f && !choice.colourLock &&
-            traits.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR) == true
+        val scene = hdrScene(still)
         s.capture(
-            request(camera, w, both = film != null, CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
+            // Asked for as a film's, a photo is a single picture on the S25, its bright parts lost; as a photo it joins it with a darker one
+            // (2026-12-29, hen: "the images i take with series look blown out").
+            request(camera, w, both = film != null, if (w.photos) CameraDevice.TEMPLATE_STILL_CAPTURE else CameraDevice.TEMPLATE_VIDEO_SNAPSHOT).apply {
                 addTarget(reader(still).surface)
                 set(CaptureRequest.JPEG_ORIENTATION, turn)
                 set(CaptureRequest.JPEG_QUALITY, 100.toByte())
-                if (scene) {
-                    set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
-                    set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
-                }
+                if (scene) askScene()
+                // From the pictures the camera already has, where it does that.
+                if (w.photos && scene) set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
                 site.now?.let { set(CaptureRequest.JPEG_GPS_LOCATION, it) }
                 // The camera's slow, best cleaning, or none; never sharpened (hen, 2026-12-28: "i want to clean noise without sharpening").
                 best(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES, CaptureRequest.NOISE_REDUCTION_MODE, if (choice.clean) CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY else CameraMetadata.NOISE_REDUCTION_MODE_OFF)
@@ -680,7 +692,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     Log.i(
                         TAG,
-                        "picture taken${if (scene) ", HDR scene" else ""}, ${dropped - before} of the film's lost with it; ISO ${result.get(CaptureResult.SENSOR_SENSITIVITY)}, " +
+                        "picture taken${if (w.photos) " as a photo" else " as a film's"}${if (scene) ", HDR scene" else ""}, ${dropped - before} of the film's lost with it; ISO ${result.get(CaptureResult.SENSOR_SENSITIVITY)}, " +
                             "${(result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0) / 1_000_000} ms, noise reduction ${result.get(CaptureResult.NOISE_REDUCTION_MODE)}, edges ${result.get(CaptureResult.EDGE_MODE)}",
                     )
                 }
@@ -703,6 +715,18 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
             },
             handler,
         )
+    }
+
+    /** Whether a photo is asked for with the camera's HDR scene: it lights and colours the picture by itself, so not over what was set by hand. */
+    private fun hdrScene(still: Still?): Boolean {
+        val choice = _state.value.choice
+        return still?.ultra == true && choice.hand.exposure == null && choice.hand.warmth == 0f && !choice.colourLock &&
+            traits.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR) == true
+    }
+
+    private fun CaptureRequest.Builder.askScene() {
+        set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
+        set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
     }
 
     private fun photoLost() {
@@ -783,13 +807,23 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
     /** The message for the film that begins now: it goes with this one only. */
     private fun takeCaption(): String = _state.getAndUpdate { it.copy(caption = "") }.caption
 
-    override fun film() = post { if (film == null && _state.value.ready) begin() }
+    override fun film() = post {
+        if (film != null || starting || !_state.value.ready) return@post
+        if (way?.photos != true) return@post begin()
+        starting = true
+        configure()
+    }
 
     override fun end() = post { endFilm(null) }
 
     /** The button of a held film was let go: it ends, once there is enough of it to be a film. */
     fun letGoFilm() = post {
-        val f = film ?: return@post
+        if (starting) letGo = true
+        endShort()
+    }
+
+    private fun endShort() {
+        val f = film ?: return
         val wait = f.startedAt + SeriesPlaces.SHORTEST_MS - SystemClock.elapsedRealtime()
         if (wait > 0) handler.postDelayed({ post { if (film === f) endFilm(null) } }, wait) else endFilm(null)
     }
@@ -856,13 +890,16 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         session = null
         device?.close()
         device = null
+        starting = false
         original?.release()
         original = null
         _state.update { it.copy(ready = false) }
     }
 
-    /** One way of asking the camera: whether each output is HDR, whether the live film stays so ([deep]), and which steadying. */
-    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Still?, val tall: Size? = null, val whole: Size? = null) {
+    /**
+     * One way of asking the camera. [photos]: as for photos, with no film; the camera then joins several pictures into one, which it doesn't
+     * for a photo beside a film. Otherwise for films: whether each output is HDR, whether the live film stays so ([deep]), and which steadying. */
+    private data class Way(val hdr: Boolean, val liveHdr: Boolean, val deep: Boolean, val fps: Int, val steady: Int, val stills: Still?, val tall: Size? = null, val whole: Size? = null, val photos: Boolean = false) {
         /** The original's size: 4K, or ([whole]) all of the sensor; the live film has the same shape. */
         val size get() = whole ?: Size(WIDTH, HEIGHT)
 
@@ -870,7 +907,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         fun bits(bitrate: Int) = if (whole == null) bitrate else WholeFilm.bitrate(bitrate / 4, whole.width, whole.height)
 
         val words: String
-            get() = (whole?.let { "4:3 ${it.width}x${it.height}" } ?: "4K") + (if (hdr) " HDR" else ", no HDR") + " · $fps a second · " + when {
+            get() = if (photos) "photos only" + (stills?.let { " · ${it.kind.words} ${it.size.width}x${it.size.height}" } ?: "") + (tall?.let { " · seen whole, ${it.width}x${it.height}" } ?: "") else (whole?.let { "4:3 ${it.width}x${it.height}" } ?: "4K") + (if (hdr) " HDR" else ", no HDR") + " · $fps a second · " + when {
                 deep -> "live 1080p HDR"
                 !hdr -> "live 1080p"
                 liveHdr -> "live 1080p, made ordinary by Talk"
@@ -922,7 +959,13 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
             .map { it.width to it.height }, easy = eye.front).map { (w, h) -> Size(w, h) }
         val whole = talls.flatMap { t -> rates.flatMap { fps -> wholes(fps).flatMap { size -> glows.filter { it.fps == fps }.take(2).map { it.copy(tall = t, whole = size) } } } }
         Log.i(TAG, "camera $id: 4:3 films ${whole.map { it.whole }.distinct()}")
-        return whole + talls.flatMap { t -> glows.map { it.copy(tall = t) } } + all
+        val films = whole + talls.flatMap { t -> glows.map { it.copy(tall = t) } } + all
+        if (film != null || starting) return films
+        // Until a film is asked for, only photos, for which the screen's picture needs no HDR.
+        val photos = sizes.filterNotNull().distinct().flatMap { still ->
+            talls.ifEmpty { listOf(null) }.take(1).map { Way(false, false, false, 30, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF, still, tall = it, photos = true) }
+        }
+        return photos + films
     }
 
     private fun configure() {
@@ -937,7 +980,8 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
             return
         }
         locked = false
-        _state.update { it.copy(ready = false, camera = "", free = free(), choice = it.choice.copy(spot = null, held = false)) }
+        // A film that begins from the photos keeps the place that was tapped.
+        _state.update { it.copy(ready = false, camera = "", free = free(), choice = it.choice.copy(spot = it.choice.spot.takeIf { starting }, held = false)) }
         attempt(ways(_state.value.choice), 0, ++asked)
     }
 
@@ -951,6 +995,10 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
                 return
             }
             say(context.getString(R.string.film_cant))
+            if (starting) {
+                starting = false
+                configure()
+            }
             return
         }
         fun next(why: String) {
@@ -967,7 +1015,8 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         // A camera that lies otherwise than the one the film began with: its pictures are drawn into the original.
         val drawn = f != null && eye.turn() != f.turn
         val encoder = try {
-            if (f != null) encoderFor(f, drawn)
+            if (way.photos) null
+            else if (f != null) encoderFor(f, drawn)
             else PictureEncoder("film-original", way.size.width, way.size.height, way.fps, way.bits(_state.value.choice.originalBitrate), way.hdr, drawn = false)
         } catch (e: Exception) {
             next("the encoder: ${e.message}")
@@ -979,7 +1028,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
         try {
             picture.light(way.liveHdr, way.deep)
             picture.size(seen.width, seen.height)
-            if (drawn && f != null) picture.setOriginal(encoder.surface, f.turn, f.size.width, f.size.height) else picture.setOriginal(null)
+            if (drawn && f != null && encoder != null) picture.setOriginal(encoder.surface, f.turn, f.size.width, f.size.height) else picture.setOriginal(null)
         } catch (e: Exception) {
             next("the live picture: ${e.message}")
             return
@@ -990,7 +1039,7 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
             timestampBase = OutputConfiguration.TIMESTAMP_BASE_MONOTONIC
             mirrorMode = OutputConfiguration.MIRROR_MODE_NONE
         }
-        val outputs = listOfNotNull(if (drawn) null else output(encoder.surface, way.hdr), output(picture.input, way.liveHdr)) +
+        val outputs = listOfNotNull(if (drawn || encoder == null) null else output(encoder.surface, way.hdr), output(picture.input, way.liveHdr)) +
             way.stills?.let {
                 listOf(OutputConfiguration(reader(it).surface).apply { if (it.kind == Still.Kind.ULTRA_HDR_HLG) dynamicRangeProfile = DynamicRangeProfiles.HLG10 })
             }.orEmpty()
@@ -1014,12 +1063,13 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
                 _state.update { it.copy(ready = true, tall = WholeFilm.isWhole(seen.width, seen.height), whole = f?.whole ?: (way.whole != null), flips = flips(), camera = way.words, takesPictures = way.stills != null, steadies = FilmSteady.of(lensMoves, way.steady != CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) }
                 // Photos pressed for while it was being set up.
                 post(::shoot)
+                if (starting) post(::beginAsked)
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) = next("the camera refused")
         })
         try {
-            wanted.sessionParameters = request(camera, way, both = !drawn).build()
+            if (!way.photos) wanted.sessionParameters = request(camera, way, both = !drawn).build()
             camera.createCaptureSession(wanted)
         } catch (e: Exception) {
             next(e.message ?: e.javaClass.simpleName)
@@ -1031,10 +1081,12 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
     /** The original gets its pictures from [picture], not from the camera. */
     private var drawn = false
 
-    private fun request(camera: CameraDevice, way: Way, both: Boolean, kind: Int = CameraDevice.TEMPLATE_RECORD) = camera.createCaptureRequest(kind).apply {
+    private fun request(camera: CameraDevice, way: Way, both: Boolean, kind: Int = if (way.photos) CameraDevice.TEMPLATE_PREVIEW else CameraDevice.TEMPLATE_RECORD) = camera.createCaptureRequest(kind).apply {
         addTarget(picture.input)
         if (both && !drawn) original?.let { addTarget(it.surface) }
-        set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, if (film == null && series) slower(way.fps) else Range(way.fps, way.fps))
+        // For photos the camera's own, longer in the dark; and its HDR scene all the time, so the light is right when a photo is taken.
+        if (!way.photos) set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, if (film == null && series) slower(way.fps) else Range(way.fps, way.fps))
+        if (way.photos && hdrScene(way.stills)) askScene()
         val steady = steady(way)
         set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (steady == FilmSteady.DIGITAL) way.steady else CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
         // With the digital one the lens is the camera's to move or hold still (the S25 moves it). The S25 lists this only for each lens, not for
@@ -1196,6 +1248,20 @@ class Filmer(private val context: Context, private val to: FilmFor?, private val
             }
         }
         lastPicture = at
+    }
+
+    /** The film that was asked for while the camera was set up for photos. */
+    private fun beginAsked() {
+        if (!starting) return
+        val short = letGo
+        starting = false
+        try {
+            begin()
+        } catch (e: Exception) {
+            configure()
+            throw e
+        }
+        if (short) endShort()
     }
 
     private fun begin() {
