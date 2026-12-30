@@ -10,7 +10,8 @@ import kotlinx.serialization.protobuf.ProtoNumber
 // own switch, off by default (its settings page, "Share my battery"). The level goes end to end, so the server never
 // sees it: through the talk room every 5 minutes while both phones are in a one-to-one chat's room, to a contact who
 // shows it in their chat header (BatteryWantContent, RoomBattery; 2026-12-05, hen: "move the battery status updates
-// to room"), plus a message when charging starts or stops ("keep the plug and unplug"), one when sharing is turned
+// to room"), at once to such a contact who opens our chat, even if this phone doesn't join the room (2026-12-30, hen: "can
+// i get the status when inviting to room?"; an answer to Content.warm, live only), plus a message when charging starts or stops ("keep the plug and unplug"), one when sharing is turned
 // on, and -1 when sharing is turned off. There are no asks (from 2026-12-01 to 12-05 the open chat asked every minute;
 // that was removed whole, and an older phone's ask is ignored).
 
