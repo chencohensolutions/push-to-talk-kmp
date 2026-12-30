@@ -148,7 +148,12 @@ Their level is under their name on the contact's page, and its switches are rows
   one-to-one chat's room (one has the chat open, the other was warmed into it, or a push), their phone sends its level
   through the room's data channel (`RoomBattery`, sealed with my room key, the sender's "user.device" in its aad) when
   they join, then every 5 minutes while both stay (`BatteryRules.ROOM_EVERY_MS`). Only when I show their battery in
-  my header (below) and they share it with me. Outside the room, the last reading stays with its age. From 2026-12-01
+  my header (below) and they share it with me. Outside the room, the last reading stays with its age. **When I open
+  the chat** (2026-12-30, hen: "can i get the status when inviting to room?"), their phone also answers the invite that
+  already goes to it with its battery, at once and even if it doesn't join the room (Android may not let Talk sound
+  there): under the same two switches, live only (never queued, no push of its own), again with each refresh of the
+  invite, every 5 minutes, unless the room tells me already. A phone that is offline, or saving its battery and not connected
+  anyway, doesn't answer. From 2026-12-01
   to 12-05 the open chat asked every minute over /ws, live only; that was removed whole, and an older phone's ask is
   ignored.
 - **Show her battery in the chat header** (his, theirs by their gender; 2026-12-01, hen), off by default, for each

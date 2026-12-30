@@ -929,6 +929,8 @@ internal class Messaging(
         }
         if (_state.value.saver.own && !takesWarmSaving(chat, from, warm)) return
         val open = warm.open
+        // Before the room, which this phone may not join (held, or nothing may sound off screen: LiveTalk.warm).
+        if (open) answerWithBattery(chat, from)
         if (!LIVE_TALK_VIDEO && !LIVE_TALK_AUDIO) return
         if (open) {
             if (live.warm(chat)) host?.warm(chat, true)
@@ -1116,6 +1118,33 @@ internal class Messaging(
                     }
                 }
                 kotlinx.coroutines.delay(BatteryRules.ROOM_EVERY_MS)
+            }
+        }
+    }
+
+    /** The battery on its way to who opened our chat ([answerWithBattery]): a wake-up waits for it ([wakeNow]). */
+    private var batteryAnswer: Job? = null
+
+    /**
+     * [user] opened our one-to-one [chat] (Content.warm): this phone's battery goes back to them at once, whether or not
+     * it then joins the room (2026-12-30, hen: "can i get the status when inviting to room?"). To whom the room's goes
+     * ([sendsRoomBattery]), and not while the room tells them. Live only, so a reading that waited never looks new.
+     */
+    private fun answerWithBattery(chat: String, user: String) {
+        if (chat != user || !sendsRoomBattery(user)) return
+        // The room's turn comes every 5 minutes, as their refresh of the warm-up does: a minute over, so they don't race.
+        val byRoom = roomBatteryAt[user]
+        if (live.inRoomWith(chat, user) && byRoom != null && now() - byRoom < BatteryRules.ROOM_EVERY_MS + 60_000L) return
+        val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
+        val content = Content(battery = BatteryContent(ownPercent, ownCharging))
+        batteryAnswer = scope.launch {
+            try {
+                sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = true)
+                println("TalkBattery: answered $user's open chat")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Their next refresh asks again.
             }
         }
     }
@@ -2938,6 +2967,7 @@ internal class Messaging(
             socket.state.first { it is SocketState.Live || it is SocketState.Revoked || it is SocketState.Replaced }
             // The receipts and the outbox go out after the queue: give them a moment.
             kotlinx.coroutines.delay(1_500)
+            batteryAnswer?.join()
         }
         // A burst that plays (or is about to), and the reply time after it: the connection stays for them.
         kotlinx.coroutines.withTimeoutOrNull(TALK_WAKE_LIMIT) {
