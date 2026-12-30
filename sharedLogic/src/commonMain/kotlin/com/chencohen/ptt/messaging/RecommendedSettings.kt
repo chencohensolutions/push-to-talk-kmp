@@ -29,6 +29,7 @@ object RecommendedSettings {
             urgentFullVolume = d.urgentFullVolume,
             urgentVolume = d.urgentVolume,
             shareTalkVolume = d.shareTalkVolume,
+            shareTalkOutput = d.shareTalkOutput,
             boostVoice = d.boostVoice,
             talkOutput = d.talkOutput,
             keepMicReady = d.keepMicReady,

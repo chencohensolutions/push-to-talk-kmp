@@ -3549,8 +3549,11 @@ private fun Header(
                     // White while I push and they can't hear it (2026-12-28, hen's B: this line says why, no notice under
                     // my pill), also a reason only this push told of (asleep, low battery).
                     val hearOf = com.chencohen.ptt.ui.talk.LocalHear.current(user)
+                    val theirPhone = com.chencohen.ptt.ui.talk.LocalPeerPhone.current(user)
                     val hearNow = com.chencohen.ptt.ui.talk.hearLine(hearOf, com.chencohen.ptt.ui.talk.LocalDismissedUntil.current(user))
                         ?: if (unheard) com.chencohen.ptt.ui.talk.hearReason(told, hearOf) else null
+                        // Android keeps Talk quiet in the background there (2026-12-31, hen): said before I push.
+                        ?: if (theirPhone?.late == true) stringResource(R.string.hear_late_line) else null
                     val hearInk by androidx.compose.animation.animateColorAsState(if (unheard) LibraryColors.OnBackground else LibraryColors.Muted, androidx.compose.animation.core.tween(220), label = "why ink")
                     // Their shared battery beside it: at 10% or less (2026-11-30, hen: "show indicator in chat screen"), or
                     // always with the chat's "Show their battery in the chat header" on (2026-12-01).
@@ -3580,16 +3583,19 @@ private fun Header(
                         // hen): what I will be heard at, the lower of theirs and my level (my level alone when theirs isn't
                         // known), in teal.
                         val theirVolume = com.chencohen.ptt.ui.talk.LocalHeaderVolume.current(user)?.percent
+                        val theirRoute = theirPhone?.route ?: com.chencohen.ptt.talk.TalkRoute.UNKNOWN
                         val whisperLevel = LocalChatOptions.current?.view?.takeIf { it.whisper }?.whisperLevel
                         val headerVolume = when {
                             whisperLevel != null -> com.chencohen.ptt.messaging.Whisper.heardAt(whisperLevel, theirVolume) to true
                             theirVolume != null -> theirVolume to false
+                            // Their volume isn't known, but it plays elsewhere than their phone's speaker: the icon alone.
+                            com.chencohen.ptt.ui.talk.routeIcon(theirRoute) != null -> 0 to false
                             else -> null
                         }
                         androidx.compose.animation.AnimatedVisibility(headerVolume != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf<Pair<Int, Boolean>?>(null) }
                             if (headerVolume != null) shown[0] = headerVolume
-                            shown[0]?.let { (percent, whisper) -> com.chencohen.ptt.ui.talk.VolumeLine(percent, whisper) }
+                            shown[0]?.let { (percent, whisper) -> com.chencohen.ptt.ui.talk.VolumeLine(percent, whisper, theirRoute) }
                         }
                     }
                 }

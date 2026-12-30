@@ -138,22 +138,44 @@ internal fun BatteryUnderName(battery: PeerBattery) {
 /** Each contact's Talk volume as their chat's header shows it (PeerVolume.kt; 2026-12-13, hen); null: not known now. */
 internal val LocalHeaderVolume = compositionLocalOf<(String) -> com.chencohen.ptt.messaging.PeerVolume?> { { null } }
 
+/** How each contact's phone would play my push now, as it told it (PeerPhone.kt; 2026-12-31, hen); null: not known now. */
+internal val LocalPeerPhone = compositionLocalOf<(String) -> com.chencohen.ptt.messaging.PeerPhone?> { { null } }
+
+/** Where my push would play there, when it isn't their phone's speaker: headphones, Bluetooth or a car; null otherwise. */
+@Composable
+internal fun routeIcon(route: com.chencohen.ptt.talk.TalkRoute): androidx.compose.ui.graphics.vector.ImageVector? = when (route) {
+    com.chencohen.ptt.talk.TalkRoute.HEADPHONES -> com.chencohen.ptt.ui.style.LibraryIcons.Headphones
+    com.chencohen.ptt.talk.TalkRoute.BLUETOOTH -> com.chencohen.ptt.ui.style.LibraryIcons.Bluetooth
+    com.chencohen.ptt.talk.TalkRoute.CAR -> com.chencohen.ptt.ui.style.LibraryIcons.Car
+    else -> null
+}
+
 /**
  * Their Talk volume in the chat's header, beside their battery (2026-12-13, hen: "i want to see the volume at sharon
- * phone on the chat, before sending"): a small speaker and the percent a push of mine plays at there now.
+ * phone on the chat, before sending"): a small speaker and the percent a push of mine plays at there now. In place of the
+ * speaker, headphones, Bluetooth or a car while it would play there ([route]; 2026-12-31, hen); alone with [percent] 0.
  */
 @Composable
-internal fun VolumeLine(percent: Int, whisper: Boolean = false) {
+internal fun VolumeLine(percent: Int, whisper: Boolean = false, route: com.chencohen.ptt.talk.TalkRoute = com.chencohen.ptt.talk.TalkRoute.UNKNOWN) {
     // While Whisper is on (2026-12-16, hen; mock send-volume/): what I will be heard at there, in teal, by the speaker
     // with one wave (Whisper.heardAt).
-    val label = stringResource(if (whisper) R.string.chat_their_volume_whisper else R.string.chat_their_volume, percent)
+    val where = when (route) {
+        com.chencohen.ptt.talk.TalkRoute.HEADPHONES -> stringResource(R.string.route_headphones)
+        com.chencohen.ptt.talk.TalkRoute.BLUETOOTH -> stringResource(R.string.route_bluetooth)
+        com.chencohen.ptt.talk.TalkRoute.CAR -> stringResource(R.string.route_car)
+        else -> null
+    }
+    val loud = if (percent > 0) stringResource(if (whisper) R.string.chat_their_volume_whisper else R.string.chat_their_volume, percent) else null
+    val label = listOfNotNull(loud, where).joinToString(" · ")
     val ink = if (whisper) com.chencohen.ptt.ui.style.LibraryColors.Accent else com.chencohen.ptt.ui.style.LibraryColors.Muted
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.testTag(if (whisper) "header-volume-whisper" else "header-volume").semantics(mergeDescendants = true) { contentDescription = label },
     ) {
-        androidx.compose.material3.Icon(if (whisper) com.chencohen.ptt.ui.style.LibraryIcons.SpeakerLow else com.chencohen.ptt.ui.style.LibraryIcons.Speaker, null, tint = ink, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.battery_percent, percent), color = ink, style = com.chencohen.ptt.ui.style.LibraryType.Caption, maxLines = 1)
+        androidx.compose.material3.Icon(routeIcon(route) ?: if (whisper) com.chencohen.ptt.ui.style.LibraryIcons.SpeakerLow else com.chencohen.ptt.ui.style.LibraryIcons.Speaker, null, tint = ink, modifier = Modifier.size(16.dp))
+        if (percent > 0) {
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.battery_percent, percent), color = ink, style = com.chencohen.ptt.ui.style.LibraryType.Caption, maxLines = 1)
+        }
     }
 }

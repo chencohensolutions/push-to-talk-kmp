@@ -187,6 +187,11 @@ internal data class Content(
     @ProtoNumber(51) val privately: PrivateContent? = null,
     /** A photo joins the sender's message ([PhotosContent]; 2026-12-28, hen), or they are taking more for it. Older apps skip it. */
     @ProtoNumber(52) val photos: PhotosContent? = null,
+    /**
+     * How a push from the receiver would play on the sender's phone now (PeerPhone.kt; 2026-12-31, hen), in answer to
+     * their opening the chat ([warm]), or as it changes while they are in it. Live only. Older apps skip it.
+     */
+    @ProtoNumber(53) val phone: PhoneContent? = null,
 ) {
     /** This content as it goes out for a private message: what it says moved into [privately]. */
     fun sealed(): Content {

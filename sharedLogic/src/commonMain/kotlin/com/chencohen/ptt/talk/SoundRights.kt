@@ -13,6 +13,12 @@ interface SoundRights {
 
     /** Android muted one of this app's players that is playing now; false when it can't tell. */
     fun mutedNow(): Boolean
+
+    /**
+     * A push in [chat] couldn't sound at once with the app in the back: no rights, and Talk can't open by itself for them.
+     * It plays late in a call session, or waits for a tap. Told to a contact who opens the chat (PhoneContent).
+     */
+    fun playsLate(chat: String): Boolean = false
 }
 
 /** How a push's sound reaches the ear here: through the talk room, or its clip through TalkPlayer. */

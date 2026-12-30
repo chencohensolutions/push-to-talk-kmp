@@ -213,6 +213,14 @@ private fun hub(context: Context): Messaging {
         // This phone's time zone, for Whisper's until 7:00 (2026-12-16, hen).
         it.localOffset = { at -> java.util.TimeZone.getDefault().getOffset(at).toLong() }
         it.talk.volume = com.chencohen.ptt.talk.AndroidTalkVolume(context)
+        // Headphones on or off (PeerPhone.kt; 2026-12-31, hen): a contact in our chat now hears where their push would play.
+        val routeHub = it
+        runCatching {
+            context.getSystemService(android.media.AudioManager::class.java).registerAudioDeviceCallback(object : android.media.AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = routeHub.phoneChanged()
+                override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = routeHub.phoneChanged()
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }
         // Other apps dimmed while a push is heard in the live room (TalkDuck; the focus shared with TalkReady).
         it.talk.duck = com.chencohen.ptt.talk.AndroidTalkFocus.roomDuck(context)
         // Who can hear you (2026-11-25, hen): Do Not Disturb, silent, a call; and Do Not Disturb opened for urgent pushes.
