@@ -47,7 +47,13 @@ targets:
         OTHER_LDFLAGS: "$(inherited) -framework SharedLogic -lsqlite3"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    # The app group the share extension leaves files in (docs/ios.md, "Media").
+    entitlements:
+      path: Talk/Talk.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.chencohen.ptt]
     dependencies:
+      - target: TalkShare
       - package: libsignal
         product: LibSignalClient
       - package: LibSignalFfi
@@ -60,6 +66,24 @@ targets:
         script: |
           cd "$SRCROOT/.."
           ./gradlew :sharedLogic:embedAndSignAppleFrameworkForXcode
+  # Talk in the share sheet: copies what it is given into the app group's inbox (docs/screens/share.md, "On iOS").
+  TalkShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TalkShare
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chencohen.ptt.share
+        PRODUCT_NAME: TalkShare
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: "NO"
+        INFOPLIST_FILE: TalkShare/Info.plist
+        SKIP_INSTALL: "YES"
+    entitlements:
+      path: TalkShare/TalkShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.chencohen.ptt]
 schemes:
   Talk:
     build:

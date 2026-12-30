@@ -172,6 +172,8 @@ struct GroupScreen: View {
             }
         }
 
+        if !group.gone { ChatStorageCard(chat: group.chat) }
+
         if owner && !group.gone {
             if adding {
                 let choices = state.contacts.filter { c in ChatPicks.shared.canPick(contact: c) && group.member(user: c.user) == nil }

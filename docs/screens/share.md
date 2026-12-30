@@ -8,3 +8,14 @@ yet. Add a contact first."
 
 What is sent: [conversation.md](conversation.md), "Shared pictures, videos and files"; how it travels, design.md,
 "Sharing media".
+
+## On iOS (2026-12-01; docs/ios.md, "Media")
+
+Talk is in the Share menu for pictures, videos and files, one or many (`iosApp/TalkShare`, an app extension). An
+extension can't reach the server or the keys, so it only copies what it was given into the app group
+(`group.com.chencohen.ptt`, folder `inbox`) and says "Open Talk to choose a chat." When Talk is next open it shows the
+same **Send to** (`Screens/Media/ShareToScreen.swift`): "N to send", the chats latest first (`ShareTargets`, shared:
+paired contacts not blocked, and the groups this user reads), a tap shares what waits there (`IosShareInbox.send`, the
+files are copies: they go up at once and are deleted once the server has them) and opens the chat; Cancel drops it. What
+waits more than a day is dropped (`ShareInbox`, shared, with tests). Opening Talk from the extension is not reliable, so
+the sheet comes when Talk is opened by hand.
