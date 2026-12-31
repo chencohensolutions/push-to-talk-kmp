@@ -37,6 +37,9 @@ data class MyShare(
 ) {
     /** When it stops by itself for being in the same place; 0: it won't now. */
     val stopsAt: Long get() = if (sameSince > 0 && !keepGoing) sameSince + LocationRules.MET_MS else 0L
+
+    /** Whose phone says at [now] how close they are; one not heard for [LocationRules.FRESH_MS] says nothing any more. */
+    fun reports(now: Long): Map<String, Near> = near.filterValues { now - it.at <= LocationRules.FRESH_MS }.mapValues { it.value.near }
 }
 
 /**

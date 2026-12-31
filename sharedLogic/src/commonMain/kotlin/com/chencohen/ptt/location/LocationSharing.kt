@@ -521,7 +521,7 @@ internal class LocationSharing(
         // Until we are together, Keep going is for this time only: once one of us was away, it counts again.
         val going = share.keepGoing && !(share.ends == ShareEnd.TOGETHER && Near.FAR in near)
         val same = counts && !going && LocationRules.together(near)
-        val since = if (!same) 0L else share.sameSince.takeIf { it > 0 } ?: now
+        val since = if (!same) 0L else maxOf(share.sameSince.takeIf { it > 0 } ?: now, quietSince(share, now))
         if (same && now - since >= LocationRules.MET_MS) return end(chat, StopWhy.MET)
         // Looked at again each second: whoever closed the map stops counting ([need]).
         set { s -> s.mine[chat]?.let { s.copy(mine = s.mine + (chat to it.copy(sameSince = since, keepGoing = going))) } ?: s }
@@ -540,14 +540,30 @@ internal class LocationSharing(
         }
     }
 
-    /** How close each member who shares here or reports is; null for one whose place isn't known now. Until we are all together, only those who share count. */
+    /**
+     * How close each member who shares here or whose phone reports is; null for one who shares and whose place isn't known
+     * now. Who does neither isn't in it: nothing is known of them. Until we are all together too (2026-12-31, hen: only
+     * those who shared counted before).
+     */
     private fun closeness(share: MyShare, now: Long): List<Near?> {
         val s = _state.value
         val here = s.hereNow(now)
         val sharing = s.others(share.chat, now)
         val names = sharing.mapTo(HashSet()) { it.user }
         return sharing.map { o -> if (here == null || now - o.heardAt > LocationRules.FRESH_MS) null else LocationRules.near(here, o.place) } +
-            if (share.ends == ShareEnd.TOGETHER) emptyList() else share.near.filter { (user, said) -> user !in names && now - said.at <= LocationRules.FRESH_MS }.map { it.value.near }
+            share.reports(now).filterKeys { it !in names }.values
+    }
+
+    /**
+     * Until we are all together, someone whose phone said "close" and then went quiet has the 2 minutes begin again, from
+     * when their word went stale: they may have left. After that they are unknown, as who never reported, so a phone that
+     * was put away doesn't hold the share up for good. 0: nobody went quiet.
+     */
+    private fun quietSince(share: MyShare, now: Long): Long {
+        if (share.ends != ShareEnd.TOGETHER) return 0L
+        val names = _state.value.others(share.chat, now).mapTo(HashSet()) { it.user }
+        return share.near.filter { (user, said) -> user !in names && said.near != Near.FAR && now - said.at > LocationRules.FRESH_MS }
+            .maxOfOrNull { it.value.at + LocationRules.FRESH_MS } ?: 0L
     }
 
     /** Whether someone in [chat] has the map open, I too. */

@@ -648,18 +648,17 @@ class LocationSharingTest {
     }
 
     @Test
-    fun untilTogetherWaitsForSomeoneWhoSharesAndHomeDoesNotEndIt() = two { _, hen, dana ->
+    fun untilTogetherGoesByWhoSharesAndHomeDoesNotEndIt() = two { _, hen, dana ->
         for (phone in listOf(hen, dana)) phone.messaging.setTalkSettings(phone.messaging.talkSettings().copy(locationStopsMet = false))
         hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(homeWifi = "Nest"))
         advanceTimeBy(1_000)
         hen.at(spot(0.0))
-        dana.at(spot(10.0))
+        dana.at(spot(900.0))
         keepUntil(hen, "dana", ShareEnd.TOGETHER)
-        // Dana is right here and her phone says so, but she doesn't share: it goes on. Home doesn't end it.
-        stand(hen, dana, 150, 10.0)
-        assertEquals(Near.SAME, hen.location.mine.getValue("dana").near["dana"]?.near)
+        // Nobody near: it goes on. Home doesn't end it.
+        stand(hen, dana, 150, 900.0)
         hen.messaging.setWifi("Nest")
-        stand(hen, dana, 5, 10.0)
+        stand(hen, dana, 5, 900.0)
         assertEquals(1, hen.location.mine.size)
         // She shares too, for an hour, elsewhere, and comes.
         dana.send("hen", 60)
@@ -671,6 +670,68 @@ class LocationSharingTest {
         assertTrue(hen.location.mine.isEmpty())
         assertEquals(StopWhy.MET, dana.chat("hen").single { !it.outgoing }.location?.why)
         assertEquals(1, dana.location.mine.size, "hers goes by its time and her switch")
+    }
+
+    @Test
+    fun untilTogetherEndsByTheWordOfAPhoneThatDoesNotShare() = two { _, hen, dana ->
+        for (phone in listOf(hen, dana)) phone.messaging.setTalkSettings(phone.messaging.talkSettings().copy(locationStopsMet = false))
+        hen.at(spot(0.0))
+        dana.at(spot(900.0))
+        keepUntil(hen, "dana", ShareEnd.TOGETHER)
+        fun mine() = hen.location.mine.getValue("dana")
+        stand(hen, dana, 5, 900.0)
+        assertTrue(mine().near.isEmpty())
+        // Close isn't together.
+        stand(hen, dana, 150, 70.0)
+        assertEquals(0L, mine().sameSince)
+        stand(hen, dana, 100, 10.0)
+        assertTrue(mine().stopsAt > 0)
+        // A little further: from the start again.
+        stand(hen, dana, 3, 70.0)
+        assertEquals(0L, mine().sameSince)
+        // Her word is said again while it holds, so it stays fresh all through the two minutes.
+        repeat(110) {
+            stand(hen, dana, 1, 10.0)
+            assertTrue(hen.messaging.location.state.value.let { it.clock - mine().near.getValue("dana").at } <= LocationRules.NEAR_EVERY_MS + 2_000)
+        }
+        assertEquals(1, hen.location.mine.size)
+        stand(hen, dana, 15, 10.0)
+        assertTrue(hen.location.mine.isEmpty())
+        assertEquals(StopWhy.MET, dana.chat("hen").single().location?.why)
+        assertTrue(dana.location.mine.isEmpty())
+    }
+
+    @Test
+    fun untilTogetherAReportThatGoesStaleCountsForNothing() = two { _, hen, dana ->
+        hen.at(spot(0.0))
+        dana.at(spot(10.0))
+        keepUntil(hen, "dana", ShareEnd.TOGETHER)
+        stand(hen, dana, 5, 10.0)
+        assertTrue(hen.location.mine.getValue("dana").stopsAt > 0)
+        // Her phone is off: its last word holds for less than the two minutes.
+        dana.stop()
+        repeat(300) {
+            hen.at(spot(0.0))
+            advanceTimeBy(1_000)
+        }
+        assertEquals(0L, hen.location.mine.getValue("dana").sameSince)
+    }
+
+    @Test
+    fun keepGoingHoldsUntilTheirPhoneSaysTheyLeft() = two { _, hen, dana ->
+        hen.at(spot(0.0))
+        dana.at(spot(10.0))
+        keepUntil(hen, "dana", ShareEnd.TOGETHER)
+        stand(hen, dana, 60, 10.0)
+        hen.controller.keepLocationGoing("dana")
+        stand(hen, dana, 180, 10.0)
+        stand(hen, dana, 40, 70.0)
+        stand(hen, dana, 5, 10.0)
+        assertTrue(hen.location.mine.getValue("dana").keepGoing, "still close")
+        stand(hen, dana, 5, 300.0)
+        assertFalse(hen.location.mine.getValue("dana").keepGoing)
+        stand(hen, dana, 130, 10.0)
+        assertTrue(hen.location.mine.isEmpty())
     }
 
     @Test
@@ -751,6 +812,35 @@ class LocationSharingTest {
         assertEquals(listOf(1, 1, 1), all.map { it.location.mine.size }, "Noa shares and isn't here yet")
         stand(130, 20.0, 30.0)
         assertEquals(listOf(0, 0, 0), all.map { it.location.mine.size })
+        // Only hen shares: whose phone says nothing (Noa, far) doesn't hold it up; one that says "close" does.
+        stand(1, 20.0, 900.0)
+        keepUntil(hen, chat, ShareEnd.TOGETHER)
+        stand(60, 20.0, 900.0)
+        assertTrue(hen.location.mine.getValue(chat).stopsAt > 0, "Dana's word is enough")
+        stand(150, 20.0, 70.0)
+        assertEquals(0L, hen.location.mine.getValue(chat).sameSince, "Noa is only close")
+        stand(130, 20.0, 30.0)
+        assertTrue(hen.location.mine.isEmpty())
+        // Dana shares, Noa's phone reports and goes quiet: from the start again, and then without her.
+        stand(1, 20.0, 30.0)
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(locationStopsMet = false))
+        dana.send(chat, 60)
+        keepUntil(hen, chat, ShareEnd.TOGETHER)
+        // Hen's Keep going holds the count off until Noa was away and back.
+        stand(5, 20.0, 30.0)
+        hen.controller.keepLocationGoing(chat)
+        stand(5, 20.0, 300.0)
+        stand(5, 20.0, 30.0)
+        val since = hen.location.mine.getValue(chat).sameSince
+        assertTrue(since > 0)
+        noa.stop()
+        stand(108, 20.0, 30.0)
+        val again = hen.location.mine.getValue(chat).sameSince
+        assertTrue(again > since + 60_000, "Noa went quiet")
+        stand(100, 20.0, 30.0)
+        assertEquals(again, hen.location.mine.getValue(chat).sameSince)
+        stand(25, 20.0, 30.0)
+        assertTrue(hen.location.mine.isEmpty())
         all.forEach { it.stop() }
     }
 

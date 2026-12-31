@@ -2252,7 +2252,7 @@
     <string name="location_stops_at">Stops by itself at %1$s</string>
     <string name="location_waits_home">Stops by itself on the home Wi-Fi</string>
     <string name="location_waits_together">Stops by itself after 2 minutes in the same place</string>
-    <string name="location_waits_share">Waiting for someone else here to share too</string>
+    <string name="location_waits_share">Waiting for someone here to be close, or to share too</string>
     <string name="location_over_met">together</string>
     <string name="location_over_home">home</string>
     <string name="location_away">%1$s from you</string>

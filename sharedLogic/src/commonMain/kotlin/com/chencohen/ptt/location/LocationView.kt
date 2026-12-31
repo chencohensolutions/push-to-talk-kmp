@@ -32,7 +32,7 @@ sealed interface BubbleLine {
     data class StopsAt(val at: Long) : BubbleLine
 
     /**
-     * Mine, live, with no time: what it waits for, never [ShareEnd.TIME]; [alone]: nobody else shares here, so we can't be together yet.
+     * Mine, live, with no time: what it waits for, never [ShareEnd.TIME]; [alone]: nobody else shares here and nobody's phone says they are close, so we can't be together yet.
      * [ShareEnd.BACK_HOME] is for as long as I haven't left; from then on it waits as [ShareEnd.HOME] does.
      */
     data class StopsWhen(val ends: ShareEnd, val alone: Boolean) : BubbleLine
@@ -72,7 +72,7 @@ data class LocationBubble(
             val drawn = share?.let { Glide.of(it, now) } ?: place
             val mine = message.outgoing
             val line = when {
-                live && mine && location.ends != ShareEnd.TIME -> BubbleLine.StopsWhen(if (location.ends == ShareEnd.BACK_HOME && location.left) ShareEnd.HOME else location.ends, state.others(message.user, now).isEmpty())
+                live && mine && location.ends != ShareEnd.TIME -> BubbleLine.StopsWhen(if (location.ends == ShareEnd.BACK_HOME && location.left) ShareEnd.HOME else location.ends, state.others(message.user, now).isEmpty() && state.mine[message.user]?.reports(now).orEmpty().values.all { it == Near.FAR })
                 live && mine -> BubbleLine.StopsAt(location.until)
                 over > 0 -> BubbleLine.Over(TimeLeft.lasted(over - (location.since.takeIf { it > 0 } ?: message.shownAt)), null)
                 mine -> exact(place, improving = message.id in state.sharpening)
@@ -340,7 +340,7 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
             val target = chosen?.let { c -> sharing.firstOrNull { it.user == c.user }?.place ?: c.place } ?: oldMarker?.place
             val toward = if (chosen == null || here == null || target == null) null
             else MapToward(chosen.user, Geo.bearing(here, target).toFloat(), if (chosen.live) closing.at(now, Geo.metres(here, target)) else Closing.Now(Closing.Kind.NEITHER, null))
-            val close = mine?.near.orEmpty().filterValues { it.near != Near.FAR && now - it.at <= LocationRules.FRESH_MS }.keys
+            val close = mine?.reports(now).orEmpty().filterValues { it != Near.FAR }.keys
             val once = oldMarker?.takeIf { oldUser.isNotEmpty() }
             val rows = nearest.map { MapPerson(it.user, it.place, metres(it.place)?.let(HowFar::of), line(it.place, it.heardAt, now), path = paths.shows(it.user)) } +
                 // Who doesn't share: the one whose place it was opened from first.

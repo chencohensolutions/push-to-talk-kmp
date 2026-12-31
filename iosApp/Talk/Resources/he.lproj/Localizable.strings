@@ -2105,7 +2105,7 @@
 "location_stops_at" = "נעצר לבד ב־%1$@";
 "location_waits_home" = "נעצר לבד ברשת האלחוטית של הבית";
 "location_waits_together" = "נעצר לבד אחרי 2 דקות באותו מקום";
-"location_waits_share" = "בהמתנה לשיתוף מיקום של עוד מישהו כאן";
+"location_waits_share" = "בהמתנה שמישהו כאן יהיה קרוב, או ישתף מיקום";
 "location_over_met" = "ביחד";
 "location_over_home" = "בבית";
 "location_away" = "%1$@ ממך";

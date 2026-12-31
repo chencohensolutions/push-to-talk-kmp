@@ -84,10 +84,18 @@ of a share that runs. Start sharing and Join are one tap with no choice, still f
   I'm back" under it (`ShareEnd.BACK_HOME`). It is live at once. It counts once this phone was off the home Wi-Fi for 2 minutes on end (`LocationRules.LEFT_MS`), so the Wi-Fi dropping for a moment at home isn't going out; a shorter
   walk than that isn't either. From then on being on the home Wi-Fi ends it, as "until I'm home". That I left is kept with the share (`SharedLocation.left`, never sent), so it holds when Android ends the app. A Wi-Fi gone for longer
   at home (the router restarting) does count as going out. Tapped when I am out of the house already, it is "until I'm home".
-- **Until we're all together** ends after 2 minutes with everyone who shares live in the chat within 50 m, with the same countdown and Keep going as
-  below. Offered wherever there is someone else. **Only those who share count**: a phone that only says it is close doesn't, so until
-  someone else shares it can't end by this. My bubble says so, "Waiting for someone else here to share too", and theirs has Start sharing on its banner and map, as for any live
-  share. **Keep going** holds until one of us was over 100 m away; then being together counts again. Coming home doesn't end it.
+- **Until we're all together** ends after 2 minutes on end with everyone who is known of within 50 m, with the same countdown and Keep going as
+  below. Offered wherever there is someone else. **Who counts**: everyone who shares live in the chat, and everyone who doesn't but whose phone
+  reports how close it is ("When only one shares" below; hen, 2026-12-31, asked whether it ends when only one shares, and said yes to counting reports: only those who shared did before). All
+  of them, and at least one, must be in the same place; "close" (50 to 100 m) isn't enough and begins the 2 minutes again.
+  - Members of a group who neither share nor report don't hold it up: their phones say nothing while over 100 m away, or without a place, so nobody can know. One who
+    was close and left says so once, which counts as away until that word is stale.
+    So with one friend here and another far away who doesn't share, it ends.
+  - A report is said again every 30 s and holds for 100 s (`NEAR_EVERY_MS`, `FRESH_MS`). When someone who was close goes quiet, the 2 minutes begin again from when their word went stale; after that they
+    are unknown like the rest, so a phone that was put away doesn't hold it up for good. With nobody else to count it just goes on.
+  - Until someone shares or is close, my bubble says "Waiting for someone here to be close, or to share too"; from then on "Stops by itself after 2 minutes in the same place".
+    Theirs has Start sharing on its banner and map, as for any live share.
+  - **Keep going** holds until one of us was over 100 m away, by their place or by their phone's word; then being together counts again. Going quiet doesn't undo it. Coming home doesn't end the share.
 - **They hold whatever the two switches say**, as they were chosen for this share; the switches are for shares that go by time.
 - **24 hours at most** (`LONGEST_MS`), as every live share, so neither runs forever: also when the home Wi-Fi was changed or removed, Android
   hides its name, or nobody comes.

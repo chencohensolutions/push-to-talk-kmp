@@ -2276,7 +2276,7 @@
     <string name="location_stops_at">נעצר לבד ב־%1$s</string>
     <string name="location_waits_home">נעצר לבד ברשת האלחוטית של הבית</string>
     <string name="location_waits_together">נעצר לבד אחרי 2 דקות באותו מקום</string>
-    <string name="location_waits_share">בהמתנה לשיתוף מיקום של עוד מישהו כאן</string>
+    <string name="location_waits_share">בהמתנה שמישהו כאן יהיה קרוב, או ישתף מיקום</string>
     <string name="location_over_met">ביחד</string>
     <string name="location_over_home">בבית</string>
     <string name="location_away">%1$s ממך</string>
