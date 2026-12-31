@@ -1,5 +1,6 @@
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.location.meet.KeptMeet
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messaging.shownAt
@@ -11,7 +12,13 @@ import kotlin.math.roundToInt
 data class PathShare(val id: String, val user: String)
 
 /** The time a paths' map is of, on the server's clock ([end] goes on with now while [live]), and the shares in it. */
-data class PathSpan(val start: Long, val end: Long, val live: Boolean, val shares: List<PathShare>) {
+data class PathSpan(val start: Long, val end: Long, val live: Boolean, val shares: List<PathShare>,
+    /** The shares it is the time of: the one it was opened from, or who shares now. */
+    val base: Set<String> = emptySet(),
+) {
+    /** The flag of the meetings in it at [at], out of what is [kept] with each share; null: none by then. */
+    fun flag(kept: Map<String, List<KeptMeet>>, at: Long): TrailPoint? = KeptMeet.flag(base.flatMap { kept[it].orEmpty() }, at, end)
+
     val ids: Set<String> get() = shares.mapTo(LinkedHashSet()) { it.id }
 
     /** How long it is. */
@@ -30,7 +37,7 @@ data class PathSpan(val start: Long, val end: Long, val live: Boolean, val share
             val live = base.any { it.location!!.live(now) }
             val end = maxOf(start, if (live) now else base.maxOf { over(it, now) })
             val within = shares.filter { it in base || (began(it) < end && over(it, now) > start) }.sortedBy(::began)
-            return PathSpan(start, end, live, (within.filter { !it.outgoing } + within.filter { it.outgoing }).map { PathShare(it.id, if (it.outgoing) "" else it.author ?: it.user) })
+            return PathSpan(start, end, live, (within.filter { !it.outgoing } + within.filter { it.outgoing }).map { PathShare(it.id, if (it.outgoing) "" else it.author ?: it.user) }, base.mapTo(HashSet()) { it.id })
         }
 
         private fun began(m: TextMessage): Long = m.location!!.since.takeIf { it > 0 } ?: m.shownAt

@@ -209,6 +209,13 @@ internal data class Content(
     /** Asks for what the sender lacks of the path of a live share of the receiver's (location/PathBook), and some of it. Queued, never a push. Older apps skip both. */
     @ProtoNumber(58) val pathAsk: com.chencohen.ptt.location.PathAskContent? = null,
     @ProtoNumber(59) val path: com.chencohen.ptt.location.PathContent? = null,
+    /**
+     * The chat's meeting (2026-12-31, hen; location/meet): its point, whose phone works it out, that it is over. What changes in it
+     * is queued, that its planner is there is live only; never a push. Older apps skip it.
+     */
+    @ProtoNumber(60) val meet: com.chencohen.ptt.location.meet.MeetContent? = null,
+    /** The sender's own way to that point, and how much is left of it. Live only. Older apps skip it. */
+    @ProtoNumber(61) val meetWay: com.chencohen.ptt.location.meet.MeetWayContent? = null,
 ) {
     /** This content as it goes out for a private message: what it says moved into [privately]. */
     fun sealed(): Content {

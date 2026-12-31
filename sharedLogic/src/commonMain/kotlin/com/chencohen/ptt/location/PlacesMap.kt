@@ -97,6 +97,10 @@ class PlacesMap(
     /** Where a point of [Mercator]'s earth is in the box. */
     fun on(x: Double, y: Double): Point = Point((width / 2 + (x - sight.x) * sight.world).toFloat(), (centreY + (y - sight.y) * sight.world).toFloat())
 
+    /** The ground under a point of the box. */
+    fun ground(x: Float, y: Float): TrailPoint =
+        TrailPoint(Mercator.latitude((sight.y + (y - centreY) / sight.world).coerceIn(0.0, 1.0)), Mercator.longitude((sight.x + (x - width / 2) / sight.world).coerceIn(0.0, 1.0)))
+
     /** How far [metres] is in the box, at its middle: the scale's line. */
     fun length(metres: Double): Float = (metres / metresAcross(sight.y) * sight.world).toFloat()
 

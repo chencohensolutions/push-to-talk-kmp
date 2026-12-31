@@ -58,6 +58,10 @@ data class LocationState(
     val paths: Map<String, List<Place>> = emptyMap(),
     /** How many times more of a share's path came from the phone that made it, by message: an ended bubble is drawn anew then. */
     val pathsCame: Map<String, Int> = emptyMap(),
+    /** What is kept of meetings with each of [paths]. */
+    val pathMeets: Map<String, List<com.chencohen.ptt.location.meet.KeptMeet>> = emptyMap(),
+    /** The chats' meetings, by chat; one that is over stays a minute (location/meet). */
+    val meets: Map<String, com.chencohen.ptt.location.meet.Meeting> = emptyMap(),
     val need: PlaceNeed = PlaceNeed(),
     /** The server's clock less this phone's: what "now" is here. */
     val clock: Long = 0,

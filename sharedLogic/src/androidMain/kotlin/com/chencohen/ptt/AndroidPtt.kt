@@ -136,6 +136,8 @@ private fun hub(context: Context): Messaging {
         clipFiles = com.chencohen.ptt.talk.AndroidClipFiles(context.applicationContext),
         blobApi = com.chencohen.ptt.talk.KtorBlobApi(http),
         mediaFiles = com.chencohen.ptt.media.AndroidMediaFiles(context.applicationContext),
+        // No road data yet (2026-12-31: where a real planner runs is still open); it is given here.
+        routePlanner = com.chencohen.ptt.location.meet.StraightPlanner,
     ).also {
         // Shared media (2026-11-28, hen): previews as wide as each screen, so this one's is told to contacts.
         it.media.preparer = com.chencohen.ptt.media.AndroidMediaPreparer(context) { settings.sendPlaces }

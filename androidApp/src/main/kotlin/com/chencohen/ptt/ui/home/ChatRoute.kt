@@ -548,7 +548,7 @@ internal fun ChatRoute(
                 noMaps = { host.messages.post(resources.getString(R.string.location_no_maps)) },
                 close = places.closeMap,
             )
-        } else if (map != null) com.chencohen.ptt.ui.location.LocationMapScreen(
+        } else if (map != null) com.chencohen.ptt.ui.style.ChatColors(slice.colors.first, slice.colors.second, slice.bright, page = false) { com.chencohen.ptt.ui.location.LocationMapScreen(
             ui = places.ui, name = optionsName,
             others = if (isGroup) groupChat?.members.orEmpty() else listOf(chat),
             message = slice.messages.firstOrNull { it.id == map },
@@ -556,8 +556,9 @@ internal fun ChatRoute(
             shareToo = if (writable) places.shareToo else null,
             noMaps = { host.messages.post(resources.getString(R.string.location_no_maps)) },
             openPaths = places.openPaths,
+            hues = slice.memberHues,
             close = places.closeMap,
-        )
+        ) }
       }
     }
     if (places.sheet) com.chencohen.ptt.ui.location.LocationSheet(places.ui, optionsName, batterySettings, { host.now.onTalkSettings(it) }, places.closeSheet)
@@ -669,6 +670,12 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             keptPaths = messaging::keptBubblePaths, makePaths = messaging::makeBubblePaths, looksAtPaths = messaging::lookAtLocationPaths,
             folded = folded,
             fold = { host.now.onTalkSettings(messaging.state.value.talkSettings.copy(locationBannerFolded = it)) },
+            meet = { messaging.meet(chat) },
+            meetHere = { messaging.meetHere(chat, it) },
+            meetBest = { messaging.bestMeetingPoint(chat) },
+            meetBy = { messaging.meetBy(chat, it) },
+            meetStop = { messaging.stopMeeting(chat) },
+            join = { start(com.chencohen.ptt.location.LocationRules.SHARE_TOO_MINUTES) },
         )
     }
     val shareToo: () -> Unit = remember(start) { { start(com.chencohen.ptt.location.LocationRules.SHARE_TOO_MINUTES) } }

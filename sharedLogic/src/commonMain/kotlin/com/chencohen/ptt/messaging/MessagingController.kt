@@ -594,6 +594,17 @@ class MessagingController internal constructor(
     /** The whole paths of live shares [ids] (their messages) are on screen (none: closed): read, and what is missing asked for. */
     fun showLocationPaths(ids: Set<String>) = onWork { messaging.location.showPaths(ids) }
 
+    /** Meet, on [chat]'s map: everyone who shares live there is given one point to meet at (location/meet). */
+    fun meet(chat: String) = onWork { messaging.location.meetings.start(chat) }
+
+    /** Meet here: the point is at [place] for everyone, until [bestMeetingPoint]. */
+    fun meetHere(chat: String, place: com.chencohen.ptt.location.TrailPoint) = onWork { messaging.location.meetings.here(chat, place) }
+    fun bestMeetingPoint(chat: String) = onWork { messaging.location.meetings.best(chat) }
+
+    /** How I move there. */
+    fun meetBy(chat: String, by: com.chencohen.ptt.location.meet.MoveBy) = onWork { messaging.location.meetings.by(chat, by) }
+    fun stopMeeting(chat: String) = onWork { messaging.location.meetings.stop(chat) }
+
     private val bubblePaths = com.chencohen.ptt.location.BubblePathsKept()
 
     /** An ended location bubble's map, when it was made already; null: [makeBubblePaths] makes it. */
@@ -602,8 +613,8 @@ class MessagingController internal constructor(
     /** Reads the paths of an ended location bubble and makes its map, all off the screen's thread; one path at a time, so messages get their turn. */
     fun makeBubblePaths(ask: com.chencohen.ptt.location.BubbleAsk, done: (com.chencohen.ptt.location.BubblePaths) -> Unit) {
         scope.launch {
-            val made = bubblePaths.get(ask) ?: ask.span.ids.associateWith { id -> withContext(work) { messaging.location.path(id) } }
-                .let { kept -> withContext(compute) { com.chencohen.ptt.location.BubblePaths.of(ask, kept) } }
+            val made = bubblePaths.get(ask) ?: ask.span.ids.associateWith { id -> withContext(work) { messaging.location.path(id) to messaging.location.meets(id) } }
+                .let { kept -> withContext(compute) { com.chencohen.ptt.location.BubblePaths.of(ask, kept.mapValues { it.value.first }, kept.mapValues { it.value.second }) } }
                 .also { bubblePaths.put(ask, it) }
             done(made)
         }

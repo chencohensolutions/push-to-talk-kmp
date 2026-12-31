@@ -159,6 +159,40 @@ hen, 2026-12-31: "there is no map, integrate open street map".
 - **A covered private message asks for nothing**: its bubble has no map until it is uncovered.
 - **Settings › Privacy › Street maps** (`privacy-street-maps`, `TalkSettings.streetMaps`), on at first. Off: the grid, and nothing is asked for.
 
+## Meeting
+
+hen, 2026-12-31: "everyone will walking or drive to the closest position to all of us and meet in the middle … we all know the
+shared route". One point for everyone who shares live in the chat, each one's way there, and everyone sees every way. Code: sharedLogic `location/meet/`.
+
+- **Meet** (`location-meet`) stands on the map's card while I share live there and someone else does. The phone it is tapped on is the
+  meeting's **planner**. A small line in the chat says "Dana started a meeting" (`location-meet-chat-line`), with **Join** (`location-meet-join`; on the map
+  `location-meet-join-map`) for who doesn't share there: live for an hour, and in it. Everyone who shares live is in it; who stops sharing leaves. No phone rings for it.
+- **The point** (`MeetingPoint`) is where the last one to arrive arrives soonest; of two such, the one with the smaller sum. Looked for among everyone's own
+  place and places each tenth of the ways between them (25 at most; the ways between the 10 pairs furthest apart), by the route planner's table of times and
+  each one's way of moving. The planner's phone alone does that and tells the others.
+- **It stays put**: looked at again each minute, and when someone comes, leaves or moves another way, it moves only if the last one arrives 2 minutes and a fifth sooner,
+  and never with anyone in the last 150 m of their way.
+- **By hand**: whoever is in it holds a spot on the map and taps **Meet here** (`location-meet-here`). It moves there for everyone, "Chosen by Dana", and stays until someone taps
+  **Best point again** (`location-meet-auto`). Each such tap has a higher turn, so what the planner worked out meanwhile doesn't undo it (`MeetPoint.over`).
+- **Walk or Drive** (`location-meet-mode`: `location-meet-walk`, `-drive`): Drive by itself after 20 s over 15 km/h, until I choose.
+- **My way** is planned by my own phone and its line is told to the others, who only draw it. Planned again when I am 40 m off it for 10 s (`OffRoute`), when the point moves, or
+  when I move another way; what is left of it is read off the line as I go. What is left goes to the others each 10 s, the line when it changes and each 30 s.
+- **The map**: a red flag at the point (`location-meet-point`), what is left of each one's way in their colour, mine thicker and on top; all of it in view. The card
+  (`location-meet-card`): "All together in about 12 min" (`location-meet-title`; the longest), under it who chose the point and "No roads yet" (`location-meet-line`), and a row for each
+  (`location-meet-person-<user>`, `-me`), the last to arrive at the bottom. In my last 50 m the arrow and the distance are there too, to the one nearest to me.
+- **Open in Waze** (`location-meet-waze`), when I drive; once tapped it is gone until the point moves.
+- **It ends** when everyone is within 50 m of everyone else for 30 s ("You're together"), by the planner's **Stop meeting** (`location-meet-stop`), or when fewer than two share. The map says so
+  for a minute (`location-meet-over`) and the chat has a line. The shares go on until they end by their own rules.
+- **When the planner's phone stops sharing, or is silent for 90 s** (it says each 20 s that it is there), the smallest user id of those who share and are heard from goes on, as the
+  next term (`Meeting.next`, `hear`). Two who tap Meet at once: the first stays, everywhere.
+- **Kept**: the points with their times and each one's routes, with the paths of the shares that were in it (`KeptMeet`), so asked for with them. An ended bubble and the
+  paths' map show the flag (there where it was at the moment shown).
+- **No roads yet**: what plans is a `RoutePlanner`, given by the platform (`AndroidPtt`, `IosPtt`). Until hen chose where a real one runs it is
+  `StraightPlanner`: the point is in the middle by everyone's speed (5 km/h on foot, 40 driving), the ways are straight and dashed. The same stands in when a real planner fails or takes over 20 s, but a point
+  found by the roads isn't given up for it. `ValhallaJson` has a real one's questions and answers ready.
+- **Private messages**: a meeting goes by the shares it is made of. Its lines in the chat are its starter's share's, and the flag is each share's own: covered with it. The live map shows it with the
+  live places, covered or not.
+
 ## Saved paths
 
 hen, 2026-12-31: "i want to be able to see the path of each member after the share is over, save path with time, save all
@@ -192,4 +226,4 @@ location information".
 ## On the wire
 
 `Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id), 56
-`mapOpen`, 57 `near`, 58 `pathAsk`, 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.
+`mapOpen`, 57 `near`, 58 `pathAsk`, 60 `meet` (the whole meeting each time), 61 `meetWay` (a way as a polyline of six digits, and what is left), 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.

@@ -70,7 +70,7 @@ sealed interface ChatRow {
      * [author]'s (null one to one).
      */
     data class LocationLine(val note: com.chencohen.ptt.location.LocationNote, val outgoing: Boolean, val author: String?) : ChatRow {
-        override val key: String get() = "location@${note.id}/${note.closeBy ?: ""}"
+        override val key: String get() = "location@${note.key}"
         override val type: String get() = "location-line"
     }
 

@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,7 +78,10 @@ import com.chencohen.ptt.location.MapPerson
 import com.chencohen.ptt.location.MapStyle
 import com.chencohen.ptt.location.PersonLine
 import com.chencohen.ptt.location.Place
+import com.chencohen.ptt.location.TrailPoint
 import com.chencohen.ptt.location.Way
+import com.chencohen.ptt.location.meet.MeetHead
+import com.chencohen.ptt.location.meet.MeetView
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.contacts.Avatar
@@ -115,6 +119,8 @@ internal fun LocationMapScreen(
     noMaps: () -> Unit,
     /** The paths of who shares live now, with their time bar. */
     openPaths: () -> Unit,
+    /** A group's members' own colours, by user: their ways to the meeting point. */
+    hues: Map<String, Int>,
     close: () -> Unit,
 ) {
     SafeBackHandler(true, close)
@@ -126,7 +132,11 @@ internal fun LocationMapScreen(
         openNow.value(ui.chat)
         onStopOrDispose { openNow.value(null) }
     }
-    var wanted by rememberSaveable(ui.chat) { mutableStateOf<String?>(null) }
+    var chosenRow by rememberSaveable(ui.chat) { mutableStateOf<String?>(null) }
+    val meet by remember(ui) { derivedStateOf { MeetView.of(ui.chat, ui.state.value, ui.now) } }
+    val canMeet by remember(ui) { derivedStateOf { MeetView.canMeet(ui.chat, ui.state.value, ui.now) } }
+    // Nearly at the meeting point, the arrow is for the one nearest to me.
+    val wanted = meet?.nearest ?: chosenRow
     val closing = remember(ui.chat) { Closing() }
     val messageNow = rememberUpdatedState(message)
     val othersNow = rememberUpdatedState(others)
@@ -154,15 +164,24 @@ internal fun LocationMapScreen(
     val markers = gliding(view.markers)
     val here = markers.firstOrNull { it.user.isEmpty() }?.place
     val there = view.chosen?.let { c -> markers.firstOrNull { it.user == c }?.place }
+    val meeting = meet?.takeIf { it.on }
+    val colors = colorsOf(meeting?.people.orEmpty().map { it.user }.sorted(), hues)
+    // A spot of the map held, to meet there.
+    var held by remember(ui.chat) { mutableStateOf<TrailPoint?>(null) }
+    if (held != null && meeting?.canMove != true) held = null
     // A touch on the map is its own, never the chat's behind it.
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-map")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 44.dp,
             top = 160.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp + CREDIT_ROOM, least = 100.0,
             whole = false, scale = true, margin = 36.dp,
-            between = if (here != null && there != null) here to there else null,
+            between = if (here != null && there != null && (meeting == null || meeting.nearest != null)) here to there else null,
+            paths = remember(meeting?.lines, colors) { meeting?.drawn(colors).orEmpty() },
+            fit = meeting?.takeIf { it.fit.isNotEmpty() }?.let { m -> markers.map { it.place } + m.fit },
+            flag = meeting?.point, held = held, onHold = if (meeting?.canMove == true) ({ held = it }) else null,
+            meetHere = { held = null; ui.meetHere(it) },
             live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
-            hand = hand, onEdge = { user -> if (group && user.isNotEmpty()) wanted = user },
+            hand = hand, onEdge = { user -> if (group && user.isNotEmpty()) chosenRow = user },
         )
         // Over the card, at the right in every language, as the scale is at the left.
         FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
@@ -193,15 +212,30 @@ internal fun LocationMapScreen(
         ) {
             val target = view.target
             val label = view.chosen?.let { placeName(it) } ?: stringResource(R.string.location_mine)
-            Head(view.head, target != null, here) {
+            val over = meet?.head as? MeetHead.Over
+            if (over != null) Text(
+                stringResource(if (over.together) R.string.location_meet_together else R.string.location_meet_ended),
+                color = liveInk, style = LibraryType.RowTitle, modifier = Modifier.padding(bottom = 10.dp).testTag("location-meet-over"),
+            )
+            // In a meeting the point is what matters, until the last steps to each other.
+            if (meeting == null || meeting.nearest != null) Head(view.head, target != null, here) {
                 if (target != null) navigate(context, target, label, noMaps)
+            }
+            if (meeting != null) {
+                if (meeting.nearest != null) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LibraryColors.Muted.copy(alpha = 0.2f))
+                MeetCard(ui, meeting, colors, noMaps)
+                if (shareToo != null && MeetView.canJoin(ui.chat, null, ui.state.value)) MeetButton(stringResource(R.string.location_meet_join), "location-meet-join-map", Modifier.padding(top = 8.dp), onClick = shareToo)
+                return@Column
+            }
+            if (canMeet) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+                CardButton(stringResource(R.string.location_meet), LocationTeal, Color.White, "location-meet", ui.meet)
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LibraryColors.Muted.copy(alpha = 0.2f))
             Column(Modifier.heightIn(max = 232.dp).verticalScroll(rememberScrollState())) {
                 view.people.forEach { person ->
                     PersonRow(
                         person, chosen = group && person.user.isNotEmpty() && person.user == view.chosen,
-                        choose = if (group && person.user.isNotEmpty()) ({ wanted = person.user }) else null,
+                        choose = if (group && person.user.isNotEmpty()) ({ chosenRow = person.user }) else null,
                         shareToo = shareToo?.takeIf { person.canShare },
                     )
                 }

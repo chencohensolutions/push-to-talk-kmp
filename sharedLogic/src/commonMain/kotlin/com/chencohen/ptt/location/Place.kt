@@ -74,6 +74,8 @@ data class SharedLocation(
     val untold: Boolean = false,
     /** Mine: whose phone said they are close, and when first (one line in the chat each). This phone only. */
     val close: Map<String, Long> = emptyMap(),
+    /** The meetings begun from this live share, for their lines in the chat (location/meet). This phone only. */
+    val meets: List<com.chencohen.ptt.location.meet.MeetNote> = emptyList(),
 ) {
     val wasLive: Boolean get() = until > 0
 

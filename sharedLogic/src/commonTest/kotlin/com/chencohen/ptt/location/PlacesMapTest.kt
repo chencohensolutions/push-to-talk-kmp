@@ -122,4 +122,14 @@ class PlacesMapTest {
         // More than the edge holds: still on it, evenly.
         assertEquals(80, MapEdge.of(List(80) { "u$it" to PlacesMap.Point(5_000f, 800f + it) }, seen, edge, 100f).size)
     }
+
+    @Test
+    fun theGroundUnderAFingerIsWhereItIsDrawn() {
+        val map = PlacesMap(listOf(spot(0.0), spot(900.0, 400.0)), 900f, 1600f, 40f, 200f, 500f, 100.0)
+        for (place in listOf(spot(100.0, 300.0), spot(900.0, 400.0))) {
+            val at = map.at(place)
+            val ground = map.ground(at.x, at.y)
+            assertEquals(0.0, Geo.metres(place.latitude, place.longitude, ground.latitude, ground.longitude), 0.5)
+        }
+    }
 }

@@ -36,7 +36,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class PlacePrefs : KeyValueStore {
+internal class PlacePrefs : KeyValueStore {
     val values = mutableMapOf<String, String>()
     override fun getString(key: String) = values[key]
     override fun putString(key: String, value: String?) {
@@ -44,7 +44,7 @@ private class PlacePrefs : KeyValueStore {
     }
 }
 
-private class Quiet : MessageNotifier {
+internal class Quiet : MessageNotifier {
     var wentLive = 0
     override fun incoming(contact: Contact, unread: List<TextMessage>) {}
     override fun read(user: String) {}
@@ -53,10 +53,10 @@ private class Quiet : MessageNotifier {
     }
 }
 
-private const val BEGAN = 1_000_000L
+internal const val BEGAN = 1_000_000L
 
 /** One phone against [server], its clock the test's. */
-private class PlacePhone(val server: FakeServer, val user: String, val scope: TestScope, seed: Int, number: Int = 1, val store: MessagingStore = MessagingStore(MemoryStore()), engine: FakeCryptoEngine? = null) {
+internal class PlacePhone(val server: FakeServer, val user: String, val scope: TestScope, seed: Int, number: Int = 1, val store: MessagingStore = MessagingStore(MemoryStore()), engine: FakeCryptoEngine? = null, planner: com.chencohen.ptt.location.meet.RoutePlanner = com.chencohen.ptt.location.meet.StraightPlanner) {
     val settings = PttSettings(PlacePrefs()).apply {
         serverUrl = "https://203.0.113.7:56400/query"
         identityAlias = "ptt-device-$user-$number"
@@ -69,7 +69,7 @@ private class PlacePhone(val server: FakeServer, val user: String, val scope: Te
     private val job = SupervisorJob()
     val notes = Quiet()
     fun now() = BEGAN + scope.testScheduler.currentTime
-    val messaging = Messaging(settings, this.engine, store, server.api(address), server.connector(address), CoroutineScope(scope.coroutineContext + job), now = ::now, random = Random(seed)).also { it.notifier = notes }
+    val messaging = Messaging(settings, this.engine, store, server.api(address), server.connector(address), CoroutineScope(scope.coroutineContext + job), now = ::now, random = Random(seed), routePlanner = planner).also { it.notifier = notes }
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
     val controller = MessagingController(messaging, dispatcher, main = dispatcher, compute = dispatcher)
     val location get() = controller.currentLocation

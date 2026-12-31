@@ -1,5 +1,6 @@
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.location.meet.MeetWhy
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messaging.shownAt
 import kotlin.math.ceil
@@ -192,17 +193,28 @@ data class ShareNotice(val chats: List<String>, val left: TimeLeft, val until: L
     }
 }
 
-/** A line in the chat about a share, at its time: someone came close to me, or it ended ([why]). */
-data class LocationNote(val id: String, val at: Long, val closeBy: String?, val why: StopWhy) {
+/** A line in the chat about a share, at its time: someone came close to me, or it ended ([why]), or what happened to a meeting begun from it ([meet]). */
+data class LocationNote(val id: String, val at: Long, val closeBy: String?, val why: StopWhy, val meet: MeetLine? = null) {
+    /** Of its message. */
+    val key: String get() = "$id/${closeBy ?: ""}" + (meet?.let { "/${it.id}/${it.kind}" } ?: "")
+
     companion object {
-        /** [message]'s lines, oldest first; its end once it is written ([LocationSharing] writes it as the time is up). */
+        /** [message]'s lines (the chat puts them by their time); its end once it is written ([LocationSharing] writes it as the time is up). */
         fun of(message: TextMessage): List<LocationNote> {
             val location = message.location?.takeIf { !message.deleted } ?: return emptyList()
             val over = if (location.endedAt > 0) location.over(location.endedAt) else 0L
-            return location.close.entries.sortedBy { it.value }.map { (user, at) -> LocationNote(message.id, at, user, StopWhy.NONE) } +
+            val meets = location.meets.flatMap { m ->
+                listOfNotNull(MeetLine(m.id, MeetLine.Kind.STARTED) to m.at, if (m.endedAt > 0) MeetLine(m.id, if (m.why == MeetWhy.TOGETHER) MeetLine.Kind.TOGETHER else MeetLine.Kind.ENDED) to m.endedAt else null)
+            }.map { (line, at) -> LocationNote(message.id, at, null, StopWhy.NONE, line) }
+            return meets + location.close.entries.sortedBy { it.value }.map { (user, at) -> LocationNote(message.id, at, user, StopWhy.NONE) } +
                 if (over > 0) listOf(LocationNote(message.id, over, null, location.why)) else emptyList()
         }
     }
+}
+
+/** What a line says of meeting [id]: the writer of its message began it, or it is over. */
+data class MeetLine(val id: String, val kind: Kind) {
+    enum class Kind { STARTED, TOGETHER, ENDED }
 }
 
 /** Someone on the map's card, and how they move. */

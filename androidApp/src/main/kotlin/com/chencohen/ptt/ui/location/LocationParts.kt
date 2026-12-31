@@ -87,6 +87,8 @@ import com.chencohen.ptt.location.PathSpan
 import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.StopWhy
 import com.chencohen.ptt.location.TimeLeft
+import com.chencohen.ptt.location.TrailPoint
+import com.chencohen.ptt.location.meet.MoveBy
 import com.chencohen.ptt.messaging.ChatNames
 import com.chencohen.ptt.messaging.ChatRow
 import com.chencohen.ptt.messaging.TalkSettings
@@ -143,6 +145,14 @@ internal class LocationUi(
     /** The strip under the header is folded to a line, in every chat on this phone; and folds it or opens it. */
     val folded: State<Boolean>,
     val fold: (Boolean) -> Unit,
+    /** Meet, and then: where the point is, how I move, that it is over (docs/screens/location.md, "Meeting"). */
+    val meet: () -> Unit,
+    val meetHere: (TrailPoint) -> Unit,
+    val meetBest: () -> Unit,
+    val meetBy: (MoveBy) -> Unit,
+    val meetStop: () -> Unit,
+    /** Shares my location live for an hour, which is to be in the meeting. */
+    val join: () -> Unit,
 ) {
     /** Now on the server's clock, as every time in a location is. */
     val now: Long get() = clock.value + state.value.clock
@@ -271,7 +281,7 @@ internal fun LocationContent(message: TextMessage) {
                     face = BUBBLE_FACE, top = BUBBLE_TOP, bottom = BUBBLE_BOTTOM, least = BUBBLE_LEAST_M, whole = false, scale = false,
                     margin = BUBBLE_MARGIN, side = BUBBLE_SIDE,
                     paths = remember(paths, colors) { paths?.paths.orEmpty().map { DrawnPath(it.parts, colors[it.user] ?: Color.Gray) } },
-                    fit = paths?.fit, beside = true,
+                    fit = paths?.fit, beside = true, flag = paths?.flag, flagSize = 28.dp,
                     // Still being read, for a moment: empty paper, and no streets asked for that would then be others.
                     ready = paths != null,
                 )
@@ -390,6 +400,7 @@ internal fun KeepSharing(id: String, messages: State<List<TextMessage>>) {
 @Composable
 internal fun LocationLineRow(row: ChatRow.LocationLine, modifier: Modifier = Modifier) {
     val note = row.note
+    note.meet?.let { return MeetLineRow(it, row.outgoing, row.author, modifier.testTag("location-line")) }
     val words = note.closeBy?.let { user -> genderedString(R.string.location_line_close, user, placeName(user)) }
         ?: stringResource(
             when (note.why) {

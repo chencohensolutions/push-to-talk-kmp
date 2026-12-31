@@ -1,5 +1,11 @@
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.location.meet.KeptMeet
+import com.chencohen.ptt.location.meet.MeetContent
+import com.chencohen.ptt.location.meet.MeetWayContent
+import com.chencohen.ptt.location.meet.Meetings
+import com.chencohen.ptt.location.meet.RoutePlanner
+import com.chencohen.ptt.location.meet.StraightPlanner
 import com.chencohen.ptt.messaging.TextMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -65,6 +71,14 @@ internal interface LocationLink {
     /** My places go out: the connection stays open in the back ([on]), or may close. */
     suspend fun hold(on: Boolean)
 
+    /** This user, as others know them. */
+    fun me(): String
+    fun newId(): String
+
+    /** To [chat]: how its meeting is ([live]: only to the phones connected now), and my way there. False: it didn't go. */
+    suspend fun tellMeet(chat: String, content: MeetContent, live: Boolean): Boolean
+    suspend fun tellWay(chat: String, content: MeetWayContent): Boolean
+
     /** An unread location message went live: its notification says so, without a sound. */
     fun wentLive(message: TextMessage)
 }
@@ -76,7 +90,12 @@ internal interface LocationLink {
  * end and only to phones connected now; what changes the share itself (it went live, longer, ended, a sharper place)
  * waits for a phone that is off.
  */
-internal class LocationSharing(private val link: LocationLink, private val scope: CoroutineScope) {
+internal class LocationSharing(
+    private val link: LocationLink,
+    private val scope: CoroutineScope,
+    /** What plans the ways of a meeting. */
+    planner: RoutePlanner = StraightPlanner,
+) {
     private val _state = MutableStateFlow(LocationState())
     val state: StateFlow<LocationState> = _state.asStateFlow()
 
@@ -127,6 +146,9 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     private var watcher: Job? = null
     private var ending: Job? = null
     private val telling = HashSet<Job>()
+
+    /** The meetings of those who share live. */
+    val meetings = Meetings(link, scope, planner, { _state.value }, ::set)
 
     private fun set(change: (LocationState) -> LocationState) {
         val next = change(_state.value)
@@ -285,7 +307,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         if (!link.sent(id) || !link.tell(message.user, LocationContent.of(location, id), live = false)) return
         val after = link.message(id) ?: return
         // Changed again meanwhile: that is told by its own turn.
-        if (after.location?.copy(close = location.close) == location) link.put(after.copy(location = after.location.copy(untold = false)))
+        if (after.location?.copy(close = location.close, meets = location.meets) == location) link.put(after.copy(location = after.location.copy(untold = false)))
     }
 
     /** Connected: what the chats weren't told while away. */
@@ -469,6 +491,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         sayNear()
         // Now, not at the next second: a phone asleep in a pocket wakes for its place alone.
         for (chat in _state.value.mine.keys.toList()) tick(chat)
+        for (chat in _state.value.meets.keys.toList()) if (chat in _state.value.mine) meetings.tick(chat)
     }
 
     /** Tells those who share with me, and whom I don't share with, how close I am: only that. */
@@ -520,12 +543,15 @@ internal class LocationSharing(private val link: LocationLink, private val scope
 
     /** The paths of [ids] are on screen here; those of other phones are asked for what this one lacks. */
     suspend fun showPaths(ids: Set<String>) {
-        set { s -> s.copy(paths = ids.associateWith { s.paths[it] ?: link.paths.path(it) }) }
+        set { s -> s.copy(paths = ids.associateWith { s.paths[it] ?: link.paths.path(it) }, pathMeets = ids.associateWith(link.paths::meets)) }
         askPaths(ids)
     }
 
     /** All of [id]'s path that is kept here: tens of thousands of places at most. */
     fun path(id: String): List<Place> = link.paths.path(id)
+
+    /** What is kept of the meetings it was in. */
+    fun meets(id: String): List<KeptMeet> = link.paths.meets(id)
 
     /** Ended bubbles with the paths of [ids] are on screen: what is lacking is asked for, once while Talk runs, as a chat is scrolled past many. */
     suspend fun lookAtPaths(ids: Set<String>) {
@@ -569,7 +595,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
                     val last = piece.lastOrNull()?.at ?: after
                     // Over, there is nothing more to ask for after this.
                     val upTo = if (i < pieces.lastIndex) last else maxOf(last, location.over(link.now()))
-                    if (!link.tellPath(message.user, if (mine) "" else user, PathContent(ask.id, after, upTo, PlacesContent.of(piece)))) break
+                    if (!link.tellPath(message.user, if (mine) "" else user, PathContent(ask.id, after, upTo, PlacesContent.of(piece), if (i == 0) link.paths.meets(ask.id) else emptyList()))) break
                     after = upTo
                 }
             } finally {
@@ -585,11 +611,12 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         if (message.location?.let { it.wasLive && !it.here } != true) return
         val places = content.places.toPlaces()
         link.paths.merge(content.id, places)
-        if (places.isNotEmpty()) set { it.copy(pathsCame = it.pathsCame + (content.id to (it.pathsCame[content.id] ?: 0) + 1)) }
+        link.paths.addMeets(content.id, content.meets)
+        if (places.isNotEmpty() || content.meets.isNotEmpty()) set { it.copy(pathsCame = it.pathsCame + (content.id to (it.pathsCame[content.id] ?: 0) + 1)) }
         // With a piece missing before it, this one is kept but the rest is asked for again.
         val whole = link.paths.wholeTo(content.id)
         if (content.after <= whole && content.upTo > whole) link.paths.setWholeTo(content.id, content.upTo)
-        if (content.id in _state.value.paths) set { it.copy(paths = it.paths + (content.id to link.paths.path(content.id))) }
+        if (content.id in _state.value.paths) set { it.copy(paths = it.paths + (content.id to link.paths.path(content.id)), pathMeets = it.pathMeets + (content.id to link.paths.meets(content.id))) }
     }
 
     // ---- from the others ----

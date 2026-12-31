@@ -856,6 +856,8 @@ internal class Messaging(
     clipFiles: ClipFiles = MemoryClipFiles(),
     blobApi: BlobApi? = null,
     mediaFiles: com.chencohen.ptt.media.MediaFiles = com.chencohen.ptt.media.MemoryMediaFiles(),
+    /** What plans the ways of a meeting (location/meet); this one knows no roads. */
+    routePlanner: com.chencohen.ptt.location.meet.RoutePlanner = com.chencohen.ptt.location.meet.StraightPlanner,
 ) {
     /** Android's notifications; set by the app. */
     var notifier: MessageNotifier? = null
@@ -1706,6 +1708,8 @@ internal class Messaging(
         onNear = { _, author, near -> if (author != device()?.user) location.takeNear(author, near) },
         onPathAsk = { _, author, ask -> location.takePathAsk(author, mine = author == device()?.user, ask) },
         onPath = { author, path -> location.takePath(author, mine = author == device()?.user, path) },
+        onMeet = { group, author, meet -> location.meetings.take(group.chat, if (author == device()?.user) "" else author, meet) },
+        onMeetWay = { group, author, way -> location.meetings.takeWay(group.chat, if (author == device()?.user) "" else author, way) },
         onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
         onPhotos = { group, author, photos -> takePhotos(group.chat, author, mine = author == device()?.user, photos) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
@@ -1774,6 +1778,13 @@ internal class Messaging(
             override suspend fun tellPath(chat: String, user: String, path: com.chencohen.ptt.location.PathContent): Boolean =
                 tellPlace(alone(user) ?: chat, Content(path = path), live = false)
 
+            override fun me(): String = device()?.user.orEmpty()
+            override fun newId(): String = this@Messaging.newId()
+
+            override suspend fun tellMeet(chat: String, content: com.chencohen.ptt.location.meet.MeetContent, live: Boolean): Boolean = tellPlace(chat, Content(meet = content), live)
+
+            override suspend fun tellWay(chat: String, content: com.chencohen.ptt.location.meet.MeetWayContent): Boolean = tellPlace(chat, Content(meetWay = content), live = true)
+
             override fun home(): Boolean = homeSince > 0
             override fun stopsMet(): Boolean = _state.value.talkSettings.locationStopsMet
             override fun stopsHome(): Boolean = _state.value.talkSettings.locationStopsHome
@@ -1790,7 +1801,7 @@ internal class Messaging(
                 notifier?.photosJoined(contact, group, unreadShown(message.user))
             }
         },
-        scope,
+        scope, routePlanner,
     )
 
     /** Where this phone is, read [ageMs] ago ([MessagingController.placeHere]). */
@@ -6400,6 +6411,8 @@ internal class Messaging(
             content.place?.let { location.take(to, null, mine = true, it) }
             content.pathAsk?.let { location.takePathAsk(self.user, mine = true, it) }
             content.path?.let { location.takePath(self.user, mine = true, it) }
+            content.meet?.let { location.meetings.take(to, "", it) }
+            content.meetWay?.let { location.meetings.takeWay(to, "", it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
             content.talkKey?.let { live.takeKey(to, "${self.user}.${envelope.senderDevice}", it) }
             content.call?.let { calls.receive(to, self.user, it, envelope.serverTimestamp, ownCopy = true) }
@@ -6448,6 +6461,8 @@ internal class Messaging(
         content.near?.let { location.takeNear(contact.user, it) }
         content.pathAsk?.let { location.takePathAsk(contact.user, mine = false, it) }
         content.path?.let { location.takePath(contact.user, mine = false, it) }
+        content.meet?.let { location.meetings.take(contact.user, contact.user, it) }
+        content.meetWay?.let { location.meetings.takeWay(contact.user, contact.user, it) }
         content.historyRequest?.let { request ->
             scope.launch {
                 try {

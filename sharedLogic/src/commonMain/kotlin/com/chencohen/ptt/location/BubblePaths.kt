@@ -1,5 +1,6 @@
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.location.meet.KeptMeet
 import com.chencohen.ptt.util.SyncLock
 import com.chencohen.ptt.util.locked
 import kotlin.math.abs
@@ -36,6 +37,8 @@ data class BubblePaths(
     val fit: List<Place>,
     /** How far the bubble's person went; null: not known, or they stayed where they were. */
     val gone: HowFar?,
+    /** Where they were to meet, as the share ended. */
+    val flag: TrailPoint? = null,
 ) {
     /** No path is kept here: the bubble shows the message's own last place. */
     val none: Boolean get() = paths.isEmpty()
@@ -44,18 +47,19 @@ data class BubblePaths(
         /** Points of a line nearer to the last drawn than this, in pixels, aren't seen in a bubble. */
         const val APART = 1.5
 
-        /** Out of the [kept] paths, by message. It reads every place of them: not on the screen's thread. */
-        fun of(ask: BubbleAsk, kept: Map<String, List<Place>>): BubblePaths {
+        /** Out of the [kept] paths and [meets], by message. It reads every place of them: not on the screen's thread. */
+        fun of(ask: BubbleAsk, kept: Map<String, List<Place>>, meets: Map<String, List<KeptMeet>> = emptyMap()): BubblePaths {
             val all = SharePath.of(ask.span, kept).filter { it.places.isNotEmpty() }
             if (all.none { it.places.size > 1 }) return BubblePaths(emptyList(), emptyList(), emptyList(), null)
             val own = all.firstOrNull { it.user == ask.user }
             // (No circle of how exact at the end of a path: it is about the way.)
             val lone = if (own == null) listOf(face(ask.user, ask.place)) else emptyList()
             val markers = (lone + all.map { face(it.user, it.places.last()) }).sortedBy { it.user.isEmpty() }
-            val fit = SharePath.corners(all) + lone.map { it.place }
+            val flag = ask.span.flag(meets, ask.span.end)
+            val fit = SharePath.corners(all) + lone.map { it.place } + listOfNotNull(flag?.let { Place(it.latitude, it.longitude) })
             val box = ask.box
             val world = PlacesMap(fit, box.width, box.height, box.margin, box.top, box.bottom, box.least, box.side).sight.world
-            return BubblePaths(all.map { BubblePath(it.user, thin(it.parts, world)) }, markers, fit, own?.metres?.takeIf { it > 0 }?.let(HowFar::of))
+            return BubblePaths(all.map { BubblePath(it.user, thin(it.parts, world)) }, markers, fit, own?.metres?.takeIf { it > 0 }?.let(HowFar::of), flag)
         }
 
         private fun face(user: String, place: Place) = MapMarker(user, place.copy(accuracy = 0f), emptyList(), live = true)

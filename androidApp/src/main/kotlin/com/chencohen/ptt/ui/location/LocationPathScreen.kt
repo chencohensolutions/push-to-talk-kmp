@@ -68,6 +68,7 @@ import com.chencohen.ptt.location.PathScene
 import com.chencohen.ptt.location.PathSpan
 import com.chencohen.ptt.location.PathTime
 import com.chencohen.ptt.location.PersonLine
+import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.SharePath
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.TextMessage
@@ -157,7 +158,10 @@ internal fun LocationPathScreen(
     val scene = remember(all, now, at) { PathScene.of(ui.chat, now, all, at ?: now.end) }
     val colors = colorsOf(now.shares.map { it.user }.distinct(), hues)
     val drawn = remember(all, colors) { all.map { DrawnPath(it.parts, colors[it.user] ?: Color.Gray) } }
-    val fit = remember(all) { SharePath.corners(all) }
+    // A meeting's point where it was at the moment shown; in view all along.
+    val meets = ui.state.value.pathMeets
+    val flag = remember(now, meets, scene.at) { now.flag(meets, scene.at) }
+    val fit = remember(all, now, meets) { SharePath.corners(all).let { corners -> if (corners.isEmpty()) corners else corners + listOfNotNull(now.flag(meets, now.end)?.let { Place(it.latitude, it.longitude) }) } }
     // With no path kept, at least where the share ended.
     val markers = scene.markers.ifEmpty {
         if (all.any { it.places.isNotEmpty() }) emptyList()
@@ -174,7 +178,7 @@ internal fun LocationPathScreen(
             whole = false, scale = true, margin = 32.dp,
             paths = drawn, fit = fit.ifEmpty { null },
             live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
-            hand = hand, colorOf = colors::get,
+            hand = hand, colorOf = colors::get, flag = flag,
         )
         FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
         Row(

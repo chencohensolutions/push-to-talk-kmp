@@ -2333,4 +2333,27 @@
     <string name="location_path_not_yet">not sharing yet</string>
     <string name="location_path_none">No path is kept here</string>
     <string name="location_path_bar">The time shown</string>
+    <string name="location_meet">Meet</string>
+    <string name="location_meet_point">Meeting point</string>
+    <string name="location_meet_here">Meet here</string>
+    <string name="location_meet_auto">Best point again</string>
+    <string name="location_meet_stop">Stop meeting</string>
+    <string name="location_meet_join">Join</string>
+    <string name="location_meet_walk">Walk</string>
+    <string name="location_meet_drive">Drive</string>
+    <string name="location_meet_waze">Open in Waze</string>
+    <string name="location_meet_looking">Finding the best point…</string>
+    <string name="location_meet_in">All together in about %1$s</string>
+    <string name="location_meet_all_there">Everyone is there</string>
+    <string name="location_meet_there">There</string>
+    <string name="location_meet_together">You’re together</string>
+    <string name="location_meet_ended">The meeting ended</string>
+    <string name="location_meet_chosen">Chosen by %1$s</string>
+    <string name="location_meet_chosen_me">Chosen by you</string>
+    <string name="location_meet_no_roads">No roads yet</string>
+    <string name="location_meet_hold">Hold the map to move the point</string>
+    <string name="location_meet_started_me">You started a meeting</string>
+    <string name="location_meet_started">%1$s started a meeting</string>
+    <string name="location_meet_started_m">%1$s started a meeting</string>
+    <string name="location_meet_started_f">%1$s started a meeting</string>
 </resources>

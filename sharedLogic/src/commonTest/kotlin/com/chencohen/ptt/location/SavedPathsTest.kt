@@ -85,7 +85,7 @@ class SavedPathsTest {
         val all = listOf(before, hers, mine, later)
         val now = noon + 2_000_000L
         val span = assertNotNull(PathSpan.of(all, hers, now))
-        assertEquals(PathSpan(noon, noon + 1_380_000, false, listOf(PathShare("1", "dana"), PathShare("2", ""))), span)
+        assertEquals(PathSpan(noon, noon + 1_380_000, false, listOf(PathShare("1", "dana"), PathShare("2", "")), setOf("1")), span)
         assertEquals(TimeLeft(0, 23), span.length)
         // From the live map: who shares now, from when they began; its end is now.
         val live = assertNotNull(PathSpan.of(all, null, now))
