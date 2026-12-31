@@ -107,7 +107,10 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   from an Android phone gets this phone's files. The page is still to draw, and `LinkRouteJournal` to open it from
   `TalkModel.open`; the strings (`backup_…`) are there.
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
-- **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
+- **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension). Pictures taken close
+  together (Android since 2026-12-31) are already one row in the shared `ChatRows` (`ChatRow.MediaItem.pictures`, by
+  `PictureGroups`); the strip, the turning, Show first and Group pictures
+  (`MessagingController.showFirst`, `groupPictures`) are still to draw.
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that
   decrypts a message on the phone, PushKit for calls, and the PushToTalk framework for talk. This needs an APNs
   sender in `ptt-server` and a paid Apple Developer account.

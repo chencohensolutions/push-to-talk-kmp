@@ -434,6 +434,20 @@ data class AttachmentContent(
      * it is filmed, and this says how to watch it from anywhere. When it ends an [EditContent.item] says so.
      */
     @ProtoNumber(24) val live: LiveContent? = null,
+    /**
+     * When its sender chose it to show first among the pictures taken close to it (2026-12-31, hen: "choose the main image
+     * that will be shown"; PictureGroups), ms since 1970; 0: never. The latest chosen of a group is its main one. An
+     * [EditContent.item] carries it, which an older app takes for one that changes nothing.
+     */
+    @ProtoNumber(25) val mainAt: Long = 0,
+    /**
+     * Whether it is one group with the item before it (2026-12-31, hen: "i want to be able to manually grouping more images
+     * in that massage or split group"; PictureGroups): [BY_TIME] as the times they were taken say, [JOINED] or [APART] as the
+     * sender chose. An older app doesn't know it.
+     */
+    @ProtoNumber(26) val together: Int = BY_TIME,
+    /** When [together] was chosen, ms since 1970; 0: never. The latest wins. */
+    @ProtoNumber(27) val togetherAt: Long = 0,
 ) {
     /** The composition the previews on this phone show (null: the whole picture). */
     val drawnCrop: CropContent? get() = if (previewCrop != null) previewCrop.clean() else crop
@@ -459,8 +473,16 @@ data class AttachmentContent(
         takenAt == other.takenAt && takenOffsetMin == other.takenOffsetMin && latE7 == other.latE7 &&
         lonE7 == other.lonE7 && hasPlace == other.hasPlace && previews == other.previews && poster == other.poster &&
         originDevice == other.originDevice && thumb.contentEquals(other.thumb) && text == other.text &&
-        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live
+        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live && mainAt == other.mainAt &&
+        together == other.together && togetherAt == other.togetherAt
     override fun hashCode(): Int = id.hashCode()
+
+    companion object {
+        /** [together]. */
+        const val BY_TIME = 0
+        const val JOINED = 1
+        const val APART = 2
+    }
 }
 
 /**
@@ -843,6 +865,11 @@ internal data class EditContent(
      * out for itself.
      */
     @ProtoNumber(12) val words: Boolean = false,
+    /**
+     * FINAL: pictures of the message joined with the ones before them, or set apart from them (2026-12-31, hen). [item]
+     * is one of them too, as an older app takes it for an edit that changes nothing (without it, it would take the caption off).
+     */
+    @ProtoNumber(13) val seams: List<SeamContent> = emptyList(),
 ) {
     companion object {
         const val FINAL = 0
@@ -850,6 +877,14 @@ internal data class EditContent(
         const val CANCEL = 2
     }
 }
+
+/** What the sender chose between picture [item] and the one before it: [AttachmentContent.together] and its time. */
+@Serializable
+data class SeamContent(
+    @ProtoNumber(1) val item: String = "",
+    @ProtoNumber(2) val together: Int = AttachmentContent.BY_TIME,
+    @ProtoNumber(3) val togetherAt: Long = 0,
+)
 
 /**
  * The chat is open on the sender's phone and in view ([open]), so what comes in is read at once there (2026-11-24, hen:

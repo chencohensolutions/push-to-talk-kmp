@@ -187,9 +187,9 @@ internal fun ChatRoute(
         remember(drafts) {
             com.chencohen.ptt.ui.media.MediaDraft(
                 drafts,
-                send = { caption, removed, texts ->
+                send = { caption, removed, texts, choices ->
                     host.mediaDrafts.remove(chat)
-                    messaging.sendDraft(drafts, caption, removed, texts)
+                    messaging.sendDraft(drafts, caption, removed, texts, choices)
                 },
                 drop = {
                     host.mediaDrafts.remove(chat)
@@ -303,6 +303,12 @@ internal fun ChatRoute(
             mediaClip = com.chencohen.ptt.ui.media.ClipAccess(fetch = { id, item -> messaging.fetchClip(id, item) }, stream = messaging::streamClip, film = messaging::watchFilm, name = { com.chencohen.ptt.messaging.ChatNames.user(messaging.currentState, it) }),
             mediaText = { id, item, text -> messaging.setMediaText(id, item, text) },
             mediaRemove = { id, item -> messaging.removeMediaItem(id, item) },
+            mediaFirst = { id, item ->
+                messaging.showFirst(id, item) { done -> host.messages.post(resources.getString(if (done) R.string.media_first_done else R.string.media_first_failed)) }
+            },
+            mediaGroups = { id, wanted ->
+                messaging.groupPictures(id, wanted) { done -> host.messages.post(resources.getString(if (done) R.string.media_groups_done else R.string.media_groups_failed)) }
+            },
             openMedia = { id, item -> host.now.push("view/$id/$item") },
             mediaDraft = mediaDraft,
             mediaCaption = mediaCaption,

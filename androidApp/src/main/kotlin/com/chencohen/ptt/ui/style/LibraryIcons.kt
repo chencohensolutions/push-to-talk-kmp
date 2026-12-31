@@ -143,6 +143,9 @@ internal object LibraryIcons {
     /** Highlight: a star's outline, and [StarFilled] once highlighted. */
     val Star: ImageVector @Composable @ReadOnlyComposable get() = icon("Star")
     val StarFilled: ImageVector @Composable @ReadOnlyComposable get() = icon("StarFilled")
+    /** Two pictures in one group, and set apart (2026-12-31, hen): a chain's link, and the same broken. */
+    val Link: ImageVector @Composable @ReadOnlyComposable get() = icon("Link")
+    val LinkBroken: ImageVector @Composable @ReadOnlyComposable get() = icon("LinkBroken")
     val Block: ImageVector @Composable @ReadOnlyComposable get() = icon("Block")
 
     /** The part of [icon] that takes the second colour ([FineIcon]), or null when it has none. */
@@ -244,6 +247,8 @@ internal object LibraryIcons {
         spec("Sparkle", S("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"), L("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"), F("M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z", round = true)),
         spec("Map", S("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"), L("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"), S("M9 4l6 2v14l-6-2z"), L("M9 4v14"), L("M15 6v14")),
         spec("Wifi", L("M2 8.8a15 15 0 0 1 20 0"), L("M5 12.5a10 10 0 0 1 14 0"), L("M8.5 16a5 5 0 0 1 7 0"), F(circ(12f, 19.4f, 1.3f))),
+        spec("Link", L("M10 7.5H7.5a4.5 4.5 0 0 0 0 9H10"), L("M14 7.5h2.5a4.5 4.5 0 0 1 0 9H14"), L("M8.5 12h7")),
+        spec("LinkBroken", L("M9 7.5H7a4.5 4.5 0 0 0 0 9H9"), L("M15 7.5h2a4.5 4.5 0 0 1 0 9H15"), l("M12 3.5v3"), l("M12 17.5v3")),
         spec("Star", S("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"), L("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z")),
         spec("StarFilled", F("M12 2.5l2.9 6 6.6 1-4.8 4.6 1.1 6.6L12 17.6l-5.8 3.1 1.1-6.6L2.5 9.5l6.6-1z", round = true)),
         spec("Block", S(circ(12f, 12f, 9f)), L(circ(12f, 12f, 9f)), L("M5.6 5.6l12.8 12.8")),

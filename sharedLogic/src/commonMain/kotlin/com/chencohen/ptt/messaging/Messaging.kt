@@ -2069,6 +2069,12 @@ internal class Messaging(
     /** The words above item [itemId] of my message [messageId], set after sending (a quiet edit). */
     suspend fun setMediaText(messageId: String, itemId: String, text: String): Boolean = media.setText(messageId, itemId, text)
 
+    /** Picture [itemId] of my message [messageId] shows first in its group, for everyone (a quiet edit; MediaSharing.showFirst). */
+    suspend fun showFirst(messageId: String, itemId: String): Boolean = media.showFirst(messageId, itemId)
+
+    /** Pictures of my message [messageId] joined with the ones before them or set apart, for everyone (a quiet edit; MediaSharing.group). */
+    suspend fun groupPictures(messageId: String, wanted: Map<String, Boolean>): Boolean = media.group(messageId, wanted)
+
     /** Takes item [itemId] out of my message [messageId] for everyone (a message's last item: delete the message instead). */
     suspend fun removeMediaItem(messageId: String, itemId: String): Boolean = media.removeItem(messageId, itemId)
 
@@ -2079,16 +2085,16 @@ internal class Messaging(
     suspend fun removeNow(messageId: String, itemId: String) = media.removeNow(messageId, itemId)
 
     /** Sends a draft [draftMedia] made, with [caption]. */
-    suspend fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> =
-        media.keep(drafts, caption, removed, texts = texts).map { deliver(it) }
+    suspend fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap(), choices: Map<String, com.chencohen.ptt.media.PictureChoice> = emptyMap()): List<TextMessage> =
+        media.keep(drafts, caption, removed, texts = texts, choices = choices).map { deliver(it) }
 
     /**
      * Sends a draft's pictures before their caption (2026-11-28, hen, option A): they come in quietly (no notification,
      * a silent push); [commitCaption] sends the caption, and that notifies. Answers the messages, kept at once (their
      * delivery goes on in the background), so the caption box can join the first.
      */
-    fun sendPicturesFirst(drafts: List<TextMessage>, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> {
-        val kept = media.keep(drafts, "", removed, quiet = true, texts = texts)
+    fun sendPicturesFirst(drafts: List<TextMessage>, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap(), choices: Map<String, com.chencohen.ptt.media.PictureChoice> = emptyMap()): List<TextMessage> {
+        val kept = media.keep(drafts, "", removed, quiet = true, texts = texts, choices = choices)
         kept.firstOrNull { it.media?.quiet == true }?.let { captionsOpen += it.id }
         scope.launch { for (m in kept) deliver(m) }
         return kept
@@ -6232,6 +6238,11 @@ internal class Messaging(
                 // One item taken out of the message by its sender (2026-11-28, hen).
                 if (edit.removedItem.isNotEmpty()) {
                     media.takeRemoval(message, edit.removedItem)
+                    return
+                }
+                // Pictures joined or set apart (2026-12-31, hen); its item is one of them, there for older apps.
+                if (edit.seams.isNotEmpty()) {
+                    media.takeSeams(message, edit.seams)
                     return
                 }
                 // A picture's new composition, or the words above a picture or video (2026-11-28, hen).

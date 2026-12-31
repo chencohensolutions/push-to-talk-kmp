@@ -1243,6 +1243,58 @@ nothing moves when it comes. In a message of several, the same long press puts a
 phone had opens nothing any more ("can the peer download it again because he have the key"). A message's last one goes
 by deleting the message.
 
+**Pictures taken close together are one** (2026-12-31, hen: "i want to be able to group images in a message so i could swipe left
+or right between images, images will be group automatically if they within 2 minutes each other, I want to be able to
+choose the main image that will be shown", then "the group is if the images is taken 2 minutes apart"; mock
+`picture-groups/`, "C2", the strip inside the bubble). The rule is shared (`media/PictureGroups.kt`): pictures next to
+each other in one message, each taken within 2 minutes (`NEAR_MS`) of the one before it, so a run may be longer than that from end
+to end. Taken, not sent. A picture that doesn't know when it was taken, a video, a live film and a file stay alone (a
+video plays in its place with its own controls), and nothing groups across messages. Drawn by
+`ui/media/PicturesTogether.kt`, inside `MediaItemPart`:
+
+- **The big one.** A group takes one picture's place, in its main picture's shape; the others are cut to that frame
+  around their point of interest, so nothing under it moves as it turns. A swipe turns to the next (mirrored in
+  Hebrew), a tap opens the viewer. A swipe on it answers nothing: Reply is in the menu of its small picture. The words
+  above the picture are the shown one's own.
+- **The strip**, in the bubble under it: small pictures, all 45 dp high and each as wide as its own shape as the chat draws it, between half
+  and 2.2 times that (`PictureGroups.smallShape`; 2026-12-31, hen: "the images thumbnails is fixed height with variable
+  width to respect the image aspect ratio"; 9 dp corners, 5 dp apart), the shown one with a white
+  edge, the others at 60%, a star on the main one, a small reply mark on those with replies. A tap shows that one. It scrolls when they
+  don't fit, and follows the big one; while it does, a swipe on it scrolls it instead of answering the message. Under it
+  "3 photos · taken 16:02 – 16:04", so the time isn't said above the group again, only a place that changed.
+- **Holding a small one**: Reply (that picture), and on my own message Show first and, on any but the first, Split here (a new group starts with it). While messages are being selected a hold or a tap
+  selects.
+- **Its replies.** Only the shown picture's thread is under the group, whole: a grouped picture's thread doesn't fold
+  into a card of its own. A jump to a picture, to a reply under it, or to its thread turns the group to it.
+- **The main picture** is the first until its sender chooses another (Show first, or the star in the viewer). It shows
+  first for everyone, and the order stays. A quiet edit, as the words above a picture: `AttachmentContent.mainAt` (field 25), when it was
+  chosen, the latest of the group wins (`MediaSharing.showFirst`); an older app sees an edit that changes nothing. A
+  note says "Shown first for everyone", or that it didn't change without network.
+- **Joined or split by hand** (2026-12-31, hen: "i want to be able to manually grouping more images in that massage or split
+  group. i want to be able to set it also before sending the message"). Between two pictures next to each other is a seam, joined or
+  apart. It starts as their times say, and the sender turns it either way: joined also far apart in time or with no time, apart
+  also when taken together. The order never changes, and videos and files have no seam. A main picture chosen before stays the
+  main one of the group it is in now; a group without one shows its first. The link on a seam (`SeamButton`) is teal with a chain's
+  link while joined, an outline with a broken one while apart.
+  - *Before sending*: on the seams of the draft ("Writing a caption first").
+  - *After*: my message selected, Group pictures in the selection bar (a message with two pictures next to each other) opens
+    a sheet with its pictures in their order, 72 dp high in their own shape, a link on each seam (`GroupPictures`). Done tells the chat what
+    changed, nothing when nothing did; a note says "Groups changed for everyone", or that they didn't change without network. Not in the floating chat.
+  - *On the wire*: `AttachmentContent.together` (field 26: 0 by time, 1 joined, 2 apart) and `togetherAt` (27, when it was chosen; the
+    latest wins). They go with the message, and after it in one quiet edit, `EditContent.seams` (field 13; its `item` is one of
+    those pictures, so an older app sees an edit that changes nothing; `MediaSharing.group`). Only the message's writer can.
+  - *One taken out*: the pictures around it are together only if both its seams were joined, when either was chosen by
+    hand; else their times say (`PictureGroups.without`, the same on every phone). Undo puts the seams back too.
+- **While the chat is open** each group stays where it was turned (`TurnedPictures`, the viewer over it turns it too);
+  left, it is back at its main picture.
+- **In the list** a group is one row (`ChatRow.MediaItem.pictures`, its key the first picture's), with the reply rows of
+  all its pictures under it, those not shown at no height. `ChatRows.index` finds every picture of it by its own key.
+- Test tags: `group-picture`, `group-strip`, `group-small-<item>`, `group-main`, `group-replied-<item>`, `group-reply`,
+  `group-show-first`, `group-split`, `group-seam-<item>` (the seam before that picture, in the draft and the sheet), `draft-first-<item>`,
+  `chat-group-pictures`, `group-pictures`, `group-pictures-done`.
+
+The draft shows every picture whole, one under the other, until sent. Not yet: a mark on pictures not seen, and iOS. A thread's own page shows its picture alone, as before.
+
 **Getting them ready** (`MediaPreparingBox`, 2026-12-11, hen: "when i pick many images from gallery and share them
 with the app it takes a long time to see in the ui the message with the images without any indication of what
 happens"; then "it need to be seen immediately and the encoding process of images will be shown"): the moment
@@ -1303,6 +1355,11 @@ top end corner, held at the top of what shows of the picture while the draft scr
 crop and text button in view, at the same top corner"). Crop opens crop and focus (docs/screens/viewer.md, "Crop and focus") on the draft's pictures; their previews are made again before Send.
 A picture in the chat is drawn at its composition's shape, cut around its point of interest.
 
+On the seam between two pictures of the draft is a small round link (2026-12-31, hen: "i want to be able to set it also before sending
+the message"): teal while the two will be one group in the chat, an outline with a broken link while not; a tap turns it. It is in the middle, or at the
+start side when words or a changed place stand between them. A picture in a group has a star before Aa too: the one that shows first
+is filled, a tap chooses another ("Pictures taken close together are one"; `PictureChoice`, sent with the draft).
+
 The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"): the
 phone's own camera opens for one photo, and OK brings it into the draft (it opened again after each until Back, until
 2026-12-22, hen: "forget about the multiple images"). No photo permission is asked (2026-11-30, hen); the camera's is,
@@ -1322,7 +1379,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the finger, heavier as it goes (at most 76 dp); the Reply arrow (a 30-dp raised circle) fades and grows in behind it;
   at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the thread's sheet opens with the
   keyboard. A swipe on a top or bottom half (or a text) slides the whole message and answers it; in a
-  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
+  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen; pictures taken close together turn instead: "Pictures taken close together are one"); with one
   picture the whole message slides and answers the picture when the swipe started on it (a picture message is several rows of the list: one pull moves them all, `SwipeShare`, and the arrow shows in the row under the finger); on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
 - **Real-time order** (`Replies.timeline`, `ThreadPiece`, `MoreReplies`; 2026-11-29, hen: "suggest a smart way to sort
@@ -1697,7 +1754,7 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   burst), which stays as bursts join it. What the list and its effects read as "the chat" is the chat the rows were
   made from (`ChatRows.messages`), so a new message, its row, its scroll and Send's flight are of the same moment.
 - **Big rows are split** (`ChatRow.MediaTop`, `MediaItem`, `MediaTray`, `MediaBottom`, `PieceTray`). A picture
-  message is a row for its top half bubble, a row for each picture, video or file, the replies under a picture six
+  message is a row for its top half bubble, a row for each picture, video or file (one for pictures taken close together), the replies under a picture six
   to a row (`ChatRows.TRAY_CHUNK`), and a row for its bottom half bubble (the caption, the time, the whole message's
   replies in its foot; its key is the message's id). A thread's later part with more than six replies is its head with
   the first six, then rows of six. So a message of many pictures and replies is never made and measured whole, and a

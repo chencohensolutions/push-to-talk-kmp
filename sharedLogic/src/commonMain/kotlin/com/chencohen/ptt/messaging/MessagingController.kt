@@ -187,8 +187,8 @@ class MessagingController internal constructor(
     }
 
     /** Sends a draft with [caption]. */
-    fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()) {
-        scope.launch { withContext(work) { runCatching { messaging.sendDraft(drafts, caption, removed, texts) } } }
+    fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap(), choices: Map<String, com.chencohen.ptt.media.PictureChoice> = emptyMap()) {
+        scope.launch { withContext(work) { runCatching { messaging.sendDraft(drafts, caption, removed, texts, choices) } } }
     }
 
     /** Sends a draft's pictures before their caption (quietly); [done] gets the first message's id. */
@@ -211,6 +211,19 @@ class MessagingController internal constructor(
     /** Sets the words above item [itemId] of my message [messageId] (sent: a quiet edit to the chat). */
     fun setMediaText(messageId: String, itemId: String, text: String) {
         scope.launch { withContext(work) { runCatching { messaging.setMediaText(messageId, itemId, text) } } }
+    }
+
+    /** Picture [itemId] of my message [messageId] shows first in its group, for everyone; [done]: whether it does, on the main thread. */
+    fun showFirst(messageId: String, itemId: String, done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.showFirst(messageId, itemId) }.getOrDefault(false) }) }
+    }
+
+    /**
+     * Pictures of my message [messageId] joined with the one before them (true) or set apart from it, by item id, for
+     * everyone; [done]: whether they are, on the main thread.
+     */
+    fun groupPictures(messageId: String, wanted: Map<String, Boolean>, done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.groupPictures(messageId, wanted) }.getOrDefault(false) }) }
     }
 
     /** Takes item [itemId] out of my message [messageId] for everyone. */

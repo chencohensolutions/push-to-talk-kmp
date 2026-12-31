@@ -2002,6 +2002,12 @@ crossed speaker on my face (a group: a row of their own small faces below mine) 
 + › Series: Talk's camera, each photo sent as it is taken into one message, a film streamed while a button is held, and JPEG originals packed losslessly into
 JPEG XL: [screens/series.md](screens/series.md).
 
+## Pictures taken close together (2026-12-31, hen)
+
+Pictures of one message taken within 2 minutes of each other share one place in the chat, turned by a swipe, over a strip of small ones; their
+sender chooses which shows first, and joins or splits groups by hand, before sending or after: [screens/conversation.md](screens/conversation.md), "Pictures taken close together are one".
+sharedLogic `media/PictureGroups`; `AttachmentContent.mainAt`, `together` and `togetherAt` (fields 25 to 27), `EditContent.seams` (13). Android only; the server knows nothing of it.
+
 ## Film live (2026-12-22, hen)
 
 An event filmed in full quality and seen live in a chat: [screens/film.md](screens/film.md). Server: blobs that are open while they grow

@@ -670,6 +670,72 @@ class ChatRowsTest {
         assertTrue(gone.all { before.index.getValue(it) >= before.rows.size - 8 }, "gone: $gone")
     }
 
+    /** Pictures of one message, each with the second it was taken at (0: not known). */
+    private fun taken(id: String, at: Long, vararg pictures: Pair<String, Long>, mainAt: Map<String, Long> = emptyMap()) =
+        pictures(id, at, *pictures.map { it.first }.toTypedArray()).let { m ->
+            m.copy(media = m.media!!.copy(items = m.media.items.mapIndexed { i, item -> item.copy(takenAt = pictures[i].second * 1_000, mainAt = mainAt[item.id] ?: 0) }))
+        }
+
+    @Test
+    fun picturesTakenCloseTogetherAreOneRow() {
+        // Two groups with one alone between them; replies to one of each group's.
+        val chat = listOf(
+            taken("pics", 1, "a" to 100, "b" to 160, "c" to 220, "d" to 5_000, "e" to 9_000, "f" to 9_100, mainAt = mapOf("f" to 7)),
+            reply("r1", 2, "pics", "b"), reply("r2", 3, "pics", "e"),
+            theirs("z", 20),
+            reply("r3", 30, "pics", "b"),
+        )
+        val rows = build(input(chat))
+        assertEquals(
+            listOf("more@r3", "z", "pics", "pics/tray/e/0", "pics/item/e", "pics/item/d", "pics/tray/b/0", "pics/item/a", "pics/top", "day@0"),
+            rows.keys(),
+        )
+        rows.rows.forEachIndexed { i, row -> assertEquals(i, rows.index[row.key]) }
+        val first = assertIs<ChatRow.MediaItem>(rows.row("pics/item/a"))
+        assertEquals(com.chencohen.ptt.media.PictureGroup(0, 2, 0), first.pictures)
+        assertEquals(listOf("a", "b", "c"), first.items.map { it.id })
+        assertEquals(setOf("b"), first.replied)
+        assertEquals("media/group", first.type)
+        assertFalse(first.pictureAtEnd, "its strip is under it")
+        val alone = assertIs<ChatRow.MediaItem>(rows.row("pics/item/d"))
+        assertNull(alone.pictures)
+        assertTrue(alone.trayBefore, "the strip over it reaches it")
+        val last = assertIs<ChatRow.MediaItem>(rows.row("pics/item/e"))
+        assertEquals(5, last.pictures?.main)
+        // Each picture leads to the row it is in, and a jump says which one must be the big one there.
+        assertSame(first, rows.row("pics/item/c"))
+        assertEquals(rows.index["pics/item/a"], rows.place("pics", "c"))
+        assertEquals("pics/item/b", assertIs<ChatRow.Piece>(rows.row("more@r3")).up)
+        assertEquals("pics/item/a" to "b", rows.pictureIn("pics/item/b")?.let { it.first.key to it.second })
+        assertEquals("pics/item/e" to "e", rows.pictureIn("pics/tray/e/0")?.let { it.first.key to it.second })
+        assertNull(rows.pictureIn("pics/item/d"))
+        assertNull(rows.pictureIn("pics"))
+        assertNull(rows.pictureIn("nowhere"))
+
+        // Another main picture: only that group's row is a new one, under the key it had.
+        val message = chat[0]
+        val chosen = message.copy(media = message.media!!.copy(items = message.media.items.map { if (it.id == "c") it.copy(mainAt = 9) else it }))
+        val after = build(input(listOf(chosen) + chat.drop(1)), rows)
+        assertEquals(rows.keys(), after.keys())
+        assertEquals(2, assertIs<ChatRow.MediaItem>(after.row("pics/item/a")).pictures?.main)
+    }
+
+    @Test
+    fun aPictureOfAGroupDoesntFoldByItself() {
+        val chat = listOf(taken("pics", 1, "a" to 100, "b" to 160, "c" to 9_000), reply("r1", 2, "pics", "b"), reply("r2", 3, "pics", "c"), theirs("z", 20), reply("r3", 30, "pics", "b"), reply("r4", 31, "pics", "c"))
+        val rows = build(ChatRowsInput(
+            messages = chat, window = 200, members = null, endReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = false,
+            ownClip = null, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = emptyList(),
+            liveEdits = emptyMap(), suggestCall = false, now = 1_000_000, viewport = ReplyFold.Viewport(400, 800),
+        ))
+        assertNull(rows.foldOf("pics", "b"))
+        assertNull(assertIs<ChatRow.MediaItem>(rows.row("pics/item/b")).card)
+        // Its whole thread is under the group, as an opened one's is; the one alone folds as always.
+        assertEquals(listOf("r1", "r3"), assertIs<ChatRow.MediaTray>(rows.row("pics/tray/b/0")).replies.map { it.id })
+        assertNotNull(rows.foldOf("pics", "c"))
+        assertNotNull(assertIs<ChatRow.MediaItem>(rows.row("pics/item/c")).card)
+    }
+
     @Test
     fun aPictureMessageIsARowForEachPart() {
         val chat = listOf(theirs("a", 1), pictures("pics", 2, "p1", "p2")) +
