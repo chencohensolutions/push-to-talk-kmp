@@ -1155,6 +1155,12 @@
 "media_shows_first" = "מוצגת ראשונה";
 "media_first_done" = "מוצגת ראשונה אצל כולם";
 "media_first_failed" = "התמונה הראשונה לא השתנתה: אין רשת";
+"media_group_pictures" = "קיבוץ תמונות";
+"media_group_note" = "נגיעה בחוליה מחברת שתי תמונות או מפרידה ביניהן.";
+"media_with_before" = "בקבוצה אחת עם התמונה שלפניה";
+"media_split_here" = "לפצל כאן";
+"media_groups_done" = "הקבוצות השתנו אצל כולם";
+"media_groups_failed" = "הקבוצות לא השתנו: אין רשת";
 "media_crop" = "חיתוך ומוקד";
 "crop_close" = "סגירה בלי שינויים";
 "crop_done" = "סיום";

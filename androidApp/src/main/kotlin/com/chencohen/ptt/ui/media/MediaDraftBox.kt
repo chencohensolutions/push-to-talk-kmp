@@ -57,6 +57,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.asImageBitmap
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.PictureChoice
+import com.chencohen.ptt.media.PictureGroups
+import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.MediaKind
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -66,8 +69,8 @@ import com.chencohen.ptt.ui.style.LibraryType
 /** Pictures picked for a chat, not sent yet: shown in the writing bubble, the caption written under them. */
 class MediaDraft(
     val messages: List<TextMessage>,
-    /** Sends them with [caption], less the items taken out ([removed], by item id), with words above pictures ([texts], by item id). */
-    val send: (caption: String, removed: Set<String>, texts: Map<String, String>) -> Unit,
+    /** Sends them with [caption], less the items taken out ([removed], by item id), with words above pictures ([texts]) and what was chosen of their groups ([choices]), by item id. */
+    val send: (caption: String, removed: Set<String>, texts: Map<String, String>, choices: Map<String, PictureChoice>) -> Unit,
     /** Drops them all. */
     val drop: () -> Unit,
     /** Opens crop and focus on picture [itemId] of [messageId] (2026-11-28, hen); null: not offered. */
@@ -83,7 +86,9 @@ class MediaDraft(
  * caption box staying in view under them, and scroll when they need more (2026-11-28, hen: "make it full height if
  * needed so i could view all images before i send"). Each picture's ✕, crop and Aa sit together in its top corner and
  * stay in view while it scrolls ("keep the x and crop and text button in view, at the same top corner").
- * ✕ on the last one drops the draft.
+ * ✕ on the last one drops the draft. The pictures stay whole here; the link on the seam between two says whether they
+ * will be one group, and the star which of a group shows first (2026-12-31, hen: "i want to be able to set it also before
+ * sending the message"; PictureGroups).
  */
 @Composable
 internal fun MediaDraftBox(
@@ -129,7 +134,12 @@ internal fun MediaDraftBox(
     val focus = remember { FocusRequester() }
     LaunchedEffect(draft.messages.firstOrNull()?.id) { runCatching { focus.requestFocus() } }
     val coral = LibraryColors.Writing
-    val items = draft.messages.flatMap { m -> m.media?.items.orEmpty().map { m to it } }.filter { it.second.id !in removed }
+    // Which are joined or set apart, and which shows first, by item id.
+    var choices by remember(draft.messages.firstOrNull()?.id) { mutableStateOf(emptyMap<String, PictureChoice>()) }
+    // What is left of [m], with that.
+    fun left(m: TextMessage): List<AttachmentContent> = PictureGroups.chosen(m.media?.items.orEmpty().filter { it.id !in removed }, choices)
+    fun choose(m: TextMessage, to: (List<AttachmentContent>) -> List<AttachmentContent>) { choices = choices + PictureGroups.choices(to(left(m))) }
+    val items = draft.messages.flatMap { m -> left(m).map { m to it } }
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { drop() }
         return
@@ -203,6 +213,9 @@ internal fun MediaDraftBox(
                 if (change != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                     Box(Modifier.padding(horizontal = 12.dp).width(width).writingSides(coral)) { PictureNote(change, top = if (above.isNotEmpty() || writingAbove == item.id) 0.dp else 6.dp) }
                 } else if (index > 0 && writingAbove != item.id && above.isEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+                val own = left(message)
+                val place = own.indexOfFirst { it.id == item.id }
+                val together = PictureGroups.with(own, item.id)
                 // Where this picture lies in the scrolled column, so its buttons can stay in view.
                 var top by remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
                 var tall by remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -222,6 +235,17 @@ internal fun MediaDraftBox(
                             .padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        // The one its group shows first (2026-12-31, hen: "choose the main image that will be shown").
+                        if (together != null) {
+                            val main = own[together.main].id == item.id
+                            Box(
+                                Modifier.size(BUTTON.dp).clip(CircleShape).background(Color(0x99000000)).testTag("draft-first-${item.id}")
+                                    .clickable(enabled = !main, onClickLabel = stringResource(R.string.media_show_first)) { choose(message) { PictureGroups.first(it, item.id, System.currentTimeMillis()) } },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (main) LibraryIcons.StarFilled else LibraryIcons.Star, stringResource(if (main) R.string.media_shows_first else R.string.media_show_first), tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
                         // Write above this picture.
                         if (above.isEmpty() && writingAbove != item.id) Box(
                             Modifier.size(BUTTON.dp).clip(CircleShape).background(Color(0x99000000))
@@ -242,11 +266,23 @@ internal fun MediaDraftBox(
                         }
                         Box(
                             Modifier.size(BUTTON.dp).clip(CircleShape).background(Color(0x99000000))
-                                .clickable { removed = removed + item.id },
+                                .clickable {
+                                    // Those around it meet as their seams were.
+                                    choose(message) { PictureGroups.without(it, item.id) }
+                                    removed = removed + item.id
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LibraryIcons.Close, stringResource(R.string.media_draft_remove), tint = Color.White, modifier = Modifier.size(18.dp))
                         }
+                    }
+                    // On the seam with the picture above; with a strip of words between them, beside it at the start.
+                    if (PictureGroups.hasSeam(own, place)) {
+                        val strip = change != null || writingAbove == item.id || above.isNotEmpty()
+                        SeamButton(
+                            item.id, PictureGroups.joined(own, place),
+                            Modifier.align(if (strip) Alignment.TopStart else Alignment.TopCenter).offset(x = if (strip) 16.dp else 0.dp, y = -SEAM / 2 - 1.dp),
+                        ) { choose(message) { PictureGroups.flip(it, item.id, System.currentTimeMillis()) } }
                     }
                 }
             }
@@ -268,7 +304,7 @@ internal fun MediaDraftBox(
                 )
             }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true) { draft.send(caption.text, removed, texts) } },
+                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true) { draft.send(caption.text, removed, texts, choices) } },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, stringResource(R.string.media_draft_send), tint = Color.White, modifier = Modifier.size(20.dp))

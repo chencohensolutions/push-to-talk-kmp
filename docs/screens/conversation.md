@@ -1253,11 +1253,13 @@ video plays in its place with its own controls), and nothing groups across messa
   around their point of interest, so nothing under it moves as it turns. A swipe turns to the next (mirrored in
   Hebrew), a tap opens the viewer. A swipe on it answers nothing: Reply is in the menu of its small picture. The words
   above the picture are the shown one's own.
-- **The strip**, in the bubble under it: small pictures (45 dp, 9 dp corners, 5 dp apart), the shown one with a white
+- **The strip**, in the bubble under it: small pictures, all 45 dp high and each as wide as its own shape as the chat draws it, between half
+  and 2.2 times that (`PictureGroups.smallShape`; 2026-12-31, hen: "the images thumbnails is fixed height with variable
+  width to respect the image aspect ratio"; 9 dp corners, 5 dp apart), the shown one with a white
   edge, the others at 60%, a star on the main one, a small reply mark on those with replies. A tap shows that one. It scrolls when they
   don't fit, and follows the big one; while it does, a swipe on it scrolls it instead of answering the message. Under it
   "3 photos · taken 16:02 – 16:04", so the time isn't said above the group again, only a place that changed.
-- **Holding a small one**: Reply (that picture), and on my own message Show first. While messages are being selected a hold or a tap
+- **Holding a small one**: Reply (that picture), and on my own message Show first and, on any but the first, Split here (a new group starts with it). While messages are being selected a hold or a tap
   selects.
 - **Its replies.** Only the shown picture's thread is under the group, whole: a grouped picture's thread doesn't fold
   into a card of its own. A jump to a picture, to a reply under it, or to its thread turns the group to it.
@@ -1265,15 +1267,30 @@ video plays in its place with its own controls), and nothing groups across messa
   first for everyone, and the order stays. A quiet edit, as the words above a picture: `AttachmentContent.mainAt` (field 25), when it was
   chosen, the latest of the group wins (`MediaSharing.showFirst`); an older app sees an edit that changes nothing. A
   note says "Shown first for everyone", or that it didn't change without network.
+- **Joined or split by hand** (2026-12-31, hen: "i want to be able to manually grouping more images in that massage or split
+  group. i want to be able to set it also before sending the message"). Between two pictures next to each other is a seam, joined or
+  apart. It starts as their times say, and the sender turns it either way: joined also far apart in time or with no time, apart
+  also when taken together. The order never changes, and videos and files have no seam. A main picture chosen before stays the
+  main one of the group it is in now; a group without one shows its first. The link on a seam (`SeamButton`) is teal with a chain's
+  link while joined, an outline with a broken one while apart.
+  - *Before sending*: on the seams of the draft ("Writing a caption first").
+  - *After*: my message selected, Group pictures in the selection bar (a message with two pictures next to each other) opens
+    a sheet with its pictures in their order, 72 dp high in their own shape, a link on each seam (`GroupPictures`). Done tells the chat what
+    changed, nothing when nothing did; a note says "Groups changed for everyone", or that they didn't change without network. Not in the floating chat.
+  - *On the wire*: `AttachmentContent.together` (field 26: 0 by time, 1 joined, 2 apart) and `togetherAt` (27, when it was chosen; the
+    latest wins). They go with the message, and after it in one quiet edit, `EditContent.seams` (field 13; its `item` is one of
+    those pictures, so an older app sees an edit that changes nothing; `MediaSharing.group`). Only the message's writer can.
+  - *One taken out*: the pictures around it are together only if both its seams were joined, when either was chosen by
+    hand; else their times say (`PictureGroups.without`, the same on every phone). Undo puts the seams back too.
 - **While the chat is open** each group stays where it was turned (`TurnedPictures`, the viewer over it turns it too);
   left, it is back at its main picture.
 - **In the list** a group is one row (`ChatRow.MediaItem.pictures`, its key the first picture's), with the reply rows of
   all its pictures under it, those not shown at no height. `ChatRows.index` finds every picture of it by its own key.
 - Test tags: `group-picture`, `group-strip`, `group-small-<item>`, `group-main`, `group-replied-<item>`, `group-reply`,
-  `group-show-first`.
+  `group-show-first`, `group-split`, `group-seam-<item>` (the seam before that picture, in the draft and the sheet), `draft-first-<item>`,
+  `chat-group-pictures`, `group-pictures`, `group-pictures-done`.
 
-Not yet: the draft (it shows the pictures whole, one under the other, until sent), a mark on pictures not seen, and
-iOS. A thread's own page shows its picture alone, as before.
+The draft shows every picture whole, one under the other, until sent. Not yet: a mark on pictures not seen, and iOS. A thread's own page shows its picture alone, as before.
 
 **Getting them ready** (`MediaPreparingBox`, 2026-12-11, hen: "when i pick many images from gallery and share them
 with the app it takes a long time to see in the ui the message with the images without any indication of what
@@ -1334,6 +1351,11 @@ Pictures in the writing bubble each have Aa (words above it), crop (teal once se
 top end corner, held at the top of what shows of the picture while the draft scrolls (2026-11-28, hen: "keep the x and
 crop and text button in view, at the same top corner"). Crop opens crop and focus (docs/screens/viewer.md, "Crop and focus") on the draft's pictures; their previews are made again before Send.
 A picture in the chat is drawn at its composition's shape, cut around its point of interest.
+
+On the seam between two pictures of the draft is a small round link (2026-12-31, hen: "i want to be able to set it also before sending
+the message"): teal while the two will be one group in the chat, an outline with a broken link while not; a tap turns it. It is in the middle, or at the
+start side when words or a changed place stand between them. A picture in a group has a star before Aa too: the one that shows first
+is filled, a tap chooses another ("Pictures taken close together are one"; `PictureChoice`, sent with the draft).
 
 The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"): the
 phone's own camera opens for one photo, and OK brings it into the draft (it opened again after each until Back, until

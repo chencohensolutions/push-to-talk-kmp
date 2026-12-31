@@ -73,6 +73,80 @@ class PictureGroupsTest {
     }
 
     @Test
+    fun theSenderJoinsAndSplitsWhateverTheTimesSay() {
+        // a and b by their times; c an hour later; d with no time; e a video.
+        val items = listOf(pic("a", 0), pic("b", 60), pic("c", 3_600), pic("d", null), pic("e", 3_601, kind = MediaKind.VIDEO), pic("f", 3_602))
+        assertEquals(listOf(listOf("a", "b")), ids(items))
+        val joined = PictureGroups.flip(PictureGroups.flip(items, "c", 10), "d", 11)
+        assertEquals(listOf(listOf("a", "b", "c", "d")), ids(joined))
+        assertEquals(AttachmentContent.JOINED to 10L, joined[2].together to joined[2].togetherAt)
+        val split = PictureGroups.flip(joined, "b", 12)
+        assertEquals(listOf(listOf("b", "c", "d")), ids(split))
+        assertEquals(AttachmentContent.APART, split[1].together)
+        // Turned back to what the times say, it is by time again, chosen after the last though the clock stands still.
+        val back = PictureGroups.flip(split, "b", 12)
+        assertEquals(AttachmentContent.BY_TIME to 13L, back[1].together to back[1].togetherAt)
+        assertEquals(ids(joined), ids(back))
+        // Nothing to turn: the first, beside a video, one that isn't there.
+        for (id in listOf("a", "e", "f", "gone")) assertEquals(items, PictureGroups.flip(items, id, 5), id)
+        assertEquals(listOf(false, true, true, true, false, false), items.indices.map { PictureGroups.hasSeam(items, it) })
+        // What is so already isn't touched.
+        assertEquals(items, PictureGroups.join(items, mapOf("b" to true, "c" to false, "d" to false), 5))
+        // A choice this app doesn't know of is none.
+        assertEquals(listOf(listOf("a", "b")), ids(listOf(pic("a", 0), pic("b", 60).copy(together = 9))))
+    }
+
+    @Test
+    fun aGroupsMainPictureStaysWhereItIsAsGroupsChange() {
+        val items = listOf(pic("a", 0), pic("b", 1), pic("c", 2, mainAt = 5), pic("d", 3))
+        // Split before d: c is still the first group's; d stands alone. Split before c: a leads, c leads its own.
+        assertEquals(listOf(PictureGroup(0, 2, 2)), PictureGroups.of(PictureGroups.flip(items, "d", 9)))
+        assertEquals(listOf(PictureGroup(0, 1, 0), PictureGroup(2, 3, 2)), PictureGroups.of(PictureGroups.flip(items, "c", 9)))
+        // The star: the last chosen, nothing for one alone or the main one itself.
+        assertEquals(1, PictureGroups.of(PictureGroups.first(items, "b", 1)).single().main)
+        assertEquals(items, PictureGroups.first(items, "c", 9))
+        assertEquals(listOf(pic("x", 0)), PictureGroups.first(listOf(pic("x", 0)), "x", 9))
+    }
+
+    @Test
+    fun whenOneIsTakenOutTheOnesAroundItKeepWhatWasChosen() {
+        val times = listOf(pic("a", 0), pic("b", 100), pic("c", 200))
+        assertEquals(listOf(pic("a", 0), pic("c", 200)), PictureGroups.without(times, "b"), "nobody chose: their times say")
+        // a | b, b - c joined: c doesn't fall to a.
+        val apart = listOf(pic("a", 0), pic("b", 10).copy(together = AttachmentContent.APART, togetherAt = 7), pic("c", 20))
+        assertEquals(emptyList(), ids(PictureGroups.without(apart, "b")))
+        // All joined, far apart in time: still one.
+        val joined = listOf(pic("a", 0), pic("b", 9_000).copy(together = AttachmentContent.JOINED, togetherAt = 7), pic("c", 9_010), pic("d", 9_020))
+        val rest = PictureGroups.without(joined, "b")
+        assertEquals(listOf(listOf("a", "c", "d")), ids(rest))
+        assertEquals(7, rest[1].togetherAt)
+        assertEquals(listOf(listOf("b", "c", "d")), ids(PictureGroups.without(joined, "a")))
+        assertEquals(joined, PictureGroups.without(joined, "gone"))
+    }
+
+    @Test
+    fun aDraftsChoicesGoOnItsPicturesAsTheyAreByThen() {
+        val items = listOf(pic("a", 0), pic("b", 9_000), pic("c", 9_001))
+        val chosen = PictureGroups.choices(PictureGroups.first(PictureGroups.flip(items, "b", 3), "c", 4))
+        // Cropped since: only what was chosen is put on.
+        val later = items.map { it.copy(name = "new") }
+        val sent = PictureGroups.chosen(later, chosen)
+        assertEquals(listOf(PictureGroup(0, 2, 2)), PictureGroups.of(sent))
+        assertEquals(listOf("new", "new", "new"), sent.map { it.name })
+        assertEquals(items, PictureGroups.chosen(items, emptyMap()))
+    }
+
+    @Test
+    fun aSmallPictureHasItsOwnShapeWithinReason() {
+        fun shape(w: Int, h: Int) = PictureGroups.smallShape(pic("a", 0).copy(width = w, height = h))
+        assertEquals(1.5f, shape(300, 200))
+        assertEquals(0.75f, shape(300, 400))
+        assertEquals(2.2f, shape(5_000, 500), "a panorama")
+        assertEquals(0.5f, shape(500, 5_000), "a long screenshot")
+        assertEquals(1f, shape(0, 0))
+    }
+
+    @Test
     fun aPictureIsCutToTheFrameAroundItsPoint() {
         // A tall picture in a wide frame: its width fills, its height runs over by where its point is.
         assertEquals(PictureGroups.Cover(0f, -50f, 100f, 200f), PictureGroups.cover(100f, 100f, 0.5f, 0.5f, 0.5f))
@@ -91,12 +165,13 @@ class PictureGroupsTest {
     @OptIn(ExperimentalSerializationApi::class)
     @Test
     fun anOlderAppReadsTheMessageAndItsMessagesHaveNoMainOne() {
-        val sent = MediaContent(id = "m", items = listOf(pic("a", 0), pic("b", 1, mainAt = 7)))
+        val sent = MediaContent(id = "m", items = listOf(pic("a", 0), pic("b", 1, mainAt = 7).copy(together = AttachmentContent.APART, togetherAt = 8)))
         val bytes = ProtoBuf.encodeToByteArray(MediaContent.serializer(), sent)
         assertEquals(sent, ProtoBuf.decodeFromByteArray(MediaContent.serializer(), bytes))
         assertEquals(OlderMedia("m", listOf(OlderItem("a", base), OlderItem("b", base + 1_000))), ProtoBuf { }.decodeFromByteArray(OlderMedia.serializer(), bytes))
         val older = ProtoBuf.encodeToByteArray(OlderMedia.serializer(), OlderMedia("m", listOf(OlderItem("a", base), OlderItem("b", base))))
         assertEquals(listOf(0L, 0L), ProtoBuf.decodeFromByteArray(MediaContent.serializer(), older).items.map { it.mainAt })
         assertNotEquals(pic("b", 1), pic("b", 1, mainAt = 7), "a new main picture is a change the rows see")
+        assertNotEquals(pic("b", 1), pic("b", 1).copy(together = AttachmentContent.APART), "and a seam")
     }
 }

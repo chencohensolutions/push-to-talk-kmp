@@ -1233,6 +1233,14 @@
     <string name="media_shows_first">Shows first</string>
     <string name="media_first_done">Shown first for everyone</string>
     <string name="media_first_failed">The first picture didn\'t change: no network</string>
+    <!-- Which pictures of a message are one group, swiped between; the seams between them joined or split by hand. -->
+    <string name="media_group_pictures">Group pictures</string>
+    <string name="media_group_note">Tap a link to join two pictures or set them apart.</string>
+    <string name="media_with_before">In one group with the picture before it</string>
+    <!-- This picture starts a new group. -->
+    <string name="media_split_here">Split here</string>
+    <string name="media_groups_done">Groups changed for everyone</string>
+    <string name="media_groups_failed">The groups didn\'t change: no network</string>
     <string name="media_crop">Crop and focus</string>
     <string name="crop_close">Close without changes</string>
     <string name="crop_done">Done</string>

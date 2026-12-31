@@ -186,9 +186,9 @@ internal fun ChatRoute(
         remember(drafts) {
             com.chencohen.ptt.ui.media.MediaDraft(
                 drafts,
-                send = { caption, removed, texts ->
+                send = { caption, removed, texts, choices ->
                     host.mediaDrafts.remove(chat)
-                    messaging.sendDraft(drafts, caption, removed, texts)
+                    messaging.sendDraft(drafts, caption, removed, texts, choices)
                 },
                 drop = {
                     host.mediaDrafts.remove(chat)
@@ -304,6 +304,9 @@ internal fun ChatRoute(
             mediaRemove = { id, item -> messaging.removeMediaItem(id, item) },
             mediaFirst = { id, item ->
                 messaging.showFirst(id, item) { done -> host.messages.post(resources.getString(if (done) R.string.media_first_done else R.string.media_first_failed)) }
+            },
+            mediaGroups = { id, wanted ->
+                messaging.groupPictures(id, wanted) { done -> host.messages.post(resources.getString(if (done) R.string.media_groups_done else R.string.media_groups_failed)) }
             },
             openMedia = { id, item -> host.now.push("view/$id/$item") },
             mediaDraft = mediaDraft,

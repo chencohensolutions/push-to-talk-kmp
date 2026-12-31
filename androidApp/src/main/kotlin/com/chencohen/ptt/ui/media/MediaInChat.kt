@@ -766,12 +766,19 @@ internal fun takenAndWhere(items: List<AttachmentContent>, wasLive: (AttachmentC
     return listOfNotNull(where, span, live).joinToString(" · ").ifEmpty { null }
 }
 
-/** The line under a group's strip: how many, and from when to when they were taken ("3 photos · taken 16:02 – 16:04"). */
+/**
+ * The line under a group's strip: how many, and from when to when they were taken ("3 photos · taken 16:02 – 16:04"; joined
+ * by hand from different days, the days too). Those that don't know when say nothing.
+ */
 @Composable
 private fun takenTogether(items: List<AttachmentContent>): String {
-    val from = clockOf(items.minBy { it.takenAt })
-    val to = clockOf(items.maxBy { it.takenAt })
     val count = androidx.compose.ui.res.pluralStringResource(R.plurals.chat_photos, items.size, items.size)
+    val timed = items.filter { it.takenAt > 0 }
+    val first = timed.minByOrNull { it.takenAt } ?: return count
+    val last = timed.maxBy { it.takenAt }
+    val oneDay = localDay(first) == localDay(last)
+    val from = if (oneDay) clockOf(first) else dayAndClock(first)
+    val to = if (oneDay) clockOf(last) else dayAndClock(last)
     return count + " · " + stringResource(R.string.group_taken, if (from == to) from else "$from – $to")
 }
 

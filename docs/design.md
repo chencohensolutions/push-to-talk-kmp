@@ -2005,8 +2005,8 @@ JPEG XL: [screens/series.md](screens/series.md).
 ## Pictures taken close together (2026-12-31, hen)
 
 Pictures of one message taken within 2 minutes of each other share one place in the chat, turned by a swipe, over a strip of small ones; their
-sender chooses which shows first: [screens/conversation.md](screens/conversation.md), "Pictures taken close together are one".
-sharedLogic `media/PictureGroups`; `AttachmentContent.mainAt` (field 25). Android only; the server knows nothing of it.
+sender chooses which shows first, and joins or splits groups by hand, before sending or after: [screens/conversation.md](screens/conversation.md), "Pictures taken close together are one".
+sharedLogic `media/PictureGroups`; `AttachmentContent.mainAt`, `together` and `togetherAt` (fields 25 to 27), `EditContent.seams` (13). Android only; the server knows nothing of it.
 
 ## Film live (2026-12-22, hen)
 

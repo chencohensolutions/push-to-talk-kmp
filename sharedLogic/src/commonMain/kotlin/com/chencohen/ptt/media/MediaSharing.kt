@@ -24,6 +24,7 @@ import com.chencohen.ptt.messaging.HeldOriginal
 import com.chencohen.ptt.messaging.HoldingContent
 import com.chencohen.ptt.messaging.HoldingsContent
 import com.chencohen.ptt.messaging.PhotosContent
+import com.chencohen.ptt.messaging.SeamContent
 import com.chencohen.ptt.relay.PushKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -521,9 +522,9 @@ internal class MediaSharing(
 
     /**
      * Messages [prepare]d without keeping them (a draft the user writes a caption on first, 2026-11-28, hen), now kept
-     * to be sent: [caption] on the first, their time now.
+     * to be sent: [caption] on the first, their time now, with the words above ([texts]) and the [choices] of their groups, by item id.
      */
-    fun keep(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), quiet: Boolean = false, texts: Map<String, String> = emptyMap()): List<TextMessage> {
+    fun keep(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), quiet: Boolean = false, texts: Map<String, String> = emptyMap(), choices: Map<String, PictureChoice> = emptyMap()): List<TextMessage> {
         val at = now()
         val secret = drafts.firstOrNull()?.let { takePrivate(it.user) } == true
         // Only what was taken out is dropped: the upload of the rest goes on, and Send waits for it.
@@ -537,7 +538,9 @@ internal class MediaSharing(
             this.drafts.remove(m.id)
             for (item in m.media?.items.orEmpty()) for (p in item.uploaded) store.removeDraftUpload(p.blob)
             // Words above a picture go with it (2026-11-28, hen).
-            val items = m.media!!.items.filter { it.id !in removed }.map { item -> texts[item.id]?.trim()?.take(MAX_CAPTION)?.let { item.copy(text = it) } ?: item }
+            // So does what was chosen of its groups (2026-12-31, hen; [choices] are of the pictures left).
+            val left = PictureGroups.chosen(m.media!!.items.filter { it.id !in removed }, choices)
+            val items = left.map { item -> texts[item.id]?.trim()?.take(MAX_CAPTION)?.let { item.copy(text = it) } ?: item }
             if (items.isEmpty()) null else m to items
         }.mapIndexed { i, (m, items) ->
             val media = m.media!!.copy(sentAt = at, caption = if (i == 0) caption.trim().take(MAX_CAPTION) else "", items = items, quiet = quiet && i == 0)
@@ -827,10 +830,10 @@ internal class MediaSharing(
         // Only its words above it (2026-11-28, hen: "add text to each image" after sending), a video's too.
         if (edit.previews.map { it.blob } == item.previews.map { it.blob }) {
             val words = edit.text.take(MAX_CAPTION)
-            // Or that it shows first now ([showFirst]); an edit from an app that doesn't know of it takes nothing back.
-            val main = maxOf(item.mainAt, edit.mainAt)
-            if (words == item.text && main == item.mainAt) return false
-            store.putMessage(message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) item.copy(text = words, mainAt = main) else it })))
+            // Or that it shows first now ([showFirst]), or its seam ([group]); an edit from an app that doesn't know of it takes nothing back.
+            val now = item.copy(text = words).choicesOf(edit)
+            if (now == item) return false
+            store.putMessage(message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) now else it })))
             publish()
             return true
         }
@@ -845,12 +848,28 @@ internal class MediaSharing(
         val now = item.copy(
             previews = checked.previews, thumb = checked.thumb.takeIf { it.isNotEmpty() } ?: item.thumb,
             crop = if (asked) item.crop else drawn, previewCrop = if (asked) drawn ?: CropContent() else null,
-            mainAt = maxOf(item.mainAt, edit.mainAt),
-        )
+        ).choicesOf(edit)
         val updated = message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) now else it }))
         store.putMessage(updated)
         val old = item.previews.map { it.blob }.filter { blob -> now.previews.none { it.blob == blob } }
         for (blob in old) if (!named(blob, message.id)) files.delete(blob)
+        publish()
+        return true
+    }
+
+    /** This item with the later of its own and [edit]'s main picture and seam: an app that knows of neither takes nothing back. */
+    private fun AttachmentContent.choicesOf(edit: AttachmentContent): AttachmentContent = copy(
+        mainAt = maxOf(mainAt, edit.mainAt),
+        together = if (edit.togetherAt > togetherAt) edit.together else together, togetherAt = maxOf(togetherAt, edit.togetherAt),
+    )
+
+    /** Pictures of [message] joined or set apart by its sender ([Messaging] checks that it is). */
+    internal fun takeSeams(message: TextMessage, seams: List<SeamContent>): Boolean {
+        val media = message.media ?: return false
+        val by = seams.associateBy { it.item }
+        val items = media.items.map { item -> by[item.id]?.let { item.choicesOf(AttachmentContent(together = it.together, togetherAt = it.togetherAt)) } ?: item }
+        if (items == media.items) return false
+        store.putMessage(message.copy(media = media.copy(items = items)))
         publish()
         return true
     }
@@ -915,14 +934,11 @@ internal class MediaSharing(
     suspend fun showFirst(messageId: String, itemId: String): Boolean {
         val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted } ?: return false
         val media = message.media ?: return false
-        val group = PictureGroups.with(media.items, itemId) ?: return false
-        val main = media.items[group.main]
-        if (main.id == itemId) return true
-        // After the one chosen before it, whatever the clock says.
-        val at = maxOf(now(), main.mainAt + 1)
+        if (PictureGroups.with(media.items, itemId) == null) return false
+        val chosen = PictureGroups.first(media.items, itemId, now()).first { it.id == itemId }
+        if (chosen == media.items.first { it.id == itemId }) return true
         // Not sent yet: the message goes with it.
         if (message.status != MessageStatus.PENDING && message.status != MessageStatus.FAILED) {
-            val chosen = media.items.first { it.id == itemId }.copy(mainAt = at)
             try {
                 send(message.user, Content(edit = EditContent(messageId, editedAt = now(), item = chosen)), PushKind.SYNC, "")
             } catch (e: CancellationException) {
@@ -935,9 +951,36 @@ internal class MediaSharing(
         // As it is by now.
         val latest = store.message(messageId)?.takeIf { !it.deleted } ?: return false
         val items = latest.media?.items ?: return false
-        store.putMessage(latest.copy(media = latest.media.copy(items = items.map { if (it.id == itemId) it.copy(mainAt = at) else it })))
+        store.putMessage(latest.copy(media = latest.media.copy(items = items.map { if (it.id == itemId) it.copy(mainAt = chosen.mainAt) else it })))
         publish()
         return true
+    }
+
+    /**
+     * Pictures of my message [messageId] joined with the one before them, or set apart from it (2026-12-31, hen: "manually
+     * grouping more images in that massage or split group"; [wanted], by item id; [PictureGroups]), for everyone: one quiet
+     * edit with those that changed, none when nothing did. False: not mine, gone, or the chat couldn't be told (then as it was here too).
+     */
+    suspend fun group(messageId: String, wanted: Map<String, Boolean>): Boolean = telling.withLock {
+        val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted } ?: return false
+        val before = message.media?.items ?: return false
+        val changed = PictureGroups.join(before, wanted, now()).filterIndexed { i, item -> item != before[i] }
+        if (changed.isEmpty()) return true
+        val seams = changed.map { SeamContent(it.id, it.together, it.togetherAt) }
+        // Not sent yet: the message goes with them.
+        if (message.status != MessageStatus.PENDING && message.status != MessageStatus.FAILED) {
+            try {
+                send(message.user, Content(edit = EditContent(messageId, editedAt = now(), item = changed.first(), seams = seams)), PushKind.SYNC, "")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("TalkMedia: groups of $messageId not sent: $e")
+                return false
+            }
+        }
+        // As it is by now.
+        store.message(messageId)?.takeIf { !it.deleted }?.let { takeSeams(it, seams) }
+        true
     }
 
     /**
@@ -952,7 +995,7 @@ internal class MediaSharing(
         val media = message.media ?: return false
         val item = media.items.firstOrNull { it.id == itemId } ?: return false
         if (media.items.size < 2) return false
-        val rest = media.copy(items = media.items.filter { it.id != itemId })
+        val rest = media.copy(items = PictureGroups.without(media.items, itemId))
         val updated = message.copy(media = rest, body = fallback(rest))
         store.putMessage(updated)
         onRemoved(itemId)
@@ -1056,7 +1099,7 @@ internal class MediaSharing(
     /** Item [itemId] of my [message], of which nobody was told, isn't there after all. */
     internal fun dropJoined(message: TextMessage, itemId: String) {
         store.removeMediaSource(message.id, "$itemId$JOINS")
-        val media = message.media!!.let { m -> m.copy(items = m.items.filter { it.id != itemId }) }
+        val media = message.media!!.let { m -> m.copy(items = PictureGroups.without(m.items, itemId)) }
         store.putMessage(message.copy(media = media, body = fallback(media)))
     }
 
@@ -1166,7 +1209,14 @@ internal class MediaSharing(
         if (media.items.any { it.id == itemId }) return false
         // At its old place among the items there now.
         val order = before.media.items.map { it.id }
-        val items = (media.items + item).sortedBy { i -> order.indexOf(i.id).let { if (it < 0) Int.MAX_VALUE else it } }
+        // The one after it met the one before it as it went ([PictureGroups.without]): its seam is as it was, unless turned since.
+        val met = PictureGroups.choices(PictureGroups.without(before.media.items, itemId))
+        val was = PictureGroups.choices(before.media.items)
+        val there = media.items.map { i ->
+            val old = was[i.id]
+            if (old != null && met[i.id]?.let { it.together == i.together && it.togetherAt == i.togetherAt } == true) i.copy(together = old.together, togetherAt = old.togetherAt) else i
+        }
+        val items = (there + item).sortedBy { i -> order.indexOf(i.id).let { if (it < 0) Int.MAX_VALUE else it } }
         val back = media.copy(items = items)
         val updated = now.copy(media = back, body = fallback(back))
         store.putMessage(updated)
@@ -1186,7 +1236,7 @@ internal class MediaSharing(
         val media = message.media ?: return false
         val item = media.items.firstOrNull { it.id == itemId } ?: return false
         if (media.items.size < 2) return false
-        val rest = media.copy(items = media.items.filter { it.id != itemId })
+        val rest = media.copy(items = PictureGroups.without(media.items, itemId))
         store.putMessage(message.copy(media = rest, body = fallback(rest)))
         opening.remove("${message.id}/$itemId")?.cancel()
         for (part in item.parts) if (!named(part.blob, "")) files.delete(part.blob)
@@ -1266,7 +1316,7 @@ internal class MediaSharing(
         val item = again.item
         fun keyed(part: PartContent, kind: MediaCrypto.Part) = part.copy(key = keyOf(item, part, kind), growing = false)
         return item.copy(
-            id = itemId, text = "", originDevice = 0, key = ByteArray(0), mainAt = 0,
+            id = itemId, text = "", originDevice = 0, key = ByteArray(0), mainAt = 0, together = AttachmentContent.BY_TIME, togetherAt = 0,
             previews = item.previews.map { keyed(it, MediaCrypto.Part.PREVIEW) },
             poster = item.poster?.let { keyed(it, MediaCrypto.Part.POSTER) },
             clip = item.clip?.let { keyed(it, MediaCrypto.Part.CLIP) },

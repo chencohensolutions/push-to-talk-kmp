@@ -11,14 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,17 +49,22 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.PictureGroups
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.ChatRow
+import com.chencohen.ptt.messaging.MediaKind
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.contacts.replyThumb
+import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
+import com.chencohen.ptt.ui.style.PrimaryButton
 import com.chencohen.ptt.ui.style.LibraryType
 
 // Pictures of a message taken close together, one place in the chat (2026-12-31, hen: "group images in a message so i could
@@ -82,11 +91,12 @@ internal fun ChatRow.MediaItem.bigNow(): AttachmentContent {
     return TurnedPictures[key]?.let { id -> all.firstOrNull { it.id == id } } ?: all[together.main - together.first]
 }
 
-/** What the chat gives a group's row: [row], and what holding a small picture offers ([reply] to it, [showFirst]; null: not here). */
+/** What the chat gives a group's row: [row], and what holding a small picture offers ([reply] to it, [showFirst], [split] before it; null: not here). */
 internal class Together(
     val row: ChatRow.MediaItem,
     val reply: ((itemId: String) -> Unit)?,
     val showFirst: ((itemId: String) -> Unit)?,
+    val split: ((itemId: String) -> Unit)?,
     /** Where the strip lies while it scrolls sideways (a swipe on it is its own); null: it all fits. */
     val strip: (LayoutCoordinates?) -> Unit,
 )
@@ -130,6 +140,7 @@ internal fun TurnedPicture(turning: Turning, ids: List<String>, ratio: Float, tu
     ) { picture(it) }
 }
 
+/** A small picture's height; its width is its own shape's (2026-12-31, hen: "fixed height with variable width to respect the image aspect ratio"). */
 private val SMALL = 45.dp
 private val SMALL_SHAPE = RoundedCornerShape(9.dp)
 
@@ -176,9 +187,10 @@ internal fun SmallPictures(
                             TurnedPictures.turn(row.key, item.id)
                         }
                     },
-                    select = select?.takeIf { selecting || together.reply == null && together.showFirst == null },
+                    select = select?.takeIf { selecting || together.reply == null && together.showFirst == null && together.split == null },
                     reply = together.reply?.let { r -> { r(item.id) } },
                     showFirst = together.showFirst?.takeIf { at != main }?.let { f -> { f(item.id) } },
+                    split = together.split?.takeIf { at > 0 }?.let { f -> { f(item.id) } },
                 )
             }
         }
@@ -186,7 +198,7 @@ internal fun SmallPictures(
     }
 }
 
-/** One small picture: a tap makes it the big one, holding it offers Reply and, on my own message, Show first. */
+/** One small picture, as wide as its own shape: a tap makes it the big one, holding it offers Reply and, on my own message, Show first and Split here. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SmallPicture(
@@ -203,6 +215,7 @@ private fun SmallPicture(
     select: (() -> Unit)?,
     reply: (() -> Unit)?,
     showFirst: (() -> Unit)?,
+    split: (() -> Unit)?,
 ) {
     var menu by remember(item.id) { mutableStateOf(false) }
     val thumb = replyThumb(message, item.id, preview)
@@ -211,8 +224,8 @@ private fun SmallPicture(
     val label = stringResource(R.string.group_photo_n, at + 1, of)
     val first = stringResource(R.string.media_shows_first)
     Box(
-        Modifier.size(SMALL).clip(SMALL_SHAPE).testTag("group-small-${item.id}")
-            .combinedClickable(onLongClick = { if (select != null) select() else if (reply != null || showFirst != null) menu = true }, onClick = show)
+        Modifier.height(SMALL).width(SMALL * PictureGroups.smallShape(item)).clip(SMALL_SHAPE).testTag("group-small-${item.id}")
+            .combinedClickable(onLongClick = { if (select != null) select() else if (reply != null || showFirst != null || split != null) menu = true }, onClick = show)
             .semantics {
                 contentDescription = label
                 selected = lit
@@ -235,6 +248,10 @@ private fun SmallPicture(
                 text = { Text(stringResource(R.string.media_show_first)) }, leadingIcon = { Icon(LibraryIcons.Star, null) },
                 modifier = Modifier.testTag("group-show-first"), onClick = { menu = false; showFirst() },
             )
+            if (split != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.media_split_here)) }, leadingIcon = { Icon(LibraryIcons.LinkBroken, null) },
+                modifier = Modifier.testTag("group-split"), onClick = { menu = false; split() },
+            )
         }
     }
 }
@@ -243,4 +260,70 @@ private fun SmallPicture(
 @Composable
 private fun Mark(modifier: Modifier, content: @Composable () -> Unit) {
     Box(modifier.padding(3.dp).size(17.dp).background(Color(0xB3000000), CircleShape), contentAlignment = Alignment.Center) { content() }
+}
+
+/** The round link's size on a seam. */
+internal val SEAM = 36.dp
+
+/**
+ * The link on the seam before a picture (2026-12-31, hen: "manually grouping more images in that massage or split group"):
+ * teal with a chain's link while it is [joined] with the one before it, an outline with a broken one while they are apart;
+ * a tap turns it. In the draft and in Group pictures.
+ */
+@Composable
+internal fun SeamButton(itemId: String, joined: Boolean, modifier: Modifier = Modifier, turn: () -> Unit) {
+    val label = stringResource(R.string.media_with_before)
+    Box(
+        modifier.size(SEAM).clip(CircleShape)
+            .background(if (joined) LibraryColors.Accent else LibraryColors.Background)
+            .then(if (joined) Modifier else Modifier.border(1.5.dp, LibraryColors.Muted, CircleShape))
+            .toggleable(joined, role = Role.Switch) { turn() }
+            .semantics { contentDescription = label }.testTag("group-seam-$itemId"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (joined) LibraryIcons.Link else LibraryIcons.LinkBroken, null, tint = if (joined) Color.White else LibraryColors.OnBackground, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * Group pictures, in the chat's sheet: my sent [message]'s pictures in their order, small, a link on each seam. Done tells
+ * the chat what changed ([done]: whether each such picture is with the one before it now); closed otherwise, nothing does.
+ */
+@Composable
+internal fun GroupPictures(message: TextMessage, preview: suspend (messageId: String, itemId: String) -> ByteArray?, done: (Map<String, Boolean>) -> Unit) {
+    val all = message.media?.items.orEmpty()
+    // Only the seams turned here; the rest are as the message has them.
+    var turned by remember(message.id) { mutableStateOf(emptyMap<String, Boolean>()) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("group-pictures")) {
+        Text(stringResource(R.string.media_group_pictures), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.padding(horizontal = 20.dp))
+        Text(stringResource(R.string.media_group_note), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 14.dp))
+        LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            items(all.size, key = { all[it].id }) { at ->
+                val item = all[at]
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (PictureGroups.hasSeam(all, at)) {
+                        val joined = turned[item.id] ?: PictureGroups.joined(all, at)
+                        SeamButton(item.id, joined, Modifier.padding(horizontal = 6.dp)) { turned = turned + (item.id to !joined) }
+                    } else if (at > 0) Box(Modifier.width(12.dp))
+                    val label = if (item.kind == MediaKind.FILE) item.name else stringResource(R.string.group_photo_n, at + 1, all.size)
+                    Box(
+                        Modifier.height(72.dp).width(72.dp * PictureGroups.smallShape(item)).clip(shape).background(LibraryColors.Background).semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val thumb = replyThumb(message, item.id, preview)
+                        val focus = item.crop?.focusInCrop
+                        if (thumb != null) Image(thumb, null, Modifier.matchParentSize(), alignment = if (focus == null) Alignment.Center else BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1), contentScale = ContentScale.Crop)
+                        if (item.kind == MediaKind.VIDEO) Mark(Modifier.align(Alignment.BottomEnd)) { Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
+                        if (item.kind == MediaKind.FILE) Text(item.name, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 3, modifier = Modifier.padding(6.dp))
+                    }
+                }
+            }
+        }
+        PrimaryButton(
+            stringResource(R.string.together_done),
+            onClick = { done(turned.filter { (id, joined) -> all.indexOfFirst { it.id == id }.let { PictureGroups.hasSeam(all, it) && PictureGroups.joined(all, it) != joined } }) },
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp).testTag("group-pictures-done"),
+        )
+    }
 }

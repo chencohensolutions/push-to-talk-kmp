@@ -1246,6 +1246,12 @@
     <string name="media_shows_first">מוצגת ראשונה</string>
     <string name="media_first_done">מוצגת ראשונה אצל כולם</string>
     <string name="media_first_failed">התמונה הראשונה לא השתנתה: אין רשת</string>
+    <string name="media_group_pictures">קיבוץ תמונות</string>
+    <string name="media_group_note">נגיעה בחוליה מחברת שתי תמונות או מפרידה ביניהן.</string>
+    <string name="media_with_before">בקבוצה אחת עם התמונה שלפניה</string>
+    <string name="media_split_here">לפצל כאן</string>
+    <string name="media_groups_done">הקבוצות השתנו אצל כולם</string>
+    <string name="media_groups_failed">הקבוצות לא השתנו: אין רשת</string>
     <string name="media_crop">חיתוך ומוקד</string>
     <string name="crop_close">סגירה בלי שינויים</string>
     <string name="crop_done">סיום</string>

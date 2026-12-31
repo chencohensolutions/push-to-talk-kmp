@@ -1156,6 +1156,12 @@
 "media_shows_first" = "Shows first";
 "media_first_done" = "Shown first for everyone";
 "media_first_failed" = "The first picture didn't change: no network";
+"media_group_pictures" = "Group pictures";
+"media_group_note" = "Tap a link to join two pictures or set them apart.";
+"media_with_before" = "In one group with the picture before it";
+"media_split_here" = "Split here";
+"media_groups_done" = "Groups changed for everyone";
+"media_groups_failed" = "The groups didn't change: no network";
 "media_crop" = "Crop and focus";
 "crop_close" = "Close without changes";
 "crop_done" = "Done";
