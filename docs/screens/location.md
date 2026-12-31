@@ -54,7 +54,7 @@ what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the stre
 - **How often places go** (2026-12-31, hen; `LocationRules.due`): each second while anyone in the chat has the full map open; one person is enough
   (they say so each 10 s, and count for 15 s). Else when I am not where the others' phones show me (`Glide.differs`): over 10 m from there, or over my accuracy when
   that is more; and when I begin to go (from 0.8 m/s), stop (under 0.3 m/s) or turn by 45° or more. Never more often than each 3 s, and
-  at least each minute. A steady walk of five minutes sends 17 places (about 60 before). They go end to end to the phones connected now, with no push and nothing
+  at least each minute; going on steadily, each 17 s, before the others' glide runs out. A steady walk of five minutes sends 18 places (about 60 before), a drive too. They go end to end to the phones connected now, with no push and nothing
   queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
 - **At rest** (2026-12-31, hen; `Stillness`, `PlaceNeed.rest`): once I stood 30 s in one place (within 10 to 30 m, by how exact the places are, none saying over 0.5 m/s), my
   place is read at low power and saved once a minute; a vaguer one that can be the same place keeps the one I came to rest with. Not while anyone looks at the map, in a meeting, or while
@@ -123,7 +123,7 @@ streets, with a scale bar, each one's face with their circle and trail, my place
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
 - **Faces glide on** (2026-12-31, hen: "i want to feel that its live"; `Glide`): between two places of a live share the other's face goes on along the last heading at the last speed, on the map, the strip and the
-  bubble. Only from 0.5 m/s with a heading and a place exact to 100 m, for 10 s at most, and never once they stopped or it ended. A new place is reached through the next
+  bubble. Only from 0.5 m/s with a heading and a place exact to 100 m, for 20 s at most (nothing says in time that the phone that shares is gone), and never once they stopped or it ended. The next place comes before that, so the face never waits. A new place is reached through the next
   second, with no jump. Every number (distance, speed, ± m, Navigate) goes by the real place. It is worked out once a second with the screen on, also in battery saver; with Android's animations off the face steps each second.
 - **Opened, it gets the whole way so far** (2026-12-31, hen: "when opening the map the full path should be sent to the chat"): first where they are now, then every
   second their phone saved, asked of it by this phone ("Saved paths") and drawn as the dotted trail, a point each 10 m (`LocationState.ways`). It goes to who opened
@@ -187,13 +187,14 @@ shared route". One point for everyone who shares live in the chat, each one's wa
   place and places each tenth of the ways between them (25 at most; the ways between the 10 pairs furthest apart), by the route planner's table of times and
   each one's way of moving. The planner's phone alone does that and tells the others.
 - **It stays put**: looked at again each minute, and when someone comes, leaves or moves another way, it moves only if the last one arrives 2 minutes and a fifth sooner,
-  and never with anyone in the last 150 m of their way.
+  and never while someone arrives: in the last 150 m of their way, having come 150 m nearer to it since it is there. Who only stands at the point holds nothing up
+  (2026-12-31: it was stuck at 12 minutes where one of us stood, with one of 6 to be had). When someone comes, leaves or moves another way it is looked at afresh, though someone arrives.
 - **By hand**: whoever is in it holds a spot on the map and taps **Meet here** (`location-meet-here`). It moves there for everyone, "Chosen by Dana", and stays until someone taps
   **Best point again** (`location-meet-auto`). Each such tap has a higher turn, so what the planner worked out meanwhile doesn't undo it (`MeetPoint.over`).
 - **Walk or Drive** (`location-meet-mode`: `location-meet-walk`, `-drive`): Drive by itself after 20 s over 15 km/h, until I choose.
 - **My way** is planned by my own phone and its line is told to the others, who only draw it. Planned again when I am 40 m off it for 10 s (`OffRoute`), when the point moves, or
-  when I move another way; what is left of it is read off the line as I go. What is left goes to the others each 10 s, the line when it changes and each 30 s.
-- **The map**: a red flag at the point (`location-meet-point`), what is left of each one's way in their colour, mine thicker and on top; all of it in view. The card
+  when I move another way; what is left of it is read off the line as I go. What is left goes to the others each 10 s, the line when it changes and each 30 s; between those their phones count it down along the line by my live place (`MeetWay.at`).
+- **The map**: a red flag at the point (`location-meet-point`), what is left of each one's way in their colour, mine thicker and on top; all of it in view. With a face on the point the flag stands over it, on a pole behind the faces (`FlagOver`), in an ended bubble too. The card
   (`location-meet-card`): "All together in about 12 min" (`location-meet-title`; the longest), under it who chose the point and "No roads yet" (`location-meet-line`), and a row for each
   (`location-meet-person-<user>`, `-me`), the last to arrive at the bottom. In my last 50 m the arrow and the distance are there too, to the one nearest to me.
 - **Open in Waze** (`location-meet-waze`), when I drive; once tapped it is gone until the point moves.

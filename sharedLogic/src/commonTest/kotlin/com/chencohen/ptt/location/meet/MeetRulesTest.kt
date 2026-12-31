@@ -186,14 +186,19 @@ class MeetRulesTest {
 
     @Test
     fun thePointMovesOnlyWhenItIsWorthIt() {
-        fun moves(now: Double?, new: Double, closest: Double? = 1_000.0) = MeetingPoint.moves(MeetingPoint.Found(p(0.0), true, new, now), closest)
+        fun moves(now: Double?, new: Double, arriving: Boolean = false) = MeetingPoint.moves(MeetingPoint.Found(p(0.0), true, new, now), arriving)
         assertTrue(moves(600.0, 480.0))
         assertFalse(moves(600.0, 481.0), "not two minutes")
         assertFalse(moves(3_600.0, 3_000.0), "ten minutes, and not a fifth")
         assertTrue(moves(3_600.0, 2_880.0))
-        assertFalse(moves(3_600.0, 600.0, closest = 150.0), "someone is nearly there")
+        assertFalse(moves(3_600.0, 600.0, arriving = true), "someone is nearly there")
         assertTrue(moves(null, 600.0), "the old one can't be reached")
-        assertFalse(moves(null, 600.0, closest = 100.0))
+        assertFalse(moves(null, 600.0, arriving = true))
+        assertTrue(MeetingPoint.arriving(began = 900.0, now = 120.0, left = 150.0))
+        assertTrue(MeetingPoint.arriving(began = 900.0, now = 0.0, left = 0.0), "there, and it cost them the way")
+        assertFalse(MeetingPoint.arriving(began = 900.0, now = 120.0, left = 200.0), "a detour is left")
+        assertFalse(MeetingPoint.arriving(began = 0.0, now = 0.0, left = 0.0), "they only stand there")
+        assertFalse(MeetingPoint.arriving(began = 200.0, now = 100.0, left = 110.0), "hardly begun")
     }
 
     // ---- the meeting ----
@@ -390,6 +395,31 @@ class MeetRulesTest {
     }
 
     // ---- what the map says ----
+
+    @Test
+    fun whatIsLeftGoesDownWithTheirLivePlaceBetweenTheirWords() {
+        // 1 km, 90 m longer by the streets than it is drawn; told at 100 m along it.
+        val line = listOf(p(0.0), p(500.0), p(500.0, 500.0))
+        val told = MeetWay(MoveBy.WALK, line, 1, true, metres = 900.0, seconds = 720.0, heardAt = 10_000)
+        val on = told.at(spot(112.0, 5.0), 18_000)
+        assertEquals(888.0, on.metres, 1.0)
+        assertEquals(720.0 * 888 / 900, on.seconds, 1.0)
+        assertEquals(told, told.at(spot(100.0), 10_000).copy(metres = 900.0, seconds = 720.0), "as they said, when it comes")
+        assertEquals(told, told.at(spot(80.0), 12_000), "an older place: never more")
+        assertEquals(told, told.at(spot(112.0, 60.0), 18_000), "off the line")
+        assertEquals(told, told.at(spot(500.0, 100.0), 18_000), "nobody walks that fast")
+        assertEquals(told.copy(line = emptyList()), told.copy(line = emptyList()).at(spot(112.0), 18_000))
+        // On the card and the map; mine is my own phone's.
+        val m = meeting(point = MeetPoint(p(500.0, 500.0), 5, 0, null, true)).copy(ways = mapOf("" to told, "dana" to told))
+        val state = LocationState(
+            shares = listOf(share("", spot(130.0)), share("dana", spot(130.0))).associateBy { it.id }, mine = mapOf("#g" to MyShare("s", "#g", 1, 9_000_000)),
+            here = spot(130.0, at = 18_000), meets = mapOf("#g" to m),
+        )
+        val view = MeetView.of("#g", state, 18_000)!!
+        assertEquals(HowFar("870", false), view.people.single { it.user == "dana" }.away)
+        assertEquals(HowFar("900", false), view.people.single { it.user == "" }.away)
+        near(1.0, p(130.0), view.lines.single { it.user == "dana" }.points.first())
+    }
 
     private fun share(user: String, place: Place, heardAt: Long = 10_000) = LiveShare("s$user", "#g", user, place, 9_000_000, 1, emptyList(), heardAt)
 

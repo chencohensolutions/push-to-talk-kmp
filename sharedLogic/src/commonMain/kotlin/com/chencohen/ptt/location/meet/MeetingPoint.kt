@@ -54,14 +54,21 @@ object MeetingPoint {
         ?.minWithOrNull(compareBy({ c -> times.maxOf { it[c]!! } }, { c -> times.sumOf { it[c]!! } }))
 
     /**
-     * Whether the point moves to one [found]: only when the last one arrives [SOONER_S] and a fifth sooner, and never with
-     * anyone in the last [LAST_M] of their way ([closest]: the least left of anyone's, in metres).
+     * Whether the point moves to one [found]: only when the last one arrives [SOONER_S] and a fifth sooner, and never while
+     * someone who went to it is [arriving].
      */
-    fun moves(found: Found, closest: Double?): Boolean = when {
-        closest != null && closest <= LAST_M -> false
+    fun moves(found: Found, arriving: Boolean): Boolean = when {
+        arriving -> false
         found.lastNow == null -> true
         else -> found.lastNow - found.last >= SOONER_S && found.last <= found.lastNow * 0.8
     }
+
+    /**
+     * Whether someone with [left] metres of their way to the point is about to arrive: in the last [LAST_M] of it, having come
+     * [LAST_M] nearer since the point is there ([began] and [now]: how far from it they were then and are, straight). Who only
+     * stands there, or near, isn't: they lose nothing when it moves (2026-12-31: it was stuck where someone stood).
+     */
+    fun arriving(began: Double, now: Double, left: Double): Boolean = left <= LAST_M && began - now >= LAST_M
 
     /** Candidates asked about at once. */
     const val MOST = 25

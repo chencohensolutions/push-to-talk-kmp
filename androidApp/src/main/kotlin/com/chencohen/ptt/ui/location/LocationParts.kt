@@ -234,6 +234,7 @@ private val TIME_ROOM = 64.dp
 /** The faces on a bubble's map, and the room round what it shows: a face stands over its place, and as far to each side. */
 private val BUBBLE_FACE = 36.dp
 private val BUBBLE_TOP = 40.dp
+private val BUBBLE_FLAG = 28.dp
 private val BUBBLE_BOTTOM = 4.dp
 private val BUBBLE_MARGIN = 14.dp
 private val BUBBLE_SIDE = 26.dp
@@ -283,10 +284,11 @@ internal fun LocationContent(message: TextMessage) {
                 val colors = colorsOf(span.shares.map { it.user }.distinct(), hues)
                 PlacesDrawing(
                     markers = paths?.markers.orEmpty(), width = wide, height = high,
-                    face = BUBBLE_FACE, top = BUBBLE_TOP, bottom = BUBBLE_BOTTOM, least = BUBBLE_LEAST_M, whole = false, scale = false,
+                    // With room for a meeting's flag over the faces of those who met there.
+                    face = BUBBLE_FACE, top = if (paths?.flag != null) BUBBLE_TOP + BUBBLE_FLAG * FLAG_SHAPE else BUBBLE_TOP, bottom = BUBBLE_BOTTOM, least = BUBBLE_LEAST_M, whole = false, scale = false,
                     margin = BUBBLE_MARGIN, side = BUBBLE_SIDE,
                     paths = remember(paths, colors) { paths?.paths.orEmpty().map { DrawnPath(it.parts, colors[it.user] ?: Color.Gray) } },
-                    fit = paths?.fit, beside = true, flag = paths?.flag, flagSize = 28.dp,
+                    fit = paths?.fit, beside = true, flag = paths?.flag, flagSize = BUBBLE_FLAG,
                     // Still being read, for a moment: empty paper, and no streets asked for that would then be others.
                     ready = paths != null,
                 )

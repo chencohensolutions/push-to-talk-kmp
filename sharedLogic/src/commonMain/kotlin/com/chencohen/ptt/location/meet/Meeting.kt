@@ -48,7 +48,28 @@ data class MeetWay(
     val seconds: Double,
     /** When this phone heard so. */
     val heardAt: Long,
-)
+) {
+    /**
+     * What is left of it at [now], between two words of theirs (one each 10 s): less by how far along the line their live [place] is
+     * since. Never more than they said; and as they said it when they are off the line, or so far on it that it can't be.
+     */
+    fun at(place: Place, now: Long): MeetWay {
+        if (line.size < 2 || metres <= 0) return this
+        val beside = Lines.beside(line, place)?.takeIf { it.off <= OffRoute.FAR_M } ?: return this
+        val gone = metres - beside.left
+        val most = (now - heardAt + LATE_MS).coerceAtLeast(0) / 1000.0 * (if (by == MoveBy.WALK) FASTEST_WALK else FASTEST_DRIVE)
+        return if (gone <= 0 || gone > most) this else copy(metres = beside.left, seconds = seconds * beside.left / metres)
+    }
+
+    private companion object {
+        // Metres a second.
+        const val FASTEST_WALK = 6.0
+        const val FASTEST_DRIVE = 60.0
+
+        /** Their word was a little old as it came. */
+        const val LATE_MS = 3_000L
+    }
+}
 
 /** A meeting in a chat, as this phone knows it. Users are as in a share: "" is me. Everyone who shares live there is in it. */
 data class Meeting(

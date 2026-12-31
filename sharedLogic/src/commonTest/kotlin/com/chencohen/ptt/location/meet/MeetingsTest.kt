@@ -149,6 +149,62 @@ class MeetingsTest {
         assertEquals(StopWhy.MET, hen.chat("dana").single { it.outgoing }.location?.why)
     }
 
+    /** Dana drives, so the point is where hen stands; she walks after all. */
+    private fun backToWalking(planner: () -> RoutePlanner) = two(planner) { _, hen, dana ->
+        hen.send("dana", 60)
+        dana.send("hen", 60)
+        advanceTimeBy(2_000)
+        stand(6, hen to 0.0, dana to 1_000.0)
+        hen.controller.meet("dana")
+        stand(3, hen to 0.0, dana to 1_000.0)
+        dana.controller.meetBy("hen", MoveBy.DRIVE)
+        stand(6, hen to 0.0, dana to 1_000.0)
+        near(120.0, p(0.0), hen.meeting("dana")!!.point?.at)
+        dana.controller.meetBy("hen", MoveBy.WALK)
+        stand(6, hen to 0.0, dana to 1_000.0)
+        near(10.0, p(500.0), hen.meeting("dana")!!.point?.at)
+        near(0.1, hen.meeting("dana")!!.point!!.at, dana.meeting("hen")!!.point?.at)
+    }
+
+    @Test
+    fun aPointWhereSomeoneOnlyStandsIsLeftForAMuchBetterOne() {
+        backToWalking { StraightPlanner }
+        backToWalking { Blocks() }
+    }
+
+    @Test
+    fun aPointSomeoneStandsAtMovesWithNobodyChangingAnything() = two { _, hen, dana ->
+        // Near each other, the point is a few steps from both; then she goes far off.
+        dana.at(spot(100.0))
+        hen.send("dana", 60)
+        dana.send("hen", 60)
+        advanceTimeBy(2_000)
+        hen.controller.meet("dana")
+        stand(5, hen to 0.0, dana to 100.0)
+        near(5.0, p(50.0), hen.meeting("dana")!!.point?.at)
+        stand(65, hen to 0.0, dana to 2_000.0)
+        near(60.0, p(1_000.0), hen.meeting("dana")!!.point?.at)
+    }
+
+    @Test
+    fun aPointSomeoneWentFarToStaysWhileTheyArrive() = two { _, hen, dana ->
+        hen.send("dana", 60)
+        dana.send("hen", 60)
+        advanceTimeBy(2_000)
+        hen.controller.meet("dana")
+        stand(5, hen to 0.0, dana to 2_000.0)
+        // Hen walks 900 m to it; dana went the other way, so another point would be much sooner for her.
+        for (i in 1..45) stand(1, hen to i * 20.0, dana to 2_000.0)
+        stand(70, hen to 900.0, dana to 5_000.0)
+        near(5.0, p(1_000.0), hen.meeting("dana")!!.point?.at)
+        // She drives: that is another meeting, and looked at afresh.
+        dana.controller.meetBy("hen", MoveBy.DRIVE)
+        stand(6, hen to 900.0, dana to 5_000.0)
+        dana.controller.meetBy("hen", MoveBy.WALK)
+        stand(6, hen to 900.0, dana to 5_000.0)
+        near(20.0, p(2_950.0), hen.meeting("dana")!!.point?.at)
+    }
+
     @Test
     fun twoTapMeetAtOnceAndAPhoneThatWasOffHearsOfIt() = two { _, hen, dana ->
         hen.send("dana", 60)

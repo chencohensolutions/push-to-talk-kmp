@@ -68,7 +68,7 @@ import com.chencohen.ptt.ui.style.LibraryType
  */
 
 /** The flag's own red, the same in both themes: its white flag reads on it. */
-private val FLAG_RED = Color(0xFFE8504F)
+internal val FLAG_RED = Color(0xFFE8504F)
 
 /** The flag's height for its width: a circle and its point, as the faces' pins. */
 internal const val FLAG_SHAPE = 1.24f

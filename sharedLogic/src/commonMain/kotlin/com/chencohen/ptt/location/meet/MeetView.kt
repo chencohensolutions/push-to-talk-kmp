@@ -79,7 +79,8 @@ data class MeetView(
             val mine = state.mine[chat] != null
             val sharing = state.shares.values.filter { it.chat == chat && it.until > now }.groupBy { it.user }.mapValues { (_, theirs) -> theirs.maxBy { it.heardAt } }
             if (!m.on) return MeetView(null, null, MeetHead.Over(m.why == MeetWhy.TOGETHER), emptyList(), emptyList(), emptyList(), null, false, null, false, false, null)
-            val ways = m.ways.filterKeys { it in sharing }
+            // Mine is worked out here each second; the others' go on with their live places between their words.
+            val ways = m.ways.filterKeys { it in sharing }.mapValues { (user, way) -> if (user.isEmpty() && mine) way else way.at(sharing.getValue(user).place, now) }
             val people = sharing.keys.map { user ->
                 val way = ways[user]
                 val quiet = if (user.isEmpty()) 0L else now - sharing.getValue(user).heardAt

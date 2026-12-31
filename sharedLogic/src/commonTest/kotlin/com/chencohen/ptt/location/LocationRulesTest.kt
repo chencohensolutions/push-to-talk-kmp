@@ -91,11 +91,11 @@ class LocationRulesTest {
     }
 
     @Test
-    fun aFaceGoesOnTheWayItWentForTenSecondsAtMost() {
+    fun aFaceGoesOnTheWayItWentForTwentySecondsAtMost() {
         val north = spot(0.0, at = 1_000, speed = 2f, heading = 0f)
         near(6.0, Geo.metres(north, Glide.at(north, 4_000)), 0.05)
         near(0.0, Geo.bearing(north, Glide.at(north, 4_000)), 0.1)
-        near(20.0, Geo.metres(north, Glide.at(north, 60_000)), 0.1)
+        near(40.0, Geo.metres(north, Glide.at(north, 60_000)), 0.1)
         assertEquals(north, Glide.at(north, 500), "before it, by a clock a little off")
         val west = spot(0.0, at = 0, speed = 10f, heading = 270f)
         near(100.0, Geo.metres(west, Glide.at(west, 10_000)), 0.5)
@@ -141,6 +141,7 @@ class LocationRulesTest {
         val steady = sent(300) { spot(1.4 * it, at = it * 1_000L, accuracy = 6f, speed = 1.4f, heading = 0f) }
         println("a steady walk of 300 s: ${steady.size}")
         assertTrue(steady.size in 15..20, "$steady")
+        assertTrue(steady.zipWithNext().all { (a, b) -> (b - a) * 1_000L < Glide.MOST_MS }, "the next comes before their guess runs out")
         // As a phone reads it: the place, the speed and the heading wander.
         val r = kotlin.random.Random(3)
         val real = sent(300) { spot(1.4 * it + r.nextDouble(-2.0, 2.0), r.nextDouble(-2.0, 2.0), it * 1_000L, 6f, 1.4f + r.nextFloat() * 0.4f - 0.2f, Geo.turn(r.nextDouble(-15.0, 15.0)).toFloat()) }
@@ -148,7 +149,7 @@ class LocationRulesTest {
         assertTrue(real.size < 30, "$real")
         val drive = sent(300) { spot(14.0 * it, at = it * 1_000L, accuracy = 6f, speed = 14f, heading = 0f) }
         println("a steady drive: ${drive.size}")
-        assertTrue(drive.size in 25..30, "$drive")
+        assertTrue(drive.size in 15..20, "$drive")
         // Walking north, east from 100 s, standing from 150 s to 250 s, and on.
         val mixed = sent(300) {
             val t = it * 1_000L

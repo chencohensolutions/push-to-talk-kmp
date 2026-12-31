@@ -36,6 +36,13 @@ internal class Meetings(
         /** The point is to be the best again, however near the one there is. */
         var anew = true
 
+        /** Someone came, left or moves another way since it was looked for: looked at afresh, though someone is arriving. */
+        var changed = false
+
+        /** How far from the point everyone was when it was put there ([pointAt]: which one), or they came. */
+        val began = HashMap<String, Double>()
+        var pointAt = 0L
+
         /** The planner knew the roads as it was looked for. */
         var knew = false
         var looking: Job? = null
@@ -175,6 +182,13 @@ internal class Meetings(
             run.lineTold = 0
         }
         run.sharing = sharing
+        // On every phone, for whoever plans next.
+        m.point?.let { point ->
+            if (run.pointAt != point.since) run.began.clear()
+            run.pointAt = point.since
+            run.began.keys.retainAll(sharing)
+            for ((user, at) in places) if (user !in run.began) run.began[user] = Lines.metres(at.first.point(), point.at)
+        }
         if (m.planner in sharing && !m.seen) put(at(chat)!!.copy(seen = true))
         if (!lead(chat, places, iShare, now)) return
         if (iShare) way(chat, run, now)
@@ -220,6 +234,7 @@ internal class Meetings(
         if (m.point?.by != null || run.looking?.isActive == true) return
         val who = places.map { (user, at) -> Meeter(user, at.first.point(), by(m, user, at.first)) }
         val moving = who.mapTo(HashSet()) { it.user to it.by }
+        if (run.who.isNotEmpty() && moving != run.who) run.changed = true
         val since = now - run.looked
         // The roads have just come: they give a better point than the straight lines did.
         if (planner.roads && !run.knew && m.point?.roads != true) run.anew = true
@@ -229,16 +244,26 @@ internal class Meetings(
         run.knew = planner.roads
         val anew = run.anew
         run.anew = false
+        val changed = run.changed
+        run.changed = false
         val had = m.point
         run.looking = scope.launch {
-            val found = MeetingPoint.find(who, had?.at, had?.roads == true, planner) ?: return@launch
+            val found = MeetingPoint.find(who, had?.at, had?.roads == true, planner)
+            if (found == null) {
+                if (changed) run.changed = true
+                return@launch
+            }
             val after = on(chat)?.takeIf { it.id == m.id && it.leading } ?: return@launch
             // Chosen by hand meanwhile, or given back: that has its own turn.
             if (after.point != had) return@launch
-            val closest = if (had == null) null else who.minOf { w -> after.ways[w.user]?.metres ?: Lines.metres(w.at, had.at) }
+            val arriving = had != null && !changed && who.any { w ->
+                val now = Lines.metres(w.at, had.at)
+                // (A way to the point before this one says nothing of it.)
+                MeetingPoint.arriving(run.began[w.user] ?: now, now, after.ways[w.user]?.takeIf { it.lineAt >= had.since }?.metres ?: now)
+            }
             // The first by the roads takes a straight line's place, wherever that was.
             val must = had == null || anew || (found.roads && !had.roads)
-            if (!must && !MeetingPoint.moves(found, closest)) return@launch
+            if (!must && !MeetingPoint.moves(found, arriving)) return@launch
             put(after.copy(point = MeetPoint(found.point, maxOf(link.now(), (had?.since ?: 0) + 1), had?.turn ?: 0, null, found.roads)))
             run.untold = true
             tick(chat)
