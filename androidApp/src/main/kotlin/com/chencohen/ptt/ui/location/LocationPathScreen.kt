@@ -68,9 +68,7 @@ import com.chencohen.ptt.location.PathScene
 import com.chencohen.ptt.location.PathSpan
 import com.chencohen.ptt.location.PathTime
 import com.chencohen.ptt.location.PersonLine
-import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.SharePath
-import com.chencohen.ptt.location.TimeLeft
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.contacts.Avatar
@@ -159,7 +157,7 @@ internal fun LocationPathScreen(
     val scene = remember(all, now, at) { PathScene.of(ui.chat, now, all, at ?: now.end) }
     val colors = colorsOf(now.shares.map { it.user }.distinct(), hues)
     val drawn = remember(all, colors) { all.map { DrawnPath(it.parts, colors[it.user] ?: Color.Gray) } }
-    val fit = remember(all) { bounds(all) }
+    val fit = remember(all) { SharePath.corners(all) }
     // With no path kept, at least where the share ended.
     val markers = scene.markers.ifEmpty {
         if (all.any { it.places.isNotEmpty() }) emptyList()
@@ -207,7 +205,7 @@ internal fun LocationPathScreen(
             Modifier.align(Alignment.BottomCenter).onSizeChanged { cardHeight = it.height }.navigationBarRoom().padding(12.dp).fillMaxWidth()
                 .shadow(8.dp, card).background(LibraryColors.Raised, card).padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            val long = timeLeft(LocalResources.current, TimeLeft(now.minutes / 60, now.minutes % 60))
+            val long = timeLeft(LocalResources.current, now.length)
             Text(
                 stringResource(R.string.location_path_when, dayAndTime(ui.here(now.start)), clockTime(ui.here(now.end)), long),
                 color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.testTag("location-path-when"),
@@ -288,7 +286,7 @@ private fun TimeBar(part: Float, clock: String, playing: Boolean, play: () -> Un
 
 /** Each one's line: their colour in the chat, mine my bubbles'. In a group with no colours chosen, each a different one. */
 @Composable
-private fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, Color> {
+internal fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, Color> {
     val mine = LibraryColors.MineLine
     // The page's own teal is too dark for a line on the dark map.
     val theirs = if (LibraryColors.TheirLine == LibraryColors.Accent) liveInk else LibraryColors.TheirLine
@@ -296,16 +294,6 @@ private fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, C
     return remember(users, hues, mine, theirs, group) {
         users.withIndex().associate { (i, user) -> user to (if (user.isEmpty()) mine else hues[user]?.let(::chatHueLine) ?: if (group) chatHueLine(i) ?: theirs else theirs) }
     }
-}
-
-/** The corners of all the paths: what the map keeps in view while the faces move. */
-private fun bounds(paths: List<SharePath>): List<Place> {
-    val places = paths.flatMap { it.places }
-    if (places.isEmpty()) return emptyList()
-    return listOf(
-        Place(places.minOf { it.latitude }, places.minOf { it.longitude }),
-        Place(places.maxOf { it.latitude }, places.maxOf { it.longitude }),
-    )
 }
 
 /** "21:08" today, else with its date. */

@@ -35,10 +35,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,8 +69,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.genderedString
+import com.chencohen.ptt.location.BubbleAsk
+import com.chencohen.ptt.location.BubbleBox
+import com.chencohen.ptt.location.BubbleHead
 import com.chencohen.ptt.location.BubbleLine
-import com.chencohen.ptt.location.BubbleTag
+import com.chencohen.ptt.location.BubblePaths
 import com.chencohen.ptt.location.BubbleTitle
 import com.chencohen.ptt.location.HowExact
 import com.chencohen.ptt.location.HowFar
@@ -76,6 +83,8 @@ import com.chencohen.ptt.location.LocationRules
 import com.chencohen.ptt.location.LocationState
 import com.chencohen.ptt.location.LocationStrip
 import com.chencohen.ptt.location.MapMarker
+import com.chencohen.ptt.location.PathSpan
+import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.StopWhy
 import com.chencohen.ptt.location.TimeLeft
 import com.chencohen.ptt.messaging.ChatNames
@@ -84,6 +93,7 @@ import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messagingState
 import com.chencohen.ptt.ui.contacts.Avatar
+import com.chencohen.ptt.ui.contacts.LocalMemberHues
 import com.chencohen.ptt.ui.contacts.bubbleMaxWidth
 import com.chencohen.ptt.ui.style.IconsOnAccent
 import com.chencohen.ptt.ui.style.LIVE_CHIP_LIGHT
@@ -124,6 +134,12 @@ internal class LocationUi(
     val openSheet: () -> Unit,
     /** Someone's location that isn't live is on screen, or no more: this phone's place is read for it, if allowed. */
     val looksAt: (messageId: String, on: Boolean) -> Unit,
+    /** The chat's live shares, over or not. */
+    val shares: State<List<TextMessage>>,
+    /** An ended bubble's map: made already (else null); made, off the screen's thread; and its paths are on screen. */
+    val keptPaths: (BubbleAsk) -> BubblePaths?,
+    val makePaths: (BubbleAsk, (BubblePaths) -> Unit) -> Unit,
+    val looksAtPaths: (messageIds: Set<String>) -> Unit,
     /** The strip under the header is folded to a line, in every chat on this phone; and folds it or opens it. */
     val folded: State<Boolean>,
     val fold: (Boolean) -> Unit,
@@ -200,9 +216,20 @@ private val BUBBLE_MAP_TALLEST = 220.dp
 /** How far the time stands from the second line's words: it is drawn at that line's end (Bubble). */
 private val TIME_ROOM = 64.dp
 
+/** The faces on a bubble's map, and the room round what it shows: a face stands over its place, and as far to each side. */
+private val BUBBLE_FACE = 36.dp
+private val BUBBLE_TOP = 40.dp
+private val BUBBLE_BOTTOM = 4.dp
+private val BUBBLE_MARGIN = 14.dp
+private val BUBBLE_SIDE = 26.dp
+
+/** A bubble's map is never closer than this many metres across. */
+private const val BUBBLE_LEAST_M = 120.0
+
 /**
- * A location's bubble inside its frame: a small map with the sender's face, its label, a title and a line. The message's
- * own time is drawn at the end of the last line by the bubble. A tap opens the map; that is the bubble's, too.
+ * A location's bubble inside its frame: whether it is live or when it ended, a small map, a title and a line. An ended live
+ * share's map is everyone's way in the time of it, in colour (2026-12-31, hen). The message's own time is drawn at the end
+ * of the last line by the bubble. A tap opens the map; that is the bubble's, too.
  */
 @Composable
 internal fun LocationContent(message: TextMessage) {
@@ -212,8 +239,8 @@ internal fun LocationContent(message: TextMessage) {
     val shown by remember(message, ui) {
         derivedStateOf { LocationBubble.of(message, ui?.state?.value ?: none, ui?.now ?: System.currentTimeMillis()) }
     }
-    val bubble = shown ?: return
-    if (ui != null && bubble.asksMine) DisposableEffect(ui, message.id) {
+    val now = shown ?: return
+    if (ui != null && now.asksMine) DisposableEffect(ui, message.id) {
         ui.looksAt(message.id, true)
         onDispose { ui.looksAt(message.id, false) }
     }
@@ -221,27 +248,43 @@ internal fun LocationContent(message: TextMessage) {
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val muted = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
     val user = if (mine) "" else message.author ?: message.user
-    // Its circle shrinks as the place gets better in the minute after it went.
-    val accuracy by animateFloatAsState(bubble.place.accuracy, tween(600), label = "accuracy")
-    val drawn = if (bubble.live || bubble.ended) bubble.place else bubble.place.copy(accuracy = accuracy)
     // As wide as the widest bubble (2026-12-31, hen: "make the location message bubble as width as the max bubble width").
     val wide = bubbleMaxWidth() - BUBBLE_FRAME * 2
+    val high = (wide * BUBBLE_MAP_SHAPE).coerceAtMost(BUBBLE_MAP_TALLEST)
+    val span = if (now.ended && ui != null) endedSpan(ui, message) else null
+    val paths = if (span != null && ui != null) bubblePaths(ui, span, message.id, user, now.place, wide, high) else null
+    val bubble = now.with(paths)
     Column(Modifier.width(wide).testTag("location-bubble")) {
+        AnimatedContent(bubble.head, contentKey = { it::class }, transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) }, label = "location head") { head ->
+            when (head) {
+                BubbleHead.None -> Unit
+                is BubbleHead.Live -> Head(stringResource(R.string.location_tag_live, timeLeft(LocalResources.current, head.left)), ink, dot = true)
+                is BubbleHead.Ended -> Head(stringResource(R.string.location_tag_ended, clockTime(ui?.here(head.at) ?: head.at)), muted, dot = false)
+            }
+        }
         Box(Modifier.clip(RoundedCornerShape(13.dp))) {
-            PlacesDrawing(
-                markers = listOf(MapMarker(user, drawn, bubble.trail, live = !bubble.ended)),
-                width = wide, height = (wide * BUBBLE_MAP_SHAPE).coerceAtMost(BUBBLE_MAP_TALLEST),
-                face = 36.dp, top = 40.dp, bottom = 4.dp, least = maxOf(120.0, drawn.accuracy * 3.0),
-                whole = true, scale = false,
-                // Its last place, no longer true: grey.
-                modifier = if (bubble.ended) Modifier.alpha(0.55f) else Modifier,
-            )
-            AnimatedContent(bubble.tag, contentKey = { it::class }, transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) }, label = "location tag", modifier = Modifier.padding(8.dp)) { tag ->
-                when (tag) {
-                    BubbleTag.None -> Unit
-                    is BubbleTag.Live -> Tag(stringResource(R.string.location_tag_live, timeLeft(LocalResources.current, tag.left)), LocationTeal, dot = true)
-                    is BubbleTag.Ended -> Tag(stringResource(R.string.location_tag_ended, clockTime(ui?.here(tag.at) ?: tag.at)), Color(0xCC3A4442), dot = false)
-                }
+            if (span != null && paths?.none != true) {
+                val hues = LocalMemberHues.current
+                val colors = colorsOf(span.shares.map { it.user }.distinct(), hues)
+                PlacesDrawing(
+                    markers = paths?.markers.orEmpty(), width = wide, height = high,
+                    face = BUBBLE_FACE, top = BUBBLE_TOP, bottom = BUBBLE_BOTTOM, least = BUBBLE_LEAST_M, whole = false, scale = false,
+                    margin = BUBBLE_MARGIN, side = BUBBLE_SIDE,
+                    paths = remember(paths, colors) { paths?.paths.orEmpty().map { DrawnPath(it.parts, colors[it.user] ?: Color.Gray) } },
+                    fit = paths?.fit, beside = true,
+                    // Still being read, for a moment: empty paper, and no streets asked for that would then be others.
+                    ready = paths != null,
+                )
+            } else {
+                // Its circle shrinks as the place gets better in the minute after it went.
+                val accuracy by animateFloatAsState(bubble.place.accuracy, tween(600), label = "accuracy")
+                val drawn = if (bubble.live || bubble.ended) bubble.place else bubble.place.copy(accuracy = accuracy)
+                PlacesDrawing(
+                    // (Ended with no path kept here: its last place, in colour as any other.)
+                    markers = listOf(MapMarker(user, drawn, bubble.trail, live = true)), width = wide, height = high,
+                    face = BUBBLE_FACE, top = BUBBLE_TOP, bottom = BUBBLE_BOTTOM, least = maxOf(BUBBLE_LEAST_M, drawn.accuracy * 3.0),
+                    whole = true, scale = false,
+                )
             }
         }
         val second = when (val line = bubble.line) {
@@ -250,7 +293,15 @@ internal fun LocationContent(message: TextMessage) {
             is BubbleLine.From ->
                 if (line.exact > 0) stringResource(R.string.location_away_exact, distanceWords(line.away), line.exact) else stringResource(R.string.location_away, distanceWords(line.away))
             is BubbleLine.StopsAt -> stringResource(R.string.location_stops_at, clockTime(ui?.here(line.at) ?: line.at))
-            is BubbleLine.Stopped -> stringResource(if (line.why == StopWhy.HOME) R.string.location_stopped_home else R.string.location_stopped_met)
+            is BubbleLine.Over -> listOfNotNull(
+                timeLeft(LocalResources.current, line.length),
+                line.gone?.let { distanceWords(it) },
+                when (line.why) {
+                    StopWhy.MET -> stringResource(R.string.location_over_met)
+                    StopWhy.HOME -> stringResource(R.string.location_over_home)
+                    StopWhy.NONE -> null
+                },
+            ).joinToString(" · ")
             is BubbleLine.Away -> {
                 val updated = if (line.minutes <= 0) stringResource(R.string.location_updated_now) else stringResource(R.string.location_updated_minutes, line.minutes)
                 line.away?.let { stringResource(R.string.location_away, distanceWords(it)) + " · " + updated } ?: updated
@@ -261,10 +312,8 @@ internal fun LocationContent(message: TextMessage) {
             Text(
                 when (bubble.title) {
                     BubbleTitle.IM_HERE -> stringResource(R.string.location_im_here)
-                    BubbleTitle.MINE_LIVE -> stringResource(R.string.location_mine_live)
                     BubbleTitle.MINE -> stringResource(R.string.location_mine)
                     BubbleTitle.THEIRS -> stringResource(R.string.location_theirs, placeName(user))
-                    BubbleTitle.THEIRS_LIVE -> stringResource(R.string.location_theirs_live, placeName(user))
                 },
                 color = ink, style = LibraryType.Body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(start = 5.dp),
             )
@@ -273,12 +322,39 @@ internal fun LocationContent(message: TextMessage) {
     }
 }
 
-/** The label on a location's small map. */
+/** The time of ended share [message] and whose shares were in it; null: it isn't among the chat's messages. */
 @Composable
-private fun Tag(text: String, color: Color, dot: Boolean) {
-    Row(Modifier.background(color, LibraryShapes.Pill).padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (dot) Box(Modifier.padding(end = 6.dp).size(7.dp).background(Color.White, CircleShape))
-        Text(text, color = Color.White, style = LibraryType.Tiny.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+private fun endedSpan(ui: LocationUi, message: TextMessage): PathSpan? {
+    val span by remember(ui, message) { derivedStateOf { PathSpan.of(ui.shares.value, message, ui.now) } }
+    return span
+}
+
+/** An ended bubble's map, read and worked out off the screen's thread; null: not yet. A path that came later is drawn once it is here. */
+@Composable
+private fun bubblePaths(ui: LocationUi, span: PathSpan, id: String, user: String, place: Place, width: Dp, height: Dp): BubblePaths? {
+    val density = LocalDensity.current
+    val came by remember(ui, span.ids) { derivedStateOf { span.ids.sumOf { ui.state.value.pathsCame[it] ?: 0 } } }
+    val box = with(density) {
+        BubbleBox(width.toPx(), height.toPx(), BUBBLE_MARGIN.toPx(), BUBBLE_SIDE.toPx(), BUBBLE_TOP.toPx(), BUBBLE_BOTTOM.toPx(), BUBBLE_LEAST_M)
+    }
+    val ask = BubbleAsk(span, user, place, box, came)
+    var paths by remember(ui, id) { mutableStateOf(ui.keptPaths(ask)) }
+    DisposableEffect(ui, ask) {
+        var on = true
+        ui.makePaths(ask) { if (on) paths = it }
+        onDispose { on = false }
+    }
+    LaunchedEffect(ui, span.ids) { ui.looksAtPaths(span.ids) }
+    return paths
+}
+
+/** The line over a location's small map. */
+@Composable
+private fun Head(text: String, color: Color, dot: Boolean) {
+    Row(Modifier.padding(start = 7.dp, end = 7.dp, top = 2.dp, bottom = 5.dp).testTag("location-bubble-head"), verticalAlignment = Alignment.CenterVertically) {
+        // Ringed in the words' own colour: a bubble may be teal, too.
+        if (dot) Box(Modifier.padding(end = 6.dp).size(10.dp).background(color, CircleShape).padding(1.5.dp).background(LocationTeal, CircleShape))
+        Text(text, color = color, style = LibraryType.Caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

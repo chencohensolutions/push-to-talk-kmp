@@ -153,6 +153,12 @@ data class TimeLeft(val hours: Int, val minutes: Int) {
             val all = ((ms.coerceAtLeast(0) + 59_999) / 60_000).toInt()
             return TimeLeft(all / 60, all % 60)
         }
+
+        /** How long something that is over took: to the nearest minute, one at least. */
+        fun lasted(ms: Long): TimeLeft {
+            val all = ((ms + 30_000) / 60_000).toInt().coerceAtLeast(1)
+            return TimeLeft(all / 60, all % 60)
+        }
     }
 }
 

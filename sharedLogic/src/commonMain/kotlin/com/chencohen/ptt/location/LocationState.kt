@@ -56,6 +56,8 @@ data class LocationState(
     val map: String? = null,
     /** The whole paths of the shares a map shows here, by message ([LocationSharing.showPaths]). */
     val paths: Map<String, List<Place>> = emptyMap(),
+    /** How many times more of a share's path came from the phone that made it, by message: an ended bubble is drawn anew then. */
+    val pathsCame: Map<String, Int> = emptyMap(),
     val need: PlaceNeed = PlaceNeed(),
     /** The server's clock less this phone's: what "now" is here. */
     val clock: Long = 0,

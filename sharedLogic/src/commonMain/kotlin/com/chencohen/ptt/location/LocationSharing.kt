@@ -99,6 +99,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
 
     /** Shares whose path was asked for from here, and when; and who is being answered. */
     private val pathAsked = HashMap<String, Long>()
+    private val lookedAsked = HashSet<String>()
     private val answering = HashSet<Pair<String, String>>()
     private var swept = false
 
@@ -523,6 +524,15 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         askPaths(ids)
     }
 
+    /** All of [id]'s path that is kept here: tens of thousands of places at most. */
+    fun path(id: String): List<Place> = link.paths.path(id)
+
+    /** Ended bubbles with the paths of [ids] are on screen: what is lacking is asked for, once while Talk runs, as a chat is scrolled past many. */
+    suspend fun lookAtPaths(ids: Set<String>) {
+        askPaths(ids - lookedAsked)
+        ids.filterTo(lookedAsked) { it in pathAsked }
+    }
+
     /**
      * A phone that was off, or came late, hasn't the places that went meanwhile, and none has those that weren't worth
      * sending live. The phone that shared has them all: it is asked for what came after the last time this one was
@@ -573,7 +583,9 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         val message = link.message(content.id)?.takeIf { it.outgoing == mine && !it.deleted } ?: return
         if (!mine && (message.author ?: message.user) != user) return
         if (message.location?.let { it.wasLive && !it.here } != true) return
-        link.paths.merge(content.id, content.places.toPlaces())
+        val places = content.places.toPlaces()
+        link.paths.merge(content.id, places)
+        if (places.isNotEmpty()) set { it.copy(pathsCame = it.pathsCame + (content.id to (it.pathsCame[content.id] ?: 0) + 1)) }
         // With a piece missing before it, this one is kept but the rest is asked for again.
         val whole = link.paths.wholeTo(content.id)
         if (content.after <= whole && content.upTo > whole) link.paths.setWholeTo(content.id, content.upTo)

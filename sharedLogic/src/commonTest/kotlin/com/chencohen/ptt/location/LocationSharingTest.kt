@@ -71,7 +71,7 @@ private class PlacePhone(val server: FakeServer, val user: String, val scope: Te
     fun now() = BEGAN + scope.testScheduler.currentTime
     val messaging = Messaging(settings, this.engine, store, server.api(address), server.connector(address), CoroutineScope(scope.coroutineContext + job), now = ::now, random = Random(seed)).also { it.notifier = notes }
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
-    val controller = MessagingController(messaging, dispatcher, main = dispatcher)
+    val controller = MessagingController(messaging, dispatcher, main = dispatcher, compute = dispatcher)
     val location get() = controller.currentLocation
     var sent: LocationSend? = null
 
@@ -714,6 +714,45 @@ class LocationSharingTest {
         advanceTimeBy(10_000)
         assertTrue(hen.store.paths.ids().isEmpty())
         assertEquals(size, dana.store.paths.path(id).size)
+    }
+
+    @Test
+    fun anEndedBubbleReadsItsPathAndAsksForTheRestOnce() = two { server, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana", 60)
+        advanceTimeBy(2_000)
+        val id = hen.chat("dana").single().id
+        // A place each second, and only one in five goes out as it is read.
+        repeat(100) {
+            hen.at(spot(2.0 * it))
+            advanceTimeBy(1_000)
+        }
+        hen.controller.stopLocation("dana")
+        advanceTimeBy(1_000)
+        assertTrue(dana.store.paths.path(id).size < hen.store.paths.path(id).size)
+        val message = dana.chat("hen").single()
+        val span = assertNotNull(PathSpan.of(listOf(message), message, dana.now()))
+        fun ask() = BubbleAsk(span, "hen", message.location!!.place, BubbleBox(900f, 480f, 40f, 78f, 120f, 12f, 120.0), dana.location.pathsCame[id] ?: 0)
+        val made = ArrayList<BubblePaths>()
+        val first = ask()
+        assertNull(dana.controller.keptBubblePaths(first))
+        dana.controller.makeBubblePaths(first) { made += it }
+        advanceTimeBy(100)
+        assertEquals(listOf("hen"), made.single().paths.map { it.user })
+        assertEquals(made.single(), dana.controller.keptBubblePaths(first))
+        assertTrue(dana.location.paths.isEmpty(), "a bubble leaves the paths' map alone")
+        // On screen, the rest is asked for, and the bubble hears that it came.
+        dana.controller.lookAtLocationPaths(span.ids)
+        advanceTimeBy(3_000)
+        assertEquals(hen.store.paths.path(id).map { it.at }, dana.store.paths.path(id).map { it.at })
+        assertEquals(1, dana.location.pathsCame[id])
+        assertNull(dana.controller.keptBubblePaths(ask()), "it is made again")
+        val asked = server.accepted.count { server.contentOf(it)?.pathAsk != null }
+        advanceTimeBy(60_000)
+        dana.controller.lookAtLocationPaths(span.ids)
+        advanceTimeBy(3_000)
+        assertEquals(1, asked)
+        assertEquals(asked, server.accepted.count { server.contentOf(it)?.pathAsk != null })
     }
 
     @Test

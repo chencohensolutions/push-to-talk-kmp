@@ -34,7 +34,9 @@ what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the stre
 
 ## A live share
 
-- The bubble's label "Live · 58 min left", "My location, live", "Stops by itself at 22:08", the way walked as a dotted trail.
+- **The bubble's head** (`location-bubble-head`), a line over its map and not on it (2026-12-31, hen: "add the information at the header of
+  the bubble"; `BubbleHead`): a teal dot, "Live · 58 min left"; once over "Ended at 21:31". A location sent once has none. Under the map
+  "My location" or "Dana's location" and "Stops by itself at 22:08"; on the map the way walked as a dotted trail.
 - **The first row of the chat's options** (`location-strip`) while I share there: my face, "My location is shared · 58 min left",
   **Stop** (`location-stop`). A tap elsewhere on it opens its sheet (`location-sheet`): +15 min, +1 hour
   (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), and Stop by itself. Location in the tray
@@ -50,8 +52,12 @@ what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the stre
 - **How often places go**: every 5 s when moved by 5 m, else each minute; each second while anyone in the chat has the map
   open (they say so each 10 s, and count for 15 s). They go end to end to the phones connected now, with no push and nothing
   queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
-- **Ended**: the last place in grey, "Ended 21:31" and why ("Stopped by itself · we met", "· home"; nothing for its time or
-  Stop). A small line in the chat at that time says the same (`location-line`). The lines are worked out from the message, not messages.
+- **Ended** (2026-12-31, hen: "don't show it grayed out, show in the bubble the map with the rout paths of each member, zoom to
+  fit"): in full colour, the paths of whoever shared in this one's time, the same set, time and colours as on the paths' map ("Saved
+  paths"): a ring where each began, gaps dashed, their face where they were as it ended, all of it in view. Faces that would lie on one another, as
+  after meeting, stand side by side (`FacesBeside`). With no path kept here: the last place, as a live one's. Under it how long it was, how far
+  the bubble's person went (left out when not known, or they stayed put), and why it stopped by itself: "23 min · 1.2 km · we met", "· home". A
+  small line in the chat at that time says why, too (`location-line`). The lines are worked out from the message, not messages.
   One that comes as the chat's newest while the chat is at its end scrolls into view as a new message does, over the
   writing box (`ChatRows.lineCame`); scrolled up, nothing moves and it isn't counted at the arrow.
 - One live share per chat for each person. It also ends when the pairing ends.
@@ -163,7 +169,10 @@ location information".
   own phone keeps each fix it reads, also those too near the last to be sent. The bubble's and the live map's short trail stays as it was.
 - **As long as its message.** Deleted for me, my copy goes (once Undo has passed); deleted for everyone, everyone's does; so does a
   chat's with its messages. A single location (never live) has no path.
-- **What a phone lacks it asks for** when the paths are on screen: only the phone that shared has them whole. The ask says until when
+- **In an ended bubble** (`BubblePaths`): the paths are read and the map worked out off the screen's thread, without the points
+  nearer than 1.5 pixels to the last one drawn, and the last 40 maps are kept in memory; the grid shows for the moment the first time takes. It is made
+  again when more of a path comes from another phone (`LocationState.pathsCame`), or when whose shares are in it changes.
+- **What a phone lacks it asks for** when the paths are on screen, on their map or (once while Talk runs) in a bubble: only the phone that shared has them whole. The ask says until when
   this phone is whole already, so an ended share is asked for until it is complete, then never again. The answer comes in
   pieces of 1000 places, to the one who asked when the two are paired, else through the group; both wait for a phone that is off. An answer
   is taken only from the share's own writer, and given only to who reads the chat. If that phone is gone for good, or the share is from

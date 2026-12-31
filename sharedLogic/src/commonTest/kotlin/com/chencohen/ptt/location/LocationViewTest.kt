@@ -25,7 +25,7 @@ class LocationViewTest {
         val improving = LocationState(sharpening = setOf("l"))
         assertEquals(BubbleLine.Exact(12, improving = true), LocationBubble.of(message(true, shared), improving, now)!!.line)
         assertTrue(improving.reads && !LocationState(here = spot(0.0)).reads)
-        assertEquals(BubbleTag.None, mine.tag)
+        assertEquals(BubbleHead.None, mine.head)
         val theirs = message(false, shared, at = now - 5 * min)
         assertEquals(BubbleLine.Exact(12), LocationBubble.of(theirs, LocationState(), now)!!.line, "my own place isn't known, and isn't asked for")
         val near = LocationBubble.of(theirs, state(here = spot(1_200.0, at = now)), now)!!
@@ -42,8 +42,8 @@ class LocationViewTest {
     fun aLiveBubbleAndAnEndedOne() {
         val shared = SharedLocation(spot(0.0), until = now + 58 * min, since = now - 2 * min)
         val mine = LocationBubble.of(message(true, shared), LocationState(), now)!!
-        assertEquals(BubbleTitle.MINE_LIVE, mine.title)
-        assertEquals(BubbleTag.Live(TimeLeft(0, 58)), mine.tag)
+        assertEquals(BubbleTitle.MINE, mine.title, "the head says it is live")
+        assertEquals(BubbleHead.Live(TimeLeft(0, 58)), mine.head)
         assertEquals(BubbleLine.StopsAt(shared.until), mine.line)
         // Theirs shows the share's own last place, not the message's.
         val theirs = LocationBubble.of(message(false, shared), state(share("dana", spot(500.0), "l"), here = spot(0.0, at = now)), now)!!
@@ -51,10 +51,18 @@ class LocationViewTest {
         assertFalse(theirs.asksMine, "a live one has this phone's place read already")
         assertFalse(LocationBubble.of(message(false, shared.copy(endedAt = now)), LocationState(), now)!!.asksMine)
         val ended = LocationBubble.of(message(true, shared.copy(endedAt = now, why = StopWhy.MET)), LocationState(), now)!!
-        assertEquals(BubbleTag.Ended(now), ended.tag)
-        assertEquals(BubbleLine.Stopped(StopWhy.MET), ended.line)
+        assertEquals(BubbleHead.Ended(now), ended.head)
+        assertEquals(BubbleLine.Over(TimeLeft(0, 2), null, StopWhy.MET), ended.line, "how long, while its path is being read")
+        val paths = BubblePaths(emptyList(), emptyList(), emptyList(), HowFar("1.2", true))
+        assertEquals(BubbleLine.Over(TimeLeft(0, 2), HowFar("1.2", true), StopWhy.MET), ended.with(paths).line)
+        assertEquals(mine, mine.with(paths), "only an ended one says how far")
         assertTrue(ended.ended && !ended.live)
-        assertEquals(BubbleLine.None, LocationBubble.of(message(true, shared.copy(endedAt = now)), LocationState(), now)!!.line, "stopped by hand: nothing to say")
+        assertEquals(StopWhy.NONE, assertIs<BubbleLine.Over>(LocationBubble.of(message(true, shared.copy(endedAt = now)), LocationState(), now)!!.line).why)
+        // Its time ran out, an hour and 20 minutes after it began: from then, not from when it is looked at.
+        val ranOut = LocationBubble.of(message(false, SharedLocation(spot(0.0), until = now - 5 * min, since = now - 85 * min)), LocationState(), now)!!
+        assertEquals(BubbleHead.Ended(now - 5 * min), ranOut.head)
+        assertEquals(BubbleLine.Over(TimeLeft(1, 20), null, StopWhy.NONE), ranOut.line)
+        assertEquals(TimeLeft(0, 1), TimeLeft.lasted(3_000))
     }
 
     @Test

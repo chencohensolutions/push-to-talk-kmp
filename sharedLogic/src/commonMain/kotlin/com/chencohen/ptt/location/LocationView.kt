@@ -8,13 +8,13 @@ import kotlin.math.ceil
 // server's clock ([LocationState.clock] beside the phone's).
 
 /** The bubble's title, under its map. */
-enum class BubbleTitle { IM_HERE, MINE_LIVE, MINE, THEIRS, THEIRS_LIVE }
+enum class BubbleTitle { IM_HERE, MINE, THEIRS }
 
-/** The label on the bubble's map: none, live with the time left, or when it ended. */
-sealed interface BubbleTag {
-    data object None : BubbleTag
-    data class Live(val left: TimeLeft) : BubbleTag
-    data class Ended(val at: Long) : BubbleTag
+/** The line over the bubble's map (until 2026-12-31 a label on it): none, "Live · 15 min left", or "Ended at 21:31". */
+sealed interface BubbleHead {
+    data object None : BubbleHead
+    data class Live(val left: TimeLeft) : BubbleHead
+    data class Ended(val at: Long) : BubbleHead
 }
 
 /** The bubble's second line. */
@@ -30,8 +30,8 @@ sealed interface BubbleLine {
     /** "Stops by itself at 22:08". */
     data class StopsAt(val at: Long) : BubbleLine
 
-    /** "Stopped by itself · we met". */
-    data class Stopped(val why: StopWhy) : BubbleLine
+    /** Over: "23 min · 1.2 km · we met": how long, how far its person went ([gone] null: not known), and [why] when it stopped by itself. */
+    data class Over(val length: TimeLeft, val gone: HowFar?, val why: StopWhy) : BubbleLine
 
     /** Theirs, live: "1.2 km from you · updated now" ([away] null: my phone doesn't know where I am; [minutes] 0: now). */
     data class Away(val away: HowFar?, val minutes: Int) : BubbleLine
@@ -40,7 +40,7 @@ sealed interface BubbleLine {
 /** A location's bubble as it is now. */
 data class LocationBubble(
     val title: BubbleTitle,
-    val tag: BubbleTag,
+    val head: BubbleHead,
     val line: BubbleLine,
     val place: Place,
     val trail: List<TrailPoint>,
@@ -48,7 +48,10 @@ data class LocationBubble(
     val ended: Boolean,
 ) {
     /** On screen it asks where this phone is, to say how far it is ([LocationSharing.looksAt]); a live one has that already. */
-    val asksMine: Boolean get() = title == BubbleTitle.THEIRS && !ended
+    val asksMine: Boolean get() = title == BubbleTitle.THEIRS && !live && !ended
+
+    /** With what is known once its [paths] are read. */
+    fun with(paths: BubblePaths?): LocationBubble = if (line is BubbleLine.Over) copy(line = line.copy(gone = paths?.gone)) else this
 
     companion object {
         /** [message]'s bubble; [state]: a live share's place, and mine. Null: it holds no location. */
@@ -61,7 +64,7 @@ data class LocationBubble(
             val mine = message.outgoing
             val line = when {
                 live && mine -> BubbleLine.StopsAt(location.until)
-                over > 0 -> if (location.why == StopWhy.NONE) BubbleLine.None else BubbleLine.Stopped(location.why)
+                over > 0 -> BubbleLine.Over(TimeLeft.lasted(over - (location.since.takeIf { it > 0 } ?: message.shownAt)), null, location.why)
                 mine -> exact(place, improving = message.id in state.sharpening)
                 else -> {
                     val away = (if (live) state.hereNow(now) else state.hereBeside(now))?.let { HowFar.of(Geo.metres(it, place)) }
@@ -72,10 +75,11 @@ data class LocationBubble(
             }
             return LocationBubble(
                 title = when {
-                    mine -> if (live) BubbleTitle.MINE_LIVE else if (over > 0) BubbleTitle.MINE else BubbleTitle.IM_HERE
-                    else -> if (live) BubbleTitle.THEIRS_LIVE else BubbleTitle.THEIRS
+                    !mine -> BubbleTitle.THEIRS
+                    live || over > 0 -> BubbleTitle.MINE
+                    else -> BubbleTitle.IM_HERE
                 },
-                tag = if (live) BubbleTag.Live(TimeLeft.of(location.until - now)) else if (over > 0) BubbleTag.Ended(over) else BubbleTag.None,
+                head = if (live) BubbleHead.Live(TimeLeft.of(location.until - now)) else if (over > 0) BubbleHead.Ended(over) else BubbleHead.None,
                 line = line,
                 place = place,
                 trail = if (location.wasLive) share?.trail ?: location.trail else emptyList(),

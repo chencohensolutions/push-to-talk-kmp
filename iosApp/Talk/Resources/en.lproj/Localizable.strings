@@ -2089,14 +2089,13 @@
 "location_mine" = "My location";
 "location_mine_live" = "My location, live";
 "location_theirs" = "%1$@’s location";
-"location_theirs_live" = "%1$@’s location, live";
 "location_exact" = "Exact to %1$ld m";
 "location_kilometres" = "%1$@ km";
 "location_tag_live" = "Live · %1$@ left";
-"location_tag_ended" = "Ended %1$@";
+"location_tag_ended" = "Ended at %1$@";
 "location_stops_at" = "Stops by itself at %1$@";
-"location_stopped_met" = "Stopped by itself · we met";
-"location_stopped_home" = "Stopped by itself · home";
+"location_over_met" = "we met";
+"location_over_home" = "home";
 "location_away" = "%1$@ from you";
 "location_away_exact" = "%1$@ from you · exact to %2$ld m";
 "location_updated_now" = "updated now";

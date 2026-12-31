@@ -14,8 +14,8 @@ data class PathShare(val id: String, val user: String)
 data class PathSpan(val start: Long, val end: Long, val live: Boolean, val shares: List<PathShare>) {
     val ids: Set<String> get() = shares.mapTo(LinkedHashSet()) { it.id }
 
-    /** Whole minutes, one at least. */
-    val minutes: Int get() = ((end - start + 30_000) / 60_000).toInt().coerceAtLeast(1)
+    /** How long it is. */
+    val length: TimeLeft get() = TimeLeft.lasted(end - start)
 
     companion object {
         /**
@@ -144,6 +144,16 @@ class SharePath(
         const val GAP_MS = 60_000L
         private const val STEP_M = 5.0
         private const val DRAWN_M = 2.0
+
+        /** The corners of all the [paths]: what a map of them keeps in view. None: no places. */
+        fun corners(paths: List<SharePath>): List<Place> {
+            val places = paths.flatMap { it.places }
+            if (places.isEmpty()) return emptyList()
+            return listOf(
+                Place(places.minOf { it.latitude }, places.minOf { it.longitude }),
+                Place(places.maxOf { it.latitude }, places.maxOf { it.longitude }),
+            )
+        }
 
         /** [span]'s paths out of the kept [paths] (by message), one for each person, only what is within it. */
         fun of(span: PathSpan, paths: Map<String, List<Place>>): List<SharePath> = span.shares.groupBy { it.user }.map { (user, shares) ->

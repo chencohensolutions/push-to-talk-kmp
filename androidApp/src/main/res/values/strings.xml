@@ -2235,14 +2235,13 @@
     <string name="location_mine">My location</string>
     <string name="location_mine_live">My location, live</string>
     <string name="location_theirs">%1$s’s location</string>
-    <string name="location_theirs_live">%1$s’s location, live</string>
     <string name="location_exact">Exact to %1$d m</string>
     <string name="location_kilometres">%1$s km</string>
     <string name="location_tag_live">Live · %1$s left</string>
-    <string name="location_tag_ended">Ended %1$s</string>
+    <string name="location_tag_ended">Ended at %1$s</string>
     <string name="location_stops_at">Stops by itself at %1$s</string>
-    <string name="location_stopped_met">Stopped by itself · we met</string>
-    <string name="location_stopped_home">Stopped by itself · home</string>
+    <string name="location_over_met">we met</string>
+    <string name="location_over_home">home</string>
     <string name="location_away">%1$s from you</string>
     <string name="location_away_exact">%1$s from you · exact to %2$d m</string>
     <string name="location_updated_now">updated now</string>

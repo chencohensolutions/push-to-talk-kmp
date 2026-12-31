@@ -2088,14 +2088,13 @@
 "location_mine" = "המיקום שלי";
 "location_mine_live" = "המיקום שלי, חי";
 "location_theirs" = "המיקום של %1$@";
-"location_theirs_live" = "המיקום של %1$@, חי";
 "location_exact" = "מדויק עד %1$ld מ׳";
 "location_kilometres" = "%1$@ ק״מ";
 "location_tag_live" = "חי · עוד %1$@";
-"location_tag_ended" = "הסתיים %1$@";
+"location_tag_ended" = "הסתיים ב־%1$@";
 "location_stops_at" = "נעצר לבד ב־%1$@";
-"location_stopped_met" = "נעצר לבד · נפגשנו";
-"location_stopped_home" = "נעצר לבד · בבית";
+"location_over_met" = "נפגשנו";
+"location_over_home" = "בבית";
 "location_away" = "%1$@ ממך";
 "location_away_exact" = "%1$@ ממך · מדויק עד %2$ld מ׳";
 "location_updated_now" = "עודכן עכשיו";

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.location.FacesBeside
 import com.chencohen.ptt.location.HowFar
 import com.chencohen.ptt.location.MapBox
 import com.chencohen.ptt.location.MapEdge
@@ -92,6 +93,10 @@ internal fun PlacesDrawing(
     onEdge: (user: String) -> Unit = {},
     /** Each one's own colour, for their edge face; null: live's, or grey. */
     colorOf: (user: String) -> Color? = { null },
+    /** Faces that would lie on one another stand beside each other. */
+    beside: Boolean = false,
+    /** What it shows is known; until then no streets are asked for. */
+    ready: Boolean = true,
     /** The streets under it move with it; else they are a picture, for a chat's list. */
     live: Boolean = false,
     /** The live streets come a moment after the screen they are on. */
@@ -143,7 +148,7 @@ internal fun PlacesDrawing(
             map.rows.forEach { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
         }
         // The streets cover the grid wherever they have come.
-        val streets = streetsOn()
+        val streets = streetsOn() && ready
         if (streets && live) LiveStreets(map, dark, later, Modifier.size(width, height))
         var credited by remember { mutableStateOf(false) }
         if (streets && !live) PicturedStreets(map, width, height, dark, Modifier.size(width, height), shown = { credited = true })
@@ -183,14 +188,18 @@ internal fun PlacesDrawing(
                 drawText(text, topLeft = Offset(x + 3.dp.toPx(), y - tick - text.size.height))
             }
         }
-        markers.forEach { m ->
+        val stand = remember(map, markers, beside, face, density) {
+            val points = markers.map { map.at(it.place) }
+            if (beside) with(density) { FacesBeside.of(points, (face + 6.dp).toPx(), 0f, width.toPx()) } else points.map { it.x }
+        }
+        markers.forEachIndexed { i, m ->
             if (m.user !in outside && !(dot && m.user.isEmpty() && !m.live)) key(m.user) {
                 val w = face + 6.dp
                 val h = face + 14.dp
                 val point = map.at(m.place)
                 Box(
                     // Its point stands on the place.
-                    Modifier.absoluteOffset { IntOffset((point.x - w.toPx() / 2).roundToInt(), (point.y - h.toPx()).roundToInt()) }
+                    Modifier.absoluteOffset { IntOffset((stand[i] - w.toPx() / 2).roundToInt(), (point.y - h.toPx()).roundToInt()) }
                         .size(w, h).then(if (m.live) Modifier else Modifier.alpha(0.85f))
                         .drawBehind { pin(ring) },
                     contentAlignment = Alignment.TopCenter,

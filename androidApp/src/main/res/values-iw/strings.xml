@@ -2259,14 +2259,13 @@
     <string name="location_mine">המיקום שלי</string>
     <string name="location_mine_live">המיקום שלי, חי</string>
     <string name="location_theirs">המיקום של %1$s</string>
-    <string name="location_theirs_live">המיקום של %1$s, חי</string>
     <string name="location_exact">מדויק עד %1$d מ׳</string>
     <string name="location_kilometres">%1$s ק״מ</string>
     <string name="location_tag_live">חי · עוד %1$s</string>
-    <string name="location_tag_ended">הסתיים %1$s</string>
+    <string name="location_tag_ended">הסתיים ב־%1$s</string>
     <string name="location_stops_at">נעצר לבד ב־%1$s</string>
-    <string name="location_stopped_met">נעצר לבד · נפגשנו</string>
-    <string name="location_stopped_home">נעצר לבד · בבית</string>
+    <string name="location_over_met">נפגשנו</string>
+    <string name="location_over_home">בבית</string>
     <string name="location_away">%1$s ממך</string>
     <string name="location_away_exact">%1$s ממך · מדויק עד %2$d מ׳</string>
     <string name="location_updated_now">עודכן עכשיו</string>
