@@ -2289,4 +2289,13 @@
     <string name="location_navigate">Navigate</string>
     <string name="location_every_second">Updates every second while the map is open</string>
     <string name="location_no_maps">No map app on this phone</string>
+    <!-- Saved paths: an ended share's map with its time bar (docs/screens/location.md). -->
+    <string name="location_path_open">Paths so far</string>
+    <string name="location_path_when">%1$s – %2$s · %3$s</string>
+    <string name="location_path_average">%1$s · %2$d km/h on average</string>
+    <string name="location_path_gone">%1$s so far</string>
+    <string name="location_path_apart">%1$s apart</string>
+    <string name="location_path_not_yet">not sharing yet</string>
+    <string name="location_path_none">No path is kept here</string>
+    <string name="location_path_bar">The time shown</string>
 </resources>

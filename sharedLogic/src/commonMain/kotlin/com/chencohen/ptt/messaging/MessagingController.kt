@@ -568,9 +568,11 @@ class MessagingController internal constructor(
     /** [chat]'s map is on screen (null: closed). */
     fun locationMap(chat: String?) = onWork { messaging.location.mapOpen(chat) }
 
-    /** Where this phone is, read [ageMs] ago; [speed] m/s and [heading] degrees, -1 not known. */
-    fun placeHere(lat: Double, lon: Double, accuracy: Float, speed: Float, heading: Float, ageMs: Long) =
-        onWork { messaging.placeHere(lat, lon, accuracy, speed, heading, ageMs) }
+    /** The whole paths of live shares [ids] (their messages) are on screen (none: closed): read, and what is missing asked for. */
+    fun showLocationPaths(ids: Set<String>) = onWork { messaging.location.showPaths(ids) }
+
+    /** Where this phone is, read [ageMs] ago (the place's own time isn't looked at). */
+    fun placeHere(place: com.chencohen.ptt.location.Place, ageMs: Long) = onWork { messaging.placeHere(place, ageMs) }
 
     /** Calls [chat] (a user, or a group's chat); [video] with the camera on (phase 6). */
     /** Connect anyway, over the writing box of a chat whose people save battery (BatterySaver; 2026-12-22, hen). */

@@ -2053,4 +2053,5 @@ their phone, a map without streets drawn by the phone, and stops by itself: [scr
 `location/` (sharedLogic) has the rules and the engine; places go end to end to the phones connected now, like typing, and
 only what changes the share is queued. The server and its frames didn't change. Android reads its place in one spot
 (`LocationReader`), as often as the engine says and only while it needs it; `LocationService` keeps a live share going.
-Next: streets on the map from a file on our own server, and iOS.
+Every place of a live share is kept whole beside its message (`PathBook`), and a phone asks the one that shared for what it lacks; the
+ended share's map plays everyone's path back over a time bar (`PathView`). Next: streets on the map from a file on our own server, and iOS.

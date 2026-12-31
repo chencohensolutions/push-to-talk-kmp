@@ -26,6 +26,11 @@ data class Place(
     val at: Long = 0,
     val speed: Float? = null,
     val heading: Float? = null,
+    /** Metres over the sea, and how exact that, the speed (m/s) and the heading (degrees) are, when the phone says. */
+    val altitude: Float? = null,
+    val altitudeAccuracy: Float? = null,
+    val speedAccuracy: Float? = null,
+    val headingAccuracy: Float? = null,
 ) {
     /** Moving, not standing with a jittery fix. */
     val moving: Boolean get() = (speed ?: 0f) >= MOVING
@@ -163,11 +168,17 @@ internal data class SpotContent(
     /** Centimetres a second, and degrees from north; -1: not known. */
     @ProtoNumber(5) val speed: Int = -1,
     @ProtoNumber(6) val heading: Int = -1,
+    /** Decimetres over the sea, and how exact: decimetres, centimetres a second, degrees; null: not known. */
+    @ProtoNumber(7) val altitude: Int? = null,
+    @ProtoNumber(8) val altitudeAccuracy: Int? = null,
+    @ProtoNumber(9) val speedAccuracy: Int? = null,
+    @ProtoNumber(10) val headingAccuracy: Int? = null,
 ) {
     /** Null when it is no place on earth. */
     fun toPlace(): Place? {
         if (latE7 !in -900_000_000..900_000_000 || lonE7 !in -1_800_000_000..1_800_000_000) return null
-        return Place(latE7 / 1e7, lonE7 / 1e7, accuracy.coerceIn(0, 100_000).toFloat(), at, speed.takeIf { it >= 0 }?.let { it / 100f }, heading.takeIf { it in 0..360 }?.toFloat())
+        return Place(latE7 / 1e7, lonE7 / 1e7, accuracy.coerceIn(0, 100_000).toFloat(), at, speed.takeIf { it >= 0 }?.let { it / 100f }, heading.takeIf { it in 0..360 }?.toFloat(),
+            altitude?.let { it / 10f }, altitudeAccuracy?.let { it / 10f }, speedAccuracy?.let { it / 100f }, headingAccuracy?.toFloat())
     }
 
     companion object {
@@ -176,6 +187,8 @@ internal data class SpotContent(
             place.speed?.let { (it * 100).roundToInt().coerceAtLeast(0) } ?: -1,
             // Standing still a phone has no heading worth telling.
             place.heading?.takeIf { place.moving }?.let { Geo.turn(it.toDouble()).roundToInt() % 360 } ?: -1,
+            place.altitude?.let { (it * 10).roundToInt() }, place.altitudeAccuracy?.let { (it * 10).roundToInt() },
+            place.speedAccuracy?.let { (it * 100).roundToInt() }, place.headingAccuracy?.takeIf { place.moving }?.roundToInt(),
         )
     }
 }

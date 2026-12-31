@@ -1171,8 +1171,15 @@ suspend fun locationHere(context: Context, at: android.location.Location) {
     val age = (android.os.SystemClock.elapsedRealtimeNanos() - at.elapsedRealtimeNanos) / 1_000_000
     withContext(messagingWork) {
         messaging.placeHere(
-            at.latitude, at.longitude, if (at.hasAccuracy()) at.accuracy else 0f,
-            if (at.hasSpeed()) at.speed else -1f, if (at.hasBearing()) at.bearing else -1f, age,
+            com.chencohen.ptt.location.Place(
+                at.latitude, at.longitude, if (at.hasAccuracy()) at.accuracy else 0f,
+                speed = if (at.hasSpeed()) at.speed else null, heading = if (at.hasBearing()) at.bearing else null,
+                altitude = if (at.hasAltitude()) at.altitude.toFloat() else null,
+                altitudeAccuracy = if (at.hasVerticalAccuracy()) at.verticalAccuracyMeters else null,
+                speedAccuracy = if (at.hasSpeedAccuracy()) at.speedAccuracyMetersPerSecond else null,
+                headingAccuracy = if (at.hasBearingAccuracy()) at.bearingAccuracyDegrees else null,
+            ),
+            age,
         )
     }
 }

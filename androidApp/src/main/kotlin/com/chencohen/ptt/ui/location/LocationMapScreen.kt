@@ -110,6 +110,8 @@ internal fun LocationMapScreen(
     shareToo: (() -> Unit)?,
     /** No maps app took it. */
     noMaps: () -> Unit,
+    /** The paths of who shares live now, with their time bar. */
+    openPaths: () -> Unit,
     close: () -> Unit,
 ) {
     SafeBackHandler(true, close)
@@ -166,8 +168,15 @@ internal fun LocationMapScreen(
             Text(
                 if (group) name else stringResource(R.string.location_map_title, name.substringBefore(' ')),
                 color = LibraryColors.OnBackground, style = LibraryType.PageTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 4.dp).semantics { heading() },
+                modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
             )
+            if (view.anyLive) {
+                val words = stringResource(R.string.location_path_open)
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = words, onClick = openPaths).testTag("location-map-history"),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.Clock, words, tint = LibraryColors.OnBackground) }
+            }
         }
         val card = RoundedCornerShape(24.dp)
         Column(
@@ -278,7 +287,7 @@ private fun CardButton(text: String, color: Color, ink: Color, tag: String, onCl
 }
 
 /** The way, in words. */
-private val Way.word: Int
+internal val Way.word: Int
     get() = when (this) {
         Way.NORTH -> R.string.location_way_n
         Way.NORTH_EAST -> R.string.location_way_ne
@@ -291,7 +300,7 @@ private val Way.word: Int
     }
 
 /** The phone's maps app at [place], with [label] on its pin; it does the streets. */
-private fun navigate(context: Context, place: Place, label: String, none: () -> Unit) {
+internal fun navigate(context: Context, place: Place, label: String, none: () -> Unit) {
     val spot = "%.6f,%.6f".format(java.util.Locale.US, place.latitude, place.longitude)
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$spot?q=$spot(${Uri.encode(label)})"))) }.onFailure { none() }
 }

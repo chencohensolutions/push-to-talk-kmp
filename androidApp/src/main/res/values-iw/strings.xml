@@ -2318,4 +2318,13 @@
     <string name="location_navigate">ניווט</string>
     <string name="location_every_second">מתעדכן כל שנייה כשהמפה פתוחה</string>
     <string name="location_no_maps">אין יישומון מפות בטלפון הזה</string>
+    <!-- Saved paths: an ended share's map with its time bar (docs/screens/location.md). -->
+    <string name="location_path_open">המסלולים עד עכשיו</string>
+    <string name="location_path_when">%1$s – %2$s · %3$s</string>
+    <string name="location_path_average">%1$s · %2$d קמ״ש בממוצע</string>
+    <string name="location_path_gone">%1$s עד לרגע הזה</string>
+    <string name="location_path_apart">מרחק של %1$s ביניכם</string>
+    <string name="location_path_not_yet">עוד בלי שיתוף</string>
+    <string name="location_path_none">לא נשמר כאן מסלול</string>
+    <string name="location_path_bar">השעה המוצגת</string>
 </resources>

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.location.HowFar
 import com.chencohen.ptt.location.MapMarker
+import com.chencohen.ptt.location.PathPart
 import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.PlacesMap
 import com.chencohen.ptt.location.TrailPoint
@@ -67,6 +68,10 @@ internal fun PlacesDrawing(
     margin: Dp = 14.dp,
     /** A dotted line between these two. */
     between: Pair<Place, Place>? = null,
+    /** Whole paths, each in its colour, with where it began and where it ended. */
+    paths: List<DrawnPath> = emptyList(),
+    /** What is kept in view, whatever the faces do; null: the faces. */
+    fit: List<Place>? = null,
 ) {
     val density = LocalDensity.current
     val dark = LibraryColors.Background.luminance() <= 0.5f
@@ -75,12 +80,14 @@ internal fun PlacesDrawing(
     val ring = if (dark) Color(0xFFF2FBF5) else Color.White
     val words = LibraryColors.Muted
     val lineInk = LibraryColors.OnBackground.copy(alpha = 0.55f)
-    val map = remember(markers, width, height, top, bottom, least, whole, margin, density) {
+    val map = remember(fit ?: markers, width, height, top, bottom, least, whole, margin, density) {
         with(density) {
-            val places = markers.map { it.place } + if (whole) markers.flatMap { m -> m.trail.map { Place(it.latitude, it.longitude) } } else emptyList()
+            val places = fit ?: markers.map { it.place } + if (whole) markers.flatMap { m -> m.trail.map { Place(it.latitude, it.longitude) } } else emptyList()
             PlacesMap(places, width.toPx(), height.toPx(), margin.toPx(), top.toPx(), bottom.toPx(), least)
         }
     }
+    // The lines are made once for a view, not for each moment played.
+    val lines = remember(map, paths) { paths.map { PathLine(map, it) } }
     val measurer = rememberTextMeasurer()
     val length = distanceWords(HowFar.of(map.round.toDouble()))
     Box(modifier.width(width).height(height), contentAlignment = AbsoluteAlignment.TopLeft) {
@@ -88,6 +95,7 @@ internal fun PlacesDrawing(
             drawRect(paper)
             map.columns.forEach { x -> drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
             map.rows.forEach { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+            lines.forEach { drawPathLine(it) }
             markers.forEach { m ->
                 val at = map.at(m.place).let { Offset(it.x, it.y) }
                 val r = map.length(m.place.accuracy.toDouble())
@@ -140,6 +148,39 @@ private fun DrawScope.drawTrail(map: PlacesMap, trail: List<TrailPoint>, place: 
     trail.forEachIndexed { i, p -> map.at(p.latitude, p.longitude).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
     map.at(place).let { path.lineTo(it.x, it.y) }
     drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 8.dp.toPx()))))
+}
+
+/** Someone's path to draw. */
+internal class DrawnPath(val parts: List<PathPart>, val color: Color)
+
+/** [path] on [map]: what is known in one line, what isn't in another. */
+private class PathLine(map: PlacesMap, path: DrawnPath) {
+    val color = path.color
+    val known = Path()
+    val gaps = Path()
+    val start = path.parts.firstOrNull()?.points?.firstOrNull()?.let { p -> map.at(p.latitude, p.longitude).let { Offset(it.x, it.y) } }
+    val end = path.parts.lastOrNull()?.points?.lastOrNull()?.let { p -> map.at(p.latitude, p.longitude).let { Offset(it.x, it.y) } }
+
+    init {
+        for (part in path.parts) {
+            val line = if (part.gap) gaps else known
+            part.points.forEachIndexed { i, p -> map.at(p.latitude, p.longitude).let { if (i == 0) line.moveTo(it.x, it.y) else line.lineTo(it.x, it.y) } }
+        }
+    }
+}
+
+/** A path: whole where it was followed, dashed where nothing came; a ring where it began, a dot where it ended. */
+private fun DrawScope.drawPathLine(line: PathLine) {
+    drawPath(line.known, line.color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(line.gaps, line.color.copy(alpha = 0.7f), style = Stroke(3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx()))))
+    line.start?.let {
+        drawCircle(Color.White, 6.dp.toPx(), it)
+        drawCircle(line.color, 6.dp.toPx(), it, style = Stroke(3.dp.toPx()))
+    }
+    line.end?.let {
+        drawCircle(Color.White, 7.dp.toPx(), it)
+        drawCircle(line.color, 5.dp.toPx(), it)
+    }
 }
 
 /** A ring for the face, and the point under it. */

@@ -192,7 +192,8 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
          */
         fun of(chat: String, others: List<String>, message: TextMessage?, wanted: String?, state: LocationState, now: Long, closing: Closing): LocationMapView {
             val group = com.chencohen.ptt.messaging.Group.idOf(chat) != null
-            val sharing = state.others(chat, now)
+            // One face for each, also when they share from two phones: where they were heard last.
+            val sharing = state.others(chat, now).groupBy { it.user }.map { (_, theirs) -> theirs.maxBy { it.heardAt } }
             val mine = state.mine[chat]
             val here = state.hereNow(now) ?: mine?.let { state.shares[it.id]?.place }
             // Opened from a location that isn't live: that place too, unless its sender is on the map already.

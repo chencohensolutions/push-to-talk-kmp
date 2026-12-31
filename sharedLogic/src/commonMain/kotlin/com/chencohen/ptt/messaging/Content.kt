@@ -206,6 +206,9 @@ internal data class Content(
     @ProtoNumber(56) val mapOpen: ViewingContent? = null,
     /** How close the sender is to the receiver's live share: only that, never where. Live only. Older apps skip it. */
     @ProtoNumber(57) val near: com.chencohen.ptt.location.NearContent? = null,
+    /** Asks for what the sender lacks of the path of a live share of the receiver's (location/PathBook), and some of it. Queued, never a push. Older apps skip both. */
+    @ProtoNumber(58) val pathAsk: com.chencohen.ptt.location.PathAskContent? = null,
+    @ProtoNumber(59) val path: com.chencohen.ptt.location.PathContent? = null,
 ) {
     /** This content as it goes out for a private message: what it says moved into [privately]. */
     fun sealed(): Content {

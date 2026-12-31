@@ -1695,6 +1695,8 @@ internal class Messaging(
         onPlace = { group, author, place -> location.take(group.chat, author, mine = author == device()?.user, place) },
         onMapOpen = { group, author, open -> if (author != device()?.user) location.takeWatching(group.chat, author, open) },
         onNear = { _, author, near -> if (author != device()?.user) location.takeNear(author, near) },
+        onPathAsk = { _, author, ask -> location.takePathAsk(author, mine = author == device()?.user, ask) },
+        onPath = { author, path -> location.takePath(author, mine = author == device()?.user, path) },
         onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
         onPhotos = { group, author, photos -> takePhotos(group.chat, author, mine = author == device()?.user, photos) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
@@ -1749,7 +1751,19 @@ internal class Messaging(
             }
 
             override suspend fun tellNear(chat: String, user: String, near: com.chencohen.ptt.location.NearContent): Boolean =
-                tellPlace(if (store.contact(user)?.let { it.paired && !it.blocked } == true) user else chat, Content(near = near), live = true)
+                tellPlace(alone(user) ?: chat, Content(near = near), live = true)
+
+            /** [user]'s own chat, where I can write to them alone. */
+            private fun alone(user: String): String? = user.takeIf { store.contact(it)?.let { c -> c.paired && !c.blocked } == true }
+
+            override val paths: com.chencohen.ptt.location.PathBook get() = store.paths
+            override fun messageIds(): Set<String> = store.messages().filter { it.location != null && !it.deleted }.mapTo(HashSet()) { it.id } + undoable.keys
+
+            override suspend fun askPath(chat: String, user: String, ask: com.chencohen.ptt.location.PathAskContent): Boolean =
+                tellPlace(alone(user) ?: chat, Content(pathAsk = ask), live = false)
+
+            override suspend fun tellPath(chat: String, user: String, path: com.chencohen.ptt.location.PathContent): Boolean =
+                tellPlace(alone(user) ?: chat, Content(path = path), live = false)
 
             override fun home(): Boolean = homeSince > 0
             override fun stopsMet(): Boolean = _state.value.talkSettings.locationStopsMet
@@ -1771,9 +1785,7 @@ internal class Messaging(
     )
 
     /** Where this phone is, read [ageMs] ago ([MessagingController.placeHere]). */
-    internal fun placeHere(lat: Double, lon: Double, accuracy: Float, speed: Float, heading: Float, ageMs: Long) = location.here(
-        com.chencohen.ptt.location.Place(lat, lon, accuracy, serverClock.serverNow() - ageMs.coerceAtLeast(0), speed.takeIf { it >= 0 }, heading.takeIf { it >= 0 }),
-    )
+    internal fun placeHere(place: com.chencohen.ptt.location.Place, ageMs: Long) = location.here(place.copy(at = serverClock.serverNow() - ageMs.coerceAtLeast(0)))
 
     /** [content] (where I am, how close, that I look at the map) to [chat], never a push; [live]: only to the phones connected now. False: it didn't go. */
     private suspend fun tellPlace(chat: String, content: Content, live: Boolean): Boolean {
@@ -5906,6 +5918,7 @@ internal class Messaging(
         stopMediaSend(id)
         val tellLater = message.clip != null || message.call != null
         wait(message) {
+            if (message.location != null) store.paths.remove(id)
             if (message.clip != null) talk.forgetClip(id)
             // A push the server kept for someone away: taken off it too, so a phone that comes online later never gets it.
             message.clip?.keptBlobs?.forEach { blob -> deleteTalkBuffer(blob) }
@@ -5989,6 +6002,7 @@ internal class Messaging(
             stopMediaSend(id)
             val unsent = message.outgoing && (message.status == MessageStatus.PENDING || message.status == MessageStatus.FAILED)
             wait(message) {
+                if (message.location != null) store.paths.remove(id)
                 if (message.clip != null) talk.forgetClip(id)
                 // What it uploaded before it went is removed from the server too.
                 if (unsent && message.media != null) media.revoke(message)
@@ -6076,6 +6090,7 @@ internal class Messaging(
         // Shared pictures deleted by their sender: this phone no longer has them (2026-11-28, hen).
         if (message.media != null) media.forgetTaken(message)
         location.gone(message.id)
+        store.paths.remove(message.id)
         // Pictures taken back before their caption leave no mark: they were never announced.
         if (mine || message.media?.quiet == true) store.removeMessage(message) else store.putMessage(message.copy(body = "", clip = null, media = null, location = null, deleted = true, editedAt = null))
         _state.update { it.copy(liveEdits = it.liveEdits - delete.id) }
@@ -6354,6 +6369,8 @@ internal class Messaging(
             content.delete?.let { takeDelete(to, null, mine = true, it) }
             content.restore?.let { takeRestore(to, null, mine = true, envelope.senderDevice, it) }
             content.place?.let { location.take(to, null, mine = true, it) }
+            content.pathAsk?.let { location.takePathAsk(self.user, mine = true, it) }
+            content.path?.let { location.takePath(self.user, mine = true, it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
             content.talkKey?.let { live.takeKey(to, "${self.user}.${envelope.senderDevice}", it) }
             content.call?.let { calls.receive(to, self.user, it, envelope.serverTimestamp, ownCopy = true) }
@@ -6400,6 +6417,8 @@ internal class Messaging(
         content.place?.let { location.take(contact.user, null, mine = false, it) }
         content.mapOpen?.let { location.takeWatching(contact.user, contact.user, it.open) }
         content.near?.let { location.takeNear(contact.user, it) }
+        content.pathAsk?.let { location.takePathAsk(contact.user, mine = false, it) }
+        content.path?.let { location.takePath(contact.user, mine = false, it) }
         content.historyRequest?.let { request ->
             scope.launch {
                 try {

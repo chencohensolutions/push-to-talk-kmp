@@ -2148,3 +2148,11 @@
 "location_navigate" = "Navigate";
 "location_every_second" = "Updates every second while the map is open";
 "location_no_maps" = "No map app on this phone";
+"location_path_open" = "Paths so far";
+"location_path_when" = "%1$@ – %2$@ · %3$@";
+"location_path_average" = "%1$@ · %2$ld km/h on average";
+"location_path_gone" = "%1$@ so far";
+"location_path_apart" = "%1$@ apart";
+"location_path_not_yet" = "not sharing yet";
+"location_path_none" = "No path is kept here";
+"location_path_bar" = "The time shown";

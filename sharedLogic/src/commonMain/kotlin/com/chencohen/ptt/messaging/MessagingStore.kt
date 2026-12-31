@@ -482,6 +482,9 @@ private const val SMALL = "~s/"
 private const val DRAFT_UPLOADS = "#drafts"
 
 internal class MessagingStore(val store: SecureStore) {
+    /** Every place of the live shares, by message: gone when their message is for good (Messaging's deletes, [removeMessagesOf]). */
+    val paths = com.chencohen.ptt.location.PathBook(store)
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun <T> read(space: String, key: String, serializer: KSerializer<T>): T? =
@@ -655,7 +658,10 @@ internal class MessagingStore(val store: SecureStore) {
         val c = cache()
         keysByUser[user].orEmpty().toList().forEach { key ->
             store.remove(Spaces.MESSAGES, key)
-            c.remove(key)?.let { keyById.remove(it.id) }
+            c.remove(key)?.let {
+                keyById.remove(it.id)
+                if (it.location != null) paths.remove(it.id)
+            }
         }
         keysByUser.remove(user)
         listByUser.remove(user)

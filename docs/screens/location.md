@@ -78,7 +78,34 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
 - Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
 - "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
 
+## Saved paths
+
+hen, 2026-12-31: "i want to be able to see the path of each member after the share is over, save path with time, save all
+location information".
+
+- **Everything is kept.** `PathBook` (sharedLogic) keeps every place of a live share in the encrypted store
+  (`Spaces.LOCATION_PATHS`), unthinned: its time, place, accuracy, speed, heading, altitude, and how exact each of those is. My
+  own phone keeps each fix it reads, also those too near the last to be sent. The bubble's and the live map's short trail stays as it was.
+- **As long as its message.** Deleted for me, my copy goes (once Undo has passed); deleted for everyone, everyone's does; so does a
+  chat's with its messages. A single location (never live) has no path.
+- **What a phone lacks it asks for** when the paths are on screen: only the phone that shared has them whole. The ask says until when
+  this phone is whole already, so an ended share is asked for until it is complete, then never again. The answer comes in
+  pieces of 1000 places, to the one who asked when the two are paired, else through the group; both wait for a phone that is off. An answer
+  is taken only from the share's own writer, and given only to who reads the chat. If that phone is gone for good, or the share is from
+  before paths were kept, what came live is all there is ("No path is kept here", `location-path-none`).
+- **A tap on an ended share's bubble opens its map on the paths** (`location-path`; back `location-path-back`): everyone who shared
+  at an overlapping time, each with their line in their chat colour (mine my bubbles'; in a group with no colours chosen, each
+  another one), a ring where it began, a dot where it ended, their face on it. For over 60 s with no place the line is dashed. The
+  pin at the top (`location-path-navigate`) takes the share's last place to the phone's map app.
+- **The time bar** (`location-path-time`, the clock over its thumb `location-path-clock`): dragging it moves every face to
+  where it was. Play (`location-path-play`) runs it 30 times as fast. It goes left to right in Hebrew too, as a clip's does.
+- **The card**: "21:08 – 21:31 · 23 min" (`location-path-when`); one to one, how far apart the two were at that moment (`location-path-apart`); for each
+  (`location-path-person-<user>`, `-me`) the whole way and the average speed in motion ("3.4 km · 18 km/h on average"), and at that moment "1.2 km so
+  far · 42 km/h · heading south-west". Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. A gap's
+  way counts as gone, in a straight line, but not in the average.
+- **While live**: the clock button on the live map (`location-map-history`) shows the same of who shares now, its end following now; back returns to the live map.
+
 ## On the wire
 
 `Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id), 56
-`mapOpen`, 57 `near`; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.
+`mapOpen`, 57 `near`, 58 `pathAsk`, 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.

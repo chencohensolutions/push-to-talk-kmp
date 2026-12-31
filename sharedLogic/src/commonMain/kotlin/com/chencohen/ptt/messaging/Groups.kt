@@ -92,6 +92,9 @@ internal class Groups(
     private val onMapOpen: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
     /** A member says how close they are to a live share in the group. */
     private val onNear: (group: Group, author: String, near: com.chencohen.ptt.location.NearContent) -> Unit = { _, _, _ -> },
+    /** A member asks for the path of a live share in the group, or sends some of theirs. */
+    private val onPathAsk: (group: Group, author: String, ask: com.chencohen.ptt.location.PathAskContent) -> Unit = { _, _, _ -> },
+    private val onPath: (author: String, path: com.chencohen.ptt.location.PathContent) -> Unit = { _, _ -> },
     private val onProfile: (group: Group, author: String, profile: ProfileContent) -> Unit = { _, _, _ -> },
     private val onFullFace: (group: Group, author: String, face: FullFaceContent) -> Unit = { _, _, _ -> },
     private val onReaction: (group: Group, author: String, reaction: ReactionContent) -> Unit = { _, _, _ -> },
@@ -958,6 +961,8 @@ internal class Groups(
         content.place?.let { onPlace(group, author, it) }
         content.mapOpen?.let { onMapOpen(group, author, it.open) }
         content.near?.let { onNear(group, author, it) }
+        content.pathAsk?.let { onPathAsk(group, author, it) }
+        content.path?.let { onPath(author, it) }
         content.watching?.let { onWatching(group, author, it) }
         content.profile?.let { onProfile(group, author, it) }
         content.fullFace?.let { onFullFace(group, author, it) }

@@ -1,0 +1,183 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
+package com.chencohen.ptt.location
+
+import com.chencohen.ptt.store.SecureStore
+import com.chencohen.ptt.store.Spaces
+import com.chencohen.ptt.util.SyncLock
+import com.chencohen.ptt.util.locked
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.protobuf.ProtoIntegerType
+import kotlinx.serialization.protobuf.ProtoNumber
+import kotlinx.serialization.protobuf.ProtoPacked
+import kotlinx.serialization.protobuf.ProtoType
+import kotlin.math.roundToInt
+
+/**
+ * Every place of the live shares, each member's (2026-12-31, hen: "save path with time, save all location information"),
+ * by their message's id, for as long as the message is (docs/screens/location.md, "Saved paths"). Unthinned, beside the
+ * short trail a message keeps for its bubble. In the encrypted store, in pieces of [IN_PIECE] places, so a new place
+ * writes one small piece again and not the whole path.
+ */
+internal class PathBook(private val store: SecureStore) {
+    /** The newest piece of a path being written: its number and its places. */
+    private class Tail(var number: Int, val places: ArrayList<Place>)
+
+    private val lock = SyncLock()
+    private val tails = HashMap<String, Tail>()
+
+    /** The whole path of [id], oldest first. */
+    fun path(id: String): List<Place> = lock.locked { read(id) }
+
+    /** Another place of [id]'s path. The usual one is the newest, and is written alone. */
+    fun add(id: String, place: Place) = lock.locked {
+        val tail = tail(id)
+        val last = tail.places.lastOrNull()
+        when {
+            last == null || place.at > last.at -> {
+                if (tail.places.size >= IN_PIECE) {
+                    tail.number++
+                    tail.places.clear()
+                }
+                tail.places += place
+                write(id, tail.number, tail.places)
+            }
+            place.at == last.at -> Unit
+            else -> mergeIn(id, listOf(place), over = false)
+        }
+    }
+
+    /** What [id]'s own phone sent of its path: put in by time, and taken over what this phone had of the same moment. */
+    fun merge(id: String, places: List<Place>) = lock.locked { if (places.isNotEmpty()) mergeIn(id, places, over = true) }
+
+    /** Until when this phone has the path of [id] whole, as its own phone keeps it; 0: not asked yet. */
+    fun wholeTo(id: String): Long = lock.locked { store.get(Spaces.LOCATION_PATHS, "$id/$WHOLE")?.decodeToString()?.toLongOrNull() ?: 0L }
+
+    fun setWholeTo(id: String, at: Long) = lock.locked { store.put(Spaces.LOCATION_PATHS, "$id/$WHOLE", at.toString().encodeToByteArray()) }
+
+    /** The message is gone: its path too. */
+    fun remove(id: String) = lock.locked {
+        tails.remove(id)
+        store.keys(Spaces.LOCATION_PATHS).filter { it.startsWith("$id/") }.forEach { store.remove(Spaces.LOCATION_PATHS, it) }
+    }
+
+    /** The messages that have a path here. */
+    fun ids(): Set<String> = lock.locked { store.keys(Spaces.LOCATION_PATHS).mapTo(HashSet()) { it.substringBefore('/') } }
+
+    private fun pieces(id: String): List<String> = store.keys(Spaces.LOCATION_PATHS).filter { it.startsWith("$id/$PIECE") }
+
+    private fun read(id: String): List<Place> = pieces(id).flatMap { key -> store.get(Spaces.LOCATION_PATHS, key)?.let(::decode).orEmpty() }
+
+    private fun tail(id: String): Tail = tails.getOrPut(id) {
+        val key = pieces(id).lastOrNull()
+        Tail(key?.substringAfterLast(PIECE)?.toIntOrNull() ?: 0, ArrayList(key?.let { store.get(Spaces.LOCATION_PATHS, it) }?.let(::decode).orEmpty()))
+    }
+
+    private fun mergeIn(id: String, places: List<Place>, over: Boolean) {
+        val had = read(id)
+        val byTime = HashMap<Long, Place>(had.size + places.size)
+        for (p in if (over) had + places else places + had) byTime[p.at] = p
+        val all = byTime.values.sortedBy { it.at }
+        val chunks = all.chunked(IN_PIECE)
+        chunks.forEachIndexed { i, piece -> write(id, i, piece) }
+        // (There are never fewer places than before, so no old piece is left over.)
+        tails[id] = Tail(chunks.lastIndex, ArrayList(chunks.last()))
+    }
+
+    private fun write(id: String, number: Int, places: List<Place>) =
+        store.put(Spaces.LOCATION_PATHS, "$id/$PIECE${number.toString().padStart(6, '0')}", ProtoBuf.encodeToByteArray(PlacesContent.serializer(), PlacesContent.of(places)))
+
+    private fun decode(bytes: ByteArray): List<Place> = runCatching { ProtoBuf.decodeFromByteArray(PlacesContent.serializer(), bytes).toPlaces() }.getOrDefault(emptyList())
+
+    companion object {
+        const val IN_PIECE = 200
+        private const val PIECE = "p"
+        private const val WHOLE = "whole"
+    }
+}
+
+/**
+ * Places one after the other, small enough to keep and send by the thousand: a column for each thing a fix has, the time
+ * and the place as steps from the one before, the rest one more than its value with 0 for "not known". A column nobody
+ * knows anything of is left out.
+ */
+@Serializable
+internal data class PlacesContent(
+    @ProtoNumber(1) @ProtoPacked @ProtoType(ProtoIntegerType.SIGNED) val at: List<Long> = emptyList(),
+    /** Degrees times 10^7. */
+    @ProtoNumber(2) @ProtoPacked @ProtoType(ProtoIntegerType.SIGNED) val lat: List<Int> = emptyList(),
+    @ProtoNumber(3) @ProtoPacked @ProtoType(ProtoIntegerType.SIGNED) val lon: List<Int> = emptyList(),
+    /** Decimetres. */
+    @ProtoNumber(4) @ProtoPacked val accuracy: List<Int> = emptyList(),
+    /** Centimetres a second. */
+    @ProtoNumber(5) @ProtoPacked val speed: List<Int> = emptyList(),
+    /** Tenths of a degree from north. */
+    @ProtoNumber(6) @ProtoPacked val heading: List<Int> = emptyList(),
+    /** Decimetres over 20 km under the sea. */
+    @ProtoNumber(7) @ProtoPacked val altitude: List<Int> = emptyList(),
+    @ProtoNumber(8) @ProtoPacked val altitudeAccuracy: List<Int> = emptyList(),
+    @ProtoNumber(9) @ProtoPacked val speedAccuracy: List<Int> = emptyList(),
+    @ProtoNumber(10) @ProtoPacked val headingAccuracy: List<Int> = emptyList(),
+) {
+    /** The places, oldest first; none when the columns don't fit each other. */
+    fun toPlaces(): List<Place> {
+        val n = at.size
+        if (n > MOST || lat.size != n || lon.size != n) return emptyList()
+        if (listOf(accuracy, speed, heading, altitude, altitudeAccuracy, speedAccuracy, headingAccuracy).any { it.isNotEmpty() && it.size != n }) return emptyList()
+        var t = 0L
+        var la = 0
+        var lo = 0
+        return (0 until n).mapNotNull { i ->
+            t += at[i]
+            la += lat[i]
+            lo += lon[i]
+            if (la !in -900_000_000..900_000_000 || lo !in -1_800_000_000..1_800_000_000) return@mapNotNull null
+            Place(
+                la / 1e7, lo / 1e7, known(accuracy, i, 10f) ?: 0f, t, known(speed, i, 100f), known(heading, i, 10f),
+                known(altitude, i, 10f)?.let { it - DEEPEST_M }, known(altitudeAccuracy, i, 10f), known(speedAccuracy, i, 100f), known(headingAccuracy, i, 10f),
+            )
+        }
+    }
+
+    private fun known(column: List<Int>, i: Int, parts: Float): Float? = column.getOrNull(i)?.takeIf { it > 0 }?.let { (it - 1) / parts }
+
+    companion object {
+        const val MOST = 5_000
+        private const val DEEPEST_M = 20_000f
+
+        fun of(places: List<Place>): PlacesContent {
+            val la = places.map { (it.latitude * 1e7).roundToInt() }
+            val lo = places.map { (it.longitude * 1e7).roundToInt() }
+            return PlacesContent(
+                places.mapIndexed { i, p -> if (i == 0) p.at else p.at - places[i - 1].at },
+                la.mapIndexed { i, v -> if (i == 0) v else v - la[i - 1] },
+                lo.mapIndexed { i, v -> if (i == 0) v else v - lo[i - 1] },
+                column(places, 10f) { p -> p.accuracy.takeIf { it > 0 } },
+                column(places, 100f) { it.speed },
+                column(places, 10f) { p -> p.heading?.let { Geo.turn(it.toDouble()).toFloat() } },
+                column(places, 10f) { p -> p.altitude?.let { it + DEEPEST_M } },
+                column(places, 10f) { it.altitudeAccuracy },
+                column(places, 100f) { it.speedAccuracy },
+                column(places, 10f) { it.headingAccuracy },
+            )
+        }
+
+        private fun column(places: List<Place>, parts: Float, of: (Place) -> Float?): List<Int> =
+            places.map { p -> of(p)?.takeIf { it >= 0 && it < 10_000_000f }?.let { (it * parts).roundToInt() + 1 } ?: 0 }.let { if (it.all { v -> v == 0 }) emptyList() else it }
+    }
+}
+
+/** Asks the phone that shared live message [id] for its path after [after] (0: all of it). */
+@Serializable
+internal data class PathAskContent(@ProtoNumber(1) val id: String = "", @ProtoNumber(2) val after: Long = 0)
+
+/** Some of the path of the sender's live share [id]: all its [places] after [after] until [upTo]. */
+@Serializable
+internal data class PathContent(
+    @ProtoNumber(1) val id: String = "",
+    @ProtoNumber(2) val after: Long = 0,
+    @ProtoNumber(3) val upTo: Long = 0,
+    @ProtoNumber(4) val places: PlacesContent = PlacesContent(),
+)

@@ -2147,4 +2147,12 @@
 "location_navigate" = "ניווט";
 "location_every_second" = "מתעדכן כל שנייה כשהמפה פתוחה";
 "location_no_maps" = "אין יישומון מפות בטלפון הזה";
+"location_path_open" = "המסלולים עד עכשיו";
+"location_path_when" = "%1$@ – %2$@ · %3$@";
+"location_path_average" = "%1$@ · %2$ld קמ״ש בממוצע";
+"location_path_gone" = "%1$@ עד לרגע הזה";
+"location_path_apart" = "מרחק של %1$@ ביניכם";
+"location_path_not_yet" = "עוד בלי שיתוף";
+"location_path_none" = "לא נשמר כאן מסלול";
+"location_path_bar" = "השעה המוצגת";
 "app_name" = "Talk";
