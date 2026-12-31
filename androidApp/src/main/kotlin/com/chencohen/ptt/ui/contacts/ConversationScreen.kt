@@ -1,5 +1,12 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.chencohen.ptt.messaging.MessageBar
 import com.chencohen.ptt.messaging.lateAt
 import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.platform.testTag
@@ -4923,92 +4930,117 @@ private fun PlusIcon(open: Boolean, label: String, size: androidx.compose.ui.uni
 private val SeriesTeal = Color(0xFF00796B)
 
 /**
- * +'s tray (2026-12-21, hen, after WhatsApp's; a small menu before): a card just over the writing line with Gallery,
- * Camera, Series, Film live, File, Location (docs/screens/location.md) and my faces (their own tray, over the line too), each a round coloured button with its word under it.
- * The ✕ that + turned into, a touch on the chat, Back or a pick closes it. Its colours are the chat colours' violet,
- * pink, blue and green, in the shade white reads on (ChatHuesDeep).
+ * +'s tray (2026-12-21, hen, after WhatsApp's; since 2026-12-31 in two groups, hen: "suggest better ux for the plus list"): a
+ * card just over the writing line. Shoot now: Camera, Series and Live, big buttons in their colours; Send: Photos, File,
+ * Location (docs/screens/location.md) and my faces (their own tray, over the line too), quiet tiles. The ✕ that + turned
+ * into, a touch on the chat, Back or a pick closes it.
  */
 @Composable
 private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
     val myFace = com.chencohen.ptt.ui.face.faceOf("")
     val location = com.chencohen.ptt.ui.location.LocalLocation.current?.takeIf { actions.attach != null }
-    val entries = com.chencohen.ptt.messaging.MessageBar.tray(actions.attach != null, actions.camera != null, film = actions.film != null, location = location != null, faces = actions.sendFace != null && myFace != null)
-    val open = draft.trayOpen && entries.isNotEmpty()
+    val rows = MessageBar.tray(actions.attach != null, actions.camera != null, film = actions.film != null, location = location != null, faces = actions.sendFace != null && myFace != null)
+    val open = draft.trayOpen && rows.isNotEmpty()
     SafeBackHandler(open) { draft.trayOpen = false }
+    val pick = { entry: MessageBar.Entry ->
+        draft.trayOpen = false
+        when (entry) {
+            MessageBar.Entry.CAMERA -> actions.camera?.invoke()
+            MessageBar.Entry.SERIES -> actions.series?.let { series ->
+                // As with a film: the words go with the first photo, or come back.
+                series(draft.text, false)
+                if (draft.text.isNotEmpty()) draft.taken(actions)
+            }
+            MessageBar.Entry.FILM -> actions.film?.let { film ->
+                // The words go along, as the message that goes with the film: what no film took comes back (OnFilm).
+                film(draft.text)
+                if (draft.text.isNotEmpty()) draft.taken(actions)
+            }
+            MessageBar.Entry.GALLERY -> actions.attach?.invoke(true)
+            MessageBar.Entry.FILE -> actions.attach?.invoke(false)
+            MessageBar.Entry.LOCATION -> location?.send?.invoke()
+            MessageBar.Entry.FACE -> draft.facesOpen = true
+        }
+        Unit
+    }
     androidx.compose.animation.AnimatedVisibility(
         open,
         enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.expandVertically(tween(180), expandFrom = Alignment.Bottom, clip = false),
         exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(tween(150), shrinkTowards = Alignment.Bottom, clip = false),
     ) {
         val card = RoundedCornerShape(24.dp)
-        Row(
+        Column(
             // With the keyboard up, a little more room.
             Modifier.fillMaxWidth().padding(bottom = 8.dp + 10.dp * (1f - draft.keysAway).coerceIn(0f, 1f))
                 .shadow(6.dp, card).background(LibraryColors.Raised, card)
                 // A touch between the buttons is the card's, not the chat's behind it.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .testTag("chat-attach-tray")
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
         ) {
-            entries.forEach { entry ->
-                val deep = com.chencohen.ptt.ui.style.ChatHuesDeep
-                val (word, tag, color) = when (entry) {
-                    com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> Triple(R.string.chat_attach_gallery, "chat-attach-gallery", deep[4])
-                    com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> Triple(R.string.chat_attach_camera, "chat-attach-camera", deep[5])
-                    com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> Triple(R.string.chat_attach_series, "chat-attach-series", SeriesTeal)
-                    com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Triple(R.string.chat_attach_film, "chat-attach-film", deep[0])
-                    com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Triple(R.string.chat_attach_file, "chat-attach-file", deep[3])
-                    com.chencohen.ptt.messaging.MessageBar.Entry.LOCATION -> Triple(R.string.chat_attach_location, "chat-attach-location", com.chencohen.ptt.ui.location.LocationTeal)
-                    com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> Triple(R.string.face_send, "chat-attach-face", deep[2])
-                }
-                val label = stringResource(word)
-                Column(
-                    Modifier.weight(1f).clip(LibraryShapes.Card)
-                        .testTag(tag)
-                        .clickable(role = Role.Button, onClickLabel = label) {
-                            draft.trayOpen = false
-                            when (entry) {
-                                com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> actions.attach?.invoke(true)
-                                com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> actions.camera?.invoke()
-                                com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> actions.series?.let { series ->
-                                    // As with a film: the words go with the first photo, or come back.
-                                    series(draft.text, false)
-                                    if (draft.text.isNotEmpty()) draft.taken(actions)
-                                }
-                                com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> actions.film?.let { film ->
-                                    // The words go along, as the message that goes with the film: what no film took comes back (OnFilm).
-                                    film(draft.text)
-                                    if (draft.text.isNotEmpty()) draft.taken(actions)
-                                }
-                                com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> actions.attach?.invoke(false)
-                                com.chencohen.ptt.messaging.MessageBar.Entry.LOCATION -> location?.send?.invoke()
-                                com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> draft.facesOpen = true
-                            }
-                        }
-                        .padding(horizontal = 2.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.size(52.dp).background(color, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                        com.chencohen.ptt.ui.style.IconsOnAccent {
-                            when (entry) {
-                                com.chencohen.ptt.messaging.MessageBar.Entry.GALLERY -> Icon(LibraryIcons.Photo, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                                com.chencohen.ptt.messaging.MessageBar.Entry.CAMERA -> Icon(LibraryIcons.Camera, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                                com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> Icon(LibraryIcons.Series, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                                com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Icon(LibraryIcons.Video, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                                com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Icon(LibraryIcons.Paste, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                                com.chencohen.ptt.messaging.MessageBar.Entry.LOCATION -> Icon(LibraryIcons.Pin, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                                com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> if (myFace != null) androidx.compose.foundation.Image(myFace, null, Modifier.size(38.dp))
-                            }
-                        }
-                    }
-                    Text(
-                        label, color = LibraryColors.OnBackground, style = LibraryType.Small, textAlign = TextAlign.Center,
-                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+            rows.forEachIndexed { i, row ->
+                val shoot = row.group == MessageBar.Group.SHOOT
+                Text(
+                    stringResource(if (shoot) R.string.chat_attach_shoot else R.string.chat_attach_send), color = LibraryColors.Muted, style = LibraryType.Small, maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp, top = if (i > 0) 12.dp else 0.dp, bottom = 6.dp).semantics { heading() },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (shoot) 8.dp else 6.dp)) {
+                    row.entries.forEach { entry -> if (shoot) ShootButton(entry, Modifier.weight(1f)) { pick(entry) } else SendTile(entry, myFace, Modifier.weight(1f)) { pick(entry) } }
                 }
             }
         }
+    }
+}
+
+/** What opens a camera: a big button in its own colour, the same in both themes, as white reads on it. */
+@Composable
+private fun ShootButton(entry: MessageBar.Entry, modifier: Modifier, onClick: () -> Unit) {
+    val deep = com.chencohen.ptt.ui.style.ChatHuesDeep
+    val (icon, color) = when (entry) {
+        MessageBar.Entry.SERIES -> LibraryIcons.Series to SeriesTeal
+        MessageBar.Entry.FILM -> LibraryIcons.Video to deep[0]
+        else -> LibraryIcons.Camera to deep[5]
+    }
+    TrayEntry(entry, modifier.heightIn(min = 64.dp), LibraryShapes.Card, color, Color.White, LibraryType.Small.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), onClick) {
+        com.chencohen.ptt.ui.style.IconsOnAccent { Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+    }
+}
+
+/** What sends something there already: a quiet tile, only its icon in its colour, in the shade that reads on this theme's; my faces' is my own face. */
+@Composable
+private fun SendTile(entry: MessageBar.Entry, myFace: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, onClick: () -> Unit) {
+    val light = LibraryColors.Background.luminance() > 0.5f
+    val hues = if (light) com.chencohen.ptt.ui.style.ChatHuesDeep else com.chencohen.ptt.ui.style.ChatHuesBright
+    TrayEntry(entry, modifier.heightIn(min = 48.dp), RoundedCornerShape(14.dp), LibraryColors.OnBackground.copy(alpha = 0.06f), LibraryColors.OnBackground, LibraryType.Small, onClick) {
+        when (entry) {
+            MessageBar.Entry.FILE -> Icon(LibraryIcons.Paste, null, tint = hues[3], modifier = Modifier.size(20.dp))
+            MessageBar.Entry.LOCATION -> Icon(LibraryIcons.Pin, null, tint = if (light) com.chencohen.ptt.ui.location.LocationTeal else com.chencohen.ptt.ui.location.liveInk, modifier = Modifier.size(20.dp))
+            MessageBar.Entry.FACE -> if (myFace != null) androidx.compose.foundation.Image(myFace, null, Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape))
+            else -> Icon(LibraryIcons.Photo, null, tint = hues[4], modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** [icon] over the entry's short name; TalkBack says the whole one. */
+@Composable
+private fun TrayEntry(entry: MessageBar.Entry, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, fill: Color, ink: Color, style: androidx.compose.ui.text.TextStyle, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val (word, tag) = when (entry) {
+        MessageBar.Entry.CAMERA -> R.string.chat_attach_camera to "chat-attach-camera"
+        MessageBar.Entry.SERIES -> R.string.chat_attach_series to "chat-attach-series"
+        MessageBar.Entry.FILM -> R.string.chat_attach_live to "chat-attach-film"
+        MessageBar.Entry.GALLERY -> R.string.chat_attach_gallery to "chat-attach-gallery"
+        MessageBar.Entry.FILE -> R.string.chat_attach_file to "chat-attach-file"
+        MessageBar.Entry.LOCATION -> R.string.chat_attach_location to "chat-attach-location"
+        MessageBar.Entry.FACE -> R.string.chat_attach_face to "chat-attach-face"
+    }
+    val whole = stringResource(when (entry) { MessageBar.Entry.FILM -> R.string.chat_attach_film; MessageBar.Entry.FACE -> R.string.face_send; else -> word })
+    Column(
+        modifier.clip(shape).background(fill).testTag(tag).clickable(role = Role.Button, onClickLabel = whole, onClick = onClick)
+            .semantics { contentDescription = whole }.padding(horizontal = 2.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        icon()
+        Text(stringResource(word), color = ink, style = style, textAlign = TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
