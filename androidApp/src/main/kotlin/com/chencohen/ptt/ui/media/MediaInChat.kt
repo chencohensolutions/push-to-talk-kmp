@@ -442,8 +442,11 @@ private fun Modifier.middle(l: MediaLook): Modifier {
 internal fun androidx.compose.foundation.layout.ColumnScope.MediaTopPart(message: TextMessage, l: MediaLook, author: String?, over: Boolean) {
     val media = message.media ?: return
     val taken = takenAndWhere(media.items) { wasLive(message, it) }
+    // A first film that says it was live has that strip between: the picture's shadow falls on the strip, not here
+    // (2026-12-31, hen: "the shadow is not when supposed to be").
+    val noted = media.items.isNotEmpty() && changeAt(media.items, 0) { wasLive(message, it) } != null
     Box(Modifier.align(l.side)) {
-        Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = true).pictureShade(over = over).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = true).pictureShade(over = over && !noted).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
             if (author != null) Text(author, color = if (com.chencohen.ptt.ui.contacts.LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small)
             if (taken != null) Text(taken, color = l.muted, style = LibraryType.Tiny, maxLines = takenLines(media.items), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
