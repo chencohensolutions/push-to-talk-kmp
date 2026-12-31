@@ -575,7 +575,7 @@ internal fun ChatRoute(
     }
 }
 
-/** A chat's locations: what its parts act with ([ui]), its map and its sheet ([map]: the message it was opened from, "" the header, null closed). */
+/** A chat's locations: what its parts act with ([ui]), its map and its sheet ([map]: the message it was opened from, "" the strip under the header, null closed). */
 private class ChatLocations(
     val ui: com.chencohen.ptt.ui.location.LocationUi,
     val map: String?,
@@ -644,7 +644,10 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             }
         }
     }
-    val ui = remember(chat, messaging, start, state, map, paths, sheet) {
+    // The strip under the header, a line since it was folded: one choice for every chat.
+    val folded = remember(messaging) { messaging.state.map { it.talkSettings.locationBannerFolded }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings.locationBannerFolded })
+    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, folded) {
         com.chencohen.ptt.ui.location.LocationUi(
             chat = chat, state = state, clock = clock, nameOf = nameOf,
             send = { start(0) },
@@ -660,6 +663,8 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             },
             openSheet = { sheet.value = true },
             looksAt = { id, on -> messaging.looksAtLocation(id, on) },
+            folded = folded,
+            fold = { host.now.onTalkSettings(messaging.state.value.talkSettings.copy(locationBannerFolded = it)) },
         )
     }
     val shareToo: () -> Unit = remember(start) { { start(com.chencohen.ptt.location.LocationRules.SHARE_TOO_MINUTES) } }

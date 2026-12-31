@@ -166,6 +166,8 @@ data class PathPerson(
     val gone: HowFar,
     val whole: HowFar,
     val averageKmh: Int?,
+    /** How exact their place at this moment was; null: not known. */
+    val exact: HowExact?,
 )
 
 /** A paths' map at moment [at]: everyone's face where they were, and the card. [apart]: between the two of a one-to-one chat. */
@@ -187,7 +189,7 @@ data class PathScene(val at: Long, val markers: List<MapMarker>, val people: Lis
                             n.speedKmh != null && n.speedKmh >= SLOWEST_KMH -> PersonLine.Moving(n.speedKmh, n.heading)
                             else -> PersonLine.Still
                         },
-                        HowFar.of(n?.goneM ?: 0.0), HowFar.of(path.metres), path.averageKmh,
+                        HowFar.of(n?.goneM ?: 0.0), HowFar.of(path.metres), path.averageKmh, HowExact.of(n?.place),
                     )
                 },
                 if (Group.idOf(chat) == null && two.size == 2) HowFar.of(Geo.metres(two[0], two[1])) else null,

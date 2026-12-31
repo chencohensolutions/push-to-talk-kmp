@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -166,13 +168,16 @@ internal fun LocationPathScreen(
     val density = LocalDensity.current
     val context = LocalContext.current
     var cardHeight by remember { mutableIntStateOf(0) }
+    val hand = rememberMapHand(ui)
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-path")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 38.dp,
             top = 154.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp, least = 100.0,
             whole = false, scale = true, margin = 32.dp,
             paths = drawn, fit = fit.ifEmpty { null },
+            hand = hand, colorOf = colors::get,
         )
+        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp).absolutePadding(right = 12.dp))
         Row(
             Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -247,10 +252,8 @@ private fun PathPersonRow(person: PathPerson, color: Color) {
                 is PersonLine.Updated -> stringResource(R.string.location_updated_minutes, line.minutes)
                 else -> stringResource(R.string.location_still)
             }
-            Text(
-                if (person.line == null) moving else stringResource(R.string.location_path_gone, distanceWords(person.gone)) + " · " + moving,
-                color = LibraryColors.Muted, style = LibraryType.Caption,
-            )
+            // How exact their place was at that moment, as on the live map.
+            RowLine(if (person.line == null) moving else stringResource(R.string.location_path_gone, distanceWords(person.gone)) + " · " + moving, person.exact)
         }
     }
 }

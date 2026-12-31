@@ -55,9 +55,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
@@ -65,7 +68,7 @@ import com.chencohen.ptt.genderedString
 import com.chencohen.ptt.location.BubbleLine
 import com.chencohen.ptt.location.BubbleTag
 import com.chencohen.ptt.location.BubbleTitle
-import com.chencohen.ptt.location.HeaderPlace
+import com.chencohen.ptt.location.HowExact
 import com.chencohen.ptt.location.HowFar
 import com.chencohen.ptt.location.LocationBubble
 import com.chencohen.ptt.location.LocationPins
@@ -81,6 +84,7 @@ import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messagingState
 import com.chencohen.ptt.ui.contacts.Avatar
+import com.chencohen.ptt.ui.contacts.bubbleMaxWidth
 import com.chencohen.ptt.ui.style.IconsOnAccent
 import com.chencohen.ptt.ui.style.LIVE_CHIP_LIGHT
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -93,8 +97,9 @@ import java.util.Date
 
 /*
  * Sharing my location in a chat (2026-12-31, hen picked design A; docs/screens/location.md): the location's bubble, Keep
- * sharing under mine, the options' first row and its sheet, the pins, the header's line. What they say is worked out in
- * the shared logic (location/LocationView.kt); here are only the words and the drawing. The map is LocationMapScreen.kt.
+ * sharing under mine, the options' first row and its sheet, the pins. What they say is worked out in the shared logic
+ * (location/LocationView.kt); here are only the words and the drawing. The map under the header is LocationBannerStrip.kt,
+ * the full one LocationMapScreen.kt.
  */
 
 /** Location's own colour in +'s tray, the same in both themes. */
@@ -114,11 +119,14 @@ internal class LocationUi(
     val extend: (minutes: Int) -> Unit,
     val stop: () -> Unit,
     val keepGoing: () -> Unit,
-    /** The map, from a location's bubble or (null) the header. */
+    /** The map, from a location's bubble or (null) the strip under the header. */
     val openMap: (messageId: String?) -> Unit,
     val openSheet: () -> Unit,
     /** Someone's location that isn't live is on screen, or no more: this phone's place is read for it, if allowed. */
     val looksAt: (messageId: String, on: Boolean) -> Unit,
+    /** The strip under the header is folded to a line, in every chat on this phone; and folds it or opens it. */
+    val folded: State<Boolean>,
+    val fold: (Boolean) -> Unit,
 ) {
     /** Now on the server's clock, as every time in a location is. */
     val now: Long get() = clock.value + state.value.clock
@@ -161,14 +169,33 @@ internal fun placeName(user: String): String {
 internal fun distanceWords(far: HowFar): String =
     if (far.kilometres) stringResource(R.string.location_kilometres, far.value) else stringResource(R.string.live_metres, far.value.toInt())
 
+/** "± 8 m" after a row's own words, in the warning colour when it is a rough place. */
+@Composable
+internal fun RowLine(words: String, exact: HowExact?, modifier: Modifier = Modifier) {
+    val circle = exact?.let { stringResource(R.string.location_row_exact, it.metres) }
+    val warning = LibraryColors.Warning
+    Text(
+        buildAnnotatedString {
+            append(words)
+            if (circle != null) {
+                append(" · ")
+                withStyle(SpanStyle(color = if (exact.vague) warning else Color.Unspecified)) { append(circle) }
+            }
+        },
+        color = LibraryColors.Muted, style = LibraryType.Caption, modifier = modifier,
+    )
+}
+
 /** Live's teal for words and dots on the page: light enough to read on the dark one. */
 internal val liveInk: Color
     @Composable get() = if (LibraryColors.Background.luminance() > 0.5f) LibraryColors.Accent else LIVE_CHIP_LIGHT
 
 // --- The bubble -----------------------------------------------------------------------------------------------------
 
-private val BUBBLE_MAP_WIDTH = 262.dp
-private val BUBBLE_MAP_HEIGHT = 145.dp
+/** The bubble's frame around it (Bubble), and the map's height for its width, up to [BUBBLE_MAP_TALLEST] on a tablet. */
+private val BUBBLE_FRAME = 5.dp
+private const val BUBBLE_MAP_SHAPE = 145f / 262f
+private val BUBBLE_MAP_TALLEST = 220.dp
 
 /** How far the time stands from the second line's words: it is drawn at that line's end (Bubble). */
 private val TIME_ROOM = 64.dp
@@ -197,11 +224,13 @@ internal fun LocationContent(message: TextMessage) {
     // Its circle shrinks as the place gets better in the minute after it went.
     val accuracy by animateFloatAsState(bubble.place.accuracy, tween(600), label = "accuracy")
     val drawn = if (bubble.live || bubble.ended) bubble.place else bubble.place.copy(accuracy = accuracy)
-    Column(Modifier.width(BUBBLE_MAP_WIDTH).testTag("location-bubble")) {
+    // As wide as the widest bubble (2026-12-31, hen: "make the location message bubble as width as the max bubble width").
+    val wide = bubbleMaxWidth() - BUBBLE_FRAME * 2
+    Column(Modifier.width(wide).testTag("location-bubble")) {
         Box(Modifier.clip(RoundedCornerShape(13.dp))) {
             PlacesDrawing(
                 markers = listOf(MapMarker(user, drawn, bubble.trail, live = !bubble.ended)),
-                width = BUBBLE_MAP_WIDTH, height = BUBBLE_MAP_HEIGHT,
+                width = wide, height = (wide * BUBBLE_MAP_SHAPE).coerceAtMost(BUBBLE_MAP_TALLEST),
                 face = 36.dp, top = 40.dp, bottom = 4.dp, least = maxOf(120.0, drawn.accuracy * 3.0),
                 whole = true, scale = false,
                 // Its last place, no longer true: grey.
@@ -451,43 +480,6 @@ private fun SheetButton(text: String, tag: String, color: Color, ink: Color, mod
         modifier.testTag(tag).clip(LibraryShapes.Pill).background(color).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = ink, style = LibraryType.Body.copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center) }
-}
-
-// --- The header -----------------------------------------------------------------------------------------------------
-
-/** Whether someone shares live here, for the header's line; read where the header is drawn. */
-@Composable
-internal fun headerPlace(): HeaderPlace? {
-    val ui = LocalLocation.current ?: return null
-    val place by remember(ui) { derivedStateOf { HeaderPlace.of(ui.chat, ui.state.value, ui.now) } }
-    return place
-}
-
-/**
- * Someone shares live here (2026-12-31, hen: "show her location in header ... because the message can become out of
- * view"): how far and which way, north up, under the name; in a group who shares. A tap opens the map.
- */
-@Composable
-internal fun HeaderPlaceLine(place: HeaderPlace, modifier: Modifier = Modifier) {
-    val ui = LocalLocation.current ?: return
-    val open = stringResource(R.string.location_open_map)
-    Row(
-        modifier.clip(LibraryShapes.Pill).clickable(role = Role.Button, onClickLabel = open) { ui.openMap(null) }.testTag("chat-header-location").padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.padding(end = 5.dp).size(7.dp).background(liveInk, CircleShape))
-        when (place) {
-            is HeaderPlace.One -> {
-                val away = place.away
-                Text(if (away != null) stringResource(R.string.location_header, distanceWords(away)) else stringResource(R.string.location_header_live), color = liveInk, style = LibraryType.Caption, maxLines = 1)
-                if (away != null) WayArrow(place.bearing, liveInk, 13.dp, Modifier.padding(start = 4.dp))
-            }
-            is HeaderPlace.Group -> {
-                val names = place.users.map { placeName(it).substringBefore(' ') }.joinToString(", ") + if (place.more > 0) " +${place.more}" else ""
-                Text(stringResource(R.string.location_header_group, names), color = liveInk, style = LibraryType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
 }
 
 /** An arrow that points [degrees] from straight up, clockwise; the same on a right-to-left screen. */

@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -33,6 +35,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.location.HowFar
+import com.chencohen.ptt.location.MapBox
+import com.chencohen.ptt.location.MapEdge
 import com.chencohen.ptt.location.MapMarker
 import com.chencohen.ptt.location.PathPart
 import com.chencohen.ptt.location.Place
@@ -72,6 +76,16 @@ internal fun PlacesDrawing(
     paths: List<DrawnPath> = emptyList(),
     /** What is kept in view, whatever the faces do; null: the faces. */
     fit: List<Place>? = null,
+    /** The room at the left and the right, when it isn't [margin]. */
+    side: Dp = margin,
+    /** I don't share: my place is a dot, not a face. */
+    dot: Boolean = false,
+    /** It can be dragged and pinched, and whoever is outside then has their face at the edge. */
+    hand: MapHand? = null,
+    /** An edge face was tapped, besides being brought into view. */
+    onEdge: (user: String) -> Unit = {},
+    /** Each one's own colour, for their edge face; null: live's, or grey. */
+    colorOf: (user: String) -> Color? = { null },
 ) {
     val density = LocalDensity.current
     val dark = LibraryColors.Background.luminance() <= 0.5f
@@ -80,17 +94,35 @@ internal fun PlacesDrawing(
     val ring = if (dark) Color(0xFFF2FBF5) else Color.White
     val words = LibraryColors.Muted
     val lineInk = LibraryColors.OnBackground.copy(alpha = 0.55f)
-    val map = remember(fit ?: markers, width, height, top, bottom, least, whole, margin, density) {
+    val mine = LibraryColors.MineLine
+    val fitted = remember(fit ?: markers, width, height, top, bottom, least, whole, margin, side, density) {
         with(density) {
             val places = fit ?: markers.map { it.place } + if (whole) markers.flatMap { m -> m.trail.map { Place(it.latitude, it.longitude) } } else emptyList()
-            PlacesMap(places, width.toPx(), height.toPx(), margin.toPx(), top.toPx(), bottom.toPx(), least)
+            PlacesMap(places, width.toPx(), height.toPx(), margin.toPx(), top.toPx(), bottom.toPx(), least, side.toPx())
         }
     }
+    if (hand != null) SideEffect { hand.fitted = fitted }
+    val sight = hand?.sight
+    val map = remember(fitted, sight) { if (sight == null) fitted else fitted.looking(sight) }
+    // Followed, everyone is inside: only a hand puts someone out.
+    val edges = if (sight == null) emptyList() else with(density) {
+        val reach = EDGE_REACH + 6.dp
+        val bar = top - face - 14.dp
+        MapEdge.of(
+            markers.map { it.user to map.at(it.place) },
+            // Someone whose face would be half under the title is out, too.
+            seen = MapBox(0f, (bar + (face + 14.dp) / 2).toPx(), width.toPx(), (height - bottom + 24.dp).toPx()),
+            // Over the card, the scale and Fit everyone.
+            edge = MapBox(reach.toPx(), (bar + reach).toPx(), (width - reach).toPx(), (height - bottom - 60.dp).toPx()),
+            apart = 48.dp.toPx(),
+        )
+    }
+    val outside = edges.mapTo(HashSet()) { it.user }
     // The lines are made once for a view, not for each moment played.
     val lines = remember(map, paths) { paths.map { PathLine(map, it) } }
     val measurer = rememberTextMeasurer()
     val length = distanceWords(HowFar.of(map.round.toDouble()))
-    Box(modifier.width(width).height(height), contentAlignment = AbsoluteAlignment.TopLeft) {
+    Box(modifier.width(width).height(height).clipToBounds().then(if (hand != null) Modifier.mapHand(hand) else Modifier), contentAlignment = AbsoluteAlignment.TopLeft) {
         Canvas(Modifier.size(width, height)) {
             drawRect(paper)
             map.columns.forEach { x -> drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
@@ -98,13 +130,18 @@ internal fun PlacesDrawing(
             lines.forEach { drawPathLine(it) }
             markers.forEach { m ->
                 val at = map.at(m.place).let { Offset(it.x, it.y) }
-                val r = map.length(m.place.accuracy.toDouble())
+                // To scale at any zoom, and seen around the pin's point also when it is a few metres.
+                val r = map.ring(m.place.accuracy, 9.dp.toPx())
                 val ink = if (m.live) TRAIL else words
-                if (r > 6.dp.toPx()) {
+                if (r > 0f) {
                     drawCircle(ink.copy(alpha = 0.16f), r, at)
                     drawCircle(ink.copy(alpha = 0.45f), r, at, style = Stroke(1.dp.toPx()))
                 }
                 if (m.trail.isNotEmpty()) drawTrail(map, m.trail, m.place, ink)
+                if (dot && m.user.isEmpty() && !m.live) {
+                    drawCircle(Color.White, 8.dp.toPx(), at)
+                    drawCircle(mine, 6.dp.toPx(), at)
+                }
             }
             between?.let { (a, b) ->
                 drawLine(
@@ -126,7 +163,7 @@ internal fun PlacesDrawing(
             }
         }
         markers.forEach { m ->
-            key(m.user) {
+            if (m.user !in outside && !(dot && m.user.isEmpty() && !m.live)) key(m.user) {
                 val w = face + 6.dp
                 val h = face + 14.dp
                 val point = map.at(m.place)
@@ -137,6 +174,15 @@ internal fun PlacesDrawing(
                         .drawBehind { pin(ring) },
                     contentAlignment = Alignment.TopCenter,
                 ) { Box(Modifier.padding(top = 3.dp)) { Avatar(m.user, face, if (m.user.isEmpty()) stringResource(R.string.location_me) else placeName(m.user)) } }
+            }
+        }
+        edges.forEach { edge ->
+            key("edge", edge.user) {
+                val there = markers.first { it.user == edge.user }
+                EdgeFaceMark(edge, colorOf(edge.user) ?: if (there.live) LocationTeal else words) {
+                    hand?.bring(there.place, markers.filter { it.user !in outside }.map { it.place })
+                    onEdge(edge.user)
+                }
             }
         }
     }

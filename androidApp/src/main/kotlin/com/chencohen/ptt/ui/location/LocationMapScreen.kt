@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -147,6 +149,7 @@ internal fun LocationMapScreen(
     val density = LocalDensity.current
     val group = Group.idOf(ui.chat) != null
     var cardHeight by remember { mutableIntStateOf(0) }
+    val hand = rememberMapHand(ui.chat)
     val markers = gliding(view.markers)
     val here = markers.firstOrNull { it.user.isEmpty() }?.place
     val there = view.chosen?.let { c -> markers.firstOrNull { it.user == c }?.place }
@@ -157,7 +160,10 @@ internal fun LocationMapScreen(
             top = 160.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp, least = 100.0,
             whole = false, scale = true, margin = 36.dp,
             between = if (here != null && there != null) here to there else null,
+            hand = hand, onEdge = { user -> if (group && user.isNotEmpty()) wanted = user },
         )
+        // Over the card, at the right in every language, as the scale is at the left.
+        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp).absolutePadding(right = 12.dp))
         Row(
             Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -262,7 +268,7 @@ private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?,
         Avatar(person.user, 34.dp, name)
         Column(Modifier.weight(1f)) {
             Text(name, color = LibraryColors.OnBackground, style = LibraryType.Body.copy(fontWeight = FontWeight.SemiBold))
-            Text(
+            RowLine(
                 when (val line = person.line) {
                     is PersonLine.Moving -> line.heading?.let { stringResource(R.string.location_moving_to, line.kmh, stringResource(it.word)) } ?: stringResource(R.string.location_moving, line.kmh)
                     PersonLine.Still -> stringResource(R.string.location_still)
@@ -270,7 +276,7 @@ private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?,
                     PersonLine.SeesMine -> genderedString(R.string.location_sees_mine, person.user)
                     PersonLine.NotShared -> stringResource(R.string.location_not_shared)
                 },
-                color = LibraryColors.Muted, style = LibraryType.Caption,
+                person.exact, Modifier.testTag("location-person-line-${person.user.ifEmpty { "me" }}"),
             )
         }
         if (shareToo != null) CardButton(stringResource(R.string.location_share_too), LocationTeal, Color.White, "location-share-too", shareToo)
@@ -307,7 +313,7 @@ internal fun navigate(context: Context, place: Place, label: String, none: () ->
 
 /** [markers] on their way from where they were to where they are now, through the second until the next: nothing jumps. */
 @Composable
-private fun gliding(markers: List<MapMarker>): List<MapMarker> {
+internal fun gliding(markers: List<MapMarker>): List<MapMarker> {
     val progress = remember { Animatable(1f) }
     // From where, and to where: what is drawn at the start of a move is what was drawn last.
     val from = remember { mutableStateOf(markers) }

@@ -8,7 +8,8 @@ distance and speed, updates each second when map is open". Stage 1: the map has 
 own server, are stage 2. Android only; iOS and older apps show the message as its text, "📍 32.08530, 34.78180".
 
 The rules are sharedLogic `location/` (`Place`, `LocationRules`, `PlacesMap`, `LocationSharing` the engine, `LocationView`
-what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`, `LocationMapScreen.kt`).
+what the screens say, `MapEdge` the faces at the map's edge); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`,
+`LocationBannerStrip.kt`, `MapHand.kt`, `LocationMapScreen.kt`).
 
 ## Sending
 
@@ -21,9 +22,11 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
   same message's place is replaced when a fix is clearly more exact (its circle at least a fifth smaller) or I have really moved (5 m at least, and
   further than both can be wrong), at most every 3 s (`LocationRules.better`). It ends sooner once it is 5 m exact and 10 s brought
   nothing better, when it goes live (which goes on from there), or when it is deleted. My bubble says "Exact to 12 m · improving"
-  and its circle shrinks; theirs just moves. It is no live share: no path, pin, header line or options row. The places in between go
+  and its circle shrinks; theirs just moves. It is no live share: no path, pin, strip under the header or options row. The places in between go
   only to the phones connected now; the one it stays with waits for a phone that is off. Leaving the app doesn't end it:
   `LocationService` runs from the tap, silent, "Finding your exact place", which Android shows only after about 10 s and which goes by itself.
+- **Every location's bubble is as wide as the widest bubble** (2026-12-31, hen; `bubbleMaxWidth`), mine and theirs, live or not. Its
+  map fills it, as high as before for its width (145 for 262), up to 220 dp.
 - **My bubble**: a small map with my face, a circle as big as the accuracy, "I'm here" and "Exact to 12 m". A location can't
   be edited; it can be deleted, reacted to and replied to. In a chat with Private on it is covered as any private message.
 - **Keep sharing** (`location-keep`): under it for 60 s while it is my newest message: 15 min, 1 hour, 8 hours
@@ -60,13 +63,29 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
   once as its bubble comes on screen (up to 10 s, `LocationSharing.looksAt`), and again only when that is 2 minutes old with the
   bubble still there; nothing is read in the back.
   The notification and the chat list: "📍 Location", "📍 Live location · 1 hour".
-- **The header** while they share live (`chat-header-location`): a dot, "Live · 1.2 km from you" and an arrow to where they
-  are, north up (the compass is only read on the map); "Live location" when my place isn't known. In a group "Live: Sharon, Dana +2",
-  in place of the members' count.
+- The header's line says nothing of it any more (until 2026-12-31: "Live · 1.2 km from you"): the strip under the header does.
 - **A pin on the faces in the header** (`header-face-location`; 2026-12-31, hen: "i want to see location indication on the faces in the
   header, if they share location"): teal with a white pin, at the top right of each one who shares live in this chat
   (`LocationPins`), in either direction; a tap on the face does what it did.
-- **A tap on a location's bubble or on the header's line opens the map.**
+- **A tap on a location's bubble or on the strip under the header opens the map.**
+
+## The strip under the header
+
+hen, 2026-12-31: "i want to show a banner when any of the members is sharing and tap it will open the map to show all members
+on map"; of three designs, "a strip of the real map". While anyone in the chat shares live, me too and also when only I do,
+104 dp of map lie right under the header (`location-banner`), as wide as the screen, with a teal hairline under it.
+
+- **On it** (`LocationBanner`): the face of everyone who shares, moving live, each with their accuracy circle; my own place as a dot
+  while I don't share. Everyone is always in view, north up; it isn't moved by hand. A label at its bottom start: "3 sharing · Map", for
+  one "Sharon · Map" (`location-banner-label`). A tap anywhere opens the full map with everyone.
+- **Pulled up it folds to a line of 40 dp** (`location-banner-line`), pulled down it is the strip again (`BannerFold`: past half the
+  way, or a flick): up to three faces, "3 sharing location · Sharon 400 m" (the one nearest to me, when my place is known), for one "Live:
+  Sharon · 400 m", and "Map ›". Folded or open is kept on this phone for every chat (`TalkSettings.locationBannerFolded`). TalkBack
+  has it as an action.
+- **With the keyboard up** the line shows while the strip would leave less than 168 dp of chat (three short messages), whatever was
+  chosen; then it can't be pulled.
+- It comes, goes and folds in one move of 300 ms. The messages keep their place over the writing box; the strip takes from the top.
+  A call at the top hangs under it. It is part of the chat's own screen: not in the floating chat, not over a message's or a picture's page.
 
 ## Stopping by itself
 
@@ -88,12 +107,22 @@ Two switches in that sheet, kept in TalkSettings, both on at first (hen hasn't c
 map server learns anything: north up, a light grid, a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
+- **Moved by hand** (2026-12-31): dragged with a finger, zoomed with two, it stays where it was left. **Fit everyone**
+  (`location-map-fit`), over the card at the right, is there meanwhile: one move, and it follows everyone again.
+- **Whoever is outside what shows has their face at the map's edge** (`location-edge-<user>`, `-me`; hen: "show his face at the edge of
+  the map with an arrow about where it is"): on the line from the middle to their place, clear of the title and the card, in a ring with an
+  arrow towards them. Several at one place move apart along the edge (`MapEdge`). A tap moves the map to have them in view with
+  whoever is already, and in a group makes them the chosen one. The same on the map of saved paths. The strip and the bubbles
+  always hold everyone, so they have none.
+- **How exact each place is, live** (hen: "i want to see each one accuracy live"): "± 8 m" at the end of each row, mine too, in the
+  warning colour over 100 m (`HowExact`). Each circle is to scale at any zoom, never smaller than 9 dp, so 5 m is seen too.
+
 - **The card** (`location-map-card`): a big arrow to them, relative to the way the phone points when it has a compass (read
   only while the map is open), else north up; how far; "north-east of me · getting closer · about 4 min" (from the last 10 s; the
   minutes only while getting closer).
 - **Navigate** (`location-navigate`) hands the place to the phone's map app (`geo:`), which has the streets.
-- A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west", "not moving", or "updated 3 min
-  ago". In a group a tap on a row makes them the one the arrow and Navigate are for.
+- A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west · ± 8 m", "not moving", or "updated 3 min
+  ago" (`location-person-line-<user>`, `-me`). In a group a tap on a row makes them the one the arrow and Navigate are for.
 - **Share too** (`location-share-too`) on my row while I don't share there: live for an hour, in one tap.
 - Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
 - "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
@@ -121,7 +150,7 @@ location information".
   where it was. Play (`location-path-play`) runs it 30 times as fast. It goes left to right in Hebrew too, as a clip's does.
 - **The card**: "21:08 – 21:31 · 23 min" (`location-path-when`); one to one, how far apart the two were at that moment (`location-path-apart`); for each
   (`location-path-person-<user>`, `-me`) the whole way and the average speed in motion ("3.4 km · 18 km/h on average"), and at that moment "1.2 km so
-  far · 42 km/h · heading south-west". Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. A gap's
+  far · 42 km/h · heading south-west · ± 8 m", how exact their place was then. Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. A gap's
   way counts as gone, in a straight line, but not in the average.
 - **While live**: the clock button on the live map (`location-map-history`) shows the same of who shares now, its end following now; back returns to the live map.
 

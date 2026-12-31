@@ -58,13 +58,56 @@ class LocationViewTest {
     }
 
     @Test
-    fun theHeader() {
-        assertNull(HeaderPlace.of("dana", LocationState(), now))
-        assertNull(HeaderPlace.of("dana", state(share("", spot(0.0)), here = spot(0.0, at = now)), now), "my own isn't said there")
-        assertEquals(HeaderPlace.One(null, 0f), HeaderPlace.of("dana", state(share("dana", spot(0.0))), now))
-        assertEquals(HeaderPlace.One(HowFar("1.2", true), 90f), HeaderPlace.of("dana", state(share("dana", spot(0.0, 1_200.0)), here = spot(0.0, at = now)), now))
-        val group = state(share("dana", spot(0.0), chat = "#g"), share("noa", spot(0.0), chat = "#g", since = 2), share("tal", spot(0.0), chat = "#g", since = 3))
-        assertEquals(HeaderPlace.Group(listOf("dana", "noa"), 1), HeaderPlace.of("#g", group, now))
+    fun theBannerIsEveryoneWhoSharesAndMyOwnPlace() {
+        assertNull(LocationBanner.of("dana", LocationState(), now))
+        assertNull(LocationBanner.of("dana", state(share("noa", spot(0.0), chat = "noa"), here = spot(0.0, at = now)), now), "another chat's")
+        // One to one, my place not known: their face, and no distance.
+        val dana = LocationBanner.of("dana", state(share("dana", spot(0.0))), now)!!
+        assertEquals(listOf("dana"), dana.sharers)
+        assertEquals(listOf("dana"), dana.markers.map { it.user })
+        assertNull(dana.nearest)
+        // Known: I am a dot, not one of those who share.
+        val beside = LocationBanner.of("dana", state(share("dana", spot(0.0, 1_200.0)), here = spot(0.0, at = now)), now)!!
+        assertEquals(LocationBanner.Near("dana", HowFar("1.2", true)), beside.nearest)
+        assertEquals(listOf("dana" to true, "" to false), beside.markers.map { it.user to it.live })
+        assertEquals(listOf("dana"), beside.sharers)
+        // Only I share.
+        val me = LocationBanner.of("dana", state(share("", spot(0.0)), here = spot(5.0, at = now)), now)!!
+        assertEquals(listOf(""), me.sharers)
+        assertEquals(listOf(MapMarker("", spot(5.0, at = now), emptyList(), live = true)), me.markers)
+        assertNull(me.nearest)
+        assertNull(LocationBanner.of("dana", state(share("", spot(0.0))), now + 58 * min), "its time is up")
+        // A group: whoever began first is first, I am last; the nearest is another; two phones of one are one face.
+        val group = state(
+            share("", spot(0.0), chat = "#g", since = 1), share("dana", spot(900.0), chat = "#g", since = 3), share("noa", spot(400.0), chat = "#g", since = 2),
+            share("noa", spot(9_000.0), id = "old", chat = "#g", since = 2).copy(heardAt = now - 5_000), here = spot(0.0, at = now),
+        )
+        val all = LocationBanner.of("#g", group, now)!!
+        assertEquals(listOf("noa", "dana", ""), all.sharers)
+        assertEquals(LocationBanner.Near("noa", HowFar("400", false)), all.nearest)
+        assertEquals(3, all.markers.size)
+    }
+
+    @Test
+    fun theBannerFoldsByHandAndUnderATallKeyboard() {
+        assertFalse(BannerFold.line(folded = false, keyboard = false, chat = 50f))
+        assertTrue(BannerFold.line(folded = true, keyboard = false, chat = 500f))
+        assertTrue(BannerFold.line(folded = false, keyboard = true, chat = 167f))
+        assertFalse(BannerFold.line(folded = false, keyboard = true, chat = 168f))
+        assertTrue(BannerFold.folds(0.4f, 0f) && !BannerFold.folds(0.6f, 0f))
+        assertTrue(BannerFold.folds(0.9f, -400f), "a flick up")
+        assertFalse(BannerFold.folds(0.1f, 400f), "a flick down")
+    }
+
+    @Test
+    fun howExactEachPlaceIs() {
+        assertEquals(HowExact(8, false), HowExact.of(spot(0.0, accuracy = 7.2f)))
+        assertEquals(HowExact(100, false), HowExact.of(spot(0.0, accuracy = 100f)))
+        assertEquals(HowExact(101, true), HowExact.of(spot(0.0, accuracy = 100.4f)))
+        assertNull(HowExact.of(spot(0.0, accuracy = 0f)))
+        assertNull(HowExact.of(null))
+        val map = LocationMapView.of("dana", listOf("dana"), null, null, state(share("dana", spot(0.0, accuracy = 130f)), here = spot(50.0, accuracy = 5f, at = now)), now, Closing())
+        assertEquals(listOf("dana" to HowExact(130, true), "" to HowExact(5, false)), map.people.map { it.user to it.exact }, "mine too, also while I don't share")
     }
 
     @Test

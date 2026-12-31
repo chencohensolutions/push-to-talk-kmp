@@ -586,8 +586,6 @@ private fun ConversationScreenIn(
             label = "header or selection",
             modifier = Modifier.onGloballyPositioned {
                 headerTop = it.positionInWindow().y; headerBottom = headerTop + it.size.height
-                // The call at the top of the app hangs under this header (CallTop), the app's own chat only.
-                if (split == null && stage == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.chatLine = headerBottom / navDensity.density
             }
                 .graphicsLayer { if (talkMove != null && pageMove != null) translationY = ((if (pageMove.closing) TalkTabMove.rowTops[user] ?: talkMove else talkMove) - headerTop) * (1f - pageMove.shown) },
         ) { selecting ->
@@ -655,6 +653,13 @@ private fun ConversationScreenIn(
                 }
             }
         }
+        // Who shares their location live, on a strip of the map (2026-12-31, hen; docs/screens/location.md); the app's own chat only.
+        if (split == null && stage == null && !embedded) Box(
+            Modifier.fillMaxWidth()
+                // The call at the top of the app hangs under this (CallTop): the header, or the strip under it.
+                .onGloballyPositioned { com.chencohen.ptt.ui.live.CallTopRoom.chatLine = (it.positionInWindow().y + it.size.height) / navDensity.density }
+                .graphicsLayer { if (talkMove != null && pageMove != null) translationY = 40.dp.toPx() * (1f - pageMove.shown) },
+        ) { com.chencohen.ptt.ui.location.LocationBannerStrip(keyboard = { keyboardRoom.target() }, hidden = pageSheet != null || threadSheet != null) }
         // From here on, in parts of their own (Isolated): the screen in one method was too big for Android to compile
         // (ART's limit is 10,000 instructions; it was 21,584), so it always ran interpreted.
         Isolated {
@@ -3607,13 +3612,8 @@ private fun Header(
                 }
                 // No general "online" or "last seen" (2026-11-24, hen: "useless"): whether they are in this chat shows
                 // at its end, their face with a ring (ReaderCircle). Only typing is said here.
-                // They share their location live: how far, first on the line, and beside "typing…" too (docs/screens/location.md).
-                val livePlace = if (thread == null) com.chencohen.ptt.ui.location.headerPlace() else null
                 if (header.typing) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (livePlace != null) com.chencohen.ptt.ui.location.HeaderPlaceLine(livePlace)
-                        Text(com.chencohen.ptt.genderedString(R.string.chat_typing, user), color = LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1)
-                    }
+                    Text(com.chencohen.ptt.genderedString(R.string.chat_typing, user), color = LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1)
                 } else if (thread != null) {
                     Text(threadSubtitle ?: stringResource(R.string.chat_thread), color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                 } else {
@@ -3635,11 +3635,6 @@ private fun Header(
                     // Home or driving, as they share it with me (2026-12-05, hen; Status.kt): first on the line.
                     val headerStatus = com.chencohen.ptt.ui.talk.LocalPeerStatus.current(user)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.animation.AnimatedVisibility(livePlace != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
-                            val shown = remember { arrayOfNulls<com.chencohen.ptt.location.HeaderPlace>(1) }
-                            if (livePlace != null) shown[0] = livePlace
-                            shown[0]?.let { com.chencohen.ptt.ui.location.HeaderPlaceLine(it) }
-                        }
                         androidx.compose.animation.AnimatedVisibility(headerStatus != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerStatus?>(null) }
                             if (headerStatus != null) shown[0] = headerStatus
@@ -3716,10 +3711,7 @@ private fun GroupHeader(
                 val names = LocalMemberNames.current
                 val with = group.members.filter { it in togetherHere }.map { names[it] ?: it }
                 val savers = com.chencohen.ptt.ui.talk.LocalChatSaving.current?.saving?.waiting.orEmpty()
-                // Who shares their location live here, in place of the count; a tap opens the map (docs/screens/location.md).
-                val livePlace = if (thread == null) com.chencohen.ptt.ui.location.headerPlace() else null
-                if (livePlace != null) com.chencohen.ptt.ui.location.HeaderPlaceLine(livePlace)
-                else if (thread == null && savers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("header-saving")) {
+                if (thread == null && savers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("header-saving")) {
                     com.chencohen.ptt.ui.talk.BatteryGlyph(com.chencohen.ptt.messaging.SaverRules.START, LibraryColors.Warning, 16.dp)
                     Text(stringResource(R.string.saver_group_count, savers.size, group.members.size), color = LibraryColors.Warning, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
                 } else Text(

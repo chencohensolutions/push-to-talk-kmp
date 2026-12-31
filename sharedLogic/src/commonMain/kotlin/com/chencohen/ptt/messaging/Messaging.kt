@@ -458,6 +458,8 @@ data class TalkSettings(
      */
     val locationStopsMet: Boolean = true,
     val locationStopsHome: Boolean = true,
+    /** The map under a chat's header is folded to a line: as the hand left it, on this phone. */
+    val locationBannerFolded: Boolean = false,
 ) {
     /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
     fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
@@ -3267,6 +3269,7 @@ internal class Messaging(
         homeWifi = settings.homeWifi,
         locationStopsMet = settings.locationStopsMet,
         locationStopsHome = settings.locationStopsHome,
+        locationBannerFolded = settings.locationBannerFolded,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
@@ -3428,6 +3431,7 @@ internal class Messaging(
         // Written only when changed, so one never chosen keeps following the default.
         if (talk.locationStopsMet != before.locationStopsMet) settings.locationStopsMet = talk.locationStopsMet
         if (talk.locationStopsHome != before.locationStopsHome) settings.locationStopsHome = talk.locationStopsHome
+        if (talk.locationBannerFolded != before.locationBannerFolded) settings.locationBannerFolded = talk.locationBannerFolded
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }

@@ -2,7 +2,7 @@ package com.chencohen.ptt.location
 
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messaging.shownAt
-import kotlin.math.roundToInt
+import kotlin.math.ceil
 
 // What the screens say of locations: worked out here, the apps only choose the words and draw. Every time is on the
 // server's clock ([LocationState.clock] beside the phone's).
@@ -87,32 +87,66 @@ data class LocationBubble(
         private fun exact(place: Place, improving: Boolean = false): BubbleLine = metresOf(place).let { if (it > 0) BubbleLine.Exact(it, improving) else BubbleLine.None }
 
         /** How exact [place] is, in whole metres; 0: not known. */
-        private fun metresOf(place: Place): Int = if (place.accuracy > 0) kotlin.math.ceil(place.accuracy).toInt() else 0
+        private fun metresOf(place: Place): Int = if (place.accuracy > 0) ceil(place.accuracy).toInt() else 0
     }
 }
 
-/** The chat header's line while someone there shares live. */
-sealed interface HeaderPlace {
-    /** One to one: how far and which way they are from me (degrees from north); [away] null: my phone doesn't know where I am. */
-    data class One(val away: HowFar?, val bearing: Float) : HeaderPlace
+/** How exact a place is, for a row: "± 8 m"; [vague]: over [LocationRules.VAGUE_M], said in the warning colour. */
+data class HowExact(val metres: Int, val vague: Boolean) {
+    companion object {
+        /** Null: no place, or its phone didn't say. */
+        fun of(place: Place?): HowExact? = place?.takeIf { it.accuracy > 0 }?.let { HowExact(ceil(it.accuracy).toInt(), it.accuracy > LocationRules.VAGUE_M) }
+    }
+}
 
-    /** A group: the first two who share, by user, and how many [more]. */
-    data class Group(val users: List<String>, val more: Int) : HeaderPlace
+/**
+ * The map under the chat's header while anyone in it shares live, I too (2026-12-31, hen: "show a banner when any of the
+ * members is sharing and tap it will open the map to show all members on map", a strip of the real map).
+ */
+data class LocationBanner(
+    /** Everyone who shares, and my own place when this phone knows it (not [MapMarker.live] while I don't share: a dot). */
+    val markers: List<MapMarker>,
+    /** By user, the first to begin first, "" me last. */
+    val sharers: List<String>,
+    /** The one nearest to me, and how far; null: nobody else, or my place isn't known. */
+    val nearest: Near?,
+) {
+    data class Near(val user: String, val away: HowFar)
 
     companion object {
-        fun of(chat: String, state: LocationState, now: Long): HeaderPlace? {
-            val others = state.others(chat, now)
-            if (others.isEmpty()) return null
-            if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) {
-                val users = others.map { it.user }.distinct()
-                return Group(users.take(2), (users.size - 2).coerceAtLeast(0))
-            }
-            val place = others.last().place
-            val here = state.hereNow(now) ?: return One(null, 0f)
-            // Steps of 5 degrees: the arrow doesn't tremble with each fix.
-            return One(HowFar.of(Geo.metres(here, place)), ((Geo.bearing(here, place) / 5).roundToInt() * 5 % 360).toFloat())
+        /** Null: nobody shares there. */
+        fun of(chat: String, state: LocationState, now: Long): LocationBanner? {
+            // One face for each, also when they share from two phones: where they were heard last.
+            val others = state.others(chat, now).groupBy { it.user }.map { (_, theirs) -> theirs.maxBy { it.heardAt } }
+            val mine = state.shares.values.filter { it.chat == chat && it.mine && it.until > now }.maxByOrNull { it.heardAt }
+            if (others.isEmpty() && mine == null) return null
+            val here = state.hereNow(now)
+            val me = (here ?: mine?.place)?.let { MapMarker("", it, emptyList(), live = mine != null) }
+            return LocationBanner(
+                others.map { MapMarker(it.user, it.place, emptyList(), live = true) } + listOfNotNull(me),
+                others.map { it.user } + if (mine != null) listOf("") else emptyList(),
+                if (here == null) null else others.map { it.user to Geo.metres(here, it.place) }.minByOrNull { it.second }?.let { (user, metres) -> Near(user, HowFar.of(metres)) },
+            )
         }
     }
+}
+
+/** The banner's two heights: the strip of the map, or one line. Sizes in dp. */
+object BannerFold {
+    const val STRIP = 104
+    const val LINE = 40
+
+    /** Three messages of a line each: less of the chat than that isn't left over the keyboard. */
+    const val LEAST_CHAT = 168
+
+    /** A flick faster than this decides alone, in dp a second. */
+    private const val FLICK = 300f
+
+    /** Whether the line shows: folded by hand ([folded]), or the keyboard is up and the strip leaves [chat] too little. */
+    fun line(folded: Boolean, keyboard: Boolean, chat: Float): Boolean = folded || (keyboard && chat < LEAST_CHAT)
+
+    /** Let go with [open] of the way from the line (0) to the strip (1) open, moving at [speed] (down is more): whether it folds. */
+    fun folds(open: Float, speed: Float): Boolean = if (speed > FLICK) false else if (speed < -FLICK) true else open < 0.5f
 }
 
 /** Whose face in a chat's header wears the pin: everyone who shares live there now, "" me (2026-12-31, hen). */
@@ -176,7 +210,9 @@ data class MapPerson(
     val line: PersonLine,
     /** Me, not sharing here: Share too stands on my row. */
     val canShare: Boolean = false,
-)
+) {
+    val exact: HowExact? get() = HowExact.of(place)
+}
 
 sealed interface PersonLine {
     /** "42 km/h · heading south-west" ([heading] null: not known). */

@@ -37,8 +37,8 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
 
 While it is on screen, texts that come in are read at once (no notification), and a read receipt goes back.
 
-While someone shares their location live, their face in the header wears a teal pin and the header's line says how far they
-are and opens the map; while I share, the options button wears the pin and its drawer's first row says so, with Stop:
+While someone shares their location live, their face in the header wears a teal pin and a strip of the map lies under the header
+(`location-banner`, 104 dp; pulled up, a line of 40), which opens the map; the header's own line stays as it is without a share. While I share, the options button wears the pin and its drawer's first row says so, with Stop:
 [location.md](location.md).
 
 A group's chat uses this screen with a group header and authors on the bubbles: see [groups.md](groups.md).
