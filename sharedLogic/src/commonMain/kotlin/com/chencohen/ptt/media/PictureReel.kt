@@ -59,5 +59,14 @@ class PictureReel(private val widths: List<Int>) {
     companion object {
         /** Page [at] of a viewer as a place in its strip, which leaves page [without] out (a file; under 0: none). */
         fun skipping(at: Float, without: Int): Float = if (without < 0) at else at - (at - without + 1f).coerceIn(0f, 1f)
+
+        /** The viewer's page of picture [at] of its strip, which leaves page [without] out: the way back from [skipping]. */
+        fun page(at: Int, without: Int): Int = if (without < 0 || at < without) at else at + 1
+
+        /**
+         * How far a picture [long] in a screen [room] long goes aside for a reel at the end of it (Journal's: "the photo is centred
+         * between"): to the middle of what [before] and [after] leave, or nowhere when it doesn't fit in that.
+         */
+        fun aside(long: Float, room: Float, before: Float, after: Float): Float = if (long <= room - before - after) (before - after) / 2 else 0f
     }
 }

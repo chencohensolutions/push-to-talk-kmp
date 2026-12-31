@@ -97,4 +97,27 @@ class PictureReelTest {
         // Page 2 is a file: pages 0, 1, 3 are the strip's 0, 1, 2.
         assertEquals(listOf(0f, 0.5f, 1f, 1f, 1f, 1.5f, 2f), listOf(0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f).map { PictureReel.skipping(it, 2) })
     }
+
+    @Test
+    fun theReelTurnsTheViewerToItsPage() {
+        assertEquals(listOf(0, 1, 2), (0..2).map { PictureReel.page(it, -1) })
+        // Page 1 is a file.
+        assertEquals(listOf(0, 2, 3), (0..2).map { PictureReel.page(it, 1) })
+        for (at in 0..2) assertEquals(at.toFloat(), PictureReel.skipping(PictureReel.page(at, 1).toFloat(), 1))
+    }
+
+    @Test
+    fun aDraggedReelPassesEveryPictureOnItsWay() {
+        // What is shown while a finger moves it by 10 at a time, from the first to the last.
+        val passed = (0..21).map { reel.stop(reel.offset(0f) + it * 10f) }.distinct()
+        assertEquals(listOf(0, 1, 2, 3), passed)
+    }
+
+    @Test
+    fun theBigPictureGoesAsideForTheReelWhenItFits() {
+        // A screen of 800: 60 over it, 100 under it; the middle of what is left is 20 higher.
+        assertEquals(-20f, PictureReel.aside(400f, 800f, before = 60f, after = 100f))
+        assertEquals(-20f, PictureReel.aside(640f, 800f, 60f, 100f))
+        assertEquals(0f, PictureReel.aside(641f, 800f, 60f, 100f), "it fills more than that: it stays")
+    }
 }
