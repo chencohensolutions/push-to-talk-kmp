@@ -335,6 +335,8 @@ struct ContactScreen: View {
                 }) { Image(systemName: "pencil").foregroundStyle(Palette.muted) }
             }
             RowDivider()
+            SpeechLanguageRow(chat: contact.user)
+            RowDivider()
             CardRow(title: L("contact_email"), detail: contact.shownEmail ?? L("contact_email_none"))
             RowDivider()
             CardRow(

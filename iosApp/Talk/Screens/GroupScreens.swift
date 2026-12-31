@@ -158,6 +158,10 @@ struct GroupScreen: View {
             }
         }
 
+        if !group.gone {
+            Card { SpeechLanguageRow(chat: group.chat) }
+        }
+
         SectionLabel(L("group_members"))
         Card {
             let people = GroupPage.shared.people(group: group)
