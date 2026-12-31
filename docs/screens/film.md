@@ -7,7 +7,7 @@ camera app or a shared screen.
 
 ## Filming
 
-**+ › Film live** in a chat (`chat-attach-film`) opens the camera, a screen of its own (`ui/film/FilmActivity` over `FilmCameraActivity`).
+**+ › Live** in a chat (`chat-attach-film`) opens the camera, a screen of its own (`ui/film/FilmActivity` over `FilmCameraActivity`).
 Slide to go live, hold Stop to end. Leaving the screen or locking the phone ends the film too; Back does nothing while filming, so a hand at the
 edge can't end it. What was chosen is remembered (`FilmKept`), but never that the live film was off.
 

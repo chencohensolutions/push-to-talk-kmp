@@ -13,7 +13,7 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
 
 ## Sending
 
-- **Location in +'s tray** (`chat-attach-location`), between File and the faces, deep teal `#1F8A80` with a pin; one to one
+- **Location in +'s tray** (`chat-attach-location`), under Send, between File and Face, a pin in deep teal `#1F8A80` (lighter in the dark theme); one to one
   and in groups. **A tap sends at once**, with no map to confirm. The first time Android asks to allow location ("While
   using the app"), and the send goes on by itself once allowed. Refused: "Location isn't allowed. Nothing was sent."
 - A place younger than 2 minutes goes at once; else one is waited for up to 10 s ("Finding your place…" over the writing

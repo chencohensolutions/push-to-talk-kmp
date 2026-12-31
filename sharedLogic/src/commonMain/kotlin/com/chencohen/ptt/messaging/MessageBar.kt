@@ -46,17 +46,38 @@ object MessageBar {
      */
     fun flown(progress: Float): Float = (progress / 0.25f).coerceIn(0f, 1f)
 
-    /** An entry of +'s tray. */
-    enum class Entry { GALLERY, CAMERA, SERIES, FILM, FILE, LOCATION, FACE }
+    /** The two rows of +'s tray, each under its heading. */
+    enum class Group {
+        /** What opens a camera: big buttons in their colours. */
+        SHOOT,
+
+        /** What sends something there already: quiet tiles. */
+        SEND,
+    }
+
+    /** An entry of +'s tray, in the order they stand in their [group]. */
+    enum class Entry(val group: Group) {
+        CAMERA(Group.SHOOT),
+        SERIES(Group.SHOOT),
+        FILM(Group.SHOOT),
+        GALLERY(Group.SEND),
+        FILE(Group.SEND),
+        LOCATION(Group.SEND),
+        FACE(Group.SEND),
+    }
+
+    /** A row of the tray: [entries] share its width; there is always one. */
+    data class TrayRow(val group: Group, val entries: List<Entry>)
 
     /**
-     * +'s tray, in its order: [attach], files can be sent here (none of it without); [camera], the phone's camera can be
+     * +'s tray (2026-12-31, hen: "suggest better ux for the plus list", picked "Two groups: shoot now, send"; one row of
+     * seven before), a group with nothing in it left out: [attach], files can be sent here (none of it without); [camera], the phone's camera can be
      * opened; [film], Talk's own can (Film live, and the photo series, 2026-12-28); [location], where I am can be sent
      * (2026-12-31); [faces], I have faces to send.
      */
-    fun tray(attach: Boolean, camera: Boolean, film: Boolean, location: Boolean, faces: Boolean): List<Entry> =
-        if (!attach) emptyList()
-        else Entry.entries.filter {
+    fun tray(attach: Boolean, camera: Boolean, film: Boolean, location: Boolean, faces: Boolean): List<TrayRow> {
+        if (!attach) return emptyList()
+        val offered = Entry.entries.filter {
             when (it) {
                 Entry.GALLERY, Entry.FILE -> true
                 Entry.CAMERA -> camera
@@ -65,4 +86,6 @@ object MessageBar {
                 Entry.FACE -> faces
             }
         }
+        return Group.entries.mapNotNull { group -> offered.filter { it.group == group }.takeIf { it.isNotEmpty() }?.let { TrayRow(group, it) } }
+    }
 }

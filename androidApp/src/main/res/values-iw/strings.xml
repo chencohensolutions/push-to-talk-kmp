@@ -1223,6 +1223,11 @@
     <string name="chat_attach_gallery">תמונות</string>
     <string name="chat_attach_file">קובץ</string>
     <string name="chat_attach_camera">מצלמה</string>
+    <!-- +'s tray: its two groups' headings, and the tiles' short names (chat_attach_film and face_send are said whole to TalkBack). -->
+    <string name="chat_attach_shoot">לצלם עכשיו</string>
+    <string name="chat_attach_send">לשלוח</string>
+    <string name="chat_attach_live">שידור חי</string>
+    <string name="chat_attach_face">פנים</string>
     <string name="chat_camera_cant">אי אפשר לפתוח את המצלמה. צריך לבדוק שיש ל-Talk הרשאה להשתמש בה.</string>
     <string name="chat_camera_not_saved">התמונה לא נשמרה.</string>
     <string name="media_picture">תמונה</string>
