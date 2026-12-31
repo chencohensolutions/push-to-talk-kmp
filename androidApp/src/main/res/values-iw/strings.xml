@@ -609,7 +609,7 @@
     <string name="clip_play">השמעה</string>
     <string name="clip_stop">עצירה</string>
     <string name="settings_talk_title">דיבור</string>
-    <string name="settings_talk_body">שמיעה, דיבור, כתיבה, כפתורים, דיבור בכתב</string>
+    <string name="settings_talk_body">שמיעה, דיבור, כתיבה, תמונות, כפתורים, דיבור בכתב</string>
     <string name="stay_title">הדיבור מחובר</string>
     <string name="stay_body">דיבור מושמע ונענה גם כשהמסך כבוי</string>
     <string name="stay_channel">חיבור קבוע</string>
@@ -1242,10 +1242,15 @@
     <string name="media_info">מידע</string>
     <string name="group_taken">צולמו %1$s</string>
     <string name="group_photo_n">תמונה %1$d מתוך %2$d</string>
+    <string name="media_video_n">סרטון %1$d מתוך %2$d</string>
     <string name="media_show_first">להציג ראשונה</string>
     <string name="media_shows_first">מוצגת ראשונה</string>
     <string name="media_first_done">מוצגת ראשונה אצל כולם</string>
     <string name="media_first_failed">התמונה הראשונה לא השתנתה: אין רשת</string>
+    <string name="media_whole">מלא</string>
+    <string name="media_square_done">מוצג כריבוע אצל כולם</string>
+    <string name="media_whole_done">מוצג במלואו אצל כולם</string>
+    <string name="media_shape_failed">הצורה לא השתנתה: אין רשת</string>
     <string name="media_group_pictures">קיבוץ תמונות</string>
     <string name="media_group_note">נגיעה בחוליה מחברת שתי תמונות או מפרידה ביניהן.</string>
     <string name="media_with_before">בקבוצה אחת עם התמונה שלפניה</string>
@@ -1931,6 +1936,9 @@
     <string name="talk_enter_sends">Enter שולח את ההודעה</string>
     <string name="talk_enter_sends_on">מקש Enter במקלדת שולח, והכפתור בתיבת הטקסט מתחיל שורה חדשה.</string>
     <string name="talk_enter_sends_off">מקש Enter במקלדת מתחיל שורה חדשה, והכפתור בתיבת הטקסט שולח.</string>
+    <string name="talk_section_chat">בצ׳אט</string>
+    <string name="talk_squares">תמונות וסרטונים כריבוע</string>
+    <string name="talk_squares_body">גבוהים ורחבים נחתכים לריבוע שבאמצע. אם השולח בחר ריבוע או מלא, או חתך בעצמו, זה קובע.</string>
     <string name="talk_section_text">דיבור בכתב</string>
     <string name="speech_language_phone_value">שפת הטלפון (%1$s)</string>
     <string name="speech_models_none">עוד אין בטלפון הזה</string>

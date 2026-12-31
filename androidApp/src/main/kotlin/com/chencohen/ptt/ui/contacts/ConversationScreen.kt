@@ -2933,7 +2933,7 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, pill = pillHere, flown = { if (flight.body == null || flight.lead == 0.dp) 1f else com.chencohen.ptt.messaging.MessageBar.flown(flight.progress.value) }, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id, pill = pillHere, lead = boxUi.homeLead) }, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id, pill = pillHere, lead = boxUi.homeLead, typed = true) } }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, pill = pillHere, flown = { if (flight.body == null || flight.lead == 0.dp) 1f else com.chencohen.ptt.messaging.MessageBar.flown(flight.progress.value) }, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id, pill = pillHere, lead = boxUi.homeLead) }, flyMedia = { shot, from, cut -> if (split == null) flight.start("", from, newest?.id, shot, cut) }) { body, from -> if (split == null) flight.start(body, from, newest?.id, pill = pillHere, lead = boxUi.homeLead, typed = true) } }
                         }
                       }
                     }
@@ -4686,6 +4686,8 @@ internal class SendFlight {
     var body by mutableStateOf<String?>(null)
     /** Pictures sent from their writing box: a picture of the box, which flies instead of the text (2026-11-28, hen). */
     var picture by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    /** The part of [picture] the chat cuts to a square; null: it goes as it is. */
+    var cut: com.chencohen.ptt.ui.media.DraftCut? = null
     var from by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     /** The message's slot, as the list lays it out (it follows the list's scroll and the keyboard). */
     var to by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
@@ -4723,11 +4725,12 @@ internal class SendFlight {
         to = all
     }
 
-    fun start(text: String, bounds: androidx.compose.ui.geometry.Rect?, newestNow: String?, shot: androidx.compose.ui.graphics.ImageBitmap? = null, pill: Boolean = false, lead: androidx.compose.ui.unit.Dp = 0.dp, typed: Boolean = false) {
+    fun start(text: String, bounds: androidx.compose.ui.geometry.Rect?, newestNow: String?, shot: androidx.compose.ui.graphics.ImageBitmap? = null, cut: com.chencohen.ptt.ui.media.DraftCut? = null, pill: Boolean = false, lead: androidx.compose.ui.unit.Dp = 0.dp, typed: Boolean = false) {
         this.pill = pill
         this.typed = typed
         this.lead = lead
         picture = shot
+        this.cut = cut
         progress = androidx.compose.animation.core.Animatable(0f)
         parts.clear()
         to = null
@@ -4769,6 +4772,35 @@ internal fun sideOrigin(mine: Boolean, rtl: Boolean, y: Float) = androidx.compos
 internal fun flightOffset(box: androidx.compose.ui.geometry.Rect, origin: androidx.compose.ui.geometry.Offset) =
     androidx.compose.ui.unit.IntOffset((box.left - origin.x).toInt(), (box.top - origin.y).toInt())
 
+/**
+ * The drawing of a draft as it flies ([shot]), as low as it is given: what is over and under its picture stays as it was,
+ * and the picture is cut to the room left between them ([cut]), to the square the chat shows: a tall one from its top and
+ * bottom, a wide one from its sides as it grows.
+ */
+private class CutPainter(private val shot: androidx.compose.ui.graphics.ImageBitmap, private val cut: com.chencohen.ptt.ui.media.DraftCut) : androidx.compose.ui.graphics.painter.Painter() {
+    override val intrinsicSize get() = androidx.compose.ui.geometry.Size(shot.width.toFloat(), shot.height.toFloat())
+
+    override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() {
+        val scale = size.width / shot.width
+        val top = (cut.top * scale).toInt()
+        val bottom = (size.height - (shot.height - cut.bottom) * scale).toInt().coerceAtLeast(top)
+        fun piece(from: Int, high: Int, at: Int, to: Int, left: Int = 0, wide: Int = shot.width) {
+            if (high <= 0 || to <= at) return
+            drawImage(
+                shot, srcOffset = androidx.compose.ui.unit.IntOffset(left, from), srcSize = androidx.compose.ui.unit.IntSize(wide, high),
+                dstOffset = androidx.compose.ui.unit.IntOffset(0, at), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), to - at),
+            )
+        }
+        piece(0, cut.top, 0, top)
+        val all = cut.bottom - cut.top
+        val room = (bottom - top) / scale
+        val high = room.toInt().coerceIn(0, all)
+        val wide = (shot.width * com.chencohen.ptt.media.ChatShape.acrossAt(room, all.toFloat())).toInt().coerceIn(1, shot.width)
+        piece(cut.top + ((all - high) * cut.fromTop).toInt(), high, top, bottom, ((shot.width - wide) * cut.fromLeft).toInt(), wide)
+        piece(cut.bottom, shot.height - cut.bottom, bottom, size.height.toInt())
+    }
+}
+
 @Composable
 private fun SendFlightOverlay(flight: SendFlight) {
     val text = flight.body ?: return
@@ -4784,8 +4816,10 @@ private fun SendFlightOverlay(flight: SendFlight) {
     // Pictures: the writing box as it was drawn moves, edge to edge, into its message's place; the message shows in
     // the same frame it lands.
     flight.picture?.let { shot ->
+        val cut = flight.cut
         androidx.compose.foundation.Image(
-            shot, null, contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+            if (cut == null) androidx.compose.ui.graphics.painter.BitmapPainter(shot) else CutPainter(shot, cut), null,
+            contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
             modifier = Modifier.layout { measurable, constraints ->
                 val w = box.width.toInt().coerceAtLeast(1)
                 val h = box.height.toInt().coerceAtLeast(1)
@@ -5018,7 +5052,7 @@ private fun PinnedDraft(
     hint: String? = null,
     opens: (() -> Unit)? = null,
     /** Pictures sent from their writing box: a picture of it and where it was, to fly into the chat. */
-    flyMedia: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    flyMedia: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect, com.chencohen.ptt.ui.media.DraftCut?) -> Unit = { _, _, _ -> },
     /** My push's words while I hold Push (2026-12-10, hen: "my words fill my writing box while I hold"); null: not now. */
     said: String? = null,
     /** My push's words going as a text now (2026-12-12, hen: "as if i just send the message"): the box flies into it ([landed]). */
@@ -5072,7 +5106,7 @@ private fun PinnedDraft(
                 // They are the pictures' caption now.
                 wordsTaken = { draft.taken(actions) },
                 wordsBack = { draft.text = it },
-                fly = { shot, bounds -> if (!isPrivate) flyMedia(shot, bounds) },
+                fly = { shot, bounds, cut -> if (!isPrivate) flyMedia(shot, bounds, cut) },
             )
         }
         return

@@ -16,10 +16,10 @@ data class PictureGroup(val first: Int, val last: Int, val main: Int) {
 }
 
 /**
- * What the sender chose for one picture: its seam with the one before it ([AttachmentContent.together], when) and that it
- * shows first ([AttachmentContent.mainAt]). A draft keeps these beside its pictures until it is sent.
+ * What the sender chose for one picture or video: its seam with the one before it ([AttachmentContent.together], when), that it
+ * shows first ([AttachmentContent.mainAt]), and a square or whole ([AttachmentContent.shape], when; [ChatShape]). A draft keeps these beside its pictures until it is sent.
  */
-data class PictureChoice(val together: Int = AttachmentContent.BY_TIME, val togetherAt: Long = 0, val mainAt: Long = 0)
+data class PictureChoice(val together: Int = AttachmentContent.BY_TIME, val togetherAt: Long = 0, val mainAt: Long = 0, val shape: Int = AttachmentContent.BY_PHONE, val shapeAt: Long = 0)
 
 /**
  * Which pictures of a message are groups. Between every two next to each other is a seam: joined, or apart. It starts as
@@ -110,14 +110,14 @@ object PictureGroups {
     }
 
     /** What was chosen for each of [items], by item id. */
-    fun choices(items: List<AttachmentContent>): Map<String, PictureChoice> = items.associate { it.id to PictureChoice(it.together, it.togetherAt, it.mainAt) }
+    fun choices(items: List<AttachmentContent>): Map<String, PictureChoice> = items.associate { it.id to PictureChoice(it.together, it.togetherAt, it.mainAt, it.shape, it.shapeAt) }
 
     /** [items] with what was chosen for them. */
     fun chosen(items: List<AttachmentContent>, choices: Map<String, PictureChoice>): List<AttachmentContent> = items.map { item ->
-        choices[item.id]?.let { item.copy(together = it.together, togetherAt = it.togetherAt, mainAt = it.mainAt) } ?: item
+        choices[item.id]?.let { item.copy(together = it.together, togetherAt = it.togetherAt, mainAt = it.mainAt, shape = it.shape, shapeAt = it.shapeAt) } ?: item
     }
 
-    /** A small picture's width over its height: its own shape as the chat draws it, so far as a row of them bears it. */
+    /** A small picture's width over its height: its own shape (not the chat's square, ChatShape), so far as a row of them bears it. */
     fun smallShape(item: AttachmentContent): Float =
         if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(SMALL_NARROWEST, SMALL_WIDEST) else 1f
 

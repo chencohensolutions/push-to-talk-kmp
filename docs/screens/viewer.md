@@ -7,10 +7,23 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   was sent; "2 / 5" when the message has several pictures or videos, which a swipe moves between.
 - **Out of the chat and back into it.** The picture grows from where it sits in the chat to fill the screen while the
   black comes up behind it, in one move (300 ms); back shrinks it into the same place (the chat stays drawn under the
-  viewer, so it is there to shrink into). Opened from elsewhere, it simply fades in.
+  viewer, so it is there to shrink into). One the chat cuts to a square (2026-12-31), tall or wide, opens out from that square to all of it, never
+  squashed, a video too, and closes back into it. Opened from elsewhere, it simply fades in.
 - **Pictures taken close together** ([conversation.md](conversation.md), "Pictures taken close together are one"; 2026-12-31, hen: "choose
   the main image that will be shown"). A swipe here turns the chat's group under it too, so back shrinks into the picture
   left. On my own message a star beside "3 / 5" (`viewer-show-first`) makes this one show first for everyone; on the one that does, it is filled.
+- **A square in the chat, or whole** ([conversation.md](conversation.md), "A square, unless chosen otherwise"; 2026-12-31, hen: "make the auto
+  crop to square in the center of the image optional"). On my own message, beside the star (`viewer-square`): the draft's pill without its word, white with a small square
+  when the chat cuts it to one, dark with an outline of its own way up when it is whole. A tap turns it for everyone, and a note says so. Videos
+  have it too; one that is square anyway, cropped by hand or a live film doesn't. The viewer itself always shows all of it.
+- **All of the message, small** (2026-12-31, hen: "when opening an image in a message show the strip of every images or videos in the message";
+  `ViewerStrip`). With two or more pictures and videos, a strip of all of them, in their order, whichever group they are in, is at the bottom of the bars
+  over their shade, under a video's controls; the original's pill moves up clear of it. It is the chat's strip
+  ([conversation.md](conversation.md), "The strip"): 52 dp high, each as wide as its own shape, in full colour, a reel under a thin white ring that
+  stays in the middle of the screen (2026-12-31, hen: "makes the selected image at the middle of the screen and swiping will move the reel below the
+  rectangle, when release the swipe the strip should snap as the selected image in the middle"). A swipe of the big picture moves the reel with the finger; a finger on
+  the reel moves it alone, and let go it snaps to the nearest one, which the viewer then shows. A tap glides one to the middle and shows it. A video has a small play mark. It hides and
+  shows with the bars, and is faint while a finger is on the video's bar. Test tags: `viewer-strip`, `viewer-small-<item>`.
 - **A film of Film live** plays from now or from anywhere since its start: [film.md](film.md).
 - **The preview at once, then the original.** The preview this phone shows in the chat is drawn first. The untouched
   original is asked for quietly (`MessagingController.openOriginal`): on the phone that shared it, it is read from where
@@ -162,8 +175,13 @@ size in the original's pixels ("2412 × 1810") and the widest screen it fills wi
 narrower than 1080 they read "960 × 720" and "< 1080p" in red, the frame turns red, with a tick ("show the
 resolution outside the box"; "don't write עד, think about better solution"; "i want to know when i zooming pass of 1080p"; "see the dimensions of the cropped section and what is the
 maximum resolution it is without scaling"). Under the picture, the reset icon brings the whole picture back (the
-ratio shapes are gone: "remove the ratio buttons, add reset button"). With several pictures, a filmstrip picks one
-(a teal dot on those set) and the copy icon gives them all this one's crop. The coral check applies the changes.
+ratio shapes are gone: "remove the ratio buttons, add reset button"). Beside it is **1:1** (2026-12-31, hen: "in the cropping screen, add 1:1 ratio
+square assistant to crop into square. the auto square crop should be centered in the image or video as much bigger as can fit the image";
+`media/CropSquare.kt`, test tag `crop-square`): a tap makes the frame the largest square, in the picture's middle, and holds it square, teal while it does. Its
+top and bottom lines then make the square smaller or larger, the other line still and the sides following; a pinch and a drag work as always. Another
+tap frees the shape and the frame stays where it is; reset frees it too. A square crop opened again is held square. It is a
+crop by hand like any other, so the chat shows it so. With several pictures, a filmstrip picks one
+(a teal dot on those set) and the copy icon gives them all this one's crop (a square one: a square in each, as large and as far along in its own picture). The coral check applies the changes.
 
 
 Opening a cropped picture (2026-11-28, hen: "the transition should be seamless", "make expanding animation when full

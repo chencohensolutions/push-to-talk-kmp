@@ -468,6 +468,7 @@ internal fun ChatRoute(
         com.chencohen.ptt.ui.talk.LocalFaceBattery provides faceBattery,
         com.chencohen.ptt.ui.talk.LocalFaceStatus provides faceStatus,
         com.chencohen.ptt.ui.talk.LocalHear provides hear,
+        com.chencohen.ptt.ui.media.LocalSquares provides com.chencohen.ptt.ui.media.rememberSquares(),
         com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil,
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,
         com.chencohen.ptt.ui.talk.LocalTogether provides togetherAll.keys,

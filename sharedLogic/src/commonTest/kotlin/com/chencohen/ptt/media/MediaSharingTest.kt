@@ -860,6 +860,54 @@ class MediaSharingTest {
     }
 
     @Test
+    fun theSenderChoosesASquareOrWholeBeforeAndAfterSending() = runTest {
+        val (server, hen, dana) = paired()
+        var drafts = emptyList<com.chencohen.ptt.messaging.TextMessage>()
+        hen.work.async { drafts = hen.messaging.draftMedia("dana", listOf("a", "b")) }.also { advanceUntilIdle() }.await()
+        val (a, b) = drafts.single().media!!.items
+        val whole = com.chencohen.ptt.messaging.AttachmentContent.WHOLE
+        val square = com.chencohen.ptt.messaging.AttachmentContent.SQUARE
+        // Before sending: a whole, nothing for b, so each phone's switch decides there.
+        assertTrue(ChatShape.canChoose(a))
+        val message = hen.work.async { hen.messaging.sendDraft(drafts, "two", choices = PictureGroups.choices(ChatShape.choose(listOf(a, b), a.id, square = false, at = 5))) }.also { advanceUntilIdle() }.await().single()
+        fun items(phone: MediaPhone) = phone.store.message(message.id)!!.media!!.items
+        for (phone in listOf(hen, dana)) assertEquals(listOf(whole to 5L, 0 to 0L), items(phone).map { it.shape to it.shapeAt })
+        val previews = server.files.keys.toSet()
+
+        // Hers isn't mine to choose for, nor does an edit that says it is.
+        assertFalse(dana.work.async { dana.messaging.setSquare(message.id, b.id, true) }.also { advanceUntilIdle() }.await())
+        hen.messaging.takeEdit("dana", null, mine = false, com.chencohen.ptt.messaging.EditContent(message.id, item = items(hen)[0].copy(shape = square, shapeAt = Long.MAX_VALUE)))
+        for (phone in listOf(hen, dana)) assertEquals(listOf(whole, 0), items(phone).map { it.shape })
+
+        // After: for everyone, the last choice wins though the clock stands still, and nothing else changes.
+        assertTrue(hen.work.async { hen.messaging.setSquare(message.id, a.id, true) }.also { advanceUntilIdle() }.await())
+        for (phone in listOf(hen, dana)) assertEquals(listOf(square, 0), items(phone).map { it.shape })
+        assertTrue(hen.work.async { hen.messaging.setSquare(message.id, a.id, false) }.also { advanceUntilIdle() }.await())
+        assertTrue(hen.work.async { hen.messaging.setSquare(message.id, b.id, true) }.also { advanceUntilIdle() }.await())
+        for (phone in listOf(hen, dana)) {
+            assertEquals(listOf(whole, square), items(phone).map { it.shape })
+            assertEquals("two", phone.store.message(message.id)!!.media!!.caption)
+        }
+        assertEquals(previews, server.files.keys.toSet(), "nothing is made or uploaded again")
+
+        // Words from an app that knows nothing of it take nothing back, and an older choice that comes late neither.
+        val there = items(dana)[0]
+        dana.messaging.takeEdit("hen", null, mine = false, com.chencohen.ptt.messaging.EditContent(message.id, item = there.copy(text = "there", shape = 0, shapeAt = 0)))
+        assertEquals("there" to whole, items(dana)[0].let { it.text to it.shape })
+        dana.messaging.takeEdit("hen", null, mine = false, com.chencohen.ptt.messaging.EditContent(message.id, item = items(dana)[0].copy(shape = square, shapeAt = 1)))
+        assertEquals(whole, items(dana)[0].shape)
+
+        // Trimmed by hand there is nothing to choose.
+        hen.work.async { hen.messaging.recrop(message.id, b.id, com.chencohen.ptt.messaging.CropContent(top = 1_000)) }.also { advanceUntilIdle() }.await()
+        assertFalse(hen.work.async { hen.messaging.setSquare(message.id, b.id, false) }.also { advanceUntilIdle() }.await())
+        // Shared again, it is a message of its own.
+        val again = hen.work.async { hen.messaging.shareMedia("dana", listOf("a"), "") }.also { advanceUntilIdle() }.await().single()
+        assertEquals(0 to 0L, dana.store.message(again.id)!!.media!!.items.single().let { it.shape to it.shapeAt })
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun theSenderJoinsAndSplitsAGroupBeforeAndAfterSending() = runTest {
         val (_, hen, dana) = paired()
         // Before sending: a | b - c, c shows first.
