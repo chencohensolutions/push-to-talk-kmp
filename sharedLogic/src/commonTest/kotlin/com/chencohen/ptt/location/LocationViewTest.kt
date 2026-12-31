@@ -201,26 +201,25 @@ class LocationViewTest {
         val theirs = share("dana", spot(0.0, -1_200.0, speed = 42 / 3.6f, heading = 90f))
         val mine = MyShare("s", "dana", now, now + 58 * min)
         val both = LocationMapView.of("dana", listOf("dana"), null, null, state(theirs, share("", spot(0.0), "s"), here = spot(0.0, at = now), mine = mine), now, closing)
-        val head = assertIs<MapHead.Toward>(both.head)
-        assertEquals(HowFar("1.2", true), head.away)
-        assertEquals(Way.WEST, head.way)
-        assertEquals(listOf(MapPerson("dana", theirs.place, PersonLine.Moving(42, Way.EAST), path = true), MapPerson("", spot(0.0, at = now), PersonLine.Still, path = true)), both.people)
+        assertEquals("dana" to Way.WEST, both.toward!!.let { it.user to Way.of(it.bearing.toDouble()) })
+        assertEquals(listOf(MapPerson("dana", theirs.place, HowFar("1.2", true), PersonLine.Moving(42, Way.EAST), path = true), MapPerson("", spot(0.0, at = now), null, PersonLine.Still, path = true)), both.people)
         assertEquals(theirs.place, both.target)
 
         // They share, I don't. Without my place: only theirs.
         val oneSided = LocationMapView.of("dana", listOf("dana"), null, null, state(theirs), now, closing)
-        assertEquals(MapHead.Place("dana"), oneSided.head)
-        assertEquals(MapPerson("", null, PersonLine.NotShared), oneSided.people.last())
+        assertNull(oneSided.toward)
+        assertNull(oneSided.people.first().away)
+        assertEquals(theirs.place, oneSided.target)
+        assertEquals(MapPerson("", null, null, PersonLine.NotSharing), oneSided.people.last())
 
         // Only I share: they see me; then their phone says they are close.
         val alone = state(share("", spot(0.0), "s"), here = spot(0.0, at = now), mine = mine)
         val onlyMe = LocationMapView.of("dana", listOf("dana"), null, null, alone, now, closing)
-        assertEquals(MapHead.OnlyMe("dana"), onlyMe.head)
-        assertEquals(PersonLine.SeesMine, onlyMe.people.first().line)
+        assertEquals(MapPerson("dana", null, null, PersonLine.NotSharing), onlyMe.people.first())
         assertNull(onlyMe.target)
         val close = alone.copy(mine = mapOf("dana" to mine.copy(near = mapOf("dana" to NearSaid(Near.CLOSE, now - 10_000)))))
-        assertEquals(MapHead.Close("dana"), LocationMapView.of("dana", listOf("dana"), null, null, close, now, closing).head)
-        assertEquals(MapHead.OnlyMe("dana"), LocationMapView.of("dana", listOf("dana"), null, null, close, now + 5 * min, closing).head, "said too long ago")
+        assertEquals(PersonLine.Close, LocationMapView.of("dana", listOf("dana"), null, null, close, now, closing).people.first().line)
+        assertEquals(PersonLine.NotSharing, LocationMapView.of("dana", listOf("dana"), null, null, close, now + 5 * min, closing).people.first().line, "said too long ago")
 
         // One not heard of for three minutes.
         assertEquals(PersonLine.Updated(3), LocationMapView.of("dana", listOf("dana"), null, null, state(theirs.copy(heardAt = now - 3 * min)), now, closing).people.first().line)
@@ -231,16 +230,18 @@ class LocationViewTest {
         val shares = state(share("dana", spot(100.0), chat = "#g"), share("noa", spot(900.0), chat = "#g", since = 2), here = spot(0.0, at = now))
         val view = LocationMapView.of("#g", listOf("dana", "noa", "tal"), null, null, shares, now, Closing())
         assertEquals("dana", view.chosen)
-        assertEquals(listOf("dana", "noa", ""), view.people.map { it.user })
+        assertEquals(listOf("dana", "noa", "tal", ""), view.people.map { it.user })
         val noa = LocationMapView.of("#g", listOf("dana", "noa", "tal"), null, "noa", shares, now, Closing())
-        assertEquals(HowFar("900", false), assertIs<MapHead.Toward>(noa.head).away)
+        assertEquals("noa", noa.toward?.user)
+        assertEquals(HowFar("900", false), noa.people[1].away)
     }
 
     @Test
     fun theMapOfOneOldPlace() {
         val theirs = message(false, SharedLocation(spot(300.0)))
         val view = LocationMapView.of("dana", listOf("dana"), theirs, null, state(here = spot(0.0, at = now)), now, Closing())
-        assertEquals(HowFar("300", false), assertIs<MapHead.Toward>(view.head).away)
+        assertEquals("dana", view.toward?.user)
+        assertEquals(MapPerson("dana", spot(300.0), HowFar("300", false), PersonLine.NotSharing), view.people.first())
         assertEquals(false, view.anyLive)
         // Mine, from before: Navigate goes back to it.
         val mine = LocationMapView.of("dana", listOf("dana"), message(true, SharedLocation(spot(300.0))), null, state(here = spot(0.0, at = now)), now, Closing())
@@ -281,8 +282,8 @@ class LocationViewTest {
         assertEquals(listOf("dana" to false, "" to false), sharing.markers.map { it.user to it.dot })
         val stopped = view(state(dana, here = here))
         assertEquals(listOf("dana" to false, "" to true), stopped.markers.map { it.user to it.dot })
-        assertEquals(PersonLine.NotShared, stopped.people.last().line)
-        assertIs<MapHead.Toward>(stopped.head)
+        assertEquals(PersonLine.NotSharing, stopped.people.last().line)
+        assertEquals("dana", stopped.toward?.user)
         // The place I sent once keeps my face.
         assertFalse(view(state(here = here), message(true, SharedLocation(spot(300.0)))).markers.single().dot)
     }

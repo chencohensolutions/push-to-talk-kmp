@@ -262,6 +262,8 @@ data class MapPerson(
     val user: String,
     /** Null: they don't say where they are. */
     val place: Place?,
+    /** From me; null: me, or one of the two places isn't known. */
+    val away: HowFar?,
     val line: PersonLine,
     /** Whether their whole path is drawn; null: they don't share live, so there is none to turn on or off. */
     val path: Boolean? = null,
@@ -270,37 +272,22 @@ data class MapPerson(
 }
 
 sealed interface PersonLine {
-    /** "42 km/h · heading south-west" ([heading] null: not known). */
+    /** "42 km/h south-west" ([heading] null: not known). */
     data class Moving(val kmh: Int, val heading: Way?) : PersonLine
     data object Still : PersonLine
 
     /** Not heard of for [minutes]. */
     data class Updated(val minutes: Int) : PersonLine
 
-    /** "Sees my location · isn't sharing theirs". */
-    data object SeesMine : PersonLine
+    /** Not sharing live, me too. */
+    data object NotSharing : PersonLine
 
-    /** Me, not sharing. */
-    data object NotShared : PersonLine
+    /** Not sharing, but their phone says they are close to me: "less than 100 m". */
+    data object Close : PersonLine
 }
 
-/** What the card's big line says. */
-sealed interface MapHead {
-    /** Who the arrow and Navigate are for, how far, which way they are from me (degrees from north, and its word). */
-    data class Toward(val user: String, val away: HowFar, val bearing: Float, val way: Way, val closing: Closing.Now) : MapHead
-
-    /** Their place, without mine. */
-    data class Place(val user: String) : MapHead
-
-    /** They don't share, but their phone says they are close. */
-    data class Close(val user: String) : MapHead
-
-    /** Only I share: they see me. */
-    data class OnlyMe(val user: String?) : MapHead
-
-    /** Nobody shares here any more. */
-    data object Nobody : MapHead
-}
+/** Where the one the arrow is for ([user]) is from me: degrees from north, and whether we get closer. */
+data class MapToward(val user: String, val bearing: Float, val closing: Closing.Now)
 
 /** A face on the map: [user] ("" me), where, how exact, the way it went; [live] or ended or once ([SharedLocation]). */
 data class MapMarker(val user: String, val place: Place, val trail: List<TrailPoint>, val live: Boolean,
@@ -313,10 +300,12 @@ data class MapMarker(val user: String, val place: Place, val trail: List<TrailPo
 )
 
 /**
- * The map of a chat as it is now: its faces, its card. [chosen]: whom the arrow and Navigate are for. With nobody live
- * it shows the one location [message] it was opened from.
+ * The map of a chat as it is now: its faces, and who is on its card ([PeopleCard]). [chosen]: whom the arrow and Navigate are for, one of
+ * those on the map, never me. With nobody live it shows the one location [message] it was opened from.
+ *
+ * [people]: everyone in the chat: who shares, the nearest first, then who doesn't, I last.
  */
-data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPerson>, val head: MapHead, val chosen: String?, val target: Place?, val anyLive: Boolean) {
+data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPerson>, val toward: MapToward?, val chosen: String?, val target: Place?, val anyLive: Boolean) {
     /** Whose paths can be turned on and off. */
     val sharers: List<String> get() = people.filter { it.path != null }.map { it.user }
 
@@ -325,11 +314,10 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
 
     companion object {
         /**
-         * [others]: the chat's other people. [wanted]: the row tapped last. [closing] keeps the last ten seconds'
+         * [others]: the chat's other people. [wanted]: the face tapped last; else the nearest. [closing] keeps the last ten seconds'
          * distances to the one chosen between calls: forget it when [chosen] changes. [paths]: whose whole path is drawn.
          */
         fun of(chat: String, others: List<String>, message: TextMessage?, wanted: String?, state: LocationState, now: Long, closing: Closing, paths: MapPaths = MapPaths()): LocationMapView {
-            val group = com.chencohen.ptt.messaging.Group.idOf(chat) != null
             // One face for each, also when they share from two phones: where they were heard last.
             val sharing = state.others(chat, now).groupBy { it.user }.map { (_, theirs) -> theirs.maxBy { it.heardAt } }
             val mine = state.mine[chat]
@@ -340,29 +328,25 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
             val oldMarker = old?.takeIf { sharing.none { s -> s.user == oldUser } }?.let { MapMarker(oldUser, it.place, it.trail, live = false) }
             val markers = listOfNotNull(oldMarker) + sharing.map { marker(it.user, Glide.of(it, now), it, state, paths) } +
                 listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { marker("", it, mine?.let { m -> state.shares[m.id] }, state, paths) })
+            // The numbers go by the place they sent, never by where the face glides.
+            fun metres(place: Place): Double? = here?.let { Geo.metres(it, place) }
+            val nearest = sharing.sortedBy { metres(it.place) ?: 0.0 }
             val theirs = markers.filter { it.user.isNotEmpty() }
-            val chosen = theirs.firstOrNull { it.user == wanted } ?: theirs.firstOrNull { it.live } ?: theirs.firstOrNull()
+            val chosen = theirs.firstOrNull { it.user == wanted } ?: theirs.firstOrNull { it.user == nearest.firstOrNull()?.user } ?: theirs.firstOrNull()
             // My own old place opened by itself: Navigate goes back to it.
             val target = chosen?.let { c -> sharing.firstOrNull { it.user == c.user }?.place ?: c.place } ?: oldMarker?.place
-            val near = mine?.near.orEmpty().filter { (u, said) -> said.near != Near.FAR && now - said.at <= LocationRules.FRESH_MS && sharing.none { it.user == u } }.keys.firstOrNull()
-            val head = when {
-                chosen != null && here != null -> {
-                    // The numbers go by the place they sent, never by where the face glides.
-                    val real = sharing.firstOrNull { it.user == chosen.user }?.place ?: chosen.place
-                    val metres = Geo.metres(here, real)
-                    val bearing = Geo.bearing(here, real)
-                    MapHead.Toward(chosen.user, HowFar.of(metres), bearing.toFloat(), Way.of(bearing), if (chosen.live) closing.at(now, metres) else Closing.Now(Closing.Kind.NEITHER, null))
-                }
-                chosen != null -> MapHead.Place(chosen.user)
-                near != null -> MapHead.Close(near)
-                mine != null -> MapHead.OnlyMe(if (group) null else chat)
-                else -> MapHead.Nobody
-            }
-            val rows = sharing.map { MapPerson(it.user, it.place, line(it.place, it.heardAt, now), path = paths.shows(it.user)) } +
-                // One to one, the other is there even when they don't share.
-                (if (!group && sharing.isEmpty() && mine != null) others.map { MapPerson(it, null, PersonLine.SeesMine) } else emptyList()) +
-                listOf(MapPerson("", here, if (mine == null) PersonLine.NotShared else if (here == null) PersonLine.Still else line(here, here.at, now), path = if (mine == null) null else paths.shows("")))
-            return LocationMapView(markers, rows, head, chosen?.user, target, sharing.isNotEmpty() || mine != null)
+            val toward = if (chosen == null || here == null || target == null) null
+            else MapToward(chosen.user, Geo.bearing(here, target).toFloat(), if (chosen.live) closing.at(now, Geo.metres(here, target)) else Closing.Now(Closing.Kind.NEITHER, null))
+            val close = mine?.near.orEmpty().filterValues { it.near != Near.FAR && now - it.at <= LocationRules.FRESH_MS }.keys
+            val once = oldMarker?.takeIf { oldUser.isNotEmpty() }
+            val rows = nearest.map { MapPerson(it.user, it.place, metres(it.place)?.let(HowFar::of), line(it.place, it.heardAt, now), path = paths.shows(it.user)) } +
+                // Who doesn't share: the one whose place it was opened from first.
+                (listOfNotNull(once?.user) + others).distinct().filter { u -> u.isNotEmpty() && sharing.none { it.user == u } }.map { u ->
+                    val place = once?.place?.takeIf { u == once.user }
+                    MapPerson(u, place, place?.let(::metres)?.let(HowFar::of), if (u in close) PersonLine.Close else PersonLine.NotSharing)
+                } +
+                MapPerson("", here, null, if (mine == null) PersonLine.NotSharing else if (here == null) PersonLine.Still else line(here, here.at, now), path = if (mine == null) null else paths.shows(""))
+            return LocationMapView(markers, rows, toward, chosen?.user, target, sharing.isNotEmpty() || mine != null)
         }
 
         /** [user]'s face at [place], with their live [share]'s whole path, or the last of its way. */

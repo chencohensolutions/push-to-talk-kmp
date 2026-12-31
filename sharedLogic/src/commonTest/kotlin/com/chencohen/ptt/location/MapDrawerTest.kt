@@ -83,15 +83,18 @@ class MapDrawerTest {
         val there = spot(400.0, at = now, accuracy = 8f, speed = 38 / 3.6f, heading = 90f)
         val share = LiveShare("s", "dana", "dana", there, now + 60_000, 1, emptyList(), now)
         val state = LocationState(mapOf("s" to share), emptyMap(), spot(0.0, at = now))
-        val view = LocationMapView.of("dana", listOf("dana"), null, null, state, now, Closing())
-        assertEquals(MapCardLine("dana", HowFar("400", false), 38, HowExact(8, false)), MapCardLine.of(view, null))
-        // Without my place there is no distance; nobody on the map: the card's own words.
-        assertNull(MapCardLine.of(LocationMapView.of("dana", listOf("dana"), null, null, state.copy(here = null), now, Closing()), null).away)
-        assertNull(MapCardLine.of(LocationMapView.of("dana", listOf("dana"), null, null, LocationState(), now, Closing()), null).user)
+        fun line(state: LocationState, meet: MeetView? = null, wanted: String? = null) =
+            MapCardLine.of(PeopleCard.of(LocationMapView.of("dana", listOf("dana"), null, wanted, state, now, Closing()), wanted, canMeet = false, share = ShareButton.START), meet)
+        assertEquals(MapCardLine("dana", HowFar("400", false), 38, HowExact(8, false), silent = false), line(state))
+        // Without my place there is no distance; nobody shares: me; and whoever was chosen.
+        assertNull(line(state.copy(here = null)).away)
+        assertEquals(MapCardLine("", null, null, null, silent = true), line(LocationState()))
+        assertEquals("" to 10, line(state, wanted = "").let { it.user to it.exact?.metres })
+        assertEquals("dana" to true, line(LocationState(), wanted = "dana").let { it.user to it.silent })
         val meet = MeetView(null, null, MeetHead.Looking, emptyList(), emptyList(), emptyList(), null, false, null, true, true, null)
-        assertEquals(MeetHead.Looking, MapCardLine.of(view, meet).meet)
-        assertEquals("dana", MapCardLine.of(view, meet.copy(nearest = "dana")).user, "the last steps are to each other")
-        assertEquals("dana", MapCardLine.of(view, meet.copy(head = MeetHead.Over(true))).user)
+        assertEquals(MeetHead.Looking, line(state, meet).meet)
+        assertNull(line(state, meet.copy(nearest = "dana")).meet, "the last steps are to each other")
+        assertNull(line(state, meet.copy(head = MeetHead.Over(true))).meet)
     }
 
     @Test

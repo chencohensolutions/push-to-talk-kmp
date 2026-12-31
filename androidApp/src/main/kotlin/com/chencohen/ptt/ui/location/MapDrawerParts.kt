@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.chencohen.ptt.R
+import com.chencohen.ptt.genderedString
 import com.chencohen.ptt.location.MapCardLine
 import com.chencohen.ptt.location.MapChatLine
 import com.chencohen.ptt.location.MapDrawer
@@ -80,10 +81,10 @@ import com.chencohen.ptt.ui.live.CallTopRoom
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryType
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /*
  * The chat as a drawer under its full map (2026-12-31, hen chose "B. The chat as a drawer"; docs/screens/location.md, "The
@@ -165,9 +166,13 @@ internal fun ChatUnderMap(map: Boolean, drawer: MapDrawerState, colors: @Composa
             }.then(if (drawer.up) Modifier.testTag("location-map-chat-open") else Modifier) else Modifier,
         ) { chat() }
         if (map) colors {
-            Grip(drawer)
             val folded by remember(drawer) { derivedStateOf { drawer.shown < FADED } }
-            if (folded) Box(Modifier.fillMaxWidth().height(MapDrawer.FOLDED.dp).graphicsLayer { alpha = 1f - drawer.shown / FADED }.testTag("location-map-chat")) { line() }
+            // One part takes the pull and stays through it: the folded line lies over the grip and goes on the way up, and a
+            // pull that began on a part that goes was cut off there, the drawer left where it was (seen 2026-12-31).
+            Box(Modifier.fillMaxWidth().height(if (folded) MapDrawer.FOLDED.dp else MapDrawer.GRIP.dp).pulls(drawer)) {
+                Grip(drawer)
+                if (folded) Box(Modifier.fillMaxWidth().height(MapDrawer.FOLDED.dp).graphicsLayer { alpha = 1f - drawer.shown / FADED }.testTag("location-map-chat")) { line() }
+            }
         }
     }
 }
@@ -207,7 +212,7 @@ private fun Modifier.pulls(drawer: MapDrawerState): Modifier {
 private fun Grip(drawer: MapDrawerState) {
     val words = stringResource(if (drawer.up) R.string.location_map_chat_fold else R.string.location_map_chat_open)
     Box(
-        Modifier.fillMaxWidth().height(MapDrawer.GRIP.dp).pulls(drawer).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { if (drawer.up) drawer.fold() else drawer.pull() }
+        Modifier.fillMaxWidth().height(MapDrawer.GRIP.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { if (drawer.up) drawer.fold() else drawer.pull() }
             .semantics { contentDescription = words }.testTag("location-map-chat-grip"),
         contentAlignment = Alignment.Center,
     ) { Box(Modifier.size(36.dp, 4.dp).background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape)) }
@@ -219,7 +224,7 @@ internal fun FoldedChat(drawer: MapDrawerState, view: MapChatLine, push: @Compos
     val words = stringResource(R.string.location_map_chat_open)
     Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().pulls(drawer).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { drawer.pull() }
+            Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { drawer.pull() }
                 .padding(start = 18.dp, end = 8.dp, top = 14.dp).testTag("location-map-chat-line"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -256,23 +261,22 @@ internal fun Modifier.callUnder(): Modifier {
     return onGloballyPositioned { CallTopRoom.chatLine = (it.positionInWindow().y + it.size.height) / density }
 }
 
-/** The card while the chat is pulled up: whom it is about, how far, how fast, how exact; [otherwise] the card's own words. A tap opens it again. */
+/** The card while the chat is pulled up: whom it is about, how far, how fast, how exact. A tap opens it again. */
 @Composable
-internal fun CardLine(line: MapCardLine, otherwise: String, arrow: (@Composable () -> Unit)?, open: () -> Unit) {
-    val user = line.user
+internal fun CardLine(line: MapCardLine, arrow: (@Composable () -> Unit)?, open: () -> Unit) {
     val bold = SpanStyle(color = LibraryColors.OnBackground, fontWeight = FontWeight.SemiBold)
     val warning = LibraryColors.Warning
     val meet = line.meet
-    val main = when {
-        meet != null -> meetWords(meet)
-        user == null -> otherwise
-        else -> listOfNotNull(if (user.isEmpty()) stringResource(R.string.location_me) else placeName(user), line.away?.let { distanceWords(it) }).joinToString(" · ")
+    if (meet != null) {
+        val words = meetWords(meet)
+        return LineRow(arrow, open) { withStyle(bold) { append(words) } }
     }
-    val fast = line.kmh?.let { stringResource(R.string.location_moving, it) }
+    val main = listOfNotNull(if (line.user.isEmpty()) stringResource(R.string.location_me) else placeName(line.user), line.away?.let { distanceWords(it) }).joinToString(" · ")
+    val how = line.kmh?.let { stringResource(R.string.location_moving, it) } ?: if (line.silent) genderedString(R.string.location_not_sharing, line.user) else null
     val exact = line.exact?.let { stringResource(R.string.location_row_exact, it.metres) }
     LineRow(arrow, open) {
         withStyle(bold) { append(main) }
-        if (fast != null) append(" · $fast")
+        if (how != null) append(" · $how")
         if (exact != null) {
             append(" · ")
             withStyle(SpanStyle(color = if (line.exact?.vague == true) warning else Color.Unspecified)) { append(exact) }
