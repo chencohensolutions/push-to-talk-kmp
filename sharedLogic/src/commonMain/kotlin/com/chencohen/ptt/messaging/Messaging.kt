@@ -458,8 +458,8 @@ data class TalkSettings(
      */
     val locationStopsMet: Boolean = true,
     val locationStopsHome: Boolean = true,
-    /** The map under a chat's header is folded to a line: as the hand left it, on this phone. */
-    val locationBannerFolded: Boolean = false,
+    /** Whose whole paths the live map draws, in every chat: as they were left on this phone. */
+    val locationPaths: com.chencohen.ptt.location.MapPaths = com.chencohen.ptt.location.MapPaths(),
     /** Settings › Privacy › Street maps: off, a map asks nobody for its streets and is drawn without them. */
     val streetMaps: Boolean = true,
 ) {
@@ -3285,7 +3285,7 @@ internal class Messaging(
         homeWifi = settings.homeWifi,
         locationStopsMet = settings.locationStopsMet,
         locationStopsHome = settings.locationStopsHome,
-        locationBannerFolded = settings.locationBannerFolded,
+        locationPaths = settings.locationPaths,
         streetMaps = settings.streetMaps,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
@@ -3448,7 +3448,7 @@ internal class Messaging(
         // Written only when changed, so one never chosen keeps following the default.
         if (talk.locationStopsMet != before.locationStopsMet) settings.locationStopsMet = talk.locationStopsMet
         if (talk.locationStopsHome != before.locationStopsHome) settings.locationStopsHome = talk.locationStopsHome
-        if (talk.locationBannerFolded != before.locationBannerFolded) settings.locationBannerFolded = talk.locationBannerFolded
+        if (talk.locationPaths != before.locationPaths) settings.locationPaths = talk.locationPaths
         if (talk.streetMaps != before.streetMaps) settings.streetMaps = talk.streetMaps
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)

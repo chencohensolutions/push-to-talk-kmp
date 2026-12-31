@@ -83,6 +83,7 @@ import com.chencohen.ptt.location.LocationRules
 import com.chencohen.ptt.location.LocationState
 import com.chencohen.ptt.location.LocationStrip
 import com.chencohen.ptt.location.MapMarker
+import com.chencohen.ptt.location.MapPaths
 import com.chencohen.ptt.location.PathSpan
 import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.ShareEnd
@@ -112,7 +113,7 @@ import java.util.Date
 /*
  * Sharing my location in a chat (2026-12-31, hen picked design A; docs/screens/location.md): the location's bubble, Keep
  * sharing under mine, the options' first row and its sheet, the pins. What they say is worked out in the shared logic
- * (location/LocationView.kt); here are only the words and the drawing. The map under the header is LocationBannerStrip.kt,
+ * (location/LocationView.kt); here are only the words and the drawing. The banner under the header is LocationBannerRow.kt,
  * the full one LocationMapScreen.kt.
  */
 
@@ -137,7 +138,7 @@ internal class LocationUi(
     val extend: (minutes: Int) -> Unit,
     val stop: () -> Unit,
     val keepGoing: () -> Unit,
-    /** The map, from a location's bubble or (null) the strip under the header. */
+    /** The map, from a location's bubble or (null) the banner under the header. */
     val openMap: (messageId: String?) -> Unit,
     val openSheet: () -> Unit,
     /** Someone's location that isn't live is on screen, or no more: this phone's place is read for it, if allowed. */
@@ -148,16 +149,18 @@ internal class LocationUi(
     val keptPaths: (BubbleAsk) -> BubblePaths?,
     val makePaths: (BubbleAsk, (BubblePaths) -> Unit) -> Unit,
     val looksAtPaths: (messageIds: Set<String>) -> Unit,
-    /** The strip under the header is folded to a line, in every chat on this phone; and folds it or opens it. */
-    val folded: State<Boolean>,
-    val fold: (Boolean) -> Unit,
+    /** Whether I can write in this chat, so share there too. */
+    val writable: State<Boolean>,
+    /** Whose whole paths the live map draws, in every chat on this phone; and changes that. */
+    val paths: State<MapPaths>,
+    val setPaths: (MapPaths) -> Unit,
     /** Meet, and then: where the point is, how I move, that it is over (docs/screens/location.md, "Meeting"). */
     val meet: () -> Unit,
     val meetHere: (TrailPoint) -> Unit,
     val meetBest: () -> Unit,
     val meetBy: (MoveBy) -> Unit,
     val meetStop: () -> Unit,
-    /** Shares my location live for an hour, which is to be in the meeting. */
+    /** Shares my location live for an hour: Start sharing on the banner, or to be in the meeting. */
     val join: () -> Unit,
     /** The roads on this phone, for the ways there ("Roads"): got by a tap, and given up. */
     val roads: State<RoadsState>,
@@ -540,7 +543,7 @@ internal fun locationPins(): Set<String> {
 }
 
 /** Stop's red: white reads on it in both themes. */
-private val STOP_RED = Color(0xFFC4403F)
+internal val STOP_RED = Color(0xFFC4403F)
 
 @Composable
 private fun StripButton(text: String, color: Color, tag: String, onClick: () -> Unit) {

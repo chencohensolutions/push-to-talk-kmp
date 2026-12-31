@@ -8,8 +8,8 @@ distance and speed, updates each second when map is open". The streets under the
 ([Streets](#streets)). Android only; iOS and older apps show the message as its text, "📍 32.08530, 34.78180".
 
 The rules are sharedLogic `location/` (`Place`, `LocationRules`, `PlacesMap`, `LocationSharing` the engine, `LocationView`
-what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the streets); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`,
-`LocationBannerStrip.kt`, `MapHand.kt`, `StreetMaps.kt`, `LocationMapScreen.kt`).
+what the screens say, `MapLook` whom the map follows and whose paths it draws, `MapEdge` the faces at the map's edge, `MapStyle` the streets); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`,
+`LocationBannerRow.kt`, `MapHand.kt`, `StreetMaps.kt`, `LocationMapScreen.kt`).
 
 ## Sending
 
@@ -22,7 +22,7 @@ what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the stre
   same message's place is replaced when a fix is clearly more exact (its circle at least a fifth smaller) or I have really moved (5 m at least, and
   further than both can be wrong), at most every 3 s (`LocationRules.better`). It ends sooner once it is 5 m exact and 10 s brought
   nothing better, when it goes live (which goes on from there), or when it is deleted. My bubble says "Exact to 12 m · improving"
-  and its circle shrinks; theirs just moves. It is no live share: no path, pin, strip under the header or options row. The places in between go
+  and its circle shrinks; theirs just moves. It is no live share: no path, pin, banner under the header or options row. The places in between go
   only to the phones connected now; the one it stays with waits for a phone that is off. Leaving the app doesn't end it:
   `LocationService` runs from the tap, silent, "Finding your exact place", which Android shows only after about 10 s and which goes by itself.
 - **Every location's bubble is as wide as the widest bubble** (2026-12-31, hen; `bubbleMaxWidth`), mine and theirs, live or not. Its
@@ -99,29 +99,28 @@ of a share that runs. Share too and Join are one tap with no choice, still for a
   once as its bubble comes on screen (up to 10 s, `LocationSharing.looksAt`), and again only when that is 2 minutes old with the
   bubble still there; nothing is read in the back.
   The notification and the chat list: "📍 Location", "📍 Live location · 1 hour", "· until home", "· until together".
-- The header's line says nothing of it any more (until 2026-12-31: "Live · 1.2 km from you"): the strip under the header does.
+- The header's line says nothing of it any more (until 2026-12-31: "Live · 1.2 km from you"): the banner under the header does.
 - **A pin on the faces in the header** (`header-face-location`; 2026-12-31, hen: "i want to see location indication on the faces in the
   header, if they share location"): teal with a white pin, at the top right of each one who shares live in this chat
   (`LocationPins`), in either direction; a tap on the face does what it did.
-- **A tap on a location's bubble or on the strip under the header opens the map.**
+- **A tap on a location's bubble or on the banner under the header opens the map.**
 
-## The strip under the header
+## The banner under the header
 
-hen, 2026-12-31: "i want to show a banner when any of the members is sharing and tap it will open the map to show all members
-on map"; of three designs, "a strip of the real map". While anyone in the chat shares live, me too and also when only I do,
-104 dp of map lie right under the header (`location-banner`), as wide as the screen, with a teal hairline under it and a soft shadow falling 10 dp over the chat (hen, 2026-12-31: "make a shadow below the map").
+hen, 2026-12-31: "remove the strip, show only banner with open map and stop sharing or start sharing. and all the faces that share." (Until then
+a strip of the real map lay there, which folded to a line.) While anyone in the chat shares live, me too and also when only I do, one row of 48 dp lies
+right under the header (`location-banner`), with a teal hairline under it (`LocationBanner`, `LocationBannerRow.kt`).
 
-- **On it** (`LocationBanner`): the face of everyone who shares, moving live, each with their accuracy circle; my own place as a dot
-  while I don't share. Everyone is always in view, north up; it isn't moved by hand. A label at its bottom start: "3 sharing · Map", for
-  one "Sharon · Map" (`location-banner-label`). A tap anywhere opens the full map with everyone.
-- **Pulled up it folds to a line of 40 dp** (`location-banner-line`), pulled down it is the strip again (`BannerFold`: past half the
-  way, or a flick): up to three faces, "3 sharing location · Sharon 400 m" (the one nearest to me, when my place is known), for one "Live:
-  Sharon · 400 m", and "Map ›". Folded or open is kept on this phone for every chat (`TalkSettings.locationBannerFolded`). TalkBack
-  has it as an action.
-- **With the keyboard up** the line shows while the strip would leave less than 168 dp of chat (three short messages), whatever was
-  chosen; then it can't be pulled.
-- It comes, goes and folds in one move of 300 ms. The messages keep their place over the writing box; the strip takes from the top.
-  A call at the top hangs under it. It is part of the chat's own screen: not in the floating chat, not over a message's or a picture's page.
+- **The faces of all who share** (`location-banner-faces`), overlapping, each ringed in their colour in the chat, the same as their path's: the first to begin first, I am last.
+  Too many for the width: "+3" (`location-banner-more`), and I am still among those shown when two fit.
+- **A short line** (`location-banner-line`): "Sharon · 400 m", of several the nearest to me; "3 sharing" while my place isn't known, "My location, live" when only I share.
+- **Open map** (`location-banner-map`). A tap beside the buttons opens it too.
+- **Stop sharing** (`location-banner-stop`, red) while I share there from this phone, at once. Else **Start sharing** (`location-banner-start`, teal): live for an hour in one tap, as Share
+  too; dimmed while my place is being found. Neither where I can't write, nor when I share from another phone of mine: only that one can stop it.
+- **When it is narrow** (Hebrew, large text; `BannerFit`) the line goes first, whole, then faces, then Open map's words for its icon. The buttons never go.
+- It stays with the keyboard up. It comes and goes in one move of 300 ms; the messages keep their place over the writing box. A call at the top hangs under it. It is part of the
+  chat's own screen: not in the floating chat, not over a message's or a picture's page.
+- **The options row and the pin on the options button stay**: the row has what the banner hasn't, the time left, the countdown with Keep going, and the sheet.
 
 ## Stopping by itself
 
@@ -143,19 +142,28 @@ For a share that goes by time. Two switches in that sheet, kept in TalkSettings,
 streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
-- **Faces glide on** (2026-12-31, hen: "i want to feel that its live"; `Glide`): between two places of a live share the other's face goes on along the last heading at the last speed, on the map, the strip and the
+- **Faces glide on** (2026-12-31, hen: "i want to feel that its live"; `Glide`): between two places of a live share the other's face goes on along the last heading at the last speed, on the map and in the
   bubble. Only from 0.5 m/s with a heading and a place exact to 100 m, for 20 s at most (nothing says in time that the phone that shares is gone), and never once they stopped or it ended. The next place comes before that, so the face never waits. A new place is reached through the next
   second, with no jump. Every number (distance, speed, ± m, Navigate) goes by the real place. It is worked out once a second with the screen on, also in battery saver; with Android's animations off the face steps each second.
 - **Opened, it gets the whole way so far** (2026-12-31, hen: "when opening the map the full path should be sent to the chat"): first where they are now, then every
-  second their phone saved, asked of it by this phone ("Saved paths") and drawn as the dotted trail, a point each 10 m (`LocationState.ways`). It goes to who opened
-  the map, not to everyone: whoever opens it gets it. The newest 1000 places come first and then from further and further back; the trail grows backwards, and what is drawn already doesn't move (`DrawnWay`). Opened again, or connected again, only what is new since comes; the same share is asked at most each 30 s. The strip under the
-  header isn't an open map: it shows the places as they go with nobody looking, and asks for nothing.
+  second their phone saved, asked of it by this phone ("Saved paths") and drawn as their path (below), a point each 10 m (`LocationState.ways`). It goes to who opened
+  the map, not to everyone: whoever opens it gets it. The newest 1000 places come first and then from further and further back; the path grows backwards, and what is drawn already doesn't move (`DrawnWay`). Opened again, or connected again, only what is new since comes; the same share is asked at most each 30 s. The banner under the
+  header isn't an open map: it goes by the places that come with nobody looking, and asks for nothing.
 - **Moved by hand** (2026-12-31): dragged with a finger, zoomed with two, it stays where it was left. **Fit everyone**
   (`location-map-fit`), over the card at the right, is there meanwhile: one move, and it follows everyone again.
+- **A tap on a face, or on their row in the card, keeps them in the middle** (hen, 2026-12-31: "will i be able to tap on a user and the view will center its
+  location?"; `location-face-<user>`, `-me`; `MapFollow`, `PlacesMap.centring`): at the zoom the map had, and from then on the map goes with them. Their pin's ring is teal and their row tinted, and the arrow and Navigate are for
+  them, one to one too; my own face centres on me and leaves those as they were. A pinch zooms round them. It ends when the map is dragged (12 dp, so a finger lifted after a pinch doesn't
+  end it), by Fit everyone, by a second tap on the same face or row, or when they stop sharing: the last three go back to everyone. In a meeting too, by the meeting's rows as well.
+- **Paths** (hen, 2026-12-31: "i want to see the path on screen without taping on the clock", "toggle user paths"; `MapPaths`): each one's whole path of the share that is on, a line in
+  their colour under the faces, with a ring where it began; on at first. At the end of each row that shares a winding line turns that one's off and on (`location-path-toggle-<user>`, `-me`), and
+  **Paths** beside Fit everyone (`location-map-paths`) everyone's: all off when all show, else all on. Kept on this phone for every chat (`TalkSettings.locationPaths`). Off, the last of the way
+  is the dotted trail. A path has 1000 points at most (thinned to every other one), and a stretch nothing was heard from is a straight line here; the clock's view dashes it and has every place. In a meeting they are drawn under the ways
+  to the point, which have the same colours. Fit everyone fits the faces, not the paths.
 - **Whoever is outside what shows has their face at the map's edge** (`location-edge-<user>`, `-me`; hen: "show his face at the edge of
   the map with an arrow about where it is"): on the line from the middle to their place, clear of the title and the card, in a ring with an
-  arrow towards them. Several at one place move apart along the edge (`MapEdge`). A tap moves the map to have them in view with
-  whoever is already, and in a group makes them the chosen one. The same on the map of saved paths. The strip and the bubbles
+  arrow towards them. Several at one place move apart along the edge (`MapEdge`). A tap on it is a tap on their face: into the middle, and followed (until 2026-12-31 it brought them into view
+  with whoever was already). On the map of saved paths, where nobody is followed, it still does that. The bubbles
   always hold everyone, so they have none.
 - **How exact each place is, live** (hen: "i want to see each one accuracy live"): "± 8 m" at the end of each row, mine too, in the
   warning colour over 100 m (`HowExact`). Each circle is to scale at any zoom, never smaller than 9 dp, so 5 m is seen too.
@@ -165,7 +173,7 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
   minutes only while getting closer).
 - **Navigate** (`location-navigate`) hands the place to the phone's map app (`geo:`), which has the streets.
 - A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west · ± 8 m", "not moving", or "updated 3 min
-  ago" (`location-person-line-<user>`, `-me`). In a group a tap on a row makes them the one the arrow and Navigate are for.
+  ago" (`location-person-line-<user>`, `-me`). A tap on a row is a tap on their face.
 - **Share too** (`location-share-too`) on my row while I don't share there: live for an hour, in one tap.
 - Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
 - "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
@@ -177,13 +185,13 @@ hen, 2026-12-31: "there is no map, integrate open street map".
 - **Where they come from**: OpenStreetMap's standard tiles, `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, up to zoom 19, drawn by
   MapLibre (`org.maplibre.gl:android-sdk`). `MapStyle` (sharedLogic) is the one place that says so. **The plan** is the owner's own server
   instead: one vector map file (PMTiles) over the app's mTLS connection, so nobody outside learns even the area.
-- **MapLibre draws the streets and nothing else.** Faces, circles, trails, paths, edge faces, the scale and the strip's label are Talk's, over them,
+- **MapLibre draws the streets and nothing else.** Faces, circles, trails, paths, edge faces and the scale are Talk's, over them,
   as before. The shared `PlacesMap` alone says what a map shows (fit, follow, drag, pinch), in the tiles' own projection (`Mercator`,
   `MapCamera`); MapLibre's camera is put there with every change, with no gestures or moves of its own. North is always up.
 - **The dark theme** has the same tiles turned dark: light for dark, with the hues turned back, so water stays blue.
 - **Where there is no tile the grid shows**, as before there were streets: while they load, without a network, with the switch off, and
   when a map shows the whole earth from top to bottom.
-- **The full map, the paths' map and the strip** have a live view (`location-map-streets`). **A bubble has a picture** (`location-bubble-streets`,
+- **The full map and the paths' map** have a live view (`location-map-streets`). **A bubble has a picture** (`location-bubble-streets`,
   `MapSnapshotter`), as a chat can't hold a live map for each: made one at a time, kept in memory, 16 dp bigger than the bubble on each side so its map can move a
   little over it, and made anew when it moved by over 8 dp, at most every 5 s (`Streets`). One that failed is tried again after 30 s.
 - **"© OpenStreetMap" stands on every map with streets** (`location-map-credit`), at its bottom end, over all else on it; on the full maps, over the

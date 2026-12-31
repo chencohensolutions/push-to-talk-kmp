@@ -93,45 +93,62 @@ class LocationViewTest {
     }
 
     @Test
-    fun theBannerIsEveryoneWhoSharesAndMyOwnPlace() {
-        assertNull(LocationBanner.of("dana", LocationState(), now))
-        assertNull(LocationBanner.of("dana", state(share("noa", spot(0.0), chat = "noa"), here = spot(0.0, at = now)), now), "another chat's")
+    fun theBannerIsEveryoneWhoShares() {
+        fun banner(chat: String, state: LocationState, at: Long = now, canWrite: Boolean = true) = LocationBanner.of(chat, state, at, canWrite)
+        assertNull(banner("dana", LocationState()))
+        assertNull(banner("dana", state(share("noa", spot(0.0), chat = "noa"), here = spot(0.0, at = now))), "another chat's")
         // One to one, my place not known: their face, and no distance.
-        val dana = LocationBanner.of("dana", state(share("dana", spot(0.0))), now)!!
-        assertEquals(listOf("dana"), dana.sharers)
-        assertEquals(listOf("dana"), dana.markers.map { it.user })
-        assertNull(dana.nearest)
-        // Known: I am a dot, not one of those who share.
-        val beside = LocationBanner.of("dana", state(share("dana", spot(0.0, 1_200.0)), here = spot(0.0, at = now)), now)!!
+        val dana = banner("dana", state(share("dana", spot(0.0))))!!
+        assertEquals(LocationBanner(listOf("dana"), null, LocationBanner.Button.START), dana)
+        val beside = banner("dana", state(share("dana", spot(0.0, 1_200.0)), here = spot(0.0, at = now)))!!
         assertEquals(LocationBanner.Near("dana", HowFar("1.2", true)), beside.nearest)
-        assertEquals(listOf("dana" to true, "" to false), beside.markers.map { it.user to it.live })
-        assertEquals(listOf("dana"), beside.sharers)
+        assertEquals(listOf("dana"), beside.sharers, "I don't share")
         // Only I share.
-        val me = LocationBanner.of("dana", state(share("", spot(0.0)), here = spot(5.0, at = now)), now)!!
-        assertEquals(listOf(""), me.sharers)
-        assertEquals(listOf(MapMarker("", spot(5.0, at = now), emptyList(), live = true)), me.markers)
-        assertNull(me.nearest)
-        assertNull(LocationBanner.of("dana", state(share("", spot(0.0))), now + 58 * min), "its time is up")
+        val mine = MyShare("s", "dana", now, now + 58 * min)
+        val only = state(share("", spot(0.0)), here = spot(5.0, at = now), mine = mine)
+        assertEquals(LocationBanner(listOf(""), null, LocationBanner.Button.STOP), banner("dana", only))
+        assertNull(banner("dana", only, at = now + 58 * min), "its time is up")
         // A group: whoever began first is first, I am last; the nearest is another; two phones of one are one face.
         val group = state(
             share("", spot(0.0), chat = "#g", since = 1), share("dana", spot(900.0), chat = "#g", since = 3), share("noa", spot(400.0), chat = "#g", since = 2),
             share("noa", spot(9_000.0), id = "old", chat = "#g", since = 2).copy(heardAt = now - 5_000), here = spot(0.0, at = now),
         )
-        val all = LocationBanner.of("#g", group, now)!!
+        val all = banner("#g", group)!!
         assertEquals(listOf("noa", "dana", ""), all.sharers)
         assertEquals(LocationBanner.Near("noa", HowFar("400", false)), all.nearest)
-        assertEquals(3, all.markers.size)
+        // Too many for the width: the first ones, and still me.
+        assertEquals(listOf("noa", ""), all.faces(2))
+        assertEquals(listOf("noa"), all.faces(1))
+        assertEquals(all.sharers, all.faces(9))
+        assertEquals(listOf("a", "b"), all.copy(sharers = listOf("a", "b", "c")).faces(2))
     }
 
     @Test
-    fun theBannerFoldsByHandAndUnderATallKeyboard() {
-        assertFalse(BannerFold.line(folded = false, keyboard = false, chat = 50f))
-        assertTrue(BannerFold.line(folded = true, keyboard = false, chat = 500f))
-        assertTrue(BannerFold.line(folded = false, keyboard = true, chat = 167f))
-        assertFalse(BannerFold.line(folded = false, keyboard = true, chat = 168f))
-        assertTrue(BannerFold.folds(0.4f, 0f) && !BannerFold.folds(0.6f, 0f))
-        assertTrue(BannerFold.folds(0.9f, -400f), "a flick up")
-        assertFalse(BannerFold.folds(0.1f, 400f), "a flick down")
+    fun theBannersButtonStopsOrStartsWhatThisPhoneCan() {
+        fun button(state: LocationState, canWrite: Boolean = true) = LocationBanner.of("dana", state, now, canWrite)!!.button
+        val theirs = state(share("dana", spot(0.0)))
+        assertEquals(LocationBanner.Button.START, button(theirs))
+        assertEquals(LocationBanner.Button.STARTING, button(theirs.copy(finding = setOf("dana"))))
+        assertEquals(LocationBanner.Button.START, button(theirs.copy(finding = setOf("noa"))))
+        assertEquals(LocationBanner.Button.NONE, button(theirs, canWrite = false))
+        assertEquals(LocationBanner.Button.NONE, button(state(share("", spot(0.0)))), "from another phone of mine")
+        val mine = state(share("", spot(0.0)), share("dana", spot(0.0)), mine = MyShare("s", "dana", now, now + min))
+        assertEquals(LocationBanner.Button.STOP, button(mine))
+        assertEquals(LocationBanner.Button.STOP, button(mine, canWrite = false), "stopping needs no writing")
+    }
+
+    @Test
+    fun theBannerDropsItsLineThenFacesThenOpenMapsWordsAndNeverAButton() {
+        fun fit(width: Float, count: Int) = BannerFit.of(width, count, face = 30f, step = 20f, plus = 24f, line = 90f, open = 90f, icon = 48f, action = 110f)
+        assertEquals(BannerFit(1, 0, words = true, line = true), fit(320f, 1))
+        assertEquals(BannerFit(1, 0, words = true, line = false), fit(319f, 1))
+        assertEquals(BannerFit(3, 0, words = true, line = false), fit(336f, 3))
+        assertEquals(BannerFit(6, 0, words = true, line = false), fit(336f, 6), "136 left: all six, just")
+        assertEquals(BannerFit(5, 2, words = true, line = false), fit(336f, 7), "or five and +2")
+        assertEquals(BannerFit(1, 6, words = true, line = false), fit(254f, 7))
+        assertEquals(BannerFit(3, 4, words = false, line = false), fit(253f, 7), "Open map's words would leave no face")
+        assertEquals(BannerFit(1, 6, words = false, line = false), fit(100f, 7), "one face is always there")
+        assertTrue(!BannerFit.of(1_000f, 1, 30f, 20f, 24f, line = 0f, open = 90f, icon = 48f, action = 0f).line, "no line to say")
     }
 
     @Test
@@ -185,7 +202,7 @@ class LocationViewTest {
         val head = assertIs<MapHead.Toward>(both.head)
         assertEquals(HowFar("1.2", true), head.away)
         assertEquals(Way.WEST, head.way)
-        assertEquals(listOf(MapPerson("dana", theirs.place, PersonLine.Moving(42, Way.EAST)), MapPerson("", spot(0.0, at = now), PersonLine.Still)), both.people)
+        assertEquals(listOf(MapPerson("dana", theirs.place, PersonLine.Moving(42, Way.EAST), path = true), MapPerson("", spot(0.0, at = now), PersonLine.Still, path = true)), both.people)
         assertEquals(theirs.place, both.target)
 
         // They share, I don't: Share too on my row. Without my place: only theirs.
@@ -227,5 +244,29 @@ class LocationViewTest {
         val mine = LocationMapView.of("dana", listOf("dana"), message(true, SharedLocation(spot(300.0))), null, state(here = spot(0.0, at = now)), now, Closing())
         assertEquals(spot(300.0), mine.target)
         assertEquals(1, mine.markers.size)
+    }
+
+    @Test
+    fun wholePathsShowUntilTurnedOffAndThenTheShortTrail() {
+        val trail = listOf(TrailPoint(1.0, 1.0))
+        val way = listOf(TrailPoint(0.0, 0.0), TrailPoint(0.5, 0.5), TrailPoint(1.0, 1.0))
+        val shares = state(
+            share("dana", spot(100.0), chat = "#g").copy(trail = trail), share("noa", spot(900.0), chat = "#g", since = 2).copy(trail = trail),
+            here = spot(0.0, at = now),
+        ).copy(ways = mapOf("sdana" to DrawnWay(way, 2, 0)))
+        fun view(paths: MapPaths, state: LocationState = shares) = LocationMapView.of("#g", listOf("dana", "noa"), null, null, state, now, Closing(), paths)
+        fun LocationMapView.of(user: String) = markers.single { it.user == user }.let { it.trail to it.whole }
+        val all = view(MapPaths())
+        assertEquals(way to true, all.of("dana"))
+        assertEquals(trail to true, all.of("noa"), "nothing more of it came yet")
+        assertEquals(listOf("dana" to true, "noa" to true, "" to null), all.people.map { it.user to it.path }, "I don't share: nothing to turn off")
+        assertEquals(listOf("dana", "noa") to true, all.sharers to all.anyPath)
+        val one = view(MapPaths().toggled("dana"))
+        assertEquals(trail to false, one.of("dana"))
+        assertEquals(0, one.markers.single { it.user == "dana" }.anchor)
+        assertTrue(one.of("noa").second && one.anyPath)
+        assertFalse(view(MapPaths(on = false)).anyPath)
+        val mine = view(MapPaths(), shares.copy(shares = shares.shares + ("s" to share("", spot(0.0), "s", chat = "#g")), mine = mapOf("#g" to MyShare("s", "#g", now, now + min))))
+        assertEquals(true, mine.people.last().path)
     }
 }

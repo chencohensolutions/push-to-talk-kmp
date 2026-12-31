@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -140,10 +142,11 @@ internal fun LocationMapScreen(
     val closing = remember(ui.chat) { Closing() }
     val messageNow = rememberUpdatedState(message)
     val othersNow = rememberUpdatedState(others)
-    val look = { wantedUser: String? -> LocationMapView.of(ui.chat, othersNow.value, messageNow.value, wantedUser, ui.state.value, System.currentTimeMillis() + ui.state.value.clock, closing) }
+    val look = { wantedUser: String? -> LocationMapView.of(ui.chat, othersNow.value, messageNow.value, wantedUser, ui.state.value, System.currentTimeMillis() + ui.state.value.clock, closing, ui.paths.value) }
     var view by remember(ui.chat) { mutableStateOf(look(wanted)) }
-    // Each second, and at once when someone else is chosen: getting closer is worked out anew for them.
-    LaunchedEffect(ui.chat, wanted) {
+    // Each second, and at once when someone else is chosen (getting closer is worked out anew for them) or a path is turned on or off.
+    val drawnPaths = ui.paths.value
+    LaunchedEffect(ui.chat, wanted, drawnPaths) {
         var chosen = view.chosen
         while (true) {
             var next = look(wanted)
@@ -165,7 +168,14 @@ internal fun LocationMapScreen(
     val here = markers.firstOrNull { it.user.isEmpty() }?.place
     val there = view.chosen?.let { c -> markers.firstOrNull { it.user == c }?.place }
     val meeting = meet?.takeIf { it.on }
-    val colors = colorsOf(meeting?.people.orEmpty().map { it.user }.sorted(), hues)
+    val onMap = markers.map { it.user }
+    val colors = colorsOf((onMap + meeting?.people.orEmpty().map { it.user }).distinct(), hues)
+    LaunchedEffect(hand, onMap.toSet()) { hand.lost(onMap.toSet()) }
+    // Their face or row: they are in the middle, and the arrow and Navigate are for them.
+    val tap = { user: String ->
+        if (user.isNotEmpty()) chosenRow = user
+        hand.tap(user)
+    }
     // A spot of the map held, to meet there.
     var held by remember(ui.chat) { mutableStateOf<TrailPoint?>(null) }
     if (held != null && meeting?.canMove != true) held = null
@@ -181,10 +191,16 @@ internal fun LocationMapScreen(
             flag = meeting?.point, held = held, onHold = if (meeting?.canMove == true) ({ held = it }) else null,
             meetHere = { held = null; ui.meetHere(it) },
             live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
-            hand = hand, onEdge = { user -> if (group && user.isNotEmpty()) chosenRow = user },
+            hand = hand, onFace = tap, colorOf = { user -> colors[user].takeIf { user in view.sharers } },
         )
         // Over the card, at the right in every language, as the scale is at the left.
-        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
+        Row(
+            Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp),
+            horizontalArrangement = Arrangement.Absolute.Right, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FitEveryone(hand)
+            if (view.sharers.isNotEmpty()) PathsButton(view.anyPath, Modifier.absolutePadding(left = 8.dp)) { ui.setPaths(ui.paths.value.all(view.sharers)) }
+        }
         Row(
             Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +239,7 @@ internal fun LocationMapScreen(
             }
             if (meeting != null) {
                 if (meeting.nearest != null) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LibraryColors.Muted.copy(alpha = 0.2f))
-                MeetCard(ui, meeting, colors, noMaps)
+                MeetCard(ui, meeting, colors, noMaps, tap)
                 if (shareToo != null && MeetView.canJoin(ui.chat, null, ui.state.value)) MeetButton(stringResource(R.string.location_meet_join), "location-meet-join-map", Modifier.padding(top = 8.dp), onClick = shareToo)
                 return@Column
             }
@@ -234,8 +250,10 @@ internal fun LocationMapScreen(
             Column(Modifier.heightIn(max = 232.dp).verticalScroll(rememberScrollState())) {
                 view.people.forEach { person ->
                     PersonRow(
-                        person, chosen = group && person.user.isNotEmpty() && person.user == view.chosen,
-                        choose = if (group && person.user.isNotEmpty()) ({ chosenRow = person.user }) else null,
+                        // Whom the map follows; else, in a group, whom the arrow is for.
+                        person, chosen = person.user == (hand.following ?: view.chosen.takeIf { group }),
+                        choose = if (person.user in onMap) ({ tap(person.user) }) else null,
+                        color = colors[person.user] ?: LocationTeal, path = { ui.setPaths(ui.paths.value.toggled(person.user)) },
                         shareToo = shareToo?.takeIf { person.canShare },
                     )
                 }
@@ -290,7 +308,7 @@ private fun Head(head: MapHead, canNavigate: Boolean, here: Place?, navigate: ()
 }
 
 @Composable
-private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?, shareToo: (() -> Unit)?) {
+private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?, color: Color, path: () -> Unit, shareToo: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().clip(LibraryShapes.Tile)
             .then(if (chosen) Modifier.background(LocationTeal.copy(alpha = 0.16f)) else Modifier)
@@ -316,6 +334,28 @@ private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?,
             )
         }
         if (shareToo != null) CardButton(stringResource(R.string.location_share_too), LocationTeal, Color.White, "location-share-too", shareToo)
+        val drawn = person.path
+        if (drawn != null) {
+            val words = stringResource(R.string.location_path_toggle, name)
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).toggleable(drawn, role = Role.Switch) { path() }.semantics { contentDescription = words }
+                    .testTag("location-path-toggle-${person.user.ifEmpty { "me" }}"),
+                contentAlignment = Alignment.Center,
+            ) { PathMark(if (drawn) color else LibraryColors.Muted, drawn) }
+        }
+    }
+}
+
+/** Everyone's whole path on or off. */
+@Composable
+private fun PathsButton(on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.heightIn(min = 48.dp).shadow(4.dp, LibraryShapes.Pill).background(LibraryColors.Raised, LibraryShapes.Pill).clip(LibraryShapes.Pill)
+            .toggleable(on, role = Role.Switch) { onClick() }.testTag("location-map-paths").padding(start = 12.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PathMark(if (on) liveInk else LibraryColors.Muted, on)
+        Text(stringResource(R.string.location_map_paths), color = if (on) LibraryColors.OnBackground else LibraryColors.Muted, style = LibraryType.Caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

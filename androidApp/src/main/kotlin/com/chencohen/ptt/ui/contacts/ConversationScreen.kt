@@ -653,14 +653,13 @@ private fun ConversationScreenIn(
                 }
             }
         }
-        // Who shares their location live, on a strip of the map (2026-12-31, hen; docs/screens/location.md); the app's own chat only.
+        // Who shares their location live, with Open map and Stop or Start sharing (2026-12-31, hen; docs/screens/location.md); the app's own chat only.
         if (split == null && stage == null && !embedded) Box(
-            // Over the messages: its shadow falls on them.
             Modifier.fillMaxWidth().zIndex(1f)
-                // The call at the top of the app hangs under this (CallTop): the header, or the strip under it.
+                // The call at the top of the app hangs under this (CallTop): the header, or the banner under it.
                 .onGloballyPositioned { com.chencohen.ptt.ui.live.CallTopRoom.chatLine = (it.positionInWindow().y + it.size.height) / navDensity.density }
                 .graphicsLayer { if (talkMove != null && pageMove != null) translationY = 40.dp.toPx() * (1f - pageMove.shown) },
-        ) { com.chencohen.ptt.ui.location.LocationBannerStrip(keyboard = { keyboardRoom.target() }, hidden = pageSheet != null || threadSheet != null) }
+        ) { com.chencohen.ptt.ui.location.LocationBannerRow(hidden = pageSheet != null || threadSheet != null) }
         // From here on, in parts of their own (Isolated): the screen in one method was too big for Android to compile
         // (ART's limit is 10,000 instructions; it was 21,584), so it always ran interpreted.
         Isolated {

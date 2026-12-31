@@ -576,7 +576,7 @@ internal fun ChatRoute(
     }
 }
 
-/** A chat's locations: what its parts act with ([ui]), its map and its sheet ([map]: the message it was opened from, "" the strip under the header, null closed). */
+/** A chat's locations: what its parts act with ([ui]), its map and its sheet ([map]: the message it was opened from, "" the banner under the header, null closed). */
 private class ChatLocations(
     val ui: com.chencohen.ptt.ui.location.LocationUi,
     val map: String?,
@@ -647,13 +647,13 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
     }
     val messagesNow = rememberUpdatedState(messages)
     val shares = remember(chat) { androidx.compose.runtime.derivedStateOf { messagesNow.value().filter { it.location?.wasLive == true } } }
-    // The strip under the header, a line since it was folded: one choice for every chat.
-    val folded = remember(messaging) { messaging.state.map { it.talkSettings.locationBannerFolded }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings.locationBannerFolded })
+    // Whose paths the live map draws: one choice for every chat.
+    val drawn = remember(messaging) { messaging.state.map { it.talkSettings.locationPaths }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings.locationPaths })
     val roads = messaging.roads.collectAsStateWithLifecycle()
     val ends = remember(chat, messaging) { messaging.state.map { com.chencohen.ptt.location.LocationRules.ends(it, chat) }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(chat, messaging) { com.chencohen.ptt.location.LocationRules.ends(messaging.state.value, chat) })
-    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, folded, roads, ends) {
+    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, drawn, roads, ends) {
         com.chencohen.ptt.ui.location.LocationUi(
             chat = chat, state = state, clock = clock, nameOf = nameOf,
             send = { start(0) },
@@ -674,8 +674,9 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             looksAt = { id, on -> messaging.looksAtLocation(id, on) },
             shares = shares,
             keptPaths = messaging::keptBubblePaths, makePaths = messaging::makeBubblePaths, looksAtPaths = messaging::lookAtLocationPaths,
-            folded = folded,
-            fold = { host.now.onTalkSettings(messaging.state.value.talkSettings.copy(locationBannerFolded = it)) },
+            writable = canWrite,
+            paths = drawn,
+            setPaths = { host.now.onTalkSettings(messaging.state.value.talkSettings.copy(locationPaths = it)) },
             meet = { messaging.meet(chat) },
             meetHere = { messaging.meetHere(chat, it) },
             meetBest = { messaging.bestMeetingPoint(chat) },

@@ -288,7 +288,7 @@ private fun TimeBar(part: Float, clock: String, playing: Boolean, play: () -> Un
     }
 }
 
-/** Each one's line: their colour in the chat, mine my bubbles'. In a group with no colours chosen, each a different one. */
+/** Each one's line: their colour in the chat, mine my bubbles'. In a group with no colours chosen, each a different one, the same wherever the same people are drawn. */
 @Composable
 internal fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, Color> {
     val mine = LibraryColors.MineLine
@@ -296,7 +296,7 @@ internal fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, 
     val theirs = if (LibraryColors.TheirLine == LibraryColors.Accent) liveInk else LibraryColors.TheirLine
     val group = LocalLocation.current?.let { Group.idOf(it.chat) != null } == true
     return remember(users, hues, mine, theirs, group) {
-        users.withIndex().associate { (i, user) -> user to (if (user.isEmpty()) mine else hues[user]?.let(::chatHueLine) ?: if (group) chatHueLine(i) ?: theirs else theirs) }
+        (users + "").distinct().sorted().withIndex().associate { (i, user) -> user to (if (user.isEmpty()) mine else hues[user]?.let(::chatHueLine) ?: if (group) chatHueLine(i) ?: theirs else theirs) }
     }
 }
 

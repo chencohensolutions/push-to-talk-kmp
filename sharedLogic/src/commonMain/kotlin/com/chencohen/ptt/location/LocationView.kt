@@ -111,53 +111,77 @@ data class HowExact(val metres: Int, val vague: Boolean) {
 }
 
 /**
- * The map under the chat's header while anyone in it shares live, I too (2026-12-31, hen: "show a banner when any of the
- * members is sharing and tap it will open the map to show all members on map", a strip of the real map).
+ * The row under the chat's header while anyone in it shares live, I too (2026-12-31, hen: "show only banner with open map
+ * and stop sharing or start sharing. and all the faces that share"; until then a strip of the map).
  */
 data class LocationBanner(
-    /** Everyone who shares, and my own place when this phone knows it (not [MapMarker.live] while I don't share: a dot). */
-    val markers: List<MapMarker>,
     /** By user, the first to begin first, "" me last. */
     val sharers: List<String>,
     /** The one nearest to me, and how far; null: nobody else, or my place isn't known. */
     val nearest: Near?,
+    val button: Button,
 ) {
     data class Near(val user: String, val away: HowFar)
 
+    /** The button at its end. */
+    enum class Button {
+        /** I share there from this phone. */
+        STOP,
+        START,
+
+        /** Start was tapped: my place is being found. */
+        STARTING,
+
+        /** I can't write there, or share from another phone of mine, which alone can stop it. */
+        NONE,
+    }
+
+    /** The first [faces] of [sharers] that fit, but always me when I share and two fit. */
+    fun faces(faces: Int): List<String> = when {
+        faces >= sharers.size -> sharers
+        faces >= 2 && sharers.last().isEmpty() -> sharers.take(faces - 1) + ""
+        else -> sharers.take(faces)
+    }
+
     companion object {
         /** Null: nobody shares there. */
-        fun of(chat: String, state: LocationState, now: Long): LocationBanner? {
+        fun of(chat: String, state: LocationState, now: Long, canWrite: Boolean): LocationBanner? {
             // One face for each, also when they share from two phones: where they were heard last.
             val others = state.others(chat, now).groupBy { it.user }.map { (_, theirs) -> theirs.maxBy { it.heardAt } }
-            val mine = state.shares.values.filter { it.chat == chat && it.mine && it.until > now }.maxByOrNull { it.heardAt }
-            if (others.isEmpty() && mine == null) return null
+            val mine = state.shares.values.any { it.chat == chat && it.mine && it.until > now }
+            if (others.isEmpty() && !mine) return null
             val here = state.hereNow(now)
-            val me = (here ?: mine?.place)?.let { MapMarker("", it, emptyList(), live = mine != null) }
             return LocationBanner(
-                others.map { MapMarker(it.user, Glide.of(it, now), emptyList(), live = true) } + listOfNotNull(me),
-                others.map { it.user } + if (mine != null) listOf("") else emptyList(),
+                others.map { it.user } + if (mine) listOf("") else emptyList(),
                 if (here == null) null else others.map { it.user to Geo.metres(here, it.place) }.minByOrNull { it.second }?.let { (user, metres) -> Near(user, HowFar.of(metres)) },
+                when {
+                    (state.mine[chat]?.until ?: 0) > now -> Button.STOP
+                    mine || !canWrite -> Button.NONE
+                    chat in state.finding -> Button.STARTING
+                    else -> Button.START
+                },
             )
         }
     }
 }
 
-/** The banner's two heights: the strip of the map, or one line. Sizes in dp. */
-object BannerFold {
-    const val STRIP = 104
-    const val LINE = 40
-
-    /** Three messages of a line each: less of the chat than that isn't left over the keyboard. */
-    const val LEAST_CHAT = 168
-
-    /** A flick faster than this decides alone, in dp a second. */
-    private const val FLICK = 300f
-
-    /** Whether the line shows: folded by hand ([folded]), or the keyboard is up and the strip leaves [chat] too little. */
-    fun line(folded: Boolean, keyboard: Boolean, chat: Float): Boolean = folded || (keyboard && chat < LEAST_CHAT)
-
-    /** Let go with [open] of the way from the line (0) to the strip (1) open, moving at [speed] (down is more): whether it folds. */
-    fun folds(open: Float, speed: Float): Boolean = if (speed > FLICK) false else if (speed < -FLICK) true else open < 0.5f
+/** What of the banner fits its width: [faces] of those who share, [more] as "+3", Open map in [words] or as its icon, and the [line]. */
+data class BannerFit(val faces: Int, val more: Int, val words: Boolean, val line: Boolean) {
+    companion object {
+        /**
+         * The buttons stay first, then the faces, as many as fit, then the line, which stands whole or not at all. Open map is
+         * its icon alone where its words would leave no room for one face. All sizes in one unit: [width] is the row's
+         * without its margins, a face is [face] wide and each next one [step] further; [plus], [line], [open], [icon] and
+         * [action] (0: none) are what "+3", the line and the buttons take with the room beside them.
+         */
+        fun of(width: Float, count: Int, face: Float, step: Float, plus: Float, line: Float, open: Float, icon: Float, action: Float): BannerFit {
+            fun wide(faces: Int) = face + (faces - 1) * step + if (faces < count) plus else 0f
+            val words = width - action - open >= wide(1)
+            val room = width - action - if (words) open else icon
+            val faces = (count downTo 1).firstOrNull { wide(it) <= room } ?: 1
+            return BannerFit(faces, count - faces, words, line > 0 && faces == count && wide(faces) + line <= room)
+        }
+    }
 }
 
 /** Whose face in a chat's header wears the pin: everyone who shares live there now, "" me (2026-12-31, hen). */
@@ -235,6 +259,8 @@ data class MapPerson(
     val line: PersonLine,
     /** Me, not sharing here: Share too stands on my row. */
     val canShare: Boolean = false,
+    /** Whether their whole path is drawn; null: they don't share live, so there is none to turn on or off. */
+    val path: Boolean? = null,
 ) {
     val exact: HowExact? get() = HowExact.of(place)
 }
@@ -276,6 +302,8 @@ sealed interface MapHead {
 data class MapMarker(val user: String, val place: Place, val trail: List<TrailPoint>, val live: Boolean,
     /** The point of [trail] its dots are counted from: they stay where they are while older ones come before them. */
     val anchor: Int = 0,
+    /** [trail] is their whole path, drawn as a line in their colour; else the last of the way, dotted. */
+    val whole: Boolean = false,
 )
 
 /**
@@ -283,12 +311,18 @@ data class MapMarker(val user: String, val place: Place, val trail: List<TrailPo
  * it shows the one location [message] it was opened from.
  */
 data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPerson>, val head: MapHead, val chosen: String?, val target: Place?, val anyLive: Boolean) {
+    /** Whose paths can be turned on and off. */
+    val sharers: List<String> get() = people.filter { it.path != null }.map { it.user }
+
+    /** Whether any path is drawn: how the button for all of them looks. */
+    val anyPath: Boolean get() = people.any { it.path == true }
+
     companion object {
         /**
          * [others]: the chat's other people. [wanted]: the row tapped last. [closing] keeps the last ten seconds'
-         * distances to the one chosen between calls: forget it when [chosen] changes.
+         * distances to the one chosen between calls: forget it when [chosen] changes. [paths]: whose whole path is drawn.
          */
-        fun of(chat: String, others: List<String>, message: TextMessage?, wanted: String?, state: LocationState, now: Long, closing: Closing): LocationMapView {
+        fun of(chat: String, others: List<String>, message: TextMessage?, wanted: String?, state: LocationState, now: Long, closing: Closing, paths: MapPaths = MapPaths()): LocationMapView {
             val group = com.chencohen.ptt.messaging.Group.idOf(chat) != null
             // One face for each, also when they share from two phones: where they were heard last.
             val sharing = state.others(chat, now).groupBy { it.user }.map { (_, theirs) -> theirs.maxBy { it.heardAt } }
@@ -298,8 +332,8 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
             val old = message?.location?.takeIf { !message.deleted && !it.live(now) }
             val oldUser = if (message == null || message.outgoing) "" else message.author ?: message.user
             val oldMarker = old?.takeIf { sharing.none { s -> s.user == oldUser } }?.let { MapMarker(oldUser, it.place, it.trail, live = false) }
-            val markers = listOfNotNull(oldMarker) + sharing.map { marker(it.user, Glide.of(it, now), it, state) } +
-                listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { marker("", it, mine?.let { m -> state.shares[m.id] }, state) })
+            val markers = listOfNotNull(oldMarker) + sharing.map { marker(it.user, Glide.of(it, now), it, state, paths) } +
+                listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { marker("", it, mine?.let { m -> state.shares[m.id] }, state, paths) })
             val theirs = markers.filter { it.user.isNotEmpty() }
             val chosen = theirs.firstOrNull { it.user == wanted } ?: theirs.firstOrNull { it.live } ?: theirs.firstOrNull()
             // My own old place opened by itself: Navigate goes back to it.
@@ -318,17 +352,18 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
                 mine != null -> MapHead.OnlyMe(if (group) null else chat)
                 else -> MapHead.Nobody
             }
-            val rows = sharing.map { MapPerson(it.user, it.place, line(it.place, it.heardAt, now)) } +
+            val rows = sharing.map { MapPerson(it.user, it.place, line(it.place, it.heardAt, now), path = paths.shows(it.user)) } +
                 // One to one, the other is there even when they don't share.
                 (if (!group && sharing.isEmpty() && mine != null) others.map { MapPerson(it, null, PersonLine.SeesMine) } else emptyList()) +
-                listOf(MapPerson("", here, if (mine == null) PersonLine.NotShared else if (here == null) PersonLine.Still else line(here, here.at, now), canShare = mine == null && chat !in state.finding))
+                listOf(MapPerson("", here, if (mine == null) PersonLine.NotShared else if (here == null) PersonLine.Still else line(here, here.at, now), canShare = mine == null && chat !in state.finding, path = if (mine == null) null else paths.shows("")))
             return LocationMapView(markers, rows, head, chosen?.user, target, sharing.isNotEmpty() || mine != null)
         }
 
-        /** [user]'s face at [place], with the way of their live [share]. */
-        private fun marker(user: String, place: Place, share: LiveShare?, state: LocationState): MapMarker {
-            val way = share?.let { state.ways[it.id] }
-            return MapMarker(user, place, way?.points ?: share?.trail.orEmpty(), live = share != null, anchor = way?.anchor ?: 0)
+        /** [user]'s face at [place], with their live [share]'s whole path, or the last of its way. */
+        private fun marker(user: String, place: Place, share: LiveShare?, state: LocationState, paths: MapPaths): MapMarker {
+            val whole = share != null && paths.shows(user)
+            val way = share?.takeIf { whole }?.let { state.ways[it.id] }
+            return MapMarker(user, place, way?.points ?: share?.trail.orEmpty(), live = share != null, anchor = way?.anchor ?: 0, whole = whole)
         }
 
         private fun line(place: Place, heardAt: Long, now: Long): PersonLine = when {
