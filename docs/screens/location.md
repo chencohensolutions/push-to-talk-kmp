@@ -16,8 +16,14 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
   and in groups. **A tap sends at once**, with no map to confirm. The first time Android asks to allow location ("While
   using the app"), and the send goes on by itself once allowed. Refused: "Location isn't allowed. Nothing was sent."
 - A place younger than 2 minutes goes at once; else one is waited for up to 10 s ("Finding your place…" over the writing
-  line, `location-finding`), then "Your place couldn't be found. Nothing was sent." For 10 s after, a clearly sharper place
-  replaces it in the same message. When only the approximate location is allowed, that goes, and the message says how exact it is.
+  line, `location-finding`), then "Your place couldn't be found. Nothing was sent." When only the approximate location is allowed, that goes, and the message says how exact it is.
+- **It gets better for a minute** (2026-12-31, hen: "keep it live for a minute to gain more accuracy over time"; it was 10 s). The
+  same message's place is replaced when a fix is clearly more exact (its circle at least a fifth smaller) or I have really moved (5 m at least, and
+  further than both can be wrong), at most every 3 s (`LocationRules.better`). It ends sooner once it is 5 m exact and 10 s brought
+  nothing better, when it goes live (which goes on from there), or when it is deleted. My bubble says "Exact to 12 m · improving"
+  and its circle shrinks; theirs just moves. It is no live share: no path, pin, header line or options row. The places in between go
+  only to the phones connected now; the one it stays with waits for a phone that is off. Leaving the app doesn't end it:
+  `LocationService` runs from the tap, silent, "Finding your exact place", which Android shows only after about 10 s and which goes by itself.
 - **My bubble**: a small map with my face, a circle as big as the accuracy, "I'm here" and "Exact to 12 m". A location can't
   be edited; it can be deleted, reacted to and replied to. In a chat with Private on it is covered as any private message.
 - **Keep sharing** (`location-keep`): under it for 60 s while it is my newest message: 15 min, 1 hour, 8 hours

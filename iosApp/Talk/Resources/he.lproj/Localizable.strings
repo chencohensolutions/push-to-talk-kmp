@@ -2105,6 +2105,7 @@
 "location_stop" = "עצירה";
 "location_same_place" = "באותו מקום · נעצר בעוד %1$@";
 "location_keep_going" = "להמשיך";
+"location_exact_improving" = "מדויק עד %1$ld מ׳ · משתפר";
 "location_finding" = "איתור המקום שלך…";
 "location_sheet_title" = "המיקום שלי משותף עם %1$@";
 "location_sheet_left" = "עוד %1$@ · נעצר ב־%2$@";
@@ -2117,6 +2118,7 @@
 "location_stop_home_body" = "כשהטלפון מתחבר לרשת האלחוטית של הבית";
 "location_notice_channel" = "שיתוף המיקום שלי";
 "location_notice_title" = "המיקום שלך משותף עם %1$@";
+"location_notice_improving" = "איתור המקום המדויק שלך";
 "location_notice_left" = "עוד %1$@ · נעצר לבד ב־%2$@";
 "location_denied" = "אין הרשאת מיקום. דבר לא נשלח.";
 "location_not_found" = "לא הצלחנו למצוא את המקום שלך. דבר לא נשלח.";

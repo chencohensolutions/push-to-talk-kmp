@@ -60,6 +60,24 @@ class LocationRulesTest {
     }
 
     @Test
+    fun aSentPlaceGivesWayToABetterOne() {
+        val sent = spot(0.0, accuracy = 10f, at = 1_000)
+        assertTrue(LocationRules.better(spot(0.0, accuracy = 7f, at = 2_000), sent))
+        assertFalse(LocationRules.better(spot(3.0, accuracy = 9f, at = 2_000), sent), "a fix that moves about")
+        assertFalse(LocationRules.better(spot(19.0, accuracy = 10f, at = 2_000), sent), "both may be wrong by that much")
+        assertTrue(LocationRules.better(spot(21.0, accuracy = 10f, at = 2_000), sent), "I walked on")
+        assertFalse(LocationRules.better(spot(21.0, accuracy = 30f, at = 2_000), sent), "too vague to say so")
+        assertFalse(LocationRules.better(spot(21.0, accuracy = 10f, at = 500), sent), "older")
+        assertFalse(LocationRules.better(spot(4.0, accuracy = 1f, at = 2_000), spot(0.0, accuracy = 1f, at = 1_000)), "a step")
+        // Good enough only once it was read again later.
+        val good = spot(0.0, accuracy = 5f, at = 1_000)
+        assertFalse(LocationRules.goodEnough(good, 1_000, spot(1.0, accuracy = 5f, at = 10_000)))
+        assertTrue(LocationRules.goodEnough(good, 1_000, spot(1.0, accuracy = 5f, at = 11_000)))
+        assertFalse(LocationRules.goodEnough(sent, 1_000, spot(1.0, accuracy = 10f, at = 50_000)))
+        assertFalse(LocationRules.goodEnough(spot(0.0, accuracy = 0f), 0, spot(0.0, at = 50_000)), "how exact isn't known")
+    }
+
+    @Test
     fun placesGoByMovingByTimeAndByWhoWatches() {
         val here = spot(0.0)
         assertTrue(LocationRules.due(null, 0, here, false, 0))

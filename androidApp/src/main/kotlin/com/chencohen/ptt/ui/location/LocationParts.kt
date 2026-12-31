@@ -3,6 +3,7 @@ package com.chencohen.ptt.ui.location
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -193,12 +194,15 @@ internal fun LocationContent(message: TextMessage) {
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val muted = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
     val user = if (mine) "" else message.author ?: message.user
+    // Its circle shrinks as the place gets better in the minute after it went.
+    val accuracy by animateFloatAsState(bubble.place.accuracy, tween(600), label = "accuracy")
+    val drawn = if (bubble.live || bubble.ended) bubble.place else bubble.place.copy(accuracy = accuracy)
     Column(Modifier.width(BUBBLE_MAP_WIDTH).testTag("location-bubble")) {
         Box(Modifier.clip(RoundedCornerShape(13.dp))) {
             PlacesDrawing(
-                markers = listOf(MapMarker(user, bubble.place, bubble.trail, live = !bubble.ended)),
+                markers = listOf(MapMarker(user, drawn, bubble.trail, live = !bubble.ended)),
                 width = BUBBLE_MAP_WIDTH, height = BUBBLE_MAP_HEIGHT,
-                face = 36.dp, top = 40.dp, bottom = 4.dp, least = maxOf(120.0, bubble.place.accuracy * 3.0),
+                face = 36.dp, top = 40.dp, bottom = 4.dp, least = maxOf(120.0, drawn.accuracy * 3.0),
                 whole = true, scale = false,
                 // Its last place, no longer true: grey.
                 modifier = if (bubble.ended) Modifier.alpha(0.55f) else Modifier,
@@ -213,7 +217,7 @@ internal fun LocationContent(message: TextMessage) {
         }
         val second = when (val line = bubble.line) {
             BubbleLine.None -> null
-            is BubbleLine.Exact -> stringResource(R.string.location_exact, line.metres)
+            is BubbleLine.Exact -> stringResource(if (line.improving) R.string.location_exact_improving else R.string.location_exact, line.metres)
             is BubbleLine.From ->
                 if (line.exact > 0) stringResource(R.string.location_away_exact, distanceWords(line.away), line.exact) else stringResource(R.string.location_away, distanceWords(line.away))
             is BubbleLine.StopsAt -> stringResource(R.string.location_stops_at, clockTime(ui?.here(line.at) ?: line.at))

@@ -32,6 +32,9 @@ import kotlinx.coroutines.launch
  * coming with the screen off, and its notification says who it is shared with and how long is left, with Stop; before it
  * stops by itself for being in the same place it counts down, with Keep going (the chat itself doesn't show that). What goes
  * out, and when it ends, is the shared logic's (LocationSharing); this ends with the last share.
+ *
+ * A location just sent, not live, runs it too for the minute its place still gets better (2026-12-31, hen): Android gives an
+ * app off the screen no place otherwise. Its notification says only that, and goes by itself.
  */
 class LocationService : Service() {
     private var watching: Job? = null
@@ -43,10 +46,7 @@ class LocationService : Service() {
         lastStart = startId
         val app = application as TalkApp
         // In the foreground before anything else, even if the share ended already: Android requires it.
-        try {
-            startForeground(ID, base(this).setContentTitle(getString(R.string.location_notice_channel)).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        } catch (e: Exception) {
-            Log.w(TAG, "can't run in the foreground: the share goes on while the app does", e)
+        if (!front(if (locationState(app).value.mine.isEmpty()) improving() else sharing())) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -57,12 +57,19 @@ class LocationService : Service() {
         watching = app.scope.launch(Dispatchers.Main) {
             // Again when a share begins, ends or gets longer, or a countdown starts or stops; each second while one runs,
             // else twice a minute for the time left.
-            locationState(app).map { s -> s.mine.values.map { Shown(it.chat, it.until, it.stopsAt) } }.distinctUntilChanged().collectLatest { shares ->
-                if (shares.isEmpty()) {
+            var live = false
+            locationState(app).map { s -> s.reads to s.mine.values.map { Shown(it.chat, it.until, it.stopsAt) } }.distinctUntilChanged().collectLatest { (reads, shares) ->
+                if (!reads) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf(lastStart)
                     return@collectLatest
                 }
+                // From one to the other through the service: a notification held back shows now that where I am goes out live.
+                if (live != shares.isNotEmpty()) {
+                    live = shares.isNotEmpty()
+                    front(if (live) sharing() else improving())
+                }
+                if (!live) return@collectLatest
                 while (true) {
                     val state = locationState(app).value
                     val notice = ShareNotice.of(state, System.currentTimeMillis() + state.clock)
@@ -73,6 +80,30 @@ class LocationService : Service() {
         }
         return START_NOT_STICKY
     }
+
+    /** Runs in the foreground with [notification]; false: Android doesn't let it, and the place is read only while the app is there. */
+    private fun front(notification: Notification): Boolean = try {
+        startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "can't run in the foreground: my place goes on while the app does", e)
+        false
+    }
+
+    /** Until [show] says with whom. */
+    private fun sharing() = base(this).setContentTitle(getString(R.string.location_notice_channel)).build()
+
+    /** Finding my exact place: Android may hold it back for its ten seconds, so one that is done by then never shows. */
+    private fun improving() = base(this)
+        .setContentTitle(getString(R.string.location_notice_improving))
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+        .setContentIntent(
+            PendingIntent.getActivity(
+                this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+        .build()
 
     private data class Shown(val chat: String, val until: Long, val stopsAt: Long)
 
@@ -131,12 +162,12 @@ class LocationService : Service() {
         private const val ACTION_KEEP = "com.chencohen.ptt.KEEP_LOCATION_GOING"
         private const val EXTRA_CHAT = "chat"
 
-        /** Starts the service when a share of mine begins (a tap in the app, so Android lets it start). */
+        /** Starts the service when a location of mine is found and sent, or goes live (a tap in the app, so Android lets it start). */
         fun watch(app: TalkApp) {
             app.getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.location_notice_channel), NotificationManager.IMPORTANCE_LOW))
             app.scope.launch {
-                locationState(app).map { s -> s.mine.isNotEmpty() }.distinctUntilChanged().collect { going ->
+                locationState(app).map { s -> s.reads }.distinctUntilChanged().collect { going ->
                     if (!going) return@collect
                     runCatching { app.startForegroundService(Intent(app, LocationService::class.java)) }
                         .onFailure { Log.w(TAG, "no location service", it) }

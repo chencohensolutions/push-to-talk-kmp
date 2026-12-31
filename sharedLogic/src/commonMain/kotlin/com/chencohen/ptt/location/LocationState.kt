@@ -50,7 +50,7 @@ data class LocationState(
     val here: Place? = null,
     /** The chats a location is being found and sent in. */
     val finding: Set<String> = emptySet(),
-    /** My locations just sent, which a sharper place still replaces, by message. */
+    /** My locations just sent, which a better place still replaces ([LocationRules.SHARPEN_MS]), by message. */
     val sharpening: Set<String> = emptySet(),
     /** The chat whose map is open here. */
     val map: String? = null,
@@ -65,6 +65,9 @@ data class LocationState(
 
     /** Where I am, to say how far a location that isn't live is ([LocationRules.BESIDE_MS]). */
     fun hereBeside(now: Long): Place? = here?.takeIf { now - it.at < LocationRules.BESIDE_MS }
+
+    /** This phone's place is read for something of mine, which goes on with the app off the screen too: Android asks for a notification then. */
+    val reads: Boolean get() = mine.isNotEmpty() || finding.isNotEmpty() || sharpening.isNotEmpty()
 
     /** The others who share live in [chat], the first to begin first. */
     fun others(chat: String, now: Long): List<LiveShare> = shares.values.filter { it.chat == chat && !it.mine && it.until > now }.sortedWith(compareBy({ it.since }, { it.id }))

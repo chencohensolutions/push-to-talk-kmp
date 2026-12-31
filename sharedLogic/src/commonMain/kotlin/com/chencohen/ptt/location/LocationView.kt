@@ -21,8 +21,8 @@ sealed interface BubbleTag {
 sealed interface BubbleLine {
     data object None : BubbleLine
 
-    /** "Exact to 12 m". */
-    data class Exact(val metres: Int) : BubbleLine
+    /** "Exact to 12 m"; [improving]: mine, just sent, and a better place still replaces it. */
+    data class Exact(val metres: Int, val improving: Boolean = false) : BubbleLine
 
     /** Theirs, not live: "1.2 km from you · exact to 5 m" ([exact] 0: how exact isn't known). */
     data class From(val away: HowFar, val exact: Int) : BubbleLine
@@ -62,7 +62,7 @@ data class LocationBubble(
             val line = when {
                 live && mine -> BubbleLine.StopsAt(location.until)
                 over > 0 -> if (location.why == StopWhy.NONE) BubbleLine.None else BubbleLine.Stopped(location.why)
-                mine -> exact(place)
+                mine -> exact(place, improving = message.id in state.sharpening)
                 else -> {
                     val away = (if (live) state.hereNow(now) else state.hereBeside(now))?.let { HowFar.of(Geo.metres(it, place)) }
                     if (live) BubbleLine.Away(away, ((now - (share?.heardAt ?: message.shownAt)).coerceAtLeast(0) / 60_000).toInt())
@@ -84,7 +84,7 @@ data class LocationBubble(
             )
         }
 
-        private fun exact(place: Place): BubbleLine = metresOf(place).let { if (it > 0) BubbleLine.Exact(it) else BubbleLine.None }
+        private fun exact(place: Place, improving: Boolean = false): BubbleLine = metresOf(place).let { if (it > 0) BubbleLine.Exact(it, improving) else BubbleLine.None }
 
         /** How exact [place] is, in whole metres; 0: not known. */
         private fun metresOf(place: Place): Int = if (place.accuracy > 0) kotlin.math.ceil(place.accuracy).toInt() else 0

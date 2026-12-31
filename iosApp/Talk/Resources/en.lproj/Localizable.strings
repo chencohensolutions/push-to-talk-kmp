@@ -2106,6 +2106,7 @@
 "location_stop" = "Stop";
 "location_same_place" = "Same place · stops in %1$@";
 "location_keep_going" = "Keep going";
+"location_exact_improving" = "Exact to %1$ld m · improving";
 "location_finding" = "Finding your place…";
 "location_sheet_title" = "My location is shared with %1$@";
 "location_sheet_left" = "%1$@ left · stops at %2$@";
@@ -2118,6 +2119,7 @@
 "location_stop_home_body" = "When the phone joins the home Wi-Fi";
 "location_notice_channel" = "Sharing my location";
 "location_notice_title" = "Your location is shared with %1$@";
+"location_notice_improving" = "Finding your exact place";
 "location_notice_left" = "%1$@ left · stops by itself at %2$@";
 "location_denied" = "Location isn’t allowed. Nothing was sent.";
 "location_not_found" = "Your place couldn’t be found. Nothing was sent.";

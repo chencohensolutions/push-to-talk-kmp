@@ -22,6 +22,9 @@ class LocationViewTest {
         val mine = LocationBubble.of(message(true, shared), LocationState(), now)!!
         assertEquals(BubbleTitle.IM_HERE, mine.title)
         assertEquals(BubbleLine.Exact(12), mine.line)
+        val improving = LocationState(sharpening = setOf("l"))
+        assertEquals(BubbleLine.Exact(12, improving = true), LocationBubble.of(message(true, shared), improving, now)!!.line)
+        assertTrue(improving.reads && !LocationState(here = spot(0.0)).reads)
         assertEquals(BubbleTag.None, mine.tag)
         val theirs = message(false, shared, at = now - 5 * min)
         assertEquals(BubbleLine.Exact(12), LocationBubble.of(theirs, LocationState(), now)!!.line, "my own place isn't known, and isn't asked for")

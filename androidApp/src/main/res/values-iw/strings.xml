@@ -2276,6 +2276,7 @@
     <string name="location_stop">עצירה</string>
     <string name="location_same_place">באותו מקום · נעצר בעוד %1$s</string>
     <string name="location_keep_going">להמשיך</string>
+    <string name="location_exact_improving">מדויק עד %1$d מ׳ · משתפר</string>
     <string name="location_finding">איתור המקום שלך…</string>
     <string name="location_sheet_title">המיקום שלי משותף עם %1$s</string>
     <string name="location_sheet_left">עוד %1$s · נעצר ב־%2$s</string>
@@ -2288,6 +2289,7 @@
     <string name="location_stop_home_body">כשהטלפון מתחבר לרשת האלחוטית של הבית</string>
     <string name="location_notice_channel">שיתוף המיקום שלי</string>
     <string name="location_notice_title">המיקום שלך משותף עם %1$s</string>
+    <string name="location_notice_improving">איתור המקום המדויק שלך</string>
     <string name="location_notice_left">עוד %1$s · נעצר לבד ב־%2$s</string>
     <string name="location_denied">אין הרשאת מיקום. דבר לא נשלח.</string>
     <string name="location_not_found">לא הצלחנו למצוא את המקום שלך. דבר לא נשלח.</string>

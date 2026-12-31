@@ -133,15 +133,105 @@ class LocationSharingTest {
         assertEquals(6f, dana.chat("hen").single().location?.place?.accuracy)
         assertEquals(6f, hen.chat("dana").single().location?.place?.accuracy)
         assertEquals(PushKind.NONE, server.pushKinds.last(), "and that never does")
-        assertFalse(server.ephemeral.last(), "a phone that is off gets it later")
-        // Ten seconds later it stays as it is, and this phone's place isn't read any more.
-        advanceTimeBy(10_000)
+        assertTrue(server.ephemeral.last(), "only to a phone connected now")
+        // A minute later it stays as it is, and this phone's place isn't read any more.
+        advanceTimeBy(56_000)
+        assertEquals(1_000L, hen.location.need.everyMs)
+        assertTrue(hen.location.reads)
+        advanceTimeBy(3_000)
+        assertFalse(server.ephemeral.last(), "a phone that is off gets the last one later")
+        val told = server.accepted.size
         hen.at(spot(3.0, accuracy = 2f))
         advanceTimeBy(5_000)
         assertEquals(6f, dana.chat("hen").single().location?.place?.accuracy)
         assertEquals(PlaceNeed(), hen.location.need)
+        assertEquals(told, server.accepted.size)
+        assertFalse(hen.location.reads)
+        assertEquals(emptyList(), hen.store.paths.path(mine.id), "no path is kept")
+        assertTrue(hen.location.shares.isEmpty() && dana.location.shares.isEmpty(), "and it is nowhere live")
         // Its words can't be edited.
         assertFalse(hen.messaging.editText(mine.id, "elsewhere"))
+    }
+
+    /** The places of [id] that went after it, with whether only to the phones connected. */
+    private fun FakeServer.placesFrom(at: Int) = accepted.drop(at).mapIndexedNotNull { i, sent -> contentOf(sent)?.place?.let { it to ephemeral[at + i] } }
+
+    @Test
+    fun aLocationGetsBetterAtMostEveryThreeSecondsAndAPhoneThatIsOffGetsTheLast() = two { server, hen, dana ->
+        hen.at(spot(0.0, accuracy = 60f))
+        hen.send("dana")
+        advanceTimeBy(1_500)
+        dana.controller.stop()
+        runCurrent()
+        val before = server.accepted.size
+        // One better each second, then walking on.
+        for (i in 1..6) {
+            hen.at(spot(0.0, accuracy = 60f - i * 9))
+            advanceTimeBy(1_000)
+        }
+        val quick = server.placesFrom(before).size
+        assertTrue(quick in 2..3, "$quick")
+        for (i in 1..20) {
+            hen.at(spot(i * 4.0, accuracy = 6f))
+            advanceTimeBy(1_000)
+        }
+        near(16.0, spot(80.0), hen.chat("dana").single().location?.place)
+        // The app leaves the screen: it goes on.
+        hen.controller.stop()
+        hen.at(spot(200.0, accuracy = 8f))
+        advanceTimeBy(4_000)
+        near(1.0, spot(200.0), hen.chat("dana").single().location?.place)
+        assertTrue(hen.location.reads)
+        advanceTimeBy(35_000)
+        assertFalse(hen.location.reads)
+        val sent = server.placesFrom(before)
+        assertEquals(1, sent.count { !it.second }, "one waits for a phone that is off")
+        assertFalse(sent.last().second)
+        dana.controller.start()
+        advanceTimeBy(3_000)
+        near(1.0, spot(200.0), dana.chat("hen").single().location?.place)
+    }
+
+    @Test
+    fun aLocationStopsGettingBetterOnceItIsGoodOrLiveOrDeleted() = two { server, hen, dana ->
+        fun stand(seconds: Int, accuracy: Float) = repeat(seconds) {
+            hen.at(spot(0.0, accuracy = accuracy))
+            advanceTimeBy(1_000)
+        }
+        // Good from the start: ten seconds more, and nothing goes after it.
+        stand(1, 4f)
+        hen.send("dana")
+        runCurrent()
+        val before = server.accepted.size
+        stand(9, 4f)
+        assertTrue(hen.location.reads)
+        stand(3, 4f)
+        assertFalse(hen.location.reads)
+        assertEquals(emptyList(), server.placesFrom(before))
+        // A good place that isn't read again isn't trusted: it is looked for the whole minute.
+        hen.send("dana")
+        advanceTimeBy(20_000)
+        assertTrue(hen.location.reads)
+        // Live in that minute: it goes on from there, with the live share's rules.
+        val id = hen.chat("dana").last().id
+        hen.controller.keepLocation(id, 15)
+        advanceTimeBy(2_000)
+        assertEquals(emptySet(), hen.location.sharpening)
+        assertTrue(hen.location.reads)
+        hen.controller.stopLocation("dana")
+        advanceTimeBy(1_000)
+        assertFalse(hen.location.reads)
+        // Deleted: it stops, and nothing more is said of it.
+        hen.at(spot(0.0, accuracy = 50f))
+        hen.send("dana")
+        advanceTimeBy(1_000)
+        hen.messaging.deleteMessage(hen.chat("dana").last().id)
+        advanceTimeBy(2_000)
+        assertFalse(hen.location.reads)
+        val after = server.accepted.size
+        hen.at(spot(0.0, accuracy = 5f))
+        advanceTimeBy(5_000)
+        assertEquals(after, server.accepted.size)
     }
 
     @Test

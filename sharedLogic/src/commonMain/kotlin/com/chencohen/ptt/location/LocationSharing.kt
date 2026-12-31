@@ -102,6 +102,18 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     private val answering = HashSet<Pair<String, String>>()
     private var swept = false
 
+    /** What keeps the connection open in the back: my live shares ([LIVE]), and each location still getting better. */
+    private val holders = HashSet<String>()
+
+    private suspend fun hold(who: String) {
+        holders += who
+        link.hold(true)
+    }
+
+    private suspend fun letGo(who: String) {
+        if (holders.remove(who) && holders.isEmpty()) link.hold(false)
+    }
+
     /** Others' locations that aren't live, on screen here (their messages): they say how far they are from this phone. */
     private val looked = HashSet<String>()
 
@@ -206,31 +218,47 @@ internal class LocationSharing(private val link: LocationLink, private val scope
             if (liveMinutes > 0) begin(id)
         } finally {
             val new = id
-            set { it.copy(finding = it.finding - chat, sharpening = if (new == null) it.sharpening else it.sharpening + new) }
+            set { it.copy(finding = it.finding - chat, sharpening = if (new == null || liveMinutes > 0) it.sharpening else it.sharpening + new) }
         }
         val sent = id
-        scope.launch {
+        scope.launch { link.deliver(sent) }
+        if (liveMinutes <= 0) scope.launch {
             try {
-                launch { link.deliver(sent) }
+                hold(sent)
                 sharpen(sent)
             } finally {
                 set { it.copy(sharpening = it.sharpening - sent) }
             }
+            // The place it stays with, kept for the phones that are off; the ones before went only to those connected.
+            withTimeoutOrNull(15_000) { tellNow(sent) }
+            letGo(sent)
         }
         return LocationSend.SENT
     }
 
-    /** For ten seconds a clearly sharper fix takes the sent one's place, in the same message. */
+    /**
+     * For a minute a better fix takes the sent one's place, in the same message, with the app off the screen too. It stops
+     * sooner once it is as good as it gets, when the message goes live (its places go by themselves then) or is deleted.
+     */
     private suspend fun sharpen(id: String) {
-        val end = link.now() + LocationRules.FIND_MS
-        while (link.now() < end) {
+        val began = link.now()
+        var since = began
+        var went = 0L
+        while (link.now() - began < LocationRules.SHARPEN_MS) {
             delay(1_000)
             val message = link.message(id)?.takeIf { !it.deleted } ?: return
-            val location = message.location ?: return
-            // Live now: its places go by themselves.
-            if (location.wasLive) return
+            val location = message.location?.takeIf { !it.wasLive } ?: return
             val here = _state.value.here ?: continue
-            if (LocationRules.sharper(here, location.place)) change(id) { it.copy(place = here) }
+            val now = link.now()
+            if (LocationRules.better(here, location.place)) {
+                if (now - went < LocationRules.SHARPEN_EVERY_MS) continue
+                went = now
+                since = now
+                val changed = location.copy(place = here, untold = true)
+                link.put(message.copy(location = changed))
+                link.publish()
+                if (link.sent(id)) scope.launch { link.tell(message.user, LocationContent.of(changed, id), live = true) }
+            } else if (LocationRules.goodEnough(location.place, since, here)) return
         }
     }
 
@@ -339,14 +367,14 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     private fun run() {
         if (ticker?.isActive == true) return
         ticker = scope.launch {
-            link.hold(true)
+            hold(LIVE)
             while (_state.value.mine.isNotEmpty()) {
                 for (chat in _state.value.mine.keys.toList()) tick(chat)
                 if (_state.value.mine.isNotEmpty()) delay(1_000)
             }
             // The word that it ended goes before the connection may close.
             withTimeoutOrNull(15_000) { telling.toList().forEach { it.join() } }
-            if (_state.value.mine.isEmpty()) link.hold(false)
+            if (_state.value.mine.isEmpty()) letGo(LIVE)
         }.also { job ->
             // One begun while the last one was letting go.
             job.invokeOnCompletion { if (it == null && _state.value.mine.isNotEmpty()) scope.launch { run() } }
@@ -713,6 +741,9 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     }
 
     private companion object {
+        /** My live shares among [holders]; the others are messages. */
+        const val LIVE = "live"
+
         /** The same path is asked for at most this often. */
         const val ASK_EVERY_MS = 30_000L
 

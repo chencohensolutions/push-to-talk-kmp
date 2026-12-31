@@ -25,8 +25,19 @@ object LocationRules {
     /** A place the phone had already goes at once when it is younger than this. */
     const val KNOWN_FRESH_MS = 2 * 60_000L
 
-    /** How long a first place is waited for; and how long after the send a sharper one still replaces it. */
+    /** How long a first place is waited for. */
     const val FIND_MS = 10_000L
+
+    /**
+     * How long after the send a better place still replaces the one sent (2026-12-31, hen: "keep it live for a minute to
+     * gain more accuracy over time"; it was ten seconds), and at most how often.
+     */
+    const val SHARPEN_MS = 60_000L
+    const val SHARPEN_EVERY_MS = 3_000L
+
+    /** As good as it gets: this exact, and nothing better read for this long. */
+    const val GOOD_M = 5f
+    const val GOOD_FOR_MS = 10_000L
 
     /**
      * How far they are is still said beside a location that isn't live with my place this old: this phone's place is read
@@ -72,7 +83,17 @@ object LocationRules {
     /** Whether a [known] place may go at once, at [now]. */
     fun goesAtOnce(known: Place?, now: Long): Boolean = known != null && now - known.at < KNOWN_FRESH_MS
 
-    /** Whether [new] is worth replacing the place just sent, [sent]: clearly more exact, and not older. */
+    /**
+     * Whether [new] takes the place of [sent], in the minute after it went: clearly more exact, or I have really moved
+     * ([MOVED_M] at least, and further than both can be wrong), so one who walks on leaves no old place behind.
+     */
+    fun better(new: Place, sent: Place): Boolean =
+        sharper(new, sent) || (new.at >= sent.at && new.accuracy > 0 && Geo.metres(sent, new) > maxOf(MOVED_M, (sent.accuracy + new.accuracy).toDouble()))
+
+    /** Whether [sent], there since [since], needs no more looking: [GOOD_M] exact, and [here], read [GOOD_FOR_MS] later, was no better. */
+    fun goodEnough(sent: Place, since: Long, here: Place): Boolean = sent.accuracy > 0 && sent.accuracy <= GOOD_M && here.at - since >= GOOD_FOR_MS
+
+    /** Whether [new] is clearly more exact than [sent], and not older. */
     fun sharper(new: Place, sent: Place): Boolean = new.at >= sent.at && new.accuracy > 0 && (sent.accuracy <= 0 || new.accuracy <= sent.accuracy * 0.8f)
 
     /**

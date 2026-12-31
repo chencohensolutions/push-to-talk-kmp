@@ -2252,6 +2252,7 @@
     <string name="location_stop">Stop</string>
     <string name="location_same_place">Same place · stops in %1$s</string>
     <string name="location_keep_going">Keep going</string>
+    <string name="location_exact_improving">Exact to %1$d m · improving</string>
     <string name="location_finding">Finding your place…</string>
     <string name="location_sheet_title">My location is shared with %1$s</string>
     <string name="location_sheet_left">%1$s left · stops at %2$s</string>
@@ -2264,6 +2265,7 @@
     <string name="location_stop_home_body">When the phone joins the home Wi-Fi</string>
     <string name="location_notice_channel">Sharing my location</string>
     <string name="location_notice_title">Your location is shared with %1$s</string>
+    <string name="location_notice_improving">Finding your exact place</string>
     <string name="location_notice_left">%1$s left · stops by itself at %2$s</string>
     <string name="location_denied">Location isn’t allowed. Nothing was sent.</string>
     <string name="location_not_found">Your place couldn’t be found. Nothing was sent.</string>
