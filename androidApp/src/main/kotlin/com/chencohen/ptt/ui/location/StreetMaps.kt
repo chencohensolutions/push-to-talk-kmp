@@ -45,7 +45,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.chencohen.ptt.location.MapCamera
 import com.chencohen.ptt.location.MapSight
 import com.chencohen.ptt.location.MapStyle
@@ -56,6 +55,7 @@ import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.ui.style.LibraryType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -311,8 +311,8 @@ internal fun PicturedStreets(map: PlacesMap, width: Dp, height: Dp, dark: Boolea
     LaunchedEffect(dark, wide, high, density, lifecycle) {
         var asked: Long? = null
         // Nothing is asked for with the app off the screen.
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            snapshotFlow { now.view }.conflate().collect {
+        lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { onScreen ->
+            if (onScreen) snapshotFlow { now.view }.conflate().collect {
                 while (Streets.stale(picture?.view, now.view, density)) {
                     delay(Streets.wait(asked?.let { SystemClock.elapsedRealtime() - it }))
                     val view = now.view
