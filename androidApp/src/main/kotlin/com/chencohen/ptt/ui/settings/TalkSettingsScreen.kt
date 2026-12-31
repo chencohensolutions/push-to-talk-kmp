@@ -163,6 +163,15 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(enterSends = it))
             }
         }
+        // How pictures and videos look in this phone's chats (2026-12-31, hen; ChatShape): a sender's own choice or crop wins.
+        SectionTitle(stringResource(R.string.talk_section_chat))
+        SettingsCard {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.testTag("talk-squares")) {
+                SwitchRow(stringResource(R.string.talk_squares), stringResource(R.string.talk_squares_body), settings.squares) {
+                    change(settings.copy(squares = it))
+                }
+            }
+        }
         com.chencohen.ptt.ui.talk.SaverSettings(settings, change)
         SectionTitle(stringResource(R.string.talk_section_text))
         SettingsCard {

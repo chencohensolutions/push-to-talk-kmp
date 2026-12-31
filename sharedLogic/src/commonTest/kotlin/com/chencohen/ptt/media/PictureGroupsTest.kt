@@ -165,7 +165,7 @@ class PictureGroupsTest {
     @OptIn(ExperimentalSerializationApi::class)
     @Test
     fun anOlderAppReadsTheMessageAndItsMessagesHaveNoMainOne() {
-        val sent = MediaContent(id = "m", items = listOf(pic("a", 0), pic("b", 1, mainAt = 7).copy(together = AttachmentContent.APART, togetherAt = 8)))
+        val sent = MediaContent(id = "m", items = listOf(pic("a", 0), pic("b", 1, mainAt = 7).copy(together = AttachmentContent.APART, togetherAt = 8, shape = AttachmentContent.WHOLE, shapeAt = 9)))
         val bytes = ProtoBuf.encodeToByteArray(MediaContent.serializer(), sent)
         assertEquals(sent, ProtoBuf.decodeFromByteArray(MediaContent.serializer(), bytes))
         assertEquals(OlderMedia("m", listOf(OlderItem("a", base), OlderItem("b", base + 1_000))), ProtoBuf { }.decodeFromByteArray(OlderMedia.serializer(), bytes))
@@ -173,5 +173,6 @@ class PictureGroupsTest {
         assertEquals(listOf(0L, 0L), ProtoBuf.decodeFromByteArray(MediaContent.serializer(), older).items.map { it.mainAt })
         assertNotEquals(pic("b", 1), pic("b", 1, mainAt = 7), "a new main picture is a change the rows see")
         assertNotEquals(pic("b", 1), pic("b", 1).copy(together = AttachmentContent.APART), "and a seam")
+        assertNotEquals(pic("b", 1), pic("b", 1).copy(shape = AttachmentContent.SQUARE), "and a square")
     }
 }

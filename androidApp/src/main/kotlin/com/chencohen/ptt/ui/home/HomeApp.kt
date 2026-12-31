@@ -475,7 +475,7 @@ fun HomeApp(
                     if (message == null) {
                         LaunchedEffect(Unit) { pop() }
                     } else {
-                        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalNames provides { u -> if (u == state.device?.user) resources.getString(R.string.group_you) else nameOf(u) }, com.chencohen.ptt.ui.media.LocalClips provides viewerClips) {
+                        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalNames provides { u -> if (u == state.device?.user) resources.getString(R.string.group_you) else nameOf(u) }, com.chencohen.ptt.ui.media.LocalClips provides viewerClips, com.chencohen.ptt.ui.media.LocalSquares provides messagingState.talkSettings.squares) {
                         com.chencohen.ptt.ui.media.MediaViewer(
                             message = message,
                             startItem = item,
@@ -497,6 +497,12 @@ fun HomeApp(
                                 messaging.showFirst(message.id, i) { done ->
                                     recropped++
                                     messages.post(resources.getString(if (done) R.string.media_first_done else R.string.media_first_failed))
+                                }
+                            } else null,
+                            setSquare = if (message.outgoing && !message.deleted) { i, square ->
+                                messaging.setSquare(message.id, i, square) { done ->
+                                    recropped++
+                                    messages.post(resources.getString(if (!done) R.string.media_shape_failed else if (square) R.string.media_square_done else R.string.media_whole_done))
                                 }
                             } else null,
                             comments = stack.getOrNull(stack.size - 2) == "chat/${message.user}",

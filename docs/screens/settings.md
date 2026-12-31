@@ -10,7 +10,7 @@ changes.
   Opens **Your details** (`ProfileScreen.kt`): Your picture, Your email, How should the app refer to you? (below).
 - **Talk and chats**: **Privacy** ("Online, live typing, read marks, status"; `PrivacySettingsScreen.kt`),
   **Notifications and sounds** ("Sounds, floating windows, the lock screen"; `NotificationSettingsScreen.kt`), **Talk**
-  ("Hearing, talking, writing, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
+  ("Hearing, talking, writing, pictures, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
   card as a chat's, on its own page), **Storage**, **Backup** (2026-12-25, hen; [backup.md](backup.md)).
 - **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **Run in background**
   (2026-12-10, hen: "Unrestricted: messages arrive right away" or "Restricted: messages may come late. Tap to allow";
@@ -97,7 +97,7 @@ Status) and **On this phone** (Show in Android Contacts, below).
 
 Settings › Talk (`TalkSettingsScreen.kt`) is grouped by the moment since 2026-12-06 (hen): **When someone talks to me**
 (Catch up to live, Play voice on, Talk volume (only on the media volume), Boost voice, Lower other audio, Follow face in video talk), **When I talk** (Keep the
-microphone ready, Talk with a button, Buttons talk in, Stay connected), **When I write** (Enter sends the message), **Battery** (Save battery when it's low, Let contacts connect me
+microphone ready, Talk with a button, Buttons talk in, Stay connected), **When I write** (Enter sends the message), **In the chat** (Pictures and videos as squares), **Battery** (Save battery when it's low, Let contacts connect me
 anyway; 2026-12-22, [contacts.md](contacts.md), "Saving battery") and **Voice as text** (Send my pushes as text, Write out voice bubbles,
 Speech language, Speech models). Catch up to live, Buttons talk in, Speech language and Speech models are one row
 each, showing the choice. What follows describes each; a few now live on other pages, as said at each.
@@ -247,6 +247,9 @@ battery is low and Turn the screen off right after talk). The two floating windo
 - **Talk › Enter sends the message** (on by default; 2026-12-26, hen): the keyboard's Enter key sends and the button in
   the text box starts a new line. Off: Enter starts a new line and the button sends. The line under it says which it is
   now. This phone only, every chat ([conversation.md](conversation.md), "Enter sends").
+- **Talk › Pictures and videos as squares** (`TalkSettings.squares`, on by default; 2026-12-31, hen: "everything should fallback to square by
+  default"): this phone's chats cut tall and wide ones to their middle square. Off: each in its own shape. The line under it says that a
+  sender's own Square, Whole or crop wins. This phone only, every chat ([conversation.md](conversation.md), "A square, unless chosen otherwise").
 - **Talk › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): a push that
   came without its talker's words (their Send my pushes as text off, or hands-free) as a fallback (2026-12-10, hen), the
   pushes I miss, the voice messages I send or get and my pushes kept for someone away are written out on this phone (in the Speech language below: Hebrew with ivrit.ai's Zipformer, English with icefall's;

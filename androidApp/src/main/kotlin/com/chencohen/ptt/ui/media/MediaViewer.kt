@@ -63,6 +63,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.GallerySave
 import com.chencohen.ptt.media.OriginalState
+import com.chencohen.ptt.media.ChatShape
 import com.chencohen.ptt.media.PictureGroups
 import com.chencohen.ptt.media.ViewerQuality
 import com.chencohen.ptt.messaging.AttachmentContent
@@ -123,6 +124,8 @@ internal fun MediaViewer(
     comments: Boolean = false,
     /** My message: this picture shows first among those taken close to it, for everyone (PictureGroups); null: not mine. */
     showFirst: ((itemId: String) -> Unit)? = null,
+    /** My message: this one is a square in the chat, or whole, for everyone (ChatShape); null: not mine. */
+    setSquare: ((itemId: String, square: Boolean) -> Unit)? = null,
 ) {
     VideoAutoplay.Covered()
     val media = message.media ?: return back()
@@ -149,6 +152,14 @@ internal fun MediaViewer(
         val now = items.getOrNull(pager.currentPage) ?: return@LaunchedEffect
         val together = PictureGroups.with(media.items, now.id) ?: return@LaunchedEffect
         TurnedPictures.turn(ChatRow.itemKey(message.id, media.items[together.first].id), now.id)
+    }
+    // The reel of small ones at the bottom goes with a finger on the big picture, and glides after a tap on a small one. A file isn't in it.
+    val fileAt = androidx.compose.runtime.rememberUpdatedState(items.indexOfFirst { it.kind == MediaKind.FILE })
+    val reel = remember(pager) { ReelPlace(pager) { fileAt.value } }
+    LaunchedEffect(reel) {
+        pager.interactionSource.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { reel.letGo() }
+        }
     }
     // Each video page's player, for the controls of the one shown.
     val players = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.media3.common.Player>() }
@@ -370,6 +381,14 @@ internal fun MediaViewer(
                     Icon(if (main) LibraryIcons.StarFilled else LibraryIcons.Star, stringResource(if (main) R.string.media_shows_first else R.string.media_show_first), tint = Color.White)
                 }
             }
+            // A square or whole in the chat (2026-12-31, hen: "make the auto crop to square in the center of the image optional"),
+            // the draft's button without its word: the bar has no room for it.
+            if (setSquare != null && item != null && ChatShape.canChoose(item)) {
+                val square = ChatShape.isSquare(item, LocalSquares.current)
+                Box(Modifier.size(48.dp).clip(CircleShape).testTag("viewer-square").clickable { setSquare(item.id, !square) }, contentAlignment = Alignment.Center) {
+                    ShapePill(item, square, words = false)
+                }
+            }
             // Crop and focus (2026-11-28, hen: "edit the composition after message sent"), on anyone's picture in the chat
             // (2026-11-29, hen: "every user in the chat can edit the crop image of a message").
             if (item != null && crop != null && item.kind == MediaKind.IMAGE) Box(Modifier.size(48.dp).clip(CircleShape).clickable { crop(item.id) }, contentAlignment = Alignment.Center) {
@@ -414,6 +433,10 @@ internal fun MediaViewer(
         val videoPlayer = item?.let { players[it.id] }
         val film = item?.takeIf { it.live != null }
         val controls = (videoPlayer != null || film != null) && bar > 0f && !info
+        // Every picture and video of the message, small, at the bottom of the bars (2026-12-31, hen: "when opening an image in a
+        // message show the strip of every images or videos in the message").
+        val all = items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO }
+        val strip = all.size > 1 && bar > 0f && !info
         // The film's comments, the box to write one, and who pushes, over it while it is live (FilmWatch).
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         val screen = box?.takeIf { comments && film?.live?.endedAt == 0L && it.width > 0 && it.height > 0 }
@@ -447,10 +470,8 @@ internal fun MediaViewer(
                 Box(Modifier.graphicsLayer { alpha = p }) { push(pushShown && chrome) }
                 if (!controls) Box(Modifier.navigationBarsPadding())
             }
-            if (controls) Box(
-                Modifier.fillMaxWidth().deckShade { p * bar }
-                    .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
-            ) {
+            if (controls || strip) Column(Modifier.fillMaxWidth().deckShade { p * bar }.navigationBarsPadding().padding(top = 16.dp, bottom = 8.dp)) {
+            if (controls) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 val state = originals["${message.id}/${item.id}"]
                 val frames = rememberFrames(listOf(message.id, item.id, (state as? OriginalState.Ready)?.path, shownFilm)) { framesOf(context, message.id, item, state, shownFilm, streamClip) }
                 val shape = shapeOf(item)
@@ -469,9 +490,21 @@ internal fun MediaViewer(
                 if (film != null) FilmBar(message, film, videoPlayer, seeking, frames, shape, opened = { wayOpen = it }, touched = { touches++ }, controls = deck)
                 else deck(emptyList())
             }
+            // While a finger is on the video's bar it is as faint as the deck's buttons.
+            if (strip) ViewerStrip(
+                message, all, lit = all.indexOfFirst { it.id == items.getOrNull(pager.targetPage)?.id },
+                reel, preview, Modifier.padding(top = if (controls) 8.dp else 0.dp).graphicsLayer { alpha = 0.3f + 0.7f * top }, held = { touches++ },
+            ) { at ->
+                touches++
+                val to = items.indexOfFirst { it.id == all[at].id }
+                // One beside it slides in; a farther one is there at once, or those between would be asked for as they pass.
+                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { reel.goTo(at) }
+                scope.launch { if (kotlin.math.abs(to - pager.currentPage) == 1) pager.animateScrollToPage(to) else pager.scrollToPage(to) }
+            }
+            }
         }
         if (item != null && (bar > 0f || waiting) && !info && film?.live?.endedAt != 0L) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (film != null) 180.dp else if (videoPlayer != null) 140.dp else 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (if (film != null) 180.dp else if (videoPlayer != null) 140.dp else 24.dp) + if (strip) (STRIP_HIGH + 8.dp) * bar else 0.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
                 OriginalPill(item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) }, sender = sender)
             }
         }
