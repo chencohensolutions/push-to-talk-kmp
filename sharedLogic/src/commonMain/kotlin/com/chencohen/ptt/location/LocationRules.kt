@@ -28,6 +28,12 @@ object LocationRules {
     /** How long a first place is waited for; and how long after the send a sharper one still replaces it. */
     const val FIND_MS = 10_000L
 
+    /**
+     * How far they are is still said beside a location that isn't live with my place this old: this phone's place is read
+     * again once it is [KNOWN_FRESH_MS] old, and the distance stays meanwhile.
+     */
+    const val BESIDE_MS = KNOWN_FRESH_MS + 2 * FIND_MS
+
     /** Keep sharing stands under my new location this long. */
     const val OFFER_MS = 60_000L
 

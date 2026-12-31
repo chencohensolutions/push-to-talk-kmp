@@ -2076,6 +2076,7 @@
 "location_stopped_met" = "Stopped by itself · we met";
 "location_stopped_home" = "Stopped by itself · home";
 "location_away" = "%1$@ from you";
+"location_away_exact" = "%1$@ from you · exact to %2$ld m";
 "location_updated_now" = "updated now";
 "location_updated_minutes" = "updated %1$ld min ago";
 "location_keep" = "Keep sharing";

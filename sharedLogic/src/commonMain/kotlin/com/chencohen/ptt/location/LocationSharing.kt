@@ -102,6 +102,13 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     private val answering = HashSet<Pair<String, String>>()
     private var swept = false
 
+    /** Others' locations that aren't live, on screen here (their messages): they say how far they are from this phone. */
+    private val looked = HashSet<String>()
+
+    /** This phone's place is being read once for them. */
+    private var asking = false
+    private var asker: Job? = null
+
     private var ticker: Job? = null
     private var looker: Job? = null
     private var watcher: Job? = null
@@ -118,7 +125,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         val now = link.now()
         val front = link.front()
         return when {
-            s.finding.isNotEmpty() || s.sharpening.isNotEmpty() || s.map != null -> PlaceNeed(1_000)
+            s.finding.isNotEmpty() || s.sharpening.isNotEmpty() || s.map != null || asking -> PlaceNeed(1_000)
             s.mine.isNotEmpty() -> PlaceNeed(if (s.mine.keys.any(::watched)) 1_000 else LocationRules.MOVING_MS)
             front && s.shares.values.any { !it.mine && it.until > now } -> PlaceNeed(LocationRules.MOVING_MS)
             // In the back only while their places come (the connection is open there).
@@ -139,7 +146,46 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     }
 
     /** Talk came on screen or left it. */
-    fun frontChanged() = set { it }
+    fun frontChanged() {
+        askOrStop()
+        set { it }
+    }
+
+    /**
+     * [id], someone's location that isn't live, is on screen here ([on]) or no more: to say how far it is this phone's place
+     * is read, once, unless it is known; again only when that has grown old with one still on screen. Nothing is read
+     * where location isn't allowed, and it isn't asked for (2026-12-31: with nobody live beside it, nobody read the place).
+     */
+    fun looksAt(id: String, on: Boolean) {
+        if (if (on) looked.add(id) else looked.remove(id)) askOrStop()
+    }
+
+    private fun askOrStop() {
+        if (looked.isEmpty() || !link.front()) {
+            asker?.cancel()
+            asker = null
+            asks(false)
+        } else if (asker?.isActive != true) asker = scope.launch {
+            while (true) {
+                if (!knownNow()) {
+                    asks(true)
+                    withTimeoutOrNull(LocationRules.FIND_MS) { while (!knownNow()) delay(200) }
+                    asks(false)
+                }
+                // Known until then; not found, not tried again sooner.
+                val now = link.now()
+                delay(if (knownNow()) (_state.value.here?.at ?: now) + LocationRules.KNOWN_FRESH_MS - now else LocationRules.KNOWN_FRESH_MS)
+            }
+        }
+    }
+
+    private fun knownNow() = LocationRules.goesAtOnce(_state.value.here, link.now())
+
+    private fun asks(now: Boolean) {
+        if (asking == now) return
+        asking = now
+        set { it }
+    }
 
     // ---- sending ----
 
@@ -663,7 +709,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
                 if (message.user !in _state.value.mine) begin(message.id)
             } else note(message)
         }
-        set { it }
+        frontChanged()
     }
 
     private companion object {

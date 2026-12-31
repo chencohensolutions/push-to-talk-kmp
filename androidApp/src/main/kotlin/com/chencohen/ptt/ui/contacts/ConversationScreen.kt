@@ -1033,6 +1033,8 @@ private fun ConversationScreenIn(
         val rowsWere = remember(user) { arrayOfNulls<ChatRows>(1) }
         // Whether the list was at the chat's end as the newest message came, with that message.
         val endWas = remember(user) { arrayOfNulls<Pair<String?, Boolean>>(1) }
+        // The same of a live location's line that came as the newest (ChatRows.lineCame): it is no message.
+        val lineWas = remember(user) { arrayOfNulls<Pair<String, Boolean>>(1) }
         if (rowsWere[0] !== rows) {
             val was = rowsWere[0]
             rowsWere[0] = rows
@@ -1041,12 +1043,15 @@ private fun ConversationScreenIn(
                 val first = inView.firstOrNull()
                 val newestId = rows.messages.lastOrNull()?.id
                 if (newestId != was.messages.lastOrNull()?.id) endWas[0] = newestId to was.atEnd(first?.key as? String, list.firstVisibleItemIndex)
+                // (With a new message at once, the message's own move goes to the end.)
+                else rows.lineCame(was)?.let { lineWas[0] = it to was.atEnd(first?.key as? String, list.firstVisibleItemIndex) }
                 if (first != null && first.index > 1 && (first.key as? String)?.let { it in rows.index } == false) {
                     val held = inView.firstOrNull { (it.key as? String)?.let { key -> key in rows.index } == true }
                     if (held != null) list.requestScrollToItem(rows.index.getValue(held.key as String), -held.offset)
                 }
             }
         }
+        LocationLineAtEnd(lineWas[0], list, boxUi)
         val newest = messages.lastOrNull()
         val shownDrafts = rows.drafts
         // Their draft coming or going, or turning into its message, while the chat is at its end: the end stays in view, in
@@ -4106,6 +4111,18 @@ internal fun androidx.compose.foundation.layout.ColumnScope.LiveTime(time: Strin
         color = if (group) LibraryColors.OnTheirs else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, maxLines = 1,
         modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
     )
+}
+
+/**
+ * A live location's line ([came]: its key, and whether the list was at the chat's end then) came as the newest: at the
+ * end it scrolls into view as a new message does, over the writing box and the location's strip (both are in the room
+ * under the rows). Scrolled up, or with my reply box out, nothing moves; it isn't counted as a new message.
+ */
+@Composable
+private fun LocationLineAtEnd(came: Pair<String, Boolean>?, list: androidx.compose.foundation.lazy.LazyListState, boxUi: ReplyBoxUi) {
+    LaunchedEffect(came?.first) {
+        if (came?.second == true && boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Closed) list.glideToEnd()
+    }
 }
 
 /**

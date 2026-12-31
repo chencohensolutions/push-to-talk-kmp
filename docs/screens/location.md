@@ -37,11 +37,16 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
   queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
 - **Ended**: the last place in grey, "Ended 21:31" and why ("Stopped by itself · we met", "· home"; nothing for its time or
   Stop). A small line in the chat at that time says the same (`location-line`). The lines are worked out from the message, not messages.
+  One that comes as the chat's newest while the chat is at its end scrolls into view as a new message does, over the
+  writing box and the strip (`ChatRows.lineCame`); scrolled up, nothing moves and it isn't counted at the arrow.
 - One live share per chat for each person. It also ends when the pairing ends.
 
 ## Receiving
 
-- "Dana's location", and "1.2 km from you · updated now" when this phone may know its own place; receiving never asks.
+- "Dana's location", and when this phone may know its own place "1.2 km from you · exact to 5 m", live "1.2 km from you ·
+  updated now"; receiving never asks. Without my place: "Exact to 5 m". For one that isn't live this phone's place is read
+  once as its bubble comes on screen (up to 10 s, `LocationSharing.looksAt`), and again only when that is 2 minutes old with the
+  bubble still there; nothing is read in the back.
   The notification and the chat list: "📍 Location", "📍 Live location · 1 hour".
 - **The header** while they share live (`chat-header-location`): a dot, "Live · 1.2 km from you" and an arrow to where they
   are, north up (the compass is only read on the map); "Live location" when my place isn't known. In a group "Live: Sharon, Dana +2",

@@ -2075,6 +2075,7 @@
 "location_stopped_met" = "נעצר לבד · נפגשנו";
 "location_stopped_home" = "נעצר לבד · בבית";
 "location_away" = "%1$@ ממך";
+"location_away_exact" = "%1$@ ממך · מדויק עד %2$ld מ׳";
 "location_updated_now" = "עודכן עכשיו";
 "location_updated_minutes" = "עודכן לפני %1$ld דק׳";
 "location_keep" = "להמשיך לשתף";

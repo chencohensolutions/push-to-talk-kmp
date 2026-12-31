@@ -31,6 +31,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -141,6 +142,52 @@ class LocationSharingTest {
         assertEquals(PlaceNeed(), hen.location.need)
         // Its words can't be edited.
         assertFalse(hen.messaging.editText(mine.id, "elsewhere"))
+    }
+
+    @Test
+    fun aPlainLocationOnScreenReadsMyPlaceOnce() = two { _, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana")
+        advanceTimeBy(15_000)
+        val id = dana.chat("hen").single().id
+        fun line() = LocationBubble.of(dana.chat("hen").single(), dana.location, dana.now())!!.line
+        assertEquals(PlaceNeed(), dana.location.need, "nothing is read for one that isn't on screen")
+        dana.controller.looksAtLocation(id, true)
+        runCurrent()
+        assertEquals(1_000L, dana.location.need.everyMs)
+        // An old place the phone had says nothing: it goes on.
+        dana.controller.placeHere(spot(500.0), 10 * 60_000)
+        advanceTimeBy(1_000)
+        assertEquals(1_000L, dana.location.need.everyMs)
+        assertIs<BubbleLine.Exact>(line())
+        dana.at(spot(1_200.0))
+        advanceTimeBy(500)
+        assertEquals(PlaceNeed(), dana.location.need, "once")
+        assertEquals(HowFar("1.2", true), assertIs<BubbleLine.From>(line()).away)
+        // Still on screen when that place has grown old: read again, the distance staying meanwhile.
+        advanceTimeBy(LocationRules.KNOWN_FRESH_MS)
+        assertEquals(1_000L, dana.location.need.everyMs)
+        assertIs<BubbleLine.From>(line())
+        // Location isn't allowed, or nothing is found: it stops, and is not tried again at once.
+        advanceTimeBy(LocationRules.FIND_MS + 500)
+        assertEquals(PlaceNeed(), dana.location.need)
+        advanceTimeBy(60_000)
+        assertEquals(PlaceNeed(), dana.location.need)
+        assertIs<BubbleLine.Exact>(line())
+        // Off the screen and on again: asked at once; in the back not at all, and again in the front.
+        dana.controller.looksAtLocation(id, false)
+        dana.controller.looksAtLocation(id, true)
+        runCurrent()
+        assertEquals(1_000L, dana.location.need.everyMs)
+        dana.controller.stop()
+        runCurrent()
+        assertEquals(PlaceNeed(), dana.location.need)
+        dana.controller.start()
+        runCurrent()
+        assertEquals(1_000L, dana.location.need.everyMs)
+        dana.controller.looksAtLocation(id, false)
+        runCurrent()
+        assertEquals(PlaceNeed(), dana.location.need)
     }
 
     @Test

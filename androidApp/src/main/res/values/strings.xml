@@ -2217,6 +2217,7 @@
     <string name="location_stopped_met">Stopped by itself · we met</string>
     <string name="location_stopped_home">Stopped by itself · home</string>
     <string name="location_away">%1$s from you</string>
+    <string name="location_away_exact">%1$s from you · exact to %2$d m</string>
     <string name="location_updated_now">updated now</string>
     <string name="location_updated_minutes">updated %1$d min ago</string>
     <string name="location_keep">Keep sharing</string>

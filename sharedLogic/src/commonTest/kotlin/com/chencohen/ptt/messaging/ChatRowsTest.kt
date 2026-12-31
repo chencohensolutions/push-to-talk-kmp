@@ -1016,4 +1016,23 @@ class ChatRowsTest {
         assertEquals(listOf("location@l/sharon"), build(input(listOf(chat[0].copy(location = shared.copy(endedAt = 0))))).keys().filter { it.startsWith("location@") })
         assertEquals(emptyList(), build(input(listOf(chat[0].copy(deleted = true)))).keys().filter { it.startsWith("location@") })
     }
+
+    @Test
+    fun aSharesLineAsTheNewestTakesAListAtItsEndDown() {
+        val shared = com.chencohen.ptt.location.SharedLocation(com.chencohen.ptt.location.Place(32.0, 34.8), until = 60, since = 10)
+        fun chat(location: com.chencohen.ptt.location.SharedLocation, vararg more: com.chencohen.ptt.messaging.TextMessage) = listOf(mine("l", 10).copy(location = location), theirs("a", 20)) + more
+        val before = build(input(chat(shared)))
+        val close = build(input(chat(shared.copy(close = mapOf("sharon" to 25L)))), before)
+        assertEquals(before.messages.last().id, close.messages.last().id, "no new message says so")
+        assertEquals("location@l/sharon", close.lineCame(before))
+        assertTrue(before.atEnd(before.rows.first().key, 0))
+        assertNull(build(input(chat(shared.copy(close = mapOf("sharon" to 25L)))), close).lineCame(close), "it was there")
+        // Then it ends, while they write: the draft under the line doesn't hide it.
+        val over = shared.copy(close = mapOf("sharon" to 25L), endedAt = 30)
+        assertEquals("location@l/", build(input(chat(over), drafts = listOf(ChatDraftLine(null, "hi", null, null))), close).lineCame(close))
+        // One that belongs further up, under which more was said, moves nothing; nor does a message.
+        val more = build(input(chat(shared, theirs("b", 40))), before)
+        assertNull(more.lineCame(before))
+        assertNull(build(input(chat(over, theirs("b", 40))), more).lineCame(more))
+    }
 }

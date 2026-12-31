@@ -2246,6 +2246,7 @@
     <string name="location_stopped_met">נעצר לבד · נפגשנו</string>
     <string name="location_stopped_home">נעצר לבד · בבית</string>
     <string name="location_away">%1$s ממך</string>
+    <string name="location_away_exact">%1$s ממך · מדויק עד %2$d מ׳</string>
     <string name="location_updated_now">עודכן עכשיו</string>
     <string name="location_updated_minutes">עודכן לפני %1$d דק׳</string>
     <string name="location_keep">להמשיך לשתף</string>

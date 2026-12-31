@@ -24,13 +24,16 @@ sealed interface BubbleLine {
     /** "Exact to 12 m". */
     data class Exact(val metres: Int) : BubbleLine
 
+    /** Theirs, not live: "1.2 km from you · exact to 5 m" ([exact] 0: how exact isn't known). */
+    data class From(val away: HowFar, val exact: Int) : BubbleLine
+
     /** "Stops by itself at 22:08". */
     data class StopsAt(val at: Long) : BubbleLine
 
     /** "Stopped by itself · we met". */
     data class Stopped(val why: StopWhy) : BubbleLine
 
-    /** "1.2 km from you · updated now" ([away] null: my phone doesn't know where I am; [minutes] 0: now). */
+    /** Theirs, live: "1.2 km from you · updated now" ([away] null: my phone doesn't know where I am; [minutes] 0: now). */
     data class Away(val away: HowFar?, val minutes: Int) : BubbleLine
 }
 
@@ -44,6 +47,9 @@ data class LocationBubble(
     val live: Boolean,
     val ended: Boolean,
 ) {
+    /** On screen it asks where this phone is, to say how far it is ([LocationSharing.looksAt]); a live one has that already. */
+    val asksMine: Boolean get() = title == BubbleTitle.THEIRS && !ended
+
     companion object {
         /** [message]'s bubble; [state]: a live share's place, and mine. Null: it holds no location. */
         fun of(message: TextMessage, state: LocationState, now: Long): LocationBubble? {
@@ -58,9 +64,10 @@ data class LocationBubble(
                 over > 0 -> if (location.why == StopWhy.NONE) BubbleLine.None else BubbleLine.Stopped(location.why)
                 mine -> exact(place)
                 else -> {
-                    val away = state.hereNow(now)?.let { HowFar.of(Geo.metres(it, place)) }
-                    if (away == null && !live) exact(place)
-                    else BubbleLine.Away(away, ((now - (if (live) share?.heardAt ?: message.shownAt else message.shownAt)).coerceAtLeast(0) / 60_000).toInt())
+                    val away = (if (live) state.hereNow(now) else state.hereBeside(now))?.let { HowFar.of(Geo.metres(it, place)) }
+                    if (live) BubbleLine.Away(away, ((now - (share?.heardAt ?: message.shownAt)).coerceAtLeast(0) / 60_000).toInt())
+                    else if (away == null) exact(place)
+                    else BubbleLine.From(away, metresOf(place))
                 }
             }
             return LocationBubble(
@@ -77,7 +84,10 @@ data class LocationBubble(
             )
         }
 
-        private fun exact(place: Place): BubbleLine = if (place.accuracy > 0) BubbleLine.Exact(kotlin.math.ceil(place.accuracy).toInt()) else BubbleLine.None
+        private fun exact(place: Place): BubbleLine = metresOf(place).let { if (it > 0) BubbleLine.Exact(it) else BubbleLine.None }
+
+        /** How exact [place] is, in whole metres; 0: not known. */
+        private fun metresOf(place: Place): Int = if (place.accuracy > 0) kotlin.math.ceil(place.accuracy).toInt() else 0
     }
 }
 

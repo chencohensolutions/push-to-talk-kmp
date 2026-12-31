@@ -63,6 +63,9 @@ data class LocationState(
     /** Where I am, unless it is too old to go by at [now]. */
     fun hereNow(now: Long): Place? = here?.takeIf { now - it.at < LocationRules.KNOWN_FRESH_MS }
 
+    /** Where I am, to say how far a location that isn't live is ([LocationRules.BESIDE_MS]). */
+    fun hereBeside(now: Long): Place? = here?.takeIf { now - it.at < LocationRules.BESIDE_MS }
+
     /** The others who share live in [chat], the first to begin first. */
     fun others(chat: String, now: Long): List<LiveShare> = shares.values.filter { it.chat == chat && !it.mine && it.until > now }.sortedWith(compareBy({ it.since }, { it.id }))
 }

@@ -31,6 +31,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -111,6 +112,8 @@ internal class LocationUi(
     /** The map, from a location's bubble or (null) the header. */
     val openMap: (messageId: String?) -> Unit,
     val openSheet: () -> Unit,
+    /** Someone's location that isn't live is on screen, or no more: this phone's place is read for it, if allowed. */
+    val looksAt: (messageId: String, on: Boolean) -> Unit,
 ) {
     /** Now on the server's clock, as every time in a location is. */
     val now: Long get() = clock.value + state.value.clock
@@ -178,6 +181,10 @@ internal fun LocationContent(message: TextMessage) {
         derivedStateOf { LocationBubble.of(message, ui?.state?.value ?: none, ui?.now ?: System.currentTimeMillis()) }
     }
     val bubble = shown ?: return
+    if (ui != null && bubble.asksMine) DisposableEffect(ui, message.id) {
+        ui.looksAt(message.id, true)
+        onDispose { ui.looksAt(message.id, false) }
+    }
     val mine = message.outgoing
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val muted = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
@@ -203,6 +210,8 @@ internal fun LocationContent(message: TextMessage) {
         val second = when (val line = bubble.line) {
             BubbleLine.None -> null
             is BubbleLine.Exact -> stringResource(R.string.location_exact, line.metres)
+            is BubbleLine.From ->
+                if (line.exact > 0) stringResource(R.string.location_away_exact, distanceWords(line.away), line.exact) else stringResource(R.string.location_away, distanceWords(line.away))
             is BubbleLine.StopsAt -> stringResource(R.string.location_stops_at, clockTime(ui?.here(line.at) ?: line.at))
             is BubbleLine.Stopped -> stringResource(if (line.why == StopWhy.HOME) R.string.location_stopped_home else R.string.location_stopped_met)
             is BubbleLine.Away -> {

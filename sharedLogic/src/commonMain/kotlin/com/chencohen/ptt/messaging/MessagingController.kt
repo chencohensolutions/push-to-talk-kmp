@@ -568,6 +568,9 @@ class MessagingController internal constructor(
     /** [chat]'s map is on screen (null: closed). */
     fun locationMap(chat: String?) = onWork { messaging.location.mapOpen(chat) }
 
+    /** Someone's location that isn't live, message [id], is on screen ([on]) or no more: how far it is needs this phone's place, read once. */
+    fun looksAtLocation(id: String, on: Boolean) = onWork { messaging.location.looksAt(id, on) }
+
     /** The whole paths of live shares [ids] (their messages) are on screen (none: closed): read, and what is missing asked for. */
     fun showLocationPaths(ids: Set<String>) = onWork { messaging.location.showPaths(ids) }
 

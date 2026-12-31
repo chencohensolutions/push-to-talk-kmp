@@ -1106,6 +1106,14 @@ class ChatRows private constructor(
      */
     fun atEnd(first: String?, at: Int): Boolean = (index[first] ?: at) <= 1
 
+    /**
+     * The key of a line of a live location ("Dana is close to you", that it ended) that came under everything said since
+     * [was], as the newest of the chat; null: none did. It is no message, so the newest message doesn't change with it:
+     * a list at its end goes down to it by this, as to a new message (2026-12-31: it stayed hidden behind the writing box).
+     */
+    fun lineCame(was: ChatRows): String? =
+        rows.firstOrNull { it != ChatRow.SuggestCall && it !is ChatRow.LiveDraft }?.takeIf { it is ChatRow.LocationLine && it.key !in was.index }?.key
+
     /** Whether message [id] was a live draft on screen and has the draft's row (a [ChatRow.Landed]). */
     fun landed(id: String): Boolean = id in live.landedKey
 }

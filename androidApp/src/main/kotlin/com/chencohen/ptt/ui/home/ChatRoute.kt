@@ -652,6 +652,7 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
                 map.value = id.orEmpty()
             },
             openSheet = { sheet.value = true },
+            looksAt = { id, on -> messaging.looksAtLocation(id, on) },
         )
     }
     val shareToo: () -> Unit = remember(start) { { start(com.chencohen.ptt.location.LocationRules.SHARE_TOO_MINUTES) } }

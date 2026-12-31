@@ -3,6 +3,7 @@ package com.chencohen.ptt.location
 import com.chencohen.ptt.messaging.TextMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -24,7 +25,13 @@ class LocationViewTest {
         assertEquals(BubbleTag.None, mine.tag)
         val theirs = message(false, shared, at = now - 5 * min)
         assertEquals(BubbleLine.Exact(12), LocationBubble.of(theirs, LocationState(), now)!!.line, "my own place isn't known, and isn't asked for")
-        assertEquals(BubbleLine.Away(HowFar("1.2", true), 5), LocationBubble.of(theirs, state(here = spot(1_200.0, at = now)), now)!!.line)
+        val near = LocationBubble.of(theirs, state(here = spot(1_200.0, at = now)), now)!!
+        assertEquals(BubbleLine.From(HowFar("1.2", true), 12), near.line, "how far, how exact, and nothing of an update")
+        assertTrue(near.asksMine && !mine.asksMine)
+        // Its distance stays while this phone's place is read again, not for longer.
+        assertEquals(near.line, LocationBubble.of(theirs, state(here = spot(1_200.0, at = now)), now + LocationRules.KNOWN_FRESH_MS + LocationRules.FIND_MS)!!.line)
+        assertEquals(BubbleLine.Exact(12), LocationBubble.of(theirs, state(here = spot(1_200.0, at = now)), now + 3 * min)!!.line)
+        assertEquals(BubbleLine.From(HowFar("1.2", true), 0), LocationBubble.of(message(false, SharedLocation(spot(0.0, accuracy = 0f))), state(here = spot(1_200.0, at = now)), now)!!.line)
         assertNull(LocationBubble.of(TextMessage("t", "dana", outgoing = true, body = "hi", at = 1), LocationState(), now))
     }
 
@@ -38,6 +45,8 @@ class LocationViewTest {
         // Theirs shows the share's own last place, not the message's.
         val theirs = LocationBubble.of(message(false, shared), state(share("dana", spot(500.0), "l"), here = spot(0.0, at = now)), now)!!
         assertEquals(BubbleLine.Away(HowFar("500", false), 0), theirs.line)
+        assertFalse(theirs.asksMine, "a live one has this phone's place read already")
+        assertFalse(LocationBubble.of(message(false, shared.copy(endedAt = now)), LocationState(), now)!!.asksMine)
         val ended = LocationBubble.of(message(true, shared.copy(endedAt = now, why = StopWhy.MET)), LocationState(), now)!!
         assertEquals(BubbleTag.Ended(now), ended.tag)
         assertEquals(BubbleLine.Stopped(StopWhy.MET), ended.line)
