@@ -427,6 +427,7 @@ private fun wordsOf(c: LiveComment): String = when (c.kind) {
     PreviewKind.PICTURE -> stringResource(R.string.media_picture)
     PreviewKind.VIDEO -> stringResource(R.string.media_video)
     PreviewKind.FILE -> stringResource(R.string.media_file)
+    PreviewKind.LOCATION -> stringResource(R.string.location_preview)
     PreviewKind.PRIVATE -> stringResource(R.string.chat_private_message)
     PreviewKind.DELETED -> stringResource(R.string.chat_deleted)
     PreviewKind.CALL, PreviewKind.TEXT, PreviewKind.CAPTION -> c.text.replace('\n', ' ')

@@ -545,6 +545,33 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { block() } }
     }
 
+    // --- My location (docs/screens/location.md) ---------------------------------------------------------------------
+
+    /** Live shares, mine and theirs, and where this phone is: apart from [state], since it moves each second. */
+    val location: StateFlow<com.chencohen.ptt.location.LocationState> get() = messaging.location.state
+    val currentLocation: com.chencohen.ptt.location.LocationState get() = messaging.location.state.value
+
+    /** Location in +'s tray ([liveMinutes] 0), or Share too on the map; [done] says what came of it. */
+    fun sendLocation(chat: String, liveMinutes: Int, done: (com.chencohen.ptt.location.LocationSend) -> Unit) {
+        scope.launch { done(withContext(work) { messaging.location.send(chat, liveMinutes) }) }
+    }
+
+    /** Keep sharing: my location message [id] is live from now for [minutes]. */
+    fun keepLocation(id: String, minutes: Int) = onWork { messaging.location.keep(id, minutes) }
+    fun extendLocation(chat: String, minutes: Int) = onWork { messaging.location.extend(chat, minutes) }
+    fun stopLocation(chat: String) = onWork { messaging.location.stop(chat) }
+    fun stopAllLocations() = onWork { messaging.location.stopAll() }
+
+    /** Keep going: being in the same place doesn't stop my share in [chat]. */
+    fun keepLocationGoing(chat: String) = onWork { messaging.location.keepGoing(chat) }
+
+    /** [chat]'s map is on screen (null: closed). */
+    fun locationMap(chat: String?) = onWork { messaging.location.mapOpen(chat) }
+
+    /** Where this phone is, read [ageMs] ago; [speed] m/s and [heading] degrees, -1 not known. */
+    fun placeHere(lat: Double, lon: Double, accuracy: Float, speed: Float, heading: Float, ageMs: Long) =
+        onWork { messaging.placeHere(lat, lon, accuracy, speed, heading, ageMs) }
+
     /** Calls [chat] (a user, or a group's chat); [video] with the camera on (phase 6). */
     /** Connect anyway, over the writing box of a chat whose people save battery (BatterySaver; 2026-12-22, hen). */
     fun connectAnyway(chat: String) = onWork { messaging.connectAnyway(chat) }

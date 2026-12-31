@@ -2045,3 +2045,12 @@ leaves the phone.
 
 Not built yet: texts, pushes, other files and saved calls; uploading again what the server no longer has; restoring on a new
 phone; telling contacts, in the chat, that a message they delete for everyone stays in the backup; a switch per chat.
+
+## Sharing my location (2026-12-31, hen)
+
+One tap in +'s tray sends where I am; the same message can go live, with a strip over the writing line, the header's line on
+their phone, a map without streets drawn by the phone, and stops by itself: [screens/location.md](screens/location.md).
+`location/` (sharedLogic) has the rules and the engine; places go end to end to the phones connected now, like typing, and
+only what changes the share is queued. The server and its frames didn't change. Android reads its place in one spot
+(`LocationReader`), as often as the engine says and only while it needs it; `LocationService` keeps a live share going.
+Next: streets on the map from a file on our own server, and iOS.

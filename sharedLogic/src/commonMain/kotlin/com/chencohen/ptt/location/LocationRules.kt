@@ -1,0 +1,181 @@
+package com.chencohen.ptt.location
+
+import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.shownAt
+import kotlin.math.abs
+import kotlin.math.ceil
+
+/** How close someone's phone says they are. */
+enum class Near(val code: Int) {
+    FAR(0),
+
+    /** Under [LocationRules.NEAR_M]. */
+    CLOSE(1),
+
+    /** Under [LocationRules.SAME_M]. */
+    SAME(2);
+
+    companion object {
+        fun of(code: Int): Near = entries.firstOrNull { it.code == code } ?: FAR
+    }
+}
+
+/** What sharing my location goes by (2026-12-31, hen; docs/screens/location.md). */
+object LocationRules {
+    /** A place the phone had already goes at once when it is younger than this. */
+    const val KNOWN_FRESH_MS = 2 * 60_000L
+
+    /** How long a first place is waited for; and how long after the send a sharper one still replaces it. */
+    const val FIND_MS = 10_000L
+
+    /** Keep sharing stands under my new location this long. */
+    const val OFFER_MS = 60_000L
+
+    /** Keep sharing's choices, and Share too's. */
+    val KEEP_MINUTES: List<Int> = listOf(15, 60, 480)
+    const val SHARE_TOO_MINUTES = 60
+
+    /** A live share can be lengthened up to this much ahead. */
+    const val LONGEST_MS = 24 * 60 * 60_000L
+
+    // Places go this often: every second while watched, every 5 s while moving (5 m at least), else a heartbeat.
+    const val WATCHED_MS = 1_000L
+    const val MOVING_MS = 5_000L
+    const val MOVED_M = 5.0
+    const val REST_MS = 60_000L
+
+    /** Someone with the map open says so this often, and is taken to have closed it this long after the last word. */
+    const val WATCH_EVERY_MS = 10_000L
+    const val WATCH_FOR_MS = 15_000L
+
+    const val NEAR_M = 100.0
+    const val SAME_M = 50.0
+
+    /** In the same place this long, a share stops by itself. */
+    const val MET_MS = 2 * 60_000L
+
+    /** A place or a "close" older than this says nothing of now: a heartbeat, and room for a slow one. */
+    const val FRESH_MS = 100_000L
+
+    /** "Close" is said again this often while it holds. */
+    const val NEAR_EVERY_MS = 30_000L
+
+    /** A place vaguer than this (the rough location Android can give) says nothing of being close. */
+    const val VAGUE_M = 100f
+
+    /** Whether a [known] place may go at once, at [now]. */
+    fun goesAtOnce(known: Place?, now: Long): Boolean = known != null && now - known.at < KNOWN_FRESH_MS
+
+    /** Whether [new] is worth replacing the place just sent, [sent]: clearly more exact, and not older. */
+    fun sharper(new: Place, sent: Place): Boolean = new.at >= sent.at && new.accuracy > 0 && (sent.accuracy <= 0 || new.accuracy <= sent.accuracy * 0.8f)
+
+    /**
+     * Whether my place goes now: [last] went at [lastAt] (null: none yet), I am at [here], and [watched] says that
+     * someone in the chat has the map open.
+     */
+    fun due(last: Place?, lastAt: Long, here: Place, watched: Boolean, now: Long): Boolean {
+        if (last == null) return true
+        val passed = now - lastAt
+        // The clock that asks ticks each second, a little early at times.
+        if (watched) return passed >= WATCHED_MS - 100
+        if (passed >= REST_MS) return true
+        // Places come about every five seconds too: one a little early isn't left for the next.
+        return passed >= MOVING_MS - 500 && Geo.metres(last, here) >= MOVED_M
+    }
+
+    /** How close [a] and [b] are; null where either is too vague to say. */
+    fun near(a: Place, b: Place): Near? {
+        if (a.accuracy > VAGUE_M || b.accuracy > VAGUE_M) return null
+        val m = Geo.metres(a, b)
+        return if (m < SAME_M) Near.SAME else if (m < NEAR_M) Near.CLOSE else Near.FAR
+    }
+
+    /**
+     * Whether "close" goes to a sharer: [near] now, [said] at [saidAt] (null: nothing yet). A change goes at once; while
+     * close it is said again; being far is said once, only after being close.
+     */
+    fun sayNear(near: Near, said: Near?, saidAt: Long, now: Long): Boolean = when {
+        near == Near.FAR -> said != null && said != Near.FAR
+        near != said -> true
+        else -> now - saidAt >= NEAR_EVERY_MS
+    }
+
+    /**
+     * Whether everyone who can be told of is in one place with me: [others] is each member who shares or reports, null
+     * for one whose place isn't known now. Nobody to tell of: no.
+     */
+    fun together(others: Collection<Near?>): Boolean = others.isNotEmpty() && others.all { it == Near.SAME }
+
+    /** The way walked with [place] on it: a new point each 10 m, and thinned to every other one when it is long. */
+    fun trail(trail: List<TrailPoint>, place: Place): List<TrailPoint> {
+        val last = trail.lastOrNull()
+        if (last != null && Geo.metres(last.latitude, last.longitude, place.latitude, place.longitude) < TRAIL_STEP_M) return trail
+        // A vague fix would draw a jump there and back.
+        if (last != null && place.accuracy > VAGUE_M) return trail
+        val longer = trail + TrailPoint(place.latitude, place.longitude)
+        return if (longer.size <= TRAIL_MOST) longer else longer.filterIndexed { i, _ -> i % 2 == 0 || i == longer.lastIndex }
+    }
+
+    /**
+     * My newest message of [messages] when Keep sharing stands under it at [now]: a location sent from this phone in the
+     * last minute, never live; null: none.
+     */
+    fun offer(messages: List<TextMessage>, now: Long): TextMessage? {
+        val newest = messages.lastOrNull { it.outgoing } ?: return null
+        val location = newest.location ?: return null
+        return newest.takeIf { location.here && !location.wasLive && !it.deleted && !it.covered && now < it.shownAt + OFFER_MS }
+    }
+
+    private const val TRAIL_STEP_M = 10.0
+    private const val TRAIL_MOST = 120
+}
+
+/** Whether we are getting closer, from the distances of the last ten seconds. */
+class Closing {
+    private val seen = ArrayDeque<Pair<Long, Double>>()
+
+    enum class Kind { CLOSER, APART, NEITHER }
+
+    /** [minutes] till we meet at this speed; null when not closing, or it would be past a day. */
+    data class Now(val kind: Kind, val minutes: Int?)
+
+    /** We are [metres] apart at [now]. */
+    fun at(now: Long, metres: Double): Now {
+        if (seen.lastOrNull()?.let { it.first > now } == true) seen.clear()
+        seen.addLast(now to metres)
+        while (seen.size > 1 && now - seen.first().first > SPAN_MS) seen.removeFirst()
+        val (since, first) = seen.first()
+        val seconds = (now - since) / 1000.0
+        if (seconds < LEAST_S) return Now(Kind.NEITHER, null)
+        val speed = (first - metres) / seconds
+        if (abs(speed) < SLOWEST) return Now(Kind.NEITHER, null)
+        if (speed < 0) return Now(Kind.APART, null)
+        val minutes = ceil(metres / speed / 60).toInt().coerceAtLeast(1)
+        return Now(Kind.CLOSER, minutes.takeIf { it < 24 * 60 })
+    }
+
+    /** Someone else is looked for now. */
+    fun forget() = seen.clear()
+
+    private companion object {
+        const val SPAN_MS = 10_000L
+        const val LEAST_S = 3.0
+        /** Slower than this (m/s) is a fix moving about, not us. */
+        const val SLOWEST = 0.4
+    }
+}
+
+/** Which way the phone points, from Android's rotation matrix (device to world: x east, y north, z up; rows of three). */
+object Compass {
+    /**
+     * Degrees from magnetic north of the screen's top when the phone lies flat, and of its back when it is held up: the
+     * two are one way in between, so together they hold at any tilt. [turned]: the screen's quarter turns from the
+     * phone's own upright (Android's Surface rotation).
+     */
+    fun heading(m: FloatArray, turned: Int): Float {
+        val (up, sign) = when (turned) { 1 -> 0 to 1f; 2 -> 1 to -1f; 3 -> 0 to -1f; else -> 1 to 1f }
+        val east = m[up] * sign - m[2]
+        val north = m[3 + up] * sign - m[5]
+        return Geo.turn(kotlin.math.atan2(east.toDouble(), north.toDouble()) * 180 / kotlin.math.PI).toFloat()
+    }
+}

@@ -44,6 +44,9 @@ import kotlinx.coroutines.channels.Channel
  * check the real thing; this one keeps the client honest about the contract.
  */
 internal class FakeServer {
+    /** Set: the server's clock, for a test whose time passes (else a millisecond on for each Send). */
+    var clock: (() -> Long)? = null
+
     private class Keys(
         val registrationId: Int,
         var signed: SignedPublicPrekey,
@@ -667,7 +670,7 @@ internal class FakeServer {
             pending.getOrPut(setOf(from.user, other)) { mutableSetOf() }
         }
         // One time for the whole Send, as the server's (and said back in the result).
-        val at = 1_000_001L + nextId
+        val at = clock?.invoke() ?: (1_000_001L + nextId)
         val ids = send.envelopes.map { e ->
             val id = "e${nextId++}"
             if (!send.ephemeral) recordArrival(DeviceAddress(e.recipientUser, e.recipientDevice), from.user, "", id, at)
@@ -701,7 +704,7 @@ internal class FakeServer {
             return SendResult(send.clientId, SendStatus.STALE_DEVICES, devices = targets.map { (u, d) -> UserDevices(u, d.map { (n, r) -> ActiveDevice(n, r) }) })
         }
         groupSends += send
-        val at = 1_000_001L + nextId
+        val at = clock?.invoke() ?: (1_000_001L + nextId)
         val ids = want.sortedBy { it.toString() }.map { to ->
             val id = "e${nextId++}"
             if (!send.ephemeral) recordArrival(to, from.user, g.id, id, at)

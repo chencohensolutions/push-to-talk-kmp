@@ -998,4 +998,22 @@ class ChatRowsTest {
         assertEquals(listOf("tal" to true), rows.marks["r1"]?.filter { !it.under }?.map { it.who to it.read })
         assertEquals(setOf("dana" to true, "noa" to false), rows.marks[ReadMarks.foot("p")]?.filter { !it.under }?.map { it.who to it.read }?.toSet())
     }
+
+    @Test
+    fun aSharesLinesStandAtTheirTimes() {
+        val shared = com.chencohen.ptt.location.SharedLocation(
+            com.chencohen.ptt.location.Place(32.0, 34.8), until = 60, since = 10, endedAt = 45, why = com.chencohen.ptt.location.StopWhy.MET, close = mapOf("sharon" to 25L),
+        )
+        val chat = listOf(mine("l", 10).copy(location = shared), theirs("a", 20), theirs("b", 30), theirs("c", 50))
+        val rows = build(input(chat))
+        // Newest first: it ended between b and c, she came close between a and b.
+        assertEquals(listOf("c", "location@l/", "b", "location@l/sharon", "a", "l"), rows.keys().filter { !it.startsWith("day@") })
+        assertEquals("location", rows.row("l")?.type)
+        // A line stands between two bubbles: they don't run through it.
+        assertFalse(rows.message("c").bubble.joinsAbove)
+        assertFalse(rows.message("a").bubble.joinsAbove, "a location doesn't run")
+        // Live, nothing of its end; deleted, nothing.
+        assertEquals(listOf("location@l/sharon"), build(input(listOf(chat[0].copy(location = shared.copy(endedAt = 0))))).keys().filter { it.startsWith("location@") })
+        assertEquals(emptyList(), build(input(listOf(chat[0].copy(deleted = true)))).keys().filter { it.startsWith("location@") })
+    }
 }

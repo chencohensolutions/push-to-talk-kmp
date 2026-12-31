@@ -1,0 +1,156 @@
+package com.chencohen.ptt.ui.location
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.chencohen.ptt.R
+import com.chencohen.ptt.location.HowFar
+import com.chencohen.ptt.location.MapMarker
+import com.chencohen.ptt.location.Place
+import com.chencohen.ptt.location.PlacesMap
+import com.chencohen.ptt.location.TrailPoint
+import com.chencohen.ptt.ui.contacts.Avatar
+import com.chencohen.ptt.ui.style.LibraryColors
+import com.chencohen.ptt.ui.style.LibraryType
+import kotlin.math.roundToInt
+
+/** A trail's and an accuracy circle's teal, which stands on both themes' paper. */
+private val TRAIL = Color(0xFF2BB3A3)
+
+/**
+ * Places drawn by the phone alone (sharedLogic location/PlacesMap): north up, a light grid, each one's face at their
+ * place with the circle they may be in and the way they went. No streets: no map server learns where anyone is. The same
+ * drawing in a bubble and on the full map ([whole]: the whole way fits too, not only the faces).
+ */
+@Composable
+internal fun PlacesDrawing(
+    markers: List<MapMarker>,
+    width: Dp,
+    height: Dp,
+    face: Dp,
+    /** What covers the drawing there; the faces' own height counts in [top]. */
+    top: Dp,
+    bottom: Dp,
+    /** Never closer than this many metres across. */
+    least: Double,
+    whole: Boolean,
+    scale: Boolean,
+    modifier: Modifier = Modifier,
+    margin: Dp = 14.dp,
+    /** A dotted line between these two. */
+    between: Pair<Place, Place>? = null,
+) {
+    val density = LocalDensity.current
+    val dark = LibraryColors.Background.luminance() <= 0.5f
+    val paper = if (dark) Color(0xFF1A2321) else Color(0xFFE9EEEB)
+    val grid = if (dark) Color(0xFF263230) else Color(0xFFD6DFDB)
+    val ring = if (dark) Color(0xFFF2FBF5) else Color.White
+    val words = LibraryColors.Muted
+    val lineInk = LibraryColors.OnBackground.copy(alpha = 0.55f)
+    val map = remember(markers, width, height, top, bottom, least, whole, margin, density) {
+        with(density) {
+            val places = markers.map { it.place } + if (whole) markers.flatMap { m -> m.trail.map { Place(it.latitude, it.longitude) } } else emptyList()
+            PlacesMap(places, width.toPx(), height.toPx(), margin.toPx(), top.toPx(), bottom.toPx(), least)
+        }
+    }
+    val measurer = rememberTextMeasurer()
+    val length = distanceWords(HowFar.of(map.round.toDouble()))
+    Box(modifier.width(width).height(height), contentAlignment = AbsoluteAlignment.TopLeft) {
+        Canvas(Modifier.size(width, height)) {
+            drawRect(paper)
+            map.columns.forEach { x -> drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
+            map.rows.forEach { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+            markers.forEach { m ->
+                val at = map.at(m.place).let { Offset(it.x, it.y) }
+                val r = map.length(m.place.accuracy.toDouble())
+                val ink = if (m.live) TRAIL else words
+                if (r > 6.dp.toPx()) {
+                    drawCircle(ink.copy(alpha = 0.16f), r, at)
+                    drawCircle(ink.copy(alpha = 0.45f), r, at, style = Stroke(1.dp.toPx()))
+                }
+                if (m.trail.isNotEmpty()) drawTrail(map, m.trail, m.place, ink)
+            }
+            between?.let { (a, b) ->
+                drawLine(
+                    lineInk, map.at(a).let { Offset(it.x, it.y) }, map.at(b).let { Offset(it.x, it.y) }, 2.dp.toPx(), StrokeCap.Round,
+                    PathEffect.dashPathEffect(floatArrayOf(1f, 7.dp.toPx())),
+                )
+            }
+            if (scale) {
+                // How long that is on the ground, over what covers the bottom.
+                val y = size.height - bottom.toPx() - 14.dp.toPx()
+                val x = 18.dp.toPx()
+                val end = x + map.length(map.round.toDouble())
+                val tick = 5.dp.toPx()
+                drawLine(words, Offset(x, y), Offset(end, y), 2.dp.toPx())
+                drawLine(words, Offset(x, y - tick), Offset(x, y), 2.dp.toPx())
+                drawLine(words, Offset(end, y - tick), Offset(end, y), 2.dp.toPx())
+                val text = measurer.measure(length, LibraryType.Tiny.copy(color = words))
+                drawText(text, topLeft = Offset(x + 3.dp.toPx(), y - tick - text.size.height))
+            }
+        }
+        markers.forEach { m ->
+            key(m.user) {
+                val w = face + 6.dp
+                val h = face + 14.dp
+                val point = map.at(m.place)
+                Box(
+                    // Its point stands on the place.
+                    Modifier.absoluteOffset { IntOffset((point.x - w.toPx() / 2).roundToInt(), (point.y - h.toPx()).roundToInt()) }
+                        .size(w, h).then(if (m.live) Modifier else Modifier.alpha(0.85f))
+                        .drawBehind { pin(ring) },
+                    contentAlignment = Alignment.TopCenter,
+                ) { Box(Modifier.padding(top = 3.dp)) { Avatar(m.user, face, if (m.user.isEmpty()) stringResource(R.string.location_me) else placeName(m.user)) } }
+            }
+        }
+    }
+}
+
+/** The way someone went, dotted, to where they are. */
+private fun DrawScope.drawTrail(map: PlacesMap, trail: List<TrailPoint>, place: Place, color: Color) {
+    val path = Path()
+    trail.forEachIndexed { i, p -> map.at(p.latitude, p.longitude).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
+    map.at(place).let { path.lineTo(it.x, it.y) }
+    drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 8.dp.toPx()))))
+}
+
+/** A ring for the face, and the point under it. */
+private fun DrawScope.pin(color: Color) {
+    val r = size.width / 2
+    val point = Path().apply {
+        moveTo(r - 7.dp.toPx(), size.width - 4.dp.toPx())
+        lineTo(r + 7.dp.toPx(), size.width - 4.dp.toPx())
+        lineTo(r, size.height)
+        close()
+    }
+    drawPath(point, color)
+    drawCircle(color, r, Offset(r, r))
+}

@@ -37,6 +37,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- A live location of mine, started by my tap (LocationService; 2026-12-31, hen). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- The reply bubble over other apps (Settings › Talk, off by default). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -234,6 +236,11 @@
             android:name=".MediaSendService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- My location goes out live (docs/screens/location.md): "While using the app" is enough for it. -->
+        <service
+            android:name=".LocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <service
             android:name=".TalkMessagingService"
             android:exported="false">

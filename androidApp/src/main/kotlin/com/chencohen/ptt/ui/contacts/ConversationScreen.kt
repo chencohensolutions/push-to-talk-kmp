@@ -457,6 +457,7 @@ private fun ConversationScreenIn(
     var headerBottom by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var bottomEdge by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val allMessages = messages
+    val messagesNow = androidx.compose.runtime.rememberUpdatedState(messages)
     // This chat's live side (refactor step 1: ChatLive, worked out once in shared code from the talk state given here):
     // who talks to me here and on what, my push, hands-free, the call time, mute, who can't hear me.
     val liveContext = androidx.compose.ui.platform.LocalContext.current
@@ -589,7 +590,7 @@ private fun ConversationScreenIn(
                 SelectionBar(
                     count = selected.size,
                     close = { selected.clear() },
-                    edit = one?.takeIf { it.outgoing && !it.covered && it.face == 0 && it.media?.quiet != true && it.clip == null && it.call == null && !it.deleted && canWriteHere(group, contact) }?.let { m ->
+                    edit = one?.takeIf { it.outgoing && !it.covered && it.face == 0 && it.media?.quiet != true && it.clip == null && it.call == null && it.location == null && !it.deleted && canWriteHere(group, contact) }?.let { m ->
                         // Split (the floating chat): its card takes no keyboard, so the edit is in the chat itself.
                         if (split != null) { { selected.clear(); actions.openContact() } }
                         else { { selected.clear(); val text = m.media?.caption ?: m.body; edits.start(Editing(m.id, text, text.length, 0)) } }
@@ -1474,7 +1475,7 @@ private fun ConversationScreenIn(
                                 bubbleModifier = if (m.id == sentMorph) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
                                 else Modifier.seeThrough(seeThrough),
                                 liveEdit = liveEdits[m.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
-                                startEdit = if (m.outgoing && !m.covered && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
+                                startEdit = if (m.outgoing && !m.covered && m.media == null && m.clip == null && m.face == 0 && m.location == null && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
                                 selected = m.id in selected,
                                 select = { if (m.id in selected) selected.remove(m.id) else selected.add(m.id) },
                                 selecting = selected.isNotEmpty(),
@@ -2045,6 +2046,10 @@ private fun ConversationScreenIn(
                         row is ChatRow.WroteFrom -> Isolated {
                             WroteFromRow(row, nameOfMark, Modifier.animateItem(ease, move, ease).rowSpace(row).testTag("wrote-from"))
                         }
+                        // Someone came close to who shares live, or a share ended, at its time (docs/screens/location.md).
+                        row is ChatRow.LocationLine -> Isolated {
+                            com.chencohen.ptt.ui.location.LocationLineRow(row, Modifier.animateItem(ease, move, ease).rowSpace(row))
+                        }
                         // A quiet divider where the day changes (2026-11-24, hen), above each day's first message.
                         row is ChatRow.Day -> Isolated {
                             Box(Modifier.animateItem(ease, move, ease).rowSpace(row).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
@@ -2444,7 +2449,7 @@ private fun ConversationScreenIn(
                                     }.graphicsLayer { alpha = 0f }
                                     else Modifier.seeThrough(seeThrough),
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
-                                    startEdit = if (!slot && message.outgoing && !message.covered && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) }
+                                    startEdit = if (!slot && message.outgoing && !message.covered && message.clip == null && message.call == null && message.location == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) }
                                     // My voice bubble's words (2026-12-11, hen: "i want to be able to edit voice messages
                                     // transcribes that i sent"): a double tap edits them as a text, the caret at their end.
                                     else if (!slot && message.outgoing && message.clip?.text != null && message.clip?.video != true && !message.deleted && canWrite && selected.isEmpty()) {
@@ -2463,6 +2468,8 @@ private fun ConversationScreenIn(
                             }
                           }
                           }
+                          // Keep sharing, under my location for a minute (docs/screens/location.md).
+                          if (message.outgoing && message.location?.here == true) com.chencohen.ptt.ui.location.KeepSharing(message.id, messagesNow)
                           if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { message.id == chipHost }, tellShown = tellShown && message.id == chipHost)
                           // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
                           if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
@@ -2854,12 +2861,17 @@ private fun ConversationScreenIn(
                 // screen's bottom edge.
                 // It stays laid out, its room and its place read from the box's one progress (composerSeat), so the travelling box
                 // always knows where home is.
+                // (Where nothing can be written now, my live location still says so and can be stopped.)
+                if (!canWrite && split == null) Box(Modifier.zIndex(1.5f).padding(horizontal = 12.dp)) { Column { com.chencohen.ptt.ui.location.LocationStripBar() } }
                 if (canWrite) Box(Modifier.zIndex(1.5f).composerSeat(boxUi)) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
                     // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
                     Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null && !inCard) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
+                      Column {
+                        // My location goes out live here: said over the writing box, with Stop (docs/screens/location.md).
+                        if (split == null) com.chencohen.ptt.ui.location.LocationStripBar()
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
@@ -2872,6 +2884,7 @@ private fun ConversationScreenIn(
                         ) { recording ->
                             if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, pill = pillHere, flown = { if (flight.body == null || flight.lead == 0.dp) 1f else com.chencohen.ptt.messaging.MessageBar.flown(flight.progress.value) }, said = talk.own?.takeIf { it.chat == user }?.words ?: talk.wordsLanding?.takeIf { it.chat == user && !it.landed }?.text, landing = talk.wordsLanding?.takeIf { it.chat == user && it.landed }, landed = { words, from -> if (split == null) flight.start(words.text, from, messages.lastOrNull { it.voice?.clip != words.clip }?.id, pill = pillHere, lead = boxUi.homeLead) }, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id, pill = pillHere, lead = boxUi.homeLead, typed = true) } }
                         }
+                      }
                     }
                 }
                 // With the keyboard up only the chat and the draft (hen: "don't show the bottom row at all"); Back puts
@@ -3540,8 +3553,13 @@ private fun Header(
                 }
                 // No general "online" or "last seen" (2026-11-24, hen: "useless"): whether they are in this chat shows
                 // at its end, their face with a ring (ReaderCircle). Only typing is said here.
+                // They share their location live: how far, first on the line, and beside "typing…" too (docs/screens/location.md).
+                val livePlace = if (thread == null) com.chencohen.ptt.ui.location.headerPlace() else null
                 if (header.typing) {
-                    Text(com.chencohen.ptt.genderedString(R.string.chat_typing, user), color = LibraryColors.Accent, style = LibraryType.Caption)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (livePlace != null) com.chencohen.ptt.ui.location.HeaderPlaceLine(livePlace)
+                        Text(com.chencohen.ptt.genderedString(R.string.chat_typing, user), color = LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1)
+                    }
                 } else if (thread != null) {
                     Text(threadSubtitle ?: stringResource(R.string.chat_thread), color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                 } else {
@@ -3563,6 +3581,11 @@ private fun Header(
                     // Home or driving, as they share it with me (2026-12-05, hen; Status.kt): first on the line.
                     val headerStatus = com.chencohen.ptt.ui.talk.LocalPeerStatus.current(user)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.animation.AnimatedVisibility(livePlace != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                            val shown = remember { arrayOfNulls<com.chencohen.ptt.location.HeaderPlace>(1) }
+                            if (livePlace != null) shown[0] = livePlace
+                            shown[0]?.let { com.chencohen.ptt.ui.location.HeaderPlaceLine(it) }
+                        }
                         androidx.compose.animation.AnimatedVisibility(headerStatus != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerStatus?>(null) }
                             if (headerStatus != null) shown[0] = headerStatus
@@ -3639,7 +3662,10 @@ private fun GroupHeader(
                 val names = LocalMemberNames.current
                 val with = group.members.filter { it in togetherHere }.map { names[it] ?: it }
                 val savers = com.chencohen.ptt.ui.talk.LocalChatSaving.current?.saving?.waiting.orEmpty()
-                if (thread == null && savers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("header-saving")) {
+                // Who shares their location live here, in place of the count; a tap opens the map (docs/screens/location.md).
+                val livePlace = if (thread == null) com.chencohen.ptt.ui.location.headerPlace() else null
+                if (livePlace != null) com.chencohen.ptt.ui.location.HeaderPlaceLine(livePlace)
+                else if (thread == null && savers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("header-saving")) {
                     com.chencohen.ptt.ui.talk.BatteryGlyph(com.chencohen.ptt.messaging.SaverRules.START, LibraryColors.Warning, 16.dp)
                     Text(stringResource(R.string.saver_group_count, savers.size, group.members.size), color = LibraryColors.Warning, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
                 } else Text(
@@ -3774,9 +3800,12 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     val mine = message.outgoing
     // One of the author's faces instead of words (2026-11-24, hen): no bubble around it, and nothing to edit.
     // Private (2026-12-22, hen): covered, a tap asks for the phone's unlock; open, a tap covers it again.
-    val privateTap: (() -> Unit)? = if (!message.secret || message.deleted) null else if (message.covered) actions.openPrivate else if (actions.openPrivate != null) actions.coverPrivate else null
+    // A location's tap opens the map (docs/screens/location.md), a private one's too once it is open.
+    val isPlace = message.location != null && !message.deleted && !message.covered
+    val places = com.chencohen.ptt.ui.location.LocalLocation.current
+    val privateTap: (() -> Unit)? = if (isPlace && places != null) ({ places.openMap(message.id) }) else if (!message.secret || message.deleted) null else if (message.covered) actions.openPrivate else if (actions.openPrivate != null) actions.coverPrivate else null
     val isFace = message.face > 0 && !message.deleted && message.clip == null && message.call == null
-    @Suppress("NAME_SHADOWING") val startEdit = startEdit?.takeIf { !isFace }
+    @Suppress("NAME_SHADOWING") val startEdit = startEdit?.takeIf { !isFace && !isPlace }
     val highlight by androidx.compose.animation.animateColorAsState(if (selected) LibraryColors.Accent.copy(alpha = 0.16f) else Color.Transparent, androidx.compose.animation.core.tween(180), label = "selected")
     // Mine: how far it got is the bubble itself (2026-11-26, hen), no mark beside the time. A dashed outline until the
     // server has it (and when it failed, with the time in red), a whole outline on the server, whole green once every
@@ -3834,7 +3863,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
-                .padding(horizontal = if (dense) 11.dp else 14.dp, vertical = if (dense) 5.dp else 8.dp),
+                .then(if (isPlace) Modifier.padding(5.dp) else Modifier.padding(horizontal = if (dense) 11.dp else 14.dp, vertical = if (dense) 5.dp else 8.dp)),
         ) {
           com.chencohen.ptt.ui.style.MineInk(if (look != null && !isFace) look.ink() else LibraryColors.OnMine) {
             if (showAuthor && !mine && message.author != null) {
@@ -3870,6 +3899,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             } else if (isFace) {
                 val author = if (mine) "" else message.author ?: message.user
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
+            } else if (isPlace) {
+                com.chencohen.ptt.ui.location.LocationContent(message)
             } else {
                 if (liveEdit != null) Text(stringResource(R.string.chat_editing), color = LibraryColors.Accent, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
                 Text(
@@ -3896,7 +3927,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             val time = com.chencohen.ptt.messaging.ChatTones.stampOf(message, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
                 (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
-            Row(Modifier.align(Alignment.End).padding(top = if (dense) 0.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (A location's stands at the end of its last line, which leaves it room.)
+            Row(Modifier.align(Alignment.End).then(if (isPlace && late == null) Modifier.atLineAbove().padding(end = 7.dp, bottom = 4.dp) else Modifier.padding(top = if (dense) 0.dp else 2.dp)), verticalAlignment = Alignment.CenterVertically) {
                 if (message.secret && !message.covered && !message.deleted) PrivateMark(if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted, Modifier.padding(end = 4.dp))
                 if (message.editedAt != null) {
                     Text(stringResource(R.string.chat_edited), color = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
@@ -3920,6 +3952,12 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
           }
         }
     }
+}
+
+/** Drawn at the end of the line above it, and takes no height of its own. */
+private fun Modifier.atLineAbove(): Modifier = layout { measurable, constraints ->
+    val placed = measurable.measure(constraints)
+    layout(placed.width, 0) { placed.place(0, -placed.height) }
 }
 
 @Composable
@@ -4784,14 +4822,15 @@ private val SeriesTeal = Color(0xFF00796B)
 
 /**
  * +'s tray (2026-12-21, hen, after WhatsApp's; a small menu before): a card just over the writing line with Gallery,
- * Camera, Series, Film live, File and my faces (their own tray, over the line too), each a round coloured button with its word under it.
+ * Camera, Series, Film live, File, Location (docs/screens/location.md) and my faces (their own tray, over the line too), each a round coloured button with its word under it.
  * The ✕ that + turned into, a touch on the chat, Back or a pick closes it. Its colours are the chat colours' violet,
  * pink, blue and green, in the shade white reads on (ChatHuesDeep).
  */
 @Composable
 private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
     val myFace = com.chencohen.ptt.ui.face.faceOf("")
-    val entries = com.chencohen.ptt.messaging.MessageBar.tray(actions.attach != null, actions.camera != null, film = actions.film != null, faces = actions.sendFace != null && myFace != null)
+    val location = com.chencohen.ptt.ui.location.LocalLocation.current?.takeIf { actions.attach != null }
+    val entries = com.chencohen.ptt.messaging.MessageBar.tray(actions.attach != null, actions.camera != null, film = actions.film != null, location = location != null, faces = actions.sendFace != null && myFace != null)
     val open = draft.trayOpen && entries.isNotEmpty()
     SafeBackHandler(open) { draft.trayOpen = false }
     androidx.compose.animation.AnimatedVisibility(
@@ -4817,6 +4856,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                     com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> Triple(R.string.chat_attach_series, "chat-attach-series", SeriesTeal)
                     com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Triple(R.string.chat_attach_film, "chat-attach-film", deep[0])
                     com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Triple(R.string.chat_attach_file, "chat-attach-file", deep[3])
+                    com.chencohen.ptt.messaging.MessageBar.Entry.LOCATION -> Triple(R.string.chat_attach_location, "chat-attach-location", com.chencohen.ptt.ui.location.LocationTeal)
                     com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> Triple(R.string.face_send, "chat-attach-face", deep[2])
                 }
                 val label = stringResource(word)
@@ -4839,6 +4879,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                                     if (draft.text.isNotEmpty()) draft.taken(actions)
                                 }
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> actions.attach?.invoke(false)
+                                com.chencohen.ptt.messaging.MessageBar.Entry.LOCATION -> location?.send?.invoke()
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> draft.facesOpen = true
                             }
                         }
@@ -4853,6 +4894,7 @@ private fun AttachTray(actions: ConversationActions, draft: ChatDraft) {
                                 com.chencohen.ptt.messaging.MessageBar.Entry.SERIES -> Icon(LibraryIcons.Series, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILM -> Icon(LibraryIcons.Video, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FILE -> Icon(LibraryIcons.Paste, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                com.chencohen.ptt.messaging.MessageBar.Entry.LOCATION -> Icon(LibraryIcons.Pin, null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 com.chencohen.ptt.messaging.MessageBar.Entry.FACE -> if (myFace != null) androidx.compose.foundation.Image(myFace, null, Modifier.size(38.dp))
                             }
                         }

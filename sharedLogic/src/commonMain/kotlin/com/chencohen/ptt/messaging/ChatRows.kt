@@ -61,6 +61,16 @@ sealed interface ChatRow {
         override val type: String get() = "wrote"
     }
 
+    /**
+     * What happened to a live location, at its time (2026-12-31, hen; [com.chencohen.ptt.location.LocationNote]): someone
+     * came close to me, or it ended. Drawn from its message, not a message of its own; [outgoing]: my location, else
+     * [author]'s (null one to one).
+     */
+    data class LocationLine(val note: com.chencohen.ptt.location.LocationNote, val outgoing: Boolean, val author: String?) : ChatRow {
+        override val key: String get() = "location@${note.id}/${note.closeBy ?: ""}"
+        override val type: String get() = "location-line"
+    }
+
     /** Both kept pushing at once: a video call may suit them. */
     data object SuggestCall : ChatRow {
         override val key: String get() = "suggest-call"
@@ -339,6 +349,7 @@ sealed interface ChatRow {
             message.media != null -> if (tray) "media+tray" else "media"
             message.clip != null -> "clip"
             message.call != null -> "call"
+            message.location != null -> if (tray) "location+tray" else "location"
             else -> if (tray) "text+tray" else "text"
         }
     }
@@ -578,7 +589,7 @@ class ChatRows private constructor(
             fun draftKey(who: String?) = "draft/" + (who ?: "") + "/" + (generation[who ?: ""] ?: 0)
             if (newest != null && newest.id != lastNewest) {
                 lastNewest = newest.id
-                val from = if (newest.outgoing || newest.clip != null || newest.call != null) null else was.lastDrafts.firstOrNull { it.who == null || it.who == newest.author }
+                val from = if (newest.outgoing || newest.clip != null || newest.call != null || newest.location != null) null else was.lastDrafts.firstOrNull { it.who == null || it.who == newest.author }
                 if (from != null) {
                     val who = from.who ?: ""
                     // A reply that goes into its thread lands there, not in the draft's row at the chat's end: written in
@@ -612,6 +623,7 @@ class ChatRows private constructor(
             val flow = ArrayList<Pair<Long, Any>>()
             for (i in start until messages.size) messages[i].let { if (it.id !in replies.inThread) flow += it.at to it }
             for (piece in timeline.pieces) if ((place[piece.replies.first().id] ?: -1) >= start) flow += piece.at to piece
+            for (i in start until messages.size) for (note in com.chencohen.ptt.location.LocationNote.of(messages[i])) flow += note.at to ChatRow.LocationLine(note, messages[i].outgoing, if (members != null) messages[i].author else null)
             flow.sortBy { it.first }
             val folds = ReplyFold.decide(flow, replies, timeline, input.viewport, ::partKey, { words.time(it.shownAt) }, input.opened)
 
@@ -683,6 +695,10 @@ class ChatRows private constructor(
                 val day = words.dayOf(at)
                 newerDay?.let { if (it != day) divider(it) }
                 newerDay = day
+                if (entry is ChatRow.LocationLine) {
+                    rows += entry
+                    continue
+                }
                 if (entry is Replies.Piece) {
                     val root = byId[entry.root] ?: continue
                     val parts = timeline.piecesOf(root.id, entry.item)

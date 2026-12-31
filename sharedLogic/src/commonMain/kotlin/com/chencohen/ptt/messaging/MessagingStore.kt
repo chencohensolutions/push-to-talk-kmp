@@ -200,6 +200,8 @@ data class TextMessage(
     val readUntold: Boolean = false,
     /** Sent as a private message (2026-12-22, hen; [PrivateMessages]): covered until the phone's fingerprint or PIN opens it. */
     val secret: Boolean = false,
+    /** Where its writer was, or is while it is live (2026-12-31, hen; location/); [body] is what older apps show. */
+    val location: com.chencohen.ptt.location.SharedLocation? = null,
     /** What the screens get in place of a private message that isn't open ([PrivateMessages.cover]); never in the store. */
     @kotlinx.serialization.Transient val covered: Boolean = false,
 )

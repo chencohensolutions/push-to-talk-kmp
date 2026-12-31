@@ -1,0 +1,233 @@
+package com.chencohen.ptt.location
+
+import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.shownAt
+import kotlin.math.roundToInt
+
+// What the screens say of locations: worked out here, the apps only choose the words and draw. Every time is on the
+// server's clock ([LocationState.clock] beside the phone's).
+
+/** The bubble's title, under its map. */
+enum class BubbleTitle { IM_HERE, MINE_LIVE, MINE, THEIRS, THEIRS_LIVE }
+
+/** The label on the bubble's map: none, live with the time left, or when it ended. */
+sealed interface BubbleTag {
+    data object None : BubbleTag
+    data class Live(val left: TimeLeft) : BubbleTag
+    data class Ended(val at: Long) : BubbleTag
+}
+
+/** The bubble's second line. */
+sealed interface BubbleLine {
+    data object None : BubbleLine
+
+    /** "Exact to 12 m". */
+    data class Exact(val metres: Int) : BubbleLine
+
+    /** "Stops by itself at 22:08". */
+    data class StopsAt(val at: Long) : BubbleLine
+
+    /** "Stopped by itself · we met". */
+    data class Stopped(val why: StopWhy) : BubbleLine
+
+    /** "1.2 km from you · updated now" ([away] null: my phone doesn't know where I am; [minutes] 0: now). */
+    data class Away(val away: HowFar?, val minutes: Int) : BubbleLine
+}
+
+/** A location's bubble as it is now. */
+data class LocationBubble(
+    val title: BubbleTitle,
+    val tag: BubbleTag,
+    val line: BubbleLine,
+    val place: Place,
+    val trail: List<TrailPoint>,
+    val live: Boolean,
+    val ended: Boolean,
+) {
+    companion object {
+        /** [message]'s bubble; [state]: a live share's place, and mine. Null: it holds no location. */
+        fun of(message: TextMessage, state: LocationState, now: Long): LocationBubble? {
+            val location = message.location ?: return null
+            val share = state.shares[message.id]
+            val live = location.live(now)
+            val over = location.over(now)
+            val place = share?.place ?: location.place
+            val mine = message.outgoing
+            val line = when {
+                live && mine -> BubbleLine.StopsAt(location.until)
+                over > 0 -> if (location.why == StopWhy.NONE) BubbleLine.None else BubbleLine.Stopped(location.why)
+                mine -> exact(place)
+                else -> {
+                    val away = state.hereNow(now)?.let { HowFar.of(Geo.metres(it, place)) }
+                    if (away == null && !live) exact(place)
+                    else BubbleLine.Away(away, ((now - (if (live) share?.heardAt ?: message.shownAt else message.shownAt)).coerceAtLeast(0) / 60_000).toInt())
+                }
+            }
+            return LocationBubble(
+                title = when {
+                    mine -> if (live) BubbleTitle.MINE_LIVE else if (over > 0) BubbleTitle.MINE else BubbleTitle.IM_HERE
+                    else -> if (live) BubbleTitle.THEIRS_LIVE else BubbleTitle.THEIRS
+                },
+                tag = if (live) BubbleTag.Live(TimeLeft.of(location.until - now)) else if (over > 0) BubbleTag.Ended(over) else BubbleTag.None,
+                line = line,
+                place = place,
+                trail = if (location.wasLive) share?.trail ?: location.trail else emptyList(),
+                live = live,
+                ended = over > 0,
+            )
+        }
+
+        private fun exact(place: Place): BubbleLine = if (place.accuracy > 0) BubbleLine.Exact(kotlin.math.ceil(place.accuracy).toInt()) else BubbleLine.None
+    }
+}
+
+/** The chat header's line while someone there shares live. */
+sealed interface HeaderPlace {
+    /** One to one: how far and which way they are from me (degrees from north); [away] null: my phone doesn't know where I am. */
+    data class One(val away: HowFar?, val bearing: Float) : HeaderPlace
+
+    /** A group: the first two who share, by user, and how many [more]. */
+    data class Group(val users: List<String>, val more: Int) : HeaderPlace
+
+    companion object {
+        fun of(chat: String, state: LocationState, now: Long): HeaderPlace? {
+            val others = state.others(chat, now)
+            if (others.isEmpty()) return null
+            if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) {
+                val users = others.map { it.user }.distinct()
+                return Group(users.take(2), (users.size - 2).coerceAtLeast(0))
+            }
+            val place = others.last().place
+            val here = state.hereNow(now) ?: return One(null, 0f)
+            // Steps of 5 degrees: the arrow doesn't tremble with each fix.
+            return One(HowFar.of(Geo.metres(here, place)), ((Geo.bearing(here, place) / 5).roundToInt() * 5 % 360).toFloat())
+        }
+    }
+}
+
+/** The strip over the writing box while I share here. */
+data class LocationStrip(
+    val left: TimeLeft,
+    val until: Long,
+    /** In the same place: seconds till it stops by itself; null: not now. */
+    val stopsIn: Int?,
+) {
+    companion object {
+        fun of(share: MyShare?, now: Long): LocationStrip? {
+            if (share == null || share.until <= now) return null
+            return LocationStrip(TimeLeft.of(share.until - now), share.until, share.stopsAt.takeIf { it > 0 }?.let { ((it - now + 999) / 1000).coerceIn(0, LocationRules.MET_MS / 1000).toInt() })
+        }
+    }
+}
+
+/** A line in the chat about a share, at its time: someone came close to me, or it ended ([why]). */
+data class LocationNote(val id: String, val at: Long, val closeBy: String?, val why: StopWhy) {
+    companion object {
+        /** [message]'s lines, oldest first; its end once it is written ([LocationSharing] writes it as the time is up). */
+        fun of(message: TextMessage): List<LocationNote> {
+            val location = message.location?.takeIf { !message.deleted } ?: return emptyList()
+            val over = if (location.endedAt > 0) location.over(location.endedAt) else 0L
+            return location.close.entries.sortedBy { it.value }.map { (user, at) -> LocationNote(message.id, at, user, StopWhy.NONE) } +
+                if (over > 0) listOf(LocationNote(message.id, over, null, location.why)) else emptyList()
+        }
+    }
+}
+
+/** Someone on the map's card, and how they move. */
+data class MapPerson(
+    /** "" me. */
+    val user: String,
+    /** Null: they don't say where they are. */
+    val place: Place?,
+    val line: PersonLine,
+    /** Me, not sharing here: Share too stands on my row. */
+    val canShare: Boolean = false,
+)
+
+sealed interface PersonLine {
+    /** "42 km/h · heading south-west" ([heading] null: not known). */
+    data class Moving(val kmh: Int, val heading: Way?) : PersonLine
+    data object Still : PersonLine
+
+    /** Not heard of for [minutes]. */
+    data class Updated(val minutes: Int) : PersonLine
+
+    /** "Sees my location · isn't sharing theirs". */
+    data object SeesMine : PersonLine
+
+    /** Me, not sharing. */
+    data object NotShared : PersonLine
+}
+
+/** What the card's big line says. */
+sealed interface MapHead {
+    /** Who the arrow and Navigate are for, how far, which way they are from me (degrees from north, and its word). */
+    data class Toward(val user: String, val away: HowFar, val bearing: Float, val way: Way, val closing: Closing.Now) : MapHead
+
+    /** Their place, without mine. */
+    data class Place(val user: String) : MapHead
+
+    /** They don't share, but their phone says they are close. */
+    data class Close(val user: String) : MapHead
+
+    /** Only I share: they see me. */
+    data class OnlyMe(val user: String?) : MapHead
+
+    /** Nobody shares here any more. */
+    data object Nobody : MapHead
+}
+
+/** A face on the map: [user] ("" me), where, how exact, the way it went; [live] or ended or once ([SharedLocation]). */
+data class MapMarker(val user: String, val place: Place, val trail: List<TrailPoint>, val live: Boolean)
+
+/**
+ * The map of a chat as it is now: its faces, its card. [chosen]: whom the arrow and Navigate are for. With nobody live
+ * it shows the one location [message] it was opened from.
+ */
+data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPerson>, val head: MapHead, val chosen: String?, val target: Place?, val anyLive: Boolean) {
+    companion object {
+        /**
+         * [others]: the chat's other people. [wanted]: the row tapped last. [closing] keeps the last ten seconds'
+         * distances to the one chosen between calls: forget it when [chosen] changes.
+         */
+        fun of(chat: String, others: List<String>, message: TextMessage?, wanted: String?, state: LocationState, now: Long, closing: Closing): LocationMapView {
+            val group = com.chencohen.ptt.messaging.Group.idOf(chat) != null
+            val sharing = state.others(chat, now)
+            val mine = state.mine[chat]
+            val here = state.hereNow(now) ?: mine?.let { state.shares[it.id]?.place }
+            // Opened from a location that isn't live: that place too, unless its sender is on the map already.
+            val old = message?.location?.takeIf { !message.deleted && !it.live(now) }
+            val oldUser = if (message == null || message.outgoing) "" else message.author ?: message.user
+            val oldMarker = old?.takeIf { sharing.none { s -> s.user == oldUser } }?.let { MapMarker(oldUser, it.place, it.trail, live = false) }
+            val markers = listOfNotNull(oldMarker) + sharing.map { MapMarker(it.user, it.place, it.trail, live = true) } +
+                listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { MapMarker("", it, mine?.let { m -> state.shares[m.id]?.trail }.orEmpty(), live = mine != null) })
+            val theirs = markers.filter { it.user.isNotEmpty() }
+            val chosen = theirs.firstOrNull { it.user == wanted } ?: theirs.firstOrNull { it.live } ?: theirs.firstOrNull()
+            // My own old place opened by itself: Navigate goes back to it.
+            val target = chosen?.place ?: oldMarker?.place
+            val near = mine?.near.orEmpty().filter { (u, said) -> said.near != Near.FAR && now - said.at <= LocationRules.FRESH_MS && sharing.none { it.user == u } }.keys.firstOrNull()
+            val head = when {
+                chosen != null && here != null -> {
+                    val metres = Geo.metres(here, chosen.place)
+                    val bearing = Geo.bearing(here, chosen.place)
+                    MapHead.Toward(chosen.user, HowFar.of(metres), bearing.toFloat(), Way.of(bearing), if (chosen.live) closing.at(now, metres) else Closing.Now(Closing.Kind.NEITHER, null))
+                }
+                chosen != null -> MapHead.Place(chosen.user)
+                near != null -> MapHead.Close(near)
+                mine != null -> MapHead.OnlyMe(if (group) null else chat)
+                else -> MapHead.Nobody
+            }
+            val rows = sharing.map { MapPerson(it.user, it.place, line(it.place, it.heardAt, now)) } +
+                // One to one, the other is there even when they don't share.
+                (if (!group && sharing.isEmpty() && mine != null) others.map { MapPerson(it, null, PersonLine.SeesMine) } else emptyList()) +
+                listOf(MapPerson("", here, if (mine == null) PersonLine.NotShared else if (here == null) PersonLine.Still else line(here, here.at, now), canShare = mine == null && chat !in state.finding))
+            return LocationMapView(markers, rows, head, chosen?.user, target, sharing.isNotEmpty() || mine != null)
+        }
+
+        private fun line(place: Place, heardAt: Long, now: Long): PersonLine = when {
+            now - heardAt > LocationRules.FRESH_MS -> PersonLine.Updated(((now - heardAt) / 60_000).toInt().coerceAtLeast(1))
+            place.moving && place.speedKmh > 0 -> PersonLine.Moving(place.speedKmh, place.heading?.let { Way.of(it.toDouble()) })
+            else -> PersonLine.Still
+        }
+    }
+}
