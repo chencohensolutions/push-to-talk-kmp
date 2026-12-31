@@ -116,12 +116,32 @@ private fun messaging(context: Context, connection: ConnectionController): Messa
     return hub(context)
 }
 
+/** The roads' two threads. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private val roadsWork = Dispatchers.IO.limitedParallelism(1)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private val planningWork = Dispatchers.IO.limitedParallelism(1)
+
+/** Wi-Fi, or another network that isn't paid by the megabyte. */
+private fun unmetered(context: Context): Boolean = runCatching {
+    val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+    connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+}.getOrDefault(false)
+
 @Synchronized
 private fun hub(context: Context): Messaging {
     hub?.let { return it }
     val settings = settings(context)
     val http = serverHttp(context)
     val store = secureStore ?: SqlCipherStore(context.applicationContext).also { secureStore = it }
+    // The roads on this phone (2026-12-31, hen), got from the server when a meeting needs them. Getting and checking
+    // them, and planning by them, each have their own thread: neither may hold up the messages.
+    val roads = com.chencohen.ptt.location.meet.Roads(
+        com.chencohen.ptt.location.meet.ServerRoadsApi(http), com.chencohen.ptt.location.AndroidRoadFiles(context.applicationContext), settings,
+        CoroutineScope(SupervisorJob() + roadsWork + logFailures), unmetered = { unmetered(context.applicationContext) }, now = { System.currentTimeMillis() },
+    )
     return Messaging(
         settings = settings,
         engine = LibsignalCryptoEngine(store) { settings.device?.let { DeviceAddress(it.user, it.deviceNumber) } },
@@ -136,6 +156,10 @@ private fun hub(context: Context): Messaging {
         clipFiles = com.chencohen.ptt.talk.AndroidClipFiles(context.applicationContext),
         blobApi = com.chencohen.ptt.talk.KtorBlobApi(http),
         mediaFiles = com.chencohen.ptt.media.AndroidMediaFiles(context.applicationContext),
+        routePlanner = com.chencohen.ptt.location.meet.RoadPlanner(roads, CoroutineScope(SupervisorJob() + planningWork + logFailures)) { path ->
+            com.chencohen.ptt.location.ValhallaEngine(context.applicationContext, path)
+        },
+        roads = roads,
     ).also {
         // Shared media (2026-11-28, hen): previews as wide as each screen, so this one's is told to contacts.
         it.media.preparer = com.chencohen.ptt.media.AndroidMediaPreparer(context) { settings.sendPlaces }
@@ -147,12 +171,7 @@ private fun hub(context: Context): Messaging {
         it.phoneLanguage = { java.util.Locale.getDefault().language }
         // Originals of what this phone shares go up at once on Wi-Fi (2026-11-28, hen).
         val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
-        it.unmetered = {
-            runCatching {
-                connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-                    ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
-            }.getOrDefault(false)
-        }
+        it.unmetered = { unmetered(context.applicationContext) }
         // This phone's battery, for the chats it is shared with (2026-11-30, hen; BatteryContent): the system's sticky
         // news of it, as it changes.
         runCatching {
@@ -213,6 +232,14 @@ private fun hub(context: Context): Messaging {
         // This phone's time zone, for Whisper's until 7:00 (2026-12-16, hen).
         it.localOffset = { at -> java.util.TimeZone.getDefault().getOffset(at).toLong() }
         it.talk.volume = com.chencohen.ptt.talk.AndroidTalkVolume(context)
+        // Headphones on or off (PeerPhone.kt; 2026-12-31, hen): a contact in our chat now hears where their push would play.
+        val routeHub = it
+        runCatching {
+            context.getSystemService(android.media.AudioManager::class.java).registerAudioDeviceCallback(object : android.media.AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = routeHub.phoneChanged()
+                override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = routeHub.phoneChanged()
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }
         // Other apps dimmed while a push is heard in the live room (TalkDuck; the focus shared with TalkReady).
         it.talk.duck = com.chencohen.ptt.talk.AndroidTalkFocus.roomDuck(context)
         // Who can hear you (2026-11-25, hen): Do Not Disturb, silent, a call; and Do Not Disturb opened for urgent pushes.
@@ -463,6 +490,9 @@ fun lockPush(context: Context, kind: com.chencohen.ptt.talk.live.LockKind) {
     val messaging = hub(context)
     background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Lock(kind)) }
 }
+
+/** Talk plays elsewhere now with no headphones on or off: at the ear, or back on the speaker. Contacts in our chat hear of it. */
+fun talkRouteChanged(context: Context) = hub(context).phoneChanged()
 
 /**
  * The live talk full screen opens on [chat] from outside the screens (the floating window's Full screen; refactor step
@@ -1149,4 +1179,50 @@ fun foldReplies(context: Context, id: String, item: String, folded: Boolean) {
 suspend fun myFaceCodes(context: Context): List<Int> {
     val messaging = hub(context)
     return withContext(messagingWork) { messaging.faceCodes("") }
+}
+
+/** Live locations, mine and theirs, and how often this phone's place is needed (docs/screens/location.md). */
+fun locationState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.location.LocationState> = hub(context).location.state
+
+/** Where this phone is, as Android just read it. */
+suspend fun locationHere(context: Context, at: android.location.Location) {
+    val messaging = hub(context)
+    val age = (android.os.SystemClock.elapsedRealtimeNanos() - at.elapsedRealtimeNanos) / 1_000_000
+    withContext(messagingWork) {
+        messaging.placeHere(
+            com.chencohen.ptt.location.Place(
+                at.latitude, at.longitude, if (at.hasAccuracy()) at.accuracy else 0f,
+                speed = if (at.hasSpeed()) at.speed else null, heading = if (at.hasBearing()) at.bearing else null,
+                altitude = if (at.hasAltitude()) at.altitude.toFloat() else null,
+                altitudeAccuracy = if (at.hasVerticalAccuracy()) at.verticalAccuracyMeters else null,
+                speedAccuracy = if (at.hasSpeedAccuracy()) at.speedAccuracyMetersPerSecond else null,
+                headingAccuracy = if (at.hasBearingAccuracy()) at.bearingAccuracyDegrees else null,
+            ),
+            age,
+        )
+    }
+}
+
+/** My live location in [chat] doesn't stop for being in the same place any more (the notification's Keep going). */
+suspend fun keepLocationGoing(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.keepGoing(chat) }
+}
+
+/** This phone has a motion sensor that says when it begins to move ([on]), so my place may be read seldom while I stand still. */
+suspend fun locationWakes(context: Context, on: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.wakes(on) }
+}
+
+/** That sensor says so. */
+suspend fun locationMoves(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.moves() }
+}
+
+/** Stops every live location of mine (the notification's Stop). */
+suspend fun stopLocations(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.stopAll() }
 }

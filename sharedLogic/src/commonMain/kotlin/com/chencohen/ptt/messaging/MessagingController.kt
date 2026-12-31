@@ -39,6 +39,8 @@ class MessagingController internal constructor(
     private val work: CoroutineDispatcher,
     /** Where the callbacks run (the UI's thread). */
     main: CoroutineDispatcher = Dispatchers.Main,
+    /** For long work on what was read (an ended location bubble's map). */
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + main + logFailures)
 
@@ -187,8 +189,8 @@ class MessagingController internal constructor(
     }
 
     /** Sends a draft with [caption]. */
-    fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()) {
-        scope.launch { withContext(work) { runCatching { messaging.sendDraft(drafts, caption, removed, texts) } } }
+    fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap(), choices: Map<String, com.chencohen.ptt.media.PictureChoice> = emptyMap()) {
+        scope.launch { withContext(work) { runCatching { messaging.sendDraft(drafts, caption, removed, texts, choices) } } }
     }
 
     /** Sends a draft's pictures before their caption (quietly); [done] gets the first message's id. */
@@ -211,6 +213,24 @@ class MessagingController internal constructor(
     /** Sets the words above item [itemId] of my message [messageId] (sent: a quiet edit to the chat). */
     fun setMediaText(messageId: String, itemId: String, text: String) {
         scope.launch { withContext(work) { runCatching { messaging.setMediaText(messageId, itemId, text) } } }
+    }
+
+    /** Picture [itemId] of my message [messageId] shows first in its group, for everyone; [done]: whether it does, on the main thread. */
+    fun showFirst(messageId: String, itemId: String, done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.showFirst(messageId, itemId) }.getOrDefault(false) }) }
+    }
+
+    /** Picture or video [itemId] of my message [messageId] shown as a [square] or whole, for everyone; [done]: whether it is, on the main thread. */
+    fun setSquare(messageId: String, itemId: String, square: Boolean, done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.setSquare(messageId, itemId, square) }.getOrDefault(false) }) }
+    }
+
+    /**
+     * Pictures of my message [messageId] joined with the one before them (true) or set apart from it, by item id, for
+     * everyone; [done]: whether they are, on the main thread.
+     */
+    fun groupPictures(messageId: String, wanted: Map<String, Boolean>, done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.groupPictures(messageId, wanted) }.getOrDefault(false) }) }
     }
 
     /** Takes item [itemId] out of my message [messageId] for everyone. */
@@ -352,7 +372,7 @@ class MessagingController internal constructor(
                 if (surface == com.chencohen.ptt.talk.live.Surface.CHAT) {
                     // Its talk room is joined while it is on screen (phase 5b).
                     if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) messaging.live.show(chat)
-                    if (chat != null) messaging.markAllRead(chat)
+                    if (chat != null) messaging.shown(chat)
                 }
             }
         }
@@ -370,6 +390,11 @@ class MessagingController internal constructor(
 
     /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. Showing(CHAT). */
     fun openChat(user: String?) = showing(com.chencohen.ptt.talk.live.Surface.CHAT, user)
+
+    /** [chat]'s messages are covered by its full map ([on]), so nothing there is read, or are seen again (Messaging.coverChat). */
+    fun coverChat(chat: String, on: Boolean) {
+        scope.launch { withContext(work) { messaging.coverChat(chat, on) } }
+    }
 
     /** Live typing: the line to [user] is [text] now (sent only when the setting is on; throttled there). */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) = onWork { messaging.draft(user, text, selStart, selEnd) }
@@ -544,6 +569,82 @@ class MessagingController internal constructor(
     private fun onWork(block: suspend () -> Unit) {
         scope.launch { withContext(work) { block() } }
     }
+
+    // --- My location (docs/screens/location.md) ---------------------------------------------------------------------
+
+    /** Live shares, mine and theirs, and where this phone is: apart from [state], since it moves each second. */
+    val location: StateFlow<com.chencohen.ptt.location.LocationState> get() = messaging.location.state
+    val currentLocation: com.chencohen.ptt.location.LocationState get() = messaging.location.state.value
+
+    /** Location in +'s tray ([liveMinutes] 0), or Start sharing; [done] says what came of it. */
+    fun sendLocation(chat: String, liveMinutes: Int, done: (com.chencohen.ptt.location.LocationSend) -> Unit) {
+        scope.launch { done(withContext(work) { messaging.location.send(chat, liveMinutes) }) }
+    }
+
+    /** Keep sharing: my location message [id] is live from now for [minutes]. */
+    fun keepLocation(id: String, minutes: Int) = onWork { messaging.location.keep(id, minutes) }
+
+    /** Keep sharing until I am home, or we are together ([com.chencohen.ptt.location.LocationRules.ends] has those offered). */
+    fun keepLocationUntil(id: String, ends: com.chencohen.ptt.location.ShareEnd) = onWork { messaging.location.keepUntil(id, ends) }
+
+    /** My live share in [chat] goes on until then instead. */
+    fun runLocationUntil(chat: String, ends: com.chencohen.ptt.location.ShareEnd) = onWork { messaging.location.runUntil(chat, ends) }
+    fun extendLocation(chat: String, minutes: Int) = onWork { messaging.location.extend(chat, minutes) }
+    fun stopLocation(chat: String) = onWork { messaging.location.stop(chat) }
+    fun stopAllLocations() = onWork { messaging.location.stopAll() }
+
+    /** Keep going: being in the same place doesn't stop my share in [chat]. */
+    fun keepLocationGoing(chat: String) = onWork { messaging.location.keepGoing(chat) }
+
+    /** [chat]'s map is on screen (null: closed). */
+    fun locationMap(chat: String?) = onWork { messaging.location.mapOpen(chat) }
+
+    /** Someone's location that isn't live, message [id], is on screen ([on]) or no more: how far it is needs this phone's place, read once. */
+    fun looksAtLocation(id: String, on: Boolean) = onWork { messaging.location.looksAt(id, on) }
+
+    /** The whole paths of live shares [ids] (their messages) are on screen (none: closed): read, and what is missing asked for. */
+    fun showLocationPaths(ids: Set<String>) = onWork { messaging.location.showPaths(ids) }
+
+    /** Meet, on [chat]'s map: everyone who shares live there is given one point to meet at (location/meet). */
+    fun meet(chat: String) = onWork { messaging.location.meetings.start(chat) }
+
+    /** Meet here: the point is at [place] for everyone, until [bestMeetingPoint]. */
+    fun meetHere(chat: String, place: com.chencohen.ptt.location.TrailPoint) = onWork { messaging.location.meetings.here(chat, place) }
+    fun bestMeetingPoint(chat: String) = onWork { messaging.location.meetings.best(chat) }
+
+    /** How I move there. */
+    fun meetBy(chat: String, by: com.chencohen.ptt.location.meet.MoveBy) = onWork { messaging.location.meetings.by(chat, by) }
+    fun stopMeeting(chat: String) = onWork { messaging.location.meetings.stop(chat) }
+
+    /** The roads on this phone, for the ways to a meeting point (location/meet/RoadData). */
+    val roads: StateFlow<com.chencohen.ptt.location.meet.RoadsState> =
+        messaging.roads?.state ?: kotlinx.coroutines.flow.MutableStateFlow(com.chencohen.ptt.location.meet.RoadsState())
+
+    /** Get them, whatever the network; Settings are on screen; Delete (or a download given up). */
+    fun fetchRoads() = messaging.roads?.get() ?: Unit
+    fun refreshRoads() = messaging.roads?.refresh() ?: Unit
+    fun deleteRoads() = messaging.roads?.delete() ?: Unit
+
+    private val bubblePaths = com.chencohen.ptt.location.BubblePathsKept()
+
+    /** An ended location bubble's map, when it was made already; null: [makeBubblePaths] makes it. */
+    fun keptBubblePaths(ask: com.chencohen.ptt.location.BubbleAsk): com.chencohen.ptt.location.BubblePaths? = bubblePaths.get(ask)
+
+    /** Reads the paths of an ended location bubble and makes its map, all off the screen's thread; one path at a time, so messages get their turn. */
+    fun makeBubblePaths(ask: com.chencohen.ptt.location.BubbleAsk, done: (com.chencohen.ptt.location.BubblePaths) -> Unit) {
+        scope.launch {
+            val made = bubblePaths.get(ask) ?: ask.span.ids.associateWith { id -> withContext(work) { messaging.location.path(id) to messaging.location.meets(id) } }
+                .let { kept -> withContext(compute) { com.chencohen.ptt.location.BubblePaths.of(ask, kept.mapValues { it.value.first }, kept.mapValues { it.value.second }) } }
+                .also { bubblePaths.put(ask, it) }
+            done(made)
+        }
+    }
+
+    /** Ended bubbles with the paths of [ids] are on screen: what this phone lacks of them is asked for. */
+    fun lookAtLocationPaths(ids: Set<String>) = onWork { messaging.location.lookAtPaths(ids) }
+
+    /** Where this phone is, read [ageMs] ago (the place's own time isn't looked at). */
+    fun placeHere(place: com.chencohen.ptt.location.Place, ageMs: Long) = onWork { messaging.placeHere(place, ageMs) }
 
     /** Calls [chat] (a user, or a group's chat); [video] with the camera on (phase 6). */
     /** Connect anyway, over the writing box of a chat whose people save battery (BatterySaver; 2026-12-22, hen). */

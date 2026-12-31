@@ -37,6 +37,7 @@ class RecommendedSettingsTest {
             liveTyping = false,
             showReadNew = false,
             enterSends = false,
+            squares = false,
             tellMuted = false,
             videoStats = true,
             defaultChat = "dana",
@@ -54,6 +55,7 @@ class RecommendedSettingsTest {
         assertTrue(r.liveTyping)
         assertTrue(r.showReadNew)
         assertTrue(r.enterSends)
+        assertTrue(r.squares)
         assertTrue(r.tellMuted)
         assertFalse(r.videoStats)
         assertEquals("dana", r.defaultChat)
@@ -81,6 +83,9 @@ class RecommendedSettingsTest {
         assertTrue(settings.enterSends)
         settings.enterSends = false
         assertFalse(settings.enterSends)
+        assertTrue(settings.squares)
+        settings.squares = false
+        assertFalse(settings.squares)
         assertEquals(setOf("dana"), settings.readKnown)
     }
 

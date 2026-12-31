@@ -37,6 +37,13 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
 
 While it is on screen, texts that come in are read at once (no notification), and a read receipt goes back.
 
+With its full map open the chat is the drawer under it, folded to its newest message and Push, or pulled up without its header; what comes while it is folded stays unread
+([location.md](location.md), "The chat under the map").
+
+While someone shares their location live, their face in the header wears a teal pin and a row lies under the header
+(`location-banner`, 48 dp) with the faces of all who share, Open map, and Stop or Start sharing; the header's own line stays as it is without a share. While I share, the options button wears the pin and its drawer's first row says so, with Stop:
+[location.md](location.md).
+
 A group's chat uses this screen with a group header and authors on the bubbles: see [groups.md](groups.md).
 
 **Runs** (2026-12-07, hen, the project's `group-bubbles/` mocks; "it will also look the same in one on one chat but
@@ -768,6 +775,32 @@ Contacts see my Talk volume (on by default) turns it off ([settings.md](settings
 `Messaging.tellVolume`, `takeVolume`. While Whisper is on (2026-12-16, hen) it reads what I will be heard at instead, in
 teal (see "Whisper").
 
+## How a push would play there, before I push (2026-12-31, hen: "maybe volume or something? or silent mode? or everything helpful", then all three)
+
+Opening a one-to-one chat already invites their phone into the talk room (`Content.warm`), and it answers the invite at
+once, whether or not it joins: one message, live only (never queued, no push of its own), again with each refresh of the
+invite, every 5 minutes. A phone that only woke for the invite never got to the ways above (presence, the volume told to
+who is in the chat), which need it connected. The answer holds, each under its own switch on their phone:
+
+- **Their battery** ([contacts.md](contacts.md), "Battery").
+- **Their Talk volume**, as above (Contacts see my Talk volume).
+- **Whether they can hear** (Settings › Privacy › Show when I can't hear, and Show when I'm online): Do Not Disturb,
+  silent or in a call shows in the header and on their face as it does for a connected phone, also once theirs is asleep
+  again (`MessagingState.hearOf`; a connected phone's presence wins).
+- **Phone asleep · may play late** in the header's line (same switches): Android doesn't let Talk sound in the
+  background there, and Talk can't open by itself for the push (`SoundRights.playsLate`, the same choice as
+  `AndroidTalkHost.prepareToPlay`). The push then plays late in a call session, or waits for a tap. It isn't "can't
+  hear": Push and its bell stay as they are.
+- **Where it would play** (Settings › Talk › Contacts see where Talk plays, on by default): headphones, Bluetooth, a car or
+  an ear (they listen to a hands-free call at the ear; talk.md) in place of the volume's speaker ("🎧 40%"; the icon alone
+  when the volume isn't told); the plain speaker for their
+  phone's own. Android doesn't say whether a Bluetooth sound device is headphones, a speaker or a car, so it shows
+  Bluetooth's sign, and a car only with Android Auto connected. Headphones put on or off while I am in the chat are told
+  once that rests 0.8 s.
+
+It is forgotten after 6 minutes, or as their phone comes online anew. Groups are told nothing. Code:
+`messaging/PeerPhone.kt`, `Messaging.answerInvite`, `phoneChanged`, `takePhone`, `talk/TalkRoute.kt`.
+
 ## A group's header: its members' faces (2026-11-25, hen chose "B")
 
 The other members' faces (44 dp, about 8 dp apart; 2026-11-25, hen: a little bigger, a little room; 44 dp since 2026-12-15, it was 36) sit in a row at the
@@ -854,10 +887,10 @@ the writing bubble's from before.
   middle between the pill and the screen's edge (2026-12-22, hen: "centered in the available space"; `besideFullBubble`),
   its badges as they were; with words in it, the pill gives way. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
-  with **Gallery, Camera, Series, Film live, File and Send one of your faces** in one row, each a round coloured button with its word under
-  it (`chat-attach-gallery`, `-camera`, `-series` ([series.md](series.md)), `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md), which takes the words in the box along as the message that goes with the film,
+  with **Gallery, Camera, Series, Film live, File, Location and Send one of your faces** in one row, each a round coloured button with its word under
+  it (`chat-attach-gallery`, `-camera`, `-series` ([series.md](series.md)), `-film`, `-file`, `-location` (sends where I am at once: [location.md](location.md)), `-face`; `MessageBar.tray`; Film live: [film.md](film.md), which takes the words in the box along as the message that goes with the film,
   and gives them back when nothing was streamed). The colours are the chat colours' violet,
-  pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), the same in both themes. While it is open + is
+  pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), and Location's teal, the same in both themes. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.
 - **On Send** the words leave the pill for their message (`SendFlight.pill`: from its corners, its outline
@@ -1152,7 +1185,7 @@ new-replies pill, a live draft and a burst's line.
 ## Shared pictures, videos and files (2026-11-28, hen; being built)
 
 `ui/media/MediaInChat.kt`. Each picture or video is as wide as the screen (out through the chat's side padding), in
-its own shape (kept between 0.4 and 3 wide to high), drawn from its JPEG XL preview made for this screen's width,
+its shape there ("A square, unless chosen otherwise", below), drawn from its JPEG XL preview made for this screen's width,
 between two half bubbles a bubble's widest on the sender's side in their bubble's colour (2026-11-28, hen; mock
 `mockups/share-media/picture-sender.png`, option A). It is lifted off the chat by a soft shadow (2026-12-22, hen: "add
 shadow behind the image in chat screen so it will feel lifted above the chat"; `ui/media/PictureLift.kt`): 16 dp under it
@@ -1162,7 +1195,7 @@ dark background (#0A1014, `LibraryPalette.onChatPage`, in the chat and the float
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
 (`castShade`). The line of a picture opened in place, a video's controls and
-the replies have it too where a picture follows them (2026-12-22, hen: "i don't see shadow above the video here"). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
+the replies have it too where a picture follows them (2026-12-22, hen: "i don't see shadow above the video here"). Where the first film's own strip ("Streamed live") is between the top line and it, only that strip has it (2026-12-31, hen: "the shadow is not when supposed to be": the top line drew one too, across the bubble's words). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are
@@ -1213,6 +1246,98 @@ nothing moves when it comes. In a message of several, the same long press puts a
 10, a quiet edit); its previews, clip and original leave this chat on the server and both phones, so the key their
 phone had opens nothing any more ("can the peer download it again because he have the key"). A message's last one goes
 by deleting the message.
+
+**A square, unless chosen otherwise** (2026-12-31, hen: "i think image should be seen as cropped to square in the messages by
+default unless its wider than square or it is manually cropped. sometimes when image or video is portrait mode it is too tall to
+grasp in one screen", then "make the auto crop to square in the center of the image optional", "also make it for width images,
+everything should fallback to square by default", "unless manualy setted full image or different crop"; mock
+`picture-groups/square-optional.png`; `media/ChatShape.kt`, shared). What decides, the strongest first:
+
+1. **A crop made by hand** in crop and focus, its 1:1 too: the shape it was given (no narrower than 0.4 to 1, no wider than 3 to 1).
+2. **Its sender's choice**, Square or Whole, for everyone. Whole is its own shape, within the same limits.
+3. **This phone's switch**, Settings › Talk › Pictures and videos as squares (`TalkSettings.squares`, on by default;
+   [settings.md](settings.md)), where the sender chose nothing, so for messages from before too. On: a square, whether it is tall or wide. Off: whole.
+
+The square is the largest there is (hen: "centered in the image or video as much bigger as can fit the image"), around the middle, or
+as near as it can be to the point of interest its sender set in crop and focus; a point alone, with nothing trimmed, is no crop, and the app never sets one by
+itself. Films of Film live always keep their own shape.
+
+- *Where*: wherever the chat shows one at the screen's width: alone, in a group's frame, in a thread's latest part, in an opened
+  card and on the message's page. A clip plays in the square cut as its first frame is, its controls right under it. Whole as
+  before: the viewer, which grows out of the square and shrinks back into it ([viewer.md](viewer.md)), the draft, the floating chat's
+  small picture, the strip's small ones and Group pictures.
+- *Choosing before sending*: the pill on it in the draft ("Writing a caption first"). Nothing tapped is sent as nothing chosen, so each phone's switch decides.
+- *After*: on my own message, the same button in the viewer's bar. A note says "Shown as a square for everyone" or "Shown whole
+  for everyone", or that the shape didn't change without network. Not offered on one that is a square anyway, was cropped by hand, or is a live film.
+- *On the wire*: `AttachmentContent.shape` (field 28: 0 nothing chosen, 1 square, 2 whole) and `shapeAt` (29, when it was chosen; the latest
+  wins). They go with the message, and after it in a quiet edit of the item (`MediaSharing.setSquare`), only by the message's writer; an
+  older app sees an edit that changes nothing, and its own edits take nothing back.
+- *Sending one*: the picture in the flying box is cut on the way, not squashed (`DraftCut`): a tall one loses its top and bottom, a
+  wide one grows to its square and loses its sides. Only a draft of one picture; several fly as they are.
+- Test tags: `draft-square-<item>`, `viewer-square`, `talk-squares`.
+
+**Pictures taken close together are one** (2026-12-31, hen: "i want to be able to group images in a message so i could swipe left
+or right between images, images will be group automatically if they within 2 minutes each other, I want to be able to
+choose the main image that will be shown", then "the group is if the images is taken 2 minutes apart"; mock
+`picture-groups/`, "C2", the strip inside the bubble). The rule is shared (`media/PictureGroups.kt`): pictures next to
+each other in one message, each taken within 2 minutes (`NEAR_MS`) of the one before it, so a run may be longer than that from end
+to end. Taken, not sent. A picture that doesn't know when it was taken, a video, a live film and a file stay alone (a
+video plays in its place with its own controls), and nothing groups across messages. Drawn by
+`ui/media/PicturesTogether.kt`, inside `MediaItemPart`:
+
+- **The big one.** A group takes one picture's place, in its main picture's shape in the chat (so a square, unless that one was cropped by hand or is whole); the others are cut to that frame
+  around their point of interest, so nothing under it moves as it turns. A swipe turns to the next (mirrored in
+  Hebrew), a tap opens the viewer. A swipe on it answers nothing: Reply is in the menu of its small picture. The words
+  above the picture are the shown one's own.
+- **The strip**, in the bubble under it: small pictures, all 52 dp high and each as wide as its own shape (not the chat's square), between half
+  and 2.2 times that (`PictureGroups.smallShape`; 2026-12-31, hen: "the images thumbnails is fixed height with variable
+  width to respect the image aspect ratio"; 9 dp corners). All in their full colours, the shown one with a 1.5 dp white ring 2 dp off it, nothing
+  drawn over it (2026-12-31, hen: "don't show the thumbnail transparent, show them true colors, the rounded border that indicates it is the
+  selected image should be slimmer. the thumbnail should be a little bigger. now the border is too pronounce even more than the image"; on a light
+  bubble the ring is in its words' colour, as white wouldn't show). No shadow on them (2026-12-31, hen: "remove the shadow from thumbnails, it doesn't look like a shadow").
+  A star on the main one, a small reply mark on those with replies; a video would have ▶ and its length, but a video is never in a group. Under it "3 photos · taken 16:02 – 16:04", so the time isn't said above the
+  group again, only a place that changed.
+- **It is a reel under the ring** (2026-12-31, hen: "makes the selected image at the middle of the screen and swiping will move the reel below the
+  rectangle, when release the swipe the strip should snap as the selected image in the middle"; `media/PictureReel.kt`, `ReelPlace`). The ring stays in the
+  strip's middle and the shown picture is under it, the first and the last too, and when there are few. The ring is as wide as what is under it,
+  turning from one's width into the next one's between them. A finger that turns the big one moves the reel with it, in the same
+  frame. A finger on the reel changes the big one with it, at once, to whatever is under the ring, with a tick each time (2026-12-31, hen: "the images should
+  change while swiping the reel"; Journal's reel does the same); let go, or flung, the nearest one comes to the middle. Its words, its replies and
+  everything else under the group change once the reel rests, not for each that passes (`ReelPlace.byHand`, `rests`). A
+  tap glides one there in 200 ms and shows it. Mirrored in Hebrew. A sideways swipe that begins on the strip is always the
+  reel's and never answers the message, also with few pictures (`Together.strip` tells the message's swipe where it lies); while messages are being selected the reel stays still, as the big one does.
+- **Holding a small one**: Reply (that picture), and on my own message Show first and, on any but the first, Split here (a new group starts with it). While messages are being selected a hold or a tap
+  selects.
+- **Its replies.** Only the shown picture's thread is under the group, whole: a grouped picture's thread doesn't fold
+  into a card of its own. A jump to a picture, to a reply under it, or to its thread turns the group to it.
+- **The main picture** is the first until its sender chooses another (Show first, or the star in the viewer). It shows
+  first for everyone, and the order stays. A quiet edit, as the words above a picture: `AttachmentContent.mainAt` (field 25), when it was
+  chosen, the latest of the group wins (`MediaSharing.showFirst`); an older app sees an edit that changes nothing. A
+  note says "Shown first for everyone", or that it didn't change without network.
+- **Joined or split by hand** (2026-12-31, hen: "i want to be able to manually grouping more images in that massage or split
+  group. i want to be able to set it also before sending the message"). Between two pictures next to each other is a seam, joined or
+  apart. It starts as their times say, and the sender turns it either way: joined also far apart in time or with no time, apart
+  also when taken together. The order never changes, and videos and files have no seam. A main picture chosen before stays the
+  main one of the group it is in now; a group without one shows its first. The link on a seam (`SeamButton`) is teal with a chain's
+  link while joined, an outline with a broken one while apart.
+  - *Before sending*: on the seams of the draft ("Writing a caption first").
+  - *After*: my message selected, Group pictures in the selection bar (a message with two pictures next to each other) opens
+    a sheet with its pictures in their order, 72 dp high in their own shape, a link on each seam (`GroupPictures`). Done tells the chat what
+    changed, nothing when nothing did; a note says "Groups changed for everyone", or that they didn't change without network. Not in the floating chat.
+  - *On the wire*: `AttachmentContent.together` (field 26: 0 by time, 1 joined, 2 apart) and `togetherAt` (27, when it was chosen; the
+    latest wins). They go with the message, and after it in one quiet edit, `EditContent.seams` (field 13; its `item` is one of
+    those pictures, so an older app sees an edit that changes nothing; `MediaSharing.group`). Only the message's writer can.
+  - *One taken out*: the pictures around it are together only if both its seams were joined, when either was chosen by
+    hand; else their times say (`PictureGroups.without`, the same on every phone). Undo puts the seams back too.
+- **While the chat is open** each group stays where it was turned (`TurnedPictures`, the viewer over it turns it too);
+  left, it is back at its main picture.
+- **In the list** a group is one row (`ChatRow.MediaItem.pictures`, its key the first picture's), with the reply rows of
+  all its pictures under it, those not shown at no height. `ChatRows.index` finds every picture of it by its own key.
+- Test tags: `group-picture`, `group-strip`, `group-small-<item>`, `group-main`, `group-replied-<item>`, `group-reply`,
+  `group-show-first`, `group-split`, `group-seam-<item>` (the seam before that picture, in the draft and the sheet), `draft-first-<item>`,
+  `chat-group-pictures`, `group-pictures`, `group-pictures-done`.
+
+The draft shows every picture whole, one under the other, until sent. Not yet: a mark on pictures not seen, and iOS. A thread's own page shows its picture alone, as before.
 
 **Getting them ready** (`MediaPreparingBox`, 2026-12-11, hen: "when i pick many images from gallery and share them
 with the app it takes a long time to see in the ui the message with the images without any indication of what
@@ -1272,7 +1397,18 @@ document, kept readable). What is picked is shared in this chat at once, and no 
 Pictures in the writing bubble each have Aa (words above it), crop (teal once set) and ✕ (take it out) together in their
 top end corner, held at the top of what shows of the picture while the draft scrolls (2026-11-28, hen: "keep the x and
 crop and text button in view, at the same top corner"). Crop opens crop and focus (docs/screens/viewer.md, "Crop and focus") on the draft's pictures; their previews are made again before Send.
-A picture in the chat is drawn at its composition's shape, cut around its point of interest.
+A picture trimmed there is drawn in the chat at the shape it was given; one with only a point of interest set, cut around it.
+
+On the seam between two pictures of the draft is a small round link (2026-12-31, hen: "i want to be able to set it also before sending
+the message"): teal while the two will be one group in the chat, an outline with a broken link while not; a tap turns it. It is in the middle, or at the
+start side when words or a changed place stand between them. A picture in a group has a star before Aa too: the one that shows first
+is filled, a tap chooses another ("Pictures taken close together are one"; `PictureChoice`, sent with the draft).
+
+A picture or video that isn't square has a pill before its ✕ (`ShapePill`; 2026-12-31, hen: "make the auto crop to square in the center of the image
+optional"): white with a small square, **Square**, when the chat will cut it to one, or dark with a small outline of its own way up, **Whole**. A tap turns it, for
+everyone; until then it shows what this phone's switch gives ("A square, unless chosen otherwise"). The draft always shows all of the picture: while it is Square, what falls outside the
+square is dimmed and the square has a thin dashed line round it. In a tall one the buttons sit inside the square; a wide one's square is too
+narrow for them, so they stay in the picture's corner. One cropped by hand has no pill: its crop decides.
 
 The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"): the
 phone's own camera opens for one photo, and OK brings it into the draft (it opened again after each until Back, until
@@ -1293,7 +1429,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the finger, heavier as it goes (at most 76 dp); the Reply arrow (a 30-dp raised circle) fades and grows in behind it;
   at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the thread's sheet opens with the
   keyboard. A swipe on a top or bottom half (or a text) slides the whole message and answers it; in a
-  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
+  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen; pictures taken close together turn instead: "Pictures taken close together are one"); with one
   picture the whole message slides and answers the picture when the swipe started on it (a picture message is several rows of the list: one pull moves them all, `SwipeShare`, and the arrow shows in the row under the finger); on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
 - **Real-time order** (`Replies.timeline`, `ThreadPiece`, `MoreReplies`; 2026-11-29, hen: "suggest a smart way to sort
@@ -1418,7 +1554,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   and times, `ChatRows.foldTray`). **Opened** (the pill), in one 300 ms FastOutSlowIn move driven by one progress
   (hen, 19:56: "every object should move from collapse to expand in straight line with ease"): the picture grows on
   straight lines to the message's own full-width picture (2026-12-07 21:00, hen: "when expanded the image is full width
-  as the original thread"): the whole screen's width, the picture's own shape (`pictureRatio`), the same crop, focus and
+  as the original thread"): the whole screen's width, the picture's shape in the chat (`pictureRatio`: mostly a square), the same crop, focus and
   drawn image, its corners 10→0 dp, its top where the card's top was; the title and time slide down under it (the
   picture is placed last, so the words pass under it, never over); the first replies slide down with them; the later replies, with a divider over
   each later part saying when it came (a tap goes down to that part), come out from under the foot, starting where the
@@ -1668,7 +1804,7 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   burst), which stays as bursts join it. What the list and its effects read as "the chat" is the chat the rows were
   made from (`ChatRows.messages`), so a new message, its row, its scroll and Send's flight are of the same moment.
 - **Big rows are split** (`ChatRow.MediaTop`, `MediaItem`, `MediaTray`, `MediaBottom`, `PieceTray`). A picture
-  message is a row for its top half bubble, a row for each picture, video or file, the replies under a picture six
+  message is a row for its top half bubble, a row for each picture, video or file (one for pictures taken close together), the replies under a picture six
   to a row (`ChatRows.TRAY_CHUNK`), and a row for its bottom half bubble (the caption, the time, the whole message's
   replies in its foot; its key is the message's id). A thread's later part with more than six replies is its head with
   the first six, then rows of six. So a message of many pictures and replies is never made and measured whole, and a
@@ -1709,7 +1845,8 @@ options button is the chat's own, on the Talk screen too since 2026-12-23, not i
 edge, full width, with a drag handle (`chat-options-card` on its content); a swipe down or a tap on the dimmed chat above
 closes it (**no long press anywhere**). It is one slide up, scrolls when its content is taller than the screen, and stays
 above the navigation bar. Its words are the chat's language and direction (Hebrew right to left); "Dana" below is the
-contact's name, or the group's. Fable's menu (2026-12-02, hen approved it) has two halves named by who sends, a divider
+contact's name, or the group's. While my location goes out live here, its first row is that, with Stop, and the button
+wears a teal pin at its bottom start (`location-strip`, `chat-options-location`; [location.md](location.md), 2026-12-31). Fable's menu (2026-12-02, hen approved it) has two halves named by who sends, a divider
 between them.
 
 **Compact** (2026-12-17, hen: "we need to rethink about the menu and make some of the features more compact"; Fable's
@@ -2015,12 +2152,12 @@ The iPhone's conversation has no **+** and no options button yet; the shared rul
 
 ## Who's with me? (2026-12-10, hen: "maybe a quick way to set the people near me"; Fable's mock, near-silence/)
 
-The options drawer's first row, **Who's with me?**, with two linked rings and who is next to me now ("With Sharon",
+The options drawer's first row (after my live location's, while I share it), **Who's with me?**, with two linked rings and who is next to me now ("With Sharon",
 or "Nobody next to me"), opens a sheet: the chat's other people as big faces to tick ("seems near" under any the echo
 pointed at), **Until**: We leave this Wi-Fi (the default) / 2 hours / I turn it off, and **Done**. Ticked people's
 phones don't play my voice and mine doesn't play theirs in our groups (docs/design.md, "Together"). Only a group's
 drawer has the row: a one-to-one chat plays as always (2026-12-12, hen). A group header's faces carry the
-rings (top end, white on ink) for them, and its line says "With Sharon". A note over the writing row for six seconds
+rings (top left, white on ink; top right is a live location's pin) for them, and its line says "With Sharon". A note over the writing row for six seconds
 says when it begins or ends: "Sharon is next to you · Not playing your voice on her phone · Undo" (the echo caught, or
 set here), "hen is next to you · hen's voice isn't played here · Play here" (set by the other phone), "Sharon is no
 longer with you" (a Wi-Fi left, the time up); an echo from one of several phones: "A phone near you echoed" with

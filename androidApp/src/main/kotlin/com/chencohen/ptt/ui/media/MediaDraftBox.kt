@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
@@ -57,6 +60,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.asImageBitmap
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.ChatShape
+import com.chencohen.ptt.media.PictureChoice
+import com.chencohen.ptt.media.PictureGroups
+import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.MediaKind
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -66,13 +73,20 @@ import com.chencohen.ptt.ui.style.LibraryType
 /** Pictures picked for a chat, not sent yet: shown in the writing bubble, the caption written under them. */
 class MediaDraft(
     val messages: List<TextMessage>,
-    /** Sends them with [caption], less the items taken out ([removed], by item id), with words above pictures ([texts], by item id). */
-    val send: (caption: String, removed: Set<String>, texts: Map<String, String>) -> Unit,
+    /** Sends them with [caption], less the items taken out ([removed], by item id), with words above pictures ([texts]) and what was chosen of their groups and shapes ([choices]), by item id. */
+    val send: (caption: String, removed: Set<String>, texts: Map<String, String>, choices: Map<String, PictureChoice>) -> Unit,
     /** Drops them all. */
     val drop: () -> Unit,
     /** Opens crop and focus on picture [itemId] of [messageId] (2026-11-28, hen); null: not offered. */
     val crop: ((messageId: String, itemId: String) -> Unit)? = null,
 )
+
+/**
+ * The one picture of a draft in the box's drawing, from [top] to [bottom] of it in pixels: whole there and mostly a square in
+ * the chat (ChatShape). On its way it is cut, not squashed: a tall one loses its top and bottom, [fromTop] of it at the top; a
+ * wide one grows and loses its sides, [fromLeft] of it at the left.
+ */
+internal class DraftCut(val top: Int, val bottom: Int, val fromTop: Float, val fromLeft: Float)
 
 /**
  * The writing bubble with pictures in it (2026-11-28, hen: "the image should be 100% width and the textbox should be
@@ -83,7 +97,9 @@ class MediaDraft(
  * caption box staying in view under them, and scroll when they need more (2026-11-28, hen: "make it full height if
  * needed so i could view all images before i send"). Each picture's ✕, crop and Aa sit together in its top corner and
  * stay in view while it scrolls ("keep the x and crop and text button in view, at the same top corner").
- * ✕ on the last one drops the draft.
+ * ✕ on the last one drops the draft. The pictures stay whole here; the link on the seam between two says whether they
+ * will be one group, the pill whether each is a square in the chat or whole (ChatShape), and the star which of a group shows first (2026-12-31, hen: "i want to be able to set it also before
+ * sending the message"; PictureGroups).
  */
 @Composable
 internal fun MediaDraftBox(
@@ -98,19 +114,19 @@ internal fun MediaDraftBox(
     words: String = "",
     wordsTaken: () -> Unit = {},
     wordsBack: (String) -> Unit = {},
-    /** Send: a picture of the box as drawn and where it is, so it flies into the chat as its message (2026-11-28, hen). */
-    fly: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    /** Send: a picture of the box as drawn, where it is, and its picture the chat will cut, so it flies into the chat as its message (2026-11-28, hen). */
+    fly: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect, DraftCut?) -> Unit = { _, _, _ -> },
 ) {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Send sends them whole, caption or none, and the whole box flies into the chat (2026-12-03, hen: Send with the box
     // empty used to send the pictures first and leave the caption box open, "i need to tap send again ... this is a bug").
-    fun sendNow(flies: Boolean, action: () -> Unit) {
+    fun sendNow(flies: Boolean, cut: DraftCut?, action: () -> Unit) {
         val at = bounds
         if (!flies || at == null) return action()
         scope.launch {
-            runCatching { layer.toImageBitmap() }.getOrNull()?.let { fly(it, at) }
+            runCatching { layer.toImageBitmap() }.getOrNull()?.let { fly(it, at, cut) }
             action()
         }
     }
@@ -129,7 +145,12 @@ internal fun MediaDraftBox(
     val focus = remember { FocusRequester() }
     LaunchedEffect(draft.messages.firstOrNull()?.id) { runCatching { focus.requestFocus() } }
     val coral = LibraryColors.Writing
-    val items = draft.messages.flatMap { m -> m.media?.items.orEmpty().map { m to it } }.filter { it.second.id !in removed }
+    // Which are joined or set apart, which shows first, and which are a square or whole, by item id.
+    var choices by remember(draft.messages.firstOrNull()?.id) { mutableStateOf(emptyMap<String, PictureChoice>()) }
+    // What is left of [m], with that.
+    fun left(m: TextMessage): List<AttachmentContent> = PictureGroups.chosen(m.media?.items.orEmpty().filter { it.id !in removed }, choices)
+    fun choose(m: TextMessage, to: (List<AttachmentContent>) -> List<AttachmentContent>) { choices = choices + PictureGroups.choices(to(left(m))) }
+    val items = draft.messages.flatMap { m -> left(m).map { m to it } }
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { drop() }
         return
@@ -150,6 +171,18 @@ internal fun MediaDraftBox(
     var fits by remember { mutableStateOf<Float?>(null) }
     val maxPictures = (fits ?: guess).coerceAtLeast(MIN_PICTURES).dp
     val scroll = rememberScrollState()
+    var picturesTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val squares = LocalSquares.current
+    // One picture alone, whole here and a square in the chat: what it loses on its way there.
+    fun cut(): DraftCut? {
+        val item = items.singleOrNull()?.second?.takeIf { it.kind != MediaKind.FILE && it.id != writingAbove && texts[it.id].isNullOrEmpty() } ?: return null
+        val at = bounds ?: return null
+        if (!ChatShape.isSquare(item, squares)) return null
+        val (focusX, focusY) = item.crop?.focusInCrop ?: (0.5f to 0.5f)
+        val fromTop = ChatShape.cutFromTop(at.width / ChatShape.own(item), at.width, focusY, scroll.value.toFloat(), picturesPx.toFloat()) ?: 0f
+        val top = (picturesTop - at.top).toInt()
+        return if (top < 0) null else DraftCut(top, top + picturesPx, fromTop, focusX)
+    }
     val width = bubbleMaxWidth()
     // Edge to edge: out through the side margins the writing area keeps (as the pictures in the chat).
     // On the chat's own colour, so the messages it rises over don't show through it (2026-12-11, hen: "the message
@@ -177,7 +210,7 @@ internal fun MediaDraftBox(
             if (taken != null) Text(taken, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = takenLines(items.map { it.second }), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Column(
-            Modifier.fillMaxWidth().heightIn(max = maxPictures).onSizeChanged { picturesPx = it.height }.verticalScroll(scroll),
+            Modifier.fillMaxWidth().heightIn(max = maxPictures).onSizeChanged { picturesPx = it.height }.onGloballyPositioned { picturesTop = it.positionInWindow().y }.verticalScroll(scroll),
         ) {
             items.forEachIndexed { index, (message, item) ->
                 // As on the message it becomes: what changed from the picture above, in a strip above it.
@@ -203,25 +236,48 @@ internal fun MediaDraftBox(
                 if (change != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                     Box(Modifier.padding(horizontal = 12.dp).width(width).writingSides(coral)) { PictureNote(change, top = if (above.isNotEmpty() || writingAbove == item.id) 0.dp else 6.dp) }
                 } else if (index > 0 && writingAbove != item.id && above.isEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+                val own = left(message)
+                val place = own.indexOfFirst { it.id == item.id }
+                val together = PictureGroups.with(own, item.id)
                 // Where this picture lies in the scrolled column, so its buttons can stay in view.
                 var top by remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
                 var tall by remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
                 Box(Modifier.onPlaced { top = it.positionInParent().y; tall = it.size.height.toFloat() }) {
                     when (item.kind) {
-                        MediaKind.IMAGE, MediaKind.VIDEO -> Picture(message, item, preview, select = null) {}
+                        MediaKind.IMAGE, MediaKind.VIDEO -> Picture(message, item, preview, select = null, whole = true) {}
                         else -> Text(item.name, color = LibraryColors.OnBackground, style = LibraryType.Message, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                     }
+                    // What of it the chat will show, when that is a square; the pill turns it.
+                    val choice = ChatShape.canChoose(item)
+                    val square = choice && ChatShape.isSquare(item, squares)
+                    val squared by androidx.compose.animation.core.animateFloatAsState(if (square) 1f else 0f, androidx.compose.animation.core.tween(180), label = "draft square")
+                    if (choice) androidx.compose.foundation.layout.Spacer(Modifier.matchParentSize().squareOver(item) { squared })
                     // Aa, crop and ✕ together in its top corner, held at the top of what shows of it while it scrolls
                     // (and at its bottom once only that much is left).
                     Row(
                         Modifier.align(Alignment.TopEnd)
                             .offset {
-                                val most = (tall - BUTTONS_HIGH.dp.toPx()).coerceAtLeast(0f)
-                                androidx.compose.ui.unit.IntOffset(0, (scroll.value - top).coerceIn(0f, most).toInt())
+                                // In a tall one's square, which is what stays of it; a wide one's is too narrow for them.
+                                val room = ChatShape.squareIn(item, bounds?.width ?: 0f, tall)
+                                val from = room.top.coerceAtLeast(0f) * squared
+                                val end = tall + (minOf(tall, room.top + room.side) - tall) * squared
+                                val most = (end - BUTTONS_HIGH.dp.toPx()).coerceAtLeast(from)
+                                androidx.compose.ui.unit.IntOffset(0, (scroll.value - top).coerceIn(from, most).toInt())
                             }
                             .padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        // The one its group shows first (2026-12-31, hen: "choose the main image that will be shown").
+                        if (together != null) {
+                            val main = own[together.main].id == item.id
+                            Box(
+                                Modifier.size(BUTTON.dp).clip(CircleShape).background(Color(0x99000000)).testTag("draft-first-${item.id}")
+                                    .clickable(enabled = !main, onClickLabel = stringResource(R.string.media_show_first)) { choose(message) { PictureGroups.first(it, item.id, System.currentTimeMillis()) } },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (main) LibraryIcons.StarFilled else LibraryIcons.Star, stringResource(if (main) R.string.media_shows_first else R.string.media_show_first), tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
                         // Write above this picture.
                         if (above.isEmpty() && writingAbove != item.id) Box(
                             Modifier.size(BUTTON.dp).clip(CircleShape).background(Color(0x99000000))
@@ -240,13 +296,32 @@ internal fun MediaDraftBox(
                         ) {
                             Icon(LibraryIcons.Crop, stringResource(R.string.media_crop), tint = Color.White, modifier = Modifier.size(18.dp))
                         }
+                        // A square in the chat, or whole (2026-12-31, hen: "make the auto crop to square ... optional"); a
+                        // crop by hand has its own shape, and no button.
+                        if (choice) ShapePill(
+                            item, square, words = true,
+                            Modifier.height(BUTTON.dp).clip(CircleShape).testTag("draft-square-${item.id}")
+                                .clickable { choose(message) { ChatShape.choose(it, item.id, !square, System.currentTimeMillis()) } },
+                        )
                         Box(
                             Modifier.size(BUTTON.dp).clip(CircleShape).background(Color(0x99000000))
-                                .clickable { removed = removed + item.id },
+                                .clickable {
+                                    // Those around it meet as their seams were.
+                                    choose(message) { PictureGroups.without(it, item.id) }
+                                    removed = removed + item.id
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LibraryIcons.Close, stringResource(R.string.media_draft_remove), tint = Color.White, modifier = Modifier.size(18.dp))
                         }
+                    }
+                    // On the seam with the picture above; with a strip of words between them, beside it at the start.
+                    if (PictureGroups.hasSeam(own, place)) {
+                        val strip = change != null || writingAbove == item.id || above.isNotEmpty()
+                        SeamButton(
+                            item.id, PictureGroups.joined(own, place),
+                            Modifier.align(if (strip) Alignment.TopStart else Alignment.TopCenter).offset(x = if (strip) 16.dp else 0.dp, y = -SEAM / 2 - 1.dp),
+                        ) { choose(message) { PictureGroups.flip(it, item.id, System.currentTimeMillis()) } }
                     }
                 }
             }
@@ -268,13 +343,65 @@ internal fun MediaDraftBox(
                 )
             }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true) { draft.send(caption.text, removed, texts) } },
+                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true, cut()) { draft.send(caption.text, removed, texts, choices) } },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, stringResource(R.string.media_draft_send), tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
     }
+}
+
+/**
+ * Whether [item] is a [square] in the chat or whole: white with a small square, or dark with a small outline of its own way up
+ * (2026-12-31, hen; mock picture-groups/square-optional.png). [words]: it says so too; else only to TalkBack.
+ */
+@Composable
+internal fun ShapePill(item: AttachmentContent, square: Boolean, words: Boolean, modifier: Modifier = Modifier) {
+    val name = stringResource(if (square) R.string.crop_square else R.string.media_whole)
+    val ink = if (square) Color(0xFF111111) else Color.White
+    val wide = when {
+        square -> 13.dp
+        ChatShape.own(item) > 1f -> 16.dp
+        else -> 9.dp
+    }
+    val high = when {
+        square -> 13.dp
+        ChatShape.own(item) > 1f -> 9.dp
+        else -> 16.dp
+    }
+    val shape = if (words) CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+    Row(
+        modifier.background(if (square) Color.White else Color(0x99000000), shape)
+            .then(if (square) Modifier else Modifier.border(1.dp, Color(0x66FFFFFF), shape))
+            .then(if (words) Modifier.padding(horizontal = 12.dp) else Modifier.size(30.dp).semantics { contentDescription = name }),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(wide, high).border(1.5.dp, ink, androidx.compose.foundation.shape.RoundedCornerShape(2.5.dp)))
+        if (words) Text(name, color = ink, style = LibraryType.Small, maxLines = 1)
+    }
+}
+
+/** Over [item] drawn whole: what falls outside the square the chat will show is dimmed, and the square outlined in dashes, as far as [shown] (0 to 1). */
+private fun Modifier.squareOver(item: AttachmentContent, shown: () -> Float): Modifier = drawBehind {
+    val on = shown()
+    if (on <= 0f) return@drawBehind
+    val square = ChatShape.squareIn(item, size.width, size.height)
+    val dim = Color.Black.copy(alpha = 0.55f * on)
+    fun shade(left: Float, top: Float, right: Float, bottom: Float) {
+        if (right > left && bottom > top) drawRect(dim, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Size(right - left, bottom - top))
+    }
+    shade(0f, 0f, size.width, square.top)
+    shade(0f, square.top + square.side, size.width, size.height)
+    shade(0f, square.top, square.left, square.top + square.side)
+    shade(square.left + square.side, square.top, size.width, square.top + square.side)
+    val line = 1.dp.toPx()
+    drawRect(
+        Color.White.copy(alpha = 0.9f * on),
+        androidx.compose.ui.geometry.Offset(square.left + line / 2, square.top + line / 2), androidx.compose.ui.geometry.Size(square.side - line, square.side - line),
+        style = Stroke(line, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+    )
 }
 
 /** Pictures sent before their caption (2026-11-28, hen: "first send the pictures, then write the text", one button). */

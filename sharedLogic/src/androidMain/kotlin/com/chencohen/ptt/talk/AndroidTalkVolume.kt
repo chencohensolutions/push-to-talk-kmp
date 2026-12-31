@@ -3,6 +3,7 @@ package com.chencohen.ptt.talk
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.util.Log
 
@@ -74,11 +75,34 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
     }.getOrNull()
 
     /**
+     * Android's own answer for the sound talk plays as (Play voice on). The earpiece counts as the loudspeaker: talk on
+     * the call volume is put there (CallSpeaker), unless a hands-free call is listened to at the ear. Bluetooth media
+     * (A2DP) may be headphones, a speaker or a car.
+     */
+    override fun route(): TalkRoute = if (CallSpeaker.atEar) TalkRoute.EARPIECE else runCatching {
+        val usage = when (TalkAudio.output()) {
+            TalkOutput.CALL -> AudioAttributes.USAGE_VOICE_COMMUNICATION
+            TalkOutput.MEDIA -> AudioAttributes.USAGE_MEDIA
+            TalkOutput.ASSISTANT -> AudioAttributes.USAGE_ASSISTANT
+        }
+        val attributes = AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        when (audio.getAudioDevicesForAttributes(attributes).firstOrNull()?.type) {
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> TalkRoute.SPEAKER
+            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID -> TalkRoute.HEADPHONES
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_SPEAKER -> TalkRoute.BLUETOOTH
+            else -> TalkRoute.UNKNOWN
+        }
+    }.getOrDefault(TalkRoute.UNKNOWN)
+
+    /**
      * For an urgent push (TalkLoudness.urgent): the stream talk plays on, unless it is the assistant's (Android lets no
      * app set it), the volume is fixed, or a phone call is on. Under Do Not Disturb an urgent push plays only once the
-     * user let it through and Do Not Disturb was opened for it, so it is set then too.
+     * user let it through and Do Not Disturb was opened for it, so it is set then too. Not at the ear: the call volume is
+     * the earpiece's then, against the cheek.
      */
     override fun urgentStream(): TalkStream? {
+        if (CallSpeaker.atEar) return null
         val stream = playingStream()
         if (stream == ASSISTANT || audio.isVolumeFixed || audio.mode == AudioManager.MODE_IN_CALL) return null
         return object : TalkStream {

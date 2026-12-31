@@ -426,7 +426,8 @@ fun HomeApp(
     val presence = messagingState.presence
     val hearShown = messagingState.hearShown
     val dismissedBy = messagingState.talk.dismissedBy
-    val hearIn = remember(presence, hearShown, dismissedBy) {
+    val phones = messagingState.phones
+    val hearIn = remember(presence, hearShown, dismissedBy, phones) {
         val s = messagingState
         { chat: String, u: String -> s.hearOf(chat, u) }
     }
@@ -474,7 +475,7 @@ fun HomeApp(
                     if (message == null) {
                         LaunchedEffect(Unit) { pop() }
                     } else {
-                        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalNames provides { u -> if (u == state.device?.user) resources.getString(R.string.group_you) else nameOf(u) }, com.chencohen.ptt.ui.media.LocalClips provides viewerClips) {
+                        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalNames provides { u -> if (u == state.device?.user) resources.getString(R.string.group_you) else nameOf(u) }, com.chencohen.ptt.ui.media.LocalClips provides viewerClips, com.chencohen.ptt.ui.media.LocalSquares provides messagingState.talkSettings.squares) {
                         com.chencohen.ptt.ui.media.MediaViewer(
                             message = message,
                             startItem = item,
@@ -492,6 +493,18 @@ fun HomeApp(
                             serverParts = { m, i -> messaging.serverParts(m, i) },
                             back = ::pop,
                             crop = if (!message.deleted) { i -> cropSent(message, i) } else null,
+                            showFirst = if (message.outgoing && !message.deleted) { i ->
+                                messaging.showFirst(message.id, i) { done ->
+                                    recropped++
+                                    messages.post(resources.getString(if (done) R.string.media_first_done else R.string.media_first_failed))
+                                }
+                            } else null,
+                            setSquare = if (message.outgoing && !message.deleted) { i, square ->
+                                messaging.setSquare(message.id, i, square) { done ->
+                                    recropped++
+                                    messages.post(resources.getString(if (!done) R.string.media_shape_failed else if (square) R.string.media_square_done else R.string.media_whole_done))
+                                }
+                            } else null,
                             comments = stack.getOrNull(stack.size - 2) == "chat/${message.user}",
                             // Only over the chat it is in, which keeps my push's run and the camera under it.
                             push = if (stack.getOrNull(stack.size - 2) != "chat/${message.user}") null else { shown ->
@@ -694,6 +707,8 @@ fun HomeApp(
                         },
                         openStatus = { push("statussettings") },
                         contacts = messagingState.contacts,
+                        roads = messaging.roads.collectAsStateWithLifecycle().value,
+                        refreshRoads = messaging::refreshRoads, getRoads = messaging::fetchRoads, deleteRoads = messaging::deleteRoads,
                     )
                 }
                 name == "notificationsettings" -> com.chencohen.ptt.ui.settings.NotificationSettingsScreen(

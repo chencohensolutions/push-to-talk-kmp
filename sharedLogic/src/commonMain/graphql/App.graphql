@@ -2,3 +2,8 @@
 query AppRelease {
   appRelease { tag version apkUrl size sha256 notes publishedAt }
 }
+
+# The roads for the ways to a meeting point, as the server has them (docs/screens/location.md, "Roads").
+query RoadData {
+  roadData { version size sha256 }
+}

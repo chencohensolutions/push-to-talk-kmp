@@ -44,6 +44,68 @@ class CallCardTest {
         assertEquals(placed, CallCard.placeInHeader(plan, screen.copy(rtl = true), line))
     }
 
+    // The ear switch (2026-12-31, hen; EarListen): at the end of the call's pill, after a thin line.
+    private val voiceCall = CallCard.plan(listOf(p("dana", Way.VOICE, 1), p(me, Way.VOICE, 2, mine = true)))
+
+    @Test
+    fun theEarSwitchIsThePillsRoundEndAfterAThinLine() {
+        val without = CallCard.place(voiceCall, screen)
+        assertNull(without.ear)
+        val placed = CallCard.place(voiceCall, screen, ear = true)
+        val shell = placed.shell!!
+        val ear = placed.ear!!
+        near(ear.x + ear.w + CallCard.PILL_PAD, shell.x + shell.w)
+        near(ear.y - shell.y, shell.bottom - ear.bottom)
+        val line = placed.earLine!!
+        assertTrue(placed.clock!!.x + placed.clock!!.w <= line.x && line.x + line.w <= ear.x, "the time, the line, the switch")
+        near(shell.w, without.shell!!.w + CallCard.EAR_ROOM)
+        near(shell.centreX, screen.width / 2)
+        // Hebrew: all of it turned over together.
+        val rtl = CallCard.place(voiceCall, screen.copy(rtl = true), ear = true)
+        near(rtl.ear!!.x, screen.width - ear.x - ear.w)
+        near(rtl.earLine!!.x, screen.width - line.x - line.w)
+    }
+
+    @Test
+    fun noEarSwitchWithoutACallNorInFullScreensOwnFrames() {
+        val alone = CallCard.plan(listOf(p(me, Way.VOICE, 1, mine = true)))
+        assertEquals(CallCard.place(alone, screen), CallCard.place(alone, screen, ear = true))
+        // Full screen's is one of the bar's buttons.
+        assertNull(CallCard.place(voiceCall, screen, full = true, ear = true).ear)
+        assertNull(CallCard.placeInHeader(alone, screen, line, ear = true).ear)
+    }
+
+    @Test
+    fun theEarSwitchIsBesideTheTimeOnTheCard() {
+        val plan = CallCard.plan(listOf(p("dana", Way.VIDEO, 1), p(me, Way.VIDEO, 2, mine = true)))
+        val placed = CallCard.place(plan, screen, ear = true)
+        val ear = placed.ear!!
+        val clock = placed.clock!!
+        near(ear.x, clock.x + clock.w + CallCard.GAP)
+        near(ear.y + ear.h / 2, clock.y + clock.h / 2)
+        near((clock.x + ear.x + ear.w) / 2, screen.width / 2)
+        assertNull(placed.earLine)
+        assertTrue(ear.x + ear.w <= placed.shell!!.x + placed.shell!!.w)
+    }
+
+    @Test
+    fun aFullPillGivesFacesForTheEarSwitch() {
+        val many = CallCard.plan((1..9).map { p("u$it", Way.VOICE, it.toLong()) } + p(me, Way.VOICE, 99, mine = true))
+        val placed = CallCard.place(many, screen, ear = true)
+        assertTrue(placed.all.all { it.x >= CallCard.MARGIN - 0.01f && it.x + it.w <= screen.width - CallCard.MARGIN + 0.01f })
+        assertTrue(placed.moreCount > CallCard.place(many, screen).moreCount)
+    }
+
+    @Test
+    fun inTheHeaderTheEarSwitchIsBetweenTheFacesAndTheExpandButton() {
+        val placed = CallCard.placeInHeader(voiceCall, screen, line, ear = true)
+        val ear = placed.ear!!
+        near(ear.x + ear.w + CallCard.EXPAND_GAP, placed.expand!!.x)
+        near(ear.y + ear.h / 2, line.centreY)
+        assertTrue(placed.tiles.getValue(me).let { it.x + it.w } <= placed.earLine!!.x && placed.earLine!!.x < ear.x)
+        near(placed.expand!!.x + placed.expand!!.w, line.end)
+    }
+
     @Test
     fun inTheHeaderTheContactIsNeverDrawnTwice() {
         val plan = CallCard.plan(listOf(p("dana", Way.VOICE, 1), p(me, Way.VOICE, 2, mine = true)))

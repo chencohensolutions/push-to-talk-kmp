@@ -1293,6 +1293,57 @@ class MessagingTest {
     }
 
     @Test
+    fun aChatFoldedUnderItsMapIsNotReadUntilItIsPulledUp() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val notified = mutableListOf<String>()
+        dana.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {
+                notified += unread.joinToString("|") { it.body }
+            }
+
+            override fun read(user: String) = Unit
+        }
+        dana.messaging.openChat = "hen"
+        dana.messaging.coverChat("hen", true)
+        advanceTimeBy(500)
+        assertFalse("dana" in hen.state.viewing)
+        val sent = hen.messaging.sendText("dana", "at the gate")
+        advanceTimeBy(1_000)
+        assertEquals(1, dana.state.unread["hen"], "the drawer's badge")
+        assertEquals(emptyList(), notified, "the drawer's line says it")
+        // The screen says again that it shows the chat, a push and a lock come and go: still folded.
+        dana.messaging.shown("hen")
+        dana.messaging.markRead("hen")
+        dana.messaging.setLocked(true)
+        dana.messaging.setLocked(false)
+        advanceTimeBy(1_000)
+        assertEquals(1, dana.state.unread["hen"])
+        assertEquals(MessageStatus.DELIVERED, hen.store.message(sent.id)!!.status)
+        assertEquals("hen", dana.messaging.chatInFront, "open all the same: no notification, no floating window")
+        // Pulled up: read, and what comes is read at once.
+        dana.messaging.coverChat("hen", false)
+        advanceTimeBy(1_000)
+        assertTrue("dana" in hen.state.viewing)
+        assertEquals(MessageStatus.READ, hen.store.message(sent.id)!!.status)
+        val second = hen.messaging.sendText("dana", "by the tree")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.READ, hen.store.message(second.id)!!.status)
+        // Folded again, then the chat left and Mark as read on its notification: that reads it.
+        dana.messaging.coverChat("hen", true)
+        val third = hen.messaging.sendText("dana", "coming?")
+        advanceTimeBy(1_000)
+        assertEquals(1, dana.state.unread["hen"])
+        dana.messaging.markAllRead("hen")
+        advanceTimeBy(1_000)
+        assertEquals(MessageStatus.READ, hen.store.message(third.id)!!.status)
+        dana.messaging.openChat = null
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun theFloatingChatReadsOnlyWhatItRevealed() = runTest {
         // 2026-12-10 (hen): sending, or a push from the bar's face, reads only the messages the floating chat showed.
         val server = FakeServer()

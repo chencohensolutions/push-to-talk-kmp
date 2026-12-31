@@ -1,5 +1,7 @@
 package com.chencohen.ptt.messaging
 
+import com.chencohen.ptt.location.ShareEnd
+
 // The Chats and Calls tabs' lists, and what each row says (refactor step 8: Android's home screen and iOS's each worked
 // these out on their own).
 
@@ -99,13 +101,13 @@ object ChatList {
 }
 
 /** What kind of thing a message is, said in one line ([MessagePreview]). */
-enum class PreviewKind { TEXT, DELETED, CALL, BURST, VOICE, CAPTION, PICTURE, VIDEO, FILE, PRIVATE }
+enum class PreviewKind { TEXT, DELETED, CALL, BURST, VOICE, CAPTION, PICTURE, VIDEO, FILE, PRIVATE, LOCATION }
 
 /**
  * A message in one line (a chat row's, a notification's): its [kind], the clip's [lengthMs] for BURST and VOICE (0: not
- * known yet), and [text] for TEXT (the body) and CAPTION (the media's caption).
+ * known yet), LOCATION's how long it goes on live (0: not live, or until what [ends] says), and [text] for TEXT (the body) and CAPTION (the media's caption).
  */
-class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String) {
+class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String, val ends: ShareEnd = ShareEnd.TIME) {
     companion object {
         /**
          * Deleted first, then a call, a clip, shared media without words (its caption, else its first item's kind), else
@@ -121,6 +123,11 @@ class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String
             message.clip?.let { clip ->
                 val length = clip.durationMs.coerceAtLeast(0)
                 return MessagePreview(if (clip.kind == ClipKind.BURST) PreviewKind.BURST else PreviewKind.VOICE, length, "")
+            }
+            // Live: its [lengthMs] is how long it was to go on.
+            message.location?.let {
+                val live = it.wasLive && it.endedAt == 0L
+                return MessagePreview(PreviewKind.LOCATION, if (live && it.ends == ShareEnd.TIME) it.until - it.since else 0, "", if (live) it.ends else ShareEnd.TIME)
             }
             val media = message.media
             if (media != null && message.body.isEmpty()) {

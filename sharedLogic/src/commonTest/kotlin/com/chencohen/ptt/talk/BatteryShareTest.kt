@@ -177,6 +177,52 @@ class BatteryShareTest {
         bot.stop()
     }
 
+    /** hen opens testbot's chat, whose phone may not join the room (nothing may sound): it answers with its battery. */
+    @Test
+    fun openingTheChatBringsTheirBatteryEvenIfTheirPhoneDoesntJoinTheRoom() = runTest {
+        val (server, hen, bot) = pairedPhones("testbot")
+        try {
+            server.liveTalk = true
+            hen.messaging.live.transport = FakeRoom()
+            val botRoom = FakeRoom().also { bot.messaging.live.transport = it }
+            bot.messaging.live.forOthers = { false }
+            bot.share("hen", true)
+            bot.messaging.setBattery(55, false)
+            advanceTimeBy(1_000)
+            bot.messaging.setBattery(48, false)
+            advanceTimeBy(1_000)
+            assertEquals(55, hen.state.battery["testbot"]?.percent)
+
+            // Not in hen's header: not told.
+            hen.messaging.openChat = "testbot"
+            advanceTimeBy(2_000)
+            assertEquals(55, hen.state.battery["testbot"]?.percent, "only to who shows it in the header")
+            hen.messaging.openChat = null
+            hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader + "testbot") })
+            advanceTimeBy(1_000)
+
+            hen.clock += 40 * 60_000L
+            hen.messaging.openChat = "testbot"
+            advanceTimeBy(2_000)
+            assertEquals(48, hen.state.battery["testbot"]?.percent)
+            assertEquals(hen.clock, hen.state.battery["testbot"]?.at, "told just now")
+            assertTrue(botRoom.batterySent.isEmpty(), "not through the room")
+            val answer = server.accepted.last { it.ephemeral && it.envelopes.all { e -> e.recipientUser == "hen" } }
+            assertEquals(PushKind.NONE, answer.pushKind, "never a push")
+
+            // Not shared any more: opening the chat again brings nothing.
+            bot.share("hen", false)
+            hen.messaging.openChat = null
+            advanceTimeBy(1_000)
+            hen.messaging.openChat = "testbot"
+            advanceTimeBy(2_000)
+            assertNull(hen.state.battery["testbot"])
+        } finally {
+            hen.stop()
+            bot.stop()
+        }
+    }
+
     /**
      * A header switch turned on before this version (or a reinstall on their side): their phone learns it once this
      * phone connects (2026-12-05, Sharon on 1.4.59: hen's phone had never been told).

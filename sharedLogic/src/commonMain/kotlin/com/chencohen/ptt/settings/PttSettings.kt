@@ -256,6 +256,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_SHARE_TALK_VOLUME) != "false"
         set(value) = store.putString(KEY_SHARE_TALK_VOLUME, value.toString())
 
+    /** Settings › Talk › Contacts see where Talk plays: on unless turned off (2026-12-31, hen; PeerPhone.kt). */
+    var shareTalkOutput: Boolean
+        get() = store.getString(KEY_SHARE_TALK_OUTPUT) != "false"
+        set(value) = store.putString(KEY_SHARE_TALK_OUTPUT, value.toString())
+
     /** Each contact's Talk volume as they last told it: user → [percent, when (ms)]. */
     var peerVolumes: Map<String, List<Long>>
         get() = store.getString(KEY_PEER_VOLUME)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
@@ -290,6 +295,31 @@ internal class PttSettings(private val store: KeyValueStore) {
     var homeWifi: String
         get() = store.getString(KEY_HOME_WIFI).orEmpty()
         set(value) = store.putString(KEY_HOME_WIFI, value)
+
+    /** A live location stops by itself when we are in the same place (location/LocationSharing; 2026-12-31, hen); on. */
+    var locationStopsMet: Boolean
+        get() = store.getString(KEY_LOCATION_MET) != "false"
+        set(value) = store.putString(KEY_LOCATION_MET, value.toString())
+
+    /** And when this phone gets home; on, where a home Wi-Fi is chosen. */
+    var locationStopsHome: Boolean
+        get() = store.getString(KEY_LOCATION_HOME) != "false"
+        set(value) = store.putString(KEY_LOCATION_HOME, value.toString())
+
+    /** Whose paths the live map draws (location/MapLook); everyone's until changed. */
+    var locationPaths: com.chencohen.ptt.location.MapPaths
+        get() = store.getString(KEY_LOCATION_PATHS)?.let { runCatching { json.decodeFromString(com.chencohen.ptt.location.MapPaths.serializer(), it) }.getOrNull() } ?: com.chencohen.ptt.location.MapPaths()
+        set(value) = store.putString(KEY_LOCATION_PATHS, json.encodeToString(com.chencohen.ptt.location.MapPaths.serializer(), value))
+
+    /** Settings › Privacy › Street maps: the streets under a map, from OpenStreetMap's servers (location/MapStyle); on. */
+    var streetMaps: Boolean
+        get() = store.getString(KEY_STREET_MAPS) != "false"
+        set(value) = store.putString(KEY_STREET_MAPS, value.toString())
+
+    /** The road data was deleted on this phone: it comes again only by a tap (location/meet/RoadData). */
+    var roadsByTap: Boolean
+        get() = store.getString(KEY_ROADS_BY_TAP) == "true"
+        set(value) = store.putString(KEY_ROADS_BY_TAP, value.toString())
 
     /** This phone's own status: [home since, driving since] (ms; 0: not), kept so "since" survives a restart. */
     var ownStatus: List<Long>
@@ -550,6 +580,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_ENTER_SENDS) != "false"
         set(value) = store.putString(KEY_ENTER_SENDS, value.toString())
 
+    /** Settings › Talk › Pictures and videos as squares: on unless turned off (TalkSettings.squares). */
+    var squares: Boolean
+        get() = store.getString(KEY_SQUARES) != "false"
+        set(value) = store.putString(KEY_SQUARES, value.toString())
+
     /** The chats that show what I read whatever the default for new ones (TalkSettings.readKnown). */
     var readKnown: Set<String>
         get() = store.getString(KEY_READ_KNOWN)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -731,6 +766,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
         private const val KEY_ENTER_SENDS = "enter_sends"
+        private const val KEY_SQUARES = "picture_squares"
         private const val KEY_READ_NEW = "read_new_chats"
         private const val KEY_READ_KNOWN = "read_known_chats"
         private const val KEY_QUICK_REPLY_FOR = "quick_reply_for"
@@ -756,6 +792,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_URGENT_FULL_VOLUME = "urgent_full_volume"
         private const val KEY_URGENT_VOLUME = "urgent_volume"
         private const val KEY_SHARE_TALK_VOLUME = "share_talk_volume"
+        private const val KEY_SHARE_TALK_OUTPUT = "share_talk_output"
         private const val KEY_PEER_VOLUME = "peer_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
         private const val KEY_URGENT_LOUD = "urgent_loud"
@@ -801,6 +838,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_HOME_WIFI = "status_home_wifi"
         private const val KEY_TOGETHER = "talk_together"
         private const val KEY_OWN_STATUS = "status_own"
+        private const val KEY_LOCATION_MET = "location_stops_met"
+        private const val KEY_LOCATION_HOME = "location_stops_home"
+        private const val KEY_STREET_MAPS = "street_maps"
+        private const val KEY_ROADS_BY_TAP = "roads_by_tap"
+        private const val KEY_LOCATION_PATHS = "location_paths"
         private const val KEY_STATUS_TOLD = "status_told"
         private const val KEY_PEER_STATUS = "status_peers"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"

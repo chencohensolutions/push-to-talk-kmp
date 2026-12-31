@@ -224,8 +224,14 @@ internal fun CallTop(
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
         val bottom = if (full) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value else 0f
         val screen = CallCard.Screen(maxWidth.value, maxHeight.value, top, line, rtl, bottom)
-        val placed = if (header != null && !full) CallCard.placeInHeader(plan, screen, header)
-            else CallCard.place(plan, screen, full, ui, CallTopRoom.mineAt, allowAlone = true)
+        // The ear switch (2026-12-31, hen; EarWatch), only on the call it is for.
+        val earSwitch by com.chencohen.ptt.EarWatch.switch.collectAsStateWithLifecycle()
+        val ear = earSwitch?.takeIf { it.chat == chat && plan.call }
+        // As last shown while it leaves.
+        val earLast = remember(chat) { booleanArrayOf(false) }
+        if (ear != null) earLast[0] = ear.kept
+        val placed = if (header != null && !full) CallCard.placeInHeader(plan, screen, header, ear = ear != null)
+            else CallCard.place(plan, screen, full, ui, CallTopRoom.mineAt, allowAlone = true, ear = ear != null)
         if (end == null && CallOfLive.ME in placed.tiles) lastWithMe[0] = placed
         val ending = end?.takeIf { !endGone }?.let { lastWithMe[0] }?.let { CallCard.ended(it, CallOfLive.ME, screen) }?.let { if (endAway) it.away() else it }
         val target = FloatingPush.targets(CallMotion.targets(placed, ending, CallOfLive.ME), plan, floating, floating?.run == true || runGoing, chip?.user, holding, screen)
@@ -250,7 +256,7 @@ internal fun CallTop(
         val fullT by animateFloatAsState(if (placed.full) 1f else 0f, tween(300, easing = FastOutSlowInEasing), label = "full")
         // The room the call takes under the header, for the screen under it (none in full screen).
         val room = if (ending != null) (if (endAway) 0f else ending.shell.bottom - line + 8f)
-            else if (placed.full) 0f else listOfNotNull(placed.shell, unheardAt, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
+            else if (placed.full) 0f else listOfNotNull(placed.shell, placed.ear, unheardAt, *placed.pushers.values.toTypedArray()).maxOfOrNull { it.bottom }?.let { it - line + 8f } ?: 0f
         val headerRoom = if (header == null) room else if (ending != null) 0f else CallCard.headerRow(placed)
         val roomNow by animateFloatAsState(headerRoom.coerceAtLeast(0f), tween(300, easing = FastOutSlowInEasing), label = "room")
         if (onRoom != null) SideEffect { onRoom(roomNow) }
@@ -270,7 +276,7 @@ internal fun CallTop(
             val all = if (ending != null) listOf(ending.shell, ending.copy().away().shell)
                 // My hands-free started from their pill: the call stands around the capsule (PillPush.shift).
                 else if (floating?.run == true || runGoing) target.values.map { it.rect().let { r -> r.copy(h = r.h + 6f) } }
-                else listOfNotNull(placed.shell, placed.more, unheardAt, *placed.pushers.values.toTypedArray(), target[FloatingPush.SILENCE]?.rect(),
+                else listOfNotNull(placed.shell, placed.more, placed.ear, unheardAt, *placed.pushers.values.toTypedArray(), target[FloatingPush.SILENCE]?.rect(),
                     // Push's glow and my time under it: the window keeps their room, so it never changes under the finger.
                     target[FloatingPush.PUSH]?.rect()?.let { it.copy(x = it.x - 6f, y = it.y - 6f, w = it.w + 12f, h = it.h + 12f + FloatingPush.TIME_DP) })
             if (all.isNotEmpty()) SideEffect {
@@ -333,12 +339,13 @@ internal fun CallTop(
         UnheardFaces(unheardAt, live.unheard, "$tag-unheard")
         CallItems(
             looks, fullT, since, plan.call, placed.moreCount, shellEnabled = opens || ending != null, screen = screen,
-            onShellTap = shellTap, tag = tag,
+            onShellTap = shellTap, tag = tag, earKept = earLast[0], onEar = { com.chencohen.ptt.EarWatch.tap(chat) },
             bar = { look ->
                 CallBar(
                     look, fullT, screen.landscape, title, microphone, camera, onClose, onHangUp,
                     onMicrophone = { com.chencohen.ptt.calls.MicCamera.microphone(!microphone, camera).let { setOpen(it.mic, it.camera) } },
                     onCamera = { com.chencohen.ptt.calls.MicCamera.camera(!camera).let { setOpen(it.mic, it.camera) } },
+                    ear = ear?.kept, onEar = { com.chencohen.ptt.EarWatch.tap(chat) },
                 )
             },
         ) { user, look ->

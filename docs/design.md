@@ -976,6 +976,10 @@ pill or the one-row card under the header, growing into the full screen with its
 the app keeps my hands-free run (`HandsFreeLeave`); Push while hands-free is the teal live microphone. The floating
 window and iOS still draw their own (ios.md). Details: calls.md, "The call at the top".
 
+Raised to the ear, or kept there by the switch at the pill's end, the call plays in the earpiece as a phone call does
+(2026-12-31, hen; `talk/live/EarListen.kt`, Android's `EarWatch`). Details: talk.md, "Listening at the ear in a hands-free
+call".
+
 ## Live in the chat (2026-11-24, hen)
 
 - Presence is per chat only: the viewing signal (`ViewingContent`, every 20 s while the chat is open and in view, from
@@ -1998,6 +2002,12 @@ crossed speaker on my face (a group: a row of their own small faces below mine) 
 + › Series: Talk's camera, each photo sent as it is taken into one message, a film streamed while a button is held, and JPEG originals packed losslessly into
 JPEG XL: [screens/series.md](screens/series.md).
 
+## Pictures taken close together (2026-12-31, hen)
+
+Pictures of one message taken within 2 minutes of each other share one place in the chat, turned by a swipe, over a strip of small ones; their
+sender chooses which shows first, and joins or splits groups by hand, before sending or after: [screens/conversation.md](screens/conversation.md), "Pictures taken close together are one".
+sharedLogic `media/PictureGroups`; `AttachmentContent.mainAt`, `together` and `togetherAt` (fields 25 to 27), `EditContent.seams` (13). Android only; the server knows nothing of it.
+
 ## Film live (2026-12-22, hen)
 
 An event filmed in full quality and seen live in a chat: [screens/film.md](screens/film.md). Server: blobs that are open while they grow
@@ -2041,3 +2051,16 @@ leaves the phone.
 
 Not built yet: texts, pushes, other files and saved calls; uploading again what the server no longer has; restoring on a new
 phone; telling contacts, in the chat, that a message they delete for everyone stays in the backup; a switch per chat.
+
+## Sharing my location (2026-12-31, hen)
+
+One tap in +'s tray sends where I am; the same message can go live, with a strip of the map under the
+chat's header, a full map, and stops by itself: [screens/location.md](screens/location.md).
+`location/` (sharedLogic) has the rules and the engine; places go end to end to the phones connected now, like typing, and
+only what changes the share is queued. The server and its frames didn't change. Android reads its place in one spot
+(`LocationReader`), as often as the engine says and only while it needs it; `LocationService` keeps a live share going.
+Every place of a live share is kept whole beside its message (`PathBook`), and a phone asks the one that shared for what it lacks; the
+ended share's map plays everyone's path back over a time bar (`PathView`). The streets under the maps are
+OpenStreetMap's tiles, drawn by MapLibre under Talk's own drawing (`MapStyle`, `ui/location/StreetMaps.kt`; Settings › Privacy › Street maps). Everyone who shares can **meet** at one point (`location/meet/`), each phone planning its own way by
+Valhalla over the roads it got once from the server (`RoadData`, `RoadPlanner`). Next: the streets
+from a map file on our own server, and iOS.

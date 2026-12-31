@@ -9,7 +9,7 @@ package com.chencohen.ptt.messaging
 object ChatRuns {
     /**
      * Whether [below] goes on the run of [above], the row right over it: both text, voice or call bubbles (a picture
-     * message or a sent face has no bubble), by the same writer (mine with mine), with nothing between them: no read
+     * message, a location or a sent face has none that runs), by the same writer (mine with mine), with nothing between them: no read
      * faces, reactions or thread under [above], no day or other line (a row of its own). Their live draft and the
      * message it became (its row while the chat stays open) go on runs too (2026-12-19, hen: "it should be without
      * label and clustered as the same sender").
@@ -36,7 +36,7 @@ object ChatRuns {
         else -> true
     }
 
-    private fun bubbled(m: TextMessage): Boolean = m.media == null && (m.face <= 0 || m.deleted || m.clip != null || m.call != null)
+    private fun bubbled(m: TextMessage): Boolean = m.media == null && m.location == null && (m.face <= 0 || m.deleted || m.clip != null || m.call != null)
 
     /**
      * Marks the runs in [rows] (newest first, as [ChatRows] has them): each message row's [ChatRow.Bubble.joinsAbove]

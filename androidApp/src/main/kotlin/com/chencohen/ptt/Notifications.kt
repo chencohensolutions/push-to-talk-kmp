@@ -246,7 +246,7 @@ class Notifications(private val context: Context) : MessageNotifier {
     /** A text's line, "Private message" for a private one (never its words: they show on the lock screen), or "Voice message" / "Talk" for a clip. */
     private fun lineOf(message: TextMessage): String = when (message.clip?.kind) {
         // A film that was live and is over (its words, when it has some).
-        null -> if (message.secret) context.getString(R.string.chat_private_message) else if (message.media?.caption.isNullOrBlank() && message.media?.items?.any { it.live != null } == true) context.getString(R.string.live_was) else message.body
+        null -> if (message.secret) context.getString(R.string.chat_private_message) else if (message.media?.caption.isNullOrBlank() && message.media?.items?.any { it.live != null } == true) context.getString(R.string.live_was) else if (message.location != null) previewLine(message) else message.body
         com.chencohen.ptt.messaging.ClipKind.VOICE -> context.getString(R.string.chats_voice)
         com.chencohen.ptt.messaging.ClipKind.BURST -> context.getString(R.string.chats_burst)
     }
@@ -262,6 +262,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             com.chencohen.ptt.messaging.PreviewKind.PICTURE -> context.getString(R.string.media_picture)
             com.chencohen.ptt.messaging.PreviewKind.VIDEO -> context.getString(R.string.media_video)
             com.chencohen.ptt.messaging.PreviewKind.FILE -> context.getString(R.string.media_file)
+            com.chencohen.ptt.messaging.PreviewKind.LOCATION -> com.chencohen.ptt.ui.location.locationPreview(context.resources, preview.lengthMs, preview.ends)
             com.chencohen.ptt.messaging.PreviewKind.CALL, com.chencohen.ptt.messaging.PreviewKind.TEXT, com.chencohen.ptt.messaging.PreviewKind.CAPTION -> preview.text
         }
     }

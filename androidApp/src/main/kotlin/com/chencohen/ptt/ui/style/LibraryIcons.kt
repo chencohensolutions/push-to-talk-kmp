@@ -51,6 +51,9 @@ internal object LibraryIcons {
     val SpeakerOff: ImageVector @Composable @ReadOnlyComposable get() = icon("SpeakerOff")
     /** Whisper (2026-12-16, hen; mock send-volume/): the speaker with one wave, my voice softly on their phone. */
     val SpeakerLow: ImageVector @Composable @ReadOnlyComposable get() = icon("SpeakerLow")
+    /** Where a push would play on their phone (2026-12-31, hen): headphones, and Bluetooth's sign. */
+    val Headphones: ImageVector @Composable @ReadOnlyComposable get() = icon("Headphones")
+    val Bluetooth: ImageVector @Composable @ReadOnlyComposable get() = icon("Bluetooth")
     val Play: ImageVector @Composable @ReadOnlyComposable get() = icon("Play")
     val Pause: ImageVector @Composable @ReadOnlyComposable get() = icon("Pause")
     /** A video's 15 seconds back and on: the turn only, its number is written in it (VideoControls). */
@@ -95,6 +98,8 @@ internal object LibraryIcons {
     val Download: ImageVector @Composable @ReadOnlyComposable get() = icon("Download")
     val Flip: ImageVector @Composable @ReadOnlyComposable get() = icon("Flip")
     /** Full screen: four corners pointing out. */
+    /** Listening at the ear (EarWatch), and a contact who does. */
+    val Ear: ImageVector @Composable @ReadOnlyComposable get() = icon("Ear")
     val Expand: ImageVector @Composable @ReadOnlyComposable get() = icon("Expand")
     val Plus: ImageVector @Composable @ReadOnlyComposable get() = icon("Plus")
     val Close: ImageVector @Composable @ReadOnlyComposable get() = icon("Close")
@@ -138,6 +143,9 @@ internal object LibraryIcons {
     /** Highlight: a star's outline, and [StarFilled] once highlighted. */
     val Star: ImageVector @Composable @ReadOnlyComposable get() = icon("Star")
     val StarFilled: ImageVector @Composable @ReadOnlyComposable get() = icon("StarFilled")
+    /** Two pictures in one group, and set apart (2026-12-31, hen): a chain's link, and the same broken. */
+    val Link: ImageVector @Composable @ReadOnlyComposable get() = icon("Link")
+    val LinkBroken: ImageVector @Composable @ReadOnlyComposable get() = icon("LinkBroken")
     val Block: ImageVector @Composable @ReadOnlyComposable get() = icon("Block")
 
     /** The part of [icon] that takes the second colour ([FineIcon]), or null when it has none. */
@@ -171,6 +179,8 @@ internal object LibraryIcons {
         spec("Talk", S("M8.5 7.5h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z"), L("M8.5 7.5h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z"), L("M9.25 2.5v5"), K("M9.7 10.1h4.6a1.2 1.2 0 0 1 1.2 1.2v1.2a1.2 1.2 0 0 1-1.2 1.2h-4.6a1.2 1.2 0 0 1-1.2-1.2v-1.2a1.2 1.2 0 0 1 1.2-1.2z"), l("M9.2 16.5h5.6"), l("M9.2 18.8h3.2")),
         spec("Speaker", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M15.6 8.9a4.6 4.6 0 0 1 0 6.2"), L("M18.6 6a8.6 8.6 0 0 1 0 12")),
         spec("SpeakerLow", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M15.6 8.9a4.6 4.6 0 0 1 0 6.2")),
+        spec("Headphones", L("M4 16v-4a8 8 0 0 1 16 0v4"), S("M4 14h2.5a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H6a2 2 0 0 1-2-2z"), L("M4 14h2.5a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H6a2 2 0 0 1-2-2z"), S("M20 14h-2.5a1.5 1.5 0 0 0-1.5 1.5v3a1.5 1.5 0 0 0 1.5 1.5H18a2 2 0 0 0 2-2z"), L("M20 14h-2.5a1.5 1.5 0 0 0-1.5 1.5v3a1.5 1.5 0 0 0 1.5 1.5H18a2 2 0 0 0 2-2z")),
+        spec("Bluetooth", L("M7 7.5l10 9L12 21V3l5 4.5l-10 9")),
         spec("SpeakerOff", S("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M11 5.3L6.4 9H3.6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.8l4.6 3.7a.6.6 0 0 0 1-.47V5.77a.6.6 0 0 0-1-.47z"), L("M16.2 9.4l5.2 5.2"), L("M21.4 9.4l-5.2 5.2")),
         spec("Play", F("M8 5.2v13.6a1 1 0 0 0 1.53.85l10.6-6.8a1 1 0 0 0 0-1.7L9.53 4.35A1 1 0 0 0 8 5.2z", hi = Hi(10f, 8.3f, 12.9f))),
         spec("Pause", F("M7.9 4.75h0.95a1.4 1.4 0 0 1 1.4 1.4v11.7a1.4 1.4 0 0 1-1.4 1.4h-0.95a1.4 1.4 0 0 1-1.4-1.4v-11.7a1.4 1.4 0 0 1 1.4-1.4z", hi = Hi(8f, 7.3f, 11.9f)), F("M15.15 4.75h0.95a1.4 1.4 0 0 1 1.4 1.4v11.7a1.4 1.4 0 0 1-1.4 1.4h-0.95a1.4 1.4 0 0 1-1.4-1.4v-11.7a1.4 1.4 0 0 1 1.4-1.4z", hi = Hi(15.25f, 7.3f, 11.9f))),
@@ -201,6 +211,7 @@ internal object LibraryIcons {
         spec("Trash", S("M6.2 8.2l.75 10.5a2 2 0 0 0 2 1.8h6.1a2 2 0 0 0 2-1.8l.75-10.5z"), L("M6.2 8.2l.75 10.5a2 2 0 0 0 2 1.8h6.1a2 2 0 0 0 2-1.8l.75-10.5"), l("M10.2 11.6v5.4"), l("M13.8 11.6v5.4"), KL("M4 6.8h16"), KL("M9.3 6.8V5.2A1.2 1.2 0 0 1 10.5 4h3a1.2 1.2 0 0 1 1.2 1.2v1.6")),
         spec("Download", S("M4 16h16v2a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18z"), L("M4 16v2a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 18v-2"), L("M12 3.5v11"), L("M7.5 10.5l4.5 4.5 4.5-4.5")),
         spec("Flip", L("M3.5 12a8.5 8.5 0 0 1 14.4-6.1L20.5 8.4"), L("M20.5 3.6v4.8h-4.8"), L("M20.5 12a8.5 8.5 0 0 1-14.4 6.1L3.5 15.6"), L("M3.5 20.4v-4.8h4.8")),
+        spec("Ear", F("M17 20c-.29 0-.56-.06-.76-.15-.71-.37-1.21-.88-1.71-2.38-.51-1.56-1.47-2.29-2.39-3-.79-.61-1.61-1.24-2.32-2.53C9.29 10.98 9 9.93 9 9c0-2.8 2.2-5 5-5s5 2.2 5 5h2c0-3.93-3.07-7-7-7S7 5.07 7 9c0 1.26.38 2.65 1.07 3.9.91 1.65 1.98 2.48 2.85 3.15.81.62 1.39 1.07 1.71 2.05.6 1.82 1.37 2.84 2.73 3.55.51.23 1.07.35 1.64.35 2.21 0 4-1.79 4-4h-2c0 1.1-.9 2-2 2zM11.5 9c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5-1.12-2.5-2.5-2.5-2.5 1.12-2.5 2.5z")),
         spec("Expand", L("M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9"), L("M20 9V5.5A1.5 1.5 0 0 0 18.5 4H15"), L("M4 15v3.5A1.5 1.5 0 0 0 5.5 20H9"), L("M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15")),
         spec("Plus", L("M12 5v14"), L("M5 12h14")),
         spec("Close", L("M6 6l12 12"), L("M18 6L6 18")),
@@ -236,6 +247,8 @@ internal object LibraryIcons {
         spec("Sparkle", S("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"), L("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"), F("M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z", round = true)),
         spec("Map", S("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"), L("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"), S("M9 4l6 2v14l-6-2z"), L("M9 4v14"), L("M15 6v14")),
         spec("Wifi", L("M2 8.8a15 15 0 0 1 20 0"), L("M5 12.5a10 10 0 0 1 14 0"), L("M8.5 16a5 5 0 0 1 7 0"), F(circ(12f, 19.4f, 1.3f))),
+        spec("Link", L("M10 7.5H7.5a4.5 4.5 0 0 0 0 9H10"), L("M14 7.5h2.5a4.5 4.5 0 0 1 0 9H14"), L("M8.5 12h7")),
+        spec("LinkBroken", L("M9 7.5H7a4.5 4.5 0 0 0 0 9H9"), L("M15 7.5h2a4.5 4.5 0 0 1 0 9H15"), l("M12 3.5v3"), l("M12 17.5v3")),
         spec("Star", S("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"), L("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z")),
         spec("StarFilled", F("M12 2.5l2.9 6 6.6 1-4.8 4.6 1.1 6.6L12 17.6l-5.8 3.1 1.1-6.6L2.5 9.5l6.6-1z", round = true)),
         spec("Block", S(circ(12f, 12f, 9f)), L(circ(12f, 12f, 9f)), L("M5.6 5.6l12.8 12.8")),

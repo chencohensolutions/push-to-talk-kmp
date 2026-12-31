@@ -176,6 +176,9 @@ dependencies {
     // Onboarding: the invite a Play install carried (InstallInvite).
     implementation(libs.install.referrer)
     implementation(libs.zxing.core)
+    // The streets under a location's map, and the plain client that fetches them (ui/location/StreetMaps.kt).
+    implementation(libs.maplibre.android)
+    implementation(libs.okhttp)
     // Phase 3: woken by the server's pushes (FCM), and its notifications.
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)

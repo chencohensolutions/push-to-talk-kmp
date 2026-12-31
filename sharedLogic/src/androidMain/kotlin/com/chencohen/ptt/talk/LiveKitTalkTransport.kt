@@ -156,6 +156,7 @@ class LiveKitTalkTransport(
                 ),
             )
             this@LiveKitTalkTransport.room = room
+            TalkAudio.onEar += regain
             if (!onlyListening) LiveTalkVideo.room = room
             keys = provider
             events = scope.launch { room.events.events.collect { onEvent(it) } }
@@ -219,6 +220,7 @@ class LiveKitTalkTransport(
         probe?.cancel()
         probe = null
         volumes.clear()
+        TalkAudio.onEar -= regain
         room?.let { r ->
             runCatching { r.disconnect() }
             runCatching { r.release() }
@@ -300,6 +302,7 @@ class LiveKitTalkTransport(
         MicGuard.init(appContext)
         // The Main room's (a room only listened in takes it when it becomes Main: listenOnly).
         if (!onlyListening) TalkAudio.roomHearing = { room?.let(::othersLive) == true }
+        if (!onlyListening) TalkAudio.roomAsCall = { if (room != null) joinedAsCall else TalkAudio.chosenCall }
         // Another app (or a call) takes the microphone while ours is open and idle: ours goes at once, and comes back
         // once it is free and still wanted (2026-11-25, hen: "don't hijack it").
         MicGuard.onChange {
@@ -333,9 +336,11 @@ class LiveKitTalkTransport(
         }
     }
 
-    /** The gain on what the room plays: Boost voice, and always while it plays as call audio (TalkSound.boost). */
-    private fun roomGain(): Double =
-        if (TalkSound.boost(TalkAudio.boost(), if (joinedAsCall) TalkSound.Kind.Call else TalkSound.Kind.Media)) VoiceBoost.GAIN else 1.0
+    /** The gain on what the room plays: Boost voice, and always while it plays as call audio, but never at the ear (TalkSound.boost). */
+    private fun roomGain(): Double {
+        val kind = TalkSound.heard(if (joinedAsCall) TalkSound.Kind.Call else TalkSound.Kind.Media, CallSpeaker.atEar)
+        return if (TalkSound.boost(TalkAudio.boost(), kind)) VoiceBoost.GAIN else 1.0
+    }
 
     /** Someone else's microphone is live in the room now (their press; it is muted otherwise). */
     private fun othersLive(room: Room): Boolean =
@@ -823,6 +828,7 @@ class LiveKitTalkTransport(
         } else {
             onlyListening = false
             TalkAudio.roomHearing = { this.room?.let(::othersLive) == true }
+            TalkAudio.roomAsCall = { if (this.room != null) joinedAsCall else TalkAudio.chosenCall }
             if (room != null) {
                 SpeakerphoneMic.settle(appContext)
                 LiveTalkVideo.room = room
@@ -981,6 +987,16 @@ class LiveKitTalkTransport(
     override fun hush(on: Boolean) {
         if (on == hushed) return
         hushed = on
+        if (room == null) return
+        setGains()
+        Log.i(TAG, if (on) "silent: a film is being made" else "heard again")
+    }
+
+    /** Talk went to the ear or back (TalkAudio.onEar): the boost is off there. */
+    private val regain: () -> Unit = { setGains() }
+
+    /** Every voice heard here at its gain again. */
+    private fun setGains() {
         val room = room ?: return
         room.remoteParticipants.values.forEach { p ->
             val who = p.identity?.value ?: return@forEach
@@ -989,7 +1005,6 @@ class LiveKitTalkTransport(
             p.audioTrackPublications.forEach { (_, track) -> (track as? RemoteAudioTrack)?.setVolume(gain) }
             volumes[who] = gain
         }
-        Log.i(TAG, if (on) "silent: a film is being made" else "heard again")
     }
 
     override fun soften(identity: String, gain: Double?) {

@@ -58,6 +58,10 @@ kotlin {
             implementation(libs.androidx.sqlite)
             // The live talk path (talk/LiveKitTransport.kt) and calls: LiveKit's client over the server's /rtc.
             api(libs.livekit.android)
+            // The ways to a meeting point, planned on the phone (location/AndroidRoads.kt).
+            implementation(libs.valhalla.mobile)
+            implementation(libs.valhalla.models.config)
+            implementation(libs.moshi)
             // Follow my face in video calls (on the phone, bundled: works offline).
             implementation(libs.mlkit.face.detection)
             // The portrait's prompt box in Hebrew (face/Portrait.kt): ML Kit's on-device translation to English, its model

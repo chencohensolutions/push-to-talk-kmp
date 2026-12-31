@@ -150,6 +150,8 @@ data class MessagingState(
     val saver: BatterySaver = BatterySaver(),
     /** Each contact's Talk volume as they told it on entering their chat (VolumeContent; 2026-12-13, hen), by user. */
     val volume: Map<String, PeerVolume> = emptyMap(),
+    /** How each contact's phone would play my push, as it told it on my opening their chat (PhoneContent; 2026-12-31, hen), by user. */
+    val phones: Map<String, PeerPhone> = emptyMap(),
     /** Each contact's home or driving status as they last shared it (StatusContent; 2026-12-05, hen), by user. */
     val status: Map<String, PeerStatus> = emptyMap(),
     /** This phone's own status and Wi-Fi, for Settings › Status. */
@@ -222,6 +224,8 @@ data class TalkSettings(
     val urgentVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_URGENT_SHARE,
     /** Settings › Talk › Contacts see my Talk volume (on by default; 2026-12-13, hen; PeerVolume.kt). */
     val shareTalkVolume: Boolean = true,
+    /** Settings › Talk › Contacts see where Talk plays (on by default; 2026-12-31, hen; PeerPhone.kt). */
+    val shareTalkOutput: Boolean = true,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
     /**
@@ -245,6 +249,11 @@ data class TalkSettings(
      * keyboard is sent and in the textbox is breakline. when disabled is other way"): this phone only.
      */
     val enterSends: Boolean = true,
+    /**
+     * Settings › Talk › Pictures and videos as squares (on by default; 2026-12-31, hen: "everything should fallback to square
+     * by default"): how this phone's chats show those whose sender chose nothing and cropped nothing (ChatShape).
+     */
+    val squares: Boolean = true,
     /** A chat's own My pushes as text (its page and options drawer); a chat not in it follows [pushWords]. */
     val pushWordsFor: Map<String, Boolean> = emptyMap(),
     /** Settings › Talk › Speech language: [com.chencohen.ptt.talk.SpeechLanguages.PHONE] (the phone's language, the default; 2026-12-01, hen), or a language's code. */
@@ -443,6 +452,16 @@ data class TalkSettings(
     val drivingShare: Set<String> = emptySet(),
     /** Settings › Status › Home Wi-Fi, by name ("" none): kept on this phone, never sent. */
     val homeWifi: String = "",
+    /**
+     * A live location of mine stops by itself (2026-12-31, hen; location/LocationSharing): when we are in the same place
+     * for 2 minutes, and when this phone gets home ([homeWifi]). Both on by default.
+     */
+    val locationStopsMet: Boolean = true,
+    val locationStopsHome: Boolean = true,
+    /** Whose whole paths the live map draws, in every chat: as they were left on this phone. */
+    val locationPaths: com.chencohen.ptt.location.MapPaths = com.chencohen.ptt.location.MapPaths(),
+    /** Settings › Privacy › Street maps: off, a map asks nobody for its streets and is drawn without them. */
+    val streetMaps: Boolean = true,
 ) {
     /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
     fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
@@ -837,6 +856,10 @@ internal class Messaging(
     clipFiles: ClipFiles = MemoryClipFiles(),
     blobApi: BlobApi? = null,
     mediaFiles: com.chencohen.ptt.media.MediaFiles = com.chencohen.ptt.media.MemoryMediaFiles(),
+    /** What plans the ways of a meeting (location/meet). */
+    routePlanner: com.chencohen.ptt.location.meet.RoutePlanner = com.chencohen.ptt.location.meet.StraightPlanner,
+    /** The road data on this phone, for Settings and the meeting's card; null: it can't plan by roads. */
+    val roads: com.chencohen.ptt.location.meet.Roads? = null,
 ) {
     /** Android's notifications; set by the app. */
     var notifier: MessageNotifier? = null
@@ -929,6 +952,10 @@ internal class Messaging(
         }
         if (_state.value.saver.own && !takesWarmSaving(chat, from, warm)) return
         val open = warm.open
+        // They look at our chat: where I am, if I share it there, is fresh.
+        if (open) location.wanted(chat)
+        // Before the room, which this phone may not join (held, or nothing may sound off screen: LiveTalk.warm).
+        if (open) answerInvite(chat, from)
         if (!LIVE_TALK_VIDEO && !LIVE_TALK_AUDIO) return
         if (open) {
             if (live.warm(chat)) host?.warm(chat, true)
@@ -1026,7 +1053,33 @@ internal class Messaging(
         }
 
     /** What comes in to [chat] is read at once: on screen in front, or answered in the quick-reply window. */
-    private fun readsAtOnce(chat: String): Boolean = (openChat == chat && seenInFront()) || windowChat == chat
+    private fun readsAtOnce(chat: String): Boolean = chatSeen() == chat || windowChat == chat
+
+    /**
+     * The chat whose own screen is open but whose messages are covered: folded under its full map (MapDrawer.covers;
+     * 2026-12-31, hen). It stays open and in front (its pushes play, no notification comes), but isn't read or viewed.
+     */
+    private var coveredChat: String? = null
+
+    /** [chat] is folded under its map, in front: the drawer's line says what came, so no notification does. */
+    private fun saidByMap(chat: String): Boolean = chat == coveredChat && openChat == chat && seenInFront()
+
+    /** The open chat whose messages are really seen. */
+    private fun chatSeen(): String? = openChat?.takeIf { seenInFront() && it != coveredChat }
+
+    /** [chat]'s messages are covered ([on]) or seen again, when all of it is read. */
+    suspend fun coverChat(chat: String, on: Boolean) {
+        val was = coveredChat == chat
+        if (was == on) return
+        coveredChat = if (on) chat else null
+        updateViewing()
+        if (!on && chatSeen() == chat) markAllRead(chat)
+    }
+
+    /** [chat] came on screen: all of it is read, unless it is covered. */
+    suspend fun shown(chat: String) {
+        if (chat != coveredChat) markAllRead(chat)
+    }
 
     /**
      * The app's screen is in front and really seen: not under the lock view, and the phone not locked (2026-12-17, hen:
@@ -1046,7 +1099,7 @@ internal class Messaging(
         if (locked == on) return
         locked = on
         updateViewing()
-        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
+        if (!on) chatSeen()?.let { markAllRead(it) }
     }
 
     /**
@@ -1120,9 +1173,102 @@ internal class Messaging(
         }
     }
 
+    /** The answer on its way to who opened our chat ([answerInvite]): a wake-up waits for it ([wakeNow]). */
+    private var inviteAnswer: Job? = null
+
+    /**
+     * [user] opened our one-to-one [chat] (Content.warm): how this phone is goes back to them at once, whether or not it
+     * then joins the room (2026-12-30, hen: "can i get the status when inviting to room?"): its battery, its Talk volume
+     * and how a push would play here ([PhoneContent]; 2026-12-31), each only while its own switch lets them see it. Live
+     * only, so a reading that waited never looks new.
+     */
+    private fun answerInvite(chat: String, user: String) {
+        if (chat != user || Group.idOf(chat) != null) return
+        val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
+        val phone = phoneFor(user)
+        val content = Content(
+            battery = if (answersBattery(chat, user)) BatteryContent(ownPercent, ownCharging) else null,
+            talkVolume = if (settings.shareTalkVolume) volumeHere().takeIf { it > 0 }?.let { VolumeContent(it) } else null,
+            phone = phone,
+        )
+        if (content == Content()) return
+        phone?.let { phoneTold[user] = it }
+        inviteAnswer = scope.launch {
+            try {
+                sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = true)
+                println("TalkInvite: answered $user's open chat")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Their next refresh asks again.
+            }
+        }
+    }
+
+    /** The answer to [user]'s open [chat] has the battery: to whom the room's goes ([sendsRoomBattery]), unless the room tells them. */
+    private fun answersBattery(chat: String, user: String): Boolean {
+        if (!sendsRoomBattery(user)) return false
+        // The room's turn comes every 5 minutes, as their refresh of the warm-up does: a minute over, so they don't race.
+        val byRoom = roomBatteryAt[user]
+        return !(live.inRoomWith(chat, user) && byRoom != null && now() - byRoom < BatteryRules.ROOM_EVERY_MS + 60_000L)
+    }
+
+    /** What [user] may know of how their push would play here now; null: nothing. */
+    private fun phoneFor(user: String): PhoneContent? {
+        val route = if (settings.shareTalkOutput) runCatching { talk.volume?.route() }.getOrNull()?.inCar(autoConnected)?.code ?: 0 else 0
+        // As the server hides it with either switch off.
+        val said = settings.hearVisible && settings.presenceVisible
+        val late = said && !foreground && runCatching { soundRights?.playsLate(user) }.getOrNull() == true
+        return PhoneContent(if (said) hearNow.proto else 0, late, route).takeIf { it != PhoneContent() }
+    }
+
+    /** What each contact was last told of this phone ([phoneFor]). */
+    private val phoneTold = mutableMapOf<String, PhoneContent>()
+    private var phoneSettle: Job? = null
+
+    /** Where talk plays may have changed (headphones on or off): each contact in our chat now hears of it, once it rests. */
+    fun phoneChanged() {
+        scope.launch {
+            phoneSettle?.cancel()
+            phoneSettle = scope.launch {
+                delay(VolumeRules.SETTLE_MS)
+                val now = now()
+                for (user in _state.value.viewing.filter { (key, until) -> until > now && '/' !in key }.keys) {
+                    if (Group.idOf(user) != null) continue
+                    val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: continue
+                    // Nothing to say any more (a switch turned off) goes too: what they were told is taken back.
+                    val phone = phoneFor(user) ?: PhoneContent()
+                    if ((phoneTold[user] ?: PhoneContent()) == phone) continue
+                    phoneTold[user] = phone
+                    try {
+                        sender.send(contact.user, Content(phone = phone), pushKind = PushKind.NONE, ephemeral = true)
+                    } catch (e: CancellationException) {
+                        phoneTold.remove(user)
+                        throw e
+                    } catch (_: Exception) {
+                        phoneTold.remove(user)
+                    }
+                }
+            }
+        }
+    }
+
+    /** [user]'s phone told how my push would play there now ([PhoneContent]). */
+    private fun takePhone(user: String, content: PhoneContent) {
+        val phone = PeerPhone(com.chencohen.ptt.talk.Hear.fromProto(content.hear), content.late, com.chencohen.ptt.talk.TalkRoute.of(content.route))
+        _state.update { it.copy(phones = it.phones + (user to phone)) }
+        phoneFades.remove(user)?.cancel()
+        phoneFades[user] = scope.launch {
+            delay(PeerPhone.FRESH_MS)
+            _state.update { it.copy(phones = it.phones - user) }
+        }
+    }
+
+    private val phoneFades = mutableMapOf<String, Job>()
+
     /** Tells the chat in view that it is (and the one left that it isn't); not when this user hides being online. */
     private fun updateViewing() {
-        val target = ((openChat?.takeIf { seenInFront() }) ?: windowChat)?.takeIf { settings.presenceVisible }
+        val target = (chatSeen() ?: windowChat)?.takeIf { settings.presenceVisible }
         if (target == viewingChat) return
         val old = viewingChat
         viewingChat = target
@@ -1278,9 +1424,7 @@ internal class Messaging(
     /** Tells [user] (a contact in our chat now) the volume their pushes play at here, when it isn't what they have. */
     private fun tellVolume(user: String) {
         if (Group.idOf(user) != null || '/' in user || !settings.shareTalkVolume) return
-        val t = talkSettings()
-        val share = runCatching { talk.volume?.expectedShare(t.talkVolume.takeIf { t.unmuteForTalk }) }.getOrNull()
-        val percent = TalkHeardContent.percent(share)
+        val percent = volumeHere()
         if (percent == 0 || volumeTold[user] == percent) return
         val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
         volumeTold[user] = percent
@@ -1293,6 +1437,12 @@ internal class Messaging(
                 if (volumeTold[user] == percent) volumeTold.remove(user)
             }
         }
+    }
+
+    /** The volume a push would play at here now, 1 to 100; 0: not known. */
+    private fun volumeHere(): Int {
+        val t = talkSettings()
+        return TalkHeardContent.percent(runCatching { talk.volume?.expectedShare(t.talkVolume.takeIf { t.unmuteForTalk }) }.getOrNull())
     }
 
     /** [user] told the volume my pushes play at on their phone now. */
@@ -1398,7 +1548,7 @@ internal class Messaging(
         updateViewing()
         publishFront()
         // Gone with the phone unlocked: the chat under it is seen now (still locked: not yet, [setLocked]).
-        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
+        if (!on) chatSeen()?.let { markAllRead(it) }
     }
 
     private fun publishFront() {
@@ -1469,6 +1619,7 @@ internal class Messaging(
                 finishCaptions()
             }
             scope.launch { films.finishLeft() }
+            scope.launch { location.connected(store.messages()) }
             scope.launch { media.tellAllJoined() }
             backup.connected()
             scope.launch { refreshPresence() }
@@ -1513,8 +1664,9 @@ internal class Messaging(
             val coveredHere = readNow && !message.outgoing && staysCovered(message)
             store.putMessage(message.copy(read = read, readUntold = heard || coveredHere, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
-            if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, unreadShown(group.chat))
+            if (!read && message.media?.quiet != true && !saidByMap(group.chat)) notifier?.incomingGroup(group, unreadShown(group.chat))
             if (heard) message.voice?.let { notifier?.heardWords(it.clip, message.body) }
+            store.message(message.id)?.let { location.note(it) }
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
                 sendArrived(group.chat, message.id, readNow && !coveredHere)
@@ -1530,7 +1682,7 @@ internal class Messaging(
                     sendArrived(group.chat, clip.id, readNow)
                 }
                 if (readNow) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
-                else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, unreadShown(group.chat))
+                else if (clip.kind == ClipContent.VOICE && !saidByMap(group.chat)) notifier?.incomingGroup(group, unreadShown(group.chat))
             }
         },
         onTalkKey = { group, identity, key -> live.takeKey(group.chat, identity, key) },
@@ -1573,7 +1725,19 @@ internal class Messaging(
         onEdit = { group, author, edit -> takeEdit(group.chat, author, mine = author == device()?.user, edit) },
         onDelete = { group, author, delete -> takeDelete(group.chat, author, mine = author == device()?.user, delete) },
         onRestore = { group, author, device, restore -> takeRestore(group.chat, author, mine = author == device()?.user, device, restore) },
-        onViewing = { group, author, open -> if (author != device()?.user) takeViewing(typingKey(group.chat, author), open) },
+        onViewing = { group, author, open ->
+            if (author != device()?.user) {
+                takeViewing(typingKey(group.chat, author), open)
+                if (open) location.wanted(group.chat)
+            }
+        },
+        onPlace = { group, author, place -> location.take(group.chat, author, mine = author == device()?.user, place) },
+        onMapOpen = { group, author, open -> if (author != device()?.user) location.takeWatching(group.chat, author, open) },
+        onNear = { _, author, near -> if (author != device()?.user) location.takeNear(author, near) },
+        onPathAsk = { _, author, ask -> location.takePathAsk(author, mine = author == device()?.user, ask) },
+        onPath = { author, path -> location.takePath(author, mine = author == device()?.user, path) },
+        onMeet = { group, author, meet -> location.meetings.take(group.chat, if (author == device()?.user) "" else author, meet) },
+        onMeetWay = { group, author, way -> location.meetings.takeWay(group.chat, if (author == device()?.user) "" else author, way) },
         onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
         onPhotos = { group, author, photos -> takePhotos(group.chat, author, mine = author == device()?.user, photos) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
@@ -1589,6 +1753,106 @@ internal class Messaging(
         yourFace = { user -> yourFace(user) },
         onYourFace = { from, face -> takeYourFace(from, face) },
     )
+
+    // --- My location (2026-12-31, hen; docs/screens/location.md) ---------------------------------------------------
+
+    /** Where I am, sent and live, and what the others share ([com.chencohen.ptt.location.LocationSharing]). */
+    internal val location: com.chencohen.ptt.location.LocationSharing = com.chencohen.ptt.location.LocationSharing(
+        object : com.chencohen.ptt.location.LocationLink {
+            override fun now(): Long = serverClock.serverNow()
+            override fun clock(): Long = serverClock.serverNow() - this@Messaging.now()
+            override fun message(id: String): TextMessage? = store.message(id)
+            override fun put(message: TextMessage) = store.putMessage(message)
+            override fun publish() = this@Messaging.publish()
+            override fun live(): List<TextMessage> = store.messages().filter { m -> !m.deleted && m.location?.let { it.wasLive && it.endedAt == 0L } == true }
+
+            override fun canShare(chat: String): Boolean = Group.idOf(chat)?.let { id -> store.group(id)?.let { g -> !g.gone && g.isReader(device()?.user.orEmpty()) } == true }
+                ?: (store.contact(chat)?.let { it.paired && !it.blocked } == true)
+
+            override fun inChat(chat: String, user: String): Boolean = Group.idOf(chat)?.let { id -> store.group(id)?.isReader(user) == true } ?: (chat == user)
+
+            override suspend fun create(chat: String, location: com.chencohen.ptt.location.SharedLocation): TextMessage {
+                markRead(chat)
+                val message = TextMessage(newId(), chat, outgoing = true, body = location.place.fallback(), at = this@Messaging.now(), status = MessageStatus.PENDING, secret = takePrivate(chat), replyTo = takeReplying(chat), tone = takeTone(chat), sound = takeSound(chat), location = location)
+                store.putMessage(message)
+                this@Messaging.publish()
+                return message
+            }
+
+            override suspend fun deliver(id: String) {
+                store.message(id)?.let { this@Messaging.deliver(it) }
+            }
+
+            override fun sent(id: String): Boolean = store.message(id)?.let { it.status != MessageStatus.PENDING && it.status != MessageStatus.FAILED } == true
+
+            override suspend fun tell(chat: String, content: com.chencohen.ptt.location.LocationContent, live: Boolean): Boolean = tellPlace(chat, Content(place = content), live)
+
+            override suspend fun tellWatching(chat: String, open: Boolean) {
+                tellPlace(chat, Content(mapOpen = ViewingContent(open)), live = true)
+            }
+
+            override suspend fun tellNear(chat: String, user: String, near: com.chencohen.ptt.location.NearContent): Boolean =
+                tellPlace(alone(user) ?: chat, Content(near = near), live = true)
+
+            /** [user]'s own chat, where I can write to them alone. */
+            private fun alone(user: String): String? = user.takeIf { store.contact(it)?.let { c -> c.paired && !c.blocked } == true }
+
+            override val paths: com.chencohen.ptt.location.PathBook get() = store.paths
+            override fun messageIds(): Set<String> = store.messages().filter { it.location != null && !it.deleted }.mapTo(HashSet()) { it.id } + undoable.keys
+
+            override suspend fun askPath(chat: String, user: String, ask: com.chencohen.ptt.location.PathAskContent): Boolean =
+                tellPlace(alone(user) ?: chat, Content(pathAsk = ask), live = false)
+
+            override suspend fun tellPath(chat: String, user: String, path: com.chencohen.ptt.location.PathContent): Boolean =
+                tellPlace(alone(user) ?: chat, Content(path = path), live = false)
+
+            override fun me(): String = device()?.user.orEmpty()
+            override fun newId(): String = this@Messaging.newId()
+
+            override suspend fun tellMeet(chat: String, content: com.chencohen.ptt.location.meet.MeetContent, live: Boolean): Boolean = tellPlace(chat, Content(meet = content), live)
+
+            override suspend fun tellWay(chat: String, content: com.chencohen.ptt.location.meet.MeetWayContent): Boolean = tellPlace(chat, Content(meetWay = content), live = true)
+
+            override fun home(): Boolean = homeSince > 0
+            override fun ends(chat: String) = com.chencohen.ptt.location.LocationRules.ends(_state.value, chat)
+            override fun stopsMet(): Boolean = _state.value.talkSettings.locationStopsMet
+            override fun stopsHome(): Boolean = _state.value.talkSettings.locationStopsHome
+            override fun front(): Boolean = foreground
+
+            override suspend fun hold(on: Boolean) {
+                placesGoOut = on
+                if (on) { if (!foreground) open() } else if (idleInBack() && waking == 0) socket.stop()
+            }
+
+            override fun wentLive(message: TextMessage) {
+                val group = Group.idOf(message.user)?.let { store.group(it) ?: return }
+                val contact = if (group == null) store.contact(message.user) ?: return else null
+                notifier?.photosJoined(contact, group, unreadShown(message.user))
+            }
+        },
+        scope, routePlanner,
+    )
+
+    /** Where this phone is, read [ageMs] ago ([MessagingController.placeHere]). */
+    internal fun placeHere(place: com.chencohen.ptt.location.Place, ageMs: Long) = location.here(place.copy(at = serverClock.serverNow() - ageMs.coerceAtLeast(0)))
+
+    /** [content] (where I am, how close, that I look at the map) to [chat], never a push; [live]: only to the phones connected now. False: it didn't go. */
+    private suspend fun tellPlace(chat: String, content: Content, live: Boolean): Boolean {
+        if (live && socket.state.value !is SocketState.Live) return false
+        return try {
+            val group = Group.idOf(chat)
+            if (group != null) groups.send(group, content, PushKind.NONE, ephemeral = live)
+            else {
+                val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return false
+                sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = live)
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /** Stay connected's service runs: bursts play without the app on screen. */
     var stayConnected = false
@@ -1854,6 +2118,15 @@ internal class Messaging(
     /** The words above item [itemId] of my message [messageId], set after sending (a quiet edit). */
     suspend fun setMediaText(messageId: String, itemId: String, text: String): Boolean = media.setText(messageId, itemId, text)
 
+    /** Picture [itemId] of my message [messageId] shows first in its group, for everyone (a quiet edit; MediaSharing.showFirst). */
+    suspend fun showFirst(messageId: String, itemId: String): Boolean = media.showFirst(messageId, itemId)
+
+    /** Picture or video [itemId] of my message [messageId] shown as a [square] or whole, for everyone (a quiet edit; MediaSharing.setSquare). */
+    suspend fun setSquare(messageId: String, itemId: String, square: Boolean): Boolean = media.setSquare(messageId, itemId, square)
+
+    /** Pictures of my message [messageId] joined with the ones before them or set apart, for everyone (a quiet edit; MediaSharing.group). */
+    suspend fun groupPictures(messageId: String, wanted: Map<String, Boolean>): Boolean = media.group(messageId, wanted)
+
     /** Takes item [itemId] out of my message [messageId] for everyone (a message's last item: delete the message instead). */
     suspend fun removeMediaItem(messageId: String, itemId: String): Boolean = media.removeItem(messageId, itemId)
 
@@ -1864,16 +2137,16 @@ internal class Messaging(
     suspend fun removeNow(messageId: String, itemId: String) = media.removeNow(messageId, itemId)
 
     /** Sends a draft [draftMedia] made, with [caption]. */
-    suspend fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> =
-        media.keep(drafts, caption, removed, texts = texts).map { deliver(it) }
+    suspend fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap(), choices: Map<String, com.chencohen.ptt.media.PictureChoice> = emptyMap()): List<TextMessage> =
+        media.keep(drafts, caption, removed, texts = texts, choices = choices).map { deliver(it) }
 
     /**
      * Sends a draft's pictures before their caption (2026-11-28, hen, option A): they come in quietly (no notification,
      * a silent push); [commitCaption] sends the caption, and that notifies. Answers the messages, kept at once (their
      * delivery goes on in the background), so the caption box can join the first.
      */
-    fun sendPicturesFirst(drafts: List<TextMessage>, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> {
-        val kept = media.keep(drafts, "", removed, quiet = true, texts = texts)
+    fun sendPicturesFirst(drafts: List<TextMessage>, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap(), choices: Map<String, com.chencohen.ptt.media.PictureChoice> = emptyMap()): List<TextMessage> {
+        val kept = media.keep(drafts, "", removed, quiet = true, texts = texts, choices = choices)
         kept.firstOrNull { it.media?.quiet == true }?.let { captionsOpen += it.id }
         scope.launch { for (m in kept) deliver(m) }
         return kept
@@ -2075,7 +2348,7 @@ internal class Messaging(
         media.takeSound = { chat -> takeSound(chat) }
         media.takePrivate = { chat -> takePrivate(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
-        talk.chatOnScreen = { chat -> readsAtOnce(chat) }
+        talk.chatOnScreen = { chat -> readsAtOnce(chat) || (openChat == chat && seenInFront()) }
         talk.savesOwn = { chat -> savesOwn(chat) }
         // While this phone saves its battery, their pill's Push after a saved push doesn't hold the room either: a press joins.
         live.savingFor = { chat -> savesOwn(chat) || talk.savingFrom(chat) }
@@ -2135,7 +2408,10 @@ internal class Messaging(
 
     suspend fun start() {
         foreground = true
+        location.resume()
         updateViewing()
+        // A push isn't late here any more.
+        phoneChanged()
         resumeWriting()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
@@ -2277,7 +2553,7 @@ internal class Messaging(
                     item.id, contact.user, outgoing = !item.fromSender, body = item.body.take(4_000), at = item.at, read = true,
                     status = if (item.fromSender) MessageStatus.SENT else MessageStatus.DELIVERED,
                     editedAt = item.editedAt.takeIf { it > 0 }, deleted = item.deleted, face = item.face, media = media,
-                    replyTo = item.replyTo?.toRef(), secret = item.privately != null,
+                    replyTo = item.replyTo?.toRef(), secret = item.privately != null, location = item.location?.toShared(),
                 ),
             )
             added++
@@ -2852,6 +3128,7 @@ internal class Messaging(
     /** The app went to the back. */
     fun stop() {
         foreground = false
+        location.frontChanged()
         coverPrivate(null)
         updateViewing()
         // The app went to the back with a chat open (2026-11-25, hen: "when going to background, leave the room"): as
@@ -2878,10 +3155,13 @@ internal class Messaging(
 
     /**
      * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, no floating
-     * bar whose Push shows ([pushShowing]), and no original on its way. Only then is the connection closed.
+     * bar whose Push shows ([pushShowing]), and no original on its way, nor a live location of mine. Only then is the connection closed.
      */
     private fun idleInBack() = !foreground && !filmOpen && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals &&
-        _mediaSends.value.isEmpty()
+        !placesGoOut && _mediaSends.value.isEmpty()
+
+    /** A live location of mine goes out ([location]): /ws stays open in the back for it. */
+    private var placesGoOut = false
 
     private var filmOpen = false
 
@@ -2938,6 +3218,7 @@ internal class Messaging(
             socket.state.first { it is SocketState.Live || it is SocketState.Revoked || it is SocketState.Replaced }
             // The receipts and the outbox go out after the queue: give them a moment.
             kotlinx.coroutines.delay(1_500)
+            inviteAnswer?.join()
         }
         // A burst that plays (or is about to), and the reply time after it: the connection stays for them.
         kotlinx.coroutines.withTimeoutOrNull(TALK_WAKE_LIMIT) {
@@ -2962,7 +3243,7 @@ internal class Messaging(
         if (waking > 1) return
         host?.warm(null, false)
         // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
-        if (!foreground && !filmOpen && !stayConnected && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
+        if (!foreground && !filmOpen && !stayConnected && live.pushShown == null && !media.gettingOriginals && !placesGoOut && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -2992,6 +3273,7 @@ internal class Messaging(
         writeOutPushes = settings.writeOutPushes,
         pushWords = settings.pushWords,
         enterSends = settings.enterSends,
+        squares = settings.squares,
         pushWordsFor = settings.pushWordsFor,
         speechLanguage = settings.speechLanguage,
         speechLanguageFor = settings.speechLanguageFor,
@@ -2999,6 +3281,7 @@ internal class Messaging(
         urgentFullVolume = settings.urgentFullVolume,
         urgentVolume = settings.urgentVolume,
         shareTalkVolume = settings.shareTalkVolume,
+        shareTalkOutput = settings.shareTalkOutput,
         boostVoice = settings.boostVoice,
         talkOutput = com.chencohen.ptt.talk.TalkOutput.entries.firstOrNull { it.name == settings.talkOutput } ?: com.chencohen.ptt.talk.TalkOutput.CALL,
         keepMicReady = settings.keepMicReady,
@@ -3026,6 +3309,10 @@ internal class Messaging(
         homeShare = settings.homeShareChats,
         drivingShare = settings.drivingShareChats,
         homeWifi = settings.homeWifi,
+        locationStopsMet = settings.locationStopsMet,
+        locationStopsHome = settings.locationStopsHome,
+        locationPaths = settings.locationPaths,
+        streetMaps = settings.streetMaps,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
@@ -3100,6 +3387,10 @@ internal class Messaging(
         if (talk.urgentFullVolume != before.urgentFullVolume) settings.urgentFullVolume = talk.urgentFullVolume
         if (talk.urgentVolume != before.urgentVolume) settings.urgentVolume = talk.urgentVolume
         if (talk.shareTalkVolume != before.shareTalkVolume) settings.shareTalkVolume = talk.shareTalkVolume
+        if (talk.shareTalkOutput != before.shareTalkOutput) {
+            settings.shareTalkOutput = talk.shareTalkOutput
+            phoneChanged()
+        }
         // Play voice on or the Talk volume changed: a contact in our chat now hears the new level.
         if (talk.talkOutput != before.talkOutput || talk.talkVolume != before.talkVolume || talk.unmuteForTalk != before.unmuteForTalk) volumeChanged()
         settings.boostVoice = talk.boostVoice
@@ -3156,6 +3447,7 @@ internal class Messaging(
         if (talk.tellReads != before.tellReads) settings.tellReads = talk.tellReads
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
         if (talk.enterSends != before.enterSends) settings.enterSends = talk.enterSends
+        if (talk.squares != before.squares) settings.squares = talk.squares
         if (talk.showReadNew != before.showReadNew) settings.showReadNew = talk.showReadNew
         // Show I've read's default turned off: the chats there are now keep showing, only new ones follow it.
         val readKnown = if (!talk.showReadNew && before.showReadNew) talk.readKnown + knownChats() else talk.readKnown
@@ -3179,6 +3471,11 @@ internal class Messaging(
         settings.originalVideosAtOnce = talk.originalVideosAtOnce
         settings.originalVideosFor = talk.originalVideosFor
         settings.tellMuted = talk.tellMuted
+        // Written only when changed, so one never chosen keeps following the default.
+        if (talk.locationStopsMet != before.locationStopsMet) settings.locationStopsMet = talk.locationStopsMet
+        if (talk.locationStopsHome != before.locationStopsHome) settings.locationStopsHome = talk.locationStopsHome
+        if (talk.locationPaths != before.locationPaths) settings.locationPaths = talk.locationPaths
+        if (talk.streetMaps != before.streetMaps) settings.streetMaps = talk.streetMaps
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
@@ -3258,7 +3555,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground && !filmOpen && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
+        if (on) open() else if (!foreground && !filmOpen && live.pushShown == null && !media.gettingOriginals && !placesGoOut && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */
@@ -3408,7 +3705,17 @@ internal class Messaging(
     private fun updatePresence(p: UserPresence) {
         presenceLock.locked {
             presenceFrames[p.user] = (presenceFrames[p.user] ?: 0) + 1
-            _state.update { it.copy(presence = it.presence + (p.user to p)) }
+            // What their phone told as it was woken is over once they come online anew; while online, their presence is newer.
+            _state.update {
+                val told = it.phones[p.user]
+                val phones = when {
+                    told == null || !p.online -> it.phones
+                    it.presence[p.user]?.online == false -> it.phones - p.user
+                    p.hear != com.chencohen.ptt.talk.Hear.UNKNOWN -> it.phones + (p.user to told.copy(hear = p.hear))
+                    else -> it.phones
+                }
+                it.copy(presence = it.presence + (p.user to p), phones = phones)
+            }
             showHear(p)
         }
         if (!p.online) forgetTyping(p.user)
@@ -4998,7 +5305,7 @@ internal class Messaging(
             // A photo that joined it while the others went up follows by itself ([MediaSharing.tellJoined]).
             sentMedia = media.ready(going)
             val gift = if (going.faceGift == FaceGift.SENT && Group.idOf(message.user) == null) store.faceGift(message.user) else null
-            val text = Content(text = TextContent(if (sentMedia !== going.media) com.chencohen.ptt.media.MediaSharing.fallback(sentMedia!!) else going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), media = sentMedia, replyTo = going.replyTo?.toContent(), faceGift = gift).let { if (going.secret) it.sealed() else it }
+            val text = Content(text = TextContent(if (sentMedia !== going.media) com.chencohen.ptt.media.MediaSharing.fallback(sentMedia!!) else going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent(), voice = going.voice?.toContent(), sound = going.sound), location = going.location?.let { com.chencohen.ptt.location.LocationContent.of(it) }, media = sentMedia, replyTo = going.replyTo?.toContent(), faceGift = gift).let { if (going.secret) it.sealed() else it }
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
@@ -5033,6 +5340,8 @@ internal class Messaging(
         // "Tell me when" is on in the chat: told again behind this message, naming it.
         if (status == MessageStatus.SENT) tellAfterSend(updated.user)
         if (status == MessageStatus.SENT) sentMedia?.let { media.went(updated, it) }
+        // A location that changed while it went (sharper, live, over).
+        if (status == MessageStatus.SENT && updated.location?.untold == true) location.catchUp(updated.id)
         // A film that ended while its message waited to go.
         if (status == MessageStatus.SENT && updated.media != null) films.tell(updated.id)
         // A face made for them went: its bytes needn't be kept for another try.
@@ -5120,8 +5429,8 @@ internal class Messaging(
 
     private var floatingSeen: Pair<String, Set<String>>? = null
 
-    /** What [markRead] in [chat] may read: null everything, else only these ids (the floating chat's revealed ones). */
-    private fun readLimit(chat: String): Set<String>? =
+    /** What [markRead] in [chat] may read: null everything, else only these ids (the floating chat's revealed ones; none while it is covered by its map). */
+    private fun readLimit(chat: String): Set<String>? = if (chat == coveredChat && openChat == chat && foreground) emptySet() else
         floatingSeen?.takeIf { it.first == chat && !(openChat == chat && foreground) }?.second
 
     /**
@@ -5621,7 +5930,7 @@ internal class Messaging(
      */
     suspend fun editText(id: String, body: String): Boolean {
         store.message(id)?.takeIf { it.outgoing && it.clip != null }?.let { return editWords(it, body) }
-        val message = store.message(id)?.takeIf { it.outgoing && it.clip == null && it.call == null } ?: return false
+        val message = store.message(id)?.takeIf { it.outgoing && it.clip == null && it.call == null && it.location == null } ?: return false
         // Pictures' caption (2026-11-28, hen: double tap to edit): it may be emptied; one not sent yet is committed.
         val media = message.media
         if (media?.quiet == true) return commitCaption(id, body)
@@ -5665,6 +5974,7 @@ internal class Messaging(
     suspend fun deleteMessage(id: String): Boolean {
         val message = store.message(id)?.takeIf { it.outgoing && !it.deleted } ?: return false
         editWanted.remove(id)
+        location.gone(id)
         store.removeMessage(message)
         publish()
         // Still being made ready and uploaded (2026-12-06, hen: "if i cancel the message after everything is
@@ -5672,6 +5982,7 @@ internal class Messaging(
         stopMediaSend(id)
         val tellLater = message.clip != null || message.call != null
         wait(message) {
+            if (message.location != null) store.paths.remove(id)
             if (message.clip != null) talk.forgetClip(id)
             // A push the server kept for someone away: taken off it too, so a phone that comes online later never gets it.
             message.clip?.keptBlobs?.forEach { blob -> deleteTalkBuffer(blob) }
@@ -5749,11 +6060,13 @@ internal class Messaging(
         for (id in ids) {
             val message = store.message(id) ?: continue
             editWanted.remove(id)
+            location.goneForMe(id)
             store.removeMessage(message)
             // Mine, still being made ready to send: it never goes (no one else has it, so "for me" is for everyone).
             stopMediaSend(id)
             val unsent = message.outgoing && (message.status == MessageStatus.PENDING || message.status == MessageStatus.FAILED)
             wait(message) {
+                if (message.location != null) store.paths.remove(id)
                 if (message.clip != null) talk.forgetClip(id)
                 // What it uploaded before it went is removed from the server too.
                 if (unsent && message.media != null) media.revoke(message)
@@ -5778,7 +6091,8 @@ internal class Messaging(
         for (id in ids) {
             val waiting = undoable.remove(id) ?: continue
             waiting.job.cancel()
-            val message = waiting.message
+            // A live location comes back over: its phone let it go when it was deleted.
+            val message = waiting.message.let { m -> m.copy(location = m.location?.ended(serverClock.serverNow())) }
             // Never went (deleted while it was sending, or failed): back as failed, for Retry; nobody has it to restore.
             if (message.outgoing && (message.status == MessageStatus.PENDING || message.status == MessageStatus.FAILED)) {
                 store.putMessage(message.copy(status = MessageStatus.FAILED))
@@ -5797,7 +6111,7 @@ internal class Messaging(
 
     /** [message] (mine) as it is now, to its chat: the others put it back (RestoreContent). */
     internal suspend fun sendRestore(message: TextMessage) {
-        val content = Content(restore = RestoreContent(message.id, message.body, message.at, message.editedAt ?: 0L, media.ready(message), message.face, message.secret)).let { if (message.secret) it.sealed() else it }
+        val content = Content(restore = RestoreContent(message.id, message.body, message.at, message.editedAt ?: 0L, media.ready(message), message.face, message.secret, message.location?.let { com.chencohen.ptt.location.LocationContent.of(it) })).let { if (message.secret) it.sealed() else it }
         try {
             Group.idOf(message.user)?.let { group -> groups.send(group, content, PushKind.SYNC) } ?: sender.send(message.user, content, pushKind = PushKind.SYNC)
         } catch (e: CancellationException) {
@@ -5825,7 +6139,7 @@ internal class Messaging(
             restore.id, chat, outgoing = mine, body = "", at = restore.at, read = true,
             status = if (mine) MessageStatus.SENT else MessageStatus.DELIVERED, author = if (mine) null else author,
         )
-        store.putMessage(base.copy(body = restore.body.take(4_000), media = shared, deleted = false, face = restore.face, editedAt = restore.editedAt.takeIf { it > 0 }, secret = restore.secret || base.secret))
+        store.putMessage(base.copy(body = restore.body.take(4_000), media = shared, deleted = false, face = restore.face, location = restore.location?.toShared(), editedAt = restore.editedAt.takeIf { it > 0 }, secret = restore.secret || base.secret))
         publish()
         println("TalkDelete: ${restore.id} put back in $chat")
         if (shared != null) scope.launch { runCatching { media.fetchPreviews(restore.id, videos = false) } }
@@ -5839,8 +6153,10 @@ internal class Messaging(
         if (message.clip != null) talk.forgetClip(message.id)
         // Shared pictures deleted by their sender: this phone no longer has them (2026-11-28, hen).
         if (message.media != null) media.forgetTaken(message)
+        location.gone(message.id)
+        store.paths.remove(message.id)
         // Pictures taken back before their caption leave no mark: they were never announced.
-        if (mine || message.media?.quiet == true) store.removeMessage(message) else store.putMessage(message.copy(body = "", clip = null, media = null, deleted = true, editedAt = null))
+        if (mine || message.media?.quiet == true) store.removeMessage(message) else store.putMessage(message.copy(body = "", clip = null, media = null, location = null, deleted = true, editedAt = null))
         _state.update { it.copy(liveEdits = it.liveEdits - delete.id) }
         publish()
         if (!mine && message.filmedNow) filmOver(chat)
@@ -5889,7 +6205,7 @@ internal class Messaging(
 
     fun editLive(id: String, text: String?, selStart: Int = -1, selEnd: Int = -1) {
         // A voice bubble's words go only when saved ([editWords]): nothing live.
-        val message = store.message(id)?.takeIf { it.outgoing && it.clip == null && it.call == null } ?: return
+        val message = store.message(id)?.takeIf { it.outgoing && it.clip == null && it.call == null && it.location == null } ?: return
         if (text == null) {
             editWanted.remove(id)
             scope.launch { sendEdit(message.user, EditContent(id, editedAt = now(), stage = EditContent.CANCEL)) }
@@ -5971,7 +6287,7 @@ internal class Messaging(
             return
         }
         val message = found?.takeIf {
-            it.user == chat && it.outgoing == mine && it.clip == null && it.call == null && (author == null || mine || it.author == author)
+            it.user == chat && it.outgoing == mine && it.clip == null && it.call == null && it.location == null && (author == null || mine || it.author == author)
         }
         println("TalkEdit: stage ${edit.stage} for ${edit.id} from $chat: ${if (message != null) "applied" else if (found == null) "no such message" else "not theirs"}")
         if (message == null) return
@@ -5980,6 +6296,11 @@ internal class Messaging(
                 // One item taken out of the message by its sender (2026-11-28, hen).
                 if (edit.removedItem.isNotEmpty()) {
                     media.takeRemoval(message, edit.removedItem)
+                    return
+                }
+                // Pictures joined or set apart (2026-12-31, hen); its item is one of them, there for older apps.
+                if (edit.seams.isNotEmpty()) {
+                    media.takeSeams(message, edit.seams)
                     return
                 }
                 // A picture's new composition, or the words above a picture or video (2026-11-28, hen).
@@ -6106,7 +6427,8 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, secret = content.privately != null, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef(), sound = text.sound))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, secret = content.privately != null, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = if (content.faceGift != null) FaceGift.SENT else 0, voice = text.voice?.toRef(), sound = text.sound, location = content.location?.toShared()))
+                store.message(id)?.let { location.note(it) }
                 // A face made on another phone of this user: this one's page waits for their answer too.
                 if (content.faceGift != null) store.contact(to)?.let { store.putContact(it.copy(faceGiftAt = now())) }
             }
@@ -6115,6 +6437,11 @@ internal class Messaging(
             content.photos?.let { takePhotos(to, null, mine = true, it) }
             content.delete?.let { takeDelete(to, null, mine = true, it) }
             content.restore?.let { takeRestore(to, null, mine = true, envelope.senderDevice, it) }
+            content.place?.let { location.take(to, null, mine = true, it) }
+            content.pathAsk?.let { location.takePathAsk(self.user, mine = true, it) }
+            content.path?.let { location.takePath(self.user, mine = true, it) }
+            content.meet?.let { location.meetings.take(to, "", it) }
+            content.meetWay?.let { location.meetings.takeWay(to, "", it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
             content.talkKey?.let { live.takeKey(to, "${self.user}.${envelope.senderDevice}", it) }
             content.call?.let { calls.receive(to, self.user, it, envelope.serverTimestamp, ownCopy = true) }
@@ -6144,19 +6471,27 @@ internal class Messaging(
             val gift = content.faceGift?.let { takeFaceGift(contact.user, id, it) } ?: 0
             val secret = content.privately != null
             val coveredHere = readNow && secret && contact.user !in _state.value.privateOpen
-            store.putMessage(TextMessage(id, contact.user, secret = secret, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound, readUntold = heard || coveredHere))
+            store.putMessage(TextMessage(id, contact.user, secret = secret, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(), faceGift = gift, voice = text.voice?.toRef(), sound = text.sound, location = content.location?.toShared(), readUntold = heard || coveredHere))
+            store.message(id)?.let { location.note(it) }
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
                 previewsHere(contact.user, id)
                 sendArrived(contact.user, id, readNow && !coveredHere)
             }
-            if (!read && content.media?.quiet != true) notifier?.incoming(contact, unreadShown(contact.user))
+            if (!read && content.media?.quiet != true && !saidByMap(contact.user)) notifier?.incoming(contact, unreadShown(contact.user))
         }
         content.edit?.let { takeEdit(contact.user, null, mine = false, it) }
         content.photos?.let { takePhotos(contact.user, null, mine = false, it) }
         content.delete?.let { takeDelete(contact.user, null, mine = false, it) }
         content.restore?.let { takeRestore(contact.user, null, mine = false, envelope.senderDevice, it) }
+        content.place?.let { location.take(contact.user, null, mine = false, it) }
+        content.mapOpen?.let { location.takeWatching(contact.user, contact.user, it.open) }
+        content.near?.let { location.takeNear(contact.user, it) }
+        content.pathAsk?.let { location.takePathAsk(contact.user, mine = false, it) }
+        content.path?.let { location.takePath(contact.user, mine = false, it) }
+        content.meet?.let { location.meetings.take(contact.user, contact.user, it) }
+        content.meetWay?.let { location.meetings.takeWay(contact.user, contact.user, it) }
         content.historyRequest?.let { request ->
             scope.launch {
                 try {
@@ -6187,7 +6522,7 @@ internal class Messaging(
                 val read = readsAtOnce(contact.user)
                 scope.launch { sendArrived(contact.user, clip.id, read) }
                 if (read) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
-                else if (clip.kind == ClipContent.VOICE) notifier?.incoming(contact, unreadShown(contact.user))
+                else if (clip.kind == ClipContent.VOICE && !saidByMap(contact.user)) notifier?.incoming(contact, unreadShown(contact.user))
             }
         }
         content.receipt?.let { receipt ->
@@ -6218,6 +6553,7 @@ internal class Messaging(
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
         content.talkVolume?.let { takeVolume(contact.user, it) }
+        content.phone?.let { takePhone(contact.user, it) }
         content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
         content.status?.let { takeStatus(contact.user, it) }
         content.together?.let { takeTogether(contact.user, it, viaGroup = false) }
@@ -6253,7 +6589,10 @@ internal class Messaging(
                 }
             }
         }
-        content.viewing?.let { takeViewing(contact.user, it.open) }
+        content.viewing?.let {
+            takeViewing(contact.user, it.open)
+            if (it.open) location.wanted(contact.user)
+        }
         content.watching?.let { films.heard(contact.user, contact.user, it) }
         content.liveWaiting?.let { takeLiveWaiting(contact.user, it.open) }
         if (!contact.blocked) content.warm?.let { takeWarm(contact.user, contact.user, it) }

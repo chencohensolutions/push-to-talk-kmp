@@ -29,6 +29,7 @@ object RecommendedSettings {
             urgentFullVolume = d.urgentFullVolume,
             urgentVolume = d.urgentVolume,
             shareTalkVolume = d.shareTalkVolume,
+            shareTalkOutput = d.shareTalkOutput,
             boostVoice = d.boostVoice,
             talkOutput = d.talkOutput,
             keepMicReady = d.keepMicReady,
@@ -36,6 +37,7 @@ object RecommendedSettings {
             writeOutPushes = d.writeOutPushes,
             pushWords = d.pushWords,
             enterSends = d.enterSends,
+            squares = d.squares,
             speechLanguage = d.speechLanguage,
             softRing = d.softRing,
             softMessage = d.softMessage,
@@ -55,6 +57,8 @@ object RecommendedSettings {
             requestedOriginals = d.requestedOriginals,
             originalVideosAtOnce = d.originalVideosAtOnce,
             tellMuted = d.tellMuted,
+            locationStopsMet = d.locationStopsMet,
+            locationStopsHome = d.locationStopsHome,
         )
     }
 

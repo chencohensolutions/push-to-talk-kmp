@@ -18,6 +18,8 @@ import kotlin.math.min
  *   centred, hanging just under the header as the card does (2026-12-09, hen).
  * - Any camera on: the pill grows down into a card hanging centred under the header, one row always: a video tile with
  *   a camera, a narrow face tile without; tiles shrink when the row is too wide, then three tiles and "+N".
+ * - The ear switch ([Placement.ear]; 2026-12-31, hen; EarListen): at the pill's end after a thin line, on the card
+ *   beside the time's chip; in full screen it is one of the bar's buttons.
  * - Full screen: the card grown to the whole screen (the group grid; one to one theirs big and mine small).
  *
  * All sizes are dp, frames are counted from the screen's top left in either language ([Screen.rtl] mirrors them).
@@ -102,6 +104,16 @@ object CallCard {
     const val HANDSET_W = 15f
     val PILL_H: Float get() = PILL_FACE + 2 * PILL_PAD
 
+    /** The ear switch: its circle in the pill (as big as a face), and on the card's edge beside the time. */
+    const val EAR = 34f
+    const val EAR_CARD = 28f
+    /** The thin line before it in the pill, and the room at each side of the line. */
+    const val EAR_LINE_W = 1f
+    const val EAR_LINE_H = 20f
+    const val EAR_GAP = 4f
+    /** What it all takes of the pill. */
+    const val EAR_ROOM = EAR_GAP + EAR_LINE_W + EAR_GAP + EAR
+
     /** A push-only person's own round pill, and the room between it and the call. */
     const val PUSHER = 44f
     const val PUSHER_GAP = 8f
@@ -183,9 +195,12 @@ object CallCard {
         val area: LiveRect? = null,
         /** In a header ([placeInHeader]): the videos' own grey card in the row under the header, the [shell] the pill. */
         val card: LiveRect? = null,
+        /** The ear switch (EarListen; mark = 1 on a card's edge, on a ground of its own), and the thin line before it in a pill. */
+        val ear: LiveRect? = null,
+        val earLine: LiveRect? = null,
     ) {
         /** Every frame, the shell's first, for a check that nothing sits past the screen. */
-        val all: List<LiveRect> get() = listOfNotNull(shell, card, more, clock) + tiles.values + pushers.values
+        val all: List<LiveRect> get() = listOfNotNull(shell, card, more, clock, ear, earLine) + tiles.values + pushers.values
     }
 
     /**
@@ -231,13 +246,17 @@ object CallCard {
      * far end the time, then the other voice faces in their rings (others first, "+N", mine last); the push-only
      * people's round pills before them; the videos in one row under the line, centred, today's tile rules, with
      * [card] their part of the pill. [shell] is the far end's tap target (the pill's own grey: unseen on it). [room]
-     * is what the far end may take of the line. Not mirrored for Hebrew: the drawing turns it over.
+     * is what the far end may take of the line. [ear]: the call has the ear switch, after the faces and its thin line,
+     * before the expand button. Not mirrored for Hebrew: the drawing turns it over.
      */
     /** The header's expand button: its circle and its gap to the faces. */
     const val EXPAND = 30f
     const val EXPAND_GAP = 8f
 
-    fun placeInHeader(plan: Plan, screen: Screen, header: HeaderLine, room: Float = (header.end - header.start) / 2): Placement {
+    fun placeInHeader(plan: Plan, screen: Screen, header: HeaderLine, room: Float = (header.end - header.start) / 2, ear: Boolean = false): Placement {
+        val earOn = ear && plan.call
+        var earAt: LiveRect? = null
+        var earLine: LiveRect? = null
         val tiles = LinkedHashMap<String, LiveRect>()
         var expand: LiveRect? = null
         var more: LiveRect? = null
@@ -252,9 +271,16 @@ object CallCard {
             val faces = headerFaces(plan, header.contact)
             val clockW = clockWidth(plan)
             // The expand button is the far end's last item, always there while the call is: the faces give way first.
-            val far = header.end - EXPAND - EXPAND_GAP
+            val buttons = header.end - EXPAND - EXPAND_GAP
+            // The switch before it, as big as it, its line after the last face.
+            val earRoom = if (earOn) EAR_LINE_W + EAR_GAP + EXPAND else 0f
+            val far = buttons - earRoom
+            if (earOn) {
+                earLine = LiveRect(far, header.centreY - EAR_LINE_H / 2, EAR_LINE_W, EAR_LINE_H, 0f)
+                earAt = LiveRect(buttons - EXPAND, header.centreY - EXPAND / 2, EXPAND, EXPAND, 0f, 0f)
+            }
             expand = LiveRect(header.end - EXPAND, header.centreY - EXPAND / 2, EXPAND, EXPAND, 0f)
-            val n = if (faces.isEmpty()) 0 else endFaces(faces.size, clockW, room - EXPAND - EXPAND_GAP)
+            val n = if (faces.isEmpty()) 0 else endFaces(faces.size, clockW, room - EXPAND - EXPAND_GAP - earRoom)
             val mine = faces.filter { it.mine }
             val listed = if (n >= faces.size) faces else faces.filter { !it.mine }.take((n - mine.size).coerceAtLeast(0)) + mine
             val extra = faces.size - listed.size
@@ -309,7 +335,7 @@ object CallCard {
         }
         return Placement(
             shell, PILL_H / 2, tiles, more, moreCount, clock, if (clock != null) Clock.PILL else Clock.NONE,
-            plan.pushers.associateWith { pushers.getValue(it) }, card = card, expand = expand,
+            plan.pushers.associateWith { pushers.getValue(it) }, card = card, expand = expand, ear = earAt, earLine = earLine,
         )
     }
 
@@ -323,26 +349,34 @@ object CallCard {
     fun headerRow(placed: Placement): Float = placed.card?.let { it.h + HEADER_ROW_PAD } ?: 0f
 
     /** The voice pill's face count at most, the rest "+N". */
-    private fun pillFaces(count: Int, room: Float): Int {
+    private fun pillFaces(count: Int, room: Float, ear: Boolean): Int {
         var n = count
-        while (n > 1 && pillWidth(n, n < count) > room) n--
+        while (n > 1 && pillWidth(n, n < count, ear = ear) > room) n--
         return n
     }
 
-    private fun pillWidth(faces: Int, more: Boolean, clock: Boolean = true): Float {
+    private fun pillWidth(faces: Int, more: Boolean, clock: Boolean = true, ear: Boolean = false): Float {
         val n = faces + if (more) 1 else 0
-        return 2 * PILL_PAD + n * PILL_FACE + (n - 1) * PILL_GAP + if (clock) PILL_CLOCK_W else PILL_CLOCK_W - HANDSET_W
+        return (if (ear) EAR_ROOM else 0f) + 2 * PILL_PAD + n * PILL_FACE + (n - 1) * PILL_GAP + if (clock) PILL_CLOCK_W else PILL_CLOCK_W - HANDSET_W
     }
 
-    /** [plan] placed on [screen]: at the top ([full] false) or grown into the full call screen. */
-    fun place(plan: Plan, screen: Screen, full: Boolean = false, ui: Boolean = true, mine: Pair<Float, Float>? = null, allowAlone: Boolean = false): Placement {
+    /**
+     * [plan] placed on [screen]: at the top ([full] false) or grown into the full call screen. [ear]: the call has the
+     * ear switch (EarListen.Out.switchIn), which only a call of two or more shows.
+     */
+    fun place(
+        plan: Plan, screen: Screen, full: Boolean = false, ui: Boolean = true, mine: Pair<Float, Float>? = null, allowAlone: Boolean = false,
+        ear: Boolean = false,
+    ): Placement {
         // Full screen is for a call; once open, it stays while anyone (me too) is still hands-free in it (the call's
         // other side left, or opened on my own run from the floating window), and with nobody it is its bar alone.
-        val placed = if (full && (plan.call || allowAlone)) placeFull(plan, screen, ui, mine) else placeTop(plan, screen)
+        val placed = if (full && (plan.call || allowAlone)) placeFull(plan, screen, ui, mine) else placeTop(plan, screen, ear && plan.call)
         return if (screen.rtl) mirror(placed, screen.width) else placed
     }
 
-    private fun placeTop(plan: Plan, screen: Screen): Placement {
+    private fun placeTop(plan: Plan, screen: Screen, ear: Boolean): Placement {
+        var earAt: LiveRect? = null
+        var earLine: LiveRect? = null
         val room = screen.width - 2 * MARGIN
         val mid = screen.width / 2
         val tiles = LinkedHashMap<String, LiveRect>()
@@ -371,16 +405,19 @@ object CallCard {
             shell = card
             corner = CARD_CORNER
             // The time from the first hands-free, alone too.
-            clock = LiveRect(mid - CHIP_W / 2, card.bottom - CHIP_H / 2, CHIP_W, CHIP_H, 0f)
+            // The ear switch right after it, the two centred together.
+            val chipX = mid - (CHIP_W + if (ear) GAP + EAR_CARD else 0f) / 2
+            clock = LiveRect(chipX, card.bottom - CHIP_H / 2, CHIP_W, CHIP_H, 0f)
+            if (ear) earAt = LiveRect(chipX + CHIP_W + GAP, card.bottom - EAR_CARD / 2, EAR_CARD, EAR_CARD, 0f, 1f)
             clockAt = Clock.CARD
         } else if (plan.tiles.isNotEmpty()) {
             // The pill hangs just under the header like the card (2026-12-09, hen), so it grows into the card from
             // its top edge; alone: a face, no handset.
-            val faces = pillFaces(plan.tiles.size, room)
+            val faces = pillFaces(plan.tiles.size, room, ear)
             val mine = plan.tiles.filter { it.mine }
             val shown = if (faces >= plan.tiles.size) plan.tiles else plan.tiles.filter { !it.mine }.take(faces - mine.size) + mine
             val extra = plan.tiles.size - shown.size
-            val w = pillWidth(shown.size, extra > 0, plan.call)
+            val w = pillWidth(shown.size, extra > 0, plan.call, ear)
             val pill = LiveRect(mid - w / 2, screen.headerBottom + HANG, w, PILL_H, 0f)
             var x = pill.x + PILL_PAD
             for ((i, t) in shown.withIndex()) {
@@ -403,9 +440,15 @@ object CallCard {
             // The time beside the faces: the handset's room only in a call (it comes as the second joins).
             val clockW = if (plan.call) PILL_CLOCK_W else PILL_CLOCK_W - HANDSET_W
             clock = LiveRect(x - PILL_GAP + 4f, pill.y, clockW - 4f, PILL_H, 0f)
+            if (ear) {
+                // Its round end is the pill's own.
+                val at = pill.x + w - PILL_PAD - EAR
+                earAt = LiveRect(at, pill.y + PILL_PAD, EAR, EAR, 0f, 0f)
+                earLine = LiveRect(at - EAR_GAP - EAR_LINE_W, pill.y + (PILL_H - EAR_LINE_H) / 2, EAR_LINE_W, EAR_LINE_H, 0f)
+            }
             clockAt = Clock.PILL
         }
-        return Placement(shell, corner, tiles, more, moreCount, clock, clockAt, pushers(plan.pushers, shell, screen))
+        return Placement(shell, corner, tiles, more, moreCount, clock, clockAt, pushers(plan.pushers, shell, screen), ear = earAt, earLine = earLine)
     }
 
     /**
@@ -424,7 +467,7 @@ object CallCard {
                 val y = if (shell.h <= PILL_H + 1f) shell.y + shell.h / 2 - PUSHER / 2 else shell.y + PAD
                 lineAt(shell.x + shell.w + PUSHER_GAP, y)
             }
-            // Under it, clear of the time's chip on the card's edge.
+            // Under it, clear of the time's chip on the card's edge and the ear switch beside it.
             else -> lineAt(screen.width / 2 - line / 2, shell.bottom + CHIP_H / 2 + PUSHER_GAP)
         }
         return out
@@ -443,7 +486,7 @@ object CallCard {
     fun unheardRow(placed: Placement, me: LiveRect, count: Int, screen: Screen): LiveRect {
         val items = min(count, UNHEARD_MAX)
         val w = items * UNHEARD_FACE + (items - 1).coerceAtLeast(0) * UNHEARD_GAP + if (count > UNHEARD_MAX) UNHEARD_GAP + UNHEARD_MORE_W else 0f
-        val bottom = (listOfNotNull(placed.shell, placed.clock) + placed.pushers.values).maxOfOrNull { it.bottom } ?: me.bottom
+        val bottom = (listOfNotNull(placed.shell, placed.clock, placed.ear) + placed.pushers.values).maxOfOrNull { it.bottom } ?: me.bottom
         val x = (me.centreX - w / 2).coerceIn(MARGIN, (screen.width - MARGIN - w).coerceAtLeast(MARGIN))
         return LiveRect(x, bottom + UNHEARD_GAP, w, UNHEARD_FACE, 0f)
     }
@@ -682,7 +725,7 @@ object CallCard {
         fun m(r: LiveRect) = r.copy(x = width - r.x - r.w)
         return p.copy(
             shell = p.shell?.let(::m), card = p.card?.let(::m), tiles = p.tiles.mapValues { m(it.value) }, more = p.more?.let(::m),
-            clock = p.clock?.let(::m), pushers = p.pushers.mapValues { m(it.value) },
+            clock = p.clock?.let(::m), ear = p.ear?.let(::m), earLine = p.earLine?.let(::m), pushers = p.pushers.mapValues { m(it.value) },
         )
     }
 }

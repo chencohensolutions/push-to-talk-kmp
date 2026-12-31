@@ -670,6 +670,72 @@ class ChatRowsTest {
         assertTrue(gone.all { before.index.getValue(it) >= before.rows.size - 8 }, "gone: $gone")
     }
 
+    /** Pictures of one message, each with the second it was taken at (0: not known). */
+    private fun taken(id: String, at: Long, vararg pictures: Pair<String, Long>, mainAt: Map<String, Long> = emptyMap()) =
+        pictures(id, at, *pictures.map { it.first }.toTypedArray()).let { m ->
+            m.copy(media = m.media!!.copy(items = m.media.items.mapIndexed { i, item -> item.copy(takenAt = pictures[i].second * 1_000, mainAt = mainAt[item.id] ?: 0) }))
+        }
+
+    @Test
+    fun picturesTakenCloseTogetherAreOneRow() {
+        // Two groups with one alone between them; replies to one of each group's.
+        val chat = listOf(
+            taken("pics", 1, "a" to 100, "b" to 160, "c" to 220, "d" to 5_000, "e" to 9_000, "f" to 9_100, mainAt = mapOf("f" to 7)),
+            reply("r1", 2, "pics", "b"), reply("r2", 3, "pics", "e"),
+            theirs("z", 20),
+            reply("r3", 30, "pics", "b"),
+        )
+        val rows = build(input(chat))
+        assertEquals(
+            listOf("more@r3", "z", "pics", "pics/tray/e/0", "pics/item/e", "pics/item/d", "pics/tray/b/0", "pics/item/a", "pics/top", "day@0"),
+            rows.keys(),
+        )
+        rows.rows.forEachIndexed { i, row -> assertEquals(i, rows.index[row.key]) }
+        val first = assertIs<ChatRow.MediaItem>(rows.row("pics/item/a"))
+        assertEquals(com.chencohen.ptt.media.PictureGroup(0, 2, 0), first.pictures)
+        assertEquals(listOf("a", "b", "c"), first.items.map { it.id })
+        assertEquals(setOf("b"), first.replied)
+        assertEquals("media/group", first.type)
+        assertFalse(first.pictureAtEnd, "its strip is under it")
+        val alone = assertIs<ChatRow.MediaItem>(rows.row("pics/item/d"))
+        assertNull(alone.pictures)
+        assertTrue(alone.trayBefore, "the strip over it reaches it")
+        val last = assertIs<ChatRow.MediaItem>(rows.row("pics/item/e"))
+        assertEquals(5, last.pictures?.main)
+        // Each picture leads to the row it is in, and a jump says which one must be the big one there.
+        assertSame(first, rows.row("pics/item/c"))
+        assertEquals(rows.index["pics/item/a"], rows.place("pics", "c"))
+        assertEquals("pics/item/b", assertIs<ChatRow.Piece>(rows.row("more@r3")).up)
+        assertEquals("pics/item/a" to "b", rows.pictureIn("pics/item/b")?.let { it.first.key to it.second })
+        assertEquals("pics/item/e" to "e", rows.pictureIn("pics/tray/e/0")?.let { it.first.key to it.second })
+        assertNull(rows.pictureIn("pics/item/d"))
+        assertNull(rows.pictureIn("pics"))
+        assertNull(rows.pictureIn("nowhere"))
+
+        // Another main picture: only that group's row is a new one, under the key it had.
+        val message = chat[0]
+        val chosen = message.copy(media = message.media!!.copy(items = message.media.items.map { if (it.id == "c") it.copy(mainAt = 9) else it }))
+        val after = build(input(listOf(chosen) + chat.drop(1)), rows)
+        assertEquals(rows.keys(), after.keys())
+        assertEquals(2, assertIs<ChatRow.MediaItem>(after.row("pics/item/a")).pictures?.main)
+    }
+
+    @Test
+    fun aPictureOfAGroupDoesntFoldByItself() {
+        val chat = listOf(taken("pics", 1, "a" to 100, "b" to 160, "c" to 9_000), reply("r1", 2, "pics", "b"), reply("r2", 3, "pics", "c"), theirs("z", 20), reply("r3", 30, "pics", "b"), reply("r4", 31, "pics", "c"))
+        val rows = build(ChatRowsInput(
+            messages = chat, window = 200, members = null, endReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = false,
+            ownClip = null, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = emptyList(),
+            liveEdits = emptyMap(), suggestCall = false, now = 1_000_000, viewport = ReplyFold.Viewport(400, 800),
+        ))
+        assertNull(rows.foldOf("pics", "b"))
+        assertNull(assertIs<ChatRow.MediaItem>(rows.row("pics/item/b")).card)
+        // Its whole thread is under the group, as an opened one's is; the one alone folds as always.
+        assertEquals(listOf("r1", "r3"), assertIs<ChatRow.MediaTray>(rows.row("pics/tray/b/0")).replies.map { it.id })
+        assertNotNull(rows.foldOf("pics", "c"))
+        assertNotNull(assertIs<ChatRow.MediaItem>(rows.row("pics/item/c")).card)
+    }
+
     @Test
     fun aPictureMessageIsARowForEachPart() {
         val chat = listOf(theirs("a", 1), pictures("pics", 2, "p1", "p2")) +
@@ -997,5 +1063,42 @@ class ChatRowsTest {
         assertEquals(listOf("noa" to true), rows.marks[ReadMarks.threadTop("r1")]?.map { it.who to it.read })
         assertEquals(listOf("tal" to true), rows.marks["r1"]?.filter { !it.under }?.map { it.who to it.read })
         assertEquals(setOf("dana" to true, "noa" to false), rows.marks[ReadMarks.foot("p")]?.filter { !it.under }?.map { it.who to it.read }?.toSet())
+    }
+
+    @Test
+    fun aSharesLinesStandAtTheirTimes() {
+        val shared = com.chencohen.ptt.location.SharedLocation(
+            com.chencohen.ptt.location.Place(32.0, 34.8), until = 60, since = 10, endedAt = 45, why = com.chencohen.ptt.location.StopWhy.MET, close = mapOf("sharon" to 25L),
+        )
+        val chat = listOf(mine("l", 10).copy(location = shared), theirs("a", 20), theirs("b", 30), theirs("c", 50))
+        val rows = build(input(chat))
+        // Newest first: it ended between b and c, she came close between a and b.
+        assertEquals(listOf("c", "location@l/", "b", "location@l/sharon", "a", "l"), rows.keys().filter { !it.startsWith("day@") })
+        assertEquals("location", rows.row("l")?.type)
+        // A line stands between two bubbles: they don't run through it.
+        assertFalse(rows.message("c").bubble.joinsAbove)
+        assertFalse(rows.message("a").bubble.joinsAbove, "a location doesn't run")
+        // Live, nothing of its end; deleted, nothing.
+        assertEquals(listOf("location@l/sharon"), build(input(listOf(chat[0].copy(location = shared.copy(endedAt = 0))))).keys().filter { it.startsWith("location@") })
+        assertEquals(emptyList(), build(input(listOf(chat[0].copy(deleted = true)))).keys().filter { it.startsWith("location@") })
+    }
+
+    @Test
+    fun aSharesLineAsTheNewestTakesAListAtItsEndDown() {
+        val shared = com.chencohen.ptt.location.SharedLocation(com.chencohen.ptt.location.Place(32.0, 34.8), until = 60, since = 10)
+        fun chat(location: com.chencohen.ptt.location.SharedLocation, vararg more: com.chencohen.ptt.messaging.TextMessage) = listOf(mine("l", 10).copy(location = location), theirs("a", 20)) + more
+        val before = build(input(chat(shared)))
+        val close = build(input(chat(shared.copy(close = mapOf("sharon" to 25L)))), before)
+        assertEquals(before.messages.last().id, close.messages.last().id, "no new message says so")
+        assertEquals("location@l/sharon", close.lineCame(before))
+        assertTrue(before.atEnd(before.rows.first().key, 0))
+        assertNull(build(input(chat(shared.copy(close = mapOf("sharon" to 25L)))), close).lineCame(close), "it was there")
+        // Then it ends, while they write: the draft under the line doesn't hide it.
+        val over = shared.copy(close = mapOf("sharon" to 25L), endedAt = 30)
+        assertEquals("location@l/", build(input(chat(over), drafts = listOf(ChatDraftLine(null, "hi", null, null))), close).lineCame(close))
+        // One that belongs further up, under which more was said, moves nothing; nor does a message.
+        val more = build(input(chat(shared, theirs("b", 40))), before)
+        assertNull(more.lineCame(before))
+        assertNull(build(input(chat(over, theirs("b", 40))), more).lineCame(more))
     }
 }

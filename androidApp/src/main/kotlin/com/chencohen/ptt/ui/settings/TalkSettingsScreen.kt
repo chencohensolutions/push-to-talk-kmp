@@ -104,6 +104,11 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(shareTalkVolume = it))
             }
             RowDivider()
+            // Contacts see where Talk plays (2026-12-31, hen): told with it.
+            SwitchRow(stringResource(R.string.talk_share_output), stringResource(R.string.talk_share_output_body), settings.shareTalkOutput) {
+                change(settings.copy(shareTalkOutput = it))
+            }
+            RowDivider()
             SwitchRow(stringResource(R.string.talk_boost), stringResource(R.string.talk_boost_body), settings.boostVoice) {
                 change(settings.copy(boostVoice = it))
             }
@@ -156,6 +161,15 @@ internal fun TalkSettingsScreen(
             // Which of the two the keyboard's Enter is, Send or a new line; the text box's button is the other (2026-12-26, hen).
             SwitchRow(stringResource(R.string.talk_enter_sends), stringResource(if (settings.enterSends) R.string.talk_enter_sends_on else R.string.talk_enter_sends_off), settings.enterSends) {
                 change(settings.copy(enterSends = it))
+            }
+        }
+        // How pictures and videos look in this phone's chats (2026-12-31, hen; ChatShape): a sender's own choice or crop wins.
+        SectionTitle(stringResource(R.string.talk_section_chat))
+        SettingsCard {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.testTag("talk-squares")) {
+                SwitchRow(stringResource(R.string.talk_squares), stringResource(R.string.talk_squares_body), settings.squares) {
+                    change(settings.copy(squares = it))
+                }
             }
         }
         com.chencohen.ptt.ui.talk.SaverSettings(settings, change)

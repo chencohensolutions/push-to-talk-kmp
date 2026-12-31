@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.CropSquare
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.CropContent
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -84,6 +87,8 @@ class CropTarget(val messageId: String, val item: AttachmentContent, val source:
  * one finger to move the picture under the frame, tap to set the point of interest (2026-11-28, hen: "i want to be
  * able to move the lines"; "zoom the image so also part of the sides will get cropped"). Narrower than 1080 pixels of
  * the original, the frame turns red and says how many are left (hen: "i want to know when i zooming pass of 1080p").
+ * 1:1 makes the frame the largest square in the picture's middle and keeps it a square while its lines are dragged, until it is
+ * tapped again (2026-12-31, hen: "add 1:1 ratio square assistant to crop into square"; CropSquare).
  * The reset icon brings the whole picture back ("remove the ratio buttons, add reset button"). With several pictures, a filmstrip picks one (a dot on those set), and the copy icon gives them all this one's
  * crop. The check gives [done] each changed picture's crop (null: the whole picture).
  */
@@ -97,6 +102,8 @@ internal fun CropEditor(
 ) {
     if (targets.isEmpty()) return close()
     val crops = remember(targets) { mutableStateListOf<CropContent>().apply { targets.forEach { add(it.item.crop ?: CropContent()) } } }
+    // Which are held square (1:1).
+    val squares = remember(targets) { mutableStateListOf<Boolean>().apply { targets.forEach { add(it.item.crop?.let { c -> CropSquare.isOne(c, it.item.width, it.item.height) } == true) } } }
     var index by remember(targets) { mutableIntStateOf(start.coerceIn(0, targets.lastIndex)) }
     BackHandler(onBack = close)
     val target = targets[index]
@@ -112,16 +119,26 @@ internal fun CropEditor(
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.size(48.dp))
         }
-        // A reset brings the frame back to where the whole picture shows.
+        // A reset, or 1:1, brings the frame to where all of what is kept shows.
         var resets by remember(targets) { mutableIntStateOf(0) }
         // The picture is laid out as it is, left to right, also in Hebrew (2026-11-28, hen: "the center point in the
         // composition is mirrored due to right to left issues").
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-            CropArea(target, crop, resets, preview, Modifier.weight(1f).fillMaxWidth(), ::set)
+            CropArea(target, crop, squares[index], resets, preview, Modifier.weight(1f).fillMaxWidth(), ::set)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+            val item = target.item
+            if (item.width > 0 && item.height > 0) SquareButton(squares[index]) { on ->
+                squares[index] = on
+                // Freed, the frame stays where it is.
+                if (on) {
+                    set(CropSquare.largest(crop, item.width, item.height))
+                    resets++
+                }
+            }
             IconCircle(LibraryIcons.Expand, stringResource(R.string.crop_whole), outlined = true, onClick = {
                 set(CropContent())
+                squares[index] = false
                 resets++
             })
         }
@@ -133,8 +150,13 @@ internal fun CropEditor(
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (targets.size > 1) IconCircle(LibraryIcons.Copy, stringResource(R.string.crop_same_for_all), outlined = true, onClick = {
-                // The same trim, as parts of each picture's height, and the same point.
-                for (i in crops.indices) crops[i] = crop
+                // The same trim, as parts of each picture's height, and the same point; a square is one in each.
+                val square = squares[index]
+                for (i in crops.indices) if (i != index) {
+                    val to = targets[i].item
+                    crops[i] = if (square && to.width > 0 && to.height > 0) CropSquare.sameIn(crop, target.item.width, target.item.height, to.width, to.height) else crop
+                    squares[i] = square && to.width > 0 && to.height > 0
+                }
             })
             Spacer(Modifier.weight(1f))
             Box(
@@ -160,7 +182,7 @@ private val SCREENS = listOf(1080, 1440, 2160, 2880, 4320)
 private enum class Drag { TOP, BOTTOM, MOVE }
 
 @Composable
-private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview: suspend (String, String) -> ByteArray?, modifier: Modifier, set: (CropContent) -> Unit) {
+private fun CropArea(target: CropTarget, crop: CropContent, square: Boolean, resets: Int, preview: suspend (String, String) -> ByteArray?, modifier: Modifier, set: (CropContent) -> Unit) {
     val context = LocalContext.current
     val side = with(LocalDensity.current) { maxOf(LocalConfiguration.current.screenWidthDp, LocalConfiguration.current.screenHeightDp).dp.roundToPx() }
     // The original as it is on this phone; until it is read (or when it can't be), the preview the chat shows.
@@ -173,6 +195,7 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
     }
     val haptics = LocalHapticFeedback.current
     val current = androidx.compose.runtime.rememberUpdatedState(crop)
+    val held = androidx.compose.runtime.rememberUpdatedState(square)
     BoxWithConstraints(modifier.clipToBounds()) {
         val item = target.item
         val ratio = if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else bitmap?.let { it.width.toFloat() / it.height } ?: 1f
@@ -222,6 +245,10 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                         val start = current.value
                         val topY = frameTop
                         val bottomY = frameTop + frameH(start)
+                        // The picture's size on the screen, which a dragged line doesn't change, and how far that one went.
+                        val wideThen = drawnW(start)
+                        val highThen = drawnH(start)
+                        var pulled = 0f
                         var mode = when {
                             abs(down.position.y - topY) <= grab && abs(down.position.y - topY) <= abs(down.position.y - bottomY) -> Drag.TOP
                             abs(down.position.y - bottomY) <= grab -> Drag.BOTTOM
@@ -253,6 +280,11 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                                     var kw = (c.keptWidth / zoom).coerceIn(CropContent.MIN_KEPT.toFloat(), whole)
                                     var kh = (c.kept * kw / c.keptWidth.coerceAtLeast(1)).coerceAtMost(whole)
                                     if (kh < CropContent.MIN_KEPT) { kh = CropContent.MIN_KEPT.toFloat(); kw = c.keptWidth * kh / c.kept.coerceAtLeast(1) }
+                                    if (held.value) {
+                                        val side = CropSquare.allowed(CropSquare.side(c, item.width) / zoom, item.width, item.height)
+                                        kw = side / item.width * whole
+                                        kh = side / item.height * whole
+                                    }
                                     val dw2 = frameW * whole / kw
                                     val dh2 = dw2 / ratio
                                     val u = (centroid.x - left) / dw
@@ -262,7 +294,7 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                                     val l = ((frameLeft() - left2) / dw2 * whole).coerceIn(0f, whole - kw)
                                     val t = ((frameTop - top2) / dh2 * whole).coerceIn(0f, whole - kh)
                                     // A frame taller than the picture now shows: it shrinks to it.
-                                    val khShown = minOf(kh, fh / dh2 * whole)
+                                    val khShown = if (held.value) kh else minOf(kh, fh / dh2 * whole)
                                     var next = c.copy(left = l.roundToInt(), right = (whole - kw - l).roundToInt().coerceAtLeast(0), top = t.roundToInt(), bottom = (whole - khShown - t).roundToInt().coerceAtLeast(0))
                                     if (next.hasFocus) next = next.copy(focusX = next.focusX.coerceIn(next.left, CropContent.WHOLE - next.right), focusY = next.focusY.coerceIn(next.top, CropContent.WHOLE - next.bottom))
                                     set(next)
@@ -279,6 +311,18 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                             val dh = drawnH(c)
                             val dw = drawnW(c)
                             val d = delta.y / dh * whole
+                            if (held.value && mode != Drag.MOVE) {
+                                // 1:1: the other line stays, and the sides follow so it is still a square. It may go past the
+                                // screen's sides while it is dragged; let go, all of it is back on the screen.
+                                pulled += delta.y
+                                val was = bottomY - topY
+                                val high = if (mode == Drag.TOP) minOf(was - pulled, bottomY) else minOf(was + pulled, boxH - topY)
+                                val next = CropSquare.dragged(start, item.width, item.height, high / highThen * item.height, byTop = mode == Drag.TOP)
+                                frameW = wideThen * next.keptWidth / whole
+                                if (mode == Drag.TOP) frameTop = bottomY - highThen * next.kept / whole
+                                set(next)
+                                continue
+                            }
                             when (mode) {
                                 Drag.TOP -> {
                                     // The line follows the finger over a picture that stays put.
@@ -337,8 +381,8 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                 val bottom = frameTop + fh
                 drawRect(dim, Offset.Zero, Size(size.width, frameTop))
                 drawRect(dim, Offset(0f, bottom), Size(size.width, size.height - bottom))
-                drawRect(dim, Offset(0f, frameTop), Size(frameLeft(), fh))
-                drawRect(dim, Offset(right, frameTop), Size(size.width - right, fh))
+                drawRect(dim, Offset(0f, frameTop), Size(frameLeft().coerceAtLeast(0f), fh))
+                drawRect(dim, Offset(right, frameTop), Size((size.width - right).coerceAtLeast(0f), fh))
                 val line = 2.dp.toPx()
                 drawRect(edge, Offset(frameLeft(), frameTop), Size(frameW, line))
                 drawRect(edge, Offset(frameLeft(), bottom - line), Size(frameW, line))
@@ -407,6 +451,19 @@ private fun IconCircle(icon: androidx.compose.ui.graphics.vector.ImageVector, la
             .then(if (outlined) Modifier.border(1.dp, Color(0xFF555555), CircleShape) else Modifier).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = Color(0xFFF2F0ED), modifier = Modifier.size(22.dp)) }
+}
+
+/** 1:1: teal while the frame is held square ([on]), as crop is once set; a tap frees it. */
+@Composable
+private fun SquareButton(on: Boolean, turn: (Boolean) -> Unit) {
+    val label = stringResource(R.string.crop_square)
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).background(if (on) LibraryColors.Accent else Color.Transparent)
+            .then(if (on) Modifier else Modifier.border(1.dp, Color(0xFF555555), CircleShape))
+            .toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = turn)
+            .semantics { contentDescription = label }.testTag("crop-square"),
+        contentAlignment = Alignment.Center,
+    ) { Text("1:1", color = Color(0xFFF2F0ED), style = LibraryType.Caption) }
 }
 
 @Composable

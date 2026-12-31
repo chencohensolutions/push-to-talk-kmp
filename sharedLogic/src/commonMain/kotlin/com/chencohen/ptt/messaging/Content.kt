@@ -187,14 +187,43 @@ internal data class Content(
     @ProtoNumber(51) val privately: PrivateContent? = null,
     /** A photo joins the sender's message ([PhotosContent]; 2026-12-28, hen), or they are taking more for it. Older apps skip it. */
     @ProtoNumber(52) val photos: PhotosContent? = null,
+    /**
+     * How a push from the receiver would play on the sender's phone now (PeerPhone.kt; 2026-12-31, hen), in answer to
+     * their opening the chat ([warm]), or as it changes while they are in it. Live only. Older apps skip it.
+     */
+    @ProtoNumber(53) val phone: PhoneContent? = null,
+    /**
+     * Where the sender is (2026-12-31, hen; location/, docs/screens/location.md), with a [text] of its numbers that older
+     * apps show; live until its time when it was sent so.
+     */
+    @ProtoNumber(54) val location: com.chencohen.ptt.location.LocationContent? = null,
+    /**
+     * A location message of the sender's as it is now: a sharper place, live or longer, over (queued, never a push), or a
+     * live share's next place (live only). Older apps skip it.
+     */
+    @ProtoNumber(55) val place: com.chencohen.ptt.location.LocationContent? = null,
+    /** The sender has this chat's map open, or closed it: whoever shares there sends each second meanwhile. Live only. Older apps skip it. */
+    @ProtoNumber(56) val mapOpen: ViewingContent? = null,
+    /** How close the sender is to the receiver's live share: only that, never where. Live only. Older apps skip it. */
+    @ProtoNumber(57) val near: com.chencohen.ptt.location.NearContent? = null,
+    /** Asks for what the sender lacks of the path of a live share of the receiver's (location/PathBook), and some of it. Queued, never a push. Older apps skip both. */
+    @ProtoNumber(58) val pathAsk: com.chencohen.ptt.location.PathAskContent? = null,
+    @ProtoNumber(59) val path: com.chencohen.ptt.location.PathContent? = null,
+    /**
+     * The chat's meeting (2026-12-31, hen; location/meet): its point, whose phone works it out, that it is over. What changes in it
+     * is queued, that its planner is there is live only; never a push. Older apps skip it.
+     */
+    @ProtoNumber(60) val meet: com.chencohen.ptt.location.meet.MeetContent? = null,
+    /** The sender's own way to that point, and how much is left of it. Live only. Older apps skip it. */
+    @ProtoNumber(61) val meetWay: com.chencohen.ptt.location.meet.MeetWayContent? = null,
 ) {
     /** This content as it goes out for a private message: what it says moved into [privately]. */
     fun sealed(): Content {
         if (privately != null) return this
         return copy(
-            text = text?.copy(body = PrivateContent.OLDER_APPS, face = 0), media = null, edit = null,
-            restore = restore?.copy(body = PrivateContent.OLDER_APPS, face = 0, media = null),
-            privately = PrivateContent(text?.body.orEmpty(), text?.face ?: 0, media, edit, restore),
+            text = text?.copy(body = PrivateContent.OLDER_APPS, face = 0), media = null, edit = null, location = null,
+            restore = restore?.copy(body = PrivateContent.OLDER_APPS, face = 0, media = null, location = null),
+            privately = PrivateContent(text?.body.orEmpty(), text?.face ?: 0, media, edit, restore, location),
         )
     }
 
@@ -203,7 +232,7 @@ internal data class Content(
         val inside = privately ?: return this
         return copy(
             text = text?.copy(body = inside.body, face = inside.face), media = inside.media, edit = inside.edit ?: edit,
-            restore = inside.restore ?: restore,
+            restore = inside.restore ?: restore, location = inside.location,
         )
     }
 }
@@ -216,6 +245,7 @@ internal data class PrivateContent(
     @ProtoNumber(3) val media: MediaContent? = null,
     @ProtoNumber(4) val edit: EditContent? = null,
     @ProtoNumber(5) val restore: RestoreContent? = null,
+    @ProtoNumber(6) val location: com.chencohen.ptt.location.LocationContent? = null,
 ) {
     companion object {
         /** What an app from before private messages shows in place of one. */
@@ -411,6 +441,27 @@ data class AttachmentContent(
      * it is filmed, and this says how to watch it from anywhere. When it ends an [EditContent.item] says so.
      */
     @ProtoNumber(24) val live: LiveContent? = null,
+    /**
+     * When its sender chose it to show first among the pictures taken close to it (2026-12-31, hen: "choose the main image
+     * that will be shown"; PictureGroups), ms since 1970; 0: never. The latest chosen of a group is its main one. An
+     * [EditContent.item] carries it, which an older app takes for one that changes nothing.
+     */
+    @ProtoNumber(25) val mainAt: Long = 0,
+    /**
+     * Whether it is one group with the item before it (2026-12-31, hen: "i want to be able to manually grouping more images
+     * in that massage or split group"; PictureGroups): [BY_TIME] as the times they were taken say, [JOINED] or [APART] as the
+     * sender chose. An older app doesn't know it.
+     */
+    @ProtoNumber(26) val together: Int = BY_TIME,
+    /** When [together] was chosen, ms since 1970; 0: never. The latest wins. */
+    @ProtoNumber(27) val togetherAt: Long = 0,
+    /**
+     * How its sender wants it in the chat (2026-12-31, hen: "make the auto crop to square in the center of the image optional";
+     * ChatShape): [BY_PHONE] as each phone's own switch says, [SQUARE] or [WHOLE] for everyone. An older app doesn't know it.
+     */
+    @ProtoNumber(28) val shape: Int = BY_PHONE,
+    /** When [shape] was chosen, ms since 1970; 0: never. The latest wins. */
+    @ProtoNumber(29) val shapeAt: Long = 0,
 ) {
     /** The composition the previews on this phone show (null: the whole picture). */
     val drawnCrop: CropContent? get() = if (previewCrop != null) previewCrop.clean() else crop
@@ -436,8 +487,23 @@ data class AttachmentContent(
         takenAt == other.takenAt && takenOffsetMin == other.takenOffsetMin && latE7 == other.latE7 &&
         lonE7 == other.lonE7 && hasPlace == other.hasPlace && previews == other.previews && poster == other.poster &&
         originDevice == other.originDevice && thumb.contentEquals(other.thumb) && text == other.text &&
-        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live
+        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live && mainAt == other.mainAt &&
+        together == other.together && togetherAt == other.togetherAt && shape == other.shape && shapeAt == other.shapeAt
     override fun hashCode(): Int = id.hashCode()
+
+    companion object {
+        /** [shape]: as each phone's switch says (its sender chose nothing). */
+        const val BY_PHONE = 0
+        /** [shape]: the largest square in it. */
+        const val SQUARE = 1
+        /** [shape]: its own shape. */
+        const val WHOLE = 2
+
+        /** [together]. */
+        const val BY_TIME = 0
+        const val JOINED = 1
+        const val APART = 2
+    }
 }
 
 /**
@@ -820,6 +886,11 @@ internal data class EditContent(
      * out for itself.
      */
     @ProtoNumber(12) val words: Boolean = false,
+    /**
+     * FINAL: pictures of the message joined with the ones before them, or set apart from them (2026-12-31, hen). [item]
+     * is one of them too, as an older app takes it for an edit that changes nothing (without it, it would take the caption off).
+     */
+    @ProtoNumber(13) val seams: List<SeamContent> = emptyList(),
 ) {
     companion object {
         const val FINAL = 0
@@ -827,6 +898,14 @@ internal data class EditContent(
         const val CANCEL = 2
     }
 }
+
+/** What the sender chose between picture [item] and the one before it: [AttachmentContent.together] and its time. */
+@Serializable
+data class SeamContent(
+    @ProtoNumber(1) val item: String = "",
+    @ProtoNumber(2) val together: Int = AttachmentContent.BY_TIME,
+    @ProtoNumber(3) val togetherAt: Long = 0,
+)
 
 /**
  * The chat is open on the sender's phone and in view ([open]), so what comes in is read at once there (2026-11-24, hen:
@@ -856,6 +935,8 @@ internal data class RestoreContent(
     @ProtoNumber(6) val face: Int = 0,
     /** It was a private message ([PrivateMessages]). */
     @ProtoNumber(7) val secret: Boolean = false,
+    /** It was a location, over now if it was live. */
+    @ProtoNumber(8) val location: com.chencohen.ptt.location.LocationContent? = null,
 )
 
 @Serializable
@@ -1295,9 +1376,11 @@ internal data class HistoryItem(
     @ProtoNumber(10) val author: String = "",
     /** A private message: what it says, here and not in [body], [face] and [media] (as [Content.privately]). */
     @ProtoNumber(11) val privately: PrivateContent? = null,
+    /** A location, with the last place this phone has of it. */
+    @ProtoNumber(12) val location: com.chencohen.ptt.location.LocationContent? = null,
 ) {
-    fun sealed(): HistoryItem = copy(body = PrivateContent.OLDER_APPS, face = 0, media = null, privately = PrivateContent(body, face, media))
-    fun unsealed(): HistoryItem = privately?.let { copy(body = it.body, face = it.face, media = it.media) } ?: this
+    fun sealed(): HistoryItem = copy(body = PrivateContent.OLDER_APPS, face = 0, media = null, location = null, privately = PrivateContent(body, face, media, location = location))
+    fun unsealed(): HistoryItem = privately?.let { copy(body = it.body, face = it.face, media = it.media, location = it.location) } ?: this
 }
 
 /** The bytes of history items in one part: well under the server's 256 KiB envelope, after padding and encryption. */
@@ -1316,6 +1399,7 @@ internal fun historyParts(messages: List<TextMessage>, group: Boolean = false): 
             id = m.id, fromSender = m.outgoing, body = if (m.deleted) "" else m.body, at = m.at, face = m.face,
             media = if (m.deleted) null else m.media, editedAt = m.editedAt ?: 0, deleted = m.deleted,
             replyTo = m.replyTo?.toContent(), author = if (group) m.author.orEmpty() else "",
+            location = m.location?.takeIf { !m.deleted }?.let { com.chencohen.ptt.location.LocationContent.of(it) },
         ).let { if (m.secret && !m.deleted) it.sealed() else it }
         val size = kotlinx.serialization.protobuf.ProtoBuf.encodeToByteArray(HistoryItem.serializer(), item).size + 8
         if (size > HISTORY_PART_BYTES) continue

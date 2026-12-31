@@ -182,7 +182,7 @@ fun UiLab(state: LabState) {
 private fun PretendPhone(state: LabState, screen: CallCard.Screen, writing: FocusRequester) {
     val ms = if (state.slow) 1200 else 300
     val plan = state.plan()
-    val placed = CallCard.place(plan, screen, state.full && plan.call, state.fullUi, state.mineAt)
+    val placed = CallCard.place(plan, screen, state.full && plan.call, state.fullUi, state.mineAt, ear = plan.call && state.person(LabState.ME).way.let { it == CallCard.Way.VOICE || it == CallCard.Way.VIDEO })
     if (!plan.call && state.full) state.full = false
     LaunchedEffect(state.full) { if (state.full) state.fullUi = true }
     val shown = if (state.endingAway) state.ending?.away() else state.ending

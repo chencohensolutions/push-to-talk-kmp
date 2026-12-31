@@ -86,6 +86,18 @@ internal class Groups(
     private val onPhotos: (group: Group, author: String, photos: PhotosContent) -> Unit = { _, _, _ -> },
     /** A member watches a live film of the group's (WatchingContent). */
     private val onWatching: (group: Group, author: String, watching: WatchingContent) -> Unit = { _, _, _ -> },
+    /** A location message of a member's as it is now, or their live share's next place ([Content.place]). */
+    private val onPlace: (group: Group, author: String, place: com.chencohen.ptt.location.LocationContent) -> Unit = { _, _, _ -> },
+    /** A member has the group's map open, or closed it. */
+    private val onMapOpen: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
+    /** A member says how close they are to a live share in the group. */
+    private val onNear: (group: Group, author: String, near: com.chencohen.ptt.location.NearContent) -> Unit = { _, _, _ -> },
+    /** A member asks for the path of a live share in the group, or sends some of theirs. */
+    private val onPathAsk: (group: Group, author: String, ask: com.chencohen.ptt.location.PathAskContent) -> Unit = { _, _, _ -> },
+    private val onPath: (author: String, path: com.chencohen.ptt.location.PathContent) -> Unit = { _, _ -> },
+    /** The group's meeting as a member has it, or a member's own way there. */
+    private val onMeet: (group: Group, author: String, meet: com.chencohen.ptt.location.meet.MeetContent) -> Unit = { _, _, _ -> },
+    private val onMeetWay: (group: Group, author: String, way: com.chencohen.ptt.location.meet.MeetWayContent) -> Unit = { _, _, _ -> },
     private val onProfile: (group: Group, author: String, profile: ProfileContent) -> Unit = { _, _, _ -> },
     private val onFullFace: (group: Group, author: String, face: FullFaceContent) -> Unit = { _, _, _ -> },
     private val onReaction: (group: Group, author: String, reaction: ReactionContent) -> Unit = { _, _, _ -> },
@@ -637,7 +649,7 @@ internal class Groups(
                 TextMessage(
                     item.id, group.chat, outgoing = author == self.user, body = item.body.take(4_000), at = item.at, read = true,
                     status = MessageStatus.SENT, author = author, editedAt = item.editedAt.takeIf { it > 0 }, deleted = item.deleted,
-                    face = item.face, media = acceptMedia(item.media, from.device), replyTo = item.replyTo?.toRef(), secret = item.privately != null,
+                    face = item.face, media = acceptMedia(item.media, from.device), replyTo = item.replyTo?.toRef(), secret = item.privately != null, location = item.location?.toShared(),
                 )
             )
             added++
@@ -939,7 +951,7 @@ internal class Groups(
                 at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, author = author,
                 read = author == self.user, face = text.face, media = acceptMedia(content.media, envelope.senderDevice),
                 replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(),
-                voice = text.voice?.toRef(), sound = text.sound, secret = content.privately != null,
+                voice = text.voice?.toRef(), sound = text.sound, secret = content.privately != null, location = content.location?.toShared(),
             )
             onText(group, message)
         }
@@ -949,6 +961,13 @@ internal class Groups(
         content.delete?.let { onDelete(group, author, it) }
         content.restore?.let { onRestore(group, author, envelope.senderDevice, it) }
         content.viewing?.let { onViewing(group, author, it.open) }
+        content.place?.let { onPlace(group, author, it) }
+        content.mapOpen?.let { onMapOpen(group, author, it.open) }
+        content.near?.let { onNear(group, author, it) }
+        content.pathAsk?.let { onPathAsk(group, author, it) }
+        content.path?.let { onPath(author, it) }
+        content.meet?.let { onMeet(group, author, it) }
+        content.meetWay?.let { onMeetWay(group, author, it) }
         content.watching?.let { onWatching(group, author, it) }
         content.profile?.let { onProfile(group, author, it) }
         content.fullFace?.let { onFullFace(group, author, it) }

@@ -2602,6 +2602,7 @@ object QuickReplyWindow {
                   .graphicsLayer { alpha = ((grow.floatValue - 0.15f) / 0.5f).coerceIn(0f, 1f) },
           ) {
             val hangUps = androidx.compose.runtime.remember(context, current) { com.chencohen.ptt.hangUpLookFlow(context, drawer = current) }
+            androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalSquares provides state.talkSettings.squares) {
             ConversationScreen(
                 user = current,
                 contact = state.contacts.firstOrNull { it.user == current },
@@ -2731,6 +2732,7 @@ object QuickReplyWindow {
                 embeddedFull = full.value || from != null,
                 embeddedCalm = calm,
             )
+            }
           }
         }
         }

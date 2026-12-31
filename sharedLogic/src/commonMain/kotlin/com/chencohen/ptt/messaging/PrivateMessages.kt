@@ -52,7 +52,7 @@ object PrivateMessages {
     fun cover(message: TextMessage): TextMessage {
         if (!message.secret || message.covered || message.deleted) return message
         if (message.outgoing && message.media?.quiet == true) return message
-        return message.copy(body = "", face = 0, media = null, voice = null, editedAt = null, covered = true)
+        return message.copy(body = "", face = 0, media = null, voice = null, location = null, editedAt = null, covered = true)
     }
 
     /** [messages] with the private ones covered; the very same list when there are none. */

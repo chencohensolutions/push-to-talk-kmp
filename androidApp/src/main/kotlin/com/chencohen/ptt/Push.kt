@@ -57,6 +57,10 @@ class TalkApp : Application() {
         setSoundRights(this, object : com.chencohen.ptt.talk.SoundRights {
             override fun granted() = StayConnectedService.running || (TalkReadyService.running && TalkReadyService.withRights)
             override fun mutedNow() = TalkMuteWatch.mutedNow
+
+            // As AndroidTalkHost.prepareToPlay does it: with the screen off Talk opens by itself and plays; else it is late.
+            override fun playsLate(chat: String) = !granted() &&
+                (getSystemService(android.os.PowerManager::class.java).isInteractive || !TalkPlaying.canOpen(this@TalkApp, chat))
         })
         // Voice bubbles as text (2026-11-30, hen; 2026-12-01: each phone for itself): written out here; a missed push's words go in its notification.
         val speech = com.chencohen.ptt.speech.PushSpeech(this).also { pushSpeech = it }
@@ -80,9 +84,13 @@ class TalkApp : Application() {
         AppUpdates.createChannel(this)
         OriginalDownloadService.watch(this)
         MediaSendService.watch(this)
+        LocationReader.start(this)
+        LocationService.watch(this)
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.
         com.chencohen.ptt.talk.LiteRtSpeechDetector.initialize(this)
         setCallHost(this, AndroidCallHost(this))
+        // A hands-free call listened to at the ear (2026-12-31, hen), whatever screen is up, or none.
+        EarWatch.start(this)
         // The room heard from the background without media rights: as call audio (TalkAudio.playAsCall). The same
         // rule as for clips (AndroidTalkHost.prepareToPlay): media whenever Android lets it sound (TalkSound.kind).
         com.chencohen.ptt.talk.TalkAudio.playAsCall = {
