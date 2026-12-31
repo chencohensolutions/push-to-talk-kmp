@@ -50,10 +50,17 @@ what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the stre
   in 1:40", each second and without a sound, with **Keep going** beside Stop (`ShareNotice`; shared in several chats: the one that
   stops first, by name), since the chat itself doesn't show it. "While using the app" is enough: background location is never asked for here.
 - **My place is read and saved every second** while I share live (2026-12-31, hen: "when i share the location i want to save it each
-  second"; `LocationRules.SAVED_MS`), whoever looks, also with the screen off. Sending is another matter, so that nothing goes each second with no map open:
-- **How often places go**: every 5 s when moved by 5 m, else each minute; each second while anyone in the chat has the map
-  open (they say so each 10 s, and count for 15 s). They go end to end to the phones connected now, with no push and nothing
+  second"; `LocationRules.SAVED_MS`), whoever looks, also with the screen off, except at rest (below). Sending is another matter, so that nothing goes each second with no map open:
+- **How often places go** (2026-12-31, hen; `LocationRules.due`): each second while anyone in the chat has the full map open; one person is enough
+  (they say so each 10 s, and count for 15 s). Else when I am not where the others' phones show me (`Glide.differs`): over 10 m from there, or over my accuracy when
+  that is more; and when I begin to go (from 0.8 m/s), stop (under 0.3 m/s) or turn by 45° or more. Never more often than each 3 s, and
+  at least each minute. A steady walk of five minutes sends 17 places (about 60 before). They go end to end to the phones connected now, with no push and nothing
   queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
+- **At rest** (2026-12-31, hen; `Stillness`, `PlaceNeed.rest`): once I stood 30 s in one place (within 10 to 30 m, by how exact the places are, none saying over 0.5 m/s), my
+  place is read at low power and saved once a minute; a vaguer one that can be the same place keeps the one I came to rest with. Not while anyone looks at the map, in a meeting, or while
+  the share counts down in the same place. What ends it: Android's significant-motion sensor (needs no permission, wakes a sleeping phone; it takes some steps, or
+  a moment's ride), a place that is elsewhere, also one another app read, or the map opened. Then each second again; the first exact place can take GPS some seconds more, so the first steps are a
+  straight line. A phone without that sensor never rests, nor does iOS.
 - **Ended** (2026-12-31, hen: "don't show it grayed out, show in the bubble the map with the rout paths of each member, zoom to
   fit"): in full colour, the paths of whoever shared in this one's time, the same set, time and colours as on the paths' map ("Saved
   paths"): a ring where each began, gaps dashed, their face where they were as it ended, all of it in view. Faces that would lie on one another, as
@@ -115,9 +122,12 @@ Two switches in that sheet, kept in TalkSettings, both on at first (hen hasn't c
 streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
+- **Faces glide on** (2026-12-31, hen: "i want to feel that its live"; `Glide`): between two places of a live share the other's face goes on along the last heading at the last speed, on the map, the strip and the
+  bubble. Only from 0.5 m/s with a heading and a place exact to 100 m, for 10 s at most, and never once they stopped or it ended. A new place is reached through the next
+  second, with no jump. Every number (distance, speed, ± m, Navigate) goes by the real place. It is worked out once a second with the screen on, also in battery saver; with Android's animations off the face steps each second.
 - **Opened, it gets the whole way so far** (2026-12-31, hen: "when opening the map the full path should be sent to the chat"): first where they are now, then every
   second their phone saved, asked of it by this phone ("Saved paths") and drawn as the dotted trail, a point each 10 m (`LocationState.ways`). It goes to who opened
-  the map, not to everyone: whoever opens it gets it. Opened again, or connected again, only what is new since comes; the same share is asked at most each 30 s. The strip under the
+  the map, not to everyone: whoever opens it gets it. The newest 1000 places come first and then from further and further back; the trail grows backwards, and what is drawn already doesn't move (`DrawnWay`). Opened again, or connected again, only what is new since comes; the same share is asked at most each 30 s. The strip under the
   header isn't an open map: it shows the places as they go with nobody looking, and asks for nothing.
 - **Moved by hand** (2026-12-31): dragged with a finger, zoomed with two, it stays where it was left. **Fit everyone**
   (`location-map-fit`), over the card at the right, is there meanwhile: one move, and it follows everyone again.
@@ -248,7 +258,7 @@ location information".
   where it was. Play (`location-path-play`) runs it 30 times as fast. It goes left to right in Hebrew too, as a clip's does.
 - **The card**: "21:08 – 21:31 · 23 min" (`location-path-when`); one to one, how far apart the two were at that moment (`location-path-apart`); for each
   (`location-path-person-<user>`, `-me`) the whole way and the average speed in motion ("3.4 km · 18 km/h on average"), and at that moment "1.2 km so
-  far · 42 km/h · heading south-west · ± 8 m", how exact their place was then. Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. A gap's
+  far · 42 km/h · heading south-west · ± 8 m", how exact their place was then. Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. Up to 3 minutes between two places within 20 m is standing still, and no gap. A gap's
   way counts as gone, in a straight line, but not in the average.
 - **While live**: the clock button on the live map (`location-map-history`) shows the same of who shares now, its end following now; back returns to the live map.
 

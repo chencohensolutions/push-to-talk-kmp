@@ -321,14 +321,14 @@ class LocationSharingTest {
         assertEquals(1, dana.notes.wentLive, "their notification says so, quietly")
         assertEquals("hen", dana.location.others("hen", dana.now()).single().user)
 
-        // Moving: a place each five seconds, live only, never a push.
+        // Moving with no speed said, so nobody can guess where: a place each three seconds, live only, never a push.
         val before = server.accepted.size
         for (i in 1..20) {
             hen.at(spot(i * 10.0))
             advanceTimeBy(1_000)
         }
         val sent = server.accepted.drop(before).mapNotNull { server.contentOf(it)?.place }
-        assertTrue(sent.size in 3..5, "${sent.size}")
+        assertTrue(sent.size in 5..7, "${sent.size}")
         assertTrue(server.ephemeral.drop(before).all { it })
         near(60.0, spot(200.0), dana.location.shares.getValue(id).place)
         assertTrue(dana.location.shares.getValue(id).trail.size > 2)
@@ -780,7 +780,7 @@ class LocationSharingTest {
         val opened = contents.indexOfFirst { it.mapOpen != null }
         assertTrue(contents.drop(opened).indexOfFirst { it.place != null } < contents.drop(opened).indexOfFirst { it.path != null }, "where he is comes first")
         // The way on her map is the whole one, 10 m apart.
-        val way = dana.location.ways.getValue(id)
+        val way = dana.location.ways.getValue(id).points
         assertTrue(way.size in 50..62, "${way.size}")
         assertEquals(way, LocationMapView.of("hen", listOf("hen"), null, null, dana.location, dana.now(), Closing()).markers.single { it.user == "hen" }.trail)
         assertEquals(1, server.count { it.pathAsk != null }, "once while it is open")
@@ -804,6 +804,153 @@ class LocationSharingTest {
         val last = server.accepted.mapNotNull(server::contentOf).mapNotNull { it.path }.last()
         assertEquals(second.upTo, last.after)
         assertEquals(hen.store.paths.path(id).map { it.at }, dana.store.paths.path(id).map { it.at })
+    }
+
+    @Test
+    fun aFaceGlidesOnBetweenPlacesAndTheNumbersStayReal() = two { server, hen, dana ->
+        dana.at(spot(-100.0))
+        hen.at(spot(0.0, speed = 2f, heading = 0f))
+        hen.send("dana", 60)
+        repeat(2) {
+            advanceTimeBy(1_000)
+            hen.at(spot((it + 1) * 2.0, speed = 2f, heading = 0f))
+        }
+        val before = server.count { it.place != null }
+        repeat(5) {
+            advanceTimeBy(1_000)
+            hen.at(spot((it + 3) * 2.0, speed = 2f, heading = 0f))
+        }
+        runCurrent()
+        assertEquals(before, server.count { it.place != null }, "nothing to tell: she sees it already")
+        val share = dana.location.others("hen", dana.now()).single()
+        val seen = Glide.of(share, dana.now())
+        assertTrue(Geo.metres(hen.location.here!!, seen) < 3.0, "${Geo.metres(hen.location.here!!, seen)}")
+        val map = LocationMapView.of("hen", listOf("hen"), null, null, dana.location, dana.now(), Closing())
+        assertEquals(seen, map.markers.single { it.user == "hen" }.place)
+        assertEquals(share.place, map.target)
+        assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), assertIs<MapHead.Toward>(map.head).away)
+        assertEquals(share.place, map.people.first { it.user == "hen" }.place)
+        val strip = LocationBanner.of("hen", dana.location, dana.now())!!
+        assertEquals(seen, strip.markers.single { it.user == "hen" }.place)
+        assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), strip.nearest?.away)
+        val bubble = LocationBubble.of(dana.chat("hen").single(), dana.location, dana.now())!!
+        assertEquals(seen, bubble.place)
+        assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), assertIs<BubbleLine.Away>(bubble.line).away)
+        // He stops: she is told at once, and his face stands.
+        hen.at(spot(14.0, speed = 0f))
+        advanceTimeBy(1_100)
+        assertEquals(before + 1, server.count { it.place != null })
+        val stood = dana.location.others("hen", dana.now()).single()
+        near(0.5, spot(14.0), Glide.of(stood, dana.now() + 5_000))
+        hen.controller.stopLocation("dana")
+        advanceTimeBy(1_000)
+        near(0.5, spot(14.0), LocationBubble.of(dana.chat("hen").single(), dana.location, dana.now())!!.place)
+    }
+
+    @Test
+    fun theNewestPieceOfALongPathComesFirst() = two { server, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana", 60)
+        advanceTimeBy(2_000)
+        val id = hen.chat("dana").single().id
+        hen.store.paths.merge(id, (1..2_500).map { spot(it * 2.0).copy(at = hen.now() - 760_000L + it * 300L) })
+        dana.controller.locationMap("hen")
+        advanceTimeBy(5_000)
+        val pieces = server.accepted.mapNotNull(server::contentOf).mapNotNull { it.path }
+        assertEquals(3, pieces.size)
+        assertTrue(pieces.zipWithNext().all { (a, b) -> a.after == b.upTo && a.places.toPlaces().first().at > b.places.toPlaces().last().at })
+        assertEquals(0L, pieces.last().after)
+        assertEquals(hen.store.paths.path(id).map { it.at }, dana.store.paths.path(id).map { it.at })
+        assertEquals(pieces.first().upTo, dana.store.paths.wholeTo(id))
+        assertEquals(pieces.first().upTo, hen.store.paths.givenTo(id), "one to one, the whole chat has it")
+    }
+
+    /** Hen shares live and stands: how his phone's place is needed after [seconds] of a place each second. */
+    private suspend fun TestScope.stand(hen: PlacePhone, seconds: Int, metres: Double = 0.0) = repeat(seconds) {
+        hen.at(spot(metres, accuracy = 5f, speed = 0f))
+        advanceTimeBy(1_000)
+    }
+
+    @Test
+    fun standingStillMyPlaceIsReadAndSavedOnceAMinuteUntilIMove() = two { server, hen, dana ->
+        val rest = PlaceNeed(60_000, rest = true)
+        hen.at(spot(0.0, accuracy = 5f, speed = 0f))
+        hen.send("dana", 60)
+        advanceTimeBy(1_000)
+        val id = hen.chat("dana").single().id
+        stand(hen, 40)
+        assertEquals(PlaceNeed(1_000), hen.location.need, "a phone that couldn't tell when it moves never rests")
+        hen.messaging.location.wakes(true)
+        assertEquals(rest, hen.location.need)
+        // Five minutes: a vague place each, and one that another app read between.
+        val saved = hen.store.paths.path(id).size
+        val told = server.count { it.place != null }
+        repeat(5) {
+            advanceTimeBy(20_000)
+            hen.at(spot(15.0, accuracy = 40f))
+            advanceTimeBy(40_000)
+            hen.at(spot(20.0, accuracy = 40f))
+        }
+        advanceTimeBy(100)
+        assertEquals(rest, hen.location.need)
+        assertEquals(5, hen.store.paths.path(id).size - saved)
+        near(0.1, spot(0.0), hen.location.here)
+        assertEquals(5f, hen.location.here?.accuracy, "the one I came to rest with")
+        assertTrue(server.count { it.place != null } - told in 4..6, "a sign of life each minute")
+        assertTrue(dana.now() - dana.location.shares.getValue(id).heardAt < LocationRules.FRESH_MS)
+        // She opens the map: each second again, also standing; closed, he rests again after half a minute of it.
+        dana.controller.locationMap("hen")
+        advanceTimeBy(500)
+        assertEquals(PlaceNeed(1_000), hen.location.need)
+        stand(hen, 10)
+        dana.controller.locationMap(null)
+        stand(hen, 25)
+        assertEquals(rest, hen.location.need)
+        // The sensor says he moves: at once each second, and until then he stood there.
+        advanceTimeBy(50_000)
+        hen.messaging.location.moves()
+        assertEquals(PlaceNeed(1_000), hen.location.need)
+        val moved = hen.now()
+        assertEquals(moved, hen.store.paths.path(id).last().at)
+        advanceTimeBy(8_000)
+        repeat(20) {
+            hen.at(spot(10.0 + it * 1.4, speed = 1.4f, heading = 0f))
+            advanceTimeBy(1_000)
+        }
+        assertEquals(PlaceNeed(1_000), hen.location.need)
+        assertTrue(SharePath("", hen.store.paths.path(id)).parts.none { it.gap }, "he was there all along")
+        // At rest again, and a place elsewhere wakes it with no word of the sensor.
+        stand(hen, 32, 40.0)
+        assertEquals(rest, hen.location.need)
+        advanceTimeBy(30_000)
+        hen.at(spot(140.0, accuracy = 20f))
+        runCurrent()
+        assertEquals(PlaceNeed(1_000), hen.location.need)
+        stand(hen, 32, 140.0)
+        assertEquals(rest, hen.location.need)
+        advanceTimeBy(30_000)
+        hen.controller.stopLocation("dana")
+        runCurrent()
+        assertEquals(PlaceNeed(), hen.location.need)
+        assertEquals(hen.now(), hen.store.paths.path(id).last().at, "until its end")
+    }
+
+    @Test
+    fun noRestWhileAShareCountsDownInTheSamePlace() = two { _, hen, dana ->
+        hen.messaging.location.wakes(true)
+        hen.at(spot(0.0, speed = 0f))
+        dana.at(spot(10.0, speed = 0f))
+        hen.send("dana", 60)
+        dana.send("hen", 60)
+        repeat(60) {
+            hen.at(spot(0.0, speed = 0f))
+            dana.at(spot(10.0, speed = 0f))
+            advanceTimeBy(1_000)
+        }
+        assertEquals(PlaceNeed(1_000), hen.location.need)
+        hen.controller.keepLocationGoing("dana")
+        runCurrent()
+        assertTrue(hen.location.need.rest)
     }
 
     @Test

@@ -58,8 +58,11 @@ object LocationRules {
     /** While I share live my place is read, and kept in my path, this often, whoever looks (2026-12-31, hen: "save it each second"). */
     const val SAVED_MS = 1_000L
 
-    // Places go this often: every second while watched, every 5 s while moving (5 m at least), else a heartbeat.
+    // Places go this often: every second while watched, else when I am not where the others think ([Glide.differs]), and a heartbeat.
     const val WATCHED_MS = 1_000L
+    const val CHANGED_MS = 3_000L
+
+    /** While others share and I look, my own place is read this often. */
     const val MOVING_MS = 5_000L
     const val MOVED_M = 5.0
     const val REST_MS = 60_000L
@@ -108,9 +111,9 @@ object LocationRules {
         val passed = now - lastAt
         // The clock that asks ticks each second, a little early at times.
         if (watched) return passed >= WATCHED_MS - 100
-        if (passed >= REST_MS) return true
-        // Places come about every five seconds too: one a little early isn't left for the next.
-        return passed >= MOVING_MS - 500 && Geo.metres(last, here) >= MOVED_M
+        // Standing still my place is read once a minute: one a little early isn't left for the next.
+        if (passed >= REST_MS - 5_000) return true
+        return passed >= CHANGED_MS - 100 && Glide.differs(last, here)
     }
 
     /** How close [a] and [b] are; null where either is too vague to say. */
@@ -146,8 +149,22 @@ object LocationRules {
         return if (longer.size <= most) longer else longer.filterIndexed { i, _ -> i % 2 == 0 || i == longer.lastIndex }
     }
 
-    /** The way along a whole [path], for the open map. */
-    fun way(path: List<Place>): List<TrailPoint> = path.fold(emptyList()) { way, place -> trail(way, place, WAY_MOST) }
+    /**
+     * The way along a whole [path], for the open map: its points are counted from the place of [from] to both sides, so
+     * those already drawn stay where they are when older places come in before them.
+     */
+    fun way(path: List<Place>, from: Long): DrawnWay {
+        val before = path.takeWhile { it.at <= from }.asReversed().fold(emptyList<TrailPoint>()) { way, place -> trail(way, place, WAY_MOST) }.asReversed()
+        val after = path.drop(path.indexOfFirst { it.at > from }.let { if (it < 0) path.size else it })
+        return after.fold(DrawnWay(before, (before.size - 1).coerceAtLeast(0), from), ::on)
+    }
+
+    /** [way] with my newest [place] on it. */
+    fun on(way: DrawnWay, place: Place): DrawnWay {
+        val points = trail(way.points, place, WAY_MOST)
+        // Thinned: half as many points before it.
+        return if (points === way.points) way else way.copy(points = points, anchor = if (points.size <= way.points.size) (way.anchor + 1) / 2 else way.anchor)
+    }
 
     /**
      * My newest message of [messages] when Keep sharing stands under it at [now]: a location sent from this phone in the

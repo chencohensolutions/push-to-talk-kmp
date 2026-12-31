@@ -87,6 +87,22 @@ internal class PathBook(private val store: SecureStore) {
     /** Until when this phone has the path of [id] whole, as its own phone keeps it; 0: not asked yet. */
     fun wholeTo(id: String): Long = lock.locked { store.get(Spaces.LOCATION_PATHS, "$id/$WHOLE")?.decodeToString()?.toLongOrNull() ?: 0L }
 
+    /**
+     * All of [id]'s path after [from] until [to] is here. The pieces come the newest first, so what is whole moves on
+     * once those before it are here; they are remembered till then, over a restart too.
+     */
+    fun came(id: String, from: Long, to: Long) = lock.locked {
+        val had = store.get(Spaces.LOCATION_PATHS, "$id/$CAME")?.decodeToString().orEmpty()
+        val waiting = had.split(',').mapNotNull { span -> span.split('-').mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }?.let { it[0] to it[1] } } + (from to to)
+        val was = wholeTo(id)
+        var whole = was
+        for ((a, b) in waiting.sortedBy { it.first }) if (a <= whole) whole = maxOf(whole, b)
+        if (whole > was) setWholeTo(id, whole)
+        val left = waiting.filter { it.first > whole }.distinct().joinToString(",") { "${it.first}-${it.second}" }
+        if (left == had) return@locked
+        if (left.isEmpty()) store.remove(Spaces.LOCATION_PATHS, "$id/$CAME") else store.put(Spaces.LOCATION_PATHS, "$id/$CAME", left.encodeToByteArray())
+    }
+
     fun setWholeTo(id: String, at: Long) = lock.locked { store.put(Spaces.LOCATION_PATHS, "$id/$WHOLE", at.toString().encodeToByteArray()) }
 
     /** Until when everyone in the chat was sent the path of my share [id]; 0: nothing went to all of them. */
@@ -163,6 +179,7 @@ internal class PathBook(private val store: SecureStore) {
         const val SAVE_EVERY_MS = 5_000L
         private const val PIECE = "p"
         private const val WHOLE = "whole"
+        private const val CAME = "came"
         private const val MEETS = "meets"
         private const val GIVEN = "given"
         private const val OWED = "owed"

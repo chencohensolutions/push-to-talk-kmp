@@ -169,6 +169,45 @@ class SavedPathsTest {
     }
 
     @Test
+    fun whoStoodStillHasNoGap() {
+        // A walk, seven minutes on a bench with a place a minute (a little late each), and on.
+        val places = (0..60).map { at(it, it * 1.4, speed = 1.4f) } + (1..7).map { at(60 + it * 62, 84.0, speed = 0f) } + (1..60).map { at(500 + it, 84.0 + it * 1.4, speed = 1.4f) }
+        val path = SharePath("dana", places)
+        assertTrue(path.parts.none { it.gap }, "${path.parts.map { it.gap }}")
+        assertEquals(168.0, path.metres, 8.0)
+        assertEquals(5, path.averageKmh)
+        assertEquals(0L, path.at(noon + 150_000)!!.quietMs)
+        assertEquals(0, path.at(noon + 150_000)!!.speedKmh)
+        // Its end, still standing: known for the minute until the next, and a little.
+        val bench = SharePath("dana", places.take(63))
+        assertEquals(0L, bench.at(places[62].at + 90_000)!!.quietMs)
+        assertEquals(110_000L, bench.at(places[62].at + 110_000)!!.quietMs)
+        // Elsewhere after a minute, or here but long after: not known.
+        assertTrue(SharePath.gap(at(0, 0.0), at(61, 30.0)))
+        assertTrue(SharePath.gap(at(0, 0.0), at(200, 0.0)))
+        assertFalse(SharePath.gap(at(0, 0.0), at(60, 900.0)))
+    }
+
+    @Test
+    fun piecesInAnyOrderAreWholeOnceNoneIsMissing() {
+        val store = MemoryStore()
+        val book = PathBook(store)
+        book.came("a", 2_000, 3_000)
+        book.came("a", 1_000, 2_000)
+        assertEquals(0, book.wholeTo("a"))
+        // Another process goes on.
+        val again = PathBook(store)
+        again.came("a", 0, 1_000)
+        assertEquals(3_000, again.wholeTo("a"))
+        assertEquals(1, store.keys(Spaces.LOCATION_PATHS).size, "nothing is remembered any more")
+        // From an older app, the oldest first; and one that came twice.
+        again.came("a", 3_000, 4_000)
+        again.came("a", 3_000, 4_000)
+        again.came("a", 5_000, 6_000)
+        assertEquals(4_000, again.wholeTo("a"))
+    }
+
+    @Test
     fun aMomentIsBetweenTwoPlaces() {
         // 10 s standing (the fix wanders 3 m), 100 s at 5 m/s, two minutes unheard, then 100 m on.
         val places = (0..10).map { at(it, if (it % 2 == 0) 0.0 else 3.0, speed = 0f) } + (1..20).map { at(10 + it * 5, it * 25.0, speed = 5f) } + at(230, 700.0) + at(240, 800.0)
@@ -275,8 +314,8 @@ class SavedPathsTest {
 
     @Test
     fun aBubblesLineHasOnlyWhatIsSeen() {
-        // Two hours of standing, heard of every two minutes with the fix wandering, then a walk of 1 km.
-        val places = (0 until 60).map { at(it * 120, if (it % 2 == 0) 0.0 else 3.0) } + (0..1000).map { at(7200 + it, it.toDouble(), speed = 1f) }
+        // Hours of standing, heard of every four minutes with the fix wandering, then a walk of 1 km.
+        val places = (0 until 60).map { at(it * 240, if (it % 2 == 0) 0.0 else 3.0) } + (0..1000).map { at(14_400 + it, it.toDouble(), speed = 1f) }
         val parts = SharePath("", places).parts
         val world = PlacesMap(SharePath.corners(listOf(SharePath("", places))), 900f, 480f, 40f, 120f, 12f, 120.0).sight.world
         val thin = BubblePaths.thin(parts, world)

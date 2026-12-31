@@ -156,6 +156,11 @@ internal class LocationSharing(
     private var asking = false
     private var asker: Job? = null
 
+    /** Whether I stand still, when my place was last kept, and whether this phone has a motion sensor to end the rest. */
+    private val stillness = Stillness()
+    private var savedAt = 0L
+    private var wakes = false
+
     private var ticker: Job? = null
     private var looker: Job? = null
     private var watcher: Job? = null
@@ -176,12 +181,42 @@ internal class LocationSharing(
         val front = link.front()
         return when {
             s.finding.isNotEmpty() || s.sharpening.isNotEmpty() || s.map != null || asking -> PlaceNeed(1_000)
+            resting(s) -> PlaceNeed(LocationRules.REST_MS, rest = true)
             s.mine.isNotEmpty() -> PlaceNeed(LocationRules.SAVED_MS)
             front && s.shares.values.any { !it.mine && it.until > now } -> PlaceNeed(LocationRules.MOVING_MS)
             // In the back only while their places come (the connection is open there).
             !front && s.shares.values.any { !it.mine && it.until > now && now - it.heardAt < LocationRules.FRESH_MS } -> PlaceNeed(LocationRules.NEAR_EVERY_MS, back = true)
             else -> PlaceNeed()
         }
+    }
+
+    /**
+     * I share and stand still: my place is read once a minute, until I move. Not while anyone looks at the map or I am in a
+     * meeting, nor while a share counts down in the same place, which goes by fresh places.
+     */
+    private fun resting(s: LocationState): Boolean =
+        wakes && stillness.still && s.mine.isNotEmpty() && s.finding.isEmpty() && s.sharpening.isEmpty() && s.map == null && !asking &&
+            s.mine.values.none { it.sameSince > 0 || watched(it.chat) || s.meets[it.chat]?.on == true }
+
+    /** This phone has a sensor that says when it begins to move ([moves]); without one my place is read each second all along. */
+    fun wakes(on: Boolean) {
+        wakes = on
+        set { it }
+    }
+
+    /** The phone's motion sensor: it moves. My place is read each second again; until now I stood where I was. */
+    fun moves() {
+        if (resting(_state.value)) stood()
+        stillness.moves()
+        set { it }
+    }
+
+    /** I stood still until now: my paths say so. */
+    private fun stood() {
+        val now = link.now()
+        val here = _state.value.here ?: return
+        for (share in _state.value.mine.values.toList()) walked(share.id, here.copy(at = now, speed = 0f, heading = null))
+        savedAt = now
     }
 
     /** While others share, what is needed of this phone is looked at again now and then: their places stop coming, their time ends. */
@@ -395,6 +430,7 @@ internal class LocationSharing(
 
     private fun end(chat: String, why: StopWhy) {
         val share = _state.value.mine[chat] ?: return
+        if (resting(_state.value)) stood()
         val last = _state.value.shares[share.id]
         val now = link.now()
         drop(chat)
@@ -503,17 +539,25 @@ internal class LocationSharing(
 
     // ---- this phone's place ----
 
-    /** Where this phone is, as the platform just read it. */
-    fun here(place: Place) {
+    /** Where this phone is, as the platform just [read] it. */
+    fun here(read: Place) {
         val had = _state.value.here
-        if (had != null && place.at < had.at) return
+        if (had != null && read.at < had.at) return
         val now = link.now()
+        val rested = resting(_state.value)
+        stillness.take(read, slow = rested)
+        val rests = rested && stillness.still
+        // Read at low power it is vaguer than the one I came to rest with, and says only that I am there still.
+        val place = if (rests && had != null && had.accuracy > 0 && (read.accuracy <= 0 || read.accuracy >= had.accuracy)) had.copy(at = read.at, speed = 0f, heading = null) else read
         set { s ->
             val ids = s.mine.values.mapTo(HashSet()) { it.id }
             s.copy(here = place, shares = if (ids.isEmpty()) s.shares else s.shares.mapValues { (id, o) -> if (id in ids) o.copy(place = place, trail = LocationRules.trail(o.trail, place), heardAt = now) else o })
         }
-        // Each fix, also those that don't go out: this phone has the path whole.
-        for (share in _state.value.mine.values.toList()) walked(share.id, place)
+        // Each fix, also those that don't go out: this phone has the path whole. Resting, one a minute, though other apps' come between.
+        if (!rests || place.at - savedAt >= LocationRules.REST_MS - 5_000) {
+            for (share in _state.value.mine.values.toList()) walked(share.id, place)
+            savedAt = place.at
+        }
         sayNear()
         // Now, not at the next second: a phone asleep in a pocket wakes for its place alone.
         for (chat in _state.value.mine.keys.toList()) tick(chat)
@@ -568,7 +612,8 @@ internal class LocationSharing(
     /** The way of live share [id] is drawn from its whole path while its chat's map is open. */
     private fun drawWay(id: String) {
         if (_state.value.map == null || _state.value.shares[id]?.chat != _state.value.map) return
-        val way = LocationRules.way(link.paths.path(id))
+        val path = link.paths.path(id)
+        val way = LocationRules.way(path, _state.value.ways[id]?.from ?: path.lastOrNull()?.at ?: return)
         set { it.copy(ways = it.ways + (id to way)) }
     }
 
@@ -580,7 +625,7 @@ internal class LocationSharing(
         link.paths.add(id, place, if (mine) link.now() else null)
         _state.value.ways[id]?.let { way ->
             if (place.at < (_state.value.shares[id]?.place?.at ?: 0)) drawWay(id)
-            else set { it.copy(ways = it.ways + (id to LocationRules.trail(way, place, LocationRules.WAY_MOST))) }
+            else set { it.copy(ways = it.ways + (id to LocationRules.on(way, place))) }
         }
         val shown = _state.value.paths[id] ?: return
         val last = shown.lastOrNull()
@@ -657,7 +702,8 @@ internal class LocationSharing(
         if (!answering.add(key)) return
         scope.launch {
             try {
-                sendPath(message.user, if (mine) "" else user, ask.id, ask.after, location.over(link.now()))
+                // The newest first: their map shows how I came here, and then from further and further back.
+                sendPath(message.user, if (mine) "" else user, ask.id, ask.after, location.over(link.now()), newestFirst = true)
             } finally {
                 answering -= key
             }
@@ -668,23 +714,33 @@ internal class LocationSharing(
      * What came after [from] of the path of my share [id], over at [over] (0: live), in pieces: to [user], or ("") to
      * everyone in [chat]. False: not all of it went.
      */
-    private suspend fun sendPath(chat: String, user: String, id: String, from: Long, over: Long): Boolean {
+    private suspend fun sendPath(chat: String, user: String, id: String, from: Long, over: Long, newestFirst: Boolean = false): Boolean {
         // One to one, what goes to them goes to the whole chat.
         val everyone = user.isEmpty() || Group.idOf(chat) == null
-        val pieces = link.paths.path(id).filter { it.at > from }.chunked(IN_MESSAGE).ifEmpty { listOf(emptyList()) }
-        var after = from
+        var pieces = link.paths.path(id).filter { it.at > from }.chunked(IN_MESSAGE).ifEmpty { listOf(emptyList()) }.let { all ->
+            var after = from
+            all.mapIndexed { i, piece ->
+                val last = piece.lastOrNull()?.at ?: after
+                // Over, there is nothing more to ask for after this.
+                val upTo = if (i < all.lastIndex) last else maxOf(last, over)
+                PathContent(id, after, upTo, PlacesContent.of(piece)).also { after = upTo }
+            }
+        }
+        val whole = pieces.last().upTo
+        if (newestFirst) pieces = pieces.asReversed()
         for ((i, piece) in pieces.withIndex()) {
-            val last = piece.lastOrNull()?.at ?: after
-            // Over, there is nothing more to ask for after this.
-            val upTo = if (i < pieces.lastIndex) last else maxOf(last, over)
-            if (!link.tellPath(chat, user, PathContent(id, after, upTo, PlacesContent.of(piece), if (i == 0) link.paths.meets(id) else emptyList()))) return false
-            val given = link.paths.givenTo(id)
-            if (everyone && after <= given && upTo > given) link.paths.setGivenTo(id, upTo)
-            after = upTo
+            if (!link.tellPath(chat, user, if (i == 0) piece.copy(meets = link.paths.meets(id)) else piece)) return false
+            if (everyone) given(id, piece.after, if (i == pieces.lastIndex) whole else piece.upTo)
             // Deleted for everyone meanwhile.
             if (link.message(id)?.deleted == true) return false
         }
         return true
+    }
+
+    /** Everyone in the chat was sent my share [id]'s path after [from] until [to]. */
+    private fun given(id: String, from: Long, to: Long) {
+        val given = link.paths.givenTo(id)
+        if (from <= given && to > given) link.paths.setGivenTo(id, to)
     }
 
     /**
@@ -713,15 +769,13 @@ internal class LocationSharing(
         link.paths.merge(content.id, places)
         link.paths.addMeets(content.id, content.meets)
         pieceAt[content.id] = link.now()
-        // With a piece missing before it, this one is kept but the rest is asked for again.
-        val whole = link.paths.wholeTo(content.id)
-        if (content.after <= whole && content.upTo > whole) link.paths.setWholeTo(content.id, content.upTo)
+        link.paths.came(content.id, content.after, content.upTo)
         if (places.isNotEmpty() || content.meets.isNotEmpty()) came(content.id)
     }
 
     /** More of [id]'s path is here: whatever shows it is drawn anew, once for pieces that come one after the other. */
     private fun came(id: String) {
-        coming[id]?.cancel()
+        if (coming[id]?.isActive == true) return
         coming[id] = scope.launch {
             delay(CAME_MS)
             coming.remove(id)

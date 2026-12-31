@@ -4,6 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -21,18 +25,34 @@ import java.util.concurrent.Executor
  * Reads where this phone is, only while the shared rules need it and as often as they say ([PlaceNeed]; docs/screens/location.md):
  * a location being sent, a live share of mine, someone's live share beside me. As Film live's reader (ui/film/FilmSite.kt)
  * it asks Android alone, and nothing when location isn't allowed; it never asks for it.
+ *
+ * While I share and stand still ([PlaceNeed.rest]) it is one place a minute at low power, and Android's significant-motion
+ * sensor, which needs no permission and works with the screen off, says when I begin to move. It takes some steps or a
+ * moment's ride for that, and then tells once. A phone without it is read each second all along.
  */
 class LocationReader private constructor(private val app: TalkApp) : LocationListener {
     private val manager = app.getSystemService(LocationManager::class.java)
     private val executor: Executor = app.mainExecutor
     private var everyMs = 0L
     private var needed = PlaceNeed()
+    private var resting = false
+    private val sensors = app.getSystemService(SensorManager::class.java)
+    private val motion: Sensor? = sensors?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+
+    /** Tells once, on the main thread, and is off then. */
+    private val moved = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent?) {
+            app.scope.launch { runCatching { locationMoves(app) } }
+        }
+    }
 
     @SuppressLint("MissingPermission") // Asked just above each use.
     private fun follow(need: PlaceNeed) {
         needed = need
         val every = if (need.everyMs > 0 && allowed(app) && (!need.back || always())) need.everyMs else 0L
-        if (every == everyMs) return
+        val rest = need.rest && every > 0
+        if (every == everyMs && rest == resting) return
+        if (rest != resting) watchMotion(rest)
         runCatching {
             if (every == 0L) {
                 manager.removeUpdates(this)
@@ -43,9 +63,23 @@ class LocationReader private constructor(private val app: TalkApp) : LocationLis
             // What the phone knows already: a place younger than two minutes may go at once.
             if (everyMs == 0L) manager.getLastKnownLocation(from)?.let(::onLocationChanged)
             // Asked again with the same listener, the new pace takes the old one's place.
-            manager.requestLocationUpdates(from, LocationRequest.Builder(every).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), executor, this)
+            val request = LocationRequest.Builder(every).setQuality(if (rest) LocationRequest.QUALITY_BALANCED_POWER_ACCURACY else LocationRequest.QUALITY_HIGH_ACCURACY)
+                // Resting, one that another app asked for tells of a move sooner, for free.
+                .apply { if (rest) setMinUpdateIntervalMillis(1_000) }
+            manager.requestLocationUpdates(from, request.build(), executor, this)
             everyMs = every
         }.onFailure { Log.w("TalkLocation", "no place: ${it.message}") }
+    }
+
+    private fun watchMotion(on: Boolean) {
+        resting = on
+        val sensor = motion ?: return
+        if (!on) sensors?.cancelTriggerSensor(moved, sensor)
+        else if (sensors?.requestTriggerSensor(moved, sensor) != true) {
+            // It can't tell when I move: no rest, then.
+            Log.w("TalkLocation", "no motion sensor")
+            app.scope.launch { runCatching { locationWakes(app, false) } }
+        }
     }
 
     override fun onLocationChanged(location: Location) {
@@ -76,6 +110,7 @@ class LocationReader private constructor(private val app: TalkApp) : LocationLis
             val reader = LocationReader(app)
             only = reader
             app.scope.launch {
+                if (reader.motion != null) runCatching { locationWakes(app, true) }
                 locationState(app).map { it.need }.distinctUntilChanged().collect { need -> withContext(Dispatchers.Main) { reader.follow(need) } }
             }
         }

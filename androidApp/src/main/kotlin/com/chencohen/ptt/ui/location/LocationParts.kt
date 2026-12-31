@@ -296,7 +296,8 @@ internal fun LocationContent(message: TextMessage) {
                 val drawn = if (bubble.live || bubble.ended) bubble.place else bubble.place.copy(accuracy = accuracy)
                 PlacesDrawing(
                     // (Ended with no path kept here: its last place, in colour as any other.)
-                    markers = listOf(MapMarker(user, drawn, bubble.trail, live = true)), width = wide, height = high,
+                    // Live, it moves through each second as on the big map.
+                    markers = listOf(MapMarker(user, drawn, bubble.trail, live = true)).let { if (bubble.live) gliding(it) else it }, width = wide, height = high,
                     face = BUBBLE_FACE, top = BUBBLE_TOP, bottom = BUBBLE_BOTTOM, least = maxOf(BUBBLE_LEAST_M, drawn.accuracy * 3.0),
                     whole = true, scale = false,
                 )
