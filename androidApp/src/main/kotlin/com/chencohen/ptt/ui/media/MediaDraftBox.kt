@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +58,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.asImageBitmap
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.ChatShape
 import com.chencohen.ptt.media.PictureChoice
 import com.chencohen.ptt.media.PictureGroups
 import com.chencohen.ptt.messaging.AttachmentContent
@@ -76,6 +78,12 @@ class MediaDraft(
     /** Opens crop and focus on picture [itemId] of [messageId] (2026-11-28, hen); null: not offered. */
     val crop: ((messageId: String, itemId: String) -> Unit)? = null,
 )
+
+/**
+ * The one picture of a draft in the box's drawing, from [top] to [bottom] of it in pixels: whole there and a square in the
+ * chat (ChatShape). On its way it is cut, not squashed: [fromTop] of what goes, goes at its top.
+ */
+internal class DraftCut(val top: Int, val bottom: Int, val fromTop: Float)
 
 /**
  * The writing bubble with pictures in it (2026-11-28, hen: "the image should be 100% width and the textbox should be
@@ -103,19 +111,19 @@ internal fun MediaDraftBox(
     words: String = "",
     wordsTaken: () -> Unit = {},
     wordsBack: (String) -> Unit = {},
-    /** Send: a picture of the box as drawn and where it is, so it flies into the chat as its message (2026-11-28, hen). */
-    fly: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    /** Send: a picture of the box as drawn, where it is, and its picture the chat will cut, so it flies into the chat as its message (2026-11-28, hen). */
+    fly: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect, DraftCut?) -> Unit = { _, _, _ -> },
 ) {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Send sends them whole, caption or none, and the whole box flies into the chat (2026-12-03, hen: Send with the box
     // empty used to send the pictures first and leave the caption box open, "i need to tap send again ... this is a bug").
-    fun sendNow(flies: Boolean, action: () -> Unit) {
+    fun sendNow(flies: Boolean, cut: DraftCut?, action: () -> Unit) {
         val at = bounds
         if (!flies || at == null) return action()
         scope.launch {
-            runCatching { layer.toImageBitmap() }.getOrNull()?.let { fly(it, at) }
+            runCatching { layer.toImageBitmap() }.getOrNull()?.let { fly(it, at, cut) }
             action()
         }
     }
@@ -160,6 +168,16 @@ internal fun MediaDraftBox(
     var fits by remember { mutableStateOf<Float?>(null) }
     val maxPictures = (fits ?: guess).coerceAtLeast(MIN_PICTURES).dp
     val scroll = rememberScrollState()
+    var picturesTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // One picture alone, taller here than its square in the chat: what it loses on its way there.
+    fun cut(): DraftCut? {
+        val item = items.singleOrNull()?.second?.takeIf { it.kind != MediaKind.FILE && it.id != writingAbove && texts[it.id].isNullOrEmpty() } ?: return null
+        val at = bounds ?: return null
+        val focusY = item.crop?.focusInCrop?.second ?: 0.5f
+        val fromTop = ChatShape.cutFromTop(at.width / ChatShape.own(item), at.width / ChatShape.of(item), focusY, scroll.value.toFloat(), picturesPx.toFloat()) ?: return null
+        val top = (picturesTop - at.top).toInt()
+        return if (top < 0) null else DraftCut(top, top + picturesPx, fromTop)
+    }
     val width = bubbleMaxWidth()
     // Edge to edge: out through the side margins the writing area keeps (as the pictures in the chat).
     // On the chat's own colour, so the messages it rises over don't show through it (2026-12-11, hen: "the message
@@ -187,7 +205,7 @@ internal fun MediaDraftBox(
             if (taken != null) Text(taken, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = takenLines(items.map { it.second }), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Column(
-            Modifier.fillMaxWidth().heightIn(max = maxPictures).onSizeChanged { picturesPx = it.height }.verticalScroll(scroll),
+            Modifier.fillMaxWidth().heightIn(max = maxPictures).onSizeChanged { picturesPx = it.height }.onGloballyPositioned { picturesTop = it.positionInWindow().y }.verticalScroll(scroll),
         ) {
             items.forEachIndexed { index, (message, item) ->
                 // As on the message it becomes: what changed from the picture above, in a strip above it.
@@ -221,7 +239,7 @@ internal fun MediaDraftBox(
                 var tall by remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
                 Box(Modifier.onPlaced { top = it.positionInParent().y; tall = it.size.height.toFloat() }) {
                     when (item.kind) {
-                        MediaKind.IMAGE, MediaKind.VIDEO -> Picture(message, item, preview, select = null) {}
+                        MediaKind.IMAGE, MediaKind.VIDEO -> Picture(message, item, preview, select = null, whole = true) {}
                         else -> Text(item.name, color = LibraryColors.OnBackground, style = LibraryType.Message, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                     }
                     // Aa, crop and ✕ together in its top corner, held at the top of what shows of it while it scrolls
@@ -304,7 +322,7 @@ internal fun MediaDraftBox(
                 )
             }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true) { draft.send(caption.text, removed, texts, choices) } },
+                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true, cut()) { draft.send(caption.text, removed, texts, choices) } },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, stringResource(R.string.media_draft_send), tint = Color.White, modifier = Modifier.size(20.dp))

@@ -117,7 +117,7 @@ object PictureGroups {
         choices[item.id]?.let { item.copy(together = it.together, togetherAt = it.togetherAt, mainAt = it.mainAt) } ?: item
     }
 
-    /** A small picture's width over its height: its own shape as the chat draws it, so far as a row of them bears it. */
+    /** A small picture's width over its height: its own shape (not the chat's square, ChatShape), so far as a row of them bears it. */
     fun smallShape(item: AttachmentContent): Float =
         if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(SMALL_NARROWEST, SMALL_WIDEST) else 1f
 

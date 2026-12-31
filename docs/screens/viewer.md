@@ -7,7 +7,8 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   was sent; "2 / 5" when the message has several pictures or videos, which a swipe moves between.
 - **Out of the chat and back into it.** The picture grows from where it sits in the chat to fill the screen while the
   black comes up behind it, in one move (300 ms); back shrinks it into the same place (the chat stays drawn under the
-  viewer, so it is there to shrink into). Opened from elsewhere, it simply fades in.
+  viewer, so it is there to shrink into). One the chat cuts to a square (2026-12-31) opens out from that square to all of it, never
+  squashed, a video too, and closes back into it. Opened from elsewhere, it simply fades in.
 - **Pictures taken close together** ([conversation.md](conversation.md), "Pictures taken close together are one"; 2026-12-31, hen: "choose
   the main image that will be shown"). A swipe here turns the chat's group under it too, so back shrinks into the picture
   left. On my own message a star beside "3 / 5" (`viewer-show-first`) makes this one show first for everyone; on the one that does, it is filled.

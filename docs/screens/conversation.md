@@ -1181,7 +1181,7 @@ new-replies pill, a live draft and a burst's line.
 ## Shared pictures, videos and files (2026-11-28, hen; being built)
 
 `ui/media/MediaInChat.kt`. Each picture or video is as wide as the screen (out through the chat's side padding), in
-its own shape (kept between 0.4 and 3 wide to high), drawn from its JPEG XL preview made for this screen's width,
+its shape there ("A tall one is a square", below), drawn from its JPEG XL preview made for this screen's width,
 between two half bubbles a bubble's widest on the sender's side in their bubble's colour (2026-11-28, hen; mock
 `mockups/share-media/picture-sender.png`, option A). It is lifted off the chat by a soft shadow (2026-12-22, hen: "add
 shadow behind the image in chat screen so it will feel lifted above the chat"; `ui/media/PictureLift.kt`): 16 dp under it
@@ -1243,6 +1243,17 @@ nothing moves when it comes. In a message of several, the same long press puts a
 phone had opens nothing any more ("can the peer download it again because he have the key"). A message's last one goes
 by deleting the message.
 
+**A tall one is a square** (2026-12-31, hen: "i think image should be seen as cropped to square in the messages by default unless its
+wider than square or it is manually cropped. sometimes when image or video is portrait mode it is too tall to grasp in one
+screen"; `media/ChatShape.kt`, shared). A picture or video taller than a square is drawn as a square, cut around its point of
+interest, or its middle. A square or a wider one keeps its shape (no wider than 3 to 1). One trimmed in crop and focus keeps the
+shape it was given, tall too (no narrower than 0.4 to 1); a point of interest set with nothing trimmed only says what the square
+keeps. It is how each phone draws, nothing is sent, so messages from before are squares too. The same everywhere the
+chat shows one at the screen's width: alone, in a group's frame, in a thread's latest part, in an opened card and on the message's page. A
+clip plays in the square cut as its first frame is, its controls right under it. Whole as before: the viewer, which grows out of the square and shrinks
+back into it ([viewer.md](viewer.md)), the draft, the floating chat's small picture, the strip's small ones, and films of Film live. As a
+draft with one tall picture is sent, the picture in the flying box is cut to its square on the way, not squashed (`DraftCut`).
+
 **Pictures taken close together are one** (2026-12-31, hen: "i want to be able to group images in a message so i could swipe left
 or right between images, images will be group automatically if they within 2 minutes each other, I want to be able to
 choose the main image that will be shown", then "the group is if the images is taken 2 minutes apart"; mock
@@ -1252,11 +1263,11 @@ to end. Taken, not sent. A picture that doesn't know when it was taken, a video,
 video plays in its place with its own controls), and nothing groups across messages. Drawn by
 `ui/media/PicturesTogether.kt`, inside `MediaItemPart`:
 
-- **The big one.** A group takes one picture's place, in its main picture's shape; the others are cut to that frame
+- **The big one.** A group takes one picture's place, in its main picture's shape in the chat (so a square at the tallest, unless that one was trimmed by hand); the others are cut to that frame
   around their point of interest, so nothing under it moves as it turns. A swipe turns to the next (mirrored in
   Hebrew), a tap opens the viewer. A swipe on it answers nothing: Reply is in the menu of its small picture. The words
   above the picture are the shown one's own.
-- **The strip**, in the bubble under it: small pictures, all 45 dp high and each as wide as its own shape as the chat draws it, between half
+- **The strip**, in the bubble under it: small pictures, all 45 dp high and each as wide as its own shape (not the chat's square), between half
   and 2.2 times that (`PictureGroups.smallShape`; 2026-12-31, hen: "the images thumbnails is fixed height with variable
   width to respect the image aspect ratio"; 9 dp corners, 5 dp apart), the shown one with a white
   edge, the others at 60%, a star on the main one, a small reply mark on those with replies. A tap shows that one. It scrolls when they
@@ -1353,7 +1364,7 @@ document, kept readable). What is picked is shared in this chat at once, and no 
 Pictures in the writing bubble each have Aa (words above it), crop (teal once set) and ✕ (take it out) together in their
 top end corner, held at the top of what shows of the picture while the draft scrolls (2026-11-28, hen: "keep the x and
 crop and text button in view, at the same top corner"). Crop opens crop and focus (docs/screens/viewer.md, "Crop and focus") on the draft's pictures; their previews are made again before Send.
-A picture in the chat is drawn at its composition's shape, cut around its point of interest.
+A picture trimmed there is drawn in the chat at the shape it was given; one with only a point of interest set, cut around it.
 
 On the seam between two pictures of the draft is a small round link (2026-12-31, hen: "i want to be able to set it also before sending
 the message"): teal while the two will be one group in the chat, an outline with a broken link while not; a tap turns it. It is in the middle, or at the
@@ -1504,7 +1515,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   and times, `ChatRows.foldTray`). **Opened** (the pill), in one 300 ms FastOutSlowIn move driven by one progress
   (hen, 19:56: "every object should move from collapse to expand in straight line with ease"): the picture grows on
   straight lines to the message's own full-width picture (2026-12-07 21:00, hen: "when expanded the image is full width
-  as the original thread"): the whole screen's width, the picture's own shape (`pictureRatio`), the same crop, focus and
+  as the original thread"): the whole screen's width, the picture's shape in the chat (`pictureRatio`: a tall one is a square), the same crop, focus and
   drawn image, its corners 10→0 dp, its top where the card's top was; the title and time slide down under it (the
   picture is placed last, so the words pass under it, never over); the first replies slide down with them; the later replies, with a divider over
   each later part saying when it came (a tap goes down to that part), come out from under the foot, starting where the

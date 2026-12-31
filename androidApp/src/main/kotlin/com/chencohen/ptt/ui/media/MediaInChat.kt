@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,7 @@ import com.chencohen.ptt.ui.contacts.liveCaret
 import com.chencohen.ptt.ui.contacts.LiveTime
 import com.chencohen.ptt.ui.contacts.myMiddleBubble
 import com.chencohen.ptt.R
+import com.chencohen.ptt.media.ChatShape
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.MediaKind
 import com.chencohen.ptt.messaging.MessageStatus
@@ -73,6 +75,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
 /**
  * Out to the screen's edges through the chat's side padding ([side] each side; 2026-11-27, hen: pictures as wide as
@@ -111,16 +114,26 @@ internal class PictureBounds(val whole: androidx.compose.ui.geometry.Rect, val v
  */
 internal val pictureOwner = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
-private fun pictureBoundsOf(coords: androidx.compose.ui.layout.LayoutCoordinates) = PictureBounds(
-    androidx.compose.ui.geometry.Rect(coords.positionInWindow(), androidx.compose.ui.geometry.Size(coords.size.width.toFloat(), coords.size.height.toFloat())),
-    coords.boundsInWindow(),
-)
-
-/** The same for [item] cut to a frame of another shape: all of it, also what the frame cuts off. */
-private fun cutBoundsOf(coords: androidx.compose.ui.layout.LayoutCoordinates, item: AttachmentContent): PictureBounds {
+/** Where all of [item] lies in a frame of [width] by [height] it fills, cut around its point of interest. */
+private fun coverOf(item: AttachmentContent, width: Int, height: Int): com.chencohen.ptt.media.PictureGroups.Cover {
     val shape = if (item.width > 0 && item.height > 0) item.shownWidth.toFloat() / item.shownHeight else 1f
     val focus = item.crop?.focusInCrop ?: (0.5f to 0.5f)
-    val whole = com.chencohen.ptt.media.PictureGroups.cover(coords.size.width.toFloat(), coords.size.height.toFloat(), shape, focus.first, focus.second)
+    return com.chencohen.ptt.media.PictureGroups.cover(width.toFloat(), height.toFloat(), shape, focus.first, focus.second)
+}
+
+/**
+ * Fills its box with [item]'s own shape, cut to the box as its picture is: a video's view stretches what it plays to
+ * itself, so in the chat's square an upright one has to be as tall as it is.
+ */
+private fun Modifier.cutAs(item: AttachmentContent): Modifier = this.fillMaxSize().clipToBounds().layout { measurable, constraints ->
+    val whole = coverOf(item, constraints.maxWidth, constraints.maxHeight)
+    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(whole.width.roundToInt().coerceAtLeast(1), whole.height.roundToInt().coerceAtLeast(1)))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(whole.left.roundToInt(), whole.top.roundToInt()) }
+}
+
+/** Where [item] drawn in [coords] lies: all of it, also what its frame there cuts off, so the viewer grows out of it unsquashed. */
+private fun cutBoundsOf(coords: androidx.compose.ui.layout.LayoutCoordinates, item: AttachmentContent): PictureBounds {
+    val whole = coverOf(item, coords.size.width, coords.size.height)
     val at = coords.positionInWindow()
     return PictureBounds(
         androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(at.x + whole.left, at.y + whole.top), androidx.compose.ui.geometry.Size(whole.width, whole.height)),
@@ -283,7 +296,7 @@ internal fun PrefetchPictures(list: androidx.compose.foundation.lazy.LazyListSta
 
 /**
  * Shared pictures, videos and files in the chat (2026-11-28, hen; docs/screens/conversation.md, "Shared pictures"):
- * each picture or video as wide as the screen, its own shape, between two half bubbles on the sender's side, in their
+ * each picture or video as wide as the screen, in its shape there (ChatShape), between two half bubbles on the sender's side, in their
  * bubble's colour. The top one says who sent them in a group (theirs), else when they were taken; the bottom one holds
  * the caption and the time, and on mine moves as my text bubbles do (dashed while it goes, the dashes growing as its
  * previews upload, whole on the server, filled once every phone has it). A file is a row in the same frame. The preview comes from what the phone
@@ -905,10 +918,10 @@ internal fun askedPart(item: AttachmentContent, width: Int, height: Int): Pair<a
     return androidx.compose.ui.unit.IntOffset(x, y) to androidx.compose.ui.unit.IntSize(w, h)
 }
 
-/** [cut]: it fills the box it is given, of another shape, cut around its point of interest (one of a group in the main one's frame). */
+/** [cut]: it fills the box it is given, of another shape, cut around its point of interest (one of a group in the main one's frame). [whole]: its own shape, however tall (the draft). */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun Picture(message: TextMessage, item: AttachmentContent, preview: suspend (String, String) -> ByteArray?, select: (() -> Unit)?, words: (() -> Unit)? = null, remove: (() -> Unit)? = null, clip: ClipPlay? = null, cut: Boolean = false, onClick: () -> Unit) {
+internal fun Picture(message: TextMessage, item: AttachmentContent, preview: suspend (String, String) -> ByteArray?, select: (() -> Unit)?, words: (() -> Unit)? = null, remove: (() -> Unit)? = null, clip: ClipPlay? = null, cut: Boolean = false, whole: Boolean = false, onClick: () -> Unit) {
     val key = "${message.id}/${item.id}"
     val spot = remember(key) { PictureSpot(key) }
     val drawnAs = drawnKey(message.id, item)
@@ -919,15 +932,15 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
         loadPicture(message.id, item, preview)?.let { value = it }
     }
     // Its composition (2026-11-28, hen): the part of the original the sender kept, cut around their point of interest
-    // where this box is another shape.
-    val ratio = if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(0.4f, 3f) else 1f
+    // where this box is another shape: a square for a tall one (ChatShape).
+    val ratio = if (whole) ChatShape.own(item) else ChatShape.of(item)
     val focus = item.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
     val label = stringResource(if (item.kind == MediaKind.VIDEO) R.string.media_video else R.string.media_picture)
     Box(
         (if (cut) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(ratio)).underPicture(bitmap)
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
-            .onGloballyPositioned { if (it.isAttached) spot.placed(if (cut) cutBoundsOf(it, item) else pictureBoundsOf(it)) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
+            .onGloballyPositioned { if (it.isAttached) spot.placed(cutBoundsOf(it, item)) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
         bitmap?.let { b ->
             // A crop someone asked for that the sender's phone hasn't drawn yet (2026-11-29, hen: anyone in the chat
@@ -1337,14 +1350,14 @@ private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: St
     if (on.ended && (last.value == 0f || lastPicture != null)) androidx.compose.runtime.SideEffect { on.away = true }
     if (on.ended && last.value == 0f) return
     lastPicture?.takeIf { on.ended }?.let {
-        Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().alpha(last.value), contentScale = ContentScale.FillBounds)
+        Image(remember(it) { it.asImageBitmap() }, null, Modifier.cutAs(item).alpha(last.value), contentScale = ContentScale.FillBounds)
         return
     }
     androidx.compose.runtime.key(player) {
         androidx.compose.ui.viewinterop.AndroidView(
             // Taken away at its end, it is put in again.
             factory = { (view.parent as? android.view.ViewGroup)?.removeView(view); view },
-            modifier = Modifier.fillMaxSize().alpha(if (on.shown) last.value else 0f),
+            modifier = Modifier.cutAs(item).alpha(if (on.shown) last.value else 0f),
         )
     }
 }
@@ -1417,7 +1430,7 @@ private fun FileRow(item: AttachmentContent, onClick: () -> Unit) {
 /** Picture [itemId]'s shape in the chat (width over height), as [Picture] draws it at the screen's width. */
 internal fun pictureRatio(message: com.chencohen.ptt.messaging.TextMessage, itemId: String): Float {
     val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return 1f
-    return if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(0.4f, 3f) else 1f
+    return ChatShape.of(item)
 }
 
 /**
@@ -1440,7 +1453,7 @@ internal fun FoldPicture(message: com.chencohen.ptt.messaging.TextMessage, itemI
     val spot = remember(message.id, item.id) { PictureSpot("${message.id}/${item.id}") }
     Box(
         modifier.underPicture(bitmap)
-            .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
+            .onGloballyPositioned { if (it.isAttached) spot.placed(cutBoundsOf(it, item)) }
             .clickable(role = androidx.compose.ui.semantics.Role.Image) { spot.claim(); open() },
     ) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
@@ -1466,7 +1479,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
         drawn.get(key)?.let { value = it; return@produceState }
         loadPicture(message.id, item, preview)?.let { value = it }
     }
-    val ratio = if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(0.4f, 3f) else 1f
+    val ratio = ChatShape.of(item)
     val focus = item.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
     // The viewer grows out of this drawing when it is the one tapped, as out of the message's own (hen: "it should
@@ -1474,7 +1487,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
     val spot = remember(message.id, item.id) { PictureSpot("${message.id}/${item.id}") }
     Box(
         modifier.fillMaxWidth().aspectRatio(ratio).underPicture(bitmap)
-            .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
+            .onGloballyPositioned { if (it.isAttached) spot.placed(cutBoundsOf(it, item)) }
             .clickable { spot.claim(); open() },
     ) {
         HdrWindow(bitmap?.hasGainmap() == true)
