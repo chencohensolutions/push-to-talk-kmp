@@ -37,6 +37,7 @@ object RecommendedSettings {
             writeOutPushes = d.writeOutPushes,
             pushWords = d.pushWords,
             enterSends = d.enterSends,
+            squares = d.squares,
             speechLanguage = d.speechLanguage,
             softRing = d.softRing,
             softMessage = d.softMessage,

@@ -218,6 +218,11 @@ class MessagingController internal constructor(
         scope.launch { done(withContext(work) { runCatching { messaging.showFirst(messageId, itemId) }.getOrDefault(false) }) }
     }
 
+    /** Picture or video [itemId] of my message [messageId] shown as a [square] or whole, for everyone; [done]: whether it is, on the main thread. */
+    fun setSquare(messageId: String, itemId: String, square: Boolean, done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.setSquare(messageId, itemId, square) }.getOrDefault(false) }) }
+    }
+
     /**
      * Pictures of my message [messageId] joined with the one before them (true) or set apart from it, by item id, for
      * everyone; [done]: whether they are, on the main thread.

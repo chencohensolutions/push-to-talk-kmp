@@ -602,7 +602,7 @@
     <string name="clip_play">Play</string>
     <string name="clip_stop">Stop</string>
     <string name="settings_talk_title">Talk</string>
-    <string name="settings_talk_body">Hearing, talking, writing, buttons, voice as text</string>
+    <string name="settings_talk_body">Hearing, talking, writing, pictures, buttons, voice as text</string>
     <string name="stay_title">Talk is connected</string>
     <string name="stay_body">Talk plays and answers with the screen off</string>
     <string name="stay_channel">Stay connected</string>
@@ -1234,6 +1234,11 @@
     <string name="media_shows_first">Shows first</string>
     <string name="media_first_done">Shown first for everyone</string>
     <string name="media_first_failed">The first picture didn\'t change: no network</string>
+    <!-- A picture or video in the chat: cut to a square (crop_square says "Square"), or whole. -->
+    <string name="media_whole">Whole</string>
+    <string name="media_square_done">Shown as a square for everyone</string>
+    <string name="media_whole_done">Shown whole for everyone</string>
+    <string name="media_shape_failed">The shape didn\'t change: no network</string>
     <!-- Which pictures of a message are one group, swiped between; the seams between them joined or split by hand. -->
     <string name="media_group_pictures">Group pictures</string>
     <string name="media_group_note">Tap a link to join two pictures or set them apart.</string>
@@ -1913,6 +1918,9 @@
     <string name="talk_enter_sends">Enter sends the message</string>
     <string name="talk_enter_sends_on">The keyboard\'s Enter key sends, and the button in the text box starts a new line.</string>
     <string name="talk_enter_sends_off">The keyboard\'s Enter key starts a new line, and the button in the text box sends.</string>
+    <string name="talk_section_chat">In the chat</string>
+    <string name="talk_squares">Pictures and videos as squares</string>
+    <string name="talk_squares_body">Tall and wide ones are cut to their middle square. Where the sender chose Square or Whole, or cropped it, that wins.</string>
     <string name="talk_section_text">Voice as text</string>
     <string name="speech_language_phone_value">Phone’s language (%1$s)</string>
     <string name="speech_models_none">None on this phone yet</string>

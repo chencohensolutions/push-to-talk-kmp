@@ -75,7 +75,7 @@ class CropSquareTest {
         fun cutOff(crop: CropContent?): Float {
             val item = AttachmentContent(id = "a", width = 3000, height = 4000, crop = crop)
             val (x, y) = item.crop?.focusInCrop ?: (0.5f to 0.5f)
-            return PictureGroups.cover(300f * ChatShape.of(item), 300f, item.shownWidth.toFloat() / item.shownHeight, x, y).also { assertEquals(300f, it.width); assertEquals(400f, it.height) }.top
+            return PictureGroups.cover(300f * ChatShape.of(item, squares = true), 300f, item.shownWidth.toFloat() / item.shownHeight, x, y).also { assertEquals(300f, it.width); assertEquals(400f, it.height) }.top
         }
         assertEquals(-50f, cutOff(null), 0.01f)
         assertEquals(0f, cutOff(CropContent(focusX = 5_000, focusY = 0, hasFocus = true)), 0.01f)

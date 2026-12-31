@@ -63,6 +63,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.GallerySave
 import com.chencohen.ptt.media.OriginalState
+import com.chencohen.ptt.media.ChatShape
 import com.chencohen.ptt.media.PictureGroups
 import com.chencohen.ptt.media.ViewerQuality
 import com.chencohen.ptt.messaging.AttachmentContent
@@ -123,6 +124,8 @@ internal fun MediaViewer(
     comments: Boolean = false,
     /** My message: this picture shows first among those taken close to it, for everyone (PictureGroups); null: not mine. */
     showFirst: ((itemId: String) -> Unit)? = null,
+    /** My message: this one is a square in the chat, or whole, for everyone (ChatShape); null: not mine. */
+    setSquare: ((itemId: String, square: Boolean) -> Unit)? = null,
 ) {
     VideoAutoplay.Covered()
     val media = message.media ?: return back()
@@ -371,6 +374,14 @@ internal fun MediaViewer(
                 val main = media.items[together.main].id == item.id
                 Box(Modifier.size(48.dp).clip(CircleShape).testTag("viewer-show-first").clickable(enabled = !main) { showFirst(item.id) }, contentAlignment = Alignment.Center) {
                     Icon(if (main) LibraryIcons.StarFilled else LibraryIcons.Star, stringResource(if (main) R.string.media_shows_first else R.string.media_show_first), tint = Color.White)
+                }
+            }
+            // A square or whole in the chat (2026-12-31, hen: "make the auto crop to square in the center of the image optional"),
+            // the draft's button without its word: the bar has no room for it.
+            if (setSquare != null && item != null && ChatShape.canChoose(item)) {
+                val square = ChatShape.isSquare(item, LocalSquares.current)
+                Box(Modifier.size(48.dp).clip(CircleShape).testTag("viewer-square").clickable { setSquare(item.id, !square) }, contentAlignment = Alignment.Center) {
+                    ShapePill(item, square, words = false)
                 }
             }
             // Crop and focus (2026-11-28, hen: "edit the composition after message sent"), on anyone's picture in the chat

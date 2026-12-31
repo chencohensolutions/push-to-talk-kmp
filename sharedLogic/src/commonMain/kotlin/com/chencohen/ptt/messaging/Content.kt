@@ -448,6 +448,13 @@ data class AttachmentContent(
     @ProtoNumber(26) val together: Int = BY_TIME,
     /** When [together] was chosen, ms since 1970; 0: never. The latest wins. */
     @ProtoNumber(27) val togetherAt: Long = 0,
+    /**
+     * How its sender wants it in the chat (2026-12-31, hen: "make the auto crop to square in the center of the image optional";
+     * ChatShape): [BY_PHONE] as each phone's own switch says, [SQUARE] or [WHOLE] for everyone. An older app doesn't know it.
+     */
+    @ProtoNumber(28) val shape: Int = BY_PHONE,
+    /** When [shape] was chosen, ms since 1970; 0: never. The latest wins. */
+    @ProtoNumber(29) val shapeAt: Long = 0,
 ) {
     /** The composition the previews on this phone show (null: the whole picture). */
     val drawnCrop: CropContent? get() = if (previewCrop != null) previewCrop.clean() else crop
@@ -474,10 +481,17 @@ data class AttachmentContent(
         lonE7 == other.lonE7 && hasPlace == other.hasPlace && previews == other.previews && poster == other.poster &&
         originDevice == other.originDevice && thumb.contentEquals(other.thumb) && text == other.text &&
         crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live && mainAt == other.mainAt &&
-        together == other.together && togetherAt == other.togetherAt
+        together == other.together && togetherAt == other.togetherAt && shape == other.shape && shapeAt == other.shapeAt
     override fun hashCode(): Int = id.hashCode()
 
     companion object {
+        /** [shape]: as each phone's switch says (its sender chose nothing). */
+        const val BY_PHONE = 0
+        /** [shape]: the largest square in it. */
+        const val SQUARE = 1
+        /** [shape]: its own shape. */
+        const val WHOLE = 2
+
         /** [together]. */
         const val BY_TIME = 0
         const val JOINED = 1

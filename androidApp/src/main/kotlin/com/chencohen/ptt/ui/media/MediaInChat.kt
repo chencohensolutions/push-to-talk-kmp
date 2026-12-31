@@ -73,6 +73,9 @@ import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.collectAsState
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
@@ -113,6 +116,18 @@ internal class PictureBounds(val whole: androidx.compose.ui.geometry.Rect, val v
  * should transition exactly as original image is opened"). Only it writes [pictureBounds] while it is claimed.
  */
 internal val pictureOwner = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+/** This phone's switch, Settings › Talk › Pictures and videos as squares (ChatShape), for the pictures of a chat: only what draws one reads it. */
+internal val LocalSquares = androidx.compose.runtime.compositionLocalOf { true }
+
+/** The switch [LocalSquares] carries, as it is now, for a chat in any window. */
+@Composable
+internal fun rememberSquares(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val flow = remember(context) { com.chencohen.ptt.messagingState(context) }
+    val on by remember(flow) { flow.map { it.talkSettings.squares }.distinctUntilChanged() }.collectAsState(remember(flow) { flow.value.talkSettings.squares })
+    return on
+}
 
 /** Where all of [item] lies in a frame of [width] by [height] it fills, cut around its point of interest. */
 private fun coverOf(item: AttachmentContent, width: Int, height: Int): com.chencohen.ptt.media.PictureGroups.Cover {
@@ -932,8 +947,8 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
         loadPicture(message.id, item, preview)?.let { value = it }
     }
     // Its composition (2026-11-28, hen): the part of the original the sender kept, cut around their point of interest
-    // where this box is another shape: a square for a tall one (ChatShape).
-    val ratio = if (whole) ChatShape.own(item) else ChatShape.of(item)
+    // where this box is another shape: a square, mostly (ChatShape).
+    val ratio = if (whole) ChatShape.own(item) else ChatShape.of(item, LocalSquares.current)
     val focus = item.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
     val label = stringResource(if (item.kind == MediaKind.VIDEO) R.string.media_video else R.string.media_picture)
@@ -1428,9 +1443,10 @@ private fun FileRow(item: AttachmentContent, onClick: () -> Unit) {
 }
 
 /** Picture [itemId]'s shape in the chat (width over height), as [Picture] draws it at the screen's width. */
+@Composable
 internal fun pictureRatio(message: com.chencohen.ptt.messaging.TextMessage, itemId: String): Float {
     val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return 1f
-    return ChatShape.of(item)
+    return ChatShape.of(item, LocalSquares.current)
 }
 
 /**
@@ -1479,7 +1495,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
         drawn.get(key)?.let { value = it; return@produceState }
         loadPicture(message.id, item, preview)?.let { value = it }
     }
-    val ratio = ChatShape.of(item)
+    val ratio = ChatShape.of(item, LocalSquares.current)
     val focus = item.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
     // The viewer grows out of this drawing when it is the one tapped, as out of the message's own (hen: "it should

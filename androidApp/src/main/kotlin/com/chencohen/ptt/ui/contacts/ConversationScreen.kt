@@ -4766,7 +4766,8 @@ internal fun flightOffset(box: androidx.compose.ui.geometry.Rect, origin: androi
 
 /**
  * The drawing of a draft as it flies ([shot]), as low as it is given: what is over and under its picture stays as it was,
- * and the picture is cut to the room left between them ([cut]), down to the square the chat shows.
+ * and the picture is cut to the room left between them ([cut]), to the square the chat shows: a tall one from its top and
+ * bottom, a wide one from its sides as it grows.
  */
 private class CutPainter(private val shot: androidx.compose.ui.graphics.ImageBitmap, private val cut: com.chencohen.ptt.ui.media.DraftCut) : androidx.compose.ui.graphics.painter.Painter() {
     override val intrinsicSize get() = androidx.compose.ui.geometry.Size(shot.width.toFloat(), shot.height.toFloat())
@@ -4775,17 +4776,19 @@ private class CutPainter(private val shot: androidx.compose.ui.graphics.ImageBit
         val scale = size.width / shot.width
         val top = (cut.top * scale).toInt()
         val bottom = (size.height - (shot.height - cut.bottom) * scale).toInt().coerceAtLeast(top)
-        fun piece(from: Int, high: Int, at: Int, to: Int) {
+        fun piece(from: Int, high: Int, at: Int, to: Int, left: Int = 0, wide: Int = shot.width) {
             if (high <= 0 || to <= at) return
             drawImage(
-                shot, srcOffset = androidx.compose.ui.unit.IntOffset(0, from), srcSize = androidx.compose.ui.unit.IntSize(shot.width, high),
+                shot, srcOffset = androidx.compose.ui.unit.IntOffset(left, from), srcSize = androidx.compose.ui.unit.IntSize(wide, high),
                 dstOffset = androidx.compose.ui.unit.IntOffset(0, at), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), to - at),
             )
         }
         piece(0, cut.top, 0, top)
         val all = cut.bottom - cut.top
-        val high = ((bottom - top) / scale).toInt().coerceIn(0, all)
-        piece(cut.top + ((all - high) * cut.fromTop).toInt(), high, top, bottom)
+        val room = (bottom - top) / scale
+        val high = room.toInt().coerceIn(0, all)
+        val wide = (shot.width * com.chencohen.ptt.media.ChatShape.acrossAt(room, all.toFloat())).toInt().coerceIn(1, shot.width)
+        piece(cut.top + ((all - high) * cut.fromTop).toInt(), high, top, bottom, ((shot.width - wide) * cut.fromLeft).toInt(), wide)
         piece(cut.bottom, shot.height - cut.bottom, bottom, size.height.toInt())
     }
 }

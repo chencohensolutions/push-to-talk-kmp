@@ -7,11 +7,15 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   was sent; "2 / 5" when the message has several pictures or videos, which a swipe moves between.
 - **Out of the chat and back into it.** The picture grows from where it sits in the chat to fill the screen while the
   black comes up behind it, in one move (300 ms); back shrinks it into the same place (the chat stays drawn under the
-  viewer, so it is there to shrink into). One the chat cuts to a square (2026-12-31) opens out from that square to all of it, never
+  viewer, so it is there to shrink into). One the chat cuts to a square (2026-12-31), tall or wide, opens out from that square to all of it, never
   squashed, a video too, and closes back into it. Opened from elsewhere, it simply fades in.
 - **Pictures taken close together** ([conversation.md](conversation.md), "Pictures taken close together are one"; 2026-12-31, hen: "choose
   the main image that will be shown"). A swipe here turns the chat's group under it too, so back shrinks into the picture
   left. On my own message a star beside "3 / 5" (`viewer-show-first`) makes this one show first for everyone; on the one that does, it is filled.
+- **A square in the chat, or whole** ([conversation.md](conversation.md), "A square, unless chosen otherwise"; 2026-12-31, hen: "make the auto
+  crop to square in the center of the image optional"). On my own message, beside the star (`viewer-square`): the draft's pill without its word, white with a small square
+  when the chat cuts it to one, dark with an outline of its own way up when it is whole. A tap turns it for everyone, and a note says so. Videos
+  have it too; one that is square anyway, cropped by hand or a live film doesn't. The viewer itself always shows all of it.
 - **All of the message, small** (2026-12-31, hen: "when opening an image in a message show the strip of every images or videos in the message";
   `ViewerStrip`). With two or more pictures and videos, a strip of all of them, in their order, whichever group they are in, is at the bottom of the bars
   over their shade, under a video's controls; the original's pill moves up clear of it. It is the chat's strip

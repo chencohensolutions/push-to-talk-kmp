@@ -1181,7 +1181,7 @@ new-replies pill, a live draft and a burst's line.
 ## Shared pictures, videos and files (2026-11-28, hen; being built)
 
 `ui/media/MediaInChat.kt`. Each picture or video is as wide as the screen (out through the chat's side padding), in
-its shape there ("A tall one is a square", below), drawn from its JPEG XL preview made for this screen's width,
+its shape there ("A square, unless chosen otherwise", below), drawn from its JPEG XL preview made for this screen's width,
 between two half bubbles a bubble's widest on the sender's side in their bubble's colour (2026-11-28, hen; mock
 `mockups/share-media/picture-sender.png`, option A). It is lifted off the chat by a soft shadow (2026-12-22, hen: "add
 shadow behind the image in chat screen so it will feel lifted above the chat"; `ui/media/PictureLift.kt`): 16 dp under it
@@ -1243,17 +1243,34 @@ nothing moves when it comes. In a message of several, the same long press puts a
 phone had opens nothing any more ("can the peer download it again because he have the key"). A message's last one goes
 by deleting the message.
 
-**A tall one is a square** (2026-12-31, hen: "i think image should be seen as cropped to square in the messages by default unless its
-wider than square or it is manually cropped. sometimes when image or video is portrait mode it is too tall to grasp in one
-screen"; `media/ChatShape.kt`, shared). A picture or video taller than a square is drawn as a square, cut around its point of
-interest when its sender set one in crop and focus, else around its middle: the largest square there is (hen: "centered in the image or video as
-much bigger as can fit the image"); the app never sets a point by itself. A square or a wider one keeps its shape (no wider than 3 to 1). One trimmed in crop and focus keeps the
-shape it was given, tall too (no narrower than 0.4 to 1); a point of interest set with nothing trimmed only says what the square
-keeps. It is how each phone draws, nothing is sent, so messages from before are squares too. The same everywhere the
-chat shows one at the screen's width: alone, in a group's frame, in a thread's latest part, in an opened card and on the message's page. A
-clip plays in the square cut as its first frame is, its controls right under it. Whole as before: the viewer, which grows out of the square and shrinks
-back into it ([viewer.md](viewer.md)), the draft, the floating chat's small picture, the strip's small ones, and films of Film live. As a
-draft with one tall picture is sent, the picture in the flying box is cut to its square on the way, not squashed (`DraftCut`).
+**A square, unless chosen otherwise** (2026-12-31, hen: "i think image should be seen as cropped to square in the messages by
+default unless its wider than square or it is manually cropped. sometimes when image or video is portrait mode it is too tall to
+grasp in one screen", then "make the auto crop to square in the center of the image optional", "also make it for width images,
+everything should fallback to square by default", "unless manualy setted full image or different crop"; mock
+`picture-groups/square-optional.png`; `media/ChatShape.kt`, shared). What decides, the strongest first:
+
+1. **A crop made by hand** in crop and focus, its 1:1 too: the shape it was given (no narrower than 0.4 to 1, no wider than 3 to 1).
+2. **Its sender's choice**, Square or Whole, for everyone. Whole is its own shape, within the same limits.
+3. **This phone's switch**, Settings › Talk › Pictures and videos as squares (`TalkSettings.squares`, on by default;
+   [settings.md](settings.md)), where the sender chose nothing, so for messages from before too. On: a square, whether it is tall or wide. Off: whole.
+
+The square is the largest there is (hen: "centered in the image or video as much bigger as can fit the image"), around the middle, or
+as near as it can be to the point of interest its sender set in crop and focus; a point alone, with nothing trimmed, is no crop, and the app never sets one by
+itself. Films of Film live always keep their own shape.
+
+- *Where*: wherever the chat shows one at the screen's width: alone, in a group's frame, in a thread's latest part, in an opened
+  card and on the message's page. A clip plays in the square cut as its first frame is, its controls right under it. Whole as
+  before: the viewer, which grows out of the square and shrinks back into it ([viewer.md](viewer.md)), the draft, the floating chat's
+  small picture, the strip's small ones and Group pictures.
+- *Choosing before sending*: the pill on it in the draft ("Writing a caption first"). Nothing tapped is sent as nothing chosen, so each phone's switch decides.
+- *After*: on my own message, the same button in the viewer's bar. A note says "Shown as a square for everyone" or "Shown whole
+  for everyone", or that the shape didn't change without network. Not offered on one that is a square anyway, was cropped by hand, or is a live film.
+- *On the wire*: `AttachmentContent.shape` (field 28: 0 nothing chosen, 1 square, 2 whole) and `shapeAt` (29, when it was chosen; the latest
+  wins). They go with the message, and after it in a quiet edit of the item (`MediaSharing.setSquare`), only by the message's writer; an
+  older app sees an edit that changes nothing, and its own edits take nothing back.
+- *Sending one*: the picture in the flying box is cut on the way, not squashed (`DraftCut`): a tall one loses its top and bottom, a
+  wide one grows to its square and loses its sides. Only a draft of one picture; several fly as they are.
+- Test tags: `draft-square-<item>`, `viewer-square`, `talk-squares`.
 
 **Pictures taken close together are one** (2026-12-31, hen: "i want to be able to group images in a message so i could swipe left
 or right between images, images will be group automatically if they within 2 minutes each other, I want to be able to
@@ -1264,7 +1281,7 @@ to end. Taken, not sent. A picture that doesn't know when it was taken, a video,
 video plays in its place with its own controls), and nothing groups across messages. Drawn by
 `ui/media/PicturesTogether.kt`, inside `MediaItemPart`:
 
-- **The big one.** A group takes one picture's place, in its main picture's shape in the chat (so a square at the tallest, unless that one was trimmed by hand); the others are cut to that frame
+- **The big one.** A group takes one picture's place, in its main picture's shape in the chat (so a square, unless that one was cropped by hand or is whole); the others are cut to that frame
   around their point of interest, so nothing under it moves as it turns. A swipe turns to the next (mirrored in
   Hebrew), a tap opens the viewer. A swipe on it answers nothing: Reply is in the menu of its small picture. The words
   above the picture are the shown one's own.
@@ -1376,6 +1393,12 @@ On the seam between two pictures of the draft is a small round link (2026-12-31,
 the message"): teal while the two will be one group in the chat, an outline with a broken link while not; a tap turns it. It is in the middle, or at the
 start side when words or a changed place stand between them. A picture in a group has a star before Aa too: the one that shows first
 is filled, a tap chooses another ("Pictures taken close together are one"; `PictureChoice`, sent with the draft).
+
+A picture or video that isn't square has a pill before its ✕ (`ShapePill`; 2026-12-31, hen: "make the auto crop to square in the center of the image
+optional"): white with a small square, **Square**, when the chat will cut it to one, or dark with a small outline of its own way up, **Whole**. A tap turns it, for
+everyone; until then it shows what this phone's switch gives ("A square, unless chosen otherwise"). The draft always shows all of the picture: while it is Square, what falls outside the
+square is dimmed and the square has a thin dashed line round it. In a tall one the buttons sit inside the square; a wide one's square is too
+narrow for them, so they stay in the picture's corner. One cropped by hand has no pill: its crop decides.
 
 The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"): the
 phone's own camera opens for one photo, and OK brings it into the draft (it opened again after each until Back, until
@@ -1521,7 +1544,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   and times, `ChatRows.foldTray`). **Opened** (the pill), in one 300 ms FastOutSlowIn move driven by one progress
   (hen, 19:56: "every object should move from collapse to expand in straight line with ease"): the picture grows on
   straight lines to the message's own full-width picture (2026-12-07 21:00, hen: "when expanded the image is full width
-  as the original thread"): the whole screen's width, the picture's shape in the chat (`pictureRatio`: a tall one is a square), the same crop, focus and
+  as the original thread"): the whole screen's width, the picture's shape in the chat (`pictureRatio`: mostly a square), the same crop, focus and
   drawn image, its corners 10→0 dp, its top where the card's top was; the title and time slide down under it (the
   picture is placed last, so the words pass under it, never over); the first replies slide down with them; the later replies, with a divider over
   each later part saying when it came (a tap goes down to that part), come out from under the foot, starting where the

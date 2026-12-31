@@ -830,7 +830,7 @@ internal class MediaSharing(
         // Only its words above it (2026-11-28, hen: "add text to each image" after sending), a video's too.
         if (edit.previews.map { it.blob } == item.previews.map { it.blob }) {
             val words = edit.text.take(MAX_CAPTION)
-            // Or that it shows first now ([showFirst]), or its seam ([group]); an edit from an app that doesn't know of it takes nothing back.
+            // Or that it shows first now ([showFirst]), its seam ([group]) or its shape ([setSquare]); an edit from an app that doesn't know of it takes nothing back.
             val now = item.copy(text = words).choicesOf(edit)
             if (now == item) return false
             store.putMessage(message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) now else it })))
@@ -857,10 +857,11 @@ internal class MediaSharing(
         return true
     }
 
-    /** This item with the later of its own and [edit]'s main picture and seam: an app that knows of neither takes nothing back. */
+    /** This item with the later of its own and [edit]'s main picture, seam and shape: an app that knows of none takes nothing back. */
     private fun AttachmentContent.choicesOf(edit: AttachmentContent): AttachmentContent = copy(
         mainAt = maxOf(mainAt, edit.mainAt),
         together = if (edit.togetherAt > togetherAt) edit.together else together, togetherAt = maxOf(togetherAt, edit.togetherAt),
+        shape = if (edit.shapeAt > shapeAt) edit.shape else shape, shapeAt = maxOf(shapeAt, edit.shapeAt),
     )
 
     /** Pictures of [message] joined or set apart by its sender ([Messaging] checks that it is). */
@@ -952,6 +953,36 @@ internal class MediaSharing(
         val latest = store.message(messageId)?.takeIf { !it.deleted } ?: return false
         val items = latest.media?.items ?: return false
         store.putMessage(latest.copy(media = latest.media.copy(items = items.map { if (it.id == itemId) it.copy(mainAt = chosen.mainAt) else it })))
+        publish()
+        return true
+    }
+
+    /**
+     * Picture or video [itemId] of my message [messageId] shown as a [square] or whole in the chat, for everyone (2026-12-31,
+     * hen: "make the auto crop to square in the center of the image optional"; [ChatShape]): a quiet edit, as [showFirst] is.
+     * False: not mine, gone, not one to choose for, or the chat couldn't be told (it is then as it was here too).
+     */
+    suspend fun setSquare(messageId: String, itemId: String, square: Boolean): Boolean {
+        val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted } ?: return false
+        val before = message.media?.items?.firstOrNull { it.id == itemId } ?: return false
+        if (!ChatShape.canChoose(before)) return false
+        val chosen = ChatShape.choose(listOf(before), itemId, square, now()).single()
+        if (chosen == before) return true
+        // Not sent yet: the message goes with it.
+        if (message.status != MessageStatus.PENDING && message.status != MessageStatus.FAILED) {
+            try {
+                send(message.user, Content(edit = EditContent(messageId, editedAt = now(), item = chosen)), PushKind.SYNC, "")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("TalkMedia: the shape of $messageId/$itemId not sent: $e")
+                return false
+            }
+        }
+        // As it is by now.
+        val latest = store.message(messageId)?.takeIf { !it.deleted } ?: return false
+        val items = latest.media?.items ?: return false
+        store.putMessage(latest.copy(media = latest.media.copy(items = items.map { if (it.id == itemId) it.copy(shape = chosen.shape, shapeAt = chosen.shapeAt) else it })))
         publish()
         return true
     }
@@ -1317,6 +1348,7 @@ internal class MediaSharing(
         fun keyed(part: PartContent, kind: MediaCrypto.Part) = part.copy(key = keyOf(item, part, kind), growing = false)
         return item.copy(
             id = itemId, text = "", originDevice = 0, key = ByteArray(0), mainAt = 0, together = AttachmentContent.BY_TIME, togetherAt = 0,
+            shape = AttachmentContent.BY_PHONE, shapeAt = 0,
             previews = item.previews.map { keyed(it, MediaCrypto.Part.PREVIEW) },
             poster = item.poster?.let { keyed(it, MediaCrypto.Part.POSTER) },
             clip = item.clip?.let { keyed(it, MediaCrypto.Part.CLIP) },
