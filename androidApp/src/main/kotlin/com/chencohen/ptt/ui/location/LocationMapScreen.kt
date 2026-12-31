@@ -76,6 +76,9 @@ import com.chencohen.ptt.location.Closing
 import com.chencohen.ptt.location.Compass
 import com.chencohen.ptt.location.Geo
 import com.chencohen.ptt.location.LocationMapView
+import com.chencohen.ptt.location.MapCard
+import com.chencohen.ptt.location.MapCardLine
+import com.chencohen.ptt.location.MapDrawer
 import com.chencohen.ptt.location.MapHead
 import com.chencohen.ptt.location.MapMarker
 import com.chencohen.ptt.location.MapPerson
@@ -95,7 +98,6 @@ import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.ui.style.LibraryType
-import com.chencohen.ptt.ui.style.navigationBarRoom
 import com.chencohen.ptt.ui.style.statusBarRoom
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -124,9 +126,17 @@ internal fun LocationMapScreen(
     openPaths: () -> Unit,
     /** A group's members' own colours, by user: their ways to the meeting point. */
     hues: Map<String, Int>,
+    /** The chat under it. */
+    drawer: MapDrawerState,
+    /** Who talks in the chat now ("" me). */
+    talking: Set<String>,
+    /** Whose place was tapped in the chat meanwhile ("" me): into the middle, once ([centred]). */
+    centre: String?,
+    centred: () -> Unit,
     close: () -> Unit,
 ) {
-    SafeBackHandler(true, close)
+    val back = { if (drawer.up) drawer.fold() else close() }
+    SafeBackHandler(true, back)
     // A message being written keeps its words; its keyboard goes.
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
@@ -148,7 +158,7 @@ internal fun LocationMapScreen(
     var view by remember(ui.chat) { mutableStateOf(look(wanted)) }
     // Each second, and at once when someone else is chosen (getting closer is worked out anew for them), a path is turned on or off, or I stop or start.
     val drawnPaths = ui.paths.value
-    LaunchedEffect(ui.chat, wanted, drawnPaths, button) {
+    LaunchedEffect(ui.chat, wanted, drawnPaths, button, message?.id) {
         var chosen = view.chosen
         while (true) {
             var next = look(wanted)
@@ -178,6 +188,18 @@ internal fun LocationMapScreen(
         if (user.isNotEmpty()) chosenRow = user
         hand.tap(user)
     }
+    val centredNow = rememberUpdatedState(centred)
+    LaunchedEffect(centre, centre in onMap) {
+        if (centre == null || centre !in onMap) return@LaunchedEffect
+        if (centre.isNotEmpty()) chosenRow = centre
+        hand.follow(centre)
+        centredNow.value()
+    }
+    val room = drawerRoom(drawer)
+    // Whole, or one line while the chat has the room; none where the keyboard and the chat leave the map too little.
+    val shape = MapCard.of(drawer.up)
+    val fits by remember(drawer) { derivedStateOf { drawer.height == 0f || MapDrawer.cardFits(drawer.height, drawer.top, drawer.visible) } }
+    val cardRoom = if (fits) with(density) { cardHeight.toDp() } else 0.dp
     // A spot of the map held, to meet there.
     var held by remember(ui.chat) { mutableStateOf<TrailPoint?>(null) }
     if (held != null && meeting?.canMove != true) held = null
@@ -185,29 +207,29 @@ internal fun LocationMapScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-map")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 44.dp,
-            top = 160.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp + CREDIT_ROOM, least = 100.0,
+            top = 160.dp, bottom = MapDrawer.under(maxHeight.value, 160f, (room + cardRoom + 24.dp + CREDIT_ROOM).value).dp, least = 100.0,
             whole = false, scale = true, margin = 36.dp,
             between = if (here != null && there != null && (meeting == null || meeting.nearest != null)) here to there else null,
             paths = remember(meeting?.lines, colors) { meeting?.drawn(colors).orEmpty() },
             fit = meeting?.takeIf { it.fit.isNotEmpty() }?.let { m -> markers.map { it.place } + m.fit },
             flag = meeting?.point, held = held, onHold = if (meeting?.canMove == true) ({ held = it }) else null,
             meetHere = { held = null; ui.meetHere(it) },
-            live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
-            hand = hand, onFace = tap, colorOf = { user -> colors[user].takeIf { user in view.sharers } },
+            live = true, creditUp = room + cardRoom + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
+            hand = hand, onFace = tap, colorOf = { user -> colors[user].takeIf { user in view.sharers } }, talking = talking,
         )
         // Over the card, at the right in every language, as the scale is at the left.
-        Row(
-            Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp),
+        if (fits) Row(
+            Modifier.align(AbsoluteAlignment.BottomRight).onDrawer(drawer).padding(bottom = cardRoom + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp),
             horizontalArrangement = Arrangement.Absolute.Right, verticalAlignment = Alignment.CenterVertically,
         ) {
             FitEveryone(hand)
             if (view.sharers.isNotEmpty()) PathsButton(view.anyPath, Modifier.absolutePadding(left = 8.dp)) { ui.setPaths(ui.paths.value.all(view.sharers)) }
         }
         Row(
-            Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 16.dp),
+            Modifier.fillMaxWidth().callUnder().background(LibraryColors.TopFade).statusBarRoom().height(MAP_TITLE).padding(start = 4.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = close).testTag("location-map-back"), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back).testTag("location-map-back"), contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Back, stringResource(R.string.library_back), tint = LibraryColors.OnBackground)
             }
             Text(
@@ -224,10 +246,22 @@ internal fun LocationMapScreen(
             }
         }
         val card = RoundedCornerShape(24.dp)
-        Column(
-            Modifier.align(Alignment.BottomCenter).onSizeChanged { cardHeight = it.height }.navigationBarRoom().padding(12.dp).fillMaxWidth()
-                .shadow(8.dp, card).background(LibraryColors.Raised, card).testTag("location-map-card").animateContentSize(tween(220)).padding(16.dp),
+        if (fits) Column(
+            Modifier.align(Alignment.BottomCenter).onDrawer(drawer).onSizeChanged { cardHeight = it.height }.padding(12.dp).fillMaxWidth()
+                .heightIn(max = drawer.cardMost)
+                .shadow(8.dp, card).background(LibraryColors.Raised, card).testTag("location-map-card").animateContentSize(tween(220))
+                .then(if (shape == MapCard.LINE) Modifier.clip(card) else Modifier.verticalScroll(rememberScrollState()).padding(16.dp)),
         ) {
+            if (shape == MapCard.LINE) {
+                val toward = view.head as? MapHead.Toward
+                val line = MapCardLine.of(view, meet)
+                CardLine(
+                    line, otherwise = headWords(view.head, view.target != null).first,
+                    arrow = if (toward == null || line.user == null) null else ({ WayArrow(turning(toward.bearing - (phoneHeading(here) ?: 0f)), liveInk, 22.dp) }),
+                    open = drawer::fold,
+                )
+                return@Column
+            }
             val target = view.target
             val label = view.chosen?.let { placeName(it) } ?: stringResource(R.string.location_mine)
             val over = meet?.head as? MeetHead.Over
@@ -283,32 +317,36 @@ private fun Head(head: MapHead, canNavigate: Boolean, here: Place?, navigate: ()
             }
         }
         Column(Modifier.weight(1f)) {
-            val (title, second) = when (head) {
-                is MapHead.Toward -> {
-                    val of = stringResource(R.string.location_of_me, stringResource(head.way.word))
-                    val moving = when (head.closing.kind) {
-                        Closing.Kind.CLOSER -> stringResource(R.string.location_closer)
-                        Closing.Kind.APART -> stringResource(R.string.location_apart)
-                        Closing.Kind.NEITHER -> null
-                    }
-                    val minutes = head.closing.minutes?.let { stringResource(R.string.location_about, it) }
-                    distanceWords(head.away) to listOfNotNull(of, moving, minutes).joinToString(" · ")
-                }
-                is MapHead.Place -> (if (head.user.isEmpty()) stringResource(R.string.location_mine) else stringResource(R.string.location_theirs, placeName(head.user))) to null
-                is MapHead.Close -> genderedString(R.string.location_close_title, head.user, placeName(head.user)) to stringResource(R.string.location_close_line)
-                is MapHead.OnlyMe -> {
-                    val user = head.user
-                    if (user == null) stringResource(R.string.location_group_sees) to null
-                    else stringResource(R.string.location_only_me, placeName(user)) to genderedString(R.string.location_only_me_line, user)
-                }
-                // My own place opened after it ended, or one of those that were never live.
-                MapHead.Nobody -> stringResource(if (canNavigate) R.string.location_mine else R.string.location_nobody) to null
-            }
+            val (title, second) = headWords(head, canNavigate)
             Text(title, color = LibraryColors.OnBackground, style = if (toward != null) LibraryType.ScreenTitle else LibraryType.RowTitle, modifier = Modifier.testTag("location-map-title"))
             if (second != null) Text(second, color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.testTag("location-map-line"))
         }
         if (canNavigate) CardButton(stringResource(R.string.location_navigate), LibraryColors.Inverse, LibraryColors.OnInverse, "location-navigate", onClick = navigate)
     }
+}
+
+/** The card's big words, and the line under them. */
+@Composable
+private fun headWords(head: MapHead, canNavigate: Boolean): Pair<String, String?> = when (head) {
+    is MapHead.Toward -> {
+        val of = stringResource(R.string.location_of_me, stringResource(head.way.word))
+        val moving = when (head.closing.kind) {
+            Closing.Kind.CLOSER -> stringResource(R.string.location_closer)
+            Closing.Kind.APART -> stringResource(R.string.location_apart)
+            Closing.Kind.NEITHER -> null
+        }
+        val minutes = head.closing.minutes?.let { stringResource(R.string.location_about, it) }
+        distanceWords(head.away) to listOfNotNull(of, moving, minutes).joinToString(" · ")
+    }
+    is MapHead.Place -> (if (head.user.isEmpty()) stringResource(R.string.location_mine) else stringResource(R.string.location_theirs, placeName(head.user))) to null
+    is MapHead.Close -> genderedString(R.string.location_close_title, head.user, placeName(head.user)) to stringResource(R.string.location_close_line)
+    is MapHead.OnlyMe -> {
+        val user = head.user
+        if (user == null) stringResource(R.string.location_group_sees) to null
+        else stringResource(R.string.location_only_me, placeName(user)) to genderedString(R.string.location_only_me_line, user)
+    }
+    // My own place opened after it ended, or one of those that were never live.
+    MapHead.Nobody -> stringResource(if (canNavigate) R.string.location_mine else R.string.location_nobody) to null
 }
 
 @Composable

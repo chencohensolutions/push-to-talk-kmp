@@ -102,6 +102,8 @@ internal fun PlacesDrawing(
     onFace: ((user: String) -> Unit)? = null,
     /** Each one's own colour, for their edge face and their whole path; null: live's, or grey. */
     colorOf: (user: String) -> Color? = { null },
+    /** Who talks now ("" me): a teal ring and a small microphone. */
+    talking: Set<String> = emptySet(),
     /** Faces that would lie on one another stand beside each other. */
     beside: Boolean = false,
     /** What it shows is known; until then no streets are asked for. */
@@ -235,7 +237,7 @@ internal fun PlacesDrawing(
                             else Modifier.testTag("location-face-me").clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (hand?.following == m.user) everyone else centre) { onFace(m.user) },
                         )
                         .drawBehind {
-                            drawCircle(if (hand?.following == m.user) LocationTeal else Color.White, 10.dp.toPx())
+                            drawCircle(if (hand?.following == m.user || m.user in talking) LocationTeal else Color.White, 10.dp.toPx())
                             drawCircle(mine, 7.dp.toPx())
                         }.semantics { contentDescription = me },
                 )
@@ -251,16 +253,22 @@ internal fun PlacesDrawing(
                             if (onFace == null) Modifier
                             else Modifier.testTag("location-face-${m.user.ifEmpty { "me" }}").clickable(role = Role.Button, onClickLabel = if (hand?.following == m.user) everyone else centre) { onFace(m.user) },
                         )
-                        .drawBehind { pin(if (hand?.following == m.user) LocationTeal else ring) },
+                        .drawBehind {
+                            if (m.user in talking) drawCircle(LocationTeal.copy(alpha = 0.35f), size.width / 2 + 5.dp.toPx(), Offset(size.width / 2, size.width / 2))
+                            pin(if (hand?.following == m.user || m.user in talking) LocationTeal else ring)
+                        },
                     contentAlignment = Alignment.TopCenter,
-                ) { Box(Modifier.padding(top = 3.dp)) { Avatar(m.user, face, if (m.user.isEmpty()) stringResource(R.string.location_me) else placeName(m.user)) } }
+                ) {
+                    Box(Modifier.padding(top = 3.dp)) { Avatar(m.user, face, if (m.user.isEmpty()) stringResource(R.string.location_me) else placeName(m.user)) }
+                    if (m.user in talking) TalkingMark(m.user, Modifier.align(AbsoluteAlignment.TopRight).absoluteOffset(3.dp, face - 12.dp))
+                }
             }
         }
         if (flag != null) MeetFlag(flagSize, Modifier.testTag("location-meet-point").onGround(map, flag, flagSize, flagSize * FLAG_SHAPE, up = with(density) { flagUp.toDp() }))
         edges.forEach { edge ->
             key("edge", edge.user) {
                 val there = markers.first { it.user == edge.user }
-                EdgeFaceMark(edge, colorOf(edge.user) ?: if (there.live) LocationTeal else words) {
+                EdgeFaceMark(edge, if (edge.user in talking) LocationTeal else colorOf(edge.user) ?: if (there.live) LocationTeal else words, edge.user in talking) {
                     if (onFace != null) onFace(edge.user) else hand?.bring(there.place, markers.filter { it.user !in outside }.map { it.place })
                 }
             }

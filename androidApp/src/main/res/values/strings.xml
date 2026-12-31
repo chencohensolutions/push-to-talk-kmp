@@ -2298,6 +2298,9 @@
     <string name="location_banner_stop">Stop sharing</string>
     <string name="location_banner_start">Start sharing</string>
     <string name="location_row_exact">± %1$d m</string>
+    <string name="location_map_chat_open">Open the chat</string>
+    <string name="location_map_chat_fold">Back to the map</string>
+    <string name="location_map_card_open">Show the whole card</string>
     <string name="location_map_fit">Fit everyone</string>
     <string name="location_map_paths">Paths</string>
     <string name="location_path_toggle">%1$s: path on the map</string>

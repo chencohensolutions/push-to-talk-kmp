@@ -372,7 +372,7 @@ class MessagingController internal constructor(
                 if (surface == com.chencohen.ptt.talk.live.Surface.CHAT) {
                     // Its talk room is joined while it is on screen (phase 5b).
                     if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) messaging.live.show(chat)
-                    if (chat != null) messaging.markAllRead(chat)
+                    if (chat != null) messaging.shown(chat)
                 }
             }
         }
@@ -390,6 +390,11 @@ class MessagingController internal constructor(
 
     /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. Showing(CHAT). */
     fun openChat(user: String?) = showing(com.chencohen.ptt.talk.live.Surface.CHAT, user)
+
+    /** [chat]'s messages are covered by its full map ([on]), so nothing there is read, or are seen again (Messaging.coverChat). */
+    fun coverChat(chat: String, on: Boolean) {
+        scope.launch { withContext(work) { messaging.coverChat(chat, on) } }
+    }
 
     /** Live typing: the line to [user] is [text] now (sent only when the setting is on; throttled there). */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) = onWork { messaging.draft(user, text, selStart, selEnd) }

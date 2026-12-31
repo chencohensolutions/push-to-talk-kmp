@@ -1053,7 +1053,33 @@ internal class Messaging(
         }
 
     /** What comes in to [chat] is read at once: on screen in front, or answered in the quick-reply window. */
-    private fun readsAtOnce(chat: String): Boolean = (openChat == chat && seenInFront()) || windowChat == chat
+    private fun readsAtOnce(chat: String): Boolean = chatSeen() == chat || windowChat == chat
+
+    /**
+     * The chat whose own screen is open but whose messages are covered: folded under its full map (MapDrawer.covers;
+     * 2026-12-31, hen). It stays open and in front (its pushes play, no notification comes), but isn't read or viewed.
+     */
+    private var coveredChat: String? = null
+
+    /** [chat] is folded under its map, in front: the drawer's line says what came, so no notification does. */
+    private fun saidByMap(chat: String): Boolean = chat == coveredChat && openChat == chat && seenInFront()
+
+    /** The open chat whose messages are really seen. */
+    private fun chatSeen(): String? = openChat?.takeIf { seenInFront() && it != coveredChat }
+
+    /** [chat]'s messages are covered ([on]) or seen again, when all of it is read. */
+    suspend fun coverChat(chat: String, on: Boolean) {
+        val was = coveredChat == chat
+        if (was == on) return
+        coveredChat = if (on) chat else null
+        updateViewing()
+        if (!on && chatSeen() == chat) markAllRead(chat)
+    }
+
+    /** [chat] came on screen: all of it is read, unless it is covered. */
+    suspend fun shown(chat: String) {
+        if (chat != coveredChat) markAllRead(chat)
+    }
 
     /**
      * The app's screen is in front and really seen: not under the lock view, and the phone not locked (2026-12-17, hen:
@@ -1073,7 +1099,7 @@ internal class Messaging(
         if (locked == on) return
         locked = on
         updateViewing()
-        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
+        if (!on) chatSeen()?.let { markAllRead(it) }
     }
 
     /**
@@ -1242,7 +1268,7 @@ internal class Messaging(
 
     /** Tells the chat in view that it is (and the one left that it isn't); not when this user hides being online. */
     private fun updateViewing() {
-        val target = ((openChat?.takeIf { seenInFront() }) ?: windowChat)?.takeIf { settings.presenceVisible }
+        val target = (chatSeen() ?: windowChat)?.takeIf { settings.presenceVisible }
         if (target == viewingChat) return
         val old = viewingChat
         viewingChat = target
@@ -1522,7 +1548,7 @@ internal class Messaging(
         updateViewing()
         publishFront()
         // Gone with the phone unlocked: the chat under it is seen now (still locked: not yet, [setLocked]).
-        if (!on && seenInFront()) openChat?.let { markAllRead(it) }
+        if (!on) chatSeen()?.let { markAllRead(it) }
     }
 
     private fun publishFront() {
@@ -1638,7 +1664,7 @@ internal class Messaging(
             val coveredHere = readNow && !message.outgoing && staysCovered(message)
             store.putMessage(message.copy(read = read, readUntold = heard || coveredHere, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
-            if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, unreadShown(group.chat))
+            if (!read && message.media?.quiet != true && !saidByMap(group.chat)) notifier?.incomingGroup(group, unreadShown(group.chat))
             if (heard) message.voice?.let { notifier?.heardWords(it.clip, message.body) }
             store.message(message.id)?.let { location.note(it) }
             if (!message.outgoing) scope.launch {
@@ -1656,7 +1682,7 @@ internal class Messaging(
                     sendArrived(group.chat, clip.id, readNow)
                 }
                 if (readNow) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
-                else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, unreadShown(group.chat))
+                else if (clip.kind == ClipContent.VOICE && !saidByMap(group.chat)) notifier?.incomingGroup(group, unreadShown(group.chat))
             }
         },
         onTalkKey = { group, identity, key -> live.takeKey(group.chat, identity, key) },
@@ -2322,7 +2348,7 @@ internal class Messaging(
         media.takeSound = { chat -> takeSound(chat) }
         media.takePrivate = { chat -> takePrivate(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
-        talk.chatOnScreen = { chat -> readsAtOnce(chat) }
+        talk.chatOnScreen = { chat -> readsAtOnce(chat) || (openChat == chat && seenInFront()) }
         talk.savesOwn = { chat -> savesOwn(chat) }
         // While this phone saves its battery, their pill's Push after a saved push doesn't hold the room either: a press joins.
         live.savingFor = { chat -> savesOwn(chat) || talk.savingFrom(chat) }
@@ -5403,8 +5429,8 @@ internal class Messaging(
 
     private var floatingSeen: Pair<String, Set<String>>? = null
 
-    /** What [markRead] in [chat] may read: null everything, else only these ids (the floating chat's revealed ones). */
-    private fun readLimit(chat: String): Set<String>? =
+    /** What [markRead] in [chat] may read: null everything, else only these ids (the floating chat's revealed ones; none while it is covered by its map). */
+    private fun readLimit(chat: String): Set<String>? = if (chat == coveredChat && openChat == chat && foreground) emptySet() else
         floatingSeen?.takeIf { it.first == chat && !(openChat == chat && foreground) }?.second
 
     /**
@@ -6453,7 +6479,7 @@ internal class Messaging(
                 previewsHere(contact.user, id)
                 sendArrived(contact.user, id, readNow && !coveredHere)
             }
-            if (!read && content.media?.quiet != true) notifier?.incoming(contact, unreadShown(contact.user))
+            if (!read && content.media?.quiet != true && !saidByMap(contact.user)) notifier?.incoming(contact, unreadShown(contact.user))
         }
         content.edit?.let { takeEdit(contact.user, null, mine = false, it) }
         content.photos?.let { takePhotos(contact.user, null, mine = false, it) }
@@ -6496,7 +6522,7 @@ internal class Messaging(
                 val read = readsAtOnce(contact.user)
                 scope.launch { sendArrived(contact.user, clip.id, read) }
                 if (read) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
-                else if (clip.kind == ClipContent.VOICE) notifier?.incoming(contact, unreadShown(contact.user))
+                else if (clip.kind == ClipContent.VOICE && !saidByMap(contact.user)) notifier?.incoming(contact, unreadShown(contact.user))
             }
         }
         content.receipt?.let { receipt ->

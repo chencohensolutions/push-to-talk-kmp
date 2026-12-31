@@ -137,7 +137,7 @@ For a share that goes by time. Two switches in that sheet, kept in TalkSettings,
 
 ## The map
 
-`location-map`, over the chat, which stays as it was; back (`location-map-back`) closes it. North up, over the
+`location-map`, over the chat, which is the drawer at its bottom ("The chat under the map"); back (`location-map-back`) folds that first when it is pulled up, then closes the map. North up, over the
 streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
@@ -178,6 +178,27 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
   and my face becomes a dot only I see. In a meeting Stop sharing is at the card's end, and Join is what starts.
 - Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
 - "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
+
+## The chat under the map
+
+hen, 2026-12-31: "in full screen map i want to be able to push voice and even send and read messages", then of three mocks "B. The chat as a drawer".
+On the live map, a single location's and the saved paths' alike. The rules are sharedLogic's `location/MapDrawer.kt`; Android's parts `ui/location/MapDrawerParts.kt`.
+
+- **Folded** (`location-map-chat`, 84 dp over the system's bar), as the map opens: a grip (`location-map-chat-grip`), the chat's newest message in the chat list's words (`location-map-chat-line`; "Dana: …" in a
+  group, or what is wrong first: `ChatList.line`), its time, how many are unread (`location-map-chat-unread`), and **Push** (`location-map-chat-push`): the chat's own, in its one size with its camera and lock halves (as
+  over a live film: `PushAlone`), so held it talks and let go on a half it goes on hands-free, and the teal microphone stops. Not there where I can't write, nor with **Show talk button** off for this chat (but while a push of mine goes out).
+- **Pulled up** (`location-map-chat-open`), by the grip or the line pulled or flung, or a tap on either: the chat itself on 0.6 of the screen, with its list, writing box, +, options button and Push. It is the very chat screen,
+  laid out in the drawer and drawn over the map, so its place in the list and what is being written stay; only its header and banner are gone (a thread's page keeps the header, for its way back).
+  The map above stays live and is fitted anew over it.
+- **Back** folds it first, then closes the map; a thread, a selection or a sheet opened in the chat closes before that. Pulled down, or a tap on the grip or the card's line, folds it too, and the keyboard goes.
+- **With the keyboard up** the drawer grows, so 320 dp of chat stay over the keyboard, but never over the map's title. Where that leaves the map less than 110 dp, the card, Fit everyone and Paths go until there is room.
+- **The card** stands on the drawer. Pulled up it is one line (`location-map-card-line`; `MapCard`, `MapCardLine`): the arrow, "Sharon · 400 m · 38 km/h · ± 8 m", in a meeting "All together in about 12 min", on the saved
+  paths the share's time; a tap folds the chat and the card is whole again. Fit everyone, Paths and the clock stay. Whole, it is never higher than its room and scrolls.
+- **What is read**: only what comes, or waits, while the chat is pulled up (`MapDrawer.covers`, `Messaging.coverChat`). Folded, a message changes the line and the count, with no notification and nothing over the map; its writer isn't told
+  it is read, or that I look at the chat; a push from the folded drawer reads nothing either. Pushes play as in the open chat.
+- **Whoever talks** has a teal ring and a small microphone on their face on the map, at its edge too (`location-talking-<user>`, `-me`; `MapTalkers`).
+- **A location's bubble tapped in the drawer** opens no second map: whose it is goes into this one's middle and is followed, the chat still pulled up. An ended live share shows its paths in this map's place, and Back returns to the live one (`MapOpens`).
+- The call at the top hangs under the map's title.
 
 ## Streets
 

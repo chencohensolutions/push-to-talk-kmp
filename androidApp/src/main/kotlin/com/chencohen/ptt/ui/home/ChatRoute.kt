@@ -477,7 +477,36 @@ internal fun ChatRoute(
         ),
     ) {
       androidx.compose.foundation.layout.Box(if (privateOpen) Modifier.onTouched(chat) { messaging.touchPrivate(chat) } else Modifier) {
-        ConversationScreen(
+        // With its full map open, the chat is the drawer under it (docs/screens/location.md, "The chat under the map").
+        val mapOpen = places.map != null
+        val drawer = places.drawer
+        val covered = com.chencohen.ptt.location.MapDrawer.covers(mapOpen, drawer.up)
+        // Not taken back as this goes: a screen made anew (the phone turned) is still folded, and nothing of it was seen.
+        LaunchedEffect(messaging, chat, covered) { messaging.coverChat(chat, covered) }
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        LaunchedEffect(covered) { if (covered) focus.clearFocus() }
+        com.chencohen.ptt.ui.location.ChatUnderMap(
+            map = mapOpen, drawer = drawer,
+            colors = { com.chencohen.ptt.ui.style.ChatColors(slice.colors.first, slice.colors.second, slice.bright, content = it) },
+            line = {
+                val here by com.chencohen.ptt.ui.contacts.rememberChatLive(chat, messaging)
+                val last by remember(messaging, chat) { messaging.state.map { it.lastMessages[chat] }.distinctUntilChanged() }.collectAsStateWithLifecycle(messaging.currentState.lastMessages[chat])
+                val unread by remember(messaging, chat) { messaging.state.map { it.unread[chat] ?: 0 }.distinctUntilChanged() }.collectAsStateWithLifecycle(messaging.currentState.unread[chat] ?: 0)
+                com.chencohen.ptt.ui.location.FoldedChat(
+                    drawer,
+                    com.chencohen.ptt.location.MapChatLine.of(
+                        contact, group, last, last?.author?.let(nameOfPerson), unread,
+                        canPush = writable && contact?.changedKey == null, showPush = chatOptions.view.showPush, pushing = here.mine != null,
+                    ),
+                ) {
+                    com.chencohen.ptt.ui.contacts.PushAlone(
+                        chat, here, messaging, press = { host.now.pressOrUnlock(chat) },
+                        micDenied = { host.messages.post(resources.getString(R.string.talk_mic_denied)) },
+                    )
+                }
+            },
+        ) { ConversationScreen(
+            underMap = mapOpen,
             user = chat,
             embeddedHeader = steadyHeader,
             stage = steadyStage,
@@ -510,7 +539,7 @@ internal fun ChatRoute(
             talk = slice.talk,
             playing = playing,
             talkLine = com.chencohen.ptt.ui.talk.talkLine(chat, slice.talk, { u -> talkNames[u] ?: u }, me),
-        )
+        ) }
         // The note that together began or ended (the echo caught, the other phone set it), for someone in this chat;
         // over the writing row, a few seconds.
         val note = togetherNote?.takeIf { n -> if (n.user.isEmpty()) n.chat == chat else n.user in candidates }
@@ -533,6 +562,7 @@ internal fun ChatRoute(
         }
         // The chat's map lies over the chat, which stays as it was (docs/screens/location.md).
         val map = places.map
+        val talking = if (map == null) emptySet() else com.chencohen.ptt.ui.contacts.rememberChatLive(chat, messaging).value.let { live -> remember(live, me) { com.chencohen.ptt.location.MapTalkers.of(live, me) } }
         // Its message deleted, or a private one covered again: nothing of it stays on screen.
         val pathOf = if (places.fromMap) null else slice.messages.firstOrNull { it.id == map && it.location != null }
         if (map != null && places.paths && !places.fromMap && pathOf == null) LaunchedEffect(map) { places.closeMap() }
@@ -546,6 +576,7 @@ internal fun ChatRoute(
                 show = { messaging.showLocationPaths(it) },
                 open = { messaging.locationMap(it) },
                 noMaps = { host.messages.post(resources.getString(R.string.location_no_maps)) },
+                drawer = drawer, talking = talking,
                 close = places.closeMap,
             )
         } else if (map != null) com.chencohen.ptt.ui.style.ChatColors(slice.colors.first, slice.colors.second, slice.bright, page = false) { com.chencohen.ptt.ui.location.LocationMapScreen(
@@ -556,6 +587,7 @@ internal fun ChatRoute(
             noMaps = { host.messages.post(resources.getString(R.string.location_no_maps)) },
             openPaths = places.openPaths,
             hues = slice.memberHues,
+            drawer = drawer, talking = talking, centre = places.centre, centred = places.centred,
             close = places.closeMap,
         ) }
       }
@@ -584,6 +616,11 @@ private class ChatLocations(
     val paths: Boolean,
     val fromMap: Boolean,
     val openPaths: () -> Unit,
+    /** The chat under the map. */
+    val drawer: com.chencohen.ptt.ui.location.MapDrawerState,
+    /** Whose bubble was tapped in it ("" mine), to be put into the map's middle; [centred]: they were. */
+    val centre: String?,
+    val centred: () -> Unit,
     val closeMap: () -> Unit,
     val closeSheet: () -> Unit,
 )
@@ -612,6 +649,10 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
     val map = androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf<String?>(null) }
     // 0: the live map, 1: paths, 2: paths opened from the live map.
     val paths = androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf(0) }
+    // The live map that an ended share's paths were opened over, from the chat under it: back shows it again.
+    val under = androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf<String?>(null) }
+    val centre = remember(chat) { mutableStateOf<String?>(null) }
+    val drawer = com.chencohen.ptt.ui.location.rememberMapDrawer(chat)
     val sheet = remember(chat) { mutableStateOf(false) }
     // The minutes asked for while Android asks (0: this one place).
     val asked = androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf(0) }
@@ -651,7 +692,7 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
     val roads = messaging.roads.collectAsStateWithLifecycle()
     val ends = remember(chat, messaging) { messaging.state.map { com.chencohen.ptt.location.LocationRules.ends(it, chat) }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(chat, messaging) { com.chencohen.ptt.location.LocationRules.ends(messaging.state.value, chat) })
-    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, drawn, roads, ends) {
+    val ui = remember(chat, messaging, host, start, state, map, paths, under, centre, sheet, drawn, roads, ends) {
         com.chencohen.ptt.ui.location.LocationUi(
             chat = chat, state = state, clock = clock, nameOf = nameOf,
             send = { start(0) },
@@ -664,9 +705,22 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             keepGoing = { messaging.keepLocationGoing(chat) },
             openMap = { id ->
                 // An ended share opens on its paths; chosen as it is opened, so a map being looked at stays as it is when a share ends.
-                val location = id?.let { wanted -> messages().firstOrNull { it.id == wanted } }?.location
-                paths.value = if (location != null && location.wasLive && !location.live(System.currentTimeMillis() + state.value.clock)) 1 else 0
-                map.value = id.orEmpty()
+                val message = id?.let { wanted -> messages().firstOrNull { it.id == wanted } }
+                val location = message?.location
+                val now = System.currentTimeMillis() + state.value.clock
+                val opens = location?.let { com.chencohen.ptt.location.MapOpens.of(it, now) } ?: com.chencohen.ptt.location.MapOpens.LIVE
+                val open = map.value
+                if (opens == com.chencohen.ptt.location.MapOpens.PATHS) {
+                    if (open != null && paths.value != 1) under.value = open
+                    paths.value = 1
+                    map.value = id
+                } else {
+                    // From the chat under the map: the same map, with them in its middle.
+                    if (open != null && location != null) centre.value = if (message.outgoing) "" else message.author ?: message.user
+                    paths.value = 0
+                    under.value = null
+                    map.value = if (open != null && location?.live(now) == true) "" else id.orEmpty()
+                }
             },
             openSheet = { sheet.value = true },
             looksAt = { id, on -> messaging.looksAtLocation(id, on) },
@@ -684,8 +738,26 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             roads = roads, roadsGet = messaging::fetchRoads, roadsStop = messaging::deleteRoads,
         )
     }
-    val closeMap: () -> Unit = remember(map, paths) { { if (paths.value == 2) paths.value = 0 else map.value = null } }
+    val closeMap: () -> Unit = remember(map, paths, under, centre, drawer) {
+        {
+            val live = under.value
+            when {
+                paths.value == 2 -> paths.value = 0
+                live != null -> {
+                    under.value = null
+                    paths.value = 0
+                    map.value = live
+                }
+                else -> {
+                    map.value = null
+                    centre.value = null
+                    drawer.reset()
+                }
+            }
+        }
+    }
+    val centred: () -> Unit = remember(centre) { { centre.value = null } }
     val openPaths: () -> Unit = remember(paths) { { paths.value = 2 } }
     val closeSheet: () -> Unit = remember(sheet) { { sheet.value = false } }
-    return ChatLocations(ui, map.value, sheet.value, paths.value > 0, paths.value == 2, openPaths, closeMap, closeSheet)
+    return ChatLocations(ui, map.value, sheet.value, paths.value > 0, paths.value == 2, openPaths, drawer, centre.value, centred, closeMap, closeSheet)
 }

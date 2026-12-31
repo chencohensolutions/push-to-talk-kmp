@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.genderedString
 import com.chencohen.ptt.location.EdgeFace
 import com.chencohen.ptt.location.MapFollow
 import com.chencohen.ptt.location.MapMarker
@@ -130,6 +133,11 @@ internal class MapHand(private val scope: CoroutineScope) {
         move({ markers.firstOrNull { it.user == next }?.let { from.centring(it.place) } }, before = { following = next; there = false }) { there = true }
     }
 
+    /** [user] into the middle, unless they are. */
+    fun follow(user: String) {
+        if (following != user) tap(user)
+    }
+
     /** The one followed is no more on the map: everyone again. */
     fun lost(users: Set<String>) {
         if (following != null && following !in users) fit()
@@ -206,12 +214,21 @@ internal fun FitEveryone(hand: MapHand, modifier: Modifier = Modifier) {
     }
 }
 
+/** A small microphone on the face of whoever talks now. */
+@Composable
+internal fun TalkingMark(user: String, modifier: Modifier) {
+    val words = if (user.isEmpty()) stringResource(R.string.talk_live) else genderedString(R.string.talk_someone, user, placeName(user))
+    Box(modifier.size(18.dp).background(Color.White, CircleShape).padding(1.5.dp).background(LocationTeal, CircleShape).testTag("location-talking-${user.ifEmpty { "me" }}"), contentAlignment = Alignment.Center) {
+        Icon(LibraryIcons.Mic, words, tint = Color.White, modifier = Modifier.size(11.dp))
+    }
+}
+
 /** From an edge face's middle to the tip of its arrow. */
 internal val EDGE_REACH = 28.dp
 
 /** Someone outside the map: their face at its edge in a ring of [color], an arrow on it towards them. A tap brings them in. */
 @Composable
-internal fun EdgeFaceMark(face: EdgeFace, color: Color, show: () -> Unit) {
+internal fun EdgeFaceMark(face: EdgeFace, color: Color, talking: Boolean = false, show: () -> Unit) {
     val words = stringResource(R.string.location_edge_show)
     Box(
         Modifier.absoluteOffset { IntOffset((face.x - EDGE_REACH.toPx()).roundToInt(), (face.y - EDGE_REACH.toPx()).roundToInt()) }
@@ -231,5 +248,8 @@ internal fun EdgeFaceMark(face: EdgeFace, color: Color, show: () -> Unit) {
                 drawCircle(color, 18.dp.toPx(), middle)
             },
         contentAlignment = Alignment.Center,
-    ) { Avatar(face.user, 30.dp, if (face.user.isEmpty()) stringResource(R.string.location_me) else placeName(face.user)) }
+    ) {
+        Avatar(face.user, 30.dp, if (face.user.isEmpty()) stringResource(R.string.location_me) else placeName(face.user))
+        if (talking) TalkingMark(face.user, Modifier.align(AbsoluteAlignment.BottomRight).padding(4.dp))
+    }
 }

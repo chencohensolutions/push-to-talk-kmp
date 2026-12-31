@@ -2322,6 +2322,9 @@
     <string name="location_banner_stop">להפסיק לשתף</string>
     <string name="location_banner_start">לשתף מיקום</string>
     <string name="location_row_exact">± %1$d מ׳</string>
+    <string name="location_map_chat_open">לפתוח את הצ׳אט</string>
+    <string name="location_map_chat_fold">חזרה למפה</string>
+    <string name="location_map_card_open">להציג את כל הפרטים</string>
     <string name="location_map_fit">כולם על המפה</string>
     <string name="location_map_paths">מסלולים</string>
     <string name="location_path_toggle">%1$s: המסלול על המפה</string>

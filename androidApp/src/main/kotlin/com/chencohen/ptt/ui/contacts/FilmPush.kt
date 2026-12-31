@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import com.chencohen.ptt.R
 import com.chencohen.ptt.liveView
 import com.chencohen.ptt.messaging.MessagingController
 import com.chencohen.ptt.talk.LiveTalkVideo
+import com.chencohen.ptt.talk.live.ChatLive
 import com.chencohen.ptt.talk.live.LockKind
 import com.chencohen.ptt.talk.live.MuteGesture
 import com.chencohen.ptt.talkVideoCapture
@@ -46,19 +48,10 @@ import kotlinx.coroutines.flow.map
  */
 @Composable
 internal fun FilmPush(chat: String, messaging: MessagingController, shown: Boolean, press: () -> Unit, micDenied: () -> Unit) {
-    val context = LocalContext.current
-    val here by remember(messaging, chat) { messaging.state.map { liveView(context, it).chat(chat) }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(remember(messaging, chat) { liveView(context, messaging.currentState).chat(chat) })
-    val call by remember(messaging) { messaging.state.map { liveView(context, it).call != null }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    val here by rememberChatLive(chat, messaging)
     val mine = here.mine
     LaunchedEffect(mine != null) { FilmPlays.soft = mine != null }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { FilmPlays.soft = false } }
-    val busy = stringResource(R.string.talk_camera_busy)
-    fun cameraBusy() {
-        // Another app has the camera: voice only, and said so, as in the chat.
-        if (talkVideoCapture?.cameraBusy?.value == true) Toast.makeText(context, busy, Toast.LENGTH_SHORT).show()
-    }
-    val actions = remember(press, micDenied) { ConversationActions(startVoice = press, finishVoice = { messaging.releaseTalk(it) }, micDenied = micDenied) }
     AnimatedVisibility(shown || mine != null, enter = fadeIn(), exit = fadeOut()) {
         Column(Modifier.fillMaxWidth().testTag("film-push"), horizontalAlignment = Alignment.CenterHorizontally) {
             // Only out of the talk room: without one the camera has a single preview, which the chat under this has.
@@ -67,32 +60,53 @@ internal fun FilmPush(chat: String, messaging: MessagingController, shown: Boole
                 Modifier.padding(bottom = 4.dp).size(84.dp, 112.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, Color.White, RoundedCornerShape(16.dp)).testTag("film-push-me"),
             ) { PushVideoPreview(Modifier.fillMaxSize(), cover = true) }
             // Only Push, as narrow as it is, in the screen's middle.
-            Box(Modifier.padding(vertical = 4.dp)) {
-                ChatButtons(
-                    compact = false, talking = mine != null, recording = false, actions = actions, handsFree = here.meHandsFree,
-                    oneLine = true, half = true,
-                    urgent = mine?.urgent == true, cantHear = here.cantHear.isNotEmpty(), ring = here.pushRing,
-                    sliding = { messaging.warmCamera(if (it) chat else null) },
-                    lock = {
-                        cameraBusy()
-                        messaging.lockTalk(LockKind.VIDEO)
-                    },
-                    muteTarget = MuteGesture.offerFor(here.meHandsFree, mine?.state, mine?.video == true, call),
-                    switchCamera = { on ->
-                        if (on) cameraBusy()
-                        messaging.lockTalk(if (on) LockKind.VIDEO else LockKind.VOICE)
-                    },
-                    stopLive = { messaging.stopTalk(chat) },
-                    press = press,
-                    release = { lock ->
-                        when (lock) {
-                            PushLock.VOICE -> messaging.lockTalk(LockKind.VOICE)
-                            PushLock.URGENT -> messaging.lockTalk(LockKind.URGENT)
-                            PushLock.NONE -> messaging.releaseTalk(true)
-                        }
-                    },
-                )
-            }
+            Box(Modifier.padding(vertical = 4.dp)) { PushAlone(chat, here, messaging, press, micDenied) }
         }
     }
+}
+
+/** [chat]'s live side as it is now, for a screen over the chat's own. */
+@Composable
+internal fun rememberChatLive(chat: String, messaging: MessagingController): State<ChatLive> {
+    val context = LocalContext.current
+    return remember(messaging, chat) { messaging.state.map { liveView(context, it).chat(chat) }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(remember(messaging, chat) { liveView(context, messaging.currentState).chat(chat) })
+}
+
+/** The chat's own Push with its camera and lock halves and nothing beside it, as narrow as it is: over a live film, and on the folded chat under its map. */
+@Composable
+internal fun PushAlone(chat: String, here: ChatLive, messaging: MessagingController, press: () -> Unit, micDenied: () -> Unit) {
+    val context = LocalContext.current
+    val call by remember(messaging) { messaging.state.map { liveView(context, it).call != null }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    val mine = here.mine
+    val busy = stringResource(R.string.talk_camera_busy)
+    fun cameraBusy() {
+        // Another app has the camera: voice only, and said so, as in the chat.
+        if (talkVideoCapture?.cameraBusy?.value == true) Toast.makeText(context, busy, Toast.LENGTH_SHORT).show()
+    }
+    val actions = remember(press, micDenied) { ConversationActions(startVoice = press, finishVoice = { messaging.releaseTalk(it) }, micDenied = micDenied) }
+    ChatButtons(
+        compact = false, talking = mine != null, recording = false, actions = actions, handsFree = here.meHandsFree,
+        oneLine = true, half = true,
+        urgent = mine?.urgent == true, cantHear = here.cantHear.isNotEmpty(), ring = here.pushRing,
+        sliding = { messaging.warmCamera(if (it) chat else null) },
+        lock = {
+            cameraBusy()
+            messaging.lockTalk(LockKind.VIDEO)
+        },
+        muteTarget = MuteGesture.offerFor(here.meHandsFree, mine?.state, mine?.video == true, call),
+        switchCamera = { on ->
+            if (on) cameraBusy()
+            messaging.lockTalk(if (on) LockKind.VIDEO else LockKind.VOICE)
+        },
+        stopLive = { messaging.stopTalk(chat) },
+        press = press,
+        release = { lock ->
+            when (lock) {
+                PushLock.VOICE -> messaging.lockTalk(LockKind.VOICE)
+                PushLock.URGENT -> messaging.lockTalk(LockKind.URGENT)
+                PushLock.NONE -> messaging.releaseTalk(true)
+            }
+        },
+    )
 }

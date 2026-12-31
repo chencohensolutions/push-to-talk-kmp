@@ -2151,6 +2151,9 @@
 "location_banner_stop" = "להפסיק לשתף";
 "location_banner_start" = "לשתף מיקום";
 "location_row_exact" = "± %1$ld מ׳";
+"location_map_chat_open" = "לפתוח את הצ׳אט";
+"location_map_chat_fold" = "חזרה למפה";
+"location_map_card_open" = "להציג את כל הפרטים";
 "location_map_fit" = "כולם על המפה";
 "location_map_paths" = "מסלולים";
 "location_path_toggle" = "%1$@: המסלול על המפה";

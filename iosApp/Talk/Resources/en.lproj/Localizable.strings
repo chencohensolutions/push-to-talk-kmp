@@ -2152,6 +2152,9 @@
 "location_banner_stop" = "Stop sharing";
 "location_banner_start" = "Start sharing";
 "location_row_exact" = "± %1$ld m";
+"location_map_chat_open" = "Open the chat";
+"location_map_chat_fold" = "Back to the map";
+"location_map_card_open" = "Show the whole card";
 "location_map_fit" = "Fit everyone";
 "location_map_paths" = "Paths";
 "location_path_toggle" = "%1$@: path on the map";

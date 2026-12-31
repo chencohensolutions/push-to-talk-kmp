@@ -52,7 +52,6 @@ import com.chencohen.ptt.R
 import com.chencohen.ptt.genderedString
 import com.chencohen.ptt.location.MeetLine
 import com.chencohen.ptt.location.PathPart
-import com.chencohen.ptt.location.meet.MeetHead
 import com.chencohen.ptt.location.meet.MeetPerson
 import com.chencohen.ptt.location.meet.MeetView
 import com.chencohen.ptt.location.meet.MoveBy
@@ -134,7 +133,6 @@ internal fun MeetView.drawn(colors: Map<String, Color>): List<DrawnPath> = lines
 @Composable
 internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>, noMaps: () -> Unit, tap: (user: String) -> Unit) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     Column(Modifier.testTag("location-meet-card")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(end = 12.dp).size(44.dp).background(FLAG_RED.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
@@ -142,12 +140,7 @@ internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    when (val head = view.head) {
-                        MeetHead.Looking -> stringResource(R.string.location_meet_looking)
-                        is MeetHead.In -> stringResource(R.string.location_meet_in, timeLeft(resources, head.left))
-                        MeetHead.There -> stringResource(R.string.location_meet_all_there)
-                        is MeetHead.Over -> stringResource(if (head.together) R.string.location_meet_together else R.string.location_meet_ended)
-                    },
+                    meetWords(view.head),
                     color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.testTag("location-meet-title"),
                 )
                 val chosen = view.chosenBy?.let { if (it.isEmpty()) stringResource(R.string.location_meet_chosen_me) else stringResource(R.string.location_meet_chosen, placeName(it)) }
