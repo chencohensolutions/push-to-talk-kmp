@@ -158,7 +158,7 @@ private fun Strip(banner: LocationBanner) {
         PlacesDrawing(
             markers = gliding(banner.markers), width = width, height = BannerFold.STRIP.dp, face = 30.dp,
             // Their faces' height, and the grip's.
-            top = 46.dp, bottom = 8.dp, least = 200.0, whole = false, scale = false, margin = 6.dp, side = 30.dp, dot = true,
+            top = 46.dp, bottom = 8.dp, least = 200.0, whole = false, scale = false, margin = 6.dp, side = 30.dp, dot = true, live = true, later = true, creditUp = 5.dp,
         )
         val one = banner.sharers.singleOrNull()
         val who = when {

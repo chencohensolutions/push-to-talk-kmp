@@ -4,12 +4,12 @@ hen, 2026-12-31: "i want to be able to share my location, suggest ux, it should 
 location in header when she sharing live location because the message can become out of view", "stop sharing automatically
 when if both at the same location for 2 minutes or at home", "when only one person is sharing, her phone will update my
 phone that im close to her", and "see the map and show full information for navigating to each other by direction and
-distance and speed, updates each second when map is open". Stage 1: the map has no streets; streets, from a map file on our
-own server, are stage 2. Android only; iOS and older apps show the message as its text, "📍 32.08530, 34.78180".
+distance and speed, updates each second when map is open". The streets under the maps are OpenStreetMap's
+([Streets](#streets)). Android only; iOS and older apps show the message as its text, "📍 32.08530, 34.78180".
 
 The rules are sharedLogic `location/` (`Place`, `LocationRules`, `PlacesMap`, `LocationSharing` the engine, `LocationView`
-what the screens say, `MapEdge` the faces at the map's edge); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`,
-`LocationBannerStrip.kt`, `MapHand.kt`, `LocationMapScreen.kt`).
+what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the streets); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`,
+`LocationBannerStrip.kt`, `MapHand.kt`, `StreetMaps.kt`, `LocationMapScreen.kt`).
 
 ## Sending
 
@@ -103,8 +103,8 @@ Two switches in that sheet, kept in TalkSettings, both on at first (hen hasn't c
 
 ## The map
 
-`location-map`, over the chat, which stays as it was; back (`location-map-back`) closes it. Drawn by the phone alone, so no
-map server learns anything: north up, a light grid, a scale bar, each one's face with their circle and trail, my place (only
+`location-map`, over the chat, which stays as it was; back (`location-map-back`) closes it. North up, over the
+streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
 - **Moved by hand** (2026-12-31): dragged with a finger, zoomed with two, it stays where it was left. **Fit everyone**
@@ -126,6 +126,32 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
 - **Share too** (`location-share-too`) on my row while I don't share there: live for an hour, in one tap.
 - Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
 - "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
+
+## Streets
+
+hen, 2026-12-31: "there is no map, integrate open street map".
+
+- **Where they come from**: OpenStreetMap's standard tiles, `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, up to zoom 19, drawn by
+  MapLibre (`org.maplibre.gl:android-sdk`). `MapStyle` (sharedLogic) is the one place that says so. **The plan** is the owner's own server
+  instead: one vector map file (PMTiles) over the app's mTLS connection, so nobody outside learns even the area.
+- **MapLibre draws the streets and nothing else.** Faces, circles, trails, paths, edge faces, the scale and the strip's label are Talk's, over them,
+  as before. The shared `PlacesMap` alone says what a map shows (fit, follow, drag, pinch), in the tiles' own projection (`Mercator`,
+  `MapCamera`); MapLibre's camera is put there with every change, with no gestures or moves of its own. North is always up.
+- **The dark theme** has the same tiles turned dark: light for dark, with the hues turned back, so water stays blue.
+- **Where there is no tile the grid shows**, as before there were streets: while they load, without a network, with the switch off, and
+  when a map shows the whole earth from top to bottom.
+- **The full map, the paths' map and the strip** have a live view (`location-map-streets`). **A bubble has a picture** (`location-bubble-streets`,
+  `MapSnapshotter`), as a chat can't hold a live map for each: made one at a time, kept in memory, 16 dp bigger than the bubble on each side so its map can move a
+  little over it, and made anew when it moved by over 8 dp, at most every 5 s (`Streets`). One that failed is tried again after 30 s.
+- **"© OpenStreetMap" stands on every map with streets** (`location-map-credit`), at its bottom end, over all else on it; on the full maps, over the
+  card with the scale and Fit everyone above it, a tap opens openstreetmap.org/copyright.
+- **What OpenStreetMap learns**: this phone's internet address and which tiles it asked for, so the area looked at. Never whose place it is, or
+  how many. A plain client asks (`StreetMaps`), with the system's trust: not the one with this phone's certificate for our server; it names the
+  app as their [tile policy](https://operations.osmfoundation.org/policies/tiles/) asks (`Talk/<version> (Android; com.chencohen.ptt)`),
+  and refuses any other host. Only tiles on screen are asked for, none ahead; they are kept in the app's cache folder (MapLibre's own, for as long as their
+  headers say). MapLibre's log is off, as it would name the tiles.
+- **A covered private message asks for nothing**: its bubble has no map until it is uncovered.
+- **Settings › Privacy › Street maps** (`privacy-street-maps`, `TalkSettings.streetMaps`), on at first. Off: the grid, and nothing is asked for.
 
 ## Saved paths
 

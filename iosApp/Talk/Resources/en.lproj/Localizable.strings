@@ -1783,6 +1783,8 @@
 "settings_linked_short" = "Your phones on this account";
 "privacy_contacts_see" = "What contacts see";
 "privacy_this_phone" = "On this phone";
+"privacy_street_maps" = "Street maps";
+"privacy_street_maps_body" = "The streets under a map come from OpenStreetMap’s servers, which see this phone’s internet address and the area looked at, never who is where. Off: Talk draws maps without streets.";
 "privacy_read_new" = "Show I’ve read in new chats";
 "privacy_read_new_body" = "Each chat can choose its own. Turning this off doesn’t change the chats you have now.";
 "notifications_title" = "Notifications and sounds";

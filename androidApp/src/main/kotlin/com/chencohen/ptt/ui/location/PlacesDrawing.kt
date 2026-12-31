@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,13 +50,16 @@ import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
 import kotlin.math.roundToInt
 
+/** The room over a map's card for the streets' credit: whatever else stands there (the scale, Fit everyone) is above it. */
+internal val CREDIT_ROOM = 20.dp
+
 /** A trail's and an accuracy circle's teal, which stands on both themes' paper. */
 private val TRAIL = Color(0xFF2BB3A3)
 
 /**
  * Places drawn by the phone alone (sharedLogic location/PlacesMap): north up, a light grid, each one's face at their
- * place with the circle they may be in and the way they went. No streets: no map server learns where anyone is. The same
- * drawing in a bubble and on the full map ([whole]: the whole way fits too, not only the faces).
+ * place with the circle they may be in and the way they went, over the streets (StreetMaps.kt) or, without them, a grid.
+ * The same drawing in a bubble and on the full map ([whole]: the whole way fits too, not only the faces).
  */
 @Composable
 internal fun PlacesDrawing(
@@ -86,6 +92,14 @@ internal fun PlacesDrawing(
     onEdge: (user: String) -> Unit = {},
     /** Each one's own colour, for their edge face; null: live's, or grey. */
     colorOf: (user: String) -> Color? = { null },
+    /** The streets under it move with it; else they are a picture, for a chat's list. */
+    live: Boolean = false,
+    /** The live streets come a moment after the screen they are on. */
+    later: Boolean = false,
+    /** Where their credit stands, from the bottom and from the end; a tap on it does [openCredit]. */
+    creditUp: Dp = 4.dp,
+    creditIn: Dp = 6.dp,
+    openCredit: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val dark = LibraryColors.Background.luminance() <= 0.5f
@@ -111,7 +125,7 @@ internal fun PlacesDrawing(
         MapEdge.of(
             markers.map { it.user to map.at(it.place) },
             // Someone whose face would be half under the title is out, too.
-            seen = MapBox(0f, (bar + (face + 14.dp) / 2).toPx(), width.toPx(), (height - bottom + 24.dp).toPx()),
+            seen = MapBox(0f, (bar + (face + 14.dp) / 2).toPx(), width.toPx(), (height - bottom + 24.dp + CREDIT_ROOM).toPx()),
             // Over the card, the scale and Fit everyone.
             edge = MapBox(reach.toPx(), (bar + reach).toPx(), (width - reach).toPx(), (height - bottom - 60.dp).toPx()),
             apart = 48.dp.toPx(),
@@ -127,11 +141,18 @@ internal fun PlacesDrawing(
             drawRect(paper)
             map.columns.forEach { x -> drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
             map.rows.forEach { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+        }
+        // The streets cover the grid wherever they have come.
+        val streets = streetsOn()
+        if (streets && live) LiveStreets(map, dark, later, Modifier.size(width, height))
+        var credited by remember { mutableStateOf(false) }
+        if (streets && !live) PicturedStreets(map, width, height, dark, Modifier.size(width, height), shown = { credited = true })
+        Canvas(Modifier.size(width, height)) {
             lines.forEach { drawPathLine(it) }
             markers.forEach { m ->
                 val at = map.at(m.place).let { Offset(it.x, it.y) }
                 // To scale at any zoom, and seen around the pin's point also when it is a few metres.
-                val r = map.ring(m.place.accuracy, 9.dp.toPx())
+                val r = map.ring(m.place, 9.dp.toPx())
                 val ink = if (m.live) TRAIL else words
                 if (r > 0f) {
                     drawCircle(ink.copy(alpha = 0.16f), r, at)
@@ -185,6 +206,8 @@ internal fun PlacesDrawing(
                 }
             }
         }
+        // Over everything drawn here: it must always be seen.
+        if (streets && (live || credited)) StreetCredit(Modifier.align(Alignment.BottomEnd).padding(end = creditIn, bottom = creditUp), openCredit)
     }
 }
 

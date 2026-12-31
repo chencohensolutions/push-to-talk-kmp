@@ -172,12 +172,13 @@ internal fun LocationPathScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-path")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 38.dp,
-            top = 154.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp, least = 100.0,
+            top = 154.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp + CREDIT_ROOM, least = 100.0,
             whole = false, scale = true, margin = 32.dp,
             paths = drawn, fit = fit.ifEmpty { null },
+            live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
             hand = hand, colorOf = colors::get,
         )
-        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp).absolutePadding(right = 12.dp))
+        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
         Row(
             Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

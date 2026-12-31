@@ -38,7 +38,7 @@ class PlacesMapTest {
         val one = map(listOf(spot(0.0), spot(1_000.0)))
         val step = one.length(one.round.toDouble())
         assertTrue(one.columns.size > 1 && one.rows.size > 1)
-        one.rows.zipWithNext { a, b -> assertEquals(step, b - a, 0.5f) }
+        one.rows.zipWithNext { a, b -> assertEquals(step, b - a, step * 0.01f) }
         assertTrue(one.columns.all { it in 0f..1_000f } && one.rows.all { it in 0f..2_000f })
         // Both moved a little north: the lines came down by as much.
         val two = map(listOf(spot(10.0), spot(1_010.0)))
@@ -60,13 +60,15 @@ class PlacesMapTest {
         assertEquals(was.y, zoomed.at(ground).y, 0.5f)
         assertEquals(map.length(80.0) * 3, zoomed.length(80.0), 0.1f)
         // The circle grows with it, and is never too small to see.
-        assertEquals(zoomed.length(80.0), zoomed.ring(80f, 7f))
-        assertEquals(7f, map.ring(0.5f, 7f))
-        assertEquals(0f, map.ring(0f, 7f))
+        assertEquals(zoomed.length(80.0), zoomed.ring(ground.copy(accuracy = 80f), 7f), 0.1f)
+        assertEquals(7f, map.ring(ground.copy(accuracy = 0.5f), 7f))
+        assertEquals(0f, map.ring(ground.copy(accuracy = 0f), 7f))
         // Not into the ground, not off the earth.
         val close = map.looking(map.held(500f, 800f, 0f, 0f, 1e9f))
         assertEquals(1_000f / 30, close.length(1.0), 0.1f)
-        assertTrue(map.looking(map.held(500f, 800f, 0f, 1e9f, 1e-9f)).sight.latitude <= 85.0)
+        val far = map.looking(map.held(500f, 800f, 0f, 1e9f, 1e-9f))
+        assertEquals(0f, far.on(0.0, 0.0).y, 0.5f)
+        assertEquals(2_000f, far.on(0.0, 1.0).y, 0.5f)
     }
 
     @Test
@@ -78,7 +80,7 @@ class PlacesMapTest {
         for (p in listOf(near, far)) assertTrue(both.at(p).let { it.x in 99f..901f && it.y in 299f..1_301f })
         // Someone a little outside: the map moves over, no closer than it was.
         val wide = map(listOf(near, far))
-        assertEquals(wide.sight.scale, wide.including(spot(-100.0), emptyList()).scale, 1e-9)
+        assertEquals(wide.sight.world, wide.including(spot(-100.0), emptyList()).world, 1.0)
         assertEquals(map.sight, MapSight.between(wide.sight, map.sight, 1f))
         assertEquals(wide.sight.latitude, MapSight.between(wide.sight, map.sight, 0f).latitude, 1e-9)
     }

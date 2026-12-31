@@ -15,7 +15,7 @@ class SavedPathsTest {
 
     /** [metres] north of a corner, [seconds] after noon. */
     private fun at(seconds: Int, metres: Double, speed: Float? = null, accuracy: Float = 5f) =
-        Place(32.0 + metres / PlacesMap.METRES, 34.8, accuracy, noon + seconds * 1000L, speed)
+        Place(32.0 + metres / 111_320.0, 34.8, accuracy, noon + seconds * 1000L, speed)
 
     private fun share(id: String, from: Int, until: Int, outgoing: Boolean = false, author: String? = null, ended: Int = 0, chat: String = "dana") = TextMessage(
         id, chat, outgoing = outgoing, body = "📍", at = noon + from * 1000L, author = author,

@@ -74,6 +74,7 @@ import com.chencohen.ptt.location.LocationMapView
 import com.chencohen.ptt.location.MapHead
 import com.chencohen.ptt.location.MapMarker
 import com.chencohen.ptt.location.MapPerson
+import com.chencohen.ptt.location.MapStyle
 import com.chencohen.ptt.location.PersonLine
 import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.Way
@@ -157,13 +158,14 @@ internal fun LocationMapScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-map")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 44.dp,
-            top = 160.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp, least = 100.0,
+            top = 160.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp + CREDIT_ROOM, least = 100.0,
             whole = false, scale = true, margin = 36.dp,
             between = if (here != null && there != null) here to there else null,
+            live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
             hand = hand, onEdge = { user -> if (group && user.isNotEmpty()) wanted = user },
         )
         // Over the card, at the right in every language, as the scale is at the left.
-        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp).absolutePadding(right = 12.dp))
+        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
         Row(
             Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -309,6 +311,11 @@ internal val Way.word: Int
 internal fun navigate(context: Context, place: Place, label: String, none: () -> Unit) {
     val spot = "%.6f,%.6f".format(java.util.Locale.US, place.latitude, place.longitude)
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$spot?q=$spot(${Uri.encode(label)})"))) }.onFailure { none() }
+}
+
+/** Who made the streets, and their licence. */
+internal fun openStreetCredit(context: Context) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MapStyle.CREDIT_URL))) }
 }
 
 /** [markers] on their way from where they were to where they are now, through the second until the next: nothing jumps. */

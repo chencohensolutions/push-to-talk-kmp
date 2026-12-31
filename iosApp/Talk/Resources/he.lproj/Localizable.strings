@@ -1782,6 +1782,8 @@
 "settings_linked_short" = "הטלפונים שלך בחשבון הזה";
 "privacy_contacts_see" = "מה אנשי הקשר רואים";
 "privacy_this_phone" = "בטלפון הזה";
+"privacy_street_maps" = "מפות רחובות";
+"privacy_street_maps_body" = "הרחובות שמתחת למפה מגיעים מהשרתים של OpenStreetMap, שרואים את כתובת האינטרנט של הטלפון ואת האזור שמסתכלים עליו, ולעולם לא מי נמצא איפה. כבוי: Talk מצייר מפות בלי רחובות.";
 "privacy_read_new" = "להראות שקראתי בהתכתבויות חדשות";
 "privacy_read_new_body" = "כל התכתבות יכולה לבחור משלה. כיבוי לא משנה את ההתכתבויות שכבר יש לך.";
 "notifications_title" = "התראות וצלילים";

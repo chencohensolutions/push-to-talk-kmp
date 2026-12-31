@@ -1921,6 +1921,8 @@
     <string name="settings_linked_short">הטלפונים שלך בחשבון הזה</string>
     <string name="privacy_contacts_see">מה אנשי הקשר רואים</string>
     <string name="privacy_this_phone">בטלפון הזה</string>
+    <string name="privacy_street_maps">מפות רחובות</string>
+    <string name="privacy_street_maps_body">הרחובות שמתחת למפה מגיעים מהשרתים של OpenStreetMap, שרואים את כתובת האינטרנט של הטלפון ואת האזור שמסתכלים עליו, ולעולם לא מי נמצא איפה. כבוי: Talk מצייר מפות בלי רחובות.</string>
     <string name="privacy_read_new">להראות שקראתי בהתכתבויות חדשות</string>
     <string name="privacy_read_new_body">כל התכתבות יכולה לבחור משלה. כיבוי לא משנה את ההתכתבויות שכבר יש לך.</string>
     <string name="notifications_title">התראות וצלילים</string>
