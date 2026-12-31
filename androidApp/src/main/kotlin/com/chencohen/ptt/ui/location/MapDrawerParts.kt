@@ -165,9 +165,13 @@ internal fun ChatUnderMap(map: Boolean, drawer: MapDrawerState, colors: @Composa
             }.then(if (drawer.up) Modifier.testTag("location-map-chat-open") else Modifier) else Modifier,
         ) { chat() }
         if (map) colors {
-            Grip(drawer)
             val folded by remember(drawer) { derivedStateOf { drawer.shown < FADED } }
-            if (folded) Box(Modifier.fillMaxWidth().height(MapDrawer.FOLDED.dp).graphicsLayer { alpha = 1f - drawer.shown / FADED }.testTag("location-map-chat")) { line() }
+            // One part takes the pull and stays through it: the folded line lies over the grip and goes on the way up, and a
+            // pull that began on a part that goes was cut off there, the drawer left where it was (seen 2026-12-31).
+            Box(Modifier.fillMaxWidth().height(if (folded) MapDrawer.FOLDED.dp else MapDrawer.GRIP.dp).pulls(drawer)) {
+                Grip(drawer)
+                if (folded) Box(Modifier.fillMaxWidth().height(MapDrawer.FOLDED.dp).graphicsLayer { alpha = 1f - drawer.shown / FADED }.testTag("location-map-chat")) { line() }
+            }
         }
     }
 }
@@ -207,7 +211,7 @@ private fun Modifier.pulls(drawer: MapDrawerState): Modifier {
 private fun Grip(drawer: MapDrawerState) {
     val words = stringResource(if (drawer.up) R.string.location_map_chat_fold else R.string.location_map_chat_open)
     Box(
-        Modifier.fillMaxWidth().height(MapDrawer.GRIP.dp).pulls(drawer).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { if (drawer.up) drawer.fold() else drawer.pull() }
+        Modifier.fillMaxWidth().height(MapDrawer.GRIP.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { if (drawer.up) drawer.fold() else drawer.pull() }
             .semantics { contentDescription = words }.testTag("location-map-chat-grip"),
         contentAlignment = Alignment.Center,
     ) { Box(Modifier.size(36.dp, 4.dp).background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape)) }
@@ -219,7 +223,7 @@ internal fun FoldedChat(drawer: MapDrawerState, view: MapChatLine, push: @Compos
     val words = stringResource(R.string.location_map_chat_open)
     Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().pulls(drawer).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { drawer.pull() }
+            Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = words) { drawer.pull() }
                 .padding(start = 18.dp, end = 8.dp, top = 14.dp).testTag("location-map-chat-line"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
