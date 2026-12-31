@@ -898,7 +898,7 @@ the writing bubble's from before.
   pink and orange in the shade white reads on (`ChatHuesDeep`) and Series' teal, the same in both themes; Send's are violet, blue and Location's teal, deep in light and bright in dark. It shows wherever the chat's
   writing pill has its +: the chat, and the chat under the full map. The floating chat has no +. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
-  tray in its place; the two are never open together.
+  tray in its place; the two are never open together. Back closes the faces too (since 2026-12-31; it left the chat), and a pick sends one and closes them.
 - **On Send** the words leave the pill for their message (`SendFlight.pill`: from its corners, its outline
   turning into my message's line on the way) and the pill stays where it is; it doesn't pop up again as the box did. The copy that
   flies starts on the pill's whole frame with only its words drawn, where the pill showed them, so +, new line turning into the

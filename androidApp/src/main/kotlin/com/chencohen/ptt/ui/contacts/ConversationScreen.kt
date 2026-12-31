@@ -5149,6 +5149,7 @@ private fun PinnedDraft(
     androidx.compose.foundation.layout.Column {
     AttachTray(actions, draft)
     if (sendFace != null && myFace != null) {
+        SafeBackHandler(faces) { faces = false }
         androidx.compose.animation.AnimatedVisibility(faces) {
             com.chencohen.ptt.ui.face.FaceTray(current = null) { code ->
                 faces = false
