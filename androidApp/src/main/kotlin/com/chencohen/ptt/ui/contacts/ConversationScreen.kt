@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -2910,8 +2911,9 @@ private fun ConversationScreenIn(
                 // screen's bottom edge.
                 // It stays laid out, its room and its place read from the box's one progress (composerSeat), so the travelling box
                 // always knows where home is.
-                // (Where nothing can be written now, my live location still says so and can be stopped.)
-                if (!canWrite && split == null) Box(Modifier.zIndex(1.5f).padding(horizontal = 12.dp)) { Column { com.chencohen.ptt.ui.location.LocationStripBar() } }
+                // (Where writing waits for a new safety number there is no options button, and my live location goes on: its row
+                // stands here then, so it can be stopped.)
+                if (!canWrite && split == null) Box(Modifier.zIndex(1.5f)) { com.chencohen.ptt.ui.location.LocationShareRow {} }
                 if (canWrite) Box(Modifier.zIndex(1.5f).composerSeat(boxUi)) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
@@ -2919,8 +2921,8 @@ private fun ConversationScreenIn(
                     // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
                     Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null && !inCard) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
                       Column {
-                        // My location goes out live here: said over the writing box, with Stop (docs/screens/location.md).
-                        if (split == null) com.chencohen.ptt.ui.location.LocationStripBar()
+                        // My location is being found, to be sent (docs/screens/location.md).
+                        if (split == null) com.chencohen.ptt.ui.location.LocationFindingLine()
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
@@ -3585,6 +3587,8 @@ private fun Header(
                     Box(Modifier.size(HEADER_FACE)) {
                         Avatar(user, HEADER_FACE)
                         com.chencohen.ptt.ui.talk.StatusFaceBadge(com.chencohen.ptt.ui.talk.LocalPeerStatus.current(user), (HEADER_FACE * 0.42f).coerceIn(12.dp, 22.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft))
+                        // They share their location live here (2026-12-31, hen): top right.
+                        com.chencohen.ptt.ui.location.LocationPin(user in com.chencohen.ptt.ui.location.locationPins(), (HEADER_FACE * 0.42f).coerceIn(12.dp, 22.dp), "header-face-location", Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight))
                     }
                 }
             }
@@ -3740,6 +3744,7 @@ private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<St
     if (members.isEmpty()) return
     val sorted = members.sortedBy { if (it in here) 0 else if (it in inRoom) 1 else 2 }
     val together = com.chencohen.ptt.ui.talk.LocalTogether.current
+    val pins = com.chencohen.ptt.ui.location.locationPins()
     // A little bigger, with a little room between them (2026-11-25, hen); bigger again (2026-12-15, hen): 44 dp, it was 36.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 216.dp).fillMaxHeight()) {
         val step = 52.dp
@@ -3767,8 +3772,11 @@ private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<St
                                 Avatar(member, inner)
                                 com.chencohen.ptt.ui.talk.StatusFaceBadge(status, (inner * 0.42f).coerceIn(12.dp, 22.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft))
                                 com.chencohen.ptt.ui.talk.BatteryBadge(battery, 11.dp, Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).testTag("group-face-battery"), inked = true, saving = savesHere)
-                                // Next to me (Together.kt, 2026-12-10, hen): the linked rings at the top end.
-                                if (member in together) com.chencohen.ptt.ui.talk.TogetherMark((inner * 0.42f).coerceIn(12.dp, 18.dp), Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+                                // Next to me (Together.kt, 2026-12-10, hen): the linked rings, top left in either direction
+                                // (where they were in Hebrew), since the pin has the top right.
+                                if (member in together) com.chencohen.ptt.ui.talk.TogetherMark((inner * 0.42f).coerceIn(12.dp, 18.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).absoluteOffset(x = (-3).dp, y = (-3).dp))
+                                // They share their location live here (2026-12-31, hen), whatever the group shows on faces.
+                                com.chencohen.ptt.ui.location.LocationPin(member in pins, (inner * 0.42f).coerceIn(12.dp, 22.dp), "header-face-location", Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight))
                             }
                         }
                     }
@@ -4160,8 +4168,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.LiveTime(time: Strin
 
 /**
  * A live location's line ([came]: its key, and whether the list was at the chat's end then) came as the newest: at the
- * end it scrolls into view as a new message does, over the writing box and the location's strip (both are in the room
- * under the rows). Scrolled up, or with my reply box out, nothing moves; it isn't counted as a new message.
+ * end it scrolls into view as a new message does, over the writing box (it is in the room under the rows). Scrolled up,
+ * or with my reply box out, nothing moves; it isn't counted as a new message.
  */
 @Composable
 private fun LocationLineAtEnd(came: Pair<String, Boolean>?, list: androidx.compose.foundation.lazy.LazyListState, boxUi: ReplyBoxUi) {

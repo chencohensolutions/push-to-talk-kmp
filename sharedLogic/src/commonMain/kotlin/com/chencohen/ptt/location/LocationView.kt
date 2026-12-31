@@ -115,7 +115,13 @@ sealed interface HeaderPlace {
     }
 }
 
-/** The strip over the writing box while I share here. */
+/** Whose face in a chat's header wears the pin: everyone who shares live there now, "" me (2026-12-31, hen). */
+object LocationPins {
+    fun of(chat: String, state: LocationState, now: Long): Set<String> =
+        state.shares.values.filter { it.chat == chat && it.until > now }.mapTo(HashSet()) { it.user }
+}
+
+/** The first row of the chat's options while I share here (until 2026-12-31 a strip over the writing box). */
 data class LocationStrip(
     val left: TimeLeft,
     val until: Long,
@@ -126,6 +132,24 @@ data class LocationStrip(
         fun of(share: MyShare?, now: Long): LocationStrip? {
             if (share == null || share.until <= now) return null
             return LocationStrip(TimeLeft.of(share.until - now), share.until, share.stopsAt.takeIf { it > 0 }?.let { ((it - now + 999) / 1000).coerceIn(0, LocationRules.MET_MS / 1000).toInt() })
+        }
+    }
+}
+
+/**
+ * What Android's notification says while I share: with whom ([chats]), how long the longest still goes, and the one that
+ * is about to stop by itself for being in the same place ([stopping]: its chat; [stopsIn] seconds), the soonest of them.
+ * The chat itself doesn't show that countdown, so it is here, with Keep going.
+ */
+data class ShareNotice(val chats: List<String>, val left: TimeLeft, val until: Long, val stopping: String?, val stopsIn: Int) {
+    companion object {
+        /** Null: nothing is shared. */
+        fun of(state: LocationState, now: Long): ShareNotice? {
+            val shares = state.mine.values.filter { it.until > now }
+            if (shares.isEmpty()) return null
+            val until = shares.maxOf { it.until }
+            val next = shares.filter { it.stopsAt > 0 }.minByOrNull { it.stopsAt }
+            return ShareNotice(shares.map { it.chat }, TimeLeft.of(until - now), until, next?.chat, next?.let { LocationStrip.of(it, now)?.stopsIn } ?: 0)
         }
     }
 }

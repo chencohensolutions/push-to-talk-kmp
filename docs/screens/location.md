@@ -26,19 +26,25 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
 ## A live share
 
 - The bubble's label "Live · 58 min left", "My location, live", "Stops by itself at 22:08", the way walked as a dotted trail.
-- **The strip over the writing line** (`location-strip`), in that chat only: my face, "My location is shared · 58 min left",
+- **The first row of the chat's options** (`location-strip`) while I share there: my face, "My location is shared · 58 min left",
   **Stop** (`location-stop`). A tap elsewhere on it opens its sheet (`location-sheet`): +15 min, +1 hour
   (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), and Stop by itself. Location in the tray
-  while I share there opens the sheet too. While a reply's box is open in the chat the strip is away with the main box.
+  while I share there opens the sheet too. (Until 2026-12-31 it was a strip over the writing line; hen: "move the banner to the
+  menu".) The **options button** wears a teal pin meanwhile (`chat-options-location`), at its bottom start: the crossed eye of
+  Private is at its top start and the bell of a busy chat at its top end, so all three can show. Where nothing can be
+  written any more the share has ended by itself; where writing only waits for a new safety number to be accepted, there is no
+  options button and the row stands over the note at the bottom.
 - **The notification** (`LocationService`, a foreground service of type `location` started by the tap): "Your location is
-  shared with Dana", the time left, Stop, which ends every share. "While using the app" is enough: background location is never asked for here.
+  shared with Dana", the time left, Stop, which ends every share. While one counts down in the same place it says so instead, "Same place · stops
+  in 1:40", each second and without a sound, with **Keep going** beside Stop (`ShareNotice`; shared in several chats: the one that
+  stops first, by name), since the chat itself doesn't show it. "While using the app" is enough: background location is never asked for here.
 - **How often places go**: every 5 s when moved by 5 m, else each minute; each second while anyone in the chat has the map
   open (they say so each 10 s, and count for 15 s). They go end to end to the phones connected now, with no push and nothing
   queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
 - **Ended**: the last place in grey, "Ended 21:31" and why ("Stopped by itself · we met", "· home"; nothing for its time or
   Stop). A small line in the chat at that time says the same (`location-line`). The lines are worked out from the message, not messages.
   One that comes as the chat's newest while the chat is at its end scrolls into view as a new message does, over the
-  writing box and the strip (`ChatRows.lineCame`); scrolled up, nothing moves and it isn't counted at the arrow.
+  writing box (`ChatRows.lineCame`); scrolled up, nothing moves and it isn't counted at the arrow.
 - One live share per chat for each person. It also ends when the pairing ends.
 
 ## Receiving
@@ -51,14 +57,17 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
 - **The header** while they share live (`chat-header-location`): a dot, "Live · 1.2 km from you" and an arrow to where they
   are, north up (the compass is only read on the map); "Live location" when my place isn't known. In a group "Live: Sharon, Dana +2",
   in place of the members' count.
+- **A pin on the faces in the header** (`header-face-location`; 2026-12-31, hen: "i want to see location indication on the faces in the
+  header, if they share location"): teal with a white pin, at the top right of each one who shares live in this chat
+  (`LocationPins`), in either direction; a tap on the face does what it did.
 - **A tap on a location's bubble or on the header's line opens the map.**
 
 ## Stopping by itself
 
-Two switches in the strip's sheet, kept in TalkSettings, both on at first (hen hasn't confirmed that):
+Two switches in that sheet, kept in TalkSettings, both on at first (hen hasn't confirmed that):
 
 - **When we are in the same place** (`location-stop-met`): 50 m or less for 2 minutes. Everyone in the chat who shares or
-  reports counts. The strip counts down, "Same place · stops in 1:40", with **Keep going** (`location-keep-going`), which
+  reports counts. The options' row and the notification count down, "Same place · stops in 1:40", with **Keep going** (`location-keep-going`), which
   turns it off for this share. A place vaguer than 100 m says nothing of being near.
 - **When I get home** (`location-stop-home`): the phone joins the home Wi-Fi of Settings › Status, after having been away
   since the share began (a share begun at home isn't ended at once). With no home Wi-Fi chosen it is grey and says where to choose it.

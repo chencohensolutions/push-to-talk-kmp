@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
@@ -65,6 +67,7 @@ import com.chencohen.ptt.location.BubbleTitle
 import com.chencohen.ptt.location.HeaderPlace
 import com.chencohen.ptt.location.HowFar
 import com.chencohen.ptt.location.LocationBubble
+import com.chencohen.ptt.location.LocationPins
 import com.chencohen.ptt.location.LocationRules
 import com.chencohen.ptt.location.LocationState
 import com.chencohen.ptt.location.LocationStrip
@@ -77,6 +80,7 @@ import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messagingState
 import com.chencohen.ptt.ui.contacts.Avatar
+import com.chencohen.ptt.ui.style.IconsOnAccent
 import com.chencohen.ptt.ui.style.LIVE_CHIP_LIGHT
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
@@ -88,7 +92,7 @@ import java.util.Date
 
 /*
  * Sharing my location in a chat (2026-12-31, hen picked design A; docs/screens/location.md): the location's bubble, Keep
- * sharing under mine, the strip over the writing box and its sheet, the header's line. What they say is worked out in
+ * sharing under mine, the options' first row and its sheet, the pins, the header's line. What they say is worked out in
  * the shared logic (location/LocationView.kt); here are only the words and the drawing. The map is LocationMapScreen.kt.
  */
 
@@ -290,23 +294,41 @@ internal fun LocationLineRow(row: ChatRow.LocationLine, modifier: Modifier = Mod
     Text(whose + words, color = LibraryColors.Muted, style = LibraryType.Tiny, textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp).testTag("location-line"))
 }
 
-// --- Over the writing box -------------------------------------------------------------------------------------------
+// --- Mine, live here ------------------------------------------------------------------------------------------------
 
-/**
- * While I share here: that I do, with Stop, over the writing box, so it is never out of sight; a tap elsewhere opens the
- * sheet. Before it stops by itself it counts down, with Keep going. While a place is being found it says so.
- */
+/** "Finding your place…" over the writing box, while Location in +'s tray waits for one. */
 @Composable
-internal fun LocationStripBar() {
+internal fun LocationFindingLine() {
     val ui = LocalLocation.current ?: return
-    val strip by remember(ui) { derivedStateOf { LocationStrip.of(ui.state.value.mine[ui.chat], ui.now) } }
-    val finding by remember(ui) { derivedStateOf { ui.chat in ui.state.value.finding } }
-    AnimatedVisibility(finding && strip == null, enter = fadeIn(tween(220, delayMillis = 300)) + expandVertically(tween(220, delayMillis = 300)), exit = fadeOut(tween(150)) + shrinkVertically(tween(200))) {
+    val finding by remember(ui) { derivedStateOf { ui.chat in ui.state.value.finding && ui.chat !in ui.state.value.mine } }
+    AnimatedVisibility(finding, enter = fadeIn(tween(220, delayMillis = 300)) + expandVertically(tween(220, delayMillis = 300)), exit = fadeOut(tween(150)) + shrinkVertically(tween(200))) {
         Row(Modifier.padding(start = 6.dp, bottom = 8.dp).testTag("location-finding"), verticalAlignment = Alignment.CenterVertically) {
             Icon(LibraryIcons.Pin, null, tint = liveInk, modifier = Modifier.size(16.dp))
             Text(stringResource(R.string.location_finding), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(start = 6.dp))
         }
     }
+}
+
+/** Whether my location goes out live from this phone in the chat on screen: the options button's pin, its drawer's first row. */
+@Composable
+internal fun sharingHere(): Boolean {
+    val ui = LocalLocation.current ?: return false
+    val sharing by remember(ui) { derivedStateOf { LocationStrip.of(ui.state.value.mine[ui.chat], ui.now) != null } }
+    return sharing
+}
+
+/** "1:40". */
+internal fun countdown(seconds: Int): String = "%d:%02d".format(java.util.Locale.US, seconds / 60, seconds % 60)
+
+/**
+ * The first row of the chat's options while I share here: that I do, with Stop (2026-12-31, hen: "move the banner to the
+ * menu"; it stood over the writing box). A tap elsewhere opens the sheet ([close] puts the options away first). Before
+ * it stops by itself it counts down, with Keep going, as Android's notification does (LocationService).
+ */
+@Composable
+internal fun LocationShareRow(close: () -> Unit) {
+    val ui = LocalLocation.current ?: return
+    val strip by remember(ui) { derivedStateOf { LocationStrip.of(ui.state.value.mine[ui.chat], ui.now) } }
     AnimatedVisibility(strip != null, enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(180)) + shrinkVertically(tween(220))) {
         // Kept while it leaves.
         val last = remember { arrayOfNulls<LocationStrip>(1) }
@@ -314,10 +336,10 @@ internal fun LocationStripBar() {
         val now = last[0] ?: return@AnimatedVisibility
         val dark = LibraryColors.Background.luminance() <= 0.5f
         Row(
-            Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(LibraryShapes.Pill)
+            Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth().clip(LibraryShapes.Pill)
                 .background(if (dark) Color(0xFF14312E) else Color(0xFFDCEDEA))
                 .border(1.dp, LocationTeal.copy(alpha = 0.7f), LibraryShapes.Pill)
-                .clickable(role = Role.Button, onClick = ui.openSheet)
+                .clickable(role = Role.Button) { close(); ui.openSheet() }
                 .testTag("location-strip")
                 .heightIn(min = 48.dp).padding(start = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -326,7 +348,7 @@ internal fun LocationStripBar() {
             Box(Modifier.padding(start = 8.dp).size(8.dp).background(liveInk, CircleShape))
             val stopsIn = now.stopsIn
             Text(
-                if (stopsIn != null) stringResource(R.string.location_same_place, "%d:%02d".format(java.util.Locale.US, stopsIn / 60, stopsIn % 60))
+                if (stopsIn != null) stringResource(R.string.location_same_place, countdown(stopsIn))
                 else stringResource(R.string.location_strip, timeLeft(LocalResources.current, now.left)),
                 color = LibraryColors.OnBackground, style = LibraryType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -335,6 +357,27 @@ internal fun LocationStripBar() {
             else StripButton(stringResource(R.string.location_stop), STOP_RED, "location-stop", ui.stop)
         }
     }
+}
+
+/**
+ * A live location's pin on a face in the chat's header, or on the options button (2026-12-31, hen): teal as Live, a white
+ * pin, rimmed in the page's colour as the faces' other badges; it comes and goes as they do, scaling with a fade.
+ */
+@Composable
+internal fun LocationPin(shown: Boolean, size: Dp, tag: String, modifier: Modifier = Modifier) {
+    AnimatedVisibility(shown, modifier.testTag(tag), enter = scaleIn(tween(220)) + fadeIn(tween(220)), exit = scaleOut(tween(220)) + fadeOut(tween(220))) {
+        Box(Modifier.size(size).background(LibraryColors.Background, CircleShape).padding(1.5.dp).background(LocationTeal, CircleShape), contentAlignment = Alignment.Center) {
+            IconsOnAccent { Icon(LibraryIcons.Pin, null, tint = Color.White, modifier = Modifier.size(size * 0.62f)) }
+        }
+    }
+}
+
+/** Who shares live in the chat on screen ("" me), for the pins on the header's faces. */
+@Composable
+internal fun locationPins(): Set<String> {
+    val ui = LocalLocation.current ?: return emptySet()
+    val pins by remember(ui) { derivedStateOf { LocationPins.of(ui.chat, ui.state.value, ui.now) } }
+    return pins
 }
 
 /** Stop's red: white reads on it in both themes. */
@@ -350,7 +393,7 @@ private fun StripButton(text: String, color: Color, tag: String, onClick: () -> 
     }
 }
 
-/** The strip's sheet: how long is left, more of it, Stop, and what stops it by itself. */
+/** That row's sheet: how long is left, more of it, Stop, and what stops it by itself. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LocationSheet(ui: LocationUi, name: String, settings: TalkSettings, change: (TalkSettings) -> Unit, close: () -> Unit) {

@@ -297,7 +297,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         run()
     }
 
-    /** +15 min, +1 hour on the strip's sheet. */
+    /** +15 min, +1 hour on the sheet of my live location. */
     fun extend(chat: String, minutes: Int) {
         val share = _state.value.mine[chat] ?: return
         val until = minOf(share.until + minutes * 60_000L, link.now() + LocationRules.LONGEST_MS)

@@ -33,7 +33,8 @@
   page. Each member's face in the header carries what they share with me in our own chat (2026-12-06, hen: "in
   group, if the user share the state privately, show his state on avatar"; "also include home or driving status"):
   home or driving bottom left, their battery at the bottom middle (grey, red at 10% or less, green while charging,
-  whatever its level), the can't-hear badge bottom right as before. It is the reading this phone already has from
+  whatever its level), the can't-hear badge bottom right as before. Who shares their location live in the group has a teal pin top right, whatever
+  is chosen for battery and status ([location.md](location.md), 2026-12-31); the linked rings of who is next to me are top left. It is the reading this phone already has from
   that chat, so nothing new goes to the group and only I see it; the group's page has **Battery and status on faces**:
   Always (the default), Battery only at 15% or less (2026-12-06, hen: "show the battery only on 15 percent or lower";
   not charging and told in the last 2 hours; home or driving still always), or Off (`TalkSettings.groupFacesOff`,

@@ -1184,6 +1184,12 @@ suspend fun locationHere(context: Context, at: android.location.Location) {
     }
 }
 
+/** My live location in [chat] doesn't stop for being in the same place any more (the notification's Keep going). */
+suspend fun keepLocationGoing(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.keepGoing(chat) }
+}
+
 /** Stops every live location of mine (the notification's Stop). */
 suspend fun stopLocations(context: Context) {
     val messaging = hub(context)

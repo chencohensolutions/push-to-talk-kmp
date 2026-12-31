@@ -65,6 +65,27 @@ class LocationViewTest {
     }
 
     @Test
+    fun thePinIsOnWhoeverSharesLiveInThisChat() {
+        assertEquals(emptySet(), LocationPins.of("dana", LocationState(), now))
+        assertEquals(setOf("dana"), LocationPins.of("dana", state(share("dana", spot(0.0)), share("noa", spot(0.0), chat = "noa")), now), "another chat's isn't this one's")
+        val group = state(share("dana", spot(0.0), chat = "#g"), share("noa", spot(0.0), chat = "#g"), share("", spot(0.0), chat = "#g"), share("tal", spot(0.0), chat = "tal"))
+        assertEquals(setOf("dana", "noa", ""), LocationPins.of("#g", group, now), "I too")
+        assertEquals(emptySet(), LocationPins.of("#g", group, now + 58 * min), "their time is up")
+    }
+
+    @Test
+    fun theNotificationCountsDownTheOneThatStopsFirst() {
+        fun mine(chat: String, left: Long, since: Long = 0) = MyShare("s$chat", chat, now, now + left * min, sameSince = since)
+        fun notice(vararg shares: MyShare) = ShareNotice.of(LocationState(mine = shares.associateBy { it.chat }), now)
+        assertNull(notice())
+        assertNull(notice(mine("dana", 0)))
+        assertEquals(ShareNotice(listOf("dana", "noa"), TimeLeft(1, 0), now + 60 * min, null, 0), notice(mine("dana", 15), mine("noa", 60)))
+        val both = notice(mine("dana", 15, since = now - 20_000), mine("noa", 60, since = now - 50_000))!!
+        assertEquals("noa" to 70, both.stopping to both.stopsIn)
+        assertNull(notice(mine("dana", 15, since = now - 20_000).copy(keepGoing = true))!!.stopping, "Keep going was tapped")
+    }
+
+    @Test
     fun theStripCountsDownInTheSamePlace() {
         val mine = MyShare("l", "dana", now, now + 58 * min)
         assertNull(LocationStrip.of(null, now))

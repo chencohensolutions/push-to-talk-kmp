@@ -108,7 +108,8 @@ internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalO
  * project files silent-repeat/; ChatBeeps), a small crossed bell sits on its corner (a bell while Sound for the next
  * message is on). A "Tell me when" ask (2026-12-17, hen) shows as the teal bell with "when it arrives" or "when read"
  * when nothing else is on, else as a small second icon (the bell, or the eye for reading). While Private is on
- * (2026-12-22, hen) a crossed eye sits on its other corner, whatever else shows.
+ * (2026-12-22, hen) a crossed eye sits on its other corner, whatever else shows. While my location goes out live here
+ * (2026-12-31, hen) a teal pin sits at its bottom start, under the eye, so all of them can show together.
  */
 @Composable
 internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection) {
@@ -119,7 +120,9 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
     val busy = ui.view.quietUntil != null
     val busyLine = if (!busy) null else if (ui.view.soundNext) stringResource(R.string.chat_busy_badge_sound) else stringResource(R.string.chat_busy_badge)
     val privateSaid = if (ui.view.privateOn) privateLine(ui.view.privateLength, ui.view.privateEndsAt) else null
-    val state = (chips.map { chipLine(it, ui.name) } + listOfNotNull(privateSaid, busyLine)).joinToString(", ")
+    val sharing = com.chencohen.ptt.ui.location.sharingHere()
+    val sharingLine = if (sharing) stringResource(R.string.location_mine_live) else null
+    val state = (chips.map { chipLine(it, ui.name) } + listOfNotNull(sharingLine, privateSaid, busyLine)).joinToString(", ")
     Box {
         val fill = when (first?.kind) {
             OptionChipKind.URGENT -> LibraryColors.Error
@@ -195,6 +198,7 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
                 contentAlignment = Alignment.Center,
             ) { Icon(LibraryIcons.EyeOff, null, tint = LibraryColors.Background, modifier = Modifier.size(12.dp)) }
         }
+        com.chencohen.ptt.ui.location.LocationPin(sharing, 18.dp, "chat-options-location", Modifier.align(Alignment.BottomStart).offset(x = (-4).dp, y = 4.dp))
         if (busy) {
             Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(18.dp)
@@ -277,6 +281,8 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.testTag("chat-options-card")
                     .verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             ) {
+                // My location goes out live here (2026-12-31, hen: "move the banner to the menu"; docs/screens/location.md).
+                com.chencohen.ptt.ui.location.LocationShareRow(close)
                 ui.openTogether?.let { open ->
                     TogetherRow(ui.together, open = { close(); open() })
                     Divider()
