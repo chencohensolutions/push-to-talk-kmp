@@ -2061,5 +2061,6 @@ only what changes the share is queued. The server and its frames didn't change. 
 (`LocationReader`), as often as the engine says and only while it needs it; `LocationService` keeps a live share going.
 Every place of a live share is kept whole beside its message (`PathBook`), and a phone asks the one that shared for what it lacks; the
 ended share's map plays everyone's path back over a time bar (`PathView`). The streets under the maps are
-OpenStreetMap's tiles, drawn by MapLibre under Talk's own drawing (`MapStyle`, `ui/location/StreetMaps.kt`; Settings › Privacy › Street maps). Next: the streets
+OpenStreetMap's tiles, drawn by MapLibre under Talk's own drawing (`MapStyle`, `ui/location/StreetMaps.kt`; Settings › Privacy › Street maps). Everyone who shares can **meet** at one point (`location/meet/`), each phone planning its own way by
+Valhalla over the roads it got once from the server (`RoadData`, `RoadPlanner`). Next: the streets
 from a map file on our own server, and iOS.

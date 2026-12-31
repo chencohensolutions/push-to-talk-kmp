@@ -605,6 +605,15 @@ class MessagingController internal constructor(
     fun meetBy(chat: String, by: com.chencohen.ptt.location.meet.MoveBy) = onWork { messaging.location.meetings.by(chat, by) }
     fun stopMeeting(chat: String) = onWork { messaging.location.meetings.stop(chat) }
 
+    /** The roads on this phone, for the ways to a meeting point (location/meet/RoadData). */
+    val roads: StateFlow<com.chencohen.ptt.location.meet.RoadsState> =
+        messaging.roads?.state ?: kotlinx.coroutines.flow.MutableStateFlow(com.chencohen.ptt.location.meet.RoadsState())
+
+    /** Get them, whatever the network; Settings are on screen; Delete (or a download given up). */
+    fun fetchRoads() = messaging.roads?.get() ?: Unit
+    fun refreshRoads() = messaging.roads?.refresh() ?: Unit
+    fun deleteRoads() = messaging.roads?.delete() ?: Unit
+
     private val bubblePaths = com.chencohen.ptt.location.BubblePathsKept()
 
     /** An ended location bubble's map, when it was made already; null: [makeBubblePaths] makes it. */

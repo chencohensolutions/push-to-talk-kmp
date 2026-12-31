@@ -116,12 +116,32 @@ private fun messaging(context: Context, connection: ConnectionController): Messa
     return hub(context)
 }
 
+/** The roads' two threads. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private val roadsWork = Dispatchers.IO.limitedParallelism(1)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private val planningWork = Dispatchers.IO.limitedParallelism(1)
+
+/** Wi-Fi, or another network that isn't paid by the megabyte. */
+private fun unmetered(context: Context): Boolean = runCatching {
+    val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+    connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+}.getOrDefault(false)
+
 @Synchronized
 private fun hub(context: Context): Messaging {
     hub?.let { return it }
     val settings = settings(context)
     val http = serverHttp(context)
     val store = secureStore ?: SqlCipherStore(context.applicationContext).also { secureStore = it }
+    // The roads on this phone (2026-12-31, hen), got from the server when a meeting needs them. Getting and checking
+    // them, and planning by them, each have their own thread: neither may hold up the messages.
+    val roads = com.chencohen.ptt.location.meet.Roads(
+        com.chencohen.ptt.location.meet.ServerRoadsApi(http), com.chencohen.ptt.location.AndroidRoadFiles(context.applicationContext), settings,
+        CoroutineScope(SupervisorJob() + roadsWork + logFailures), unmetered = { unmetered(context.applicationContext) }, now = { System.currentTimeMillis() },
+    )
     return Messaging(
         settings = settings,
         engine = LibsignalCryptoEngine(store) { settings.device?.let { DeviceAddress(it.user, it.deviceNumber) } },
@@ -136,8 +156,10 @@ private fun hub(context: Context): Messaging {
         clipFiles = com.chencohen.ptt.talk.AndroidClipFiles(context.applicationContext),
         blobApi = com.chencohen.ptt.talk.KtorBlobApi(http),
         mediaFiles = com.chencohen.ptt.media.AndroidMediaFiles(context.applicationContext),
-        // No road data yet (2026-12-31: where a real planner runs is still open); it is given here.
-        routePlanner = com.chencohen.ptt.location.meet.StraightPlanner,
+        routePlanner = com.chencohen.ptt.location.meet.RoadPlanner(roads, CoroutineScope(SupervisorJob() + planningWork + logFailures)) { path ->
+            com.chencohen.ptt.location.ValhallaEngine(context.applicationContext, path)
+        },
+        roads = roads,
     ).also {
         // Shared media (2026-11-28, hen): previews as wide as each screen, so this one's is told to contacts.
         it.media.preparer = com.chencohen.ptt.media.AndroidMediaPreparer(context) { settings.sendPlaces }
@@ -149,12 +171,7 @@ private fun hub(context: Context): Messaging {
         it.phoneLanguage = { java.util.Locale.getDefault().language }
         // Originals of what this phone shares go up at once on Wi-Fi (2026-11-28, hen).
         val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
-        it.unmetered = {
-            runCatching {
-                connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-                    ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
-            }.getOrDefault(false)
-        }
+        it.unmetered = { unmetered(context.applicationContext) }
         // This phone's battery, for the chats it is shared with (2026-11-30, hen; BatteryContent): the system's sticky
         // news of it, as it changes.
         runCatching {

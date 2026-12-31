@@ -56,6 +56,7 @@ import com.chencohen.ptt.location.meet.MeetHead
 import com.chencohen.ptt.location.meet.MeetPerson
 import com.chencohen.ptt.location.meet.MeetView
 import com.chencohen.ptt.location.meet.MoveBy
+import com.chencohen.ptt.location.meet.RoadsCard
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryShapes
@@ -158,6 +159,9 @@ internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>
                 if (second.isNotEmpty()) Text(second.joinToString(" · "), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.testTag("location-meet-line"))
             }
         }
+        // My way needs the roads here, unless I am not in it.
+        val roads by remember(ui) { derivedStateOf { RoadsCard.of(ui.roads.value) } }
+        if (view.by != null) roads?.let { RoadsLine(it, ui.roadsGet, ui.roadsStop) }
         Column(Modifier.padding(top = 8.dp).heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
             view.people.forEach { MeetRow(it, colors[it.user] ?: Color.Gray) }
         }

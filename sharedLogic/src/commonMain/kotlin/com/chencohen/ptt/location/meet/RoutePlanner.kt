@@ -9,8 +9,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 
-// Meeting each other (2026-12-31, hen; docs/screens/location.md, "Meeting"): what plans the ways there. Where the real
-// planner runs (on each phone, or beside the server) is still open; until then only [StraightPlanner] is given.
+// Meeting each other (2026-12-31, hen; docs/screens/location.md, "Meeting"): what plans the ways there:
+// each phone by itself, over the roads it has ([RoadPlanner], [Roads]), or straight without them ([StraightPlanner]).
 
 /** How someone moves. */
 enum class MoveBy(val code: Int) {
@@ -29,8 +29,11 @@ data class Route(val line: List<TrailPoint>, val metres: Double, val seconds: Do
 
 /** What works out ways over the roads. It is given by the platform (AndroidPtt, IosPtt) and minds its own thread. */
 interface RoutePlanner {
-    /** It knows the roads. */
+    /** It knows the roads, now. */
     val roads: Boolean get() = true
+
+    /** A meeting of mine is on, said each second while it is: what it plans by may be fetched. */
+    fun needed() = Unit
 
     /** The fastest way; null: there is none, or it can't be worked out now. */
     suspend fun route(from: TrailPoint, to: TrailPoint, by: MoveBy): Route?

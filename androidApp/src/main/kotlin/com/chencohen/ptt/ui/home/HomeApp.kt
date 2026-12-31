@@ -707,6 +707,8 @@ fun HomeApp(
                         },
                         openStatus = { push("statussettings") },
                         contacts = messagingState.contacts,
+                        roads = messaging.roads.collectAsStateWithLifecycle().value,
+                        refreshRoads = messaging::refreshRoads, getRoads = messaging::fetchRoads, deleteRoads = messaging::deleteRoads,
                     )
                 }
                 name == "notificationsettings" -> com.chencohen.ptt.ui.settings.NotificationSettingsScreen(

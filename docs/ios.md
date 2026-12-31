@@ -106,6 +106,9 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   iPhone too (`MessagingController.backup`, `connectJournal`, `pauseBackup`, `disconnectJournal`), and a Journal connected
   from an Android phone gets this phone's files. The page is still to draw, and `LinkRouteJournal` to open it from
   `TalkModel.open`; the strings (`backup_…`) are there.
+- **Sharing my location** and meeting (Android since 2026-12-31; [screens/location.md](screens/location.md)): the shared part is there, the screens are still to draw.
+  The ways to a meeting point are straight on an iPhone (`StraightPlanner` in `IosPtt`). For the roads, valhalla-mobile has a Swift package of
+  the same version as Android's: a `RoadEngine` over it (its raw `route` and `matrix`) and a `RoadFiles` in `IosPtt`, and the rest is shared.
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension). Pictures taken close
   together (Android since 2026-12-31) are already one row in the shared `ChatRows` (`ChatRow.MediaItem.pictures`, by

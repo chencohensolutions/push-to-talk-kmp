@@ -187,11 +187,27 @@ shared route". One point for everyone who shares live in the chat, each one's wa
   next term (`Meeting.next`, `hear`). Two who tap Meet at once: the first stays, everywhere.
 - **Kept**: the points with their times and each one's routes, with the paths of the shares that were in it (`KeptMeet`), so asked for with them. An ended bubble and the
   paths' map show the flag (there where it was at the moment shown).
-- **No roads yet**: what plans is a `RoutePlanner`, given by the platform (`AndroidPtt`, `IosPtt`). Until hen chose where a real one runs it is
-  `StraightPlanner`: the point is in the middle by everyone's speed (5 km/h on foot, 40 driving), the ways are straight and dashed. The same stands in when a real planner fails or takes over 20 s, but a point
-  found by the roads isn't given up for it. `ValhallaJson` has a real one's questions and answers ready.
+- **No roads yet**: what plans is a `RoutePlanner`, given by the platform (`AndroidPtt`, `IosPtt`): on Android `RoadPlanner`, over the roads on the phone (below), on iOS
+  `StraightPlanner` for now. While a phone has no roads its way is straight and dashed, and a point its phone works out is in the middle by everyone's speed (5 km/h on foot, 40
+  driving). The same stands in when the planner finds no way, fails or takes over 20 s, but a point found by the roads isn't given up for it. Roads that come in the middle of a meeting are used at once.
 - **Private messages**: a meeting goes by the shares it is made of. Its lines in the chat are its starter's share's, and the flag is each share's own: covered with it. The live map shows it with the
   live places, covered or not.
+
+## Roads
+
+hen, 2026-12-31, chose that the ways are worked out **on each phone**, which downloads the roads once from its own server (push-to-talk-server-go `docs/roads.md`): OpenStreetMap's roads
+of Israel and Palestine, some hundreds of megabytes, new each month. The server hands everyone the same file and learns no place; nobody else is asked anything.
+Code: sharedLogic `location/meet/RoadData.kt` (`Roads`, when they are got), `RoadPlanner.kt`, `ValhallaJson`; `androidMain/location/AndroidRoads.kt` (the file, and Valhalla over it by `valhalla-mobile`).
+
+- **When**: only once a meeting I am in needs them, or by a tap; never else. On Wi-Fi they come by themselves. On mobile data the card asks first, with the size: "Roads: get the streets' data
+  (N MB)" and **Get** (`location-roads-ask`, `location-roads-get`). A download that came by itself stops when the Wi-Fi is gone, and asks; one that was tapped goes on.
+- **Coming**: "Getting the streets: 40 of N MB" with a bar (`location-roads-progress`) and **Stop** (`location-roads-stop`), which throws away what came. Then "Checking the streets…" (`location-roads-checking`).
+- **A cut download goes on** from where it was (`Range`), after 1 to 30 s, and by the next minute of the meeting, or a tap, when that didn't help; also after the app was closed.
+- **Checked** by the SHA-256 the server told before anything reads them. What is wrong is thrown away, got once more, and then only by a tap. 200 MB of the phone stay free.
+- **A newer version** is looked for each hour of a meeting and when Settings open; on Wi-Fi it comes in a meeting without a word and takes the old one's place, on mobile data only by a tap in Settings.
+- **Settings › Privacy › Roads for meeting** (`privacy-roads`): their size with **Delete** (`privacy-roads-delete`), or **Get**, or **Update** (`privacy-roads-get`). Deleted, they come again only by a tap.
+- They are in the app's own storage, out of any backup, and read in place. Valhalla is opened when a way is first asked for and closed 5 minutes after the last.
+- The Valhalla in the app and the one that makes the file are the same version (gradle/libs.versions.toml, the server's `roads.yml`): raise both together.
 
 ## Saved paths
 

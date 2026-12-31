@@ -54,7 +54,7 @@ A list of choices is one row showing the chosen one; a tap opens a dialog with t
 
 Two groups: **What contacts see** (the switches below, Show I've read in new chats, Tell people when I mute them, and
 Status) and **On this phone** (Street maps, `privacy-street-maps`, on at first: whether the maps of a location ask OpenStreetMap
-for their streets, [location.md](location.md#streets); Show in Android Contacts, below).
+for their streets, [location.md](location.md#streets); Roads for meeting, `privacy-roads`: the streets' data on this phone, its size, Delete or Get, [location.md](location.md#roads); Show in Android Contacts, below).
 
 - **Show I've read in new chats** (2026-12-06, hen; on by default; `settings-read-new`): the default for a chat
   without its own Show I've read. As Live typing's, turning it off doesn't change the chats there are: they are kept

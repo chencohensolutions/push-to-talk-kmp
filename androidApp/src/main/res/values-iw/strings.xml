@@ -2380,4 +2380,22 @@
     <string name="location_meet_started">התחילה פגישה עם %1$s</string>
     <string name="location_meet_started_m">%1$s התחיל פגישה</string>
     <string name="location_meet_started_f">%1$s התחילה פגישה</string>
+    <!-- The roads on this phone (docs/screens/location.md, "Roads"). -->
+    <string name="location_roads_ask">כבישים: הורדת נתוני הרחובות (%1$s MB)</string>
+    <string name="location_roads_why">פעם אחת. אחר כך הדרכים לנקודה עוברות ברחובות.</string>
+    <string name="location_roads_network">ההורדה נקטעה. מה שהגיע נשמר.</string>
+    <string name="location_roads_room">אין מספיק מקום בטלפון.</string>
+    <string name="location_roads_broken">מה שהגיע היה פגום ונמחק.</string>
+    <string name="location_roads_get">הורדה</string>
+    <string name="location_roads_getting">מוריד את הרחובות: %1$s מתוך %2$s MB</string>
+    <string name="location_roads_checking">בודק את הרחובות…</string>
+    <string name="location_roads_stop">עצירה</string>
+    <string name="privacy_roads">כבישים למפגש</string>
+    <string name="privacy_roads_here">בטלפון הזה (%1$s MB). הדרכים לנקודת המפגש מחושבות כאן, כך שהשרת לא יודע אותן אף פעם. © OpenStreetMap</string>
+    <string name="privacy_roads_newer">יש חדשים יותר (%1$s MB).</string>
+    <string name="privacy_roads_missing">לא בטלפון הזה (%1$s MB). הם מגיעים מהשרת שלך ב־Wi-Fi כשמפגש צריך אותם, והדרכים מחושבות כאן.</string>
+    <string name="privacy_roads_by_tap">לא בטלפון הזה (%1$s MB). בלעדיהם הדרכים לנקודת המפגש ישרות.</string>
+    <string name="privacy_roads_none">לשרת שלך אין כרגע. בלעדיהם הדרכים לנקודת המפגש ישרות.</string>
+    <string name="privacy_roads_delete">מחיקה</string>
+    <string name="privacy_roads_update">עדכון</string>
 </resources>

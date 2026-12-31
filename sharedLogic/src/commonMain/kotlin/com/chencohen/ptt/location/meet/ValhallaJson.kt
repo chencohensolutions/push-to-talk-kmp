@@ -15,8 +15,7 @@ import kotlinx.serialization.json.put
 import kotlin.math.roundToLong
 
 /**
- * What the Valhalla route planner is asked and answers, in its JSON: the same whether it runs on the phone or on a
- * server. Nothing here asks it (2026-12-31: where it will run is hen's to choose).
+ * What the Valhalla route planner is asked and answers, in its JSON ([RoadEngine]).
  */
 object ValhallaJson {
     /** For its `route`. */

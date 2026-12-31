@@ -89,6 +89,7 @@ import com.chencohen.ptt.location.StopWhy
 import com.chencohen.ptt.location.TimeLeft
 import com.chencohen.ptt.location.TrailPoint
 import com.chencohen.ptt.location.meet.MoveBy
+import com.chencohen.ptt.location.meet.RoadsState
 import com.chencohen.ptt.messaging.ChatNames
 import com.chencohen.ptt.messaging.ChatRow
 import com.chencohen.ptt.messaging.TalkSettings
@@ -153,6 +154,10 @@ internal class LocationUi(
     val meetStop: () -> Unit,
     /** Shares my location live for an hour, which is to be in the meeting. */
     val join: () -> Unit,
+    /** The roads on this phone, for the ways there ("Roads"): got by a tap, and given up. */
+    val roads: State<RoadsState>,
+    val roadsGet: () -> Unit,
+    val roadsStop: () -> Unit,
 ) {
     /** Now on the server's clock, as every time in a location is. */
     val now: Long get() = clock.value + state.value.clock

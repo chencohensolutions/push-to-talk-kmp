@@ -856,8 +856,10 @@ internal class Messaging(
     clipFiles: ClipFiles = MemoryClipFiles(),
     blobApi: BlobApi? = null,
     mediaFiles: com.chencohen.ptt.media.MediaFiles = com.chencohen.ptt.media.MemoryMediaFiles(),
-    /** What plans the ways of a meeting (location/meet); this one knows no roads. */
+    /** What plans the ways of a meeting (location/meet). */
     routePlanner: com.chencohen.ptt.location.meet.RoutePlanner = com.chencohen.ptt.location.meet.StraightPlanner,
+    /** The road data on this phone, for Settings and the meeting's card; null: it can't plan by roads. */
+    val roads: com.chencohen.ptt.location.meet.Roads? = null,
 ) {
     /** Android's notifications; set by the app. */
     var notifier: MessageNotifier? = null

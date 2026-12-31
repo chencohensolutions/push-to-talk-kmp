@@ -270,4 +270,33 @@ class MeetingsTest {
         assertFalse(dana.meeting(chat)!!.on)
         listOf(hen, dana).forEach { it.stop() }
     }
+
+    /** Knows the roads only once they are here. */
+    private class Later(var here: Boolean = false, val by: Blocks = Blocks()) : RoutePlanner {
+        var needed = 0
+        override val roads get() = here
+        override fun needed() { needed++ }
+        override suspend fun route(from: TrailPoint, to: TrailPoint, by: MoveBy) = this.by.route(from, to, by)
+        override suspend fun times(from: List<TrailPoint>, to: List<TrailPoint>, by: MoveBy) = this.by.times(from, to, by)
+    }
+
+    @Test
+    fun roadsThatComeInTheMiddleAreUsedAtOnce() {
+        val planner = Later()
+        two({ planner }) { _, hen, dana ->
+            hen.send("dana", 60)
+            dana.send("hen", 60)
+            advanceTimeBy(2_000)
+            assertEquals(0, planner.needed, "no meeting yet")
+            hen.controller.meet("dana")
+            stand(5, hen to 0.0, dana to 2_000.0)
+            assertTrue(planner.needed > 0)
+            assertTrue(hen.view("dana")!!.noRoads)
+            planner.here = true
+            stand(5, hen to 0.0, dana to 2_000.0)
+            assertTrue(hen.meeting("dana")!!.point!!.roads)
+            assertFalse(hen.view("dana")!!.noRoads)
+            assertFalse(dana.view("hen")!!.noRoads)
+        }
+    }
 }

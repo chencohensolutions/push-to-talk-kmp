@@ -25,7 +25,7 @@ internal class Meetings(
     private val set: ((LocationState) -> LocationState) -> Unit,
 ) {
     /** My way as it was planned, whole. */
-    private class Mine(val route: Route, val to: TrailPoint, val by: MoveBy, val at: Long)
+    private class Mine(val route: Route, val to: TrailPoint, val by: MoveBy, val at: Long, /** The planner knew the roads. */ val knew: Boolean)
 
     /** What goes on about a chat's meeting besides what the screens see. */
     private class Run {
@@ -35,6 +35,9 @@ internal class Meetings(
 
         /** The point is to be the best again, however near the one there is. */
         var anew = true
+
+        /** The planner knew the roads as it was looked for. */
+        var knew = false
         var looking: Job? = null
 
         // My way.
@@ -165,6 +168,7 @@ internal class Meetings(
         // Nobody is left to say that it ended. (Just heard of, their shares may still be coming.)
         if (sharing.isEmpty() && now - m.heardAt > 10_000) return finish(m.copy(endedAt = now, why = MeetWhy.FEW))
         val iShare = state().mine[chat] != null
+        if (iShare) planner.needed()
         // Someone new hasn't what was told; whoever is new to me may be new to it all.
         if ((sharing - run.sharing).isNotEmpty()) {
             run.toldAt = 0
@@ -217,9 +221,12 @@ internal class Meetings(
         val who = places.map { (user, at) -> Meeter(user, at.first.point(), by(m, user, at.first)) }
         val moving = who.mapTo(HashSet()) { it.user to it.by }
         val since = now - run.looked
+        // The roads have just come: they give a better point than the straight lines did.
+        if (planner.roads && !run.knew && m.point?.roads != true) run.anew = true
         if (!run.anew && since < Meeting.LOOK_MS && (moving == run.who || since < SOONEST_MS)) return
         run.looked = now
         run.who = moving
+        run.knew = planner.roads
         val anew = run.anew
         run.anew = false
         val had = m.point
@@ -253,16 +260,17 @@ internal class Meetings(
         val to = m.point?.at ?: return
         val mine = run.mine
         val fits = mine != null && mine.to == to && mine.by == m.by
-        // Straight for want of a planner: it is asked again now and then.
-        val need = !fits || run.off.at(mine!!.route.line, here) || (planner.roads && !mine.route.roads && now - mine.at >= Meeting.LOOK_MS)
+        // Straight for want of a planner: it is asked again now and then, and as soon as it has the roads.
+        val need = !fits || run.off.at(mine!!.route.line, here) || (planner.roads && !mine.route.roads && (!mine.knew || now - mine.at >= Meeting.LOOK_MS))
         if (need && run.planning?.isActive != true) {
             val by = m.by
             val id = m.id
             run.planning = scope.launch {
                 val from = here.point()
+                val knew = planner.roads
                 val route = (if (planner.roads) planned { planner.route(from, to, by) } else null)?.takeIf { it.line.isNotEmpty() } ?: StraightPlanner.straight(from, to, by)
                 if (on(chat)?.id != id) return@launch
-                run.mine = Mine(route, to, by, maxOf(link.now(), (run.mine?.at ?: 0) + 1))
+                run.mine = Mine(route, to, by, maxOf(link.now(), (run.mine?.at ?: 0) + 1), knew)
                 run.off.begin()
                 run.planning = null
                 tick(chat)

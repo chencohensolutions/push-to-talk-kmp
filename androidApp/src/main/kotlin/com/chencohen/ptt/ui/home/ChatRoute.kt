@@ -650,7 +650,8 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
     // The strip under the header, a line since it was folded: one choice for every chat.
     val folded = remember(messaging) { messaging.state.map { it.talkSettings.locationBannerFolded }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings.locationBannerFolded })
-    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, folded) {
+    val roads = messaging.roads.collectAsStateWithLifecycle()
+    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, folded, roads) {
         com.chencohen.ptt.ui.location.LocationUi(
             chat = chat, state = state, clock = clock, nameOf = nameOf,
             send = { start(0) },
@@ -676,6 +677,7 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             meetBy = { messaging.meetBy(chat, it) },
             meetStop = { messaging.stopMeeting(chat) },
             join = { start(com.chencohen.ptt.location.LocationRules.SHARE_TOO_MINUTES) },
+            roads = roads, roadsGet = messaging::fetchRoads, roadsStop = messaging::deleteRoads,
         )
     }
     val shareToo: () -> Unit = remember(start) { { start(com.chencohen.ptt.location.LocationRules.SHARE_TOO_MINUTES) } }
