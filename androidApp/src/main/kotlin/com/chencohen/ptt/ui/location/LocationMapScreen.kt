@@ -2,11 +2,6 @@ package com.chencohen.ptt.ui.location
 
 import android.content.Context
 import android.content.Intent
-import android.hardware.GeomagneticField
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -39,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,21 +51,20 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.chencohen.ptt.Heading
 import com.chencohen.ptt.R
 import com.chencohen.ptt.location.CardAction
 import com.chencohen.ptt.location.Closing
-import com.chencohen.ptt.location.Compass
-import com.chencohen.ptt.location.Geo
 import com.chencohen.ptt.location.LocationMapView
 import com.chencohen.ptt.location.MapCard
 import com.chencohen.ptt.location.MapCardLine
@@ -93,7 +86,6 @@ import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.style.statusBarRoom
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /**
@@ -189,6 +181,10 @@ internal fun LocationMapScreen(
         hand.follow(centre)
         centredNow.value()
     }
+    // It can turn only on a phone with a compass.
+    val compass = remember(context) { Heading.known(context) }
+    val turns = compass && ui.turns.value
+    val turn = rememberMapTurn(turns, here)
     val room = drawerRoom(drawer)
     // In a meeting Stop sharing stands in the meeting's own card, and Join is what starts.
     val people = PeopleCard.of(view, wanted, canMeet, if (meeting == null) button else ShareButton.NONE)
@@ -211,15 +207,17 @@ internal fun LocationMapScreen(
             flag = meeting?.point, held = held, onHold = if (meeting?.canMove == true) ({ held = it }) else null,
             meetHere = { held = null; ui.meetHere(it) },
             live = true, creditUp = room + cardRoom + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
-            hand = hand, onFace = tap, colorOf = { user -> colors[user].takeIf { user in view.sharers } }, talking = talking,
+            turn = turn, beam = turns, hand = hand, onFace = tap, colorOf = { user -> colors[user].takeIf { user in view.sharers } }, talking = talking,
         )
-        // Over the card, at the right in every language, as the scale is at the left.
+        // Over the card, at the right in every language, as the scale is at the left; on a narrow screen Paths is only its sign while Fit everyone is there.
+        val wide = maxWidth >= 380.dp || !hand.loose
         if (fits) Row(
             Modifier.align(AbsoluteAlignment.BottomRight).onDrawer(drawer).padding(bottom = cardRoom + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp),
             horizontalArrangement = Arrangement.Absolute.Right, verticalAlignment = Alignment.CenterVertically,
         ) {
             FitEveryone(hand)
-            if (view.sharers.isNotEmpty()) PathsButton(view.anyPath, Modifier.absolutePadding(left = 8.dp)) { ui.setPaths(ui.paths.value.all(view.sharers)) }
+            if (compass) CompassButton(turns, turn, Modifier.absolutePadding(left = 8.dp)) { ui.setTurns(!ui.turns.value) }
+            if (view.sharers.isNotEmpty()) PathsButton(view.anyPath, wide, Modifier.absolutePadding(left = 8.dp)) { ui.setPaths(ui.paths.value.all(view.sharers)) }
         }
         Row(
             Modifier.fillMaxWidth().callUnder().background(LibraryColors.TopFade).statusBarRoom().height(MAP_TITLE).padding(start = 4.dp, end = 16.dp),
@@ -250,7 +248,7 @@ internal fun LocationMapScreen(
         ) {
             if (shape == MapCard.LINE) {
                 val line = MapCardLine.of(people, meet)
-                CardLine(line, arrow = people.chosen.bearing.takeIf { line.meet == null }?.let { bearing -> { WayArrow(turning(bearing - (phoneHeading(here) ?: 0f)), liveInk, 22.dp) } }, open = drawer::fold)
+                CardLine(line, arrow = people.chosen.bearing.takeIf { line.meet == null }?.let { bearing -> { WayArrow(wayOnScreen(bearing, here, turn.takeIf { turns }), liveInk, 22.dp) } }, open = drawer::fold)
                 return@Column
             }
             val target = view.target
@@ -261,7 +259,7 @@ internal fun LocationMapScreen(
                 color = liveInk, style = LibraryType.RowTitle, modifier = Modifier.padding(bottom = 10.dp).testTag("location-meet-over"),
             )
             val line = @Composable {
-                ChosenLine(people, here) { action ->
+                ChosenLine(people, here, turn.takeIf { turns }) { action ->
                     when (action) {
                         CardAction.NAVIGATE -> if (target != null) navigate(context, target, label, noMaps)
                         CardAction.MEET -> ui.meet()
@@ -291,14 +289,16 @@ internal fun LocationMapScreen(
 
 /** Everyone's whole path on or off. */
 @Composable
-private fun PathsButton(on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun PathsButton(on: Boolean, named: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val words = stringResource(R.string.location_map_paths)
     Row(
         modifier.heightIn(min = 48.dp).shadow(4.dp, LibraryShapes.Pill).background(LibraryColors.Raised, LibraryShapes.Pill).clip(LibraryShapes.Pill)
-            .toggleable(on, role = Role.Switch) { onClick() }.testTag("location-map-paths").padding(start = 12.dp, end = 14.dp),
+            .toggleable(on, role = Role.Switch) { onClick() }.testTag("location-map-paths")
+            .then(if (named) Modifier else Modifier.semantics { contentDescription = words }).padding(start = if (named) 12.dp else 13.dp, end = if (named) 14.dp else 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PathMark(if (on) liveInk else LibraryColors.Muted, on)
-        Text(stringResource(R.string.location_map_paths), color = if (on) LibraryColors.OnBackground else LibraryColors.Muted, style = LibraryType.Caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        if (named) Text(words, color = if (on) LibraryColors.OnBackground else LibraryColors.Muted, style = LibraryType.Caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }
 
@@ -363,41 +363,4 @@ internal fun turning(degrees: Float): Float {
         shown.animateTo(shown.value + way, tween(180))
     }
     return shown.value
-}
-
-/**
- * Which way the phone points, in degrees from true north, from its rotation sensor; null while not known. Listened to
- * only while this is on screen. [here]: how far magnetic north is off there.
- */
-@Composable
-internal fun phoneHeading(here: Place?): Float? {
-    val context = LocalContext.current
-    val view = LocalView.current
-    var magnetic by remember { mutableFloatStateOf(Float.NaN) }
-    LifecycleStartEffect(context, view) {
-        val sensors = context.getSystemService(SensorManager::class.java)
-        val rotation = sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        val matrix = FloatArray(9)
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                SensorManager.getRotationMatrixFromVector(matrix, event.values)
-                // In steps of two degrees: a phone lying still doesn't draw all the time.
-                val heading = Compass.heading(matrix, view.display?.rotation ?: 0)
-                magnetic = (heading / 2).roundToInt() * 2f
-            }
-
-            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
-        }
-        if (rotation != null) sensors.registerListener(listener, rotation, SensorManager.SENSOR_DELAY_UI)
-        onStopOrDispose {
-            sensors?.unregisterListener(listener)
-            magnetic = Float.NaN
-        }
-    }
-    if (magnetic.isNaN()) return null
-    // Magnetic north moves by a hair over a chat's distances: worked out once for a tenth of a degree.
-    val off = remember(here?.let { (it.latitude * 10).roundToInt() to (it.longitude * 10).roundToInt() }) {
-        here?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination } ?: 0f
-    }
-    return Geo.turn((magnetic + off).toDouble()).toFloat()
 }

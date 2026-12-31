@@ -75,8 +75,17 @@ class LocationViewTest {
         assertEquals(ShareEnd.HOME, assertIs<BubbleHead.Live>(bubble(false, home).head).ends, "theirs too")
         assertEquals(BubbleLine.StopsWhen(ShareEnd.HOME, alone = true), bubble(true, home).line)
         assertIs<BubbleLine.Away>(bubble(false, home).line)
+        val back = home.copy(ends = ShareEnd.BACK_HOME)
+        assertEquals(ShareEnd.BACK_HOME, assertIs<BubbleHead.Live>(bubble(true, back).head).ends)
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.BACK_HOME, alone = true), bubble(true, back).line, "not out yet")
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.HOME, alone = true), bubble(true, back.copy(left = true)).line)
+        assertEquals(ShareEnd.BACK_HOME to 0L, MessagePreview.of(message(false, back)).let { it.ends to it.lengthMs })
         assertEquals(BubbleLine.StopsWhen(ShareEnd.TOGETHER, alone = true), bubble(true, together, state(share("", spot(0.0), "l"))).line, "nobody else shares yet")
         assertEquals(BubbleLine.StopsWhen(ShareEnd.TOGETHER, alone = false), bubble(true, together, state(share("dana", spot(0.0)))).line)
+        fun reported(near: Near, ago: Long) = bubble(true, together, state(mine = MyShare("l", "dana", 1, now + min, near = mapOf("dana" to NearSaid(near, now - ago)), ends = ShareEnd.TOGETHER))).line
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.TOGETHER, alone = false), reported(Near.CLOSE, 30_000), "her phone says so")
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.TOGETHER, alone = true), reported(Near.SAME, LocationRules.FRESH_MS + 1), "long ago")
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.TOGETHER, alone = true), reported(Near.FAR, 0))
         assertEquals(BubbleHead.Ended(now, StopWhy.HOME), bubble(false, home.copy(endedAt = now, why = StopWhy.HOME)).head)
         // The chat list and a notification: no "24 hours".
         val live = MessagePreview.of(message(false, together))

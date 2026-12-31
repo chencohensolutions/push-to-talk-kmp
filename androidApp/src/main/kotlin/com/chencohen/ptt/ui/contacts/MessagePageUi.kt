@@ -141,9 +141,14 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
 
 /**
  * [androidx.activity.compose.BackHandler] where something answers Back: a window that hosts the chat without an activity (the
- * notification's quick reply) has no back dispatcher and BackHandler throws there (the crash of 2026-12-02).
+ * notification's quick reply) has no back dispatcher and BackHandler throws there (the crash of 2026-12-02). It is there only
+ * while [enabled]: whatever opened last answers first, also +'s tray over a full map that came after the tray's own place in the
+ * chat (2026-12-31). Not under a map with the chat folded ([LocalChatUnseen]).
  */
 @Composable
 internal fun SafeBackHandler(enabled: Boolean, onBack: () -> Unit) {
-    if (androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) androidx.activity.compose.BackHandler(enabled, onBack)
+    if (enabled && !LocalChatUnseen.current && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) androidx.activity.compose.BackHandler(true, onBack)
 }
+
+/** The chat isn't on screen though it is there: folded under its full map. Back isn't for anything in it. */
+internal val LocalChatUnseen = androidx.compose.runtime.compositionLocalOf { false }

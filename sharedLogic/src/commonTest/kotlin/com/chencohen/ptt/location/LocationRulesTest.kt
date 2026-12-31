@@ -215,6 +215,24 @@ class LocationRulesTest {
     }
 
     @Test
+    fun farEnoughForACoarsePlace() {
+        fun far(metres: Double, was: Boolean = false, mine: Float = 10f, theirs: Float = 10f) = LocationRules.far(spot(0.0, accuracy = mine), spot(metres, accuracy = theirs), was)
+        assertTrue(far(1_300.0))
+        assertFalse(far(1_100.0), "not yet")
+        assertTrue(far(1_100.0, was = true), "still")
+        assertFalse(far(1_000.0, was = true))
+        // The nearest they can be counts, whosever place is vague.
+        assertFalse(far(1_400.0, was = true, mine = 500f))
+        assertFalse(far(1_400.0, was = true, theirs = 500f))
+        assertTrue(far(1_600.0, was = true, mine = 500f))
+        // Not known: a fine one.
+        assertFalse(LocationRules.far(null, spot(9_000.0), was = true))
+        assertFalse(far(9_000.0, mine = 0f))
+        assertFalse(far(9_000.0, theirs = 0f))
+        assertTrue(LocationRules.FAR_EVERY_MS < LocationRules.FRESH_MS)
+    }
+
+    @Test
     fun theTrailStaysShort() {
         var trail = emptyList<TrailPoint>()
         for (i in 0 until 1_000) trail = LocationRules.trail(trail, spot(i * 12.0))
@@ -230,6 +248,8 @@ class LocationRulesTest {
         val theirs = TextMessage("t", "dana", outgoing = false, body = "ok", at = 2_000)
         assertEquals("l", LocationRules.offer(listOf(mine, theirs), 30_000)?.id, "their answer doesn't take it away")
         assertNull(LocationRules.offer(listOf(mine), 61_000))
+        assertEquals("l", LocationRules.offer(listOf(mine), 90_000, open = true)?.id, "not while its menu is open")
+        assertNull(LocationRules.offer(listOf(mine, mine.copy(id = "m", location = null)), 90_000, open = true))
         assertNull(LocationRules.offer(listOf(mine, mine.copy(id = "m", location = null)), 30_000), "I wrote on")
         assertNull(LocationRules.offer(listOf(mine.copy(location = SharedLocation(spot(0.0)))), 30_000), "sent from another phone of mine")
         assertNull(LocationRules.offer(listOf(mine.copy(location = SharedLocation(spot(0.0), until = 90_000, here = true))), 30_000))
@@ -239,14 +259,22 @@ class LocationRulesTest {
     fun untilHomeAndUntilTogetherAreOfferedWhereTheyCanCome() {
         assertEquals(listOf(ShareEnd.HOME, ShareEnd.TOGETHER), LocationRules.ends(homeKnown = true, home = false, someone = true))
         assertEquals(listOf(ShareEnd.TOGETHER), LocationRules.ends(homeKnown = false, home = false, someone = true), "no home Wi-Fi chosen")
-        assertEquals(listOf(ShareEnd.TOGETHER), LocationRules.ends(homeKnown = true, home = true, someone = true), "home already")
+        assertEquals(listOf(ShareEnd.BACK_HOME, ShareEnd.TOGETHER), LocationRules.ends(homeKnown = true, home = true, someone = true), "home already: out and back")
+        assertEquals(emptyList(), LocationRules.ends(homeKnown = false, home = true, someone = false))
         assertEquals(listOf(ShareEnd.HOME), LocationRules.ends(homeKnown = true, home = false, someone = false), "nobody else there")
+        // On the sheet of a share that runs: what it doesn't do already.
+        val out = listOf(ShareEnd.HOME, ShareEnd.TOGETHER)
+        assertEquals(out, LocationRules.instead(ShareEnd.TIME, out))
+        assertEquals(listOf(ShareEnd.TOGETHER), LocationRules.instead(ShareEnd.BACK_HOME, out), "out now, the two are one")
+        assertEquals(listOf(ShareEnd.HOME), LocationRules.instead(ShareEnd.TOGETHER, out))
     }
 
     @Test
     fun whatEndsAShareTravelsAndAnOlderOrNewerAppStillHasItsTime() {
         for (ends in ShareEnd.entries) assertEquals(ends, LocationContent.of(SharedLocation(spot(0.0), until = 9, since = 1, ends = ends)).toShared()?.ends)
         assertEquals(ShareEnd.TIME, LocationContent(SpotContent.of(spot(0.0)), until = 9).toShared()?.ends, "from an older app")
+        // An older app reads "until I'm home" for "until I'm back home".
+        assertEquals(ShareEnd.HOME, ShareEnd.of(LocationContent.of(SharedLocation(spot(0.0), until = 9, since = 1, ends = ShareEnd.BACK_HOME)).ends))
         val newer = LocationContent(SpotContent.of(spot(0.0)), until = 9, ends = 7).toShared()
         assertEquals(ShareEnd.TIME to 9L, newer?.ends to newer?.until)
     }

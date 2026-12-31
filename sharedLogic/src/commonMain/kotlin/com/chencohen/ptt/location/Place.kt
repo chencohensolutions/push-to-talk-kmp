@@ -78,6 +78,8 @@ data class SharedLocation(
     val meets: List<com.chencohen.ptt.location.meet.MeetNote> = emptyList(),
     /** What ends it; [until] is only the ceiling unless that is [ShareEnd.TIME]. */
     val ends: ShareEnd = ShareEnd.TIME,
+    /** Mine until I'm back home: this phone has been away from home since ([LocationRules.LEFT_MS]), so being there ends it now. This phone only. */
+    val left: Boolean = false,
 ) {
     val wasLive: Boolean get() = until > 0
 
@@ -104,7 +106,13 @@ enum class StopWhy(val code: Int) {
 /** What ends a live share, as chosen: its time, that who shares is home, or that everyone who shares is in one place. */
 @Serializable
 enum class ShareEnd(val code: Int) {
-    TIME(0), HOME(1), TOGETHER(2);
+    TIME(0), HOME(1), TOGETHER(2),
+
+    /** Chosen at home: first out, then home again. It travels as [HOME] with [LocationContent.back] beside it, so an app that doesn't know it says "until I'm home". */
+    BACK_HOME(1);
+
+    /** Being home is what ends it. */
+    val home: Boolean get() = this == HOME || this == BACK_HOME
 
     companion object {
         /** One a newer app says and this one doesn't know: its ceiling is what holds. */
@@ -219,6 +227,7 @@ internal data class SpotContent(
  * [until]: live until then (0: this one place). And as a message of its own ([com.chencohen.ptt.messaging.Content.place]):
  * location message [id] as it is now, a sharper or newer place, live or longer, or ended ([endedAt], [why]). [ends]: what
  * ends it ([ShareEnd.code]); an app that doesn't know that sees a live share until [until], which is then 24 hours ahead.
+ * [back]: with [ShareEnd.HOME], that they were home as they began, so it is [ShareEnd.BACK_HOME].
  */
 @Serializable
 internal data class LocationContent(
@@ -229,12 +238,15 @@ internal data class LocationContent(
     @ProtoNumber(5) val endedAt: Long = 0,
     @ProtoNumber(6) val why: Int = 0,
     @ProtoNumber(7) val ends: Int = 0,
+    @ProtoNumber(8) val back: Boolean = false,
 ) {
+    val end: ShareEnd get() = ShareEnd.of(ends).let { if (back && it == ShareEnd.HOME) ShareEnd.BACK_HOME else it }
+
     /** As a message keeps it; null when it names no place. */
-    fun toShared(): SharedLocation? = spot.toPlace()?.let { SharedLocation(it, until.coerceAtLeast(0), since.coerceAtLeast(0), endedAt.coerceAtLeast(0), StopWhy.of(why), ends = ShareEnd.of(ends)) }
+    fun toShared(): SharedLocation? = spot.toPlace()?.let { SharedLocation(it, until.coerceAtLeast(0), since.coerceAtLeast(0), endedAt.coerceAtLeast(0), StopWhy.of(why), ends = end) }
 
     companion object {
-        fun of(shared: SharedLocation, id: String = "") = LocationContent(SpotContent.of(shared.place), shared.until, shared.since, id, shared.endedAt, shared.why.code, shared.ends.code)
+        fun of(shared: SharedLocation, id: String = "") = LocationContent(SpotContent.of(shared.place), shared.until, shared.since, id, shared.endedAt, shared.why.code, shared.ends.code, shared.ends == ShareEnd.BACK_HOME)
     }
 }
 

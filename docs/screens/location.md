@@ -29,10 +29,10 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
   map fills it, as high as before for its width (145 for 262), up to 220 dp.
 - **My bubble**: a small map with my face, a circle as big as the accuracy, "I'm here" and "Exact to 12 m". A location can't
   be edited; it can be deleted, reacted to and replied to. In a chat with Private on it is covered as any private message.
-- **Keep sharing** (`location-keep`): under it for 60 s while it is my newest message: 15 min, 1 hour, 8 hours
-  (`location-keep-15`, `-60`, `-480`), **Until I'm home** (`location-keep-home`) and **Until we're all together** (`location-keep-together`;
-  "[Until I'm home, until we're together](#until-im-home-until-were-together)"). The choices wrap: on a phone's width the last two are a second row, so all five are seen
-  without scrolling. The same message goes live; nothing new is sent. Only the phone that sent it offers this.
+- **Share live** (`location-keep`): the last row inside that bubble, under a hairline, with a teal dot and a chevron, for 60 s while it is my newest message (`LocationRules.offer`; while its menu is open it stays). A tap opens a menu on
+  the bubble (`location-keep-menu`), "Share live location": 15 minutes, 1 hour, 8 hours (`location-keep-15`, `-60`, `-480`), **Until I'm home** or, at home, **Until I'm back home** (both `location-keep-home`), and **Until we're all together**
+  (`location-keep-together`; "[Until I'm home, until we're together](#until-im-home-until-were-together)"). The same message goes live; nothing new is sent. Only the phone that sent it offers this. (2026-12-31, hen: "i don't like the bar below the
+  message, suggest better ux", and of the mocks "A. One button inside the bubble"; until then chips under the bubble, "Keep sharing".)
 
 ## A live share
 
@@ -41,7 +41,7 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
   "My location" or "Dana's location" and "Stops by itself at 22:08"; on the map the way walked as a dotted trail.
 - **The first row of the chat's options** (`location-strip`) while I share there: my face, "My location is shared · 58 min left",
   **Stop** (`location-stop`). A tap elsewhere on it opens its sheet (`location-sheet`): +15 min, +1 hour
-  (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), Until I'm home and Until we're all together (`location-more-home`, `-together`: it goes on until then instead), and Stop by itself. Location in the tray
+  (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), Until I'm home (at home: back home) and Until we're all together (`location-more-home`, `-together`: it goes on until then instead), and Stop by itself. Location in the tray
   while I share there opens the sheet too. (Until 2026-12-31 it was a strip over the writing line; hen: "move the banner to the
   menu".) The **options button** wears a teal pin meanwhile (`chat-options-location`), at its bottom start: the crossed eye of
   Private is at its top start and the bell of a busy chat at its top end, so all three can show. Where nothing can be
@@ -75,22 +75,35 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
 
 ## Until I'm home, until we're together
 
-hen, 2026-12-31, on Keep sharing's choices: "add here an option until im home and until we are all together". `ShareEnd`; both also in the sheet
+hen, 2026-12-31, on the choices after sending: "add here an option until im home and until we are all together". `ShareEnd`; both also in the sheet
 of a share that runs. Start sharing and Join are one tap with no choice, still for an hour; the sheet changes that after.
 
 - **Until I'm home** ends when this phone joins the home Wi-Fi, the rule of "When I get home" below. Offered only with a home Wi-Fi chosen in Settings ›
   Status and while not there (`LocationRules.ends`). Being together doesn't end it.
-- **Until we're all together** ends after 2 minutes with everyone who shares live in the chat within 50 m, with the same countdown and Keep going as
-  below. Offered wherever there is someone else. **Only those who share count**: a phone that only says it is close doesn't, so until
-  someone else shares it can't end by this. My bubble says so, "Waiting for someone else here to share too", and theirs has Start sharing on its banner and map, as for any live
-  share. **Keep going** holds until one of us was over 100 m away; then being together counts again. Coming home doesn't end it.
+- **Until I'm back home** stands in its place while I am at home (hen, 2026-12-31: "i want to be able to set end on back home when im home, it will be triggered after i leave home and back home"), with "Starts counting when I leave home, ends when
+  I'm back" under it (`ShareEnd.BACK_HOME`). It is live at once. It counts once this phone was off the home Wi-Fi for 2 minutes on end (`LocationRules.LEFT_MS`), so the Wi-Fi dropping for a moment at home isn't going out; a shorter
+  walk than that isn't either. From then on being on the home Wi-Fi ends it, as "until I'm home". That I left is kept with the share (`SharedLocation.left`, never sent), so it holds when Android ends the app. A Wi-Fi gone for longer
+  at home (the router restarting) does count as going out. Tapped when I am out of the house already, it is "until I'm home".
+- **Until we're all together** ends after 2 minutes on end with everyone who is known of within 50 m, with the same countdown and Keep going as
+  below. Offered wherever there is someone else. **Who counts**: everyone who shares live in the chat, and everyone who doesn't but whose phone
+  reports how close it is ("When only one shares" below; hen, 2026-12-31, asked whether it ends when only one shares, and said yes to counting reports: only those who shared did before). All
+  of them, and at least one, must be in the same place; "close" (50 to 100 m) isn't enough and begins the 2 minutes again.
+  - Members of a group who neither share nor report don't hold it up: their phones say nothing while over 100 m away, or without a place, so nobody can know. One who
+    was close and left says so once, which counts as away until that word is stale.
+    So with one friend here and another far away who doesn't share, it ends.
+  - A report is said again every 30 s and holds for 100 s (`NEAR_EVERY_MS`, `FRESH_MS`). When someone who was close goes quiet, the 2 minutes begin again from when their word went stale; after that they
+    are unknown like the rest, so a phone that was put away doesn't hold it up for good. With nobody else to count it just goes on.
+  - Until someone shares or is close, my bubble says "Waiting for someone here to be close, or to share too"; from then on "Stops by itself after 2 minutes in the same place".
+    Theirs has Start sharing on its banner and map, as for any live share.
+  - **Keep going** holds until one of us was over 100 m away, by their place or by their phone's word; then being together counts again. Going quiet doesn't undo it. Coming home doesn't end the share.
 - **They hold whatever the two switches say**, as they were chosen for this share; the switches are for shares that go by time.
 - **24 hours at most** (`LONGEST_MS`), as every live share, so neither runs forever: also when the home Wi-Fi was changed or removed, Android
   hides its name, or nobody comes.
-- **What it says**, in place of the time left: "Live · until I'm home", for the others "Live · until Sharon is home"; "Live · until we're together" for all. The
+- **What it says**, in place of the time left: "Live · until I'm home", for the others "Live · until Sharon is home"; "Live · until we're together" for all; "until I'm back home", "until Sharon is back home" likewise. My bubble's line: "Starts counting when I leave home, ends when I'm back" until I left, then "Stops by itself on the home Wi-Fi". The
   options' row "My location is shared · until I'm home"; the sheet and the notification "Until I'm home · 24 hours at most" (of several shares, the notification has the one that goes on the longest). There is no +15 min,
   no +1 hour and no Stop by itself in the sheet then.
 - **Older apps** don't know the field that says it (`LocationContent.ends`). They have its ceiling as its time: "Live · 24 h left", counting down, and it ends there when it ends here.
+  "Until I'm back home" travels as "until I'm home" with a field of its own beside it (`LocationContent.back`), so an app that knows only that says "until Sharon is home".
 
 ## Receiving
 
@@ -98,7 +111,7 @@ of a share that runs. Start sharing and Join are one tap with no choice, still f
   updated now"; receiving never asks. Without my place: "Exact to 5 m". For one that isn't live this phone's place is read
   once as its bubble comes on screen (up to 10 s, `LocationSharing.looksAt`), and again only when that is 2 minutes old with the
   bubble still there; nothing is read in the back.
-  The notification and the chat list: "📍 Location", "📍 Live location · 1 hour", "· until home", "· until together".
+  The notification and the chat list: "📍 Location", "📍 Live location · 1 hour", "· until home", "· until back home", "· until together".
 - The header's line says nothing of it any more (until 2026-12-31: "Live · 1.2 km from you"): the banner under the header does.
 - **A pin on the faces in the header** (`header-face-location`; 2026-12-31, hen: "i want to see location indication on the faces in the
   header, if they share location"): teal with a white pin, at the top right of each one who shares live in this chat
@@ -134,10 +147,15 @@ For a share that goes by time. Two switches in that sheet, kept in TalkSettings,
   "same place" (under 50 m), never where it is: to the sharer alone when paired with them, else through the group. It does so
   with Talk on screen when location is allowed, and in the back only when Android allows it all the time (Settings › Status asks for that,
   not this). The sharer sees "Dana is close to you · less than 100 m" once per share in the chat, and on the map.
+- **What it costs their phone** (hen, 2026-12-31: "will it drain the other phone battery if im sharing location?"): in the back it reads its place only while the sharer's places reach it
+  (its connection is open, as with Stay connected), and by GPS every 30 s only when near. While everyone who shares with it is over 1.2 km away it reads one place a minute by Wi-Fi and cells, without GPS (`PlaceNeed.coarse`, `FAR_EVERY_MS`), and goes back to
+  GPS from 1 km down (`FAR_M`, `NEARING_M`). The distance is the least it can be with how vague both places are, so ±500 m near the line means GPS. It also stays with GPS when it doesn't know where it is (no place, or older than 2 minutes) or how exact a place
+  is, and from saying "close" until it said that it isn't any more: only a GPS-quality place says someone left. A new place of a sharer who comes nearer switches it at once.
+  Someone who comes at driving speed can be said to be close up to about a minute later than before. With Talk on screen nothing is different.
 
 ## The map
 
-`location-map`, over the chat, which is the drawer at its bottom ("The chat under the map"); back (`location-map-back`) folds that first when it is pulled up, then closes the map. North up, over the
+`location-map`, over the chat, which is the drawer at its bottom ("The chat under the map"); back (`location-map-back`) folds that first when it is pulled up, then closes the map. North up (or turned with the phone, below), over the
 streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
@@ -154,6 +172,14 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
   location?"; `location-face-<user>`, `-me`; `MapFollow`, `PlacesMap.centring`): at the zoom the map had, and from then on the map goes with them. Their pin's ring is teal, and the card's line, the arrow and Navigate are for
   them, one to one too; my own face centres on me, and the line is about me. A pinch zooms round them. It ends when the map is dragged (12 dp, so a finger lifted after a pinch doesn't
   end it), by Fit everyone, by a second tap on the same face, or when they stop sharing: the last three go back to everyone. In a meeting too, by the meeting's rows as well.
+- **The compass** (hen, 2026-12-31: "add an option to rotate the map consistently with compass so i could navigate more easily, I'll point to that direction and procceed"; `location-map-compass`), a round button between Fit everyone and Paths: a
+  tap turns the map with the phone, so what is ahead of it is up, and a second one puts north up again in one move. Off at first; kept on this phone for every chat (`TalkSettings.locationTurns`). Its needle always points north on the map; teal while on. A phone without a compass has no button.
+  - Streets, faces, paths, circles, the meeting's flag and ways, the grid and the faces at the edge with their arrows turn together, about the middle of what the title and the card leave, where whoever is followed stays (`PlacesMap.turn`; MapLibre is told the same). Faces, the flag and Talk's own words
+    stay upright. The street names are part of OpenStreetMap's pictures, so they turn with the streets and are upside down when walking south.
+  - Everyone is kept in view as the screen stands, so the zoom changes a little as the phone turns; moved by hand or following someone it doesn't. Dragging, pinching, a tap on a face, Fit everyone and holding a spot to meet go by the screen, as with north up. Two fingers don't turn it.
+  - It follows softly (two thirds of the way in 0.15 s) and stands until the phone has turned 3 degrees, so it doesn't tremble in the hand (`MapTurn`). By true north. The sensor (`Heading.kt`) is on only while the map is on screen.
+  - My dot has a light ahead of it, up, meanwhile; my face, when I share, has none. The card's arrow points where to walk as the phone is held, as it did before; it now goes by the map's own turn, so the two agree.
+  - The saved paths' map and the bubbles stay north up. On a screen narrower than 380 dp Paths is only its sign while Fit everyone is there.
 - **Paths** (hen, 2026-12-31: "i want to see the path on screen without taping on the clock", "toggle user paths"; `MapPaths`): each one's whole path of the share that is on, a line in
   their colour in the chat (the deep shade its outlines and rings have, mine my bubbles'), the same as in the clock's view and an ended bubble (`colorsOf`), under the faces, with a ring where it began; on at first. A hold on a face in the card turns that one's off and on (its ring is dashed while it is off; `location-path-toggle-<user>`, `-me`, says "path shown" or "path hidden"), and
   **Paths** beside Fit everyone (`location-map-paths`) everyone's: all off when all show, else all on. Kept on this phone for every chat (`TalkSettings.locationPaths`). Off, the last of the way
@@ -196,7 +222,7 @@ On the live map, a single location's and the saved paths' alike. The rules are s
 - **Pulled up** (`location-map-chat-open`), by the grip or the line pulled or flung, or a tap on either: the chat itself on 0.6 of the screen, with its list, writing box, +, options button and Push. It is the very chat screen,
   laid out in the drawer and drawn over the map, so its place in the list and what is being written stay; only its header and banner are gone (a thread's page keeps the header, for its way back).
   The map above stays live and is fitted anew over it.
-- **Back** folds it first, then closes the map; a thread, a selection or a sheet opened in the chat closes before that. Pulled down, or a tap on the grip or the card's line, folds it too, and the keyboard goes.
+- **Back** folds it first, then closes the map; what is open in the chat closes before that: +'s tray, the reply box, a thread, a selection, a sheet (`SafeBackHandler`: whatever opened last). Folded, Back is never for anything in the chat. Pulled down, or a tap on the grip or the card's line, folds it too, and the keyboard goes.
 - **With the keyboard up** the drawer grows, so 320 dp of chat stay over the keyboard, but never over the map's title. Where that leaves the map less than 110 dp, the card, Fit everyone and Paths go until there is room.
 - **The card** stands on the drawer. Pulled up it is one line (`location-map-card-line`; `MapCard`, `MapCardLine`): the arrow and the one chosen, "Sharon · 400 m · 38 km/h · ± 8 m", in a meeting "All together in about 12 min", on the saved
   paths the share's time; a tap folds the chat and the card is whole again. Fit everyone, Paths and the clock stay. Whole, it is never higher than its room and scrolls.
@@ -322,5 +348,5 @@ location information".
 
 ## On the wire
 
-`Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id; field 7 of both, `ends`: 0 its time, 1 home, 2 together, unknown is its time), 56
+`Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id; field 7 of both, `ends`: 0 its time, 1 home, 2 together, unknown is its time; field 8, `back`: with 1, back home), 56
 `mapOpen`, 57 `near`, 58 `pathAsk`, 60 `meet` (the whole meeting each time), 61 `meetWay` (a way as a polyline of six digits, and what is left), 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.

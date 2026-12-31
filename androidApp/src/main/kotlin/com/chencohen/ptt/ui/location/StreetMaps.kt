@@ -128,7 +128,7 @@ private object StreetMaps {
     }
 }
 
-private fun MapCamera.position(): CameraPosition = CameraPosition.Builder().target(LatLng(latitude, longitude)).zoom(zoom).tilt(0.0).bearing(0.0).build()
+private fun MapCamera.position(): CameraPosition = CameraPosition.Builder().target(LatLng(latitude, longitude)).zoom(zoom).tilt(0.0).bearing(bearing).build()
 
 /** Settings › Privacy › Street maps. */
 @Composable
@@ -160,7 +160,7 @@ private fun options(context: Context, camera: MapCamera): MapLibreMapOptions = M
     .camera(camera.position())
     // Drawn as any view, so it comes and goes with its screen; clear until its first picture, over Talk's own grid.
     .textureMode(true).translucentTextureSurface(true).foregroundLoadColor(android.graphics.Color.TRANSPARENT)
-    // The credit is Talk's own (StreetCredit); no compass, as north is up.
+    // The credit is Talk's own (StreetCredit); the compass too (CompassButton).
     .compassEnabled(false).logoEnabled(false).attributionEnabled(false)
     // Fingers are Talk's (MapHand).
     .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(false).zoomGesturesEnabled(false)

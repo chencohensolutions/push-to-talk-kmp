@@ -13,6 +13,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.util.Log
+import com.chencohen.ptt.location.LocationRules
 import com.chencohen.ptt.location.PlaceNeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -29,6 +30,8 @@ import java.util.concurrent.Executor
  * While I share and stand still ([PlaceNeed.rest]) it is one place a minute at low power, and Android's significant-motion
  * sensor, which needs no permission and works with the screen off, says when I begin to move. It takes some steps or a
  * moment's ride for that, and then tells once. A phone without it is read each second all along.
+ *
+ * In the back, far from everyone who shares ([PlaceNeed.coarse]), it is one place a minute by Wi-Fi and cells, without GPS.
  */
 class LocationReader private constructor(private val app: TalkApp) : LocationListener {
     private val manager = app.getSystemService(LocationManager::class.java)
@@ -36,6 +39,8 @@ class LocationReader private constructor(private val app: TalkApp) : LocationLis
     private var everyMs = 0L
     private var needed = PlaceNeed()
     private var resting = false
+    private var coarse = false
+    private var provider: String? = null
     private val sensors = app.getSystemService(SensorManager::class.java)
     private val motion: Sensor? = sensors?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
 
@@ -51,21 +56,29 @@ class LocationReader private constructor(private val app: TalkApp) : LocationLis
         needed = need
         val every = if (need.everyMs > 0 && allowed(app) && (!need.back || always())) need.everyMs else 0L
         val rest = need.rest && every > 0
-        if (every == everyMs && rest == resting) return
+        val rough = need.coarse && every > 0
+        if (every == everyMs && rest == resting && rough == coarse) return
+        coarse = rough
         if (rest != resting) watchMotion(rest)
         runCatching {
             if (every == 0L) {
                 manager.removeUpdates(this)
                 everyMs = 0
+                provider = null
                 return
             }
-            val from = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).first { manager.hasProvider(it) }
+            // On a phone without the fused one, GPS would be GPS whatever quality is asked for.
+            val from = (if (rough) listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            else listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)).first { manager.hasProvider(it) }
+            // A request replaces the last one only at the same provider.
+            if (provider != null && provider != from) manager.removeUpdates(this)
+            provider = from
             // What the phone knows already: a place younger than two minutes may go at once.
             if (everyMs == 0L) manager.getLastKnownLocation(from)?.let(::onLocationChanged)
             // Asked again with the same listener, the new pace takes the old one's place.
-            val request = LocationRequest.Builder(every).setQuality(if (rest) LocationRequest.QUALITY_BALANCED_POWER_ACCURACY else LocationRequest.QUALITY_HIGH_ACCURACY)
+            val request = LocationRequest.Builder(every).setQuality(if (rest || rough) LocationRequest.QUALITY_BALANCED_POWER_ACCURACY else LocationRequest.QUALITY_HIGH_ACCURACY)
                 // Resting, one that another app asked for tells of a move sooner, for free.
-                .apply { if (rest) setMinUpdateIntervalMillis(1_000) }
+                .apply { if (rest) setMinUpdateIntervalMillis(1_000) else if (rough) setMinUpdateIntervalMillis(LocationRules.NEAR_EVERY_MS) }
             manager.requestLocationUpdates(from, request.build(), executor, this)
             everyMs = every
         }.onFailure { Log.w("TalkLocation", "no place: ${it.message}") }

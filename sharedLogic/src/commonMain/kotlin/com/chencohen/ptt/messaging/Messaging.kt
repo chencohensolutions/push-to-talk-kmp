@@ -460,6 +460,8 @@ data class TalkSettings(
     val locationStopsHome: Boolean = true,
     /** Whose whole paths the live map draws, in every chat: as they were left on this phone. */
     val locationPaths: com.chencohen.ptt.location.MapPaths = com.chencohen.ptt.location.MapPaths(),
+    /** The live map turns with the phone, so what is ahead is up; as it was left on this phone. */
+    val locationTurns: Boolean = false,
     /** Settings › Privacy › Street maps: off, a map asks nobody for its streets and is drawn without them. */
     val streetMaps: Boolean = true,
 ) {
@@ -3312,6 +3314,7 @@ internal class Messaging(
         locationStopsMet = settings.locationStopsMet,
         locationStopsHome = settings.locationStopsHome,
         locationPaths = settings.locationPaths,
+        locationTurns = settings.locationTurns,
         streetMaps = settings.streetMaps,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
@@ -3475,6 +3478,7 @@ internal class Messaging(
         if (talk.locationStopsMet != before.locationStopsMet) settings.locationStopsMet = talk.locationStopsMet
         if (talk.locationStopsHome != before.locationStopsHome) settings.locationStopsHome = talk.locationStopsHome
         if (talk.locationPaths != before.locationPaths) settings.locationPaths = talk.locationPaths
+        if (talk.locationTurns != before.locationTurns) settings.locationTurns = talk.locationTurns
         if (talk.streetMaps != before.streetMaps) settings.streetMaps = talk.streetMaps
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
