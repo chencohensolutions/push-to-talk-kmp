@@ -759,6 +759,9 @@
 "route_headphones" = "באוזניות";
 "route_bluetooth" = "בבלוטות׳";
 "route_car" = "ברכב";
+"route_earpiece" = "באוזן";
+"call_at_ear" = "באוזן";
+"call_on_speaker" = "רמקול";
 "chat_their_volume" = "הדיבור מתנגן שם ב־%1$ld%%";
 "talk_boost" = "הגברת הקול";
 "talk_boost_body" = "הדיבור הנכנס נשמע חזק עד פי שניים בתוך היישומון, בלי עיוות. עוצמת המערכת לא משתנה.";

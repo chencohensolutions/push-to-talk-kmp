@@ -147,13 +147,15 @@ internal fun routeIcon(route: com.chencohen.ptt.talk.TalkRoute): androidx.compos
     com.chencohen.ptt.talk.TalkRoute.HEADPHONES -> com.chencohen.ptt.ui.style.LibraryIcons.Headphones
     com.chencohen.ptt.talk.TalkRoute.BLUETOOTH -> com.chencohen.ptt.ui.style.LibraryIcons.Bluetooth
     com.chencohen.ptt.talk.TalkRoute.CAR -> com.chencohen.ptt.ui.style.LibraryIcons.Car
+    com.chencohen.ptt.talk.TalkRoute.EARPIECE -> com.chencohen.ptt.ui.style.LibraryIcons.Ear
     else -> null
 }
 
 /**
  * Their Talk volume in the chat's header, beside their battery (2026-12-13, hen: "i want to see the volume at sharon
  * phone on the chat, before sending"): a small speaker and the percent a push of mine plays at there now. In place of the
- * speaker, headphones, Bluetooth or a car while it would play there ([route]; 2026-12-31, hen); alone with [percent] 0.
+ * speaker, headphones, Bluetooth, a car or an ear (a call they listen to at the ear) while it would play there ([route];
+ * 2026-12-31, hen); alone with [percent] 0.
  */
 @Composable
 internal fun VolumeLine(percent: Int, whisper: Boolean = false, route: com.chencohen.ptt.talk.TalkRoute = com.chencohen.ptt.talk.TalkRoute.UNKNOWN) {
@@ -163,6 +165,7 @@ internal fun VolumeLine(percent: Int, whisper: Boolean = false, route: com.chenc
         com.chencohen.ptt.talk.TalkRoute.HEADPHONES -> stringResource(R.string.route_headphones)
         com.chencohen.ptt.talk.TalkRoute.BLUETOOTH -> stringResource(R.string.route_bluetooth)
         com.chencohen.ptt.talk.TalkRoute.CAR -> stringResource(R.string.route_car)
+        com.chencohen.ptt.talk.TalkRoute.EARPIECE -> stringResource(R.string.route_earpiece)
         else -> null
     }
     val loud = if (percent > 0) stringResource(if (whisper) R.string.chat_their_volume_whisper else R.string.chat_their_volume, percent) else null

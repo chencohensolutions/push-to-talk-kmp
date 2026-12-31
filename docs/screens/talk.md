@@ -667,7 +667,8 @@ notification, the floating window, the widget, the Talk tab and iOS alike), exce
 
 The rule (`TalkSound`, tested): incoming talk plays as media on the loudspeaker at the media volume (a headset when
 one is on) in every state: on screen, in the back, the screen off, the Talk tab, the floating window, live through the
-room or as a clip, hands-free, both talking.
+room or as a clip, hands-free, both talking. The one exception is by choice: a hands-free call listened to at the ear (the
+next section).
 
 - What made it sound like a phone call: a press switches the phone to communication mode for the speakerphone's
   microphone tuning, and the request stayed behind when the press ended (Android already read "normal" because the
@@ -687,3 +688,34 @@ room or as a clip, hands-free, both talking.
   during a session.
 - Opening the app ends a talk session still waiting for a reply (after the clip playing in it), so what plays on
   screen is media again.
+
+## Listening at the ear in a hands-free call (2026-12-31, hen: "when both hands free, i want to be able to talk without speaker while listening closely like a phone call")
+
+hen chose C of `docs/screens/mocks/ear-listen/`: "Raise it, and a tap keeps it". Only in a call: I am hands-free and
+someone else in the chat is. A push alone plays aloud as always. The rule is shared and tested (`talk/live/EarListen`,
+`EarCall`; `EarListenTest`); Android's `EarWatch` gives it what the phone knows and does what it says.
+
+- **Raise the phone to the ear** (the proximity sensor gets covered): the call goes from the loudspeaker to the earpiece,
+  the screen goes dark, and the microphone has the handset's tuning. Lower it, and it is on the loudspeaker as before.
+  Only if the screen was lit and the sensor uncovered within the last second (`MOMENT_MS`): a dark phone in a pocket
+  stays on the speaker.
+- **The switch** at the end of the call's pill, after a thin line: an icon alone (hen: "i think the words are
+  redundant"). The speaker; a tap makes it a white ear on teal, and the call stays at the ear with the phone lowered,
+  until the next tap or the call's end. The screen then stays on in the hand and goes dark only against the cheek. It
+  is wherever the call is drawn (calls.md, "The ear switch"), and on the lock view after the state's time (`lock-ear`).
+- **Headphones, Bluetooth, a car**, or a phone with no earpiece: no switch, and raising does nothing. A call kept at the
+  ear goes to headphones as they are put on, and back to the ear when they go.
+- **My camera** (hen: "i want on video call to be able to switch to audio while i listening closely to the earpiece"):
+  raising pauses it, lowering brings it back if raising paused it. A tap on the switch leaves it alone.
+- **Outside the app** it works the same: over other apps, on the lock view, with the screen locked. `EarWatch` belongs to
+  the app and not to a screen, and the service that keeps the call going keeps it. The sensor is listened to once for
+  it and the lock view (`Proximity`), and only during a call.
+- **The sound** (`SpeakerphoneMic.ear`, `CallSpeaker.atEar`): communication mode with the earpiece as the communication
+  device, off the main thread, the device changed back before the mode. Whoever holds the loudspeaker (the room, a clip)
+  keeps holding it and gets it back. Not boosted at the ear (`TalkSound.boost`), and an urgent push doesn't raise the
+  volume there. Never while a phone call or a Telecom talk session has the audio. Only call audio can go to the
+  earpiece, so with Play voice on › Media volume or Assistant volume there is no switch. The log says each change once
+  (`TalkMic`: "talk at the ear", "talk back on the speaker").
+- **Contacts in our chat see it** where they see headphones (`TalkRoute.EARPIECE`, conversation.md, "Where it would play").
+
+iOS doesn't have it yet.

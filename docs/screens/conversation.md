@@ -784,8 +784,9 @@ who is in the chat), which need it connected. The answer holds, each under its o
   background there, and Talk can't open by itself for the push (`SoundRights.playsLate`, the same choice as
   `AndroidTalkHost.prepareToPlay`). The push then plays late in a call session, or waits for a tap. It isn't "can't
   hear": Push and its bell stay as they are.
-- **Where it would play** (Settings › Talk › Contacts see where Talk plays, on by default): headphones, Bluetooth or a car
-  in place of the volume's speaker ("🎧 40%"; the icon alone when the volume isn't told); the plain speaker for their
+- **Where it would play** (Settings › Talk › Contacts see where Talk plays, on by default): headphones, Bluetooth, a car or
+  an ear (they listen to a hands-free call at the ear; talk.md) in place of the volume's speaker ("🎧 40%"; the icon alone
+  when the volume isn't told); the plain speaker for their
   phone's own. Android doesn't say whether a Bluetooth sound device is headphones, a speaker or a car, so it shows
   Bluetooth's sign, and a car only with Android Auto connected. Headphones put on or off while I am in the chat are told
   once that rests 0.8 s.

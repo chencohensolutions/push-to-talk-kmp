@@ -10,7 +10,9 @@ enum class TalkRoute(val code: Int) {
     /** A Bluetooth device Android doesn't tell apart: headphones, a speaker or a car's audio. */
     BLUETOOTH(3),
     /** A car, by Android Auto's word. */
-    CAR(4);
+    CAR(4),
+    /** At their ear, as a phone call: listening closely in a hands-free call (talk/live/EarListen; 2026-12-31, hen). */
+    EARPIECE(5);
 
     /** The same while [driving] (Android Auto is connected): what isn't the phone's speaker or on their ears is the car. */
     fun inCar(driving: Boolean): TalkRoute = if (driving && (this == BLUETOOTH || this == UNKNOWN)) CAR else this

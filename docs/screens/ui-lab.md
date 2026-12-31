@@ -63,6 +63,8 @@ app's state is untouched. From adb: `adb shell am start -n com.chencohen.ptt/.ui
     slid up onto the camera, hands-free video. While I'm hands-free it is the calm teal live button (a white
     microphone, a ring breathing with my voice; hen chose it over a red Stop): a tap takes me out of hands-free, the
     others carry on and the time runs on. Only Hang up is red, and only it ends the call;
+  - the ear switch at the call's end (2026-12-31; `lab-ear`, `lab-full-ear`) while I'm in it: a tap turns it, only its
+    look, nothing sounds here;
   - Hang up: the call-ended pill (my face, a crossed microphone, the others sliding out), then up past the top.
 - Every item has a frame worked out by `CallCard` and they all move together on one clock (`LabMotion`): 300 ms,
   FastOutSlowIn, straight lines; what comes grows from its centre, what goes shrinks into it. Pretend videos are each

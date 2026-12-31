@@ -98,6 +98,8 @@ internal object LibraryIcons {
     val Download: ImageVector @Composable @ReadOnlyComposable get() = icon("Download")
     val Flip: ImageVector @Composable @ReadOnlyComposable get() = icon("Flip")
     /** Full screen: four corners pointing out. */
+    /** Listening at the ear (EarWatch), and a contact who does. */
+    val Ear: ImageVector @Composable @ReadOnlyComposable get() = icon("Ear")
     val Expand: ImageVector @Composable @ReadOnlyComposable get() = icon("Expand")
     val Plus: ImageVector @Composable @ReadOnlyComposable get() = icon("Plus")
     val Close: ImageVector @Composable @ReadOnlyComposable get() = icon("Close")
@@ -206,6 +208,7 @@ internal object LibraryIcons {
         spec("Trash", S("M6.2 8.2l.75 10.5a2 2 0 0 0 2 1.8h6.1a2 2 0 0 0 2-1.8l.75-10.5z"), L("M6.2 8.2l.75 10.5a2 2 0 0 0 2 1.8h6.1a2 2 0 0 0 2-1.8l.75-10.5"), l("M10.2 11.6v5.4"), l("M13.8 11.6v5.4"), KL("M4 6.8h16"), KL("M9.3 6.8V5.2A1.2 1.2 0 0 1 10.5 4h3a1.2 1.2 0 0 1 1.2 1.2v1.6")),
         spec("Download", S("M4 16h16v2a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18z"), L("M4 16v2a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 18v-2"), L("M12 3.5v11"), L("M7.5 10.5l4.5 4.5 4.5-4.5")),
         spec("Flip", L("M3.5 12a8.5 8.5 0 0 1 14.4-6.1L20.5 8.4"), L("M20.5 3.6v4.8h-4.8"), L("M20.5 12a8.5 8.5 0 0 1-14.4 6.1L3.5 15.6"), L("M3.5 20.4v-4.8h4.8")),
+        spec("Ear", F("M17 20c-.29 0-.56-.06-.76-.15-.71-.37-1.21-.88-1.71-2.38-.51-1.56-1.47-2.29-2.39-3-.79-.61-1.61-1.24-2.32-2.53C9.29 10.98 9 9.93 9 9c0-2.8 2.2-5 5-5s5 2.2 5 5h2c0-3.93-3.07-7-7-7S7 5.07 7 9c0 1.26.38 2.65 1.07 3.9.91 1.65 1.98 2.48 2.85 3.15.81.62 1.39 1.07 1.71 2.05.6 1.82 1.37 2.84 2.73 3.55.51.23 1.07.35 1.64.35 2.21 0 4-1.79 4-4h-2c0 1.1-.9 2-2 2zM11.5 9c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5-1.12-2.5-2.5-2.5-2.5 1.12-2.5 2.5z")),
         spec("Expand", L("M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9"), L("M20 9V5.5A1.5 1.5 0 0 0 18.5 4H15"), L("M4 15v3.5A1.5 1.5 0 0 0 5.5 20H9"), L("M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15")),
         spec("Plus", L("M12 5v14"), L("M5 12h14")),
         spec("Close", L("M6 6l12 12"), L("M18 6L6 18")),
