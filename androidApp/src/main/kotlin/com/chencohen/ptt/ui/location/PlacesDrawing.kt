@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.location.FacesBeside
+import com.chencohen.ptt.location.FlagOver
 import com.chencohen.ptt.location.HowFar
 import com.chencohen.ptt.location.MapBox
 import com.chencohen.ptt.location.MapEdge
@@ -206,11 +207,21 @@ internal fun PlacesDrawing(
                 drawText(text, topLeft = Offset(x + 3.dp.toPx(), y - tick - text.size.height))
             }
         }
-        // Under the faces: who is there already stands before it.
-        if (flag != null) MeetFlag(flagSize, Modifier.testTag("location-meet-point").onGround(map, flag, flagSize, flagSize * FLAG_SHAPE))
         val stand = remember(map, markers, beside, face, density) {
             val points = markers.map { map.at(it.place) }
             if (beside) with(density) { FacesBeside.of(points, (face + 6.dp).toPx(), 0f, width.toPx()) } else points.map { it.x }
+        }
+        // A face on the meeting's point has the flag over it, on a pole that goes down behind the faces to the point.
+        val flagUp = if (flag == null) 0f else remember(map, markers, stand, outside, flag, flagSize, face, dot, density) {
+            val faces = markers.mapIndexedNotNull { i, m ->
+                if (m.user in outside || (dot && m.user.isEmpty() && !m.live)) null else PlacesMap.Point(stand[i], map.at(m.place).y)
+            }
+            with(density) { FlagOver.up(map.at(flag.latitude, flag.longitude), faces, (face + 6.dp).toPx(), (face + 14.dp).toPx(), flagSize.toPx(), (flagSize * FLAG_SHAPE).toPx()) }
+        }
+        if (flag != null && flagUp > 0f) Canvas(Modifier.size(width, height)) {
+            val foot = map.at(flag.latitude, flag.longitude).let { Offset(it.x, it.y) }
+            drawLine(Color.White, foot, Offset(foot.x, foot.y - flagUp), 6.dp.toPx(), StrokeCap.Round)
+            drawLine(FLAG_RED, foot, Offset(foot.x, foot.y - flagUp), 3.dp.toPx(), StrokeCap.Round)
         }
         markers.forEachIndexed { i, m ->
             if (m.user !in outside && !(dot && m.user.isEmpty() && !m.live)) key(m.user) {
@@ -226,6 +237,7 @@ internal fun PlacesDrawing(
                 ) { Box(Modifier.padding(top = 3.dp)) { Avatar(m.user, face, if (m.user.isEmpty()) stringResource(R.string.location_me) else placeName(m.user)) } }
             }
         }
+        if (flag != null) MeetFlag(flagSize, Modifier.testTag("location-meet-point").onGround(map, flag, flagSize, flagSize * FLAG_SHAPE, up = with(density) { flagUp.toDp() }))
         edges.forEach { edge ->
             key("edge", edge.user) {
                 val there = markers.first { it.user == edge.user }

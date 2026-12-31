@@ -76,6 +76,8 @@ data class SharedLocation(
     val close: Map<String, Long> = emptyMap(),
     /** The meetings begun from this live share, for their lines in the chat (location/meet). This phone only. */
     val meets: List<com.chencohen.ptt.location.meet.MeetNote> = emptyList(),
+    /** What ends it; [until] is only the ceiling unless that is [ShareEnd.TIME]. */
+    val ends: ShareEnd = ShareEnd.TIME,
 ) {
     val wasLive: Boolean get() = until > 0
 
@@ -96,6 +98,17 @@ enum class StopWhy(val code: Int) {
 
     companion object {
         fun of(code: Int): StopWhy = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
+
+/** What ends a live share, as chosen: its time, that who shares is home, or that everyone who shares is in one place. */
+@Serializable
+enum class ShareEnd(val code: Int) {
+    TIME(0), HOME(1), TOGETHER(2);
+
+    companion object {
+        /** One a newer app says and this one doesn't know: its ceiling is what holds. */
+        fun of(code: Int): ShareEnd = entries.firstOrNull { it.code == code } ?: TIME
     }
 }
 
@@ -204,7 +217,8 @@ internal data class SpotContent(
 /**
  * Where the sender is ([com.chencohen.ptt.messaging.Content.location]), with the message's text (which older apps show):
  * [until]: live until then (0: this one place). And as a message of its own ([com.chencohen.ptt.messaging.Content.place]):
- * location message [id] as it is now, a sharper or newer place, live or longer, or ended ([endedAt], [why]).
+ * location message [id] as it is now, a sharper or newer place, live or longer, or ended ([endedAt], [why]). [ends]: what
+ * ends it ([ShareEnd.code]); an app that doesn't know that sees a live share until [until], which is then 24 hours ahead.
  */
 @Serializable
 internal data class LocationContent(
@@ -214,12 +228,13 @@ internal data class LocationContent(
     @ProtoNumber(4) val id: String = "",
     @ProtoNumber(5) val endedAt: Long = 0,
     @ProtoNumber(6) val why: Int = 0,
+    @ProtoNumber(7) val ends: Int = 0,
 ) {
     /** As a message keeps it; null when it names no place. */
-    fun toShared(): SharedLocation? = spot.toPlace()?.let { SharedLocation(it, until.coerceAtLeast(0), since.coerceAtLeast(0), endedAt.coerceAtLeast(0), StopWhy.of(why)) }
+    fun toShared(): SharedLocation? = spot.toPlace()?.let { SharedLocation(it, until.coerceAtLeast(0), since.coerceAtLeast(0), endedAt.coerceAtLeast(0), StopWhy.of(why), ends = ShareEnd.of(ends)) }
 
     companion object {
-        fun of(shared: SharedLocation, id: String = "") = LocationContent(SpotContent.of(shared.place), shared.until, shared.since, id, shared.endedAt, shared.why.code)
+        fun of(shared: SharedLocation, id: String = "") = LocationContent(SpotContent.of(shared.place), shared.until, shared.since, id, shared.endedAt, shared.why.code, shared.ends.code)
     }
 }
 

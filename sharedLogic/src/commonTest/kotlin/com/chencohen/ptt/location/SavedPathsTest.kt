@@ -346,6 +346,18 @@ class SavedPathsTest {
     }
 
     @Test
+    fun aFlagWithFacesOnItStandsOverThem() {
+        fun p(x: Float, y: Float) = PlacesMap.Point(x, y)
+        fun up(vararg faces: PlacesMap.Point, flag: PlacesMap.Point = p(300f, 400f)) = FlagOver.up(flag, faces.toList(), 42f, 50f, 28f, 35f)
+        assertEquals(0f, up())
+        assertEquals(0f, up(p(340f, 400f), p(300f, 360f), p(300f, 455f)), "beside, over and under it")
+        assertEquals(50f, up(p(300f, 400f)))
+        assertEquals(60f, up(p(279f, 398f), p(321f, 390f)), "over the higher of two who met")
+        assertEquals(90f, up(p(300f, 400f), p(310f, 360f)), "and over one behind them")
+        assertEquals(5f, up(p(300f, 40f), flag = p(300f, 40f)), "never out of the map")
+    }
+
+    @Test
     fun theMapsMadeLastAreKept() {
         val mine = share("1", 0, 600, outgoing = true)
         val first = ask(listOf(mine), mine)

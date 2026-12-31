@@ -14,8 +14,12 @@ object Glide {
     /** From here on (m/s) they are going somewhere; slower is a fix that wanders. */
     const val GOING = 0.5f
 
-    /** Not followed for longer than this after a place: the phone that shares may be gone. */
-    const val MOST_MS = 10_000L
+    /**
+     * Not followed for longer than this after a place: the phone that shares may be gone, which nothing says in time. While it is
+     * there and I go on, the next place comes a little before that ([AGAIN_MS]), so the face never waits.
+     */
+    const val MOST_MS = 20_000L
+    const val AGAIN_MS = 17_000L
 
     /** This far from where they are thought to be, a new place goes; further when mine isn't that exact. */
     const val OFF_M = 10.0
@@ -45,11 +49,12 @@ object Glide {
     /** Someone else's live [share] as it is drawn at [now]. What the screens say in numbers stays with its real place. */
     fun of(share: LiveShare, now: Long): Place = if (share.mine || share.until <= now) share.place else at(share.place, now)
 
-    /** Whether I, at [here], am not where who has [told] of me thinks: I began to go, stopped, turned, or am elsewhere. */
+    /** Whether I, at [here], am not where who has [told] of me thinks: I began to go, stopped, turned, am elsewhere, or their guess is about to run out. */
     fun differs(told: Place, here: Place): Boolean {
         val going = goes(told)
         val speed = here.speed
         if (going && speed != null && speed < STOPS) return true
+        if (going && here.at - told.at >= AGAIN_MS) return true
         if (goes(here) && speed!! >= STARTS) {
             if (!going) return true
             val turn = abs(Geo.turn((here.heading!! - told.heading!!).toDouble()))

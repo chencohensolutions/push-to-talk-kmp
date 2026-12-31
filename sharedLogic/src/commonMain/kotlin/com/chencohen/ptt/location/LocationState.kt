@@ -28,10 +28,12 @@ data class MyShare(
     val until: Long,
     /** Since when we have been in the same place; 0: we aren't, or its switch is off. */
     val sameSince: Long = 0,
-    /** Keep going was tapped: being in the same place doesn't stop this share any more. */
+    /** Keep going was tapped: being in the same place doesn't stop this share any more; one until we are together, not till we parted. */
     val keepGoing: Boolean = false,
     /** Who doesn't share here but whose phone says how close they are. */
     val near: Map<String, NearSaid> = emptyMap(),
+    /** What ends it; [until] is only the ceiling unless that is its time. */
+    val ends: ShareEnd = ShareEnd.TIME,
 ) {
     /** When it stops by itself for being in the same place; 0: it won't now. */
     val stopsAt: Long get() = if (sameSince > 0 && !keepGoing) sameSince + LocationRules.MET_MS else 0L

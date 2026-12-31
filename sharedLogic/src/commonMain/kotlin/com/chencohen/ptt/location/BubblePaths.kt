@@ -107,6 +107,23 @@ class BubblePathsKept {
     }
 }
 
+/** A meeting's flag where faces stand on it: over them, so that it is seen whole, its pole reaching down between them to the point. */
+object FlagOver {
+    /**
+     * How far up the flag goes from its point [flag], in pixels; 0: no face is in its way. [faces]: where each face's own point
+     * is; a face is [wide] and [high] with its point, the flag [flagWide] and [flagHigh]. It never leaves the box at the top.
+     */
+    fun up(flag: PlacesMap.Point, faces: List<PlacesMap.Point>, wide: Float, high: Float, flagWide: Float, flagHigh: Float): Float {
+        var up = 0f
+        // Over one, it may be in the way of the next higher one.
+        for (f in faces.sortedByDescending { it.y }) {
+            val bottom = flag.y - up
+            if (abs(f.x - flag.x) < (wide + flagWide) / 2 && f.y - high < bottom && f.y > bottom - flagHigh) up = flag.y - (f.y - high)
+        }
+        return up.coerceAtMost((flag.y - flagHigh).coerceAtLeast(0f))
+    }
+}
+
 /** Faces that would lie on one another, as when two met: beside each other instead, so that everyone is seen. */
 object FacesBeside {
     /** Where the middle of each face goes across, for the [points] they stand on; a face is [wide], the box from [left] to [right]. */

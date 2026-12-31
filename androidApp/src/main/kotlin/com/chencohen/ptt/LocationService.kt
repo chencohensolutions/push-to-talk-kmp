@@ -14,10 +14,12 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.chencohen.ptt.location.ShareEnd
 import com.chencohen.ptt.location.ShareNotice
 import com.chencohen.ptt.ui.location.clockTime
 import com.chencohen.ptt.ui.location.countdown
 import com.chencohen.ptt.ui.location.timeLeft
+import com.chencohen.ptt.ui.location.untilChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -58,7 +60,7 @@ class LocationService : Service() {
             // Again when a share begins, ends or gets longer, or a countdown starts or stops; each second while one runs,
             // else twice a minute for the time left.
             var live = false
-            locationState(app).map { s -> s.reads to s.mine.values.map { Shown(it.chat, it.until, it.stopsAt) } }.distinctUntilChanged().collectLatest { (reads, shares) ->
+            locationState(app).map { s -> s.reads to s.mine.values.map { Shown(it.chat, it.until, it.stopsAt, it.ends) } }.distinctUntilChanged().collectLatest { (reads, shares) ->
                 if (!reads) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf(lastStart)
@@ -105,14 +107,15 @@ class LocationService : Service() {
         )
         .build()
 
-    private data class Shown(val chat: String, val until: Long, val stopsAt: Long)
+    private data class Shown(val chat: String, val until: Long, val stopsAt: Long, val ends: ShareEnd)
 
     /** [clock]: the server's clock less this phone's. */
     private suspend fun show(app: TalkApp, notice: ShareNotice, clock: Long) {
         val names = notice.chats.map { chatName(app, it) }
         val stop = PendingIntent.getService(app, 0, Intent(app, LocationService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val stopping = notice.stopping
-        val text = if (stopping == null) getString(R.string.location_notice_left, timeLeft(resources, notice.left), clockTime(notice.until - clock))
+        val text = if (stopping == null && notice.ends != ShareEnd.TIME) getString(R.string.location_until_most, getString(untilChoice(notice.ends)))
+        else if (stopping == null) getString(R.string.location_notice_left, timeLeft(resources, notice.left), clockTime(notice.until - clock))
         // Shared in several chats: which one is about to stop.
         else (if (names.size > 1) chatName(app, stopping) + " · " else "") + getString(R.string.location_same_place, countdown(notice.stopsIn))
         val keep = stopping?.let {

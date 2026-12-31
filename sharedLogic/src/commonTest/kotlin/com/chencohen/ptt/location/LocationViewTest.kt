@@ -1,5 +1,6 @@
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.messaging.MessagePreview
 import com.chencohen.ptt.messaging.TextMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,18 +52,44 @@ class LocationViewTest {
         assertFalse(theirs.asksMine, "a live one has this phone's place read already")
         assertFalse(LocationBubble.of(message(false, shared.copy(endedAt = now)), LocationState(), now)!!.asksMine)
         val ended = LocationBubble.of(message(true, shared.copy(endedAt = now, why = StopWhy.MET)), LocationState(), now)!!
-        assertEquals(BubbleHead.Ended(now), ended.head)
-        assertEquals(BubbleLine.Over(TimeLeft(0, 2), null, StopWhy.MET), ended.line, "how long, while its path is being read")
+        assertEquals(BubbleHead.Ended(now, StopWhy.MET), ended.head, "and why, when by itself")
+        assertEquals(BubbleLine.Over(TimeLeft(0, 2), null), ended.line, "how long, while its path is being read")
         val paths = BubblePaths(emptyList(), emptyList(), emptyList(), HowFar("1.2", true))
-        assertEquals(BubbleLine.Over(TimeLeft(0, 2), HowFar("1.2", true), StopWhy.MET), ended.with(paths).line)
+        assertEquals(BubbleLine.Over(TimeLeft(0, 2), HowFar("1.2", true)), ended.with(paths).line)
         assertEquals(mine, mine.with(paths), "only an ended one says how far")
         assertTrue(ended.ended && !ended.live)
-        assertEquals(StopWhy.NONE, assertIs<BubbleLine.Over>(LocationBubble.of(message(true, shared.copy(endedAt = now)), LocationState(), now)!!.line).why)
+        assertEquals(StopWhy.NONE, assertIs<BubbleHead.Ended>(LocationBubble.of(message(true, shared.copy(endedAt = now)), LocationState(), now)!!.head).why)
         // Its time ran out, an hour and 20 minutes after it began: from then, not from when it is looked at.
         val ranOut = LocationBubble.of(message(false, SharedLocation(spot(0.0), until = now - 5 * min, since = now - 85 * min)), LocationState(), now)!!
         assertEquals(BubbleHead.Ended(now - 5 * min), ranOut.head)
-        assertEquals(BubbleLine.Over(TimeLeft(1, 20), null, StopWhy.NONE), ranOut.line)
+        assertEquals(BubbleLine.Over(TimeLeft(1, 20), null), ranOut.line)
         assertEquals(TimeLeft(0, 1), TimeLeft.lasted(3_000))
+    }
+
+    @Test
+    fun aShareWithNoTimeSaysWhatEndsIt() {
+        val home = SharedLocation(spot(0.0), until = now + 24 * 60 * min, since = now, ends = ShareEnd.HOME)
+        val together = home.copy(ends = ShareEnd.TOGETHER)
+        fun bubble(outgoing: Boolean, location: SharedLocation, state: LocationState = LocationState()) = LocationBubble.of(message(outgoing, location), state, now)!!
+        assertEquals(ShareEnd.HOME, assertIs<BubbleHead.Live>(bubble(true, home).head).ends)
+        assertEquals(ShareEnd.HOME, assertIs<BubbleHead.Live>(bubble(false, home).head).ends, "theirs too")
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.HOME, alone = true), bubble(true, home).line)
+        assertIs<BubbleLine.Away>(bubble(false, home).line)
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.TOGETHER, alone = true), bubble(true, together, state(share("", spot(0.0), "l"))).line, "nobody else shares yet")
+        assertEquals(BubbleLine.StopsWhen(ShareEnd.TOGETHER, alone = false), bubble(true, together, state(share("dana", spot(0.0)))).line)
+        assertEquals(BubbleHead.Ended(now, StopWhy.HOME), bubble(false, home.copy(endedAt = now, why = StopWhy.HOME)).head)
+        // The chat list and a notification: no "24 hours".
+        val live = MessagePreview.of(message(false, together))
+        assertEquals(ShareEnd.TOGETHER to 0L, live.ends to live.lengthMs)
+        val over = MessagePreview.of(message(false, together.copy(endedAt = now)))
+        assertEquals(ShareEnd.TIME to 0L, over.ends to over.lengthMs)
+        assertEquals(60 * min, MessagePreview.of(message(false, home.copy(until = now + 60 * min, ends = ShareEnd.TIME))).lengthMs)
+        // The options row, and the notification: the one that goes on the longest.
+        val mine = MyShare("l", "dana", now, now + 24 * 60 * min, ends = ShareEnd.HOME)
+        assertEquals(ShareEnd.HOME, LocationStrip.of(mine, now)?.ends)
+        val short = MyShare("n", "noa", now, now + 15 * min)
+        assertEquals(ShareEnd.HOME, ShareNotice.of(LocationState(mine = mapOf("noa" to short, "dana" to mine)), now)?.ends)
+        assertEquals(ShareEnd.TIME, ShareNotice.of(LocationState(mine = mapOf("noa" to short)), now)?.ends)
     }
 
     @Test

@@ -262,7 +262,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             com.chencohen.ptt.messaging.PreviewKind.PICTURE -> context.getString(R.string.media_picture)
             com.chencohen.ptt.messaging.PreviewKind.VIDEO -> context.getString(R.string.media_video)
             com.chencohen.ptt.messaging.PreviewKind.FILE -> context.getString(R.string.media_file)
-            com.chencohen.ptt.messaging.PreviewKind.LOCATION -> com.chencohen.ptt.ui.location.locationPreview(context.resources, preview.lengthMs)
+            com.chencohen.ptt.messaging.PreviewKind.LOCATION -> com.chencohen.ptt.ui.location.locationPreview(context.resources, preview.lengthMs, preview.ends)
             com.chencohen.ptt.messaging.PreviewKind.CALL, com.chencohen.ptt.messaging.PreviewKind.TEXT, com.chencohen.ptt.messaging.PreviewKind.CAPTION -> preview.text
         }
     }
