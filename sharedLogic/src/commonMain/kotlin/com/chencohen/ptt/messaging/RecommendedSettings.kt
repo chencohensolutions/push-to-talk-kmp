@@ -56,6 +56,8 @@ object RecommendedSettings {
             requestedOriginals = d.requestedOriginals,
             originalVideosAtOnce = d.originalVideosAtOnce,
             tellMuted = d.tellMuted,
+            locationStopsMet = d.locationStopsMet,
+            locationStopsHome = d.locationStopsHome,
         )
     }
 

@@ -99,11 +99,11 @@ object ChatList {
 }
 
 /** What kind of thing a message is, said in one line ([MessagePreview]). */
-enum class PreviewKind { TEXT, DELETED, CALL, BURST, VOICE, CAPTION, PICTURE, VIDEO, FILE, PRIVATE }
+enum class PreviewKind { TEXT, DELETED, CALL, BURST, VOICE, CAPTION, PICTURE, VIDEO, FILE, PRIVATE, LOCATION }
 
 /**
  * A message in one line (a chat row's, a notification's): its [kind], the clip's [lengthMs] for BURST and VOICE (0: not
- * known yet), and [text] for TEXT (the body) and CAPTION (the media's caption).
+ * known yet), LOCATION's how long it goes on live (0: not live), and [text] for TEXT (the body) and CAPTION (the media's caption).
  */
 class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String) {
     companion object {
@@ -122,6 +122,8 @@ class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String
                 val length = clip.durationMs.coerceAtLeast(0)
                 return MessagePreview(if (clip.kind == ClipKind.BURST) PreviewKind.BURST else PreviewKind.VOICE, length, "")
             }
+            // Live: its [lengthMs] is how long it was to go on.
+            message.location?.let { return MessagePreview(PreviewKind.LOCATION, if (it.wasLive && it.endedAt == 0L) it.until - it.since else 0, "") }
             val media = message.media
             if (media != null && message.body.isEmpty()) {
                 if (media.caption.isNotEmpty()) return MessagePreview(PreviewKind.CAPTION, 0, media.caption)

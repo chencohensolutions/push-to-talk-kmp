@@ -65,6 +65,8 @@ object Spaces {
     const val MEDIA_SOURCES = "media_sources"
     /** The files this phone asked the server to back up into Journal, "<message>/<blob>" (JournalBackup). */
     const val BACKUP = "backup"
+    /** Every place of the live shares, "<message>/<piece>" (location/PathBook). */
+    const val LOCATION_PATHS = "location_paths"
     /** Talk keys (LiveTalk): mine, by chat; and others', by "chat/user.device/index". */
     const val TALK_KEYS = "talk_keys"
     const val TALK_KEYS_IN = "talk_keys_in"

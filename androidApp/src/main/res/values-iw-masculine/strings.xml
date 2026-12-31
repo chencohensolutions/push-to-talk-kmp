@@ -11,4 +11,5 @@
     <string name="media_original_get_plain">הורד את המקור</string>
     <string name="fold_collapse">כווץ</string>
     <string name="talk_push_words_body">מה שאני אומר בזמן שאני מחזיק את כפתור הדיבור נכתב בטלפון הזה ונשלח תוך כדי, כמו הקלדה חיה, עם הקול לניגון. לא בדיבור חופשי ולא בווידאו. כל צ\'אט יכול לבחור לעצמו בעמוד שלו.</string>
+    <string name="location_stop_home">כשאני מגיע הביתה</string>
 </resources>

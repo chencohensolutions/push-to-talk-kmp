@@ -37,6 +37,9 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
 
 While it is on screen, texts that come in are read at once (no notification), and a read receipt goes back.
 
+While someone shares their location live, the header's line says how far they are and opens the map, and while I share a
+strip over the writing line says so, with Stop: [location.md](location.md).
+
 A group's chat uses this screen with a group header and authors on the bubbles: see [groups.md](groups.md).
 
 **Runs** (2026-12-07, hen, the project's `group-bubbles/` mocks; "it will also look the same in one on one chat but
@@ -880,10 +883,10 @@ the writing bubble's from before.
   middle between the pill and the screen's edge (2026-12-22, hen: "centered in the available space"; `besideFullBubble`),
   its badges as they were; with words in it, the pill gives way. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
-  with **Gallery, Camera, Series, Film live, File and Send one of your faces** in one row, each a round coloured button with its word under
-  it (`chat-attach-gallery`, `-camera`, `-series` ([series.md](series.md)), `-film`, `-file`, `-face`; `MessageBar.tray`; Film live: [film.md](film.md), which takes the words in the box along as the message that goes with the film,
+  with **Gallery, Camera, Series, Film live, File, Location and Send one of your faces** in one row, each a round coloured button with its word under
+  it (`chat-attach-gallery`, `-camera`, `-series` ([series.md](series.md)), `-film`, `-file`, `-location` (sends where I am at once: [location.md](location.md)), `-face`; `MessageBar.tray`; Film live: [film.md](film.md), which takes the words in the box along as the message that goes with the film,
   and gives them back when nothing was streamed). The colours are the chat colours' violet,
-  pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), the same in both themes. While it is open + is
+  pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), and Location's teal, the same in both themes. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.
 - **On Send** the words leave the pill for their message (`SendFlight.pill`: from its corners, its outline

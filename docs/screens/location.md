@@ -1,0 +1,116 @@
+# Sharing my location
+
+hen, 2026-12-31: "i want to be able to share my location, suggest ux, it should feel seamless"; then, on design A: "show her
+location in header when she sharing live location because the message can become out of view", "stop sharing automatically
+when if both at the same location for 2 minutes or at home", "when only one person is sharing, her phone will update my
+phone that im close to her", and "see the map and show full information for navigating to each other by direction and
+distance and speed, updates each second when map is open". Stage 1: the map has no streets; streets, from a map file on our
+own server, are stage 2. Android only; iOS and older apps show the message as its text, "📍 32.08530, 34.78180".
+
+The rules are sharedLogic `location/` (`Place`, `LocationRules`, `PlacesMap`, `LocationSharing` the engine, `LocationView`
+what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`, `LocationMapScreen.kt`).
+
+## Sending
+
+- **Location in +'s tray** (`chat-attach-location`), between File and the faces, deep teal `#1F8A80` with a pin; one to one
+  and in groups. **A tap sends at once**, with no map to confirm. The first time Android asks to allow location ("While
+  using the app"), and the send goes on by itself once allowed. Refused: "Location isn't allowed. Nothing was sent."
+- A place younger than 2 minutes goes at once; else one is waited for up to 10 s ("Finding your place…" over the writing
+  line, `location-finding`), then "Your place couldn't be found. Nothing was sent." For 10 s after, a clearly sharper place
+  replaces it in the same message. When only the approximate location is allowed, that goes, and the message says how exact it is.
+- **My bubble**: a small map with my face, a circle as big as the accuracy, "I'm here" and "Exact to 12 m". A location can't
+  be edited; it can be deleted, reacted to and replied to. In a chat with Private on it is covered as any private message.
+- **Keep sharing** (`location-keep`): under it for 60 s while it is my newest message: 15 min, 1 hour, 8 hours
+  (`location-keep-15`, `-60`, `-480`). The same message goes live; nothing new is sent. Only the phone that sent it offers this.
+
+## A live share
+
+- The bubble's label "Live · 58 min left", "My location, live", "Stops by itself at 22:08", the way walked as a dotted trail.
+- **The strip over the writing line** (`location-strip`), in that chat only: my face, "My location is shared · 58 min left",
+  **Stop** (`location-stop`). A tap elsewhere on it opens its sheet (`location-sheet`): +15 min, +1 hour
+  (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), and Stop by itself. Location in the tray
+  while I share there opens the sheet too. While a reply's box is open in the chat the strip is away with the main box.
+- **The notification** (`LocationService`, a foreground service of type `location` started by the tap): "Your location is
+  shared with Dana", the time left, Stop, which ends every share. "While using the app" is enough: background location is never asked for here.
+- **How often places go**: every 5 s when moved by 5 m, else each minute; each second while anyone in the chat has the map
+  open (they say so each 10 s, and count for 15 s). They go end to end to the phones connected now, with no push and nothing
+  queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
+- **Ended**: the last place in grey, "Ended 21:31" and why ("Stopped by itself · we met", "· home"; nothing for its time or
+  Stop). A small line in the chat at that time says the same (`location-line`). The lines are worked out from the message, not messages.
+  One that comes as the chat's newest while the chat is at its end scrolls into view as a new message does, over the
+  writing box and the strip (`ChatRows.lineCame`); scrolled up, nothing moves and it isn't counted at the arrow.
+- One live share per chat for each person. It also ends when the pairing ends.
+
+## Receiving
+
+- "Dana's location", and when this phone may know its own place "1.2 km from you · exact to 5 m", live "1.2 km from you ·
+  updated now"; receiving never asks. Without my place: "Exact to 5 m". For one that isn't live this phone's place is read
+  once as its bubble comes on screen (up to 10 s, `LocationSharing.looksAt`), and again only when that is 2 minutes old with the
+  bubble still there; nothing is read in the back.
+  The notification and the chat list: "📍 Location", "📍 Live location · 1 hour".
+- **The header** while they share live (`chat-header-location`): a dot, "Live · 1.2 km from you" and an arrow to where they
+  are, north up (the compass is only read on the map); "Live location" when my place isn't known. In a group "Live: Sharon, Dana +2",
+  in place of the members' count.
+- **A tap on a location's bubble or on the header's line opens the map.**
+
+## Stopping by itself
+
+Two switches in the strip's sheet, kept in TalkSettings, both on at first (hen hasn't confirmed that):
+
+- **When we are in the same place** (`location-stop-met`): 50 m or less for 2 minutes. Everyone in the chat who shares or
+  reports counts. The strip counts down, "Same place · stops in 1:40", with **Keep going** (`location-keep-going`), which
+  turns it off for this share. A place vaguer than 100 m says nothing of being near.
+- **When I get home** (`location-stop-home`): the phone joins the home Wi-Fi of Settings › Status, after having been away
+  since the share began (a share begun at home isn't ended at once). With no home Wi-Fi chosen it is grey and says where to choose it.
+- **When only one shares**, the other's phone compares the two places itself and sends back only "close" (under 100 m) or
+  "same place" (under 50 m), never where it is: to the sharer alone when paired with them, else through the group. It does so
+  with Talk on screen when location is allowed, and in the back only when Android allows it all the time (Settings › Status asks for that,
+  not this). The sharer sees "Dana is close to you · less than 100 m" once per share in the chat, and on the map.
+
+## The map
+
+`location-map`, over the chat, which stays as it was; back (`location-map-back`) closes it. Drawn by the phone alone, so no
+map server learns anything: north up, a light grid, a scale bar, each one's face with their circle and trail, my place (only
+on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
+
+- **The card** (`location-map-card`): a big arrow to them, relative to the way the phone points when it has a compass (read
+  only while the map is open), else north up; how far; "north-east of me · getting closer · about 4 min" (from the last 10 s; the
+  minutes only while getting closer).
+- **Navigate** (`location-navigate`) hands the place to the phone's map app (`geo:`), which has the streets.
+- A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west", "not moving", or "updated 3 min
+  ago". In a group a tap on a row makes them the one the arrow and Navigate are for.
+- **Share too** (`location-share-too`) on my row while I don't share there: live for an hour, in one tap.
+- Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
+- "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
+
+## Saved paths
+
+hen, 2026-12-31: "i want to be able to see the path of each member after the share is over, save path with time, save all
+location information".
+
+- **Everything is kept.** `PathBook` (sharedLogic) keeps every place of a live share in the encrypted store
+  (`Spaces.LOCATION_PATHS`), unthinned: its time, place, accuracy, speed, heading, altitude, and how exact each of those is. My
+  own phone keeps each fix it reads, also those too near the last to be sent. The bubble's and the live map's short trail stays as it was.
+- **As long as its message.** Deleted for me, my copy goes (once Undo has passed); deleted for everyone, everyone's does; so does a
+  chat's with its messages. A single location (never live) has no path.
+- **What a phone lacks it asks for** when the paths are on screen: only the phone that shared has them whole. The ask says until when
+  this phone is whole already, so an ended share is asked for until it is complete, then never again. The answer comes in
+  pieces of 1000 places, to the one who asked when the two are paired, else through the group; both wait for a phone that is off. An answer
+  is taken only from the share's own writer, and given only to who reads the chat. If that phone is gone for good, or the share is from
+  before paths were kept, what came live is all there is ("No path is kept here", `location-path-none`).
+- **A tap on an ended share's bubble opens its map on the paths** (`location-path`; back `location-path-back`): everyone who shared
+  at an overlapping time, each with their line in their chat colour (mine my bubbles'; in a group with no colours chosen, each
+  another one), a ring where it began, a dot where it ended, their face on it. For over 60 s with no place the line is dashed. The
+  pin at the top (`location-path-navigate`) takes the share's last place to the phone's map app.
+- **The time bar** (`location-path-time`, the clock over its thumb `location-path-clock`): dragging it moves every face to
+  where it was. Play (`location-path-play`) runs it 30 times as fast. It goes left to right in Hebrew too, as a clip's does.
+- **The card**: "21:08 – 21:31 · 23 min" (`location-path-when`); one to one, how far apart the two were at that moment (`location-path-apart`); for each
+  (`location-path-person-<user>`, `-me`) the whole way and the average speed in motion ("3.4 km · 18 km/h on average"), and at that moment "1.2 km so
+  far · 42 km/h · heading south-west". Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. A gap's
+  way counts as gone, in a straight line, but not in the average.
+- **While live**: the clock button on the live map (`location-map-history`) shows the same of who shares now, its end following now; back returns to the live map.
+
+## On the wire
+
+`Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id), 56
+`mapOpen`, 57 `near`, 58 `pathAsk`, 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.
