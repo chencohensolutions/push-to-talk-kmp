@@ -150,6 +150,9 @@ internal fun MediaViewer(
         val together = PictureGroups.with(media.items, now.id) ?: return@LaunchedEffect
         TurnedPictures.turn(ChatRow.itemKey(message.id, media.items[together.first].id), now.id)
     }
+    // The ring of the strip at the bottom goes with a finger on the big picture, and glides there after a tap on a small one.
+    val ring = remember(pager) { RingPlace(pager) }
+    LaunchedEffect(ring) { pager.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) ring.letGo() } }
     // Each video page's player, for the controls of the one shown.
     val players = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.media3.common.Player>() }
     val clips = LocalClips.current
@@ -473,12 +476,14 @@ internal fun MediaViewer(
             }
             // While a finger is on the video's bar it is as faint as the deck's buttons.
             if (strip) ViewerStrip(
-                message, all, lit = all.indexOfFirst { it.id == items.getOrNull(pager.targetPage)?.id }, preview,
+                message, all, lit = all.indexOfFirst { it.id == items.getOrNull(pager.targetPage)?.id },
+                ring = { com.chencohen.ptt.media.StripRing.skipping(ring.at, items.indexOfFirst { it.kind == MediaKind.FILE }) }, preview,
                 Modifier.padding(top = if (controls) 8.dp else 0.dp).graphicsLayer { alpha = 0.3f + 0.7f * top },
             ) { at ->
                 touches++
                 val to = items.indexOfFirst { it.id == all[at].id }
                 // One beside it slides in; a farther one is there at once, or those between would be asked for as they pass.
+                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { ring.goTo(to) }
                 scope.launch { if (kotlin.math.abs(to - pager.currentPage) == 1) pager.animateScrollToPage(to) else pager.scrollToPage(to) }
             }
             }

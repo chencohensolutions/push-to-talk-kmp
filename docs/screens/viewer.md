@@ -15,8 +15,9 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
 - **All of the message, small** (2026-12-31, hen: "when opening an image in a message show the strip of every images or videos in the message";
   `ViewerStrip`). With two or more pictures and videos, a strip of all of them, in their order, whichever group they are in, is at the bottom of the bars
   over their shade, under a video's controls; the original's pill moves up clear of it. It is the chat's strip
-  ([conversation.md](conversation.md), "The strip"): 52 dp high, each as wide as its own shape, in full colour, the shown one with a thin
-  white ring. A video has a small play mark. A tap goes to one, and a swipe of the big picture moves the ring and keeps it in view. It hides and
+  ([conversation.md](conversation.md), "The strip"): 52 dp high, each as wide as its own shape, in full colour, a soft shadow round each, the shown one with a thin
+  white ring that slides to the next with the finger, or glides to the one tapped (2026-12-31, hen: "make the rectangle move with animation to selected
+  image, make shadow around all images"). A video has a small play mark. A tap goes to one, and a swipe of the big picture moves the ring and keeps it in view. It hides and
   shows with the bars, and is faint while a finger is on the video's bar. Test tags: `viewer-strip`, `viewer-small-<item>`.
 - **A film of Film live** plays from now or from anywhere since its start: [film.md](film.md).
 - **The preview at once, then the original.** The preview this phone shows in the chat is drawn first. The untouched
