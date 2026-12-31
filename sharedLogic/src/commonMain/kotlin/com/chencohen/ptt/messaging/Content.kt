@@ -192,14 +192,31 @@ internal data class Content(
      * their opening the chat ([warm]), or as it changes while they are in it. Live only. Older apps skip it.
      */
     @ProtoNumber(53) val phone: PhoneContent? = null,
+    /**
+     * Where the sender is (2026-12-31, hen; location/, docs/screens/location.md), with a [text] of its numbers that older
+     * apps show; live until its time when it was sent so.
+     */
+    @ProtoNumber(54) val location: com.chencohen.ptt.location.LocationContent? = null,
+    /**
+     * A location message of the sender's as it is now: a sharper place, live or longer, over (queued, never a push), or a
+     * live share's next place (live only). Older apps skip it.
+     */
+    @ProtoNumber(55) val place: com.chencohen.ptt.location.LocationContent? = null,
+    /** The sender has this chat's map open, or closed it: whoever shares there sends each second meanwhile. Live only. Older apps skip it. */
+    @ProtoNumber(56) val mapOpen: ViewingContent? = null,
+    /** How close the sender is to the receiver's live share: only that, never where. Live only. Older apps skip it. */
+    @ProtoNumber(57) val near: com.chencohen.ptt.location.NearContent? = null,
+    /** Asks for what the sender lacks of the path of a live share of the receiver's (location/PathBook), and some of it. Queued, never a push. Older apps skip both. */
+    @ProtoNumber(58) val pathAsk: com.chencohen.ptt.location.PathAskContent? = null,
+    @ProtoNumber(59) val path: com.chencohen.ptt.location.PathContent? = null,
 ) {
     /** This content as it goes out for a private message: what it says moved into [privately]. */
     fun sealed(): Content {
         if (privately != null) return this
         return copy(
-            text = text?.copy(body = PrivateContent.OLDER_APPS, face = 0), media = null, edit = null,
-            restore = restore?.copy(body = PrivateContent.OLDER_APPS, face = 0, media = null),
-            privately = PrivateContent(text?.body.orEmpty(), text?.face ?: 0, media, edit, restore),
+            text = text?.copy(body = PrivateContent.OLDER_APPS, face = 0), media = null, edit = null, location = null,
+            restore = restore?.copy(body = PrivateContent.OLDER_APPS, face = 0, media = null, location = null),
+            privately = PrivateContent(text?.body.orEmpty(), text?.face ?: 0, media, edit, restore, location),
         )
     }
 
@@ -208,7 +225,7 @@ internal data class Content(
         val inside = privately ?: return this
         return copy(
             text = text?.copy(body = inside.body, face = inside.face), media = inside.media, edit = inside.edit ?: edit,
-            restore = inside.restore ?: restore,
+            restore = inside.restore ?: restore, location = inside.location,
         )
     }
 }
@@ -221,6 +238,7 @@ internal data class PrivateContent(
     @ProtoNumber(3) val media: MediaContent? = null,
     @ProtoNumber(4) val edit: EditContent? = null,
     @ProtoNumber(5) val restore: RestoreContent? = null,
+    @ProtoNumber(6) val location: com.chencohen.ptt.location.LocationContent? = null,
 ) {
     companion object {
         /** What an app from before private messages shows in place of one. */
@@ -896,6 +914,8 @@ internal data class RestoreContent(
     @ProtoNumber(6) val face: Int = 0,
     /** It was a private message ([PrivateMessages]). */
     @ProtoNumber(7) val secret: Boolean = false,
+    /** It was a location, over now if it was live. */
+    @ProtoNumber(8) val location: com.chencohen.ptt.location.LocationContent? = null,
 )
 
 @Serializable
@@ -1335,9 +1355,11 @@ internal data class HistoryItem(
     @ProtoNumber(10) val author: String = "",
     /** A private message: what it says, here and not in [body], [face] and [media] (as [Content.privately]). */
     @ProtoNumber(11) val privately: PrivateContent? = null,
+    /** A location, with the last place this phone has of it. */
+    @ProtoNumber(12) val location: com.chencohen.ptt.location.LocationContent? = null,
 ) {
-    fun sealed(): HistoryItem = copy(body = PrivateContent.OLDER_APPS, face = 0, media = null, privately = PrivateContent(body, face, media))
-    fun unsealed(): HistoryItem = privately?.let { copy(body = it.body, face = it.face, media = it.media) } ?: this
+    fun sealed(): HistoryItem = copy(body = PrivateContent.OLDER_APPS, face = 0, media = null, location = null, privately = PrivateContent(body, face, media, location = location))
+    fun unsealed(): HistoryItem = privately?.let { copy(body = it.body, face = it.face, media = it.media, location = it.location) } ?: this
 }
 
 /** The bytes of history items in one part: well under the server's 256 KiB envelope, after padding and encryption. */
@@ -1356,6 +1378,7 @@ internal fun historyParts(messages: List<TextMessage>, group: Boolean = false): 
             id = m.id, fromSender = m.outgoing, body = if (m.deleted) "" else m.body, at = m.at, face = m.face,
             media = if (m.deleted) null else m.media, editedAt = m.editedAt ?: 0, deleted = m.deleted,
             replyTo = m.replyTo?.toContent(), author = if (group) m.author.orEmpty() else "",
+            location = m.location?.takeIf { !m.deleted }?.let { com.chencohen.ptt.location.LocationContent.of(it) },
         ).let { if (m.secret && !m.deleted) it.sealed() else it }
         val size = kotlinx.serialization.protobuf.ProtoBuf.encodeToByteArray(HistoryItem.serializer(), item).size + 8
         if (size > HISTORY_PART_BYTES) continue

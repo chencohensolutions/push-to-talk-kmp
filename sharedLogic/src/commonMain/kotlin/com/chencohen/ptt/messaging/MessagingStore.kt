@@ -200,6 +200,8 @@ data class TextMessage(
     val readUntold: Boolean = false,
     /** Sent as a private message (2026-12-22, hen; [PrivateMessages]): covered until the phone's fingerprint or PIN opens it. */
     val secret: Boolean = false,
+    /** Where its writer was, or is while it is live (2026-12-31, hen; location/); [body] is what older apps show. */
+    val location: com.chencohen.ptt.location.SharedLocation? = null,
     /** What the screens get in place of a private message that isn't open ([PrivateMessages.cover]); never in the store. */
     @kotlinx.serialization.Transient val covered: Boolean = false,
 )
@@ -480,6 +482,9 @@ private const val SMALL = "~s/"
 private const val DRAFT_UPLOADS = "#drafts"
 
 internal class MessagingStore(val store: SecureStore) {
+    /** Every place of the live shares, by message: gone when their message is for good (Messaging's deletes, [removeMessagesOf]). */
+    val paths = com.chencohen.ptt.location.PathBook(store)
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun <T> read(space: String, key: String, serializer: KSerializer<T>): T? =
@@ -653,7 +658,10 @@ internal class MessagingStore(val store: SecureStore) {
         val c = cache()
         keysByUser[user].orEmpty().toList().forEach { key ->
             store.remove(Spaces.MESSAGES, key)
-            c.remove(key)?.let { keyById.remove(it.id) }
+            c.remove(key)?.let {
+                keyById.remove(it.id)
+                if (it.location != null) paths.remove(it.id)
+            }
         }
         keysByUser.remove(user)
         listByUser.remove(user)

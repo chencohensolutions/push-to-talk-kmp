@@ -142,6 +142,7 @@ internal fun previewOf(message: com.chencohen.ptt.messaging.TextMessage): String
         com.chencohen.ptt.messaging.PreviewKind.PICTURE -> stringResource(R.string.media_picture)
         com.chencohen.ptt.messaging.PreviewKind.VIDEO -> stringResource(R.string.media_video)
         com.chencohen.ptt.messaging.PreviewKind.FILE -> stringResource(R.string.media_file)
+        com.chencohen.ptt.messaging.PreviewKind.LOCATION -> com.chencohen.ptt.ui.location.locationPreview(androidx.compose.ui.platform.LocalResources.current, preview.lengthMs)
         com.chencohen.ptt.messaging.PreviewKind.TEXT, com.chencohen.ptt.messaging.PreviewKind.CAPTION -> preview.text
     }
 }

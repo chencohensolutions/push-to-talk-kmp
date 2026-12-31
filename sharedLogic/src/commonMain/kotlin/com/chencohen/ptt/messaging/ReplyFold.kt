@@ -54,7 +54,7 @@ object ReplyFold {
     }
 
     /** Whether a message without pictures folds as text: words of its own, not a voice clip, a call or a face. */
-    fun foldsAsText(m: TextMessage): Boolean = m.media == null && m.clip == null && m.call == null && m.face == 0 && m.body.isNotBlank()
+    fun foldsAsText(m: TextMessage): Boolean = m.media == null && m.clip == null && m.call == null && m.location == null && m.face == 0 && m.body.isNotBlank()
 
     /** The message's words cut short for a folded line. */
     fun caption(m: TextMessage, max: Int = 28): String {
@@ -133,7 +133,7 @@ enum class DoubleTap { EDIT, SOUND, REPLY }
 object DoubleTapRule {
     fun of(m: TextMessage, onVideo: Boolean): DoubleTap = when {
         onVideo || m.clip?.video == true -> DoubleTap.SOUND
-        m.outgoing && !m.deleted && m.clip == null && m.call == null && m.media == null && m.body.isNotEmpty() -> DoubleTap.EDIT
+        m.outgoing && !m.deleted && m.clip == null && m.call == null && m.media == null && m.location == null && m.body.isNotEmpty() -> DoubleTap.EDIT
         else -> DoubleTap.REPLY
     }
 }

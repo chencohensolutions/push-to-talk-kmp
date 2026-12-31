@@ -1161,3 +1161,31 @@ suspend fun myFaceCodes(context: Context): List<Int> {
     val messaging = hub(context)
     return withContext(messagingWork) { messaging.faceCodes("") }
 }
+
+/** Live locations, mine and theirs, and how often this phone's place is needed (docs/screens/location.md). */
+fun locationState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.location.LocationState> = hub(context).location.state
+
+/** Where this phone is, as Android just read it. */
+suspend fun locationHere(context: Context, at: android.location.Location) {
+    val messaging = hub(context)
+    val age = (android.os.SystemClock.elapsedRealtimeNanos() - at.elapsedRealtimeNanos) / 1_000_000
+    withContext(messagingWork) {
+        messaging.placeHere(
+            com.chencohen.ptt.location.Place(
+                at.latitude, at.longitude, if (at.hasAccuracy()) at.accuracy else 0f,
+                speed = if (at.hasSpeed()) at.speed else null, heading = if (at.hasBearing()) at.bearing else null,
+                altitude = if (at.hasAltitude()) at.altitude.toFloat() else null,
+                altitudeAccuracy = if (at.hasVerticalAccuracy()) at.verticalAccuracyMeters else null,
+                speedAccuracy = if (at.hasSpeedAccuracy()) at.speedAccuracyMetersPerSecond else null,
+                headingAccuracy = if (at.hasBearingAccuracy()) at.bearingAccuracyDegrees else null,
+            ),
+            age,
+        )
+    }
+}
+
+/** Stops every live location of mine (the notification's Stop). */
+suspend fun stopLocations(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.stopAll() }
+}

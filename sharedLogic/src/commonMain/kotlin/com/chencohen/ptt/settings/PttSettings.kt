@@ -296,6 +296,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_HOME_WIFI).orEmpty()
         set(value) = store.putString(KEY_HOME_WIFI, value)
 
+    /** A live location stops by itself when we are in the same place (location/LocationSharing; 2026-12-31, hen); on. */
+    var locationStopsMet: Boolean
+        get() = store.getString(KEY_LOCATION_MET) != "false"
+        set(value) = store.putString(KEY_LOCATION_MET, value.toString())
+
+    /** And when this phone gets home; on, where a home Wi-Fi is chosen. */
+    var locationStopsHome: Boolean
+        get() = store.getString(KEY_LOCATION_HOME) != "false"
+        set(value) = store.putString(KEY_LOCATION_HOME, value.toString())
+
     /** This phone's own status: [home since, driving since] (ms; 0: not), kept so "since" survives a restart. */
     var ownStatus: List<Long>
         get() = store.getString(KEY_OWN_STATUS)?.let { runCatching { json.decodeFromString<List<Long>>(it) }.getOrNull() }.orEmpty()
@@ -807,6 +817,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_HOME_WIFI = "status_home_wifi"
         private const val KEY_TOGETHER = "talk_together"
         private const val KEY_OWN_STATUS = "status_own"
+        private const val KEY_LOCATION_MET = "location_stops_met"
+        private const val KEY_LOCATION_HOME = "location_stops_home"
         private const val KEY_STATUS_TOLD = "status_told"
         private const val KEY_PEER_STATUS = "status_peers"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"

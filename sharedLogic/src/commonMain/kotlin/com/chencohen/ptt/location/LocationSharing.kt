@@ -1,0 +1,722 @@
+package com.chencohen.ptt.location
+
+import com.chencohen.ptt.messaging.TextMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What [LocationSharing] asks of the chats around it (messaging/Messaging.kt). */
+internal interface LocationLink {
+    /** The server's clock, which every phone in a chat reads the same. */
+    fun now(): Long
+    fun clock(): Long
+    fun message(id: String): TextMessage?
+    fun put(message: TextMessage)
+    fun publish()
+
+    /** The messages whose live share isn't over, as kept. */
+    fun live(): List<TextMessage>
+
+    /** Paired and not blocked, or in the group. */
+    fun canShare(chat: String): Boolean
+
+    /** Whether [user] reads [chat]. */
+    fun inChat(chat: String, user: String): Boolean
+
+    /** A new message of mine with [location], kept; [deliver] sends it. */
+    suspend fun create(chat: String, location: SharedLocation): TextMessage
+    suspend fun deliver(id: String)
+
+    /** Whether [id] reached the server, so that what changes in it must be told. */
+    fun sent(id: String): Boolean
+
+    /** Tells [chat] end to end, with no push; [live]: only the phones connected now. False: it didn't go. */
+    suspend fun tell(chat: String, content: LocationContent, live: Boolean): Boolean
+    suspend fun tellWatching(chat: String, open: Boolean)
+
+    /** Tells [user] alone where that can be, else [chat]. */
+    suspend fun tellNear(chat: String, user: String, near: NearContent): Boolean
+
+    /** The live shares' whole paths. */
+    val paths: PathBook
+
+    /** The messages with a location that are here still, and those an Undo may bring back. */
+    fun messageIds(): Set<String>
+
+    /** To [user] alone where that can be, else in [chat]; kept for a phone that is off. False: it didn't go. */
+    suspend fun askPath(chat: String, user: String, ask: PathAskContent): Boolean
+    suspend fun tellPath(chat: String, user: String, path: PathContent): Boolean
+
+    /** This phone is home (Settings › Status). */
+    fun home(): Boolean
+
+    /** The two switches of Stop by itself. */
+    fun stopsMet(): Boolean
+    fun stopsHome(): Boolean
+
+    /** Talk is on screen. */
+    fun front(): Boolean
+
+    /** My places go out: the connection stays open in the back ([on]), or may close. */
+    suspend fun hold(on: Boolean)
+
+    /** An unread location message went live: its notification says so, without a sound. */
+    fun wentLive(message: TextMessage)
+}
+
+/**
+ * Sharing my location (2026-12-31, hen; docs/screens/location.md): sending it, live shares out and in, the "watching"
+ * and "close" signals, and stopping by itself. Runs where [com.chencohen.ptt.messaging.Messaging] does, one thing at a
+ * time. A share's places live in [state]; its message keeps the last one now and then, and when it ends. Places go end to
+ * end and only to phones connected now; what changes the share itself (it went live, longer, ended, a sharper place)
+ * waits for a phone that is off.
+ */
+internal class LocationSharing(private val link: LocationLink, private val scope: CoroutineScope) {
+    private val _state = MutableStateFlow(LocationState())
+    val state: StateFlow<LocationState> = _state.asStateFlow()
+
+    /** What went out of a live share of mine: the last place and when. */
+    private class Told(var place: Place? = null, var at: Long = 0, var going: Boolean = false)
+
+    private val told = HashMap<String, Told>()
+
+    /** When each live share's message was last kept with its place. */
+    private val keptAt = HashMap<String, Long>()
+
+    /** Who has the map open: until when, by chat and user. */
+    private val watching = HashMap<Pair<String, String>, Long>()
+
+    /** What this phone said to each sharer (by message), and when. */
+    private val nearSaid = HashMap<String, NearSaid>()
+
+    /** My shares that were away from home since they began: only then does coming home end them. */
+    private val away = HashSet<String>()
+
+    /** Shares whose path was asked for from here, and when; and who is being answered. */
+    private val pathAsked = HashMap<String, Long>()
+    private val answering = HashSet<Pair<String, String>>()
+    private var swept = false
+
+    /** Others' locations that aren't live, on screen here (their messages): they say how far they are from this phone. */
+    private val looked = HashSet<String>()
+
+    /** This phone's place is being read once for them. */
+    private var asking = false
+    private var asker: Job? = null
+
+    private var ticker: Job? = null
+    private var looker: Job? = null
+    private var watcher: Job? = null
+    private var ending: Job? = null
+    private val telling = HashSet<Job>()
+
+    private fun set(change: (LocationState) -> LocationState) {
+        val next = change(_state.value)
+        _state.value = next.copy(need = need(next), clock = link.clock())
+        if (next.shares.values.any { !it.mine }) look()
+    }
+
+    private fun need(s: LocationState): PlaceNeed {
+        val now = link.now()
+        val front = link.front()
+        return when {
+            s.finding.isNotEmpty() || s.sharpening.isNotEmpty() || s.map != null || asking -> PlaceNeed(1_000)
+            s.mine.isNotEmpty() -> PlaceNeed(if (s.mine.keys.any(::watched)) 1_000 else LocationRules.MOVING_MS)
+            front && s.shares.values.any { !it.mine && it.until > now } -> PlaceNeed(LocationRules.MOVING_MS)
+            // In the back only while their places come (the connection is open there).
+            !front && s.shares.values.any { !it.mine && it.until > now && now - it.heardAt < LocationRules.FRESH_MS } -> PlaceNeed(LocationRules.NEAR_EVERY_MS, back = true)
+            else -> PlaceNeed()
+        }
+    }
+
+    /** While others share, what is needed of this phone is looked at again now and then: their places stop coming, their time ends. */
+    private fun look() {
+        if (looker?.isActive == true) return
+        looker = scope.launch {
+            while (_state.value.shares.values.any { !it.mine }) {
+                delay(LocationRules.NEAR_EVERY_MS)
+                set { it }
+            }
+        }
+    }
+
+    /** Talk came on screen or left it. */
+    fun frontChanged() {
+        askOrStop()
+        set { it }
+    }
+
+    /**
+     * [id], someone's location that isn't live, is on screen here ([on]) or no more: to say how far it is this phone's place
+     * is read, once, unless it is known; again only when that has grown old with one still on screen. Nothing is read
+     * where location isn't allowed, and it isn't asked for (2026-12-31: with nobody live beside it, nobody read the place).
+     */
+    fun looksAt(id: String, on: Boolean) {
+        if (if (on) looked.add(id) else looked.remove(id)) askOrStop()
+    }
+
+    private fun askOrStop() {
+        if (looked.isEmpty() || !link.front()) {
+            asker?.cancel()
+            asker = null
+            asks(false)
+        } else if (asker?.isActive != true) asker = scope.launch {
+            while (true) {
+                if (!knownNow()) {
+                    asks(true)
+                    withTimeoutOrNull(LocationRules.FIND_MS) { while (!knownNow()) delay(200) }
+                    asks(false)
+                }
+                // Known until then; not found, not tried again sooner.
+                val now = link.now()
+                delay(if (knownNow()) (_state.value.here?.at ?: now) + LocationRules.KNOWN_FRESH_MS - now else LocationRules.KNOWN_FRESH_MS)
+            }
+        }
+    }
+
+    private fun knownNow() = LocationRules.goesAtOnce(_state.value.here, link.now())
+
+    private fun asks(now: Boolean) {
+        if (asking == now) return
+        asking = now
+        set { it }
+    }
+
+    // ---- sending ----
+
+    /** Location in +'s tray ([liveMinutes] 0), or Share too on the map: sends where this phone is, live for [liveMinutes]. */
+    suspend fun send(chat: String, liveMinutes: Int): LocationSend {
+        if (chat in _state.value.mine) return LocationSend.LIVE_ALREADY
+        if (chat in _state.value.finding || !link.canShare(chat)) return LocationSend.NOT_SENT
+        set { it.copy(finding = it.finding + chat) }
+        var id: String? = null
+        try {
+            val first = withTimeoutOrNull(LocationRules.FIND_MS) {
+                while (!LocationRules.goesAtOnce(_state.value.here, link.now())) delay(200)
+                _state.value.here
+            } ?: return LocationSend.NOT_FOUND
+            val now = link.now()
+            val location = if (liveMinutes > 0) SharedLocation(first, now + liveMinutes * 60_000L, now, trail = LocationRules.trail(emptyList(), first), here = true) else SharedLocation(first, here = true)
+            id = link.create(chat, location).id
+            if (liveMinutes > 0) begin(id)
+        } finally {
+            val new = id
+            set { it.copy(finding = it.finding - chat, sharpening = if (new == null) it.sharpening else it.sharpening + new) }
+        }
+        val sent = id
+        scope.launch {
+            try {
+                launch { link.deliver(sent) }
+                sharpen(sent)
+            } finally {
+                set { it.copy(sharpening = it.sharpening - sent) }
+            }
+        }
+        return LocationSend.SENT
+    }
+
+    /** For ten seconds a clearly sharper fix takes the sent one's place, in the same message. */
+    private suspend fun sharpen(id: String) {
+        val end = link.now() + LocationRules.FIND_MS
+        while (link.now() < end) {
+            delay(1_000)
+            val message = link.message(id)?.takeIf { !it.deleted } ?: return
+            val location = message.location ?: return
+            // Live now: its places go by themselves.
+            if (location.wasLive) return
+            val here = _state.value.here ?: continue
+            if (LocationRules.sharper(here, location.place)) change(id) { it.copy(place = here) }
+        }
+    }
+
+    /** Changes my message [id]'s location, and tells the chat once the message itself is there. */
+    private fun change(id: String, how: (SharedLocation) -> SharedLocation) {
+        val message = link.message(id) ?: return
+        val location = message.location ?: return
+        link.put(message.copy(location = how(location).copy(untold = true)))
+        link.publish()
+        catchUp(id)
+    }
+
+    fun catchUp(id: String) {
+        val job = scope.launch { tellNow(id) }
+        telling += job
+        job.invokeOnCompletion { telling -= job }
+    }
+
+    /** Tells the chat of my message [id] as it is now, if it doesn't know; not sent yet, the message says it itself. */
+    private suspend fun tellNow(id: String) {
+        val message = link.message(id)?.takeIf { !it.deleted } ?: return
+        val location = message.location?.takeIf { it.untold } ?: return
+        if (!link.sent(id) || !link.tell(message.user, LocationContent.of(location, id), live = false)) return
+        val after = link.message(id) ?: return
+        // Changed again meanwhile: that is told by its own turn.
+        if (after.location?.copy(close = location.close) == location) link.put(after.copy(location = after.location.copy(untold = false)))
+    }
+
+    /** Connected: what the chats weren't told while away. */
+    suspend fun connected(messages: List<TextMessage>) {
+        for (m in messages) if (m.outgoing && m.location?.untold == true) tellNow(m.id)
+        _state.value.map?.let { link.tellWatching(it, true) }
+        askPaths(_state.value.paths.keys)
+    }
+
+    // ---- my live share ----
+
+    /** Keep sharing, under my message [id]: it is live from now for [minutes]. */
+    fun keep(id: String, minutes: Int) {
+        val message = link.message(id)?.takeIf { it.outgoing && !it.deleted } ?: return
+        val location = message.location?.takeIf { it.here && !it.wasLive } ?: return
+        if (message.user in _state.value.mine || !link.canShare(message.user)) return
+        val now = link.now()
+        val place = _state.value.hereNow(now) ?: location.place
+        walked(id, location.place)
+        change(id) { it.copy(place = place, until = now + minutes * 60_000L, since = now, trail = LocationRules.trail(LocationRules.trail(emptyList(), location.place), place)) }
+        begin(id)
+    }
+
+    private fun begin(id: String) {
+        val message = link.message(id) ?: return
+        val location = message.location ?: return
+        val now = link.now()
+        told[id] = Told()
+        keptAt[id] = now
+        walked(id, location.place)
+        if (!link.home()) away += id
+        set {
+            it.copy(
+                mine = it.mine + (message.user to MyShare(id, message.user, location.since, location.until)),
+                shares = it.shares + (id to LiveShare(id, message.user, "", location.place, location.until, location.since, location.trail, now)),
+            )
+        }
+        run()
+    }
+
+    /** +15 min, +1 hour on the strip's sheet. */
+    fun extend(chat: String, minutes: Int) {
+        val share = _state.value.mine[chat] ?: return
+        val until = minOf(share.until + minutes * 60_000L, link.now() + LocationRules.LONGEST_MS)
+        if (until <= share.until) return
+        change(share.id) { it.copy(until = until) }
+        set { s ->
+            s.copy(
+                mine = s.mine + (chat to share.copy(until = until)),
+                shares = s.shares[share.id]?.let { s.shares + (share.id to it.copy(until = until)) } ?: s.shares,
+            )
+        }
+    }
+
+    /** Stop, wherever it is tapped. */
+    fun stop(chat: String) = end(chat, StopWhy.NONE)
+
+    fun stopAll() = _state.value.mine.keys.toList().forEach(::stop)
+
+    /** Keep going: being in the same place doesn't stop this share any more. */
+    fun keepGoing(chat: String) = set { s -> s.mine[chat]?.let { s.copy(mine = s.mine + (chat to it.copy(keepGoing = true, sameSince = 0))) } ?: s }
+
+    private fun end(chat: String, why: StopWhy) {
+        val share = _state.value.mine[chat] ?: return
+        val last = _state.value.shares[share.id]
+        val now = link.now()
+        drop(chat)
+        change(share.id) { it.copy(place = last?.place ?: it.place, trail = last?.trail ?: it.trail, until = share.until, endedAt = minOf(now, share.until), why = why) }
+    }
+
+    /** My share in [chat] is no more here; nothing is said. */
+    private fun drop(chat: String) {
+        val share = _state.value.mine[chat] ?: return
+        told.remove(share.id)
+        keptAt.remove(share.id)
+        away.remove(share.id)
+        set { it.copy(mine = it.mine - chat, shares = it.shares - share.id) }
+    }
+
+    private fun run() {
+        if (ticker?.isActive == true) return
+        ticker = scope.launch {
+            link.hold(true)
+            while (_state.value.mine.isNotEmpty()) {
+                for (chat in _state.value.mine.keys.toList()) tick(chat)
+                if (_state.value.mine.isNotEmpty()) delay(1_000)
+            }
+            // The word that it ended goes before the connection may close.
+            withTimeoutOrNull(15_000) { telling.toList().forEach { it.join() } }
+            if (_state.value.mine.isEmpty()) link.hold(false)
+        }.also { job ->
+            // One begun while the last one was letting go.
+            job.invokeOnCompletion { if (it == null && _state.value.mine.isNotEmpty()) scope.launch { run() } }
+        }
+    }
+
+    private fun tick(chat: String) {
+        val share = _state.value.mine[chat] ?: return
+        val now = link.now()
+        val message = link.message(share.id)
+        // Deleted: everyone's bubble went with it.
+        if (message == null || message.deleted) return drop(chat)
+        if (now >= share.until || !link.canShare(chat)) return end(chat, StopWhy.NONE)
+        if (!link.home()) away += share.id
+        else if (link.stopsHome() && share.id in away) return end(chat, StopWhy.HOME)
+        val same = link.stopsMet() && !share.keepGoing && LocationRules.together(closeness(share, now))
+        val since = if (!same) 0L else share.sameSince.takeIf { it > 0 } ?: now
+        if (same && now - since >= LocationRules.MET_MS) return end(chat, StopWhy.MET)
+        // Looked at again each second: whoever closed the map stops counting ([need]).
+        set { s -> s.mine[chat]?.let { s.copy(mine = s.mine + (chat to it.copy(sameSince = since))) } ?: s }
+        sendPlace(share, now)
+        if (now - (keptAt[share.id] ?: 0) >= LocationRules.REST_MS) keepPlace(share.id, now)
+    }
+
+    /** How close each member who shares here or reports is; null for one whose place isn't known now. */
+    private fun closeness(share: MyShare, now: Long): List<Near?> {
+        val s = _state.value
+        val here = s.hereNow(now)
+        val sharing = s.others(share.chat, now)
+        val names = sharing.mapTo(HashSet()) { it.user }
+        return sharing.map { o -> if (here == null || now - o.heardAt > LocationRules.FRESH_MS) null else LocationRules.near(here, o.place) } +
+            share.near.filter { (user, said) -> user !in names && now - said.at <= LocationRules.FRESH_MS }.map { it.value.near }
+    }
+
+    /** Whether someone in [chat] has the map open, I too. */
+    private fun watched(chat: String): Boolean {
+        val now = link.now()
+        return _state.value.map == chat || watching.any { (at, until) -> at.first == chat && until > now }
+    }
+
+    private fun sendPlace(share: MyShare, now: Long) {
+        val place = _state.value.shares[share.id]?.place ?: return
+        val told = told[share.id] ?: return
+        if (told.going || !link.sent(share.id) || !LocationRules.due(told.place, told.at, place, watched(share.chat), now)) return
+        told.going = true
+        scope.launch {
+            try {
+                val shared = SharedLocation(place, share.until, share.since)
+                if (link.tell(share.chat, LocationContent.of(shared, share.id), live = true)) {
+                    told.place = place
+                    told.at = now
+                }
+            } finally {
+                told.going = false
+            }
+        }
+    }
+
+    /** [chat] is looked at by someone who came to it: my place goes to them now. */
+    fun wanted(chat: String) {
+        val share = _state.value.mine[chat] ?: return
+        val now = link.now()
+        told[share.id]?.let { if (now - it.at >= LocationRules.WATCHED_MS) it.place = null }
+        sendPlace(share, now)
+    }
+
+    /** The place of a live share is kept with its message now and then, for the bubble after a restart. */
+    private fun keepPlace(id: String, now: Long) {
+        val live = _state.value.shares[id] ?: return
+        val message = link.message(id) ?: return
+        val location = message.location ?: return
+        keptAt[id] = now
+        if (location.place == live.place) return
+        link.put(message.copy(location = location.copy(place = live.place, trail = live.trail)))
+        link.publish()
+    }
+
+    // ---- this phone's place ----
+
+    /** Where this phone is, as the platform just read it. */
+    fun here(place: Place) {
+        val had = _state.value.here
+        if (had != null && place.at < had.at) return
+        val now = link.now()
+        set { s ->
+            val ids = s.mine.values.mapTo(HashSet()) { it.id }
+            s.copy(here = place, shares = if (ids.isEmpty()) s.shares else s.shares.mapValues { (id, o) -> if (id in ids) o.copy(place = place, trail = LocationRules.trail(o.trail, place), heardAt = now) else o })
+        }
+        // Each fix, also those that don't go out: this phone has the path whole.
+        for (share in _state.value.mine.values.toList()) walked(share.id, place)
+        sayNear()
+        // Now, not at the next second: a phone asleep in a pocket wakes for its place alone.
+        for (chat in _state.value.mine.keys.toList()) tick(chat)
+    }
+
+    /** Tells those who share with me, and whom I don't share with, how close I am: only that. */
+    private fun sayNear() {
+        val s = _state.value
+        val now = link.now()
+        val here = s.here?.takeIf { now - it.at < LocationRules.FRESH_MS } ?: return
+        for (o in s.shares.values) {
+            if (o.mine || o.until <= now || o.chat in s.mine || now - o.heardAt > LocationRules.FRESH_MS) continue
+            val near = LocationRules.near(here, o.place) ?: continue
+            val said = nearSaid[o.id]
+            if (!LocationRules.sayNear(near, said?.near, said?.at ?: 0, now)) continue
+            val saying = NearSaid(near, now)
+            nearSaid[o.id] = saying
+            scope.launch {
+                // Didn't go: said again with their next place.
+                if (!link.tellNear(o.chat, o.user, NearContent(o.id, near.code)) && nearSaid[o.id] === saying) if (said != null) nearSaid[o.id] = said else nearSaid.remove(o.id)
+            }
+        }
+    }
+
+    // ---- the map ----
+
+    /** The map of [chat] is on screen here (null: closed): whoever shares there sends each second meanwhile. */
+    fun mapOpen(chat: String?) {
+        val was = _state.value.map
+        if (was == chat) return
+        watcher?.cancel()
+        set { it.copy(map = chat) }
+        if (was != null) scope.launch { link.tellWatching(was, false) }
+        if (chat != null) watcher = scope.launch {
+            while (true) {
+                link.tellWatching(chat, true)
+                delay(LocationRules.WATCH_EVERY_MS)
+            }
+        }
+    }
+
+    // ---- the whole paths ----
+
+    /** Another place of share [id]: kept, all of it, and shown where its path is on screen. */
+    private fun walked(id: String, place: Place) {
+        link.paths.add(id, place)
+        val shown = _state.value.paths[id] ?: return
+        val last = shown.lastOrNull()
+        if (last == null || place.at > last.at) set { it.copy(paths = it.paths + (id to shown + place)) }
+        else if (place.at < last.at) set { it.copy(paths = it.paths + (id to link.paths.path(id))) }
+    }
+
+    /** The paths of [ids] are on screen here; those of other phones are asked for what this one lacks. */
+    suspend fun showPaths(ids: Set<String>) {
+        set { s -> s.copy(paths = ids.associateWith { s.paths[it] ?: link.paths.path(it) }) }
+        askPaths(ids)
+    }
+
+    /**
+     * A phone that was off, or came late, hasn't the places that went meanwhile, and none has those that weren't worth
+     * sending live. The phone that shared has them all: it is asked for what came after the last time this one was
+     * whole. It answers when it can, also after it was off.
+     */
+    private suspend fun askPaths(ids: Set<String>) {
+        for (id in ids) {
+            val message = link.message(id)?.takeIf { !it.deleted } ?: continue
+            val location = message.location?.takeIf { it.wasLive && !it.here } ?: continue
+            val now = link.now()
+            val whole = link.paths.wholeTo(id)
+            val over = location.over(now)
+            if ((over > 0 && whole >= over) || now - (pathAsked[id] ?: -ASK_EVERY_MS) < ASK_EVERY_MS) continue
+            pathAsked[id] = now
+            // Mine from another phone of mine: it hears what goes to the chat.
+            val user = if (message.outgoing) "" else message.author ?: message.user
+            if (!link.askPath(message.user, user, PathAskContent(id, whole))) pathAsked.remove(id)
+        }
+    }
+
+    /** [user] (or another phone of mine: [mine]) lacks some of the path of a share this phone made. */
+    fun takePathAsk(user: String, mine: Boolean, ask: PathAskContent) {
+        val message = link.message(ask.id)?.takeIf { it.outgoing && !it.deleted } ?: return
+        val location = message.location?.takeIf { it.here && it.wasLive } ?: return
+        if (!mine && !link.inChat(message.user, user)) return
+        val key = ask.id to user
+        if (!answering.add(key)) return
+        scope.launch {
+            try {
+                val places = link.paths.path(ask.id).filter { it.at > ask.after }
+                val pieces = places.chunked(IN_MESSAGE).ifEmpty { listOf(emptyList()) }
+                var after = ask.after
+                for ((i, piece) in pieces.withIndex()) {
+                    val last = piece.lastOrNull()?.at ?: after
+                    // Over, there is nothing more to ask for after this.
+                    val upTo = if (i < pieces.lastIndex) last else maxOf(last, location.over(link.now()))
+                    if (!link.tellPath(message.user, if (mine) "" else user, PathContent(ask.id, after, upTo, PlacesContent.of(piece)))) break
+                    after = upTo
+                }
+            } finally {
+                answering -= key
+            }
+        }
+    }
+
+    /** Some of the path of [user]'s share ([mine]: from another phone of mine), from the phone that made it. */
+    fun takePath(user: String, mine: Boolean, content: PathContent) {
+        val message = link.message(content.id)?.takeIf { it.outgoing == mine && !it.deleted } ?: return
+        if (!mine && (message.author ?: message.user) != user) return
+        if (message.location?.let { it.wasLive && !it.here } != true) return
+        link.paths.merge(content.id, content.places.toPlaces())
+        // With a piece missing before it, this one is kept but the rest is asked for again.
+        val whole = link.paths.wholeTo(content.id)
+        if (content.after <= whole && content.upTo > whole) link.paths.setWholeTo(content.id, content.upTo)
+        if (content.id in _state.value.paths) set { it.copy(paths = it.paths + (content.id to link.paths.path(content.id))) }
+    }
+
+    // ---- from the others ----
+
+    /** [user] of [chat] has its map open, or closed it. */
+    fun takeWatching(chat: String, user: String, open: Boolean) {
+        val key = chat to user
+        val now = link.now()
+        val had = (watching[key] ?: 0) > now
+        if (open) watching[key] = now + LocationRules.WATCH_FOR_MS else watching.remove(key)
+        set { it }
+        if (open && !had) wanted(chat)
+    }
+
+    /** [user] says how close they are to my share. */
+    fun takeNear(user: String, content: NearContent) {
+        val share = _state.value.mine.values.firstOrNull { it.id == content.id && link.inChat(it.chat, user) } ?: return
+        val chat = share.chat
+        val near = Near.of(content.near)
+        val now = link.now()
+        set { it.copy(mine = it.mine + (chat to share.copy(near = share.near + (user to NearSaid(near, now))))) }
+        if (near == Near.FAR) return
+        val message = link.message(share.id) ?: return
+        val location = message.location ?: return
+        // A line in the chat, once.
+        if (user in location.close) return
+        link.put(message.copy(location = location.copy(close = location.close + (user to now))))
+        link.publish()
+    }
+
+    /** A location message came, or was found kept: live, it is followed. */
+    fun note(message: TextMessage) {
+        val location = message.location ?: return
+        val now = link.now()
+        if (message.deleted || !location.live(now)) return
+        set {
+            it.copy(
+                shares = it.shares + (message.id to LiveShare(message.id, message.user, if (message.outgoing) "" else (message.author ?: message.user), location.place, location.until, location.since, location.trail.ifEmpty { LocationRules.trail(emptyList(), location.place) }, now)),
+            )
+        }
+        keptAt[message.id] = now
+        if (!location.here) walked(message.id, location.place)
+        endInTime()
+        sayNear()
+    }
+
+    /** Message [LocationContent.id] of [chat] as its sender has it now; [author]: whose, in a group; [mine]: from another phone of this user's. */
+    fun take(chat: String, author: String?, mine: Boolean, content: LocationContent) {
+        val message = link.message(content.id)?.takeIf { it.user == chat && it.outgoing == mine && !it.deleted } ?: return
+        if (author != null && !mine && message.author != author) return
+        val location = message.location ?: return
+        // This phone's own share, or one that is over: nobody else moves it.
+        if (location.here || location.endedAt > 0) return
+        val now = link.now()
+        val place = content.spot.toPlace() ?: return
+        if (content.until > 0) walked(content.id, place)
+        val had = _state.value.shares[content.id]
+        // One that comes late, behind a newer: only its place is old.
+        val newest = had?.place ?: location.place
+        val at = if (place.at >= newest.at) place else newest
+        val until = if (content.until > 0) maxOf(location.until, minOf(content.until, now + LocationRules.LONGEST_MS)) else location.until
+        val since = if (location.since > 0) location.since else content.since
+        val trail = if (until > 0) LocationRules.trail(had?.trail ?: LocationRules.trail(location.trail, location.place), at) else emptyList()
+        if (content.endedAt > 0) {
+            forget(content.id)
+            link.put(message.copy(location = location.copy(place = at, until = until, since = since, endedAt = content.endedAt, why = StopWhy.of(content.why), trail = trail)))
+            link.publish()
+            if (StopWhy.of(content.why) == StopWhy.MET && !mine) metToo(chat)
+            return
+        }
+        val live = until > now
+        if (live) set { it.copy(shares = it.shares + (content.id to LiveShare(content.id, chat, if (mine) "" else author ?: chat, at, until, since, trail, now))) }
+        val wasLive = location.wasLive
+        if (until != location.until || !live || now - (keptAt[content.id] ?: 0) >= LocationRules.REST_MS) {
+            val updated = message.copy(location = location.copy(place = at, until = until, since = since, trail = trail))
+            link.put(updated)
+            link.publish()
+            keptAt[content.id] = now
+            if (live && !wasLive && !mine && !message.read) link.wentLive(updated)
+        }
+        if (live) endInTime()
+        sayNear()
+    }
+
+    /** Their share stopped because we met: mine would a second later, but they no longer say where they are. */
+    private fun metToo(chat: String) {
+        val share = _state.value.mine[chat] ?: return
+        if (share.sameSince > 0 && _state.value.others(chat, link.now()).isEmpty()) end(chat, StopWhy.MET)
+    }
+
+    private fun forget(id: String) {
+        nearSaid.remove(id)
+        keptAt.remove(id)
+        set { it.copy(shares = it.shares - id) }
+    }
+
+    /** Message [id] was deleted. */
+    fun gone(id: String) {
+        val mine = _state.value.mine.values.firstOrNull { it.id == id }
+        if (mine != null) drop(mine.chat) else if (id in _state.value.shares) forget(id)
+    }
+
+    /** My message [id] goes from this phone only: if it was live, the others are told that it ended. */
+    fun goneForMe(id: String) {
+        val share = _state.value.mine.values.firstOrNull { it.id == id } ?: return gone(id)
+        val location = link.message(id)?.location
+        val last = _state.value.shares[id]?.place
+        val now = link.now()
+        drop(share.chat)
+        if (location == null) return
+        val over = location.copy(place = last ?: location.place, endedAt = minOf(now, share.until))
+        val job = scope.launch { link.tell(share.chat, LocationContent.of(over, id), live = false) }
+        telling += job
+        job.invokeOnCompletion { telling -= job }
+    }
+
+    /** The live shares this phone only follows. */
+    private fun notHere(): List<LiveShare> = _state.value.let { s -> s.shares.values.filter { s.mine[it.chat]?.id != it.id } }
+
+    /** Others' shares whose time is up end here by themselves: their phone may be off. */
+    private fun endInTime() {
+        ending?.cancel()
+        val next = notHere().minOfOrNull { it.until } ?: return
+        ending = scope.launch {
+            delay((next - link.now()).coerceAtLeast(0) + 50)
+            val now = link.now()
+            for (o in notHere().filter { it.until <= now }) {
+                forget(o.id)
+                val message = link.message(o.id) ?: continue
+                val location = message.location ?: continue
+                link.put(message.copy(location = location.copy(place = o.place, trail = o.trail, endedAt = o.until)))
+            }
+            link.publish()
+            ending = null
+            endInTime()
+        }
+    }
+
+    /**
+     * The app came to the front: what was live as it was closed is live again, mine too (a share that ran as Android ended
+     * the app), or over.
+     */
+    fun resume() {
+        val now = link.now()
+        if (!swept) {
+            // A path whose message went as the app was closed.
+            swept = true
+            (link.paths.ids() - link.messageIds()).forEach(link.paths::remove)
+        }
+        for (message in link.live()) {
+            if (message.id in _state.value.shares) continue
+            val location = message.location ?: continue
+            if (!location.live(now)) {
+                if (location.here) change(message.id) { it.copy(endedAt = it.until) }
+                else link.put(message.copy(location = location.copy(endedAt = location.until)))
+            } else if (location.here && message.outgoing) {
+                if (message.user !in _state.value.mine) begin(message.id)
+            } else note(message)
+        }
+        frontChanged()
+    }
+
+    private companion object {
+        /** The same path is asked for at most this often. */
+        const val ASK_EVERY_MS = 30_000L
+
+        /** Places in one message of a path: about 20 KB of the 256 the server takes. */
+        const val IN_MESSAGE = 1_000
+    }
+}
