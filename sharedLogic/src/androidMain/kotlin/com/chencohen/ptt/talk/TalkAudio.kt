@@ -44,6 +44,15 @@ object TalkAudio {
     @Volatile
     var roomHearing: () -> Boolean = { false }
 
+    /** The Main room plays as call audio (LiveKitTalkTransport; between two joins: it will), the only audio that can go to the earpiece. */
+    @Volatile
+    var roomAsCall: () -> Boolean = { false }
+
+    /** Told when talk goes to the ear or back (CallSpeaker.atEar): each joined room sets its gains again. */
+    val onEar = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    fun earChanged() = onEar.forEach { runCatching { it() } }
+
     /** Settings › Talk › Keep the microphone ready while Push shows (off by default). Set by the app. */
     @Volatile
     var keepMicReady: () -> Boolean = { false }

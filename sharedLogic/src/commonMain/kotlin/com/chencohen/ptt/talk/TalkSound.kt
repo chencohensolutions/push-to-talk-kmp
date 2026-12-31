@@ -13,10 +13,23 @@ package com.chencohen.ptt.talk
  * "normal" (the microphone had just stopped, so Android didn't count the request as active). From then on the phone
  * went back to communication mode whenever the microphone opened, with no speaker chosen: the room's media played on
  * the earpiece, as a phone call does.
+ *
+ * The one exception by choice (2026-12-31, hen: "talk without speaker while listening closely like a phone call"): in a
+ * hands-free call, raised to the ear or kept there by the call's switch (talk/live/EarListen), the call plays in the
+ * earpiece ([Kind.Ear]).
  */
 object TalkSound {
-    /** What a player of incoming talk is: media (the loudspeaker, the media volume), or a call's voice. */
-    enum class Kind { Media, Call }
+    /**
+     * What a player of incoming talk is: media (the loudspeaker, the media volume), a call's voice on the loudspeaker,
+     * or a call's voice at the ear.
+     */
+    enum class Kind { Media, Call, Ear }
+
+    /**
+     * What plays as [kind] while listening at the ear or not ([atEar]): only a call's voice can go to the earpiece, media
+     * stays where media plays.
+     */
+    fun heard(kind: Kind, atEar: Boolean): Kind = if (atEar && kind == Kind.Call) Kind.Ear else kind
 
     /**
      * How the room and the clips play now. Media whenever Android lets it sound: the app is on screen, or a
@@ -30,18 +43,24 @@ object TalkSound {
      * Whether a press may switch the phone to communication mode for the speakerphone's microphone tuning. Never while
      * incoming talk is heard or about to be ([hearing]: someone live in the room, a clip playing): communication mode
      * is what makes it sound like a phone call. Not with a headset (its own microphone), in a talk session (Telecom
-     * has the mode), or while the mode isn't normal already (a phone call, or another app's).
+     * has the mode), while the mode isn't normal already (a phone call, or another app's), or at the ear ([atEar]: the
+     * microphone has the handset's tuning then, for a mouth close to it).
      */
-    fun micTuning(modeNormal: Boolean, headset: Boolean, hearing: Boolean, talkSession: Boolean): Boolean =
-        modeNormal && !headset && !hearing && !talkSession
+    fun micTuning(modeNormal: Boolean, headset: Boolean, hearing: Boolean, talkSession: Boolean, atEar: Boolean): Boolean =
+        modeNormal && !headset && !hearing && !talkSession && !atEar
 
     /**
      * Whether incoming talk's own samples are made louder in the app (VoiceBoost): with the Boost voice setting, and
      * always as a call's voice. A call plays lower than media at the same volume step, and Android 17 ignores an
      * app's change of the call volume from off screen ("AudioHardening volume control ignored", seen 2026-11-27 in a
      * running talk session), so the app's own gain is the one thing left to make it as loud.
+     * Never at the ear, whatever the setting: the gain is for a loudspeaker across the room.
      */
-    fun boost(setting: Boolean, kind: Kind): Boolean = setting || kind == Kind.Call
+    fun boost(setting: Boolean, kind: Kind): Boolean = when (kind) {
+        Kind.Media -> setting
+        Kind.Call -> true
+        Kind.Ear -> false
+    }
 
     /**
      * The call volume for a talk session, so it is as loud as media would be: the Talk volume's share of the most

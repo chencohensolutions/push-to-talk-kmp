@@ -18,6 +18,8 @@
     <!-- Phase 5a: talk and voice messages. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- The screen goes dark against the cheek in a hands-free call listened to at the ear (EarWatch). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- App updates from the GitHub releases: PackageInstaller (AppUpdates). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

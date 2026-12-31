@@ -203,7 +203,9 @@ private class TrackPlayback(
             trackGain = soft
         }
         // Boost voice, and always a call's voice (TalkSound.boost): louder in the app, the limiter keeping it from clipping.
-        if (soft == null && TalkSound.boost(TalkAudio.boost(), if (asCall) TalkSound.Kind.Call else TalkSound.Kind.Media)) VoiceBoost.apply(samples, count)
+        // Not at the ear, where a clip played as call audio goes with the call.
+        val kind = TalkSound.heard(if (asCall) TalkSound.Kind.Call else TalkSound.Kind.Media, CallSpeaker.atEar)
+        if (soft == null && TalkSound.boost(TalkAudio.boost(), kind)) VoiceBoost.apply(samples, count)
         TalkAudio.playLevel = VoiceLevel.fromRms(VoiceLevel.rms(samples, count))
         var at = 0
         while (at < count && !stopped) {

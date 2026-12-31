@@ -816,6 +816,9 @@
     <string name="route_headphones">On headphones</string>
     <string name="route_bluetooth">On Bluetooth</string>
     <string name="route_car">In the car</string>
+    <string name="route_earpiece">At the ear</string>
+    <string name="call_at_ear">At the ear</string>
+    <string name="call_on_speaker">On speaker</string>
     <string name="chat_their_volume">Their pushes play at %1$d%% here</string>
     <string name="talk_boost">Boost voice</string>
     <string name="talk_boost_body">Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn\'t changed.</string>

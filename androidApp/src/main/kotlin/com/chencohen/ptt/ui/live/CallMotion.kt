@@ -128,6 +128,9 @@ class CallMotion(
         const val ENDED = "ended"
         /** In a header: the round expand button at the far end. */
         const val EXPAND = "expand"
+        /** The ear switch (EarWatch), and the thin line before it in a pill. */
+        const val EAR = "ear"
+        const val EAR_LINE = "ear-line"
         fun isExpand(key: String) = key == EXPAND
 
         /** A person's item key. */
@@ -161,6 +164,8 @@ class CallMotion(
                 placed.more?.let { out[MORE] = CallLook.of(it, if (it.mark == 0f) it.w / 2 else CallCard.TILE_CORNER) }
                 placed.clock?.let { out[CLOCK] = CallLook.of(it, it.h / 2, mark = if (placed.clockAt == CallCard.Clock.CARD) 1f else 0f) }
                 placed.expand?.let { out[EXPAND] = CallLook.of(it, it.w / 2) }
+                placed.ear?.let { out[EAR] = CallLook.of(it, it.w / 2) }
+                placed.earLine?.let { out[EAR_LINE] = CallLook.of(it, 0f) }
             }
             placed.pushers.forEach { (u, r) -> out[person(u)] = CallLook.of(r, r.w / 2, ring = 1f) }
             return out

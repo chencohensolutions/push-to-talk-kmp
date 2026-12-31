@@ -823,6 +823,9 @@
     <string name="route_headphones">באוזניות</string>
     <string name="route_bluetooth">בבלוטות׳</string>
     <string name="route_car">ברכב</string>
+    <string name="route_earpiece">באוזן</string>
+    <string name="call_at_ear">באוזן</string>
+    <string name="call_on_speaker">רמקול</string>
     <string name="chat_their_volume">הדיבור מתנגן שם ב־%1$d%%</string>
     <string name="talk_boost">הגברת הקול</string>
     <string name="talk_boost_body">הדיבור הנכנס נשמע חזק עד פי שניים בתוך היישומון, בלי עיוות. עוצמת המערכת לא משתנה.</string>

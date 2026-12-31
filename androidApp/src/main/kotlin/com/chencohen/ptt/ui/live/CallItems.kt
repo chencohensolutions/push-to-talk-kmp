@@ -303,6 +303,55 @@ internal fun CallExpand(look: CallLook, onTap: () -> Unit, tag: String) {
     }
 }
 
+/**
+ * The ear switch at the end of the call's pill (2026-12-31, hen chose C of docs/screens/mocks/ear-listen, "Raise it, and
+ * a tap keeps it", and "i think the words are redundant": only the icon). The speaker while the call plays aloud when the
+ * phone is lowered; a white ear on teal once a tap keeps it at the ear. In a pill it stands on the pill's own ground, on
+ * the videos' card on a grey of its own ([CallLook.mark]). Its touch target is 48 dp, wider than it is drawn.
+ */
+@Composable
+internal fun CallEar(look: CallLook, kept: Boolean, onTap: () -> Unit, tag: String) {
+    val pad = ((48f - look.w) / 2f).coerceAtLeast(0f)
+    val lift = if (LocalCallFlat.current) 0f else 4f * look.mark
+    Box(
+        Modifier.offset((look.x - pad).dp, (look.y - pad).dp).size((look.w + 2 * pad).dp, (look.h + 2 * pad).dp)
+            .graphicsLayer { alpha = look.alpha },
+        contentAlignment = Alignment.Center,
+    ) {
+        EarDisc(look.w, kept, LibraryColors.OnBackground, pillGrey().copy(alpha = look.mark), onTap, tag, Modifier.fillMaxSize(), lift)
+    }
+}
+
+/**
+ * The switch itself, [size] dp across in the middle of its touch target ([touch]); the lock view's is the same. TalkBack
+ * hears where the call is: on the speaker, or at the ear.
+ */
+@Composable
+internal fun EarDisc(size: Float, kept: Boolean, ink: Color, ground: Color, onTap: () -> Unit, tag: String, touch: Modifier, lift: Float = 0f) {
+    val said = stringResource(if (kept) R.string.call_at_ear else R.string.call_on_speaker)
+    val on by animateFloatAsState(if (kept) 1f else 0f, tween(200), label = "ear")
+    Box(
+        touch.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTap)
+            .semantics { contentDescription = said; this.role = androidx.compose.ui.semantics.Role.Button }
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(size.coerceAtLeast(0f).dp).callLayer(1f, lift, CircleShape, clip = true).background(ground)
+                .background(Color(0xFF2A8F86).copy(alpha = on)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (kept) LibraryIcons.Ear else LibraryIcons.Speaker, null, tint = lerp(ink, Color.White, on), modifier = Modifier.size((size * 0.6f).dp))
+        }
+    }
+}
+
+/** The thin line between the call and its ear switch, in a pill. */
+@Composable
+private fun EarLine(look: CallLook) {
+    Box(Modifier.at(look).graphicsLayer { alpha = look.alpha }.background(LibraryColors.OnBackground.copy(alpha = 0.2f)))
+}
+
 /** The call time: a handset and m:ss beside the faces, a chip on the card's edge ([CallLook.mark]), white in full screen. */
 @Composable
 internal fun CallClock(look: CallLook, since: Long, fullT: Float, call: Boolean, tag: String = "call-time") {
@@ -332,15 +381,18 @@ internal fun CallClock(look: CallLook, since: Long, fullT: Float, call: Boolean,
 
 /**
  * Full screen's one solid bar (2026-12-08, hen: "the ui is a bar, not floating"): along the bottom in portrait, upright
- * on the right in landscape; the chevron, the chat's name (portrait), Mute, Camera and Hang up (red, the only red). The
+ * on the right in landscape; the chevron, the chat's name (portrait), the ear switch ([ear]: kept at the ear, null with no
+ * switch), Mute, Camera and Hang up (red, the only red). The
  * time is its own item placed in it (CallClock). It slides out past its edge when the bar is hidden.
  */
 @Composable
 internal fun CallBar(
     look: CallLook, t: Float, landscape: Boolean, title: String, microphone: Boolean, camera: Boolean,
     onClose: () -> Unit, onHangUp: () -> Unit, onMicrophone: () -> Unit, onCamera: () -> Unit, tag: String = "call-full",
+    ear: Boolean? = null, onEar: () -> Unit = {},
 ) {
     val buttons: @Composable () -> Unit = {
+        if (ear != null) EarDisc(48f, ear, Color.White, Color(0x1FFFFFFF), onEar, "$tag-ear", Modifier.size(48.dp))
         BarButton(
             if (microphone) LibraryIcons.Mic else LibraryIcons.MicOff,
             stringResource(if (microphone) R.string.call_mute else R.string.call_unmute), "$tag-mute", !microphone, onMicrophone,
@@ -454,13 +506,14 @@ internal fun CallItems(
     looks: Map<String, CallLook>, fullT: Float, since: Long, call: Boolean, moreCount: Int, shellEnabled: Boolean,
     screen: CallCard.Screen,
     onShellTap: () -> Unit, onShellLongPress: (() -> Unit)? = null, tag: String = "call",
+    earKept: Boolean = false, onEar: () -> Unit = {},
     bar: @Composable (CallLook) -> Unit,
     person: @Composable (user: String, look: CallLook) -> Unit,
 ) {
     val order = listOf(CallMotion.SHELL, CallMotion.CARD) +
         looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring < 0.5f }.sortedByDescending { looks.getValue(it).let { l -> l.w * l.h } } +
         looks.keys.filter { it.startsWith("p:") && looks.getValue(it).ring >= 0.5f } + listOf(CallMotion.MORE, CallMotion.BAR, CallMotion.CLOCK, CallMotion.ENDED) +
-        listOf(CallMotion.EXPAND)
+        listOf(CallMotion.EXPAND, CallMotion.EAR_LINE, CallMotion.EAR)
     for (key in order.distinct()) {
         val look = looks[key] ?: continue
         if (look.alpha <= 0.001f) continue
@@ -475,6 +528,8 @@ internal fun CallItems(
             key == CallMotion.CLOCK -> CallClock(barClock(look, screen, fullT), since, fullT, call, if (tag == "call") "call-time" else "$tag-clock")
             key.startsWith("p:") -> person(key.removePrefix("p:"), look)
             key == CallMotion.EXPAND -> CallExpand(look, onShellTap, "$tag-expand")
+            key == CallMotion.EAR_LINE -> EarLine(look)
+            key == CallMotion.EAR -> CallEar(look, earKept, onEar, "$tag-ear")
         } }
     }
 }

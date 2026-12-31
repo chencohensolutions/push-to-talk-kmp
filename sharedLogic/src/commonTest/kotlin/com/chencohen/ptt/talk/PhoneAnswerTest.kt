@@ -133,6 +133,7 @@ class PhoneAnswerTest {
         assertEquals(TalkRoute.CAR, TalkRoute.BLUETOOTH.inCar(true))
         assertEquals(TalkRoute.CAR, TalkRoute.UNKNOWN.inCar(true))
         assertEquals(TalkRoute.HEADPHONES, TalkRoute.HEADPHONES.inCar(true))
+        assertEquals(TalkRoute.EARPIECE, TalkRoute.EARPIECE.inCar(true))
         assertTrue(TalkRoute.entries.all { TalkRoute.of(it.code) == it })
         assertEquals(TalkRoute.UNKNOWN, TalkRoute.of(99), "a newer phone's")
     }

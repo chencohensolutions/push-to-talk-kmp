@@ -976,6 +976,10 @@ pill or the one-row card under the header, growing into the full screen with its
 the app keeps my hands-free run (`HandsFreeLeave`); Push while hands-free is the teal live microphone. The floating
 window and iOS still draw their own (ios.md). Details: calls.md, "The call at the top".
 
+Raised to the ear, or kept there by the switch at the pill's end, the call plays in the earpiece as a phone call does
+(2026-12-31, hen; `talk/live/EarListen.kt`, Android's `EarWatch`). Details: talk.md, "Listening at the ear in a hands-free
+call".
+
 ## Live in the chat (2026-11-24, hen)
 
 - Presence is per chat only: the viewing signal (`ViewingContent`, every 20 s while the chat is open and in view, from

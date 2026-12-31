@@ -472,6 +472,9 @@ fun lockPush(context: Context, kind: com.chencohen.ptt.talk.live.LockKind) {
     background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Lock(kind)) }
 }
 
+/** Talk plays elsewhere now with no headphones on or off: at the ear, or back on the speaker. Contacts in our chat hear of it. */
+fun talkRouteChanged(context: Context) = hub(context).phoneChanged()
+
 /**
  * The live talk full screen opens on [chat] from outside the screens (the floating window's Full screen; refactor step
  * 6): the store's (Messaging.openFullScreen), on its thread, before the app comes up to draw it.

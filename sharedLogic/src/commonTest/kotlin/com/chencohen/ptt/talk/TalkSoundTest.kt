@@ -26,19 +26,34 @@ class TalkSoundTest {
 
     @Test
     fun aQuietPressGetsTheSpeakerphoneTuning() {
-        assertTrue(TalkSound.micTuning(modeNormal = true, headset = false, hearing = false, talkSession = false))
+        assertTrue(TalkSound.micTuning(modeNormal = true, headset = false, hearing = false, talkSession = false, atEar = false))
     }
 
     @Test
     fun noCommunicationModeWhileIncomingTalkIsHeard() {
-        assertFalse(TalkSound.micTuning(modeNormal = true, headset = false, hearing = true, talkSession = false))
+        assertFalse(TalkSound.micTuning(modeNormal = true, headset = false, hearing = true, talkSession = false, atEar = false))
     }
 
     @Test
     fun noTuningWithAHeadsetInASessionOrInACall() {
-        assertFalse(TalkSound.micTuning(modeNormal = true, headset = true, hearing = false, talkSession = false))
-        assertFalse(TalkSound.micTuning(modeNormal = true, headset = false, hearing = false, talkSession = true))
-        assertFalse(TalkSound.micTuning(modeNormal = false, headset = false, hearing = false, talkSession = false))
+        assertFalse(TalkSound.micTuning(modeNormal = true, headset = true, hearing = false, talkSession = false, atEar = false))
+        assertFalse(TalkSound.micTuning(modeNormal = true, headset = false, hearing = false, talkSession = true, atEar = false))
+        assertFalse(TalkSound.micTuning(modeNormal = false, headset = false, hearing = false, talkSession = false, atEar = false))
+    }
+
+    @Test
+    fun atTheEarTheMicrophoneIsTheHandsets() {
+        assertFalse(TalkSound.micTuning(modeNormal = true, headset = false, hearing = false, talkSession = false, atEar = true))
+    }
+
+    @Test
+    fun onlyACallsVoiceGoesToTheEarAndUnboosted() {
+        assertEquals(TalkSound.Kind.Ear, TalkSound.heard(TalkSound.Kind.Call, atEar = true))
+        assertEquals(TalkSound.Kind.Media, TalkSound.heard(TalkSound.Kind.Media, atEar = true))
+        // Lowered: exactly what it was.
+        for (kind in listOf(TalkSound.Kind.Call, TalkSound.Kind.Media)) assertEquals(kind, TalkSound.heard(kind, atEar = false))
+        assertFalse(TalkSound.boost(setting = false, kind = TalkSound.Kind.Ear))
+        assertFalse(TalkSound.boost(setting = true, kind = TalkSound.Kind.Ear))
     }
 
     @Test

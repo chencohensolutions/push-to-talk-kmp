@@ -231,6 +231,11 @@ is in it (`CallOfLiveTest`).
   the row's call-ended pill (`Joined`, `VideoPill.joined`, `JoinedPill`, `UnionShell`, `EndedPillRow`, `FloatingRow`'s
   join and ended code, the `talk_hands_free_mark` string). What stays of the old row: push-to-video's box with a voice
   pill beside it, the other chats' pills, a group's row of pushes, and the merged card's videos; those are pushes, not calls.
+- **The ear switch** (2026-12-31, hen; talk.md, "Listening at the ear in a hands-free call"): in a call I am in, a round
+  icon at the pill's far end after a thin line (`call-ear`): the speaker, or a white ear on teal once a tap keeps the
+  call at the ear. On the videos' card it stands beside the time's chip on the card's edge; in full screen it is a
+  button of the bar before Mute (`call-full-ear`); in the floating chat's header between the faces and the expand
+  button. Placed by `CallCard` (`ear`, `earLine`; `CallCardTest`), drawn by `CallItems`. Not there with headphones on.
 - **On the lock view** (LockWake) no call pill: since 2026-12-21 (hen chose Fable's B of lock-screen-call) the view's
   own middle is a call screen with the faces big (talk.md, "The lock view"). From 2026-12-09 it was the same pill or
   card at the top centre as over other apps. The lock view's coming or going takes the pill down to come again in the

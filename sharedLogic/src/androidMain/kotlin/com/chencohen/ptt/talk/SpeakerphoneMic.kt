@@ -24,6 +24,9 @@ import android.util.Log
  * - [settle] takes it back whenever no press is on (the room joined or left), in case an end was missed;
  * - taking it back leaves the speaker chosen while talk on the call volume holds it (CallSpeaker), else clears it.
  *
+ * [ear] is the other way here (2026-12-31, hen): a hands-free call listened to at the ear, in communication mode with the
+ * earpiece, as a phone call is; no press's tuning begins meanwhile.
+ *
  * One state for the whole app: the room's microphone and the clip recorder each hold one of these.
  */
 class SpeakerphoneMic(context: Context) {
@@ -41,6 +44,7 @@ class SpeakerphoneMic(context: Context) {
             headset = headset(),
             hearing = TalkAudio.clipsPlaying.get() > 0 || runCatching { TalkAudio.roomHearing() }.getOrDefault(false),
             talkSession = TalkAudio.inCallSession,
+            atEar = CallSpeaker.atEar,
         )
         if (!allowed) return
         val speaker = audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } ?: return
@@ -111,6 +115,10 @@ class SpeakerphoneMic(context: Context) {
             val audio = context.applicationContext.getSystemService(AudioManager::class.java) ?: return
             Thread({
                 synchronized(lock) {
+                    if (CallSpeaker.atEar) {
+                        lower(context, audio)
+                        Log.i(TAG, "talk back from the ear (a call takes the audio)")
+                    }
                     if (!set) return@synchronized
                     set = false
                     holders.clear()
@@ -124,9 +132,60 @@ class SpeakerphoneMic(context: Context) {
         fun settle(context: Context) {
             val audio = context.applicationContext.getSystemService(AudioManager::class.java) ?: return
             synchronized(lock) {
-                if (set || TalkAudio.callHasAudio) return
+                if (set || TalkAudio.callHasAudio || CallSpeaker.atEar) return
                 runCatching { audio.mode = AudioManager.MODE_NORMAL }
             }
+        }
+
+        /**
+         * The hands-free call to the ear ([on]) or back on the loudspeaker (talk/live/EarListen; 2026-12-31, hen: "talk
+         * without speaker while listening closely like a phone call"): communication mode with the earpiece, which gives
+         * the microphone the handset's tuning too, or both taken back to what they would be without it. Says whether it
+         * is so now. Never while a phone call, a Telecom session or another app has the mode. Not on the main thread:
+         * Android can take most of a second over the route.
+         */
+        fun ear(context: Context, on: Boolean): Boolean {
+            val audio = context.applicationContext.getSystemService(AudioManager::class.java) ?: return !on
+            synchronized(lock) {
+                if (on == CallSpeaker.atEar) return true
+                if (!on) {
+                    lower(context, audio)
+                    Log.i(TAG, "talk back on the speaker")
+                    return true
+                }
+                if (!earpiece(audio)) return false
+                // A press's tuning is the speakerphone's: it goes, and its end finds nothing to take back.
+                set = false
+                holders.clear()
+                audio.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (!CallSpeaker.toEar(audio)) {
+                    normal(audio)
+                    Log.w(TAG, "the earpiece couldn't be chosen")
+                    return false
+                }
+                Log.i(TAG, "talk at the ear: the earpiece, the handset's microphone")
+                return true
+            }
+        }
+
+        /** The live room can be put in the earpiece now: it plays as call audio, there is one, and the mode is ours to set. */
+        fun earpiece(context: Context): Boolean {
+            val audio = context.applicationContext.getSystemService(AudioManager::class.java) ?: return false
+            return synchronized(lock) { earpiece(audio) }
+        }
+
+        private fun earpiece(audio: AudioManager): Boolean {
+            if (TalkAudio.callHasAudio || TalkAudio.inCallSession || !TalkAudio.roomAsCall()) return false
+            val ours = set || CallSpeaker.atEar
+            val mode = audio.mode
+            if (mode != AudioManager.MODE_NORMAL && !(ours && mode == AudioManager.MODE_IN_COMMUNICATION)) return false
+            return CallSpeaker.earpiece(audio) != null
+        }
+
+        /** From the ear, the device first: in the normal mode with the earpiece still chosen the music would go there too. */
+        private fun lower(context: Context, audio: AudioManager) {
+            CallSpeaker.fromEar(context, audio)
+            runCatching { audio.mode = AudioManager.MODE_NORMAL }
         }
 
         /**

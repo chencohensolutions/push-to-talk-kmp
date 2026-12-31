@@ -87,6 +87,8 @@ class TalkApp : Application() {
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.
         com.chencohen.ptt.talk.LiteRtSpeechDetector.initialize(this)
         setCallHost(this, AndroidCallHost(this))
+        // A hands-free call listened to at the ear (2026-12-31, hen), whatever screen is up, or none.
+        EarWatch.start(this)
         // The room heard from the background without media rights: as call audio (TalkAudio.playAsCall). The same
         // rule as for clips (AndroidTalkHost.prepareToPlay): media whenever Android lets it sound (TalkSound.kind).
         com.chencohen.ptt.talk.TalkAudio.playAsCall = {

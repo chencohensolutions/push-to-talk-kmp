@@ -760,6 +760,9 @@
 "route_headphones" = "On headphones";
 "route_bluetooth" = "On Bluetooth";
 "route_car" = "In the car";
+"route_earpiece" = "At the ear";
+"call_at_ear" = "At the ear";
+"call_on_speaker" = "On speaker";
 "chat_their_volume" = "Their pushes play at %1$ld%% here";
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";

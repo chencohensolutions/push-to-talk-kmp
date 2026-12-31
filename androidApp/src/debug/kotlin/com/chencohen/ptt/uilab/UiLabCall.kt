@@ -161,14 +161,14 @@ internal fun CallLayer(
                 }
             },
             onShellLongPress = { if (state.full) onSheet() },
-            tag = "lab",
+            tag = "lab", earKept = state.earKept, onEar = { state.earKept = !state.earKept },
             bar = { look ->
                 val video = me.way == CallCard.Way.VIDEO
                 com.chencohen.ptt.ui.live.CallBar(
                     look, fullT, screen.landscape, state.callChatName, microphone = !state.muted, camera = video, onClose = onClose, onHangUp = onHangUp,
                     onMicrophone = { state.muted = !state.muted },
                     onCamera = { state.set(LabState.ME, if (video) CallCard.Way.VOICE else CallCard.Way.VIDEO) },
-                    tag = "lab-full",
+                    tag = "lab-full", ear = state.earKept.takeIf { me.way != CallCard.Way.OFF }, onEar = { state.earKept = !state.earKept },
                 )
             },
         ) { user, look ->

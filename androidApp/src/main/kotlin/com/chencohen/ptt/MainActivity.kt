@@ -449,24 +449,14 @@ class MainActivity : ComponentActivity() {
      * The proximity sensor while the lock view is up (2026-12-21, hen: Push on the lock screen is dangerous without a
      * gesture): covered, as in a pocket, Push does nothing there (FloatingBar.pocket).
      */
-    private val pocketListener = object : android.hardware.SensorEventListener {
-        override fun onSensorChanged(event: android.hardware.SensorEvent) {
-            val range = event.sensor.maximumRange
-            val near = event.values.firstOrNull()?.let { it < range && it < 5f } == true
+    private fun pocketWatch(on: Boolean) {
+        Proximity.unwatch(applicationContext, this)
+        FloatingBar.pocket = false
+        if (!on) return
+        Proximity.watch(applicationContext, this) { near ->
             if (near != FloatingBar.pocket) android.util.Log.i("MainActivity", "lock view: ${if (near) "covered" else "uncovered"}")
             FloatingBar.pocket = near
         }
-
-        override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
-    }
-
-    private fun pocketWatch(on: Boolean) {
-        val sensors = getSystemService(android.hardware.SensorManager::class.java) ?: return
-        sensors.unregisterListener(pocketListener)
-        FloatingBar.pocket = false
-        if (!on) return
-        val proximity = sensors.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY) ?: return
-        sensors.registerListener(pocketListener, proximity, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
     }
 
     /** The lock view goes: its pieces at once. Safe to call when it isn't up. */

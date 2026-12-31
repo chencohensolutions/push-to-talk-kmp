@@ -44,6 +44,8 @@ class LabState {
     var mineDrag by mutableStateOf<Pair<Float, Float>?>(null)
     var slow by mutableStateOf(false)
     var muted by mutableStateOf(false)
+    /** The ear switch at the call's end tapped (2026-12-31): kept at the ear. Only its look: nothing sounds here. */
+    var earKept by mutableStateOf(false)
     var panelOpen by mutableStateOf(true)
     /** Where my held Push has slid to (dp: right, down), null while it isn't held. */
     var pushDrag by mutableStateOf<Pair<Float, Float>?>(null)

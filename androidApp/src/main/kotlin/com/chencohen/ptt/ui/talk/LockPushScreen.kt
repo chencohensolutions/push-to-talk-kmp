@@ -109,13 +109,16 @@ internal fun LockPushScreen(messaging: MessagingController, me: String?, onBack:
         if (shown != null) {
             val (chat, centre) = shown
             val words = lockWords(messagingState, chat, centre)
+            // The call's ear switch (2026-12-31, hen; EarWatch): this view has no pill, so it follows the state's time.
+            val earSwitch by com.chencohen.ptt.EarWatch.switch.collectAsStateWithLifecycle()
+            val ear = earSwitch?.takeIf { it.chat == chat && centre.state == LockWake.State.CALL }?.kept
             // The middle fades out as their picture fills the screen, the card at the top in.
             val pictureShare by animateFloatAsState(if (video) 1f else 0f, tween(250), label = "lock-picture")
             if (pictureShare < 1f) {
-                LockMiddle(chat, centre, words, me, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - pictureShare })
+                LockMiddle(chat, centre, words, me, ear, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - pictureShare })
             }
             if (pictureShare > 0f) {
-                LockTopCard(chat, centre, words, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).graphicsLayer { alpha = pictureShare })
+                LockTopCard(chat, centre, words, ear, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).graphicsLayer { alpha = pictureShare })
             }
         }
         // Until answered, the slide to answer over the bar, whose Quiet 5 min and Hang up work from the start; Push comes
@@ -218,7 +221,7 @@ private fun lockWords(state: com.chencohen.ptt.messaging.MessagingState, chat: S
 
 /** The call screen's middle: their faces big in their voice rings (mine beside once I joined), the name, state and time. */
 @Composable
-private fun LockMiddle(chat: String, centre: LockWake.Centre, words: LockWords, me: String?, modifier: Modifier) {
+private fun LockMiddle(chat: String, centre: LockWake.Centre, words: LockWords, me: String?, ear: Boolean?, modifier: Modifier) {
     val rings = callRings(chat)
     val theirLevel by voiceLevel(false)
     val myLevel by voiceLevel(true)
@@ -248,7 +251,10 @@ private fun LockMiddle(chat: String, centre: LockWake.Centre, words: LockWords, 
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.testTag("lock-name"),
         )
         Spacer(Modifier.height(10.dp))
-        StateLine(words.state, centre.since, big = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StateLine(words.state, centre.since, big = true)
+            LockEar(chat, ear)
+        }
         Spacer(Modifier.height(14.dp))
         Text(words.line, color = Color(0xB3FFFFFF), fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.width(280.dp))
     }
@@ -256,7 +262,7 @@ private fun LockMiddle(chat: String, centre: LockWake.Centre, words: LockWords, 
 
 /** Over their video: a small card at the top with their face, name, state and time. */
 @Composable
-private fun LockTopCard(chat: String, centre: LockWake.Centre, words: LockWords, modifier: Modifier) {
+private fun LockTopCard(chat: String, centre: LockWake.Centre, words: LockWords, ear: Boolean?, modifier: Modifier) {
     val rings = callRings(chat)
     Row(
         modifier.background(Color(0xCC111515), RoundedCornerShape(24.dp)).padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
@@ -268,7 +274,17 @@ private fun LockTopCard(chat: String, centre: LockWake.Centre, words: LockWords,
         Text(words.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(8.dp))
         StateLine(words.state, centre.since, big = false)
+        LockEar(chat, ear)
     }
+}
+
+/** A thin line and the call's ear switch, as at the end of its pill ([ear]: kept at the ear; null: no switch). */
+@Composable
+private fun LockEar(chat: String, ear: Boolean?) {
+    if (ear == null) return
+    Spacer(Modifier.width(8.dp))
+    Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF)))
+    com.chencohen.ptt.ui.live.EarDisc(34f, ear, Color.White, Color.Transparent, { com.chencohen.ptt.EarWatch.tap(chat) }, "lock-ear", Modifier.size(48.dp))
 }
 
 /** A face in its ring in the person's chat colour, glowing with their voice ([level], 0 to 1). */
