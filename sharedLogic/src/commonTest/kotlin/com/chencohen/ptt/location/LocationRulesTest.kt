@@ -81,12 +81,118 @@ class LocationRulesTest {
     fun placesGoByMovingByTimeAndByWhoWatches() {
         val here = spot(0.0)
         assertTrue(LocationRules.due(null, 0, here, false, 0))
-        assertFalse(LocationRules.due(here, 0, spot(20.0), false, 4_000), "moving, but too soon")
-        assertTrue(LocationRules.due(here, 0, spot(20.0), false, 5_000))
+        assertFalse(LocationRules.due(here, 0, spot(20.0), false, 2_000), "elsewhere, but too soon")
+        assertTrue(LocationRules.due(here, 0, spot(20.0), false, 3_000))
+        assertFalse(LocationRules.due(here, 0, spot(20.0, accuracy = 25f), false, 3_000), "not surely elsewhere")
         assertFalse(LocationRules.due(here, 0, spot(3.0), false, 30_000), "at rest")
         assertTrue(LocationRules.due(here, 0, spot(3.0), false, 60_000), "the heartbeat")
         assertTrue(LocationRules.due(here, 0, here, true, 1_000), "watched")
         assertFalse(LocationRules.due(here, 0, here, true, 500))
+    }
+
+    @Test
+    fun aFaceGoesOnTheWayItWentForTenSecondsAtMost() {
+        val north = spot(0.0, at = 1_000, speed = 2f, heading = 0f)
+        near(6.0, Geo.metres(north, Glide.at(north, 4_000)), 0.05)
+        near(0.0, Geo.bearing(north, Glide.at(north, 4_000)), 0.1)
+        near(20.0, Geo.metres(north, Glide.at(north, 60_000)), 0.1)
+        assertEquals(north, Glide.at(north, 500), "before it, by a clock a little off")
+        val west = spot(0.0, at = 0, speed = 10f, heading = 270f)
+        near(100.0, Geo.metres(west, Glide.at(west, 10_000)), 0.5)
+        near(270.0, Geo.bearing(west, Glide.at(west, 10_000)), 0.2)
+        // Standing, or which way isn't known, or where is only guessed.
+        for (p in listOf(north.copy(speed = 0.4f), north.copy(speed = null), north.copy(heading = null), north.copy(accuracy = 200f))) assertEquals(p, Glide.at(p, 4_000))
+        fun share(user: String, until: Long) = LiveShare("1", "dana", user, north, until, 0, emptyList(), 1_000)
+        assertTrue(Glide.of(share("dana", 9_000), 4_000) != north)
+        assertEquals(north, Glide.of(share("dana", 4_000), 4_000), "over")
+        assertEquals(north, Glide.of(share("", 9_000), 4_000), "mine is read, not guessed")
+    }
+
+    @Test
+    fun aPlaceGoesWhenIAmNotWhereTheyThink() {
+        val told = spot(0.0, at = 0, speed = 1.4f, heading = 0f)
+        fun here(s: Int, north: Double, east: Double = 0.0, speed: Float? = 1.4f, heading: Float? = 0f, accuracy: Float = 5f) = spot(north, east, s * 1_000L, accuracy, speed, heading)
+        assertFalse(Glide.differs(told, here(8, 11.2)))
+        assertFalse(Glide.differs(told, here(8, 18.0, heading = 20f, speed = 2f)), "a little faster and aside")
+        assertTrue(Glide.differs(told, here(8, 25.0)))
+        assertFalse(Glide.differs(told, here(8, 25.0, accuracy = 20f)))
+        assertTrue(Glide.differs(told, here(3, 4.0, speed = 0f, heading = null)), "stopped")
+        assertFalse(Glide.differs(told, here(3, 4.0, speed = 0.4f)), "slow, not stopped")
+        assertTrue(Glide.differs(told, here(3, 4.0, heading = 300f)), "a turn")
+        assertFalse(Glide.differs(told.copy(heading = 350f), here(3, 4.0, heading = 20f)), "30 degrees, over north")
+        val stood = told.copy(speed = 0f, heading = null)
+        assertTrue(Glide.differs(stood, here(3, 1.0)), "began to go")
+        assertFalse(Glide.differs(stood, here(3, 1.0, speed = 0.6f)), "a fix that wanders")
+        assertFalse(Glide.differs(stood, here(3, 9.0, speed = null, heading = null)))
+    }
+
+    /** A place each second along [at], through the sender's rule: when each went. */
+    private fun sent(seconds: Int, at: (Int) -> Place): List<Int> {
+        var last: Place? = null
+        var lastAt = 0L
+        return (0..seconds).filter { s ->
+            val here = at(s)
+            LocationRules.due(last, lastAt, here, false, s * 1_000L).also { if (it) { last = here; lastAt = s * 1_000L } }
+        }
+    }
+
+    @Test
+    fun aSteadyWalkSendsFewAndEveryChangeAtOnce() {
+        val steady = sent(300) { spot(1.4 * it, at = it * 1_000L, accuracy = 6f, speed = 1.4f, heading = 0f) }
+        println("a steady walk of 300 s: ${steady.size}")
+        assertTrue(steady.size in 15..20, "$steady")
+        // As a phone reads it: the place, the speed and the heading wander.
+        val r = kotlin.random.Random(3)
+        val real = sent(300) { spot(1.4 * it + r.nextDouble(-2.0, 2.0), r.nextDouble(-2.0, 2.0), it * 1_000L, 6f, 1.4f + r.nextFloat() * 0.4f - 0.2f, Geo.turn(r.nextDouble(-15.0, 15.0)).toFloat()) }
+        println("wandering: ${real.size}")
+        assertTrue(real.size < 30, "$real")
+        val drive = sent(300) { spot(14.0 * it, at = it * 1_000L, accuracy = 6f, speed = 14f, heading = 0f) }
+        println("a steady drive: ${drive.size}")
+        assertTrue(drive.size in 25..30, "$drive")
+        // Walking north, east from 100 s, standing from 150 s to 250 s, and on.
+        val mixed = sent(300) {
+            val t = it * 1_000L
+            when {
+                it < 100 -> spot(1.4 * it, at = t, accuracy = 6f, speed = 1.4f, heading = 0f)
+                it < 150 -> spot(140.0, 1.4 * (it - 100), t, 6f, 1.4f, 90f)
+                it < 250 -> spot(140.0, 70.0, t, 6f, 0f)
+                else -> spot(140.0, 70.0 + 1.4 * (it - 250), t, 6f, 1.4f, 90f)
+            }
+        }
+        for (change in listOf(100, 150, 250)) assertTrue(mixed.any { it in change..change + 2 }, "$change in $mixed")
+        assertEquals(1, mixed.count { it in 153..249 }, "standing, the heartbeat alone")
+    }
+
+    @Test
+    fun standingStillIsThirtySecondsInOnePlace() {
+        fun still(seconds: Int, slow: Boolean = false, every: Int = 1, at: (Int) -> Place): Stillness = Stillness().also { s -> for (i in 0..seconds step every) s.take(at(i), slow) }
+        assertFalse(still(29) { spot(0.0, at = it * 1_000L) }.still)
+        assertTrue(still(30) { spot(it % 3.0, at = it * 1_000L, speed = 0f) }.still)
+        assertFalse(still(60) { spot(1.4 * it, at = it * 1_000L, speed = 1.4f) }.still)
+        assertFalse(still(60) { spot(1.4 * it, at = it * 1_000L) }.still, "no speed said")
+        assertFalse(still(60) { spot(0.9 * it, at = it * 1_000L, accuracy = 90f) }.still, "slow and vague, but 30 m away")
+        assertTrue(still(40) { spot(it % 4.0, at = it * 1_000L, speed = 0.7f).copy(speedAccuracy = 1.5f) }.still, "a speed that is less than it may be wrong by")
+        assertFalse(still(60, every = 15) { spot(0.0, at = it * 1_000L) }.still, "too seldom to tell")
+        val rest = still(31) { spot(0.0, at = it * 1_000L, accuracy = 5f) }
+        rest.take(spot(60.0, at = 91_000, accuracy = 80f), slow = true)
+        assertTrue(rest.still, "a vague one that may be the same place")
+        rest.take(spot(60.0, at = 151_000, accuracy = 20f), slow = true)
+        assertFalse(rest.still)
+    }
+
+    @Test
+    fun aWayGrowsBackwardsWithNothingDrawnMoving() {
+        val path = (0..3_000).map { spot(it * 3.0, at = it * 1_000L) }
+        val late = LocationRules.way(path.drop(2_500), 3_000_000)
+        val more = LocationRules.way(path.drop(1_500), 3_000_000)
+        assertEquals(late.points.last(), late.points[late.anchor])
+        assertEquals(late.points, more.points.takeLast(late.points.size - 1).let { listOf(late.points.first()) + it }, "all but where it began")
+        assertEquals(more.points.last(), more.points[more.anchor])
+        // Going on, the anchor stays the same point, also as the way is thinned.
+        var on = more
+        for (i in 1..3_000) on = LocationRules.on(on, spot(9_000.0 + i * 3.0, at = 3_000_000L + i * 1_000))
+        assertTrue(on.points.size <= LocationRules.WAY_MOST)
+        near(9_000.0, Geo.metres(32.0853, 34.7818, on.points[on.anchor].latitude, 34.7818), 50.0)
     }
 
     @Test

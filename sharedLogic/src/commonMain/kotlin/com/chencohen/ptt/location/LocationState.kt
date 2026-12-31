@@ -37,8 +37,14 @@ data class MyShare(
     val stopsAt: Long get() = if (sameSince > 0 && !keepGoing) sameSince + LocationRules.MET_MS else 0L
 }
 
-/** How often this phone's place is needed now ([everyMs]; 0: not at all); [back]: with nothing of Talk's on screen and no share of mine, which only "all the time" allows. */
-data class PlaceNeed(val everyMs: Long = 0, val back: Boolean = false)
+/**
+ * How often this phone's place is needed now ([everyMs]; 0: not at all); [back]: with nothing of Talk's on screen and no share of mine, which only "all the time" allows;
+ * [rest]: I share and stand still, so at low power, with the phone's motion sensor telling [LocationSharing.moves].
+ */
+data class PlaceNeed(val everyMs: Long = 0, val back: Boolean = false, val rest: Boolean = false)
+
+/** A live share's way on the open map; [anchor]: the point in it that stays when more comes before it, the place of time [from]. */
+data class DrawnWay(val points: List<TrailPoint>, val anchor: Int, val from: Long)
 
 /** Everything about locations that changes by the second, beside the messages that keep them. Times are the server's clock's. */
 data class LocationState(
@@ -54,6 +60,8 @@ data class LocationState(
     val sharpening: Set<String> = emptySet(),
     /** The chat whose map is open here. */
     val map: String? = null,
+    /** The ways of the live shares on the map open here, out of their whole paths; without one, [LiveShare.trail] is drawn. */
+    val ways: Map<String, DrawnWay> = emptyMap(),
     /** The whole paths of the shares a map shows here, by message ([LocationSharing.showPaths]). */
     val paths: Map<String, List<Place>> = emptyMap(),
     /** How many times more of a share's path came from the phone that made it, by message: an ended bubble is drawn anew then. */

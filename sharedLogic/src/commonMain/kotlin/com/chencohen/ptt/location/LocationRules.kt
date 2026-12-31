@@ -55,8 +55,14 @@ object LocationRules {
     /** A live share can be lengthened up to this much ahead. */
     const val LONGEST_MS = 24 * 60 * 60_000L
 
-    // Places go this often: every second while watched, every 5 s while moving (5 m at least), else a heartbeat.
+    /** While I share live my place is read, and kept in my path, this often, whoever looks (2026-12-31, hen: "save it each second"). */
+    const val SAVED_MS = 1_000L
+
+    // Places go this often: every second while watched, else when I am not where the others think ([Glide.differs]), and a heartbeat.
     const val WATCHED_MS = 1_000L
+    const val CHANGED_MS = 3_000L
+
+    /** While others share and I look, my own place is read this often. */
     const val MOVING_MS = 5_000L
     const val MOVED_M = 5.0
     const val REST_MS = 60_000L
@@ -105,9 +111,9 @@ object LocationRules {
         val passed = now - lastAt
         // The clock that asks ticks each second, a little early at times.
         if (watched) return passed >= WATCHED_MS - 100
-        if (passed >= REST_MS) return true
-        // Places come about every five seconds too: one a little early isn't left for the next.
-        return passed >= MOVING_MS - 500 && Geo.metres(last, here) >= MOVED_M
+        // Standing still my place is read once a minute: one a little early isn't left for the next.
+        if (passed >= REST_MS - 5_000) return true
+        return passed >= CHANGED_MS - 100 && Glide.differs(last, here)
     }
 
     /** How close [a] and [b] are; null where either is too vague to say. */
@@ -133,14 +139,31 @@ object LocationRules {
      */
     fun together(others: Collection<Near?>): Boolean = others.isNotEmpty() && others.all { it == Near.SAME }
 
-    /** The way walked with [place] on it: a new point each 10 m, and thinned to every other one when it is long. */
-    fun trail(trail: List<TrailPoint>, place: Place): List<TrailPoint> {
+    /** The way walked with [place] on it: a new point each 10 m, and thinned to every other one when it has over [most]. */
+    fun trail(trail: List<TrailPoint>, place: Place, most: Int = TRAIL_MOST): List<TrailPoint> {
         val last = trail.lastOrNull()
         if (last != null && Geo.metres(last.latitude, last.longitude, place.latitude, place.longitude) < TRAIL_STEP_M) return trail
         // A vague fix would draw a jump there and back.
         if (last != null && place.accuracy > VAGUE_M) return trail
         val longer = trail + TrailPoint(place.latitude, place.longitude)
-        return if (longer.size <= TRAIL_MOST) longer else longer.filterIndexed { i, _ -> i % 2 == 0 || i == longer.lastIndex }
+        return if (longer.size <= most) longer else longer.filterIndexed { i, _ -> i % 2 == 0 || i == longer.lastIndex }
+    }
+
+    /**
+     * The way along a whole [path], for the open map: its points are counted from the place of [from] to both sides, so
+     * those already drawn stay where they are when older places come in before them.
+     */
+    fun way(path: List<Place>, from: Long): DrawnWay {
+        val before = path.takeWhile { it.at <= from }.asReversed().fold(emptyList<TrailPoint>()) { way, place -> trail(way, place, WAY_MOST) }.asReversed()
+        val after = path.drop(path.indexOfFirst { it.at > from }.let { if (it < 0) path.size else it })
+        return after.fold(DrawnWay(before, (before.size - 1).coerceAtLeast(0), from), ::on)
+    }
+
+    /** [way] with my newest [place] on it. */
+    fun on(way: DrawnWay, place: Place): DrawnWay {
+        val points = trail(way.points, place, WAY_MOST)
+        // Thinned: half as many points before it.
+        return if (points === way.points) way else way.copy(points = points, anchor = if (points.size <= way.points.size) (way.anchor + 1) / 2 else way.anchor)
     }
 
     /**
@@ -155,6 +178,9 @@ object LocationRules {
 
     private const val TRAIL_STEP_M = 10.0
     private const val TRAIL_MOST = 120
+
+    /** The points of a way on the open map, out of the whole path: 10 km at every 10 m. */
+    const val WAY_MOST = 1_000
 }
 
 /** Whether we are getting closer, from the distances of the last ten seconds. */

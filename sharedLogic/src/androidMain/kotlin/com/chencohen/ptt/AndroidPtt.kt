@@ -1209,6 +1209,18 @@ suspend fun keepLocationGoing(context: Context, chat: String) {
     withContext(messagingWork) { messaging.location.keepGoing(chat) }
 }
 
+/** This phone has a motion sensor that says when it begins to move ([on]), so my place may be read seldom while I stand still. */
+suspend fun locationWakes(context: Context, on: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.wakes(on) }
+}
+
+/** That sensor says so. */
+suspend fun locationMoves(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.location.moves() }
+}
+
 /** Stops every live location of mine (the notification's Stop). */
 suspend fun stopLocations(context: Context) {
     val messaging = hub(context)

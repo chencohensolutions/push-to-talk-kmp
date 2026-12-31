@@ -181,7 +181,7 @@ internal fun PlacesDrawing(
                     drawCircle(ink.copy(alpha = 0.16f), r, at)
                     drawCircle(ink.copy(alpha = 0.45f), r, at, style = Stroke(1.dp.toPx()))
                 }
-                if (m.trail.isNotEmpty()) drawTrail(map, m.trail, m.place, ink)
+                if (m.trail.isNotEmpty()) drawTrail(map, m, ink)
                 if (dot && m.user.isEmpty() && !m.live) {
                     drawCircle(Color.White, 8.dp.toPx(), at)
                     drawCircle(mine, 6.dp.toPx(), at)
@@ -250,12 +250,22 @@ private fun Modifier.onGround(map: PlacesMap, place: TrailPoint, width: Dp, heig
     IntOffset((at.x - width.toPx() / 2).roundToInt(), (at.y - (height + up).toPx()).roundToInt())
 }.size(width, height)
 
-/** The way someone went, dotted, to where they are. */
-private fun DrawScope.drawTrail(map: PlacesMap, trail: List<TrailPoint>, place: Place, color: Color) {
+/** The way someone went, dotted, to where they are. A dot stands on its anchor, so none moves when more of the way comes before it. */
+private fun DrawScope.drawTrail(map: PlacesMap, marker: MapMarker, color: Color) {
     val path = Path()
-    trail.forEachIndexed { i, p -> map.at(p.latitude, p.longitude).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
-    map.at(place).let { path.lineTo(it.x, it.y) }
-    drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 8.dp.toPx()))))
+    var before = 0f
+    var x = 0f
+    var y = 0f
+    marker.trail.forEachIndexed { i, p ->
+        val at = map.at(p.latitude, p.longitude)
+        if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
+        if (i in 1..marker.anchor) before += kotlin.math.hypot(at.x - x, at.y - y)
+        x = at.x
+        y = at.y
+    }
+    map.at(marker.place).let { path.lineTo(it.x, it.y) }
+    val step = 1f + 8.dp.toPx()
+    drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, step - 1f), step - before % step)))
 }
 
 /** Someone's path to draw. */

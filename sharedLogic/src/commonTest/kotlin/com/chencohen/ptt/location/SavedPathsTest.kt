@@ -47,6 +47,78 @@ class SavedPathsTest {
         assertEquals(0, again.wholeTo("a"))
     }
 
+    /** Counts what is written, by key. */
+    private class Counted(val under: MemoryStore = MemoryStore()) : com.chencohen.ptt.store.SecureStore by under {
+        val written = ArrayList<String>()
+        override fun put(space: String, key: String, value: ByteArray) {
+            written += key
+            under.put(space, key, value)
+        }
+    }
+
+    @Test
+    fun aPlaceEachSecondIsWrittenEveryFive() {
+        val store = Counted()
+        val book = PathBook(store)
+        repeat(3600) { book.add("a", at(it, it * 1.0), noon + it * 1000L) }
+        assertTrue(store.written.size in 720..740, "${store.written.size}")
+        assertEquals(3600, book.path("a").size, "what waits is read too")
+        // Killed now, the last seconds are lost, and only they.
+        val left = PathBook(store.under).path("a").size
+        assertTrue(left in 3595..3600, "$left")
+        assertEquals((0 until left).map { noon + it * 1000L }, PathBook(store.under).path("a").map { it.at })
+        // No more come: written once five seconds have passed, or at once as the share ends.
+        book.add("a", at(3600, 0.0), noon + 3_600_000)
+        book.save("a")
+        assertEquals(3601, PathBook(store.under).path("a").size)
+        book.add("a", at(3601, 0.0), noon + 3_601_000)
+        book.add("a", at(3602, 0.0), noon + 3_602_000)
+        book.save("a", noon + 3_602_500)
+        assertEquals(3601, PathBook(store.under).path("a").size, "two wait")
+        book.save("a", noon + 3_606_100)
+        assertEquals(3603, PathBook(store.under).path("a").size)
+    }
+
+    @Test
+    fun morePlacesWriteOnlyThePiecesTheyFallIn() {
+        val store = Counted()
+        val book = PathBook(store)
+        // What came live of an hour, one in five, and then the whole of it in pieces.
+        for (i in 0..3600 step 5) book.add("a", at(i, i * 1.0))
+        store.written.clear()
+        (0..3600).chunked(1000).forEach { piece -> book.merge("a", piece.map { at(it, it * 1.0) }) }
+        assertEquals((0..3600).map { noon + it * 1000L }, book.path("a").map { it.at })
+        assertEquals((0..3600).map { noon + it * 1000L }, PathBook(store.under).path("a").map { it.at })
+        store.written.clear()
+        book.merge("a", (3590..3700).map { at(it, 1.0) })
+        assertEquals(listOf("a/p000017", "a/p000018"), store.written)
+        assertEquals(3701, book.path("a").size)
+        // One from before the first, with places waiting: nothing is lost.
+        book.add("a", at(3701, 1.0), noon + 3_701_000)
+        book.add("a", at(3702, 1.0), noon + 3_702_000)
+        book.add("a", at(-3, 1.0), noon)
+        assertEquals(listOf(-3) + (0..3702), PathBook(store.under).path("a").map { ((it.at - noon) / 1000).toInt() })
+    }
+
+    /** An hour's walk, a fix each second with all Android says, as its bytes on the wire and in the store. */
+    @Test
+    fun anHourIsAboutSeventyKilobytes() {
+        val random = kotlin.random.Random(4)
+        var lat = 32.0853
+        var lon = 34.7818
+        val hour = (0 until 3600).map { i ->
+            lat += (1.2 + random.nextDouble(-0.5, 0.5)) / 111_195
+            lon += random.nextDouble(-0.7, 0.9) / 94_000
+            Place(lat, lon, 4f + random.nextFloat() * 8, noon + i * 1000L + random.nextInt(-15, 15), 1.3f + random.nextFloat() * 0.4f, random.nextFloat() * 359, 38f + random.nextFloat() * 4, 3f + random.nextFloat() * 3, 0.2f + random.nextFloat(), 5f + random.nextFloat() * 40)
+        }
+        val pieces = hour.chunked(1_000).map { com.chencohen.ptt.messaging.ContentCodec.encode(com.chencohen.ptt.messaging.Content(path = PathContent("0123456789abcdef", 1, 2, PlacesContent.of(it)))) }
+        val bytes = pieces.sumOf { it.size }
+        println("an hour's path: ${pieces.size} messages, $bytes bytes, ${bytes / 3600.0} a place; the largest ${pieces.maxOf { it.size }}")
+        assertTrue(bytes in 50_000..80_000, "$bytes")
+        // Far under what the server takes in one envelope.
+        assertTrue(pieces.maxOf { it.size } < 256 * 1024 / 8)
+    }
+
     @Test
     fun whatTheSharersPhoneSaysTakesThePlaceOfTheRough() {
         val book = PathBook(MemoryStore())
@@ -94,6 +166,45 @@ class SavedPathsTest {
         assertEquals(setOf("3"), live.ids)
         assertNull(PathSpan.of(listOf(hers), null, now))
         assertNull(PathSpan.of(listOf(hers.copy(location = null, deleted = true)), hers, now))
+    }
+
+    @Test
+    fun whoStoodStillHasNoGap() {
+        // A walk, seven minutes on a bench with a place a minute (a little late each), and on.
+        val places = (0..60).map { at(it, it * 1.4, speed = 1.4f) } + (1..7).map { at(60 + it * 62, 84.0, speed = 0f) } + (1..60).map { at(500 + it, 84.0 + it * 1.4, speed = 1.4f) }
+        val path = SharePath("dana", places)
+        assertTrue(path.parts.none { it.gap }, "${path.parts.map { it.gap }}")
+        assertEquals(168.0, path.metres, 8.0)
+        assertEquals(5, path.averageKmh)
+        assertEquals(0L, path.at(noon + 150_000)!!.quietMs)
+        assertEquals(0, path.at(noon + 150_000)!!.speedKmh)
+        // Its end, still standing: known for the minute until the next, and a little.
+        val bench = SharePath("dana", places.take(63))
+        assertEquals(0L, bench.at(places[62].at + 90_000)!!.quietMs)
+        assertEquals(110_000L, bench.at(places[62].at + 110_000)!!.quietMs)
+        // Elsewhere after a minute, or here but long after: not known.
+        assertTrue(SharePath.gap(at(0, 0.0), at(61, 30.0)))
+        assertTrue(SharePath.gap(at(0, 0.0), at(200, 0.0)))
+        assertFalse(SharePath.gap(at(0, 0.0), at(60, 900.0)))
+    }
+
+    @Test
+    fun piecesInAnyOrderAreWholeOnceNoneIsMissing() {
+        val store = MemoryStore()
+        val book = PathBook(store)
+        book.came("a", 2_000, 3_000)
+        book.came("a", 1_000, 2_000)
+        assertEquals(0, book.wholeTo("a"))
+        // Another process goes on.
+        val again = PathBook(store)
+        again.came("a", 0, 1_000)
+        assertEquals(3_000, again.wholeTo("a"))
+        assertEquals(1, store.keys(Spaces.LOCATION_PATHS).size, "nothing is remembered any more")
+        // From an older app, the oldest first; and one that came twice.
+        again.came("a", 3_000, 4_000)
+        again.came("a", 3_000, 4_000)
+        again.came("a", 5_000, 6_000)
+        assertEquals(4_000, again.wholeTo("a"))
     }
 
     @Test
@@ -203,8 +314,8 @@ class SavedPathsTest {
 
     @Test
     fun aBubblesLineHasOnlyWhatIsSeen() {
-        // Two hours of standing, heard of every two minutes with the fix wandering, then a walk of 1 km.
-        val places = (0 until 60).map { at(it * 120, if (it % 2 == 0) 0.0 else 3.0) } + (0..1000).map { at(7200 + it, it.toDouble(), speed = 1f) }
+        // Hours of standing, heard of every four minutes with the fix wandering, then a walk of 1 km.
+        val places = (0 until 60).map { at(it * 240, if (it % 2 == 0) 0.0 else 3.0) } + (0..1000).map { at(14_400 + it, it.toDouble(), speed = 1f) }
         val parts = SharePath("", places).parts
         val world = PlacesMap(SharePath.corners(listOf(SharePath("", places))), 900f, 480f, 40f, 120f, 12f, 120.0).sight.world
         val thin = BubblePaths.thin(parts, world)

@@ -32,6 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -69,6 +73,9 @@ private const val MOVE_MS = 300
 
 /** The writing row under the chat, which the keyboard's room leaves there. */
 private val WRITING_ROW = 64.dp
+
+/** How far the strip's shadow falls over the chat. */
+private val SHADOW = 10.dp
 
 /**
  * A strip of the real map under the chat's header while anyone there shares live (2026-12-31, hen: "show a banner when any
@@ -119,7 +126,15 @@ internal fun LocationBannerStrip(
     val foldWords = stringResource(if (line) R.string.location_banner_unfold else R.string.location_banner_fold)
     val dark = LibraryColors.Background.luminance() <= 0.5f
     Box(
-        Modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInWindow().y }.clipToBounds()
+        Modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInWindow().y }
+            // A shadow under it, over the chat's top (2026-12-31, hen: "make a shadow below the map"): drawn before the clip, so outside it.
+            .drawBehind {
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = (if (dark) 0.45f else 0.22f) * shown.value), Color.Transparent), startY = size.height, endY = size.height + SHADOW.toPx()),
+                    topLeft = Offset(0f, size.height), size = Size(size.width, SHADOW.toPx()),
+                )
+            }
+            .clipToBounds()
             // Read as it is laid out: a frame of its move builds nothing anew.
             .layout { measurable, constraints ->
                 val high = ((BannerFold.LINE + (BannerFold.STRIP - BannerFold.LINE) * open.value) * shown.value).dp.roundToPx()

@@ -84,7 +84,7 @@ class SharePath(
                 val step = Geo.metres(from, p)
                 if (step >= maxOf(STEP_M, p.accuracy / 2.0)) {
                     sum += step
-                    if (apart > GAP_MS) inGaps += step
+                    if (gap(before, p)) inGaps += step
                     counted = p
                 }
             }
@@ -101,7 +101,7 @@ class SharePath(
         var run = ArrayList<TrailPoint>()
         places.forEachIndexed { i, p ->
             val point = TrailPoint(p.latitude, p.longitude)
-            if (i > 0 && p.at - places[i - 1].at > GAP_MS) {
+            if (i > 0 && gap(places[i - 1], p)) {
                 val last = TrailPoint(places[i - 1].latitude, places[i - 1].longitude)
                 if (run.lastOrNull() != last) run += last
                 if (run.size > 1) out += PathPart(run, gap = false)
@@ -127,8 +127,10 @@ class SharePath(
         }
         val here = places[low]
         val next = places.getOrNull(low + 1)
-        if (next == null || next.at - here.at > GAP_MS) {
-            val quiet = (at - here.at).takeIf { it > GAP_MS } ?: 0L
+        if (next == null || gap(here, next)) {
+            // Who stands still says so once a minute.
+            val known = if (next == null && here.speed != null && !here.moving) LocationRules.FRESH_MS else GAP_MS
+            val quiet = (at - here.at).takeIf { it > known } ?: 0L
             return PathNow(here, speed(low), way(here), gone[low], quiet)
         }
         val part = (at - here.at).toDouble() / (next.at - here.at)
@@ -149,6 +151,17 @@ class SharePath(
     companion object {
         /** With no place for longer than this, what was between isn't known. */
         const val GAP_MS = 60_000L
+
+        /** But one who stands still is read once a minute: in the same place this long after, they stood there. */
+        private const val STOOD_MS = 3 * 60_000L
+        private const val STOOD_M = 20.0
+
+        /** Whether what was between two places isn't known. */
+        fun gap(from: Place, to: Place): Boolean {
+            val apart = to.at - from.at
+            return apart > GAP_MS && !(apart <= STOOD_MS && Geo.metres(from, to) <= STOOD_M)
+        }
+
         private const val STEP_M = 5.0
         private const val DRAWN_M = 2.0
 

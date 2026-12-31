@@ -43,6 +43,7 @@ data class LocationBubble(
     val title: BubbleTitle,
     val head: BubbleHead,
     val line: BubbleLine,
+    /** Where its face stands: theirs glides on between two places ([Glide]). */
     val place: Place,
     val trail: List<TrailPoint>,
     val live: Boolean,
@@ -62,6 +63,7 @@ data class LocationBubble(
             val live = location.live(now)
             val over = location.over(now)
             val place = share?.place ?: location.place
+            val drawn = share?.let { Glide.of(it, now) } ?: place
             val mine = message.outgoing
             val line = when {
                 live && mine -> BubbleLine.StopsAt(location.until)
@@ -82,7 +84,7 @@ data class LocationBubble(
                 },
                 head = if (live) BubbleHead.Live(TimeLeft.of(location.until - now)) else if (over > 0) BubbleHead.Ended(over) else BubbleHead.None,
                 line = line,
-                place = place,
+                place = drawn,
                 trail = if (location.wasLive) share?.trail ?: location.trail else emptyList(),
                 live = live,
                 ended = over > 0,
@@ -128,7 +130,7 @@ data class LocationBanner(
             val here = state.hereNow(now)
             val me = (here ?: mine?.place)?.let { MapMarker("", it, emptyList(), live = mine != null) }
             return LocationBanner(
-                others.map { MapMarker(it.user, it.place, emptyList(), live = true) } + listOfNotNull(me),
+                others.map { MapMarker(it.user, Glide.of(it, now), emptyList(), live = true) } + listOfNotNull(me),
                 others.map { it.user } + if (mine != null) listOf("") else emptyList(),
                 if (here == null) null else others.map { it.user to Geo.metres(here, it.place) }.minByOrNull { it.second }?.let { (user, metres) -> Near(user, HowFar.of(metres)) },
             )
@@ -264,7 +266,10 @@ sealed interface MapHead {
 }
 
 /** A face on the map: [user] ("" me), where, how exact, the way it went; [live] or ended or once ([SharedLocation]). */
-data class MapMarker(val user: String, val place: Place, val trail: List<TrailPoint>, val live: Boolean)
+data class MapMarker(val user: String, val place: Place, val trail: List<TrailPoint>, val live: Boolean,
+    /** The point of [trail] its dots are counted from: they stay where they are while older ones come before them. */
+    val anchor: Int = 0,
+)
 
 /**
  * The map of a chat as it is now: its faces, its card. [chosen]: whom the arrow and Navigate are for. With nobody live
@@ -286,17 +291,19 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
             val old = message?.location?.takeIf { !message.deleted && !it.live(now) }
             val oldUser = if (message == null || message.outgoing) "" else message.author ?: message.user
             val oldMarker = old?.takeIf { sharing.none { s -> s.user == oldUser } }?.let { MapMarker(oldUser, it.place, it.trail, live = false) }
-            val markers = listOfNotNull(oldMarker) + sharing.map { MapMarker(it.user, it.place, it.trail, live = true) } +
-                listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { MapMarker("", it, mine?.let { m -> state.shares[m.id]?.trail }.orEmpty(), live = mine != null) })
+            val markers = listOfNotNull(oldMarker) + sharing.map { marker(it.user, Glide.of(it, now), it, state) } +
+                listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { marker("", it, mine?.let { m -> state.shares[m.id] }, state) })
             val theirs = markers.filter { it.user.isNotEmpty() }
             val chosen = theirs.firstOrNull { it.user == wanted } ?: theirs.firstOrNull { it.live } ?: theirs.firstOrNull()
             // My own old place opened by itself: Navigate goes back to it.
-            val target = chosen?.place ?: oldMarker?.place
+            val target = chosen?.let { c -> sharing.firstOrNull { it.user == c.user }?.place ?: c.place } ?: oldMarker?.place
             val near = mine?.near.orEmpty().filter { (u, said) -> said.near != Near.FAR && now - said.at <= LocationRules.FRESH_MS && sharing.none { it.user == u } }.keys.firstOrNull()
             val head = when {
                 chosen != null && here != null -> {
-                    val metres = Geo.metres(here, chosen.place)
-                    val bearing = Geo.bearing(here, chosen.place)
+                    // The numbers go by the place they sent, never by where the face glides.
+                    val real = sharing.firstOrNull { it.user == chosen.user }?.place ?: chosen.place
+                    val metres = Geo.metres(here, real)
+                    val bearing = Geo.bearing(here, real)
                     MapHead.Toward(chosen.user, HowFar.of(metres), bearing.toFloat(), Way.of(bearing), if (chosen.live) closing.at(now, metres) else Closing.Now(Closing.Kind.NEITHER, null))
                 }
                 chosen != null -> MapHead.Place(chosen.user)
@@ -309,6 +316,12 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
                 (if (!group && sharing.isEmpty() && mine != null) others.map { MapPerson(it, null, PersonLine.SeesMine) } else emptyList()) +
                 listOf(MapPerson("", here, if (mine == null) PersonLine.NotShared else if (here == null) PersonLine.Still else line(here, here.at, now), canShare = mine == null && chat !in state.finding))
             return LocationMapView(markers, rows, head, chosen?.user, target, sharing.isNotEmpty() || mine != null)
+        }
+
+        /** [user]'s face at [place], with the way of their live [share]. */
+        private fun marker(user: String, place: Place, share: LiveShare?, state: LocationState): MapMarker {
+            val way = share?.let { state.ways[it.id] }
+            return MapMarker(user, place, way?.points ?: share?.trail.orEmpty(), live = share != null, anchor = way?.anchor ?: 0)
         }
 
         private fun line(place: Place, heardAt: Long, now: Long): PersonLine = when {
