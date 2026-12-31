@@ -256,6 +256,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_SHARE_TALK_VOLUME) != "false"
         set(value) = store.putString(KEY_SHARE_TALK_VOLUME, value.toString())
 
+    /** Settings › Talk › Contacts see where Talk plays: on unless turned off (2026-12-31, hen; PeerPhone.kt). */
+    var shareTalkOutput: Boolean
+        get() = store.getString(KEY_SHARE_TALK_OUTPUT) != "false"
+        set(value) = store.putString(KEY_SHARE_TALK_OUTPUT, value.toString())
+
     /** Each contact's Talk volume as they last told it: user → [percent, when (ms)]. */
     var peerVolumes: Map<String, List<Long>>
         get() = store.getString(KEY_PEER_VOLUME)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
@@ -756,6 +761,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_URGENT_FULL_VOLUME = "urgent_full_volume"
         private const val KEY_URGENT_VOLUME = "urgent_volume"
         private const val KEY_SHARE_TALK_VOLUME = "share_talk_volume"
+        private const val KEY_SHARE_TALK_OUTPUT = "share_talk_output"
         private const val KEY_PEER_VOLUME = "peer_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
         private const val KEY_URGENT_LOUD = "urgent_loud"

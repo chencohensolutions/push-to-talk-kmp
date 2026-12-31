@@ -755,6 +755,11 @@
 "talk_urgent_volume_level" = "%1$ld%% of the volume";
 "talk_share_volume" = "Contacts see my Talk volume";
 "talk_share_volume_body" = "When a contact opens your chat, they see how loud their pushes play on your phone, in the chat’s header.";
+"talk_share_output" = "Contacts see where Talk plays";
+"talk_share_output_body" = "When a contact opens your chat, they see if their pushes play on headphones, Bluetooth or in the car.";
+"route_headphones" = "On headphones";
+"route_bluetooth" = "On Bluetooth";
+"route_car" = "In the car";
 "chat_their_volume" = "Their pushes play at %1$ld%% here";
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";
@@ -1102,6 +1107,7 @@
 "heard_saved_urgent" = "Saved: urgent not allowed";
 "heard_saved_asleep" = "Saved: phone asleep";
 "hear_asleep" = "Phone asleep";
+"hear_late_line" = "Phone asleep · may play late";
 "heard_urgent" = "URGENT ✓ Heard";
 "heard_at" = "✓ Heard at %1$ld%%";
 "heard_urgent_at" = "URGENT ✓ Heard at %1$ld%%";

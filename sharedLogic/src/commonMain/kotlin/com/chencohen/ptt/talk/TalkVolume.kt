@@ -32,6 +32,9 @@ interface TalkVolume {
      */
     fun expectedShare(talkVolume: Double?): Double? = null
 
+    /** Where a push would play here now, as far as the phone tells it (told to a contact who opens the chat, PhoneContent). */
+    fun route(): TalkRoute = TalkRoute.UNKNOWN
+
     /**
      * The volume talk plays on now, for an urgent push to raise (UrgentVolume); null: none the app may set (the
      * assistant's, a fixed volume, a phone call).

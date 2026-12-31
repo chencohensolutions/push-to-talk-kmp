@@ -7,10 +7,13 @@ import com.chencohen.ptt.talk.Hear
 /**
  * [user]'s "can hear" as the screens show it: as shown (MessagingState.hearShown, held steady), else their presence,
  * else unknown; a mute of theirs on my pushes in [chat] is Hear.DISMISSED, whatever their phone says (2026-11-29, hen).
+ * Offline or not said: why they can't hear, if their phone told it as my opening the chat woke it (PeerPhone; 2026-12-31).
  */
 fun MessagingState.hearOf(chat: String, user: String): Hear =
     if (talk.dismissedBy[chat]?.containsKey(user) == true) Hear.DISMISSED
-    else hearShown[user] ?: presence[user]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN
+    else (hearShown[user] ?: presence[user]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN).let { shown ->
+        if (shown != Hear.OFFLINE && shown != Hear.UNKNOWN) shown else phones[user]?.hear?.takeIf { it.cant } ?: shown
+    }
 
 /** [chat]'s people but this phone's user [me]: the contact, or a group's readers. */
 fun MessagingState.peopleOf(chat: String, me: String): List<String> =

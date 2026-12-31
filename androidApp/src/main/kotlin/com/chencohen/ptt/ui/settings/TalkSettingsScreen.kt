@@ -104,6 +104,11 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(shareTalkVolume = it))
             }
             RowDivider()
+            // Contacts see where Talk plays (2026-12-31, hen): told with it.
+            SwitchRow(stringResource(R.string.talk_share_output), stringResource(R.string.talk_share_output_body), settings.shareTalkOutput) {
+                change(settings.copy(shareTalkOutput = it))
+            }
+            RowDivider()
             SwitchRow(stringResource(R.string.talk_boost), stringResource(R.string.talk_boost_body), settings.boostVoice) {
                 change(settings.copy(boostVoice = it))
             }

@@ -768,6 +768,31 @@ Contacts see my Talk volume (on by default) turns it off ([settings.md](settings
 `Messaging.tellVolume`, `takeVolume`. While Whisper is on (2026-12-16, hen) it reads what I will be heard at instead, in
 teal (see "Whisper").
 
+## How a push would play there, before I push (2026-12-31, hen: "maybe volume or something? or silent mode? or everything helpful", then all three)
+
+Opening a one-to-one chat already invites their phone into the talk room (`Content.warm`), and it answers the invite at
+once, whether or not it joins: one message, live only (never queued, no push of its own), again with each refresh of the
+invite, every 5 minutes. A phone that only woke for the invite never got to the ways above (presence, the volume told to
+who is in the chat), which need it connected. The answer holds, each under its own switch on their phone:
+
+- **Their battery** ([contacts.md](contacts.md), "Battery").
+- **Their Talk volume**, as above (Contacts see my Talk volume).
+- **Whether they can hear** (Settings › Privacy › Show when I can't hear, and Show when I'm online): Do Not Disturb,
+  silent or in a call shows in the header and on their face as it does for a connected phone, also once theirs is asleep
+  again (`MessagingState.hearOf`; a connected phone's presence wins).
+- **Phone asleep · may play late** in the header's line (same switches): Android doesn't let Talk sound in the
+  background there, and Talk can't open by itself for the push (`SoundRights.playsLate`, the same choice as
+  `AndroidTalkHost.prepareToPlay`). The push then plays late in a call session, or waits for a tap. It isn't "can't
+  hear": Push and its bell stay as they are.
+- **Where it would play** (Settings › Talk › Contacts see where Talk plays, on by default): headphones, Bluetooth or a car
+  in place of the volume's speaker ("🎧 40%"; the icon alone when the volume isn't told); the plain speaker for their
+  phone's own. Android doesn't say whether a Bluetooth sound device is headphones, a speaker or a car, so it shows
+  Bluetooth's sign, and a car only with Android Auto connected. Headphones put on or off while I am in the chat are told
+  once that rests 0.8 s.
+
+It is forgotten after 6 minutes, or as their phone comes online anew. Groups are told nothing. Code:
+`messaging/PeerPhone.kt`, `Messaging.answerInvite`, `phoneChanged`, `takePhone`, `talk/TalkRoute.kt`.
+
 ## A group's header: its members' faces (2026-11-25, hen chose "B")
 
 The other members' faces (44 dp, about 8 dp apart; 2026-11-25, hen: a little bigger, a little room; 44 dp since 2026-12-15, it was 36) sit in a row at the

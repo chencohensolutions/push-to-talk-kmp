@@ -426,7 +426,8 @@ fun HomeApp(
     val presence = messagingState.presence
     val hearShown = messagingState.hearShown
     val dismissedBy = messagingState.talk.dismissedBy
-    val hearIn = remember(presence, hearShown, dismissedBy) {
+    val phones = messagingState.phones
+    val hearIn = remember(presence, hearShown, dismissedBy, phones) {
         val s = messagingState
         { chat: String, u: String -> s.hearOf(chat, u) }
     }

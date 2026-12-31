@@ -150,6 +150,8 @@ data class MessagingState(
     val saver: BatterySaver = BatterySaver(),
     /** Each contact's Talk volume as they told it on entering their chat (VolumeContent; 2026-12-13, hen), by user. */
     val volume: Map<String, PeerVolume> = emptyMap(),
+    /** How each contact's phone would play my push, as it told it on my opening their chat (PhoneContent; 2026-12-31, hen), by user. */
+    val phones: Map<String, PeerPhone> = emptyMap(),
     /** Each contact's home or driving status as they last shared it (StatusContent; 2026-12-05, hen), by user. */
     val status: Map<String, PeerStatus> = emptyMap(),
     /** This phone's own status and Wi-Fi, for Settings › Status. */
@@ -222,6 +224,8 @@ data class TalkSettings(
     val urgentVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_URGENT_SHARE,
     /** Settings › Talk › Contacts see my Talk volume (on by default; 2026-12-13, hen; PeerVolume.kt). */
     val shareTalkVolume: Boolean = true,
+    /** Settings › Talk › Contacts see where Talk plays (on by default; 2026-12-31, hen; PeerPhone.kt). */
+    val shareTalkOutput: Boolean = true,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
     /**
@@ -930,7 +934,7 @@ internal class Messaging(
         if (_state.value.saver.own && !takesWarmSaving(chat, from, warm)) return
         val open = warm.open
         // Before the room, which this phone may not join (held, or nothing may sound off screen: LiveTalk.warm).
-        if (open) answerWithBattery(chat, from)
+        if (open) answerInvite(chat, from)
         if (!LIVE_TALK_VIDEO && !LIVE_TALK_AUDIO) return
         if (open) {
             if (live.warm(chat)) host?.warm(chat, true)
@@ -1122,25 +1126,30 @@ internal class Messaging(
         }
     }
 
-    /** The battery on its way to who opened our chat ([answerWithBattery]): a wake-up waits for it ([wakeNow]). */
-    private var batteryAnswer: Job? = null
+    /** The answer on its way to who opened our chat ([answerInvite]): a wake-up waits for it ([wakeNow]). */
+    private var inviteAnswer: Job? = null
 
     /**
-     * [user] opened our one-to-one [chat] (Content.warm): this phone's battery goes back to them at once, whether or not
-     * it then joins the room (2026-12-30, hen: "can i get the status when inviting to room?"). To whom the room's goes
-     * ([sendsRoomBattery]), and not while the room tells them. Live only, so a reading that waited never looks new.
+     * [user] opened our one-to-one [chat] (Content.warm): how this phone is goes back to them at once, whether or not it
+     * then joins the room (2026-12-30, hen: "can i get the status when inviting to room?"): its battery, its Talk volume
+     * and how a push would play here ([PhoneContent]; 2026-12-31), each only while its own switch lets them see it. Live
+     * only, so a reading that waited never looks new.
      */
-    private fun answerWithBattery(chat: String, user: String) {
-        if (chat != user || !sendsRoomBattery(user)) return
-        // The room's turn comes every 5 minutes, as their refresh of the warm-up does: a minute over, so they don't race.
-        val byRoom = roomBatteryAt[user]
-        if (live.inRoomWith(chat, user) && byRoom != null && now() - byRoom < BatteryRules.ROOM_EVERY_MS + 60_000L) return
+    private fun answerInvite(chat: String, user: String) {
+        if (chat != user || Group.idOf(chat) != null) return
         val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
-        val content = Content(battery = BatteryContent(ownPercent, ownCharging))
-        batteryAnswer = scope.launch {
+        val phone = phoneFor(user)
+        val content = Content(
+            battery = if (answersBattery(chat, user)) BatteryContent(ownPercent, ownCharging) else null,
+            talkVolume = if (settings.shareTalkVolume) volumeHere().takeIf { it > 0 }?.let { VolumeContent(it) } else null,
+            phone = phone,
+        )
+        if (content == Content()) return
+        phone?.let { phoneTold[user] = it }
+        inviteAnswer = scope.launch {
             try {
                 sender.send(contact.user, content, pushKind = PushKind.NONE, ephemeral = true)
-                println("TalkBattery: answered $user's open chat")
+                println("TalkInvite: answered $user's open chat")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1148,6 +1157,67 @@ internal class Messaging(
             }
         }
     }
+
+    /** The answer to [user]'s open [chat] has the battery: to whom the room's goes ([sendsRoomBattery]), unless the room tells them. */
+    private fun answersBattery(chat: String, user: String): Boolean {
+        if (!sendsRoomBattery(user)) return false
+        // The room's turn comes every 5 minutes, as their refresh of the warm-up does: a minute over, so they don't race.
+        val byRoom = roomBatteryAt[user]
+        return !(live.inRoomWith(chat, user) && byRoom != null && now() - byRoom < BatteryRules.ROOM_EVERY_MS + 60_000L)
+    }
+
+    /** What [user] may know of how their push would play here now; null: nothing. */
+    private fun phoneFor(user: String): PhoneContent? {
+        val route = if (settings.shareTalkOutput) runCatching { talk.volume?.route() }.getOrNull()?.inCar(autoConnected)?.code ?: 0 else 0
+        // As the server hides it with either switch off.
+        val said = settings.hearVisible && settings.presenceVisible
+        val late = said && !foreground && runCatching { soundRights?.playsLate(user) }.getOrNull() == true
+        return PhoneContent(if (said) hearNow.proto else 0, late, route).takeIf { it != PhoneContent() }
+    }
+
+    /** What each contact was last told of this phone ([phoneFor]). */
+    private val phoneTold = mutableMapOf<String, PhoneContent>()
+    private var phoneSettle: Job? = null
+
+    /** Where talk plays may have changed (headphones on or off): each contact in our chat now hears of it, once it rests. */
+    fun phoneChanged() {
+        scope.launch {
+            phoneSettle?.cancel()
+            phoneSettle = scope.launch {
+                delay(VolumeRules.SETTLE_MS)
+                val now = now()
+                for (user in _state.value.viewing.filter { (key, until) -> until > now && '/' !in key }.keys) {
+                    if (Group.idOf(user) != null) continue
+                    val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: continue
+                    // Nothing to say any more (a switch turned off) goes too: what they were told is taken back.
+                    val phone = phoneFor(user) ?: PhoneContent()
+                    if ((phoneTold[user] ?: PhoneContent()) == phone) continue
+                    phoneTold[user] = phone
+                    try {
+                        sender.send(contact.user, Content(phone = phone), pushKind = PushKind.NONE, ephemeral = true)
+                    } catch (e: CancellationException) {
+                        phoneTold.remove(user)
+                        throw e
+                    } catch (_: Exception) {
+                        phoneTold.remove(user)
+                    }
+                }
+            }
+        }
+    }
+
+    /** [user]'s phone told how my push would play there now ([PhoneContent]). */
+    private fun takePhone(user: String, content: PhoneContent) {
+        val phone = PeerPhone(com.chencohen.ptt.talk.Hear.fromProto(content.hear), content.late, com.chencohen.ptt.talk.TalkRoute.of(content.route))
+        _state.update { it.copy(phones = it.phones + (user to phone)) }
+        phoneFades.remove(user)?.cancel()
+        phoneFades[user] = scope.launch {
+            delay(PeerPhone.FRESH_MS)
+            _state.update { it.copy(phones = it.phones - user) }
+        }
+    }
+
+    private val phoneFades = mutableMapOf<String, Job>()
 
     /** Tells the chat in view that it is (and the one left that it isn't); not when this user hides being online. */
     private fun updateViewing() {
@@ -1307,9 +1377,7 @@ internal class Messaging(
     /** Tells [user] (a contact in our chat now) the volume their pushes play at here, when it isn't what they have. */
     private fun tellVolume(user: String) {
         if (Group.idOf(user) != null || '/' in user || !settings.shareTalkVolume) return
-        val t = talkSettings()
-        val share = runCatching { talk.volume?.expectedShare(t.talkVolume.takeIf { t.unmuteForTalk }) }.getOrNull()
-        val percent = TalkHeardContent.percent(share)
+        val percent = volumeHere()
         if (percent == 0 || volumeTold[user] == percent) return
         val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
         volumeTold[user] = percent
@@ -1322,6 +1390,12 @@ internal class Messaging(
                 if (volumeTold[user] == percent) volumeTold.remove(user)
             }
         }
+    }
+
+    /** The volume a push would play at here now, 1 to 100; 0: not known. */
+    private fun volumeHere(): Int {
+        val t = talkSettings()
+        return TalkHeardContent.percent(runCatching { talk.volume?.expectedShare(t.talkVolume.takeIf { t.unmuteForTalk }) }.getOrNull())
     }
 
     /** [user] told the volume my pushes play at on their phone now. */
@@ -2165,6 +2239,8 @@ internal class Messaging(
     suspend fun start() {
         foreground = true
         updateViewing()
+        // A push isn't late here any more.
+        phoneChanged()
         resumeWriting()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
@@ -2967,7 +3043,7 @@ internal class Messaging(
             socket.state.first { it is SocketState.Live || it is SocketState.Revoked || it is SocketState.Replaced }
             // The receipts and the outbox go out after the queue: give them a moment.
             kotlinx.coroutines.delay(1_500)
-            batteryAnswer?.join()
+            inviteAnswer?.join()
         }
         // A burst that plays (or is about to), and the reply time after it: the connection stays for them.
         kotlinx.coroutines.withTimeoutOrNull(TALK_WAKE_LIMIT) {
@@ -3029,6 +3105,7 @@ internal class Messaging(
         urgentFullVolume = settings.urgentFullVolume,
         urgentVolume = settings.urgentVolume,
         shareTalkVolume = settings.shareTalkVolume,
+        shareTalkOutput = settings.shareTalkOutput,
         boostVoice = settings.boostVoice,
         talkOutput = com.chencohen.ptt.talk.TalkOutput.entries.firstOrNull { it.name == settings.talkOutput } ?: com.chencohen.ptt.talk.TalkOutput.CALL,
         keepMicReady = settings.keepMicReady,
@@ -3130,6 +3207,10 @@ internal class Messaging(
         if (talk.urgentFullVolume != before.urgentFullVolume) settings.urgentFullVolume = talk.urgentFullVolume
         if (talk.urgentVolume != before.urgentVolume) settings.urgentVolume = talk.urgentVolume
         if (talk.shareTalkVolume != before.shareTalkVolume) settings.shareTalkVolume = talk.shareTalkVolume
+        if (talk.shareTalkOutput != before.shareTalkOutput) {
+            settings.shareTalkOutput = talk.shareTalkOutput
+            phoneChanged()
+        }
         // Play voice on or the Talk volume changed: a contact in our chat now hears the new level.
         if (talk.talkOutput != before.talkOutput || talk.talkVolume != before.talkVolume || talk.unmuteForTalk != before.unmuteForTalk) volumeChanged()
         settings.boostVoice = talk.boostVoice
@@ -3438,7 +3519,17 @@ internal class Messaging(
     private fun updatePresence(p: UserPresence) {
         presenceLock.locked {
             presenceFrames[p.user] = (presenceFrames[p.user] ?: 0) + 1
-            _state.update { it.copy(presence = it.presence + (p.user to p)) }
+            // What their phone told as it was woken is over once they come online anew; while online, their presence is newer.
+            _state.update {
+                val told = it.phones[p.user]
+                val phones = when {
+                    told == null || !p.online -> it.phones
+                    it.presence[p.user]?.online == false -> it.phones - p.user
+                    p.hear != com.chencohen.ptt.talk.Hear.UNKNOWN -> it.phones + (p.user to told.copy(hear = p.hear))
+                    else -> it.phones
+                }
+                it.copy(presence = it.presence + (p.user to p), phones = phones)
+            }
             showHear(p)
         }
         if (!p.online) forgetTyping(p.user)
@@ -6248,6 +6339,7 @@ internal class Messaging(
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
         content.talkVolume?.let { takeVolume(contact.user, it) }
+        content.phone?.let { takePhone(contact.user, it) }
         content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
         content.status?.let { takeStatus(contact.user, it) }
         content.together?.let { takeTogether(contact.user, it, viaGroup = false) }

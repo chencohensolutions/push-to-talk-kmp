@@ -818,6 +818,11 @@
     <string name="talk_urgent_volume_level">%1$d%% מהעוצמה</string>
     <string name="talk_share_volume">אנשי קשר רואים את עוצמת הדיבור שלי</string>
     <string name="talk_share_volume_body">כשאיש קשר פותח את הצ׳אט איתכם, הוא רואה בכותרת הצ׳אט באיזו עוצמה הדיבור שלו מתנגן אצלכם.</string>
+    <string name="talk_share_output">אנשי קשר רואים איפה הדיבור מתנגן</string>
+    <string name="talk_share_output_body">כשאיש קשר פותח את הצ׳אט איתכם, הוא רואה אם הדיבור שלו מתנגן באוזניות, בבלוטות׳ או ברכב.</string>
+    <string name="route_headphones">באוזניות</string>
+    <string name="route_bluetooth">בבלוטות׳</string>
+    <string name="route_car">ברכב</string>
     <string name="chat_their_volume">הדיבור מתנגן שם ב־%1$d%%</string>
     <string name="talk_boost">הגברת הקול</string>
     <string name="talk_boost_body">הדיבור הנכנס נשמע חזק עד פי שניים בתוך היישומון, בלי עיוות. עוצמת המערכת לא משתנה.</string>
@@ -1191,6 +1196,7 @@
     <string name="heard_saved_urgent">נשמר: דחוף לא מאושר</string>
     <string name="heard_saved_asleep">נשמר: הטלפון ישן</string>
     <string name="hear_asleep">הטלפון ישן</string>
+    <string name="hear_late_line">הטלפון ישן · אולי יתנגן באיחור</string>
     <string name="heard_urgent">דחוף ✓ נשמע</string>
     <string name="heard_at">✓ נשמע ב־%1$d%%</string>
     <string name="heard_urgent_at">דחוף ✓ נשמע ב־%1$d%%</string>

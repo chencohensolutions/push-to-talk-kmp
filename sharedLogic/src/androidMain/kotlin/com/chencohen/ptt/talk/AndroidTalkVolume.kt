@@ -3,6 +3,7 @@ package com.chencohen.ptt.talk
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.util.Log
 
@@ -72,6 +73,26 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
         val max = audio.getStreamMaxVolume(stream)
         if (max <= 0) null else audio.getStreamVolume(stream).toDouble() / max
     }.getOrNull()
+
+    /**
+     * Android's own answer for the sound talk plays as (Play voice on). The earpiece counts as the loudspeaker: talk on
+     * the call volume is put there (CallSpeaker). Bluetooth media (A2DP) may be headphones, a speaker or a car.
+     */
+    override fun route(): TalkRoute = runCatching {
+        val usage = when (TalkAudio.output()) {
+            TalkOutput.CALL -> AudioAttributes.USAGE_VOICE_COMMUNICATION
+            TalkOutput.MEDIA -> AudioAttributes.USAGE_MEDIA
+            TalkOutput.ASSISTANT -> AudioAttributes.USAGE_ASSISTANT
+        }
+        val attributes = AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        when (audio.getAudioDevicesForAttributes(attributes).firstOrNull()?.type) {
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> TalkRoute.SPEAKER
+            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID -> TalkRoute.HEADPHONES
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_SPEAKER -> TalkRoute.BLUETOOTH
+            else -> TalkRoute.UNKNOWN
+        }
+    }.getOrDefault(TalkRoute.UNKNOWN)
 
     /**
      * For an urgent push (TalkLoudness.urgent): the stream talk plays on, unless it is the assistant's (Android lets no
