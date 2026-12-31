@@ -144,6 +144,8 @@ class PictureGroupsTest {
         assertEquals(2.2f, shape(5_000, 500), "a panorama")
         assertEquals(0.5f, shape(500, 5_000), "a long screenshot")
         assertEquals(1f, shape(0, 0))
+        fun reel(w: Int, h: Int) = PictureGroups.reelShape(pic("a", 0).copy(width = w, height = h))
+        assertEquals(listOf(1.5f, 2.5f, 0.4f, 1f), listOf(reel(300, 200), reel(5_000, 500), reel(500, 5_000), reel(0, 0)))
     }
 
     @Test

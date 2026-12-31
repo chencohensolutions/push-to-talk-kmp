@@ -266,6 +266,9 @@ internal fun replyThumb(message: TextMessage, item: String, preview: suspend (St
     return bitmap
 }
 
+/** [one]'s small preview, when it is kept already. */
+internal fun keptThumb(message: TextMessage, one: com.chencohen.ptt.messaging.AttachmentContent): ImageBitmap? = thumbs.get(thumbKey(message, one, THUMB_SIDE))
+
 private fun thumbKey(message: TextMessage, one: com.chencohen.ptt.messaging.AttachmentContent, side: Int) = message.id + "/" + one.id + "@" + side
 
 /** The tiny picture's size in a thread's later part (the prefetcher loads it at this size, as the part asks for it). */

@@ -121,6 +121,12 @@ object PictureGroups {
     fun smallShape(item: AttachmentContent): Float =
         if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(SMALL_NARROWEST, SMALL_WIDEST) else 1f
 
+    /** The same in the viewer's reel, which is higher and bears more (Journal's reel). */
+    fun reelShape(item: AttachmentContent): Float =
+        if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(REEL_NARROWEST, REEL_WIDEST) else 1f
+
+    private const val REEL_NARROWEST = 0.4f
+    private const val REEL_WIDEST = 2.5f
     private const val SMALL_NARROWEST = 0.5f
     private const val SMALL_WIDEST = 2.2f
 

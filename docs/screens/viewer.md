@@ -18,12 +18,23 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   have it too; one that is square anyway, cropped by hand or a live film doesn't. The viewer itself always shows all of it.
 - **All of the message, small** (2026-12-31, hen: "when opening an image in a message show the strip of every images or videos in the message";
   `ViewerStrip`). With two or more pictures and videos, a strip of all of them, in their order, whichever group they are in, is at the bottom of the bars
-  over their shade, under a video's controls; the original's pill moves up clear of it. It is the chat's strip
-  ([conversation.md](conversation.md), "The strip"): 52 dp high, each as wide as its own shape, in full colour, a reel under a thin white ring that
-  stays in the middle of the screen (2026-12-31, hen: "makes the selected image at the middle of the screen and swiping will move the reel below the
-  rectangle, when release the swipe the strip should snap as the selected image in the middle"). A swipe of the big picture moves the reel with the finger; a finger on
-  the reel moves it alone, and let go it snaps to the nearest one, which the viewer then shows. A tap glides one to the middle and shows it. A video has a small play mark. It hides and
-  shows with the bars, and is faint while a finger is on the video's bar. Test tags: `viewer-strip`, `viewer-small-<item>`.
+  over their shade, under a video's controls; the original's pill moves up clear of it. It hides and shows with the bars, and is faint while a finger is on the
+  video's bar. Test tags: `viewer-strip`, `viewer-small-<item>`.
+  - *It looks as Journal's reel* (2026-12-31, hen: "in image view show the thumbnails bigger. get the ui from journal, also show Indication which is
+    video"; Journal's `SetReel`): 76 dp high, each as wide as its own shape between 0.4 and 2.5 times that, 3 dp apart, 4 dp corners, a white outline of 2 dp on the
+    edge of the one shown. A video has ▶ and its length in its corner ("0:12"; only ▶ on a very narrow one, or when the length isn't known). Unlike Journal's, the others aren't faded (hen: "don't show
+    the thumbnail transparent, show them true colors") and there is a dark shade behind it.
+  - *The outline stays in the middle of the screen* and the reel moves under it (2026-12-31, hen: "makes the selected image at the middle of the screen and swiping
+    will move the reel below the rectangle, when release the swipe the strip should snap as the selected image in the middle"; the chat's rules, [conversation.md](conversation.md),
+    "It is a reel under the ring"). A swipe of the big picture moves it with the finger. A tap glides one to the middle and shows it.
+  - *A finger on the reel changes the big picture as it goes* (2026-12-31, hen: "the images should change while swiping the reel"): the one under the outline is
+    shown at once, with a tick, through the fling too, and it snaps to the nearest one at the end. Those that pass show their preview (the small one until that is
+    read): no original is asked for or decoded, a video shows its first frame with no player, and the chat under it turns, once the reel rests.
+    A video that was playing goes on until it is left.
+  - *The big picture makes room for it* (Journal's): while the bars show, one that fits between the top bar and the reel is centred there, and it glides back to the middle of
+    the screen as they hide. One that fills more, a zoomed one and a live film stay where they are.
+  - *On its side*, the reel is a column at the screen's end (Journal's), 88 dp wide in a room of 100, dragged up and down; the picture, the top bar and a video's controls keep
+    clear of it. A film being watched live has no reel there: its comments and Push have the place.
 - **A film of Film live** plays from now or from anywhere since its start: [film.md](film.md).
 - **The preview at once, then the original.** The preview this phone shows in the chat is drawn first. The untouched
   original is asked for quietly (`MessagingController.openOriginal`): on the phone that shared it, it is read from where
