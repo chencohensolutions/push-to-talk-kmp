@@ -2,6 +2,8 @@ package com.chencohen.ptt.messaging
 
 import com.chencohen.ptt.messaging.MessageBar.End
 import com.chencohen.ptt.messaging.MessageBar.Entry
+import com.chencohen.ptt.messaging.MessageBar.Group
+import com.chencohen.ptt.messaging.MessageBar.TrayRow
 import com.chencohen.ptt.messaging.MessageBar.Written
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,10 +76,22 @@ class MessageBarTest {
         assertEquals(1f, MessageBar.flown(1f))
     }
 
+    private fun tray(attach: Boolean = true, camera: Boolean = true, film: Boolean = true, location: Boolean = true, faces: Boolean = true) = MessageBar.tray(attach, camera, film, location, faces)
+
     @Test
-    fun theTrayHoldsWhatTheChatCanSendInItsOrder() {
-        assertEquals(listOf(Entry.GALLERY, Entry.CAMERA, Entry.SERIES, Entry.FILM, Entry.FILE, Entry.LOCATION, Entry.FACE), MessageBar.tray(attach = true, camera = true, film = true, location = true, faces = true))
-        assertEquals(listOf(Entry.GALLERY, Entry.FILE), MessageBar.tray(attach = true, camera = false, film = false, location = false, faces = false))
-        assertEquals(emptyList(), MessageBar.tray(attach = false, camera = true, film = true, location = true, faces = true))
+    fun theTrayHasWhatShootsAndUnderItWhatSends() {
+        val shoot = TrayRow(Group.SHOOT, listOf(Entry.CAMERA, Entry.SERIES, Entry.FILM))
+        val send = TrayRow(Group.SEND, listOf(Entry.GALLERY, Entry.FILE, Entry.LOCATION, Entry.FACE))
+        assertEquals(listOf(shoot, send), tray())
+        assertEquals(emptyList(), tray(attach = false))
+    }
+
+    @Test
+    fun whatTheChatCantDoIsLeftOutAndSoIsAnEmptyGroup() {
+        assertEquals(listOf(TrayRow(Group.SEND, listOf(Entry.GALLERY, Entry.FILE))), tray(camera = false, film = false, location = false, faces = false))
+        assertEquals(listOf(Entry.CAMERA), tray(film = false).first().entries)
+        assertEquals(listOf(Entry.SERIES, Entry.FILM), tray(camera = false).first().entries)
+        assertEquals(listOf(Entry.GALLERY, Entry.FILE, Entry.LOCATION), tray(faces = false).last().entries)
+        assertEquals(listOf(Entry.GALLERY, Entry.FILE, Entry.FACE), tray(location = false).last().entries)
     }
 }

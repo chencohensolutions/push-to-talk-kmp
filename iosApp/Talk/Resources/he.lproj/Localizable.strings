@@ -1132,6 +1132,10 @@
 "chat_attach_gallery" = "תמונות";
 "chat_attach_file" = "קובץ";
 "chat_attach_camera" = "מצלמה";
+"chat_attach_shoot" = "לצלם עכשיו";
+"chat_attach_send" = "לשלוח";
+"chat_attach_live" = "שידור חי";
+"chat_attach_face" = "פנים";
 "chat_camera_cant" = "אי אפשר לפתוח את המצלמה. צריך לבדוק שיש ל-Talk הרשאה להשתמש בה.";
 "chat_camera_not_saved" = "התמונה לא נשמרה.";
 "media_picture" = "תמונה";

@@ -172,9 +172,9 @@ The same paddings everywhere (32 dp).
 - **The writing pill** (2026-12-21, hen; conversation.md): the chat screen's writing box is a pill with rounded
   ends, its icons inside it, in the writing bubble's colours: the page's `Background`, dashed in my bubble's colour while
   resting, its solid outline and light tint while writing (hen the same day, after a solid `Raised` pill with no outline:
-  "i want the textbox to look like a bubble as before", "the colors"). +'s tray over it is a `Raised` card whose round buttons take four of
-  the chat colours (`ChatHuesDeep`: violet, pink, blue, green) with white icons, in both themes: the one place they are
-  not a chat's own colours.
+  "i want the textbox to look like a bubble as before", "the colors"). +'s tray over it is a `Raised` card: what shoots
+  is buttons filled with pink, orange (`ChatHuesDeep`) and Series' teal, white icons and words, in both themes; what sends is quiet tiles
+  (`OnBackground` at 6%) with only the icon coloured (violet, blue, Location's teal). The one place the chat colours are not a chat's own.
 
 ## Icons
 

@@ -887,10 +887,16 @@ the writing bubble's from before.
   middle between the pill and the screen's edge (2026-12-22, hen: "centered in the available space"; `besideFullBubble`),
   its badges as they were; with words in it, the pill gives way. Push's row under it isn't touched.
 - **+ opens a tray over the writing line** (`AttachTray`, `chat-attach-tray`), in place of the small menu: a rounded card
-  with **Gallery, Camera, Series, Film live, File, Location and Send one of your faces** in one row, each a round coloured button with its word under
-  it (`chat-attach-gallery`, `-camera`, `-series` ([series.md](series.md)), `-film`, `-file`, `-location` (sends where I am at once: [location.md](location.md)), `-face`; `MessageBar.tray`; Film live: [film.md](film.md), which takes the words in the box along as the message that goes with the film,
-  and gives them back when nothing was streamed). The colours are the chat colours' violet,
-  pink, orange, blue and green in the shade white reads on (`ChatHuesDeep`), and Location's teal, the same in both themes. While it is open + is
+  in two groups (hen, 2026-12-31, whose phone cut "Send one of your faces" at the end of one row of seven: "suggest better ux for the plus list", then of three mocks "C. Two groups: shoot now, send"), each under a
+  small muted heading:
+  - **Shoot now**, what opens a camera: **Camera, Series, Live** (`chat-attach-camera`, `-series` ([series.md](series.md)), `-film`), big buttons in a row, 64 dp high with 16 dp corners, each filled with its own colour, a white
+    icon over its bold name. Live is Film live ([film.md](film.md)), which takes the words in the box along as the message that goes with the film, and gives them back when nothing was streamed.
+  - **Send**, what sends something there already: **Photos, File, Location, Face** (`chat-attach-gallery`, `-file`, `-location` (sends where I am at once: [location.md](location.md)), `-face`), quiet tiles in a row, 48 dp high with
+    14 dp corners, a shade off the card, only the icon in its colour; Face's icon is my own face. TalkBack says "Film live" and "Send one of your faces" whole.
+
+  What can't be done in a chat isn't there and the rest of its row share the width; a group with nothing in it goes with its heading (`MessageBar.tray`). Shoot now's colours are the chat colours'
+  pink and orange in the shade white reads on (`ChatHuesDeep`) and Series' teal, the same in both themes; Send's are violet, blue and Location's teal, deep in light and bright in dark. It shows wherever the chat's
+  writing pill has its +: the chat, and the chat under the full map. The floating chat has no +. While it is open + is
   turned 45° into ✕ ("Close" to TalkBack). ✕, a touch on the chat, Back or a pick closes it. My faces open their own
   tray in its place; the two are never open together.
 - **On Send** the words leave the pill for their message (`SendFlight.pill`: from its corners, its outline
@@ -1389,7 +1395,7 @@ sent them; her app had gone to the back, or was killed, with the box open, so no
   bubble turns into its message. A later word of theirs opens it again.
 
 
-**The + button** (inside the writing pill at its start; its tray: "The writing pill and +'s tray"): Gallery picks
+**The + button** (inside the writing pill at its start; its tray: "The writing pill and +'s tray"): Photos picks
 pictures and videos in Android's photo picker, which asks "Include location info?" (it was Samsung's Gallery until
 2026-12-26, whose pictures come without their place; design.md, "Where it was taken"), File picks files (Open
 document, kept readable). What is picked is shared in this chat at once, and no permission is asked for.
@@ -1836,7 +1842,7 @@ wide pill that reaches the options button, with + inside it at its start; the op
 round (the bubble at the left, + right of it, the options button at the right). The bubble itself is as it was (a
 tail on it was tried and removed the same day, hen: "remove the bubble artifact, the text box should be like before"). The options button stays there whether Push shows or not, and with the keyboard up. The row under the
 line has only **Push**, in the middle of the screen; Hang up stays right of Push in calls, and Silence is left of it
-(since 2026-12-23; before, only in the drawer). +'s tray has **Gallery, Camera, File** and my faces (what my face's
+(since 2026-12-23; before, only in the drawer). +'s tray has the camera, photos, files and my faces (what my face's
 button did: the faces tray above). Where there is no + (the floating chat) my face's button stands in its place. The
 options button is the chat's own, on the Talk screen too since 2026-12-23, not in the floating chat. (2026-12-01 to
 12-04 the options button was at the far left of Push's row and + at the start of the writing line.)
