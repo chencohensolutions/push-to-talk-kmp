@@ -1246,7 +1246,8 @@ by deleting the message.
 **A tall one is a square** (2026-12-31, hen: "i think image should be seen as cropped to square in the messages by default unless its
 wider than square or it is manually cropped. sometimes when image or video is portrait mode it is too tall to grasp in one
 screen"; `media/ChatShape.kt`, shared). A picture or video taller than a square is drawn as a square, cut around its point of
-interest, or its middle. A square or a wider one keeps its shape (no wider than 3 to 1). One trimmed in crop and focus keeps the
+interest when its sender set one in crop and focus, else around its middle: the largest square there is (hen: "centered in the image or video as
+much bigger as can fit the image"); the app never sets a point by itself. A square or a wider one keeps its shape (no wider than 3 to 1). One trimmed in crop and focus keeps the
 shape it was given, tall too (no narrower than 0.4 to 1); a point of interest set with nothing trimmed only says what the square
 keeps. It is how each phone draws, nothing is sent, so messages from before are squares too. The same everywhere the
 chat shows one at the screen's width: alone, in a group's frame, in a thread's latest part, in an opened card and on the message's page. A
@@ -1267,10 +1268,13 @@ video plays in its place with its own controls), and nothing groups across messa
   around their point of interest, so nothing under it moves as it turns. A swipe turns to the next (mirrored in
   Hebrew), a tap opens the viewer. A swipe on it answers nothing: Reply is in the menu of its small picture. The words
   above the picture are the shown one's own.
-- **The strip**, in the bubble under it: small pictures, all 45 dp high and each as wide as its own shape (not the chat's square), between half
+- **The strip**, in the bubble under it: small pictures, all 52 dp high and each as wide as its own shape (not the chat's square), between half
   and 2.2 times that (`PictureGroups.smallShape`; 2026-12-31, hen: "the images thumbnails is fixed height with variable
-  width to respect the image aspect ratio"; 9 dp corners, 5 dp apart), the shown one with a white
-  edge, the others at 60%, a star on the main one, a small reply mark on those with replies. A tap shows that one. It scrolls when they
+  width to respect the image aspect ratio"; 9 dp corners). All in their full colours, the shown one with a 1.5 dp white ring 2 dp off it, nothing
+  drawn over it (2026-12-31, hen: "don't show the thumbnail transparent, show them true colors, the rounded border that indicates it is the
+  selected image should be slimmer. the thumbnail should be a little bigger. now the border is too pronounce even more than the image"; on a light
+  bubble the ring is in its words' colour, as white wouldn't show). Two other marks are built, for hen to choose: the shown one a quarter bigger, or a short bar
+  under it (`PictureMark`; `PICTURE_MARK` is the one in use, in the viewer's strip too). A star on the main one, a small reply mark on those with replies. A tap shows that one. It scrolls when they
   don't fit, and follows the big one; while it does, a swipe on it scrolls it instead of answering the message. Under it
   "3 photos · taken 16:02 – 16:04", so the time isn't said above the group again, only a place that changed.
 - **Holding a small one**: Reply (that picture), and on my own message Show first and, on any but the first, Split here (a new group starts with it). While messages are being selected a hold or a tap

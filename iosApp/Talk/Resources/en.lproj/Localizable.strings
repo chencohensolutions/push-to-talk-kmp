@@ -1152,6 +1152,7 @@
 "media_info" = "Info";
 "group_taken" = "taken %1$@";
 "group_photo_n" = "Photo %1$ld of %2$ld";
+"media_video_n" = "Video %1$ld of %2$ld";
 "media_show_first" = "Show first";
 "media_shows_first" = "Shows first";
 "media_first_done" = "Shown first for everyone";

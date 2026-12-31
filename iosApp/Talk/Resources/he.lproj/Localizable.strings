@@ -1151,6 +1151,7 @@
 "media_info" = "מידע";
 "group_taken" = "צולמו %1$@";
 "group_photo_n" = "תמונה %1$ld מתוך %2$ld";
+"media_video_n" = "סרטון %1$ld מתוך %2$ld";
 "media_show_first" = "להציג ראשונה";
 "media_shows_first" = "מוצגת ראשונה";
 "media_first_done" = "מוצגת ראשונה אצל כולם";

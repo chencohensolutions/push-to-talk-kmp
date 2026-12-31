@@ -414,6 +414,10 @@ internal fun MediaViewer(
         val videoPlayer = item?.let { players[it.id] }
         val film = item?.takeIf { it.live != null }
         val controls = (videoPlayer != null || film != null) && bar > 0f && !info
+        // Every picture and video of the message, small, at the bottom of the bars (2026-12-31, hen: "when opening an image in a
+        // message show the strip of every images or videos in the message").
+        val all = items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO }
+        val strip = all.size > 1 && bar > 0f && !info
         // The film's comments, the box to write one, and who pushes, over it while it is live (FilmWatch).
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         val screen = box?.takeIf { comments && film?.live?.endedAt == 0L && it.width > 0 && it.height > 0 }
@@ -447,10 +451,8 @@ internal fun MediaViewer(
                 Box(Modifier.graphicsLayer { alpha = p }) { push(pushShown && chrome) }
                 if (!controls) Box(Modifier.navigationBarsPadding())
             }
-            if (controls) Box(
-                Modifier.fillMaxWidth().deckShade { p * bar }
-                    .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
-            ) {
+            if (controls || strip) Column(Modifier.fillMaxWidth().deckShade { p * bar }.navigationBarsPadding().padding(top = 16.dp, bottom = 8.dp)) {
+            if (controls) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 val state = originals["${message.id}/${item.id}"]
                 val frames = rememberFrames(listOf(message.id, item.id, (state as? OriginalState.Ready)?.path, shownFilm)) { framesOf(context, message.id, item, state, shownFilm, streamClip) }
                 val shape = shapeOf(item)
@@ -469,9 +471,20 @@ internal fun MediaViewer(
                 if (film != null) FilmBar(message, film, videoPlayer, seeking, frames, shape, opened = { wayOpen = it }, touched = { touches++ }, controls = deck)
                 else deck(emptyList())
             }
+            // While a finger is on the video's bar it is as faint as the deck's buttons.
+            if (strip) ViewerStrip(
+                message, all, lit = all.indexOfFirst { it.id == items.getOrNull(pager.targetPage)?.id }, preview,
+                Modifier.padding(top = if (controls) 8.dp else 0.dp).graphicsLayer { alpha = 0.3f + 0.7f * top },
+            ) { at ->
+                touches++
+                val to = items.indexOfFirst { it.id == all[at].id }
+                // One beside it slides in; a farther one is there at once, or those between would be asked for as they pass.
+                scope.launch { if (kotlin.math.abs(to - pager.currentPage) == 1) pager.animateScrollToPage(to) else pager.scrollToPage(to) }
+            }
+            }
         }
         if (item != null && (bar > 0f || waiting) && !info && film?.live?.endedAt != 0L) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (film != null) 180.dp else if (videoPlayer != null) 140.dp else 24.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (if (film != null) 180.dp else if (videoPlayer != null) 140.dp else 24.dp) + if (strip) (STRIP_HIGH + 8.dp) * bar else 0.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
                 OriginalPill(item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) }, sender = sender)
             }
         }

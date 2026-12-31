@@ -1242,6 +1242,7 @@
     <string name="media_info">מידע</string>
     <string name="group_taken">צולמו %1$s</string>
     <string name="group_photo_n">תמונה %1$d מתוך %2$d</string>
+    <string name="media_video_n">סרטון %1$d מתוך %2$d</string>
     <string name="media_show_first">להציג ראשונה</string>
     <string name="media_shows_first">מוצגת ראשונה</string>
     <string name="media_first_done">מוצגת ראשונה אצל כולם</string>

@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.media
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -8,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -43,7 +47,13 @@ import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -54,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.PictureGroups
@@ -140,9 +151,94 @@ internal fun TurnedPicture(turning: Turning, ids: List<String>, ratio: Float, tu
     ) { picture(it) }
 }
 
-/** A small picture's height; its width is its own shape's (2026-12-31, hen: "fixed height with variable width to respect the image aspect ratio"). */
-private val SMALL = 45.dp
+/**
+ * A small picture's height; its width is its own shape's (2026-12-31, hen: "fixed height with variable width to respect the
+ * image aspect ratio"; then "the thumbnail should be a little bigger": it was 45).
+ */
+private val SMALL = 52.dp
 private val SMALL_SHAPE = RoundedCornerShape(9.dp)
+
+/**
+ * How a strip says which of its small pictures is the big one, never over a picture nor by dimming the others (2026-12-31,
+ * hen: "don't show the thumbnail transparent, show them true colors"; "the rounded border ... should be slimmer"; "suggest
+ * other ways to indicate the selected image").
+ */
+internal enum class PictureMark {
+    /** A thin ring round it, a little off it. */
+    RING,
+
+    /** A quarter bigger than the others. */
+    GROW,
+
+    /** A short bar under it. */
+    BAR;
+
+    /** The strip's height with it. */
+    val high: Dp get() = when (this) {
+        RING -> SMALL + side * 2
+        GROW -> SMALL * GROWN
+        BAR -> SMALL + 7.dp
+    }
+
+    /** Room at each side of a picture. */
+    val side: Dp get() = if (this == RING) RING_GAP + RING_LINE else 2.5.dp
+}
+
+/** The one in use, in the chat and in the viewer: change it here. */
+internal val PICTURE_MARK = PictureMark.RING
+
+private val RING_GAP = 2.dp
+private val RING_LINE = 1.5.dp
+private const val GROWN = 1.25f
+
+/** The mark on a bubble whose words are [ink]: white, but on a light bubble, where it wouldn't be seen, as the words. */
+private fun markOn(ink: Color) = if (ink.luminance() > 0.5f) Color.White else ink
+
+/** A small picture's place in a strip, as wide as its [shape], with [PICTURE_MARK] in [colour] while it is [lit]. */
+@Composable
+private fun MarkedPicture(lit: Boolean, shape: Float, colour: Color, modifier: Modifier, picture: @Composable BoxScope.() -> Unit) {
+    val on by animateFloatAsState(if (lit) 1f else 0f, tween(180), label = "mark")
+    val tall = if (PICTURE_MARK == PictureMark.GROW) SMALL * (1f + (GROWN - 1f) * on) else SMALL
+    Box(Modifier.height(PICTURE_MARK.high).padding(horizontal = PICTURE_MARK.side), contentAlignment = if (PICTURE_MARK == PictureMark.BAR) Alignment.TopCenter else Alignment.Center) {
+        val ring = if (PICTURE_MARK != PictureMark.RING) Modifier else Modifier.drawBehind {
+            if (on == 0f) return@drawBehind
+            val out = (RING_GAP + RING_LINE / 2).toPx()
+            drawRoundRect(
+                colour.copy(alpha = on), Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out),
+                CornerRadius(9.dp.toPx() + out), Stroke(RING_LINE.toPx()),
+            )
+        }
+        Box(Modifier.height(tall).width(tall * shape).then(ring).clip(SMALL_SHAPE).then(modifier), content = picture)
+        if (PICTURE_MARK == PictureMark.BAR) Box(Modifier.align(Alignment.BottomCenter).size(18.dp, 3.dp).alpha(on).background(colour, CircleShape))
+    }
+}
+
+/** A row of small pictures ([picture], by its place), the [lit] one kept in view with the one before it. [centred]: in the middle when they all fit. */
+@Composable
+private fun Strip(pictures: List<AttachmentContent>, lit: Int, list: LazyListState, modifier: Modifier, centred: Boolean, picture: @Composable (at: Int) -> Unit) {
+    LaunchedEffect(lit) {
+        if (lit < 0) return@LaunchedEffect
+        if (list.layoutInfo.totalItemsCount == 0) withFrameNanos { }
+        val info = list.layoutInfo
+        val whole = info.visibleItemsInfo.any { it.index == lit && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }
+        if (!whole) list.animateScrollToItem((lit - 1).coerceAtLeast(0))
+    }
+    LazyRow(
+        modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 9.dp),
+        horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start,
+    ) { items(pictures.size, key = { pictures[it].id }) { picture(it) } }
+}
+
+/** The viewer's strip: every picture and video of [message] in [pictures], the [lit] one on the screen; a tap goes to one ([show]). */
+@Composable
+internal fun ViewerStrip(message: TextMessage, pictures: List<AttachmentContent>, lit: Int, preview: suspend (messageId: String, itemId: String) -> ByteArray?, modifier: Modifier = Modifier, show: (at: Int) -> Unit) {
+    Strip(pictures, lit, rememberLazyListState(), modifier.testTag("viewer-strip"), centred = true) { at ->
+        SmallPicture(message, pictures[at], at, pictures.size, lit = at == lit, main = false, replied = false, ink = Color.White, preview = preview, show = { show(at) }, tag = "viewer-small")
+    }
+}
+
+/** The viewer's strip's height. */
+internal val STRIP_HIGH: Dp get() = PICTURE_MARK.high
 
 /** The small pictures of a group and its line ([line]), in the message's bubble under the big one. */
 @Composable
@@ -163,42 +259,32 @@ internal fun SmallPictures(
     val main = row.pictures?.let { it.main - it.first } ?: 0
     val lit = turning.lit(big).coerceIn(0, pictures.lastIndex)
     val list = rememberLazyListState()
-    // The lit one stays in view, with the one before it.
-    LaunchedEffect(lit) {
-        if (list.layoutInfo.totalItemsCount == 0) withFrameNanos { }
-        val info = list.layoutInfo
-        val whole = info.visibleItemsInfo.any { it.index == lit && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }
-        if (!whole) list.animateScrollToItem((lit - 1).coerceAtLeast(0))
-    }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
-        LazyRow(
-            Modifier.fillMaxWidth().testTag("group-strip")
-                .onGloballyPositioned { together.strip(it.takeIf { list.canScrollForward || list.canScrollBackward }) },
-            state = list, contentPadding = PaddingValues(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            items(pictures.size, key = { pictures[it].id }) { at ->
-                val item = pictures[at]
-                SmallPicture(
-                    message, item, at, pictures.size, lit = at == lit, main = at == main, replied = item.id in row.replied, preview = preview,
-                    show = {
-                        if (selecting && select != null) select()
-                        else {
-                            turning.byHand = false
-                            TurnedPictures.turn(row.key, item.id)
-                        }
-                    },
-                    select = select?.takeIf { selecting || together.reply == null && together.showFirst == null && together.split == null },
-                    reply = together.reply?.let { r -> { r(item.id) } },
-                    showFirst = together.showFirst?.takeIf { at != main }?.let { f -> { f(item.id) } },
-                    split = together.split?.takeIf { at > 0 }?.let { f -> { f(item.id) } },
-                )
-            }
+        Strip(
+            pictures, lit, list,
+            Modifier.testTag("group-strip").onGloballyPositioned { together.strip(it.takeIf { list.canScrollForward || list.canScrollBackward }) }, centred = false,
+        ) { at ->
+            val item = pictures[at]
+            SmallPicture(
+                message, item, at, pictures.size, lit = at == lit, main = at == main, replied = item.id in row.replied, ink = ink, preview = preview,
+                show = {
+                    if (selecting && select != null) select()
+                    else {
+                        turning.byHand = false
+                        TurnedPictures.turn(row.key, item.id)
+                    }
+                },
+                select = select?.takeIf { selecting || together.reply == null && together.showFirst == null && together.split == null },
+                reply = together.reply?.let { r -> { r(item.id) } },
+                showFirst = together.showFirst?.takeIf { at != main }?.let { f -> { f(item.id) } },
+                split = together.split?.takeIf { at > 0 }?.let { f -> { f(item.id) } },
+            )
         }
         Text(line, color = ink.copy(alpha = 0.7f), style = LibraryType.Tiny, maxLines = 1, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 5.dp))
     }
 }
 
-/** One small picture, as wide as its own shape: a tap makes it the big one, holding it offers Reply and, on my own message, Show first and Split here. */
+/** One small picture, as wide as its own shape, a play mark on a video: a tap makes it the big one, holding it offers Reply and, on my own message, Show first and Split here. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SmallPicture(
@@ -209,22 +295,26 @@ private fun SmallPicture(
     lit: Boolean,
     main: Boolean,
     replied: Boolean,
+    /** The words' colour where it lies. */
+    ink: Color,
     preview: suspend (messageId: String, itemId: String) -> ByteArray?,
     show: () -> Unit,
     /** Instead of the menu. */
-    select: (() -> Unit)?,
-    reply: (() -> Unit)?,
-    showFirst: (() -> Unit)?,
-    split: (() -> Unit)?,
+    select: (() -> Unit)? = null,
+    reply: (() -> Unit)? = null,
+    showFirst: (() -> Unit)? = null,
+    split: (() -> Unit)? = null,
+    tag: String = "group-small",
 ) {
     var menu by remember(item.id) { mutableStateOf(false) }
     val thumb = replyThumb(message, item.id, preview)
     val focus = item.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
-    val label = stringResource(R.string.group_photo_n, at + 1, of)
+    val label = stringResource(if (item.kind == MediaKind.VIDEO) R.string.media_video_n else R.string.group_photo_n, at + 1, of)
     val first = stringResource(R.string.media_shows_first)
-    Box(
-        Modifier.height(SMALL).width(SMALL * PictureGroups.smallShape(item)).clip(SMALL_SHAPE).testTag("group-small-${item.id}")
+    MarkedPicture(
+        lit, PictureGroups.smallShape(item), markOn(ink),
+        Modifier.testTag("$tag-${item.id}")
             .combinedClickable(onLongClick = { if (select != null) select() else if (reply != null || showFirst != null || split != null) menu = true }, onClick = show)
             .semantics {
                 contentDescription = label
@@ -232,10 +322,10 @@ private fun SmallPicture(
                 if (main) stateDescription = first
             },
     ) {
-        Box(Modifier.matchParentSize().alpha(if (lit) 1f else 0.6f).background(Color(0x33000000))) {
+        Box(Modifier.matchParentSize().background(Color(0x33000000))) {
             if (thumb != null) Image(thumb, null, Modifier.matchParentSize(), alignment = align, contentScale = ContentScale.Crop)
         }
-        if (lit) Box(Modifier.matchParentSize().border(2.5.dp, Color.White, SMALL_SHAPE))
+        if (item.kind == MediaKind.VIDEO) Mark(Modifier.align(Alignment.BottomStart)) { Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
         // The main one, and those with replies (seen under the big picture once turned to).
         if (main) Mark(Modifier.align(Alignment.TopStart).testTag("group-main")) { Icon(LibraryIcons.StarFilled, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
         if (replied) Mark(Modifier.align(Alignment.BottomEnd).testTag("group-replied-${item.id}")) { Icon(LibraryIcons.Reply, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
