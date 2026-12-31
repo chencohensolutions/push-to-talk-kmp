@@ -1290,12 +1290,16 @@ video plays in its place with its own controls), and nothing groups across messa
   width to respect the image aspect ratio"; 9 dp corners). All in their full colours, the shown one with a 1.5 dp white ring 2 dp off it, nothing
   drawn over it (2026-12-31, hen: "don't show the thumbnail transparent, show them true colors, the rounded border that indicates it is the
   selected image should be slimmer. the thumbnail should be a little bigger. now the border is too pronounce even more than the image"; on a light
-  bubble the ring is in its words' colour, as white wouldn't show). The ring is one shape over the strip (hen, the same day: "A, make the rectangle move with
-  animation to selected image, make shadow around all images"; `StripRing`, `RingPlace`): it goes with a finger that turns the big one, sliding between the two
-  small ones and taking the next one's width on the way, and glides there in 200 ms after a tap, wherever the strip is scrolled to. Each small picture has
-  a soft shadow all round it (6 dp, `softShade`), here, in the viewer's strip and in Group pictures. A star on the main one, a small reply mark on those with replies. A tap shows that one. It scrolls when they
-  don't fit, and follows the big one; while it does, a swipe on it scrolls it instead of answering the message. Under it
-  "3 photos · taken 16:02 – 16:04", so the time isn't said above the group again, only a place that changed.
+  bubble the ring is in its words' colour, as white wouldn't show). No shadow on them (2026-12-31, hen: "remove the shadow from thumbnails, it doesn't look like a shadow").
+  A star on the main one, a small reply mark on those with replies. Under it "3 photos · taken 16:02 – 16:04", so the time isn't said above the
+  group again, only a place that changed.
+- **It is a reel under the ring** (2026-12-31, hen: "makes the selected image at the middle of the screen and swiping will move the reel below the
+  rectangle, when release the swipe the strip should snap as the selected image in the middle"; `media/PictureReel.kt`, `ReelPlace`). The ring stays in the
+  strip's middle and the shown picture is under it, the first and the last too, and when there are few. The ring is as wide as what is under it,
+  turning from one's width into the next one's between them. A finger that turns the big one moves the reel with it, in the same
+  frame. A finger on the reel moves the reel alone; let go, or flung, the nearest one comes to the middle and the big one turns to it. A
+  tap glides one there in 200 ms and shows it. Mirrored in Hebrew. A sideways swipe that begins on the strip is always the
+  reel's and never answers the message, also with few pictures (`Together.strip` tells the message's swipe where it lies); while messages are being selected the reel stays still, as the big one does.
 - **Holding a small one**: Reply (that picture), and on my own message Show first and, on any but the first, Split here (a new group starts with it). While messages are being selected a hold or a tap
   selects.
 - **Its replies.** Only the shown picture's thread is under the group, whole: a grouped picture's thread doesn't fold
