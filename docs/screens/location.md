@@ -79,7 +79,7 @@ what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the stre
 
 hen, 2026-12-31: "i want to show a banner when any of the members is sharing and tap it will open the map to show all members
 on map"; of three designs, "a strip of the real map". While anyone in the chat shares live, me too and also when only I do,
-104 dp of map lie right under the header (`location-banner`), as wide as the screen, with a teal hairline under it.
+104 dp of map lie right under the header (`location-banner`), as wide as the screen, with a teal hairline under it and a soft shadow falling 10 dp over the chat (hen, 2026-12-31: "make a shadow below the map").
 
 - **On it** (`LocationBanner`): the face of everyone who shares, moving live, each with their accuracy circle; my own place as a dot
   while I don't share. Everyone is always in view, north up; it isn't moved by hand. A label at its bottom start: "3 sharing · Map", for
