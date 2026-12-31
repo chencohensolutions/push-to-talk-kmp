@@ -1192,7 +1192,7 @@ dark background (#0A1014, `LibraryPalette.onChatPage`, in the chat and the float
 bubble that touch the picture draw it, behind their words (`pictureShade`; `ChatRow.MediaItem.pictureAtTop`,
 `pictureAtEnd`), as each is a row of its own; an opened card's picture and a later part's cast it themselves
 (`castShade`). The line of a picture opened in place, a video's controls and
-the replies have it too where a picture follows them (2026-12-22, hen: "i don't see shadow above the video here"). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
+the replies have it too where a picture follows them (2026-12-22, hen: "i don't see shadow above the video here"). Where the first film's own strip ("Streamed live") is between the top line and it, only that strip has it (2026-12-31, hen: "the shadow is not when supposed to be": the top line drew one too, across the bubble's words). None between two pictures that touch, and none round a folded card's small picture. The pictures of the next eight messages in the scroll's direction
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are
@@ -1292,13 +1292,15 @@ video plays in its place with its own controls), and nothing groups across messa
   drawn over it (2026-12-31, hen: "don't show the thumbnail transparent, show them true colors, the rounded border that indicates it is the
   selected image should be slimmer. the thumbnail should be a little bigger. now the border is too pronounce even more than the image"; on a light
   bubble the ring is in its words' colour, as white wouldn't show). No shadow on them (2026-12-31, hen: "remove the shadow from thumbnails, it doesn't look like a shadow").
-  A star on the main one, a small reply mark on those with replies. Under it "3 photos · taken 16:02 – 16:04", so the time isn't said above the
+  A star on the main one, a small reply mark on those with replies; a video would have ▶ and its length, but a video is never in a group. Under it "3 photos · taken 16:02 – 16:04", so the time isn't said above the
   group again, only a place that changed.
 - **It is a reel under the ring** (2026-12-31, hen: "makes the selected image at the middle of the screen and swiping will move the reel below the
   rectangle, when release the swipe the strip should snap as the selected image in the middle"; `media/PictureReel.kt`, `ReelPlace`). The ring stays in the
   strip's middle and the shown picture is under it, the first and the last too, and when there are few. The ring is as wide as what is under it,
   turning from one's width into the next one's between them. A finger that turns the big one moves the reel with it, in the same
-  frame. A finger on the reel moves the reel alone; let go, or flung, the nearest one comes to the middle and the big one turns to it. A
+  frame. A finger on the reel changes the big one with it, at once, to whatever is under the ring, with a tick each time (2026-12-31, hen: "the images should
+  change while swiping the reel"; Journal's reel does the same); let go, or flung, the nearest one comes to the middle. Its words, its replies and
+  everything else under the group change once the reel rests, not for each that passes (`ReelPlace.byHand`, `rests`). A
   tap glides one there in 200 ms and shows it. Mirrored in Hebrew. A sideways swipe that begins on the strip is always the
   reel's and never answers the message, also with few pictures (`Together.strip` tells the message's swipe where it lies); while messages are being selected the reel stays still, as the big one does.
 - **Holding a small one**: Reply (that picture), and on my own message Show first and, on any but the first, Split here (a new group starts with it). While messages are being selected a hold or a tap

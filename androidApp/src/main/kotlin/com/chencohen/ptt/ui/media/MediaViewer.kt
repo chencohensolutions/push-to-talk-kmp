@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -147,15 +151,21 @@ internal fun MediaViewer(
         // this move, for mine) it heads for the whole picture instead, the two moves blending into one.
         shown.animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
     }
+    // The reel of small ones at the bottom goes with a finger on the big picture, and glides after a tap on a small one. A file isn't in it.
+    val fileAt = androidx.compose.runtime.rememberUpdatedState(items.indexOfFirst { it.kind == MediaKind.FILE })
+    val reel = remember(pager) { ReelPlace(pager) { fileAt.value } }
+    // While a finger moves the reel, and until it rests, the pictures only pass (2026-12-31, hen: "the images should change while
+    // swiping the reel"): no original is asked for or decoded, and no video gets a player; the one that played goes on until it is left.
+    val passing = reel.byHand
+    var rested by remember { androidx.compose.runtime.mutableIntStateOf(pager.currentPage) }
+    LaunchedEffect(passing, pager.currentPage) { if (!passing) rested = pager.currentPage else if (pager.currentPage != rested) rested = -1 }
     // The chat under it turns its group to the picture shown here, so closing goes back into it.
-    LaunchedEffect(pager.currentPage) {
+    LaunchedEffect(pager.currentPage, passing) {
+        if (passing) return@LaunchedEffect
         val now = items.getOrNull(pager.currentPage) ?: return@LaunchedEffect
         val together = PictureGroups.with(media.items, now.id) ?: return@LaunchedEffect
         TurnedPictures.turn(ChatRow.itemKey(message.id, media.items[together.first].id), now.id)
     }
-    // The reel of small ones at the bottom goes with a finger on the big picture, and glides after a tap on a small one. A file isn't in it.
-    val fileAt = androidx.compose.runtime.rememberUpdatedState(items.indexOfFirst { it.kind == MediaKind.FILE })
-    val reel = remember(pager) { ReelPlace(pager) { fileAt.value } }
     LaunchedEffect(reel) {
         pager.interactionSource.interactions.collect {
             if (it is androidx.compose.foundation.interaction.DragInteraction.Start) launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { reel.letGo() }
@@ -214,6 +224,16 @@ internal fun MediaViewer(
     // The comments over a live film: a tap on the film sends them away too.
     val overFilm = remember { arrayOfNulls<com.chencohen.ptt.ui.film.FilmTalk>(1) }
     val p = shown.value
+    // Every picture and video of the message, small (2026-12-31, hen: "when opening an image in a message show the strip of
+    // every images or videos in the message"): at the bottom, or on a screen lying on its side a column at its end (Journal's).
+    val all = items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO }
+    val side = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val pixels = androidx.compose.ui.platform.LocalDensity.current
+    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(pixels)
+    val navLow = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(pixels)
+    // Zoomed in, a picture doesn't make room for the reel.
+    val roomed by androidx.compose.animation.core.animateFloatAsState(if (zoomedNow) 0f else 1f, androidx.compose.animation.core.tween(200), label = "reel room")
     Box(Modifier.fillMaxSize().onGloballyPositioned { box = it.boundsInWindow() }.background(Color.Black.copy(alpha = p))) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { items[it].id }, userScrollEnabled = p >= 1f && !zoomedNow) { page ->
             val item = items[page]
@@ -221,8 +241,10 @@ internal fun MediaViewer(
             // A video someone sent plays its preview, and its original comes on Original, unless Settings › Storage
             // says at once (2026-11-28, hen: "play video preview in video screen, add button to force requesting the
             // original video"). Mine, on this phone, opens as it is.
-            // A live film's comes once the film is over and whole.
-            LaunchedEffect(item.id, item.sha256.isEmpty()) { if (item.live != null && item.sha256.isEmpty()) return@LaunchedEffect; if (item.kind != MediaKind.VIDEO || videosAtOnce || message.outgoing || item.clip == null) open(message.id, item.id) }
+            // A live film's comes once the film is over and whole. One the reel only passes isn't asked for until it rests there.
+            var wanted by remember(item.id) { mutableStateOf(!passing) }
+            androidx.compose.runtime.SideEffect { if (!passing) wanted = true }
+            LaunchedEffect(item.id, item.sha256.isEmpty(), wanted) { if (!wanted) return@LaunchedEffect; if (item.live != null && item.sha256.isEmpty()) return@LaunchedEffect; if (item.kind != MediaKind.VIDEO || videosAtOnce || message.outgoing || item.clip == null) open(message.id, item.id) }
             val current = page == pager.currentPage
             // While it flies, only the visible part of the picture's place in the chat shows, so a part scrolled out
             // under the header does not fly over it (2026-12-03, hen: a picture partly scrolled out opened from its
@@ -255,6 +277,22 @@ internal fun MediaViewer(
                 val ratio = if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else 1f
                 val fitW = minOf(size.width, size.height * ratio)
                 val fitH = fitW / ratio
+                // It makes room for the reel while the bars are there, when it fits in what that leaves (Journal's); a live film
+                // stays, as what is over it is placed by it.
+                var asideX = 0f
+                var asideY = 0f
+                if (all.size > 1 && item.live == null && item.kind != MediaKind.FILE) {
+                    val part = crop?.let { it.keptWidth.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE to it.kept.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE }
+                    val filling = part?.let { (w, h) -> minOf(size.width / (fitW * w), size.height / (fitH * h)) } ?: 1f
+                    val on = bar * roomed
+                    if (side) {
+                        val wide = maxOf(fitW, part?.let { filling * fitW * it.first } ?: 0f)
+                        asideX = com.chencohen.ptt.media.PictureReel.aside(wide, size.width, 0f, REEL_SIDE.toPx()) * on * if (rtl) -1 else 1
+                    } else {
+                        val high = maxOf(fitH, part?.let { filling * fitH * it.second } ?: 0f)
+                        asideY = com.chencohen.ptt.media.PictureReel.aside(high, size.height, statusTop + 64.dp.toPx(), navLow + (REEL_HIGH + 8.dp).toPx()) * on
+                    }
+                }
                 // A cropped picture shows its kept part until the whole original is here, then opens out above and
                 // below it (2026-11-28, hen: "make expanding animation when full image arrives"); [open] 0: the crop.
                 fun clipTo(open: Float) {
@@ -284,6 +322,8 @@ internal fun MediaViewer(
                 if (crop == null) {
                     if (chat == null) {
                         alpha = if (from == null && current) p else 1f
+                        translationX = asideX
+                        translationY = asideY
                         clip = false
                         return@graphicsLayer
                     }
@@ -291,8 +331,8 @@ internal fun MediaViewer(
                     fun lerp(a: Float, b: Float) = a + (b - a) * at
                     scaleX = lerp(chat.width / fitW, 1f)
                     scaleY = lerp(chat.height / fitH, 1f)
-                    translationX = lerp(chat.center.x - centre.x, 0f)
-                    translationY = lerp(chat.center.y - centre.y, 0f)
+                    translationX = lerp(chat.center.x - centre.x, asideX)
+                    translationY = lerp(chat.center.y - centre.y, asideY)
                     clip = false
                     return@graphicsLayer
                 }
@@ -308,8 +348,8 @@ internal fun MediaViewer(
                 val cropScale = minOf(size.width / (fitW * across), size.height / (fitH * kept))
                 // Where it rests now: its crop filling the screen, or the whole picture fitted, or between.
                 val restScale = cropScale + (1f - cropScale) * unfolded
-                val restY = -cropScale * keptShift * (1f - unfolded)
-                val restX = -cropScale * keptShiftX * (1f - unfolded)
+                val restY = asideY - cropScale * keptShift * (1f - unfolded)
+                val restX = asideX - cropScale * keptShiftX * (1f - unfolded)
                 if (chat == null) {
                     alpha = if (from == null && current) p else 1f
                     scaleX = restScale
@@ -329,7 +369,7 @@ internal fun MediaViewer(
                 translationY = lerp(chat.center.y - centre.y - start * keptShift, restY)
                 clipTo(minOf(at, unfolded))
             }) {
-                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, fetchClip = fetchClip, streamClip = streamClip, muted = muted, active = current, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { overFilm[0]?.let { t -> if (t.writing) { t.stopWriting(); return@ItemPage }; t.change { pictureTapped(it) } }; chrome = !chrome }, whole = {
+                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, fetchClip = fetchClip, streamClip = streamClip, muted = muted, active = current && (!passing || page == rested), passed = !wanted, onPlayer = { player -> if (player != null) players[item.id] = player else players.remove(item.id) }, tap = { overFilm[0]?.let { t -> if (t.writing) { t.stopWriting(); return@ItemPage }; t.change { pictureTapped(it) } }; chrome = !chrome }, whole = {
                     zoomScope.launch {
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }
@@ -342,8 +382,8 @@ internal fun MediaViewer(
         // the bar, it waits or stands, or something is open over it, and never for who hears the screen read out.
         val shownPlayer = item?.let { players[it.id] }
         val shownFilm = item?.takeIf { it.live != null && shownPlayer == null }?.let { FilmPlays.of(filmKey(message, it)) }
-        LaunchedEffect(chrome, item?.id, shownPlayer, shownFilm, seeking.held, wayOpen, info, touches) {
-            if (!chrome || seeking.held || wayOpen || info || shownPlayer == null && shownFilm == null) return@LaunchedEffect
+        LaunchedEffect(chrome, item?.id, shownPlayer, shownFilm, seeking.held, wayOpen, info, touches, passing) {
+            if (passing || !chrome || seeking.held || wayOpen || info || shownPlayer == null && shownFilm == null) return@LaunchedEffect
             if (context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) return@LaunchedEffect
             var still = 0L
             while (still < BARS_MS) {
@@ -360,7 +400,7 @@ internal fun MediaViewer(
         val top by androidx.compose.animation.core.animateFloatAsState(if (seeking.held) 0f else 1f, androidx.compose.animation.core.tween(120), label = "viewer top")
         if (bar > 0f) Row(
             Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar * top }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent)))
-                .statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
+                .statusBarsPadding().padding(start = 4.dp, end = if (side && all.size > 1) REEL_SIDE else 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = ::close), contentAlignment = Alignment.Center) {
@@ -433,9 +473,6 @@ internal fun MediaViewer(
         val videoPlayer = item?.let { players[it.id] }
         val film = item?.takeIf { it.live != null }
         val controls = (videoPlayer != null || film != null) && bar > 0f && !info
-        // Every picture and video of the message, small, at the bottom of the bars (2026-12-31, hen: "when opening an image in a
-        // message show the strip of every images or videos in the message").
-        val all = items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO }
         val strip = all.size > 1 && bar > 0f && !info
         // The film's comments, the box to write one, and who pushes, over it while it is live (FilmWatch).
         val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -456,6 +493,15 @@ internal fun MediaViewer(
             com.chencohen.ptt.ui.film.OnFilm.watched = message.user
             onDispose { com.chencohen.ptt.ui.film.OnFilm.watched = null }
         }
+        val lit = all.indexOfFirst { it.id == items.getOrNull(pager.targetPage)?.id }
+        val showSmall = { at: Int ->
+            touches++
+            val to = items.indexOfFirst { it.id == all[at].id }
+            // One beside it slides in; a farther one is there at once, or those between would be asked for as they pass.
+            scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { reel.goTo(at) }
+            scope.launch { if (kotlin.math.abs(to - pager.currentPage) == 1) pager.animateScrollToPage(to) else pager.scrollToPage(to) }
+            Unit
+        }
         // While a comment is written the keyboard has the bottom.
         val writing = talk?.writing == true
         // A finger on the bar has its picture where Push is.
@@ -470,7 +516,7 @@ internal fun MediaViewer(
                 Box(Modifier.graphicsLayer { alpha = p }) { push(pushShown && chrome) }
                 if (!controls) Box(Modifier.navigationBarsPadding())
             }
-            if (controls || strip) Column(Modifier.fillMaxWidth().deckShade { p * bar }.navigationBarsPadding().padding(top = 16.dp, bottom = 8.dp)) {
+            if (controls || strip && !side) Column(Modifier.fillMaxWidth().deckShade { p * bar }.navigationBarsPadding().padding(top = 16.dp, bottom = 8.dp, end = if (strip && side) REEL_SIDE else 0.dp)) {
             if (controls) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 val state = originals["${message.id}/${item.id}"]
                 val frames = rememberFrames(listOf(message.id, item.id, (state as? OriginalState.Ready)?.path, shownFilm)) { framesOf(context, message.id, item, state, shownFilm, streamClip) }
@@ -491,20 +537,17 @@ internal fun MediaViewer(
                 else deck(emptyList())
             }
             // While a finger is on the video's bar it is as faint as the deck's buttons.
-            if (strip) ViewerStrip(
-                message, all, lit = all.indexOfFirst { it.id == items.getOrNull(pager.targetPage)?.id },
-                reel, preview, Modifier.padding(top = if (controls) 8.dp else 0.dp).graphicsLayer { alpha = 0.3f + 0.7f * top }, held = { touches++ },
-            ) { at ->
-                touches++
-                val to = items.indexOfFirst { it.id == all[at].id }
-                // One beside it slides in; a farther one is there at once, or those between would be asked for as they pass.
-                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { reel.goTo(at) }
-                scope.launch { if (kotlin.math.abs(to - pager.currentPage) == 1) pager.animateScrollToPage(to) else pager.scrollToPage(to) }
-            }
+            if (strip && !side) ViewerStrip(message, all, lit, reel, preview, Modifier.padding(top = if (controls) 8.dp else 0.dp).graphicsLayer { alpha = 0.3f + 0.7f * top }, show = showSmall)
             }
         }
+        // Lying on its side: a column at the end, but for a live film being watched, whose comments and Push have that place.
+        if (strip && side && (screen == null || passing)) Box(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().graphicsLayer { alpha = p * bar * (0.3f + 0.7f * top) }
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(if (rtl) listOf(Color(0x99000000), Color.Transparent) else listOf(Color.Transparent, Color(0x99000000))))
+                .statusBarsPadding().navigationBarsPadding(),
+        ) { ViewerStrip(message, all, lit, reel, preview, side = true, show = showSmall) }
         if (item != null && (bar > 0f || waiting) && !info && film?.live?.endedAt != 0L) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (if (film != null) 180.dp else if (videoPlayer != null) 140.dp else 24.dp) + if (strip) (STRIP_HIGH + 8.dp) * bar else 0.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (if (film != null) 180.dp else if (videoPlayer != null) 140.dp else 24.dp) + if (strip && !side) (REEL_HIGH + 8.dp) * bar else 0.dp).graphicsLayer { alpha = p * if (waiting) 1f else bar }) {
                 OriginalPill(item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) }, sender = sender)
             }
         }
@@ -601,15 +644,19 @@ private fun ItemPage(
     muted: Boolean = false,
     /** The page shown: only it has a player (2026-12-11: two players' buffers ran the app out of memory). */
     active: Boolean = true,
+    /** The reel only passes it so far: its small preview, nothing heavier. */
+    passed: Boolean = false,
     onPlayer: (androidx.media3.common.Player?) -> Unit = {},
     tap: () -> Unit,
     whole: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val ready = state as? OriginalState.Ready
-    // The picture the chat drew, at once (so it is there as it flies in), else the preview read.
-    val small by produceState<Bitmap?>(drawnPicture(message.id, item), message.id, item.id, item.previews.firstOrNull()?.blob) {
+    // The picture the chat drew, at once (so it is there as it flies in), else the preview read, the reel's small one until then.
+    val small by produceState<Bitmap?>(drawnPicture(message.id, item) ?: com.chencohen.ptt.ui.contacts.keptThumb(message, item)?.asAndroidBitmap(), message.id, item.id, item.previews.firstOrNull()?.blob) {
         drawnPicture(message.id, item)?.let { value = it; return@produceState }
+        // A quick reel is gone before it is worth decoding.
+        if (passed) kotlinx.coroutines.delay(80)
         val bytes = preview(message.id, item.id) ?: return@produceState
         value = withContext(Dispatchers.Default) {
             com.chencohen.ptt.media.PreviewPicture.decode(bytes)
@@ -664,8 +711,8 @@ private fun ItemPage(
             }) { MediaItem.Builder().setUri("talk://clip/$blob").setCustomCacheKey("clip:$blob").build() }
         }
         item.kind == MediaKind.IMAGE -> {
-            val full by produceState<Bitmap?>(null, ready?.path) {
-                val path = ready?.path ?: return@produceState
+            val full by produceState<Bitmap?>(null, ready?.path, passed) {
+                val path = ready?.path?.takeIf { !passed } ?: return@produceState
                 // At the screen's size, so it is quick (2026-11-28, hen: "why it takes a little time to open the image?"):
                 // zooming in decodes it again, sharper.
                 val side = minOf(OPEN_SIDE, context.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) })

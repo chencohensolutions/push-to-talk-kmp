@@ -80,7 +80,19 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.chencohen.ptt.util.Elapsed
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.PictureGroups
 import com.chencohen.ptt.media.PictureReel
@@ -141,8 +153,8 @@ internal class Turning(val pager: PagerState) {
     /** Where the strip's reel is. */
     val reel = ReelPlace(pager)
 
-    /** The place whose small picture is lit: under the finger, the one it would stop at; else [big]. */
-    fun lit(big: Int): Int = if (!byHand) big else if (pager.isScrollInProgress) pager.targetPage else pager.currentPage
+    /** The place whose small picture is lit: under the finger, the one it would stop at; the reel's while that is moved; else [big]. */
+    fun lit(big: Int): Int = if (reel.byHand) pager.currentPage else if (!byHand) big else if (pager.isScrollInProgress) pager.targetPage else pager.currentPage
 }
 
 /** The turning of the group [key] of [ids], whose big picture is at [big]. */
@@ -163,6 +175,10 @@ internal fun rememberTurning(key: String, ids: List<String>, big: Int): Turning 
         snapshotFlow { turning.pager.isScrollInProgress }.collect { moving ->
             if (!moving && turning.byHand) idsNow.value.getOrNull(turning.pager.currentPage)?.let { TurnedPictures.turn(key, it) }
         }
+    }
+    // The reel came to rest: the one under the ring is the big one. Those that passed weren't, so only their pictures showed.
+    LaunchedEffect(turning) {
+        snapshotFlow { turning.reel.rests }.drop(1).collect { idsNow.value.getOrNull(turning.pager.currentPage)?.let { TurnedPictures.turn(key, it) } }
     }
     val scope = rememberCoroutineScope()
     // Turned from elsewhere (a small one tapped, the viewer, a jump): it goes there. A finger on it wins.
@@ -191,22 +207,39 @@ internal fun TurnedPicture(turning: Turning, ids: List<String>, ratio: Float, tu
  * image aspect ratio"; then "the thumbnail should be a little bigger": it was 45).
  */
 private val SMALL = 52.dp
-private val SMALL_SHAPE = RoundedCornerShape(9.dp)
 
-/** The ring round the big one's small picture: how far off it, and its line. */
-private val RING_GAP = 2.dp
-private val RING_LINE = 1.5.dp
+/**
+ * How a strip looks: its pictures [thick] across it, each as long as its own shape ([shapeOf]); [along], the room at each end of
+ * one, and [across], over and under it; its [corner]; the ring's [line], its outer edge [out] of the picture. [vertical]: a column.
+ */
+private class StripLook(
+    val thick: Dp, val along: Dp, val across: Dp, val corner: Dp, val line: Dp, val out: Dp, val vertical: Boolean = false,
+    val shapeOf: (AttachmentContent) -> Float,
+) {
+    val high: Dp get() = thick + across * 2
+    fun long(item: AttachmentContent): Dp = if (vertical) thick / shapeOf(item) else thick * shapeOf(item)
+    fun wide(item: AttachmentContent): Dp = if (vertical) thick else long(item)
+}
 
-/** Room all round a small picture: the ring's. */
-private val SIDE = RING_GAP + RING_LINE
+/** The chat's: a ring of 1.5 dp, 2 dp off its picture (2026-12-31, hen chose "a thin ring"). */
+private val CHAT_LOOK = StripLook(SMALL, along = 3.5.dp, across = 3.5.dp, corner = 9.dp, line = 1.5.dp, out = 3.5.dp, shapeOf = PictureGroups::smallShape)
 
-/** A strip's height. */
-internal val STRIP_HIGH = SMALL + SIDE * 2
+/**
+ * The viewer's, Journal's reel (its SetReel; 2026-12-31, hen: "in image view show the thumbnails bigger. get the ui from journal"):
+ * 76 dp high, 3 dp apart, 4 dp corners, an outline of 2 dp on the picture's edge; lying on its side a column, 88 dp wide in 100.
+ */
+private val VIEWER_LOOK = StripLook(76.dp, along = 1.5.dp, across = 4.dp, corner = 4.dp, line = 2.dp, out = 0.dp, shapeOf = PictureGroups::reelShape)
+private val SIDE_LOOK = StripLook(88.dp, along = 1.5.dp, across = 6.dp, corner = 4.dp, line = 2.dp, out = 0.dp, vertical = true, shapeOf = PictureGroups::reelShape)
+
+/** The viewer's reel's height, and its width when it is a column. */
+internal val REEL_HIGH = VIEWER_LOOK.high
+internal val REEL_SIDE = SIDE_LOOK.high
 
 /**
  * Where a strip's reel is under its ring ([PictureReel]): with the big one as a finger turns it ([pager], whose page [without]
  * isn't in the strip; under 0: none); under a finger of its own ([drag], [settle]); or gliding to one the big one is sent to from
- * elsewhere ([goTo]), as the pager jumps over what is between. Read as the strip is placed and drawn, so nothing is composed again.
+ * elsewhere ([goTo]), as the pager jumps over what is between. While a finger has it, and until it rests after ([byHand]), the big
+ * one is turned to whatever is under the ring ([turnTo]). Read as the strip is placed and drawn, so nothing is composed again.
  */
 internal class ReelPlace(private val pager: PagerState, private val without: () -> Int = { -1 }) {
     /** The strip's pictures, as they are laid out. */
@@ -219,6 +252,14 @@ internal class ReelPlace(private val pager: PagerState, private val without: () 
     private var last = 0
     private var heading = -1
     private var held = false
+
+    /** From a drag of the reel until it rests after it: the reel picks the big one, which is only passing (Journal's). */
+    var byHand by mutableStateOf(false)
+        private set
+
+    /** How many times it came to rest so, or was let go by a finger on the big one: the one shown then is chosen. */
+    var rests by mutableIntStateOf(0)
+        private set
 
     private val paged: Float get() = PictureReel.skipping(pager.currentPage + pager.currentPageOffsetFraction, without())
 
@@ -237,6 +278,7 @@ internal class ReelPlace(private val pager: PagerState, private val without: () 
         val begins = !held
         if (begins) {
             held = true
+            byHand = true
             heading = -1
             take()
         }
@@ -244,25 +286,27 @@ internal class ReelPlace(private val pager: PagerState, private val without: () 
         return begins
     }
 
-    /** The finger let go of the reel, going [velocity] of its own offset a second: picture [to] comes to the middle. Then the big one is sent there. */
+    /** The finger let go of the reel, going [velocity] of its own offset a second: picture [to] comes to the middle, those on the way passing. */
     suspend fun settle(to: Int, velocity: Float) {
         held = false
-        glide(to) { from, end, at -> animate(from, end, velocity, spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.5f)) { v, _ -> at(v) } }
+        glide(to, turns = true) { from, end, at -> animate(from, end, velocity, spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.5f)) { v, _ -> at(v) } }
     }
 
     /** Picture [to] comes to the middle; call it before the pager is sent there, in a scope of its own. */
     suspend fun goTo(to: Int) {
         if (led != 0 && heading == to) return
         held = false
-        glide(to) { from, end, at -> animate(from, end, animationSpec = tween(200, easing = FastOutSlowInEasing)) { v, _ -> at(v) } }
+        byHand = false
+        glide(to, turns = false) { from, end, at -> animate(from, end, animationSpec = tween(200, easing = FastOutSlowInEasing)) { v, _ -> at(v) } }
     }
 
-    private suspend fun glide(to: Int, move: suspend (from: Float, end: Float, at: (Float) -> Unit) -> Unit) {
+    private suspend fun glide(to: Int, turns: Boolean, move: suspend (from: Float, end: Float, at: (Float) -> Unit) -> Unit) {
         if (reel.isEmpty) return
         heading = to
         val mine = take()
         try {
             move(own, reel.offset(to.toFloat())) { if (led == mine) own = it }
+            if (turns && led == mine) turnTo(to)
             // The big one may still be on its way, or not have left yet.
             withTimeoutOrNull(1_000) { snapshotFlow { led != mine || abs(paged - to) < 0.02f }.first { it } }
         } finally {
@@ -270,8 +314,29 @@ internal class ReelPlace(private val pager: PagerState, private val without: () 
         }
     }
 
-    /** A finger is on the big one: the reel is with it again, catching up if it was elsewhere. */
+    /** The big one becomes picture [at], at once; answers whether it was another. */
+    suspend fun turnTo(at: Int): Boolean {
+        val page = PictureReel.page(at, without())
+        if (pager.currentPage == page && abs(pager.currentPageOffsetFraction) < 0.001f) return false
+        try {
+            pager.scrollToPage(page)
+        } catch (stopped: CancellationException) {
+            // A finger on the big one stopped it: not the end of who asked.
+            if (!currentCoroutineContext().isActive) throw stopped
+            return false
+        }
+        return true
+    }
+
+    private fun rest() {
+        if (!byHand) return
+        byHand = false
+        rests++
+    }
+
+    /** It came to rest, or a finger is on the big one: the reel is with that again, catching up if it was elsewhere. */
     suspend fun letGo() {
+        rest()
         if (led == 0) return
         val behind = offset - reel.offset(paged)
         led = 0
@@ -288,6 +353,7 @@ internal class ReelPlace(private val pager: PagerState, private val without: () 
 
     /** The strip went, or can't be moved any more, perhaps under a finger: the reel is with the big one at once. */
     fun leave() {
+        rest()
         last++
         led = 0
         lag = 0f
@@ -299,66 +365,78 @@ internal class ReelPlace(private val pager: PagerState, private val without: () 
 /**
  * A reel of small pictures ([picture], by its place), all in their full colours, under a ring that stays in the middle (2026-12-31,
  * hen: "makes the selected image at the middle of the screen and swiping will move the reel below the rectangle"): [place] says
- * where it is. The ring is as wide as what is under it, a little off it and never over it: white, but on a light bubble, where
- * that wouldn't be seen, in its words' colour ([ink]). A finger moves the reel ([drags]; [held]: it began); let go, the nearest
- * one comes to the middle and is shown ([show]).
+ * where it is. The ring is as long as what is under it: white, but on a light bubble, where that wouldn't be seen, in its words'
+ * colour ([ink]). A finger moves the reel ([drags]; [held]: it began), and the big one changes with it, to the one under the ring,
+ * with a tick (2026-12-31, hen: "the images should change while swiping the reel"; as Journal's); let go, the nearest one comes to the middle.
  */
 @Composable
 private fun Strip(
-    pictures: List<AttachmentContent>, place: ReelPlace, ink: Color, modifier: Modifier, drags: Boolean,
-    show: (at: Int) -> Unit, held: () -> Unit = {}, picture: @Composable (at: Int) -> Unit,
+    pictures: List<AttachmentContent>, place: ReelPlace, look: StripLook, ink: Color, modifier: Modifier, drags: Boolean,
+    held: () -> Unit = {}, picture: @Composable (at: Int) -> Unit,
 ) {
     val density = LocalDensity.current
-    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val widths = remember(pictures, density) { with(density) { pictures.map { (SMALL * PictureGroups.smallShape(it)).roundToPx() + SIDE.roundToPx() * 2 } } }
+    val down = look.vertical
+    val mirrored = !down && LocalLayoutDirection.current == LayoutDirection.Rtl
+    val haptic = LocalHapticFeedback.current
+    val widths = remember(pictures, look, density) { with(density) { pictures.map { look.long(it).roundToPx() + look.along.roundToPx() * 2 } } }
     val reel = remember(place, widths) { PictureReel(widths).also { place.reel = it } }
     val scope = rememberCoroutineScope()
     val decay = rememberSplineBasedDecay<Float>()
-    val showNow by rememberUpdatedState(show)
     val heldNow by rememberUpdatedState(held)
     DisposableEffect(place, drags) { onDispose { place.leave() } }
+    LaunchedEffect(place, reel) {
+        snapshotFlow { if (place.byHand) reel.stop(place.offset) else -1 }.collect { at ->
+            if (at >= 0 && place.turnTo(at)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     val colour = if (ink.luminance() > 0.5f) Color.White else ink
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(STRIP_HIGH).clipToBounds()
+        modifier.then(if (down) Modifier.fillMaxHeight().width(look.high) else Modifier.fillMaxWidth().height(look.high)).clipToBounds()
             .draggable(
-                rememberDraggableState { by -> if (place.drag(by, mirrored)) heldNow() }, Orientation.Horizontal, enabled = drags,
+                rememberDraggableState { by -> if (place.drag(by, mirrored)) heldNow() }, if (down) Orientation.Vertical else Orientation.Horizontal, enabled = drags,
                 onDragStopped = { right ->
                     val velocity = if (mirrored) right else -right
                     val to = reel.stop(decay.calculateTargetValue(place.offset, velocity))
-                    // At once, so the big one being sent there finds the reel on its way.
                     scope.launch(start = CoroutineStart.UNDISPATCHED) { place.settle(to, velocity) }
-                    showNow(to)
                 },
             )
             .drawWithContent {
                 drawContent()
-                val line = RING_LINE.toPx()
-                val wide = reel.ring(place.place)
+                val line = look.line.toPx()
+                // The middle of its line, round the picture under it.
+                val out = look.out.toPx() - line / 2
+                val long = reel.ring(place.place) - look.along.toPx() * 2 + out * 2
+                val thick = look.thick.toPx() + out * 2
+                val ring = if (down) Size(thick, long) else Size(long, thick)
                 drawRoundRect(
-                    colour, Offset((size.width - wide + line) / 2, line / 2), Size(wide - line, size.height - line),
-                    CornerRadius((9.dp + RING_GAP).toPx() + line / 2), Stroke(line),
+                    colour, Offset((size.width - ring.width) / 2, (size.height - ring.height) / 2), ring,
+                    CornerRadius((look.corner.toPx() + out).coerceAtLeast(0f)), Stroke(line),
                 )
             },
     ) {
-        val room = constraints.maxWidth
+        val room = if (down) constraints.maxHeight else constraints.maxWidth
         // Those out of sight aren't made; half a strip more at each end, for a quick one.
         val seen by remember(place, reel, room) { derivedStateOf { reel.seen(place.offset, room, spare = room / 2) } }
         val shown = seen
         Layout({ for (at in shown) key(pictures[at].id) { Box { picture(at) } } }, Modifier.fillMaxSize()) { all, space ->
-            val placed = all.mapIndexed { i, one -> one.measure(Constraints.fixed(widths[shown.first + i], space.maxHeight)) }
+            val placed = all.mapIndexed { i, one -> widths[shown.first + i].let { long -> one.measure(if (down) Constraints.fixed(space.maxWidth, long) else Constraints.fixed(long, space.maxHeight)) } }
             layout(space.maxWidth, space.maxHeight) {
                 // Mirrored in Hebrew.
-                placed.forEachIndexed { i, one -> one.placeRelative(reel.begins(shown.first + i, place.offset, space.maxWidth).roundToInt(), 0) }
+                placed.forEachIndexed { i, one ->
+                    val begins = reel.begins(shown.first + i, place.offset, room).roundToInt()
+                    if (down) one.place(0, begins) else one.placeRelative(begins, 0)
+                }
             }
         }
     }
 }
 
-/** The viewer's strip: every picture and video of [message] in [pictures], the [lit] one on the screen, its reel at [place]; a tap goes to one, and so does letting go of the reel ([show]). */
+/** The viewer's strip: every picture and video of [message] in [pictures], the [lit] one on the screen, its reel at [place]; a tap goes to one ([show]). [side]: a column. */
 @Composable
-internal fun ViewerStrip(message: TextMessage, pictures: List<AttachmentContent>, lit: Int, place: ReelPlace, preview: suspend (messageId: String, itemId: String) -> ByteArray?, modifier: Modifier = Modifier, held: () -> Unit = {}, show: (at: Int) -> Unit) {
-    Strip(pictures, place, Color.White, modifier.testTag("viewer-strip"), drags = true, show = show, held = held) { at ->
-        SmallPicture(message, pictures[at], at, pictures.size, lit = at == lit, main = false, replied = false, preview = preview, show = { show(at) }, tag = "viewer-small")
+internal fun ViewerStrip(message: TextMessage, pictures: List<AttachmentContent>, lit: Int, place: ReelPlace, preview: suspend (messageId: String, itemId: String) -> ByteArray?, modifier: Modifier = Modifier, side: Boolean = false, show: (at: Int) -> Unit) {
+    val look = if (side) SIDE_LOOK else VIEWER_LOOK
+    Strip(pictures, place, look, Color.White, modifier.testTag("viewer-strip"), drags = true) { at ->
+        SmallPicture(message, pictures[at], look, at, pictures.size, lit = at == lit, main = false, replied = false, preview = preview, show = { show(at) }, tag = "viewer-small")
     }
 }
 
@@ -380,19 +458,25 @@ internal fun SmallPictures(
     val pictures = row.items
     val main = row.pictures?.let { it.main - it.first } ?: 0
     val lit = turning.lit(big).coerceIn(0, pictures.lastIndex)
+    val scope = rememberCoroutineScope()
     val turn = { at: Int ->
+        // One tapped while the reel still goes: both leave from where they are now.
+        if (turning.reel.byHand) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { turning.reel.goTo(at) }
+            scope.launch { turning.pager.animateScrollToPage(at) }
+        }
         turning.byHand = false
         TurnedPictures.turn(row.key, pictures[at].id)
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
         Strip(
-            pictures, turning.reel, ink, Modifier.testTag("group-strip").onGloballyPositioned { together.strip(it) },
+            pictures, turning.reel, CHAT_LOOK, ink, Modifier.testTag("group-strip").onGloballyPositioned { together.strip(it) },
             // While messages are being selected the big one doesn't turn either.
-            drags = !selecting, show = turn,
+            drags = !selecting, held = { turning.byHand = false },
         ) { at ->
             val item = pictures[at]
             SmallPicture(
-                message, item, at, pictures.size, lit = at == lit, main = at == main, replied = item.id in row.replied, preview = preview,
+                message, item, CHAT_LOOK, at, pictures.size, lit = at == lit, main = at == main, replied = item.id in row.replied, preview = preview,
                 show = { if (selecting && select != null) select() else turn(at) },
                 select = select?.takeIf { selecting || together.reply == null && together.showFirst == null && together.split == null },
                 reply = together.reply?.let { r -> { r(item.id) } },
@@ -410,6 +494,7 @@ internal fun SmallPictures(
 private fun SmallPicture(
     message: TextMessage,
     item: AttachmentContent,
+    look: StripLook,
     at: Int,
     of: Int,
     lit: Boolean,
@@ -431,7 +516,7 @@ private fun SmallPicture(
     val label = stringResource(if (item.kind == MediaKind.VIDEO) R.string.media_video_n else R.string.group_photo_n, at + 1, of)
     val first = stringResource(R.string.media_shows_first)
     Box(
-        Modifier.padding(SIDE).height(SMALL).width(SMALL * PictureGroups.smallShape(item)).clip(SMALL_SHAPE).testTag("$tag-${item.id}")
+        (if (look.vertical) Modifier.padding(horizontal = look.across, vertical = look.along) else Modifier.padding(horizontal = look.along, vertical = look.across)).fillMaxSize().clip(RoundedCornerShape(look.corner)).testTag("$tag-${item.id}")
             .combinedClickable(onLongClick = { if (select != null) select() else if (reply != null || showFirst != null || split != null) menu = true }, onClick = show)
             .semantics {
                 contentDescription = label
@@ -442,7 +527,7 @@ private fun SmallPicture(
         Box(Modifier.matchParentSize().background(Color(0x33000000))) {
             if (thumb != null) Image(thumb, null, Modifier.matchParentSize(), alignment = align, contentScale = ContentScale.Crop)
         }
-        if (item.kind == MediaKind.VIDEO) Mark(Modifier.align(Alignment.BottomStart)) { Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
+        if (item.kind == MediaKind.VIDEO) VideoMark(item.durationMs, look.wide(item), Modifier.align(Alignment.BottomStart))
         // The main one, and those with replies (seen under the big picture once turned to).
         if (main) Mark(Modifier.align(Alignment.TopStart).testTag("group-main")) { Icon(LibraryIcons.StarFilled, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
         if (replied) Mark(Modifier.align(Alignment.BottomEnd).testTag("group-replied-${item.id}")) { Icon(LibraryIcons.Reply, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
@@ -467,6 +552,18 @@ private fun SmallPicture(
 @Composable
 private fun Mark(modifier: Modifier, content: @Composable () -> Unit) {
     Box(modifier.padding(3.dp).size(17.dp).background(Color(0xB3000000), CircleShape), contentAlignment = Alignment.Center) { content() }
+}
+
+/** On a small video [wide] wide (Journal's reel's): ▶ and its length ("0:12"), when that is known and there is room for it. */
+@Composable
+private fun VideoMark(lengthMs: Long, wide: Dp, modifier: Modifier) {
+    Row(
+        modifier.padding(2.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(3.dp)).padding(horizontal = 3.dp, vertical = 1.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(10.dp))
+        if (lengthMs > 0 && wide >= 48.dp) Text(Elapsed.long(lengthMs / 1000), color = Color.White, style = LibraryType.Tiny, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
 }
 
 /** The round link's size on a seam. */
@@ -521,7 +618,7 @@ internal fun GroupPictures(message: TextMessage, preview: suspend (messageId: St
                         val thumb = replyThumb(message, item.id, preview)
                         val focus = item.crop?.focusInCrop
                         if (thumb != null) Image(thumb, null, Modifier.matchParentSize(), alignment = if (focus == null) Alignment.Center else BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1), contentScale = ContentScale.Crop)
-                        if (item.kind == MediaKind.VIDEO) Mark(Modifier.align(Alignment.BottomEnd)) { Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(11.dp)) }
+                        if (item.kind == MediaKind.VIDEO) VideoMark(item.durationMs, 72.dp * PictureGroups.smallShape(item), Modifier.align(Alignment.BottomStart))
                         if (item.kind == MediaKind.FILE) Text(item.name, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 3, modifier = Modifier.padding(6.dp))
                     }
                 }
