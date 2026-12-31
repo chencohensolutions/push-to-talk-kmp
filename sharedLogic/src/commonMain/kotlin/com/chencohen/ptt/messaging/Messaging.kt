@@ -1957,6 +1957,9 @@ internal class Messaging(
     /** The words above item [itemId] of my message [messageId], set after sending (a quiet edit). */
     suspend fun setMediaText(messageId: String, itemId: String, text: String): Boolean = media.setText(messageId, itemId, text)
 
+    /** Picture [itemId] of my message [messageId] shows first in its group, for everyone (a quiet edit; MediaSharing.showFirst). */
+    suspend fun showFirst(messageId: String, itemId: String): Boolean = media.showFirst(messageId, itemId)
+
     /** Takes item [itemId] out of my message [messageId] for everyone (a message's last item: delete the message instead). */
     suspend fun removeMediaItem(messageId: String, itemId: String): Boolean = media.removeItem(messageId, itemId)
 

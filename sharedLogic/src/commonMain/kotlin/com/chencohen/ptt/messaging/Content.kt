@@ -416,6 +416,12 @@ data class AttachmentContent(
      * it is filmed, and this says how to watch it from anywhere. When it ends an [EditContent.item] says so.
      */
     @ProtoNumber(24) val live: LiveContent? = null,
+    /**
+     * When its sender chose it to show first among the pictures taken close to it (2026-12-31, hen: "choose the main image
+     * that will be shown"; PictureGroups), ms since 1970; 0: never. The latest chosen of a group is its main one. An
+     * [EditContent.item] carries it, which an older app takes for one that changes nothing.
+     */
+    @ProtoNumber(25) val mainAt: Long = 0,
 ) {
     /** The composition the previews on this phone show (null: the whole picture). */
     val drawnCrop: CropContent? get() = if (previewCrop != null) previewCrop.clean() else crop
@@ -441,7 +447,7 @@ data class AttachmentContent(
         takenAt == other.takenAt && takenOffsetMin == other.takenOffsetMin && latE7 == other.latE7 &&
         lonE7 == other.lonE7 && hasPlace == other.hasPlace && previews == other.previews && poster == other.poster &&
         originDevice == other.originDevice && thumb.contentEquals(other.thumb) && text == other.text &&
-        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live
+        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop && live == other.live && mainAt == other.mainAt
     override fun hashCode(): Int = id.hashCode()
 }
 

@@ -1225,6 +1225,14 @@
     <string name="media_text_above_hint">Text above this picture…</string>
     <string name="media_text_above">Write above this picture</string>
     <string name="media_info">Info</string>
+    <!-- Pictures taken close together, shown as one with a strip of small ones under it; %1$s: a time or two ("16:02 – 16:04"). -->
+    <string name="group_taken">taken %1$s</string>
+    <string name="group_photo_n">Photo %1$d of %2$d</string>
+    <!-- Makes this picture the one everyone sees first of them. -->
+    <string name="media_show_first">Show first</string>
+    <string name="media_shows_first">Shows first</string>
+    <string name="media_first_done">Shown first for everyone</string>
+    <string name="media_first_failed">The first picture didn\'t change: no network</string>
     <string name="media_crop">Crop and focus</string>
     <string name="crop_close">Close without changes</string>
     <string name="crop_done">Done</string>

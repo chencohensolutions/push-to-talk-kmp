@@ -1149,6 +1149,12 @@
 "media_text_above_hint" = "טקסט מעל התמונה…";
 "media_text_above" = "כתיבה מעל התמונה";
 "media_info" = "מידע";
+"group_taken" = "צולמו %1$@";
+"group_photo_n" = "תמונה %1$ld מתוך %2$ld";
+"media_show_first" = "להציג ראשונה";
+"media_shows_first" = "מוצגת ראשונה";
+"media_first_done" = "מוצגת ראשונה אצל כולם";
+"media_first_failed" = "התמונה הראשונה לא השתנתה: אין רשת";
 "media_crop" = "חיתוך ומוקד";
 "crop_close" = "סגירה בלי שינויים";
 "crop_done" = "סיום";

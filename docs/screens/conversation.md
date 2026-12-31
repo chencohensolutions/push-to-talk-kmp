@@ -1240,6 +1240,41 @@ nothing moves when it comes. In a message of several, the same long press puts a
 phone had opens nothing any more ("can the peer download it again because he have the key"). A message's last one goes
 by deleting the message.
 
+**Pictures taken close together are one** (2026-12-31, hen: "i want to be able to group images in a message so i could swipe left
+or right between images, images will be group automatically if they within 2 minutes each other, I want to be able to
+choose the main image that will be shown", then "the group is if the images is taken 2 minutes apart"; mock
+`picture-groups/`, "C2", the strip inside the bubble). The rule is shared (`media/PictureGroups.kt`): pictures next to
+each other in one message, each taken within 2 minutes (`NEAR_MS`) of the one before it, so a run may be longer than that from end
+to end. Taken, not sent. A picture that doesn't know when it was taken, a video, a live film and a file stay alone (a
+video plays in its place with its own controls), and nothing groups across messages. Drawn by
+`ui/media/PicturesTogether.kt`, inside `MediaItemPart`:
+
+- **The big one.** A group takes one picture's place, in its main picture's shape; the others are cut to that frame
+  around their point of interest, so nothing under it moves as it turns. A swipe turns to the next (mirrored in
+  Hebrew), a tap opens the viewer. A swipe on it answers nothing: Reply is in the menu of its small picture. The words
+  above the picture are the shown one's own.
+- **The strip**, in the bubble under it: small pictures (45 dp, 9 dp corners, 5 dp apart), the shown one with a white
+  edge, the others at 60%, a star on the main one, a small reply mark on those with replies. A tap shows that one. It scrolls when they
+  don't fit, and follows the big one; while it does, a swipe on it scrolls it instead of answering the message. Under it
+  "3 photos · taken 16:02 – 16:04", so the time isn't said above the group again, only a place that changed.
+- **Holding a small one**: Reply (that picture), and on my own message Show first. While messages are being selected a hold or a tap
+  selects.
+- **Its replies.** Only the shown picture's thread is under the group, whole: a grouped picture's thread doesn't fold
+  into a card of its own. A jump to a picture, to a reply under it, or to its thread turns the group to it.
+- **The main picture** is the first until its sender chooses another (Show first, or the star in the viewer). It shows
+  first for everyone, and the order stays. A quiet edit, as the words above a picture: `AttachmentContent.mainAt` (field 25), when it was
+  chosen, the latest of the group wins (`MediaSharing.showFirst`); an older app sees an edit that changes nothing. A
+  note says "Shown first for everyone", or that it didn't change without network.
+- **While the chat is open** each group stays where it was turned (`TurnedPictures`, the viewer over it turns it too);
+  left, it is back at its main picture.
+- **In the list** a group is one row (`ChatRow.MediaItem.pictures`, its key the first picture's), with the reply rows of
+  all its pictures under it, those not shown at no height. `ChatRows.index` finds every picture of it by its own key.
+- Test tags: `group-picture`, `group-strip`, `group-small-<item>`, `group-main`, `group-replied-<item>`, `group-reply`,
+  `group-show-first`.
+
+Not yet: the draft (it shows the pictures whole, one under the other, until sent), a mark on pictures not seen, and
+iOS. A thread's own page shows its picture alone, as before.
+
 **Getting them ready** (`MediaPreparingBox`, 2026-12-11, hen: "when i pick many images from gallery and share them
 with the app it takes a long time to see in the ui the message with the images without any indication of what
 happens"; then "it need to be seen immediately and the encoding process of images will be shown"): the moment
@@ -1319,7 +1354,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the finger, heavier as it goes (at most 76 dp); the Reply arrow (a 30-dp raised circle) fades and grows in behind it;
   at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the thread's sheet opens with the
   keyboard. A swipe on a top or bottom half (or a text) slides the whole message and answers it; in a
-  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
+  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen; pictures taken close together turn instead: "Pictures taken close together are one"); with one
   picture the whole message slides and answers the picture when the swipe started on it (a picture message is several rows of the list: one pull moves them all, `SwipeShare`, and the arrow shows in the row under the finger); on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
 - **Real-time order** (`Replies.timeline`, `ThreadPiece`, `MoreReplies`; 2026-11-29, hen: "suggest a smart way to sort
@@ -1694,7 +1729,7 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   burst), which stays as bursts join it. What the list and its effects read as "the chat" is the chat the rows were
   made from (`ChatRows.messages`), so a new message, its row, its scroll and Send's flight are of the same moment.
 - **Big rows are split** (`ChatRow.MediaTop`, `MediaItem`, `MediaTray`, `MediaBottom`, `PieceTray`). A picture
-  message is a row for its top half bubble, a row for each picture, video or file, the replies under a picture six
+  message is a row for its top half bubble, a row for each picture, video or file (one for pictures taken close together), the replies under a picture six
   to a row (`ChatRows.TRAY_CHUNK`), and a row for its bottom half bubble (the caption, the time, the whole message's
   replies in its foot; its key is the message's id). A thread's later part with more than six replies is its head with
   the first six, then rows of six. So a message of many pictures and replies is never made and measured whole, and a

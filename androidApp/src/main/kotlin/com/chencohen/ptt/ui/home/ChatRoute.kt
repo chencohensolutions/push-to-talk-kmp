@@ -302,6 +302,9 @@ internal fun ChatRoute(
             mediaClip = com.chencohen.ptt.ui.media.ClipAccess(fetch = { id, item -> messaging.fetchClip(id, item) }, stream = messaging::streamClip, film = messaging::watchFilm, name = { com.chencohen.ptt.messaging.ChatNames.user(messaging.currentState, it) }),
             mediaText = { id, item, text -> messaging.setMediaText(id, item, text) },
             mediaRemove = { id, item -> messaging.removeMediaItem(id, item) },
+            mediaFirst = { id, item ->
+                messaging.showFirst(id, item) { done -> host.messages.post(resources.getString(if (done) R.string.media_first_done else R.string.media_first_failed)) }
+            },
             openMedia = { id, item -> host.now.push("view/$id/$item") },
             mediaDraft = mediaDraft,
             mediaCaption = mediaCaption,

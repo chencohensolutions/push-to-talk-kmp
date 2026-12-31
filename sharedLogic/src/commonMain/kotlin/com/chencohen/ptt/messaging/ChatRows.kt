@@ -1,5 +1,8 @@
 package com.chencohen.ptt.messaging
 
+import com.chencohen.ptt.media.PictureGroup
+import com.chencohen.ptt.media.PictureGroups
+
 /** What the rows say that only the phone knows: where its days start, and how it writes a day and a time. */
 interface ChatWords {
     /** The start of [at]'s day in the phone's time zone (ms since 1970). */
@@ -187,16 +190,27 @@ sealed interface ChatRow {
          * with that fold, and its height eases with the card's move.
          */
         val eases: Boolean = false,
+        /**
+         * Pictures taken close together (2026-12-31, hen; [PictureGroups]): this row is all of them, the big one and the strip
+         * of small ones under it, and [at] the first of them. Which one is big is the screen's own; until it is turned, the
+         * main one. The replies to each are rows under this one, and the screen shows those of the big one. Null: one item.
+         */
+        val pictures: PictureGroup? = null,
+        /** With [pictures]: those with replies (or one being written), by item id: a small mark on them. */
+        val replied: Set<String> = emptySet(),
     ) : MediaPart {
         val item: AttachmentContent get() = bubble.message.media!!.items[at]
 
-        /** The row starts with the picture itself (no words, fold line or closed card first): its shadow falls on what is over it. */
-        val pictureAtTop: Boolean get() = item.kind != MediaKind.FILE && !hidden && (if (card != null) fold?.open == true else fold == null && item.text.isBlank())
+        /** The items of [pictures], or the one. */
+        val items: List<AttachmentContent> get() = pictures?.let { bubble.message.media!!.items.slice(it.places) } ?: listOf(item)
 
-        /** The row ends with the picture itself (a card ends with its replies, a video with its controls): its shadow falls on what is under it. */
-        val pictureAtEnd: Boolean get() = item.kind == MediaKind.IMAGE && !hidden && card == null && (fold == null || fold.open)
+        /** The row starts with the picture itself (no words, fold line or closed card first): its shadow falls on what is over it. */
+        val pictureAtTop: Boolean get() = item.kind != MediaKind.FILE && !hidden && (if (card != null) fold?.open == true else fold == null && (pictures?.let { bubble.message.media!!.items[it.main] } ?: item).text.isBlank())
+
+        /** The row ends with the picture itself (a card ends with its replies, a video with its controls, pictures taken close together with their strip): its shadow falls on what is under it. */
+        val pictureAtEnd: Boolean get() = item.kind == MediaKind.IMAGE && !hidden && card == null && pictures == null && (fold == null || fold.open)
         override val key: String get() = itemKey(bubble.message.id, item.id)
-        override val type: String get() = if (item.kind == MediaKind.FILE) "media/file" else if (fold != null) "media/item+fold" else "media/item"
+        override val type: String get() = if (item.kind == MediaKind.FILE) "media/file" else if (pictures != null) "media/group" else if (fold != null) "media/item+fold" else "media/item"
         override val spaceAbove: Boolean get() = false
     }
 
@@ -613,7 +627,21 @@ class ChatRows private constructor(
             for (i in start until messages.size) messages[i].let { if (it.id !in replies.inThread) flow += it.at to it }
             for (piece in timeline.pieces) if ((place[piece.replies.first().id] ?: -1) >= start) flow += piece.at to piece
             flow.sortBy { it.first }
-            val folds = ReplyFold.decide(flow, replies, timeline, input.viewport, ::partKey, { words.time(it.shownAt) }, input.opened)
+            // Pictures taken close together (PictureGroups), by message. One of a group doesn't fold by itself: it is one of
+            // the strip's, and its thread is whole under the group while it is the big one.
+            val groups = HashMap<String, List<PictureGroup>>()
+            for ((_, entry) in flow) {
+                val m = entry as? TextMessage ?: continue
+                val items = m.media?.items?.takeIf { it.size > 1 && !m.deleted } ?: continue
+                PictureGroups.of(items).takeIf { it.isNotEmpty() }?.let { groups[m.id] = it }
+            }
+            fun groupAt(m: TextMessage, i: Int): PictureGroup? = groups[m.id]?.firstOrNull { i in it.places }
+            val folds = ReplyFold.decide(flow, replies, timeline, input.viewport, ::partKey, { words.time(it.shownAt) }, input.opened).let { all ->
+                if (groups.isEmpty()) all else all.filterKeys { (id, item) ->
+                    val m = byId[id]
+                    item.isEmpty() || m == null || groupAt(m, m.media?.items?.indexOfFirst { it.id == item } ?: -1) == null
+                }
+            }
 
             val rows = ArrayList<ChatRow>(flow.size + 8)
             if (input.suggestCall) rows += ChatRow.SuggestCall
@@ -807,8 +835,19 @@ class ChatRows private constructor(
                         } else if (hasTray(i)) {
                             rows += ChatRow.MediaTray(b, itemId, 0, emptyList(), opens = true, closes = true, parts = emptyList(), live = liveFor(ChatRow.trayKey(message.id, itemId, 0)))
                         }
-                        rows += if (wholeCard != null) ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = pictureFold?.takeIf { card != null }, hidden = collapsedAll, card = card, eases = true)
-                        else ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = pictureFold ?: wholeFold?.takeIf { i == 0 || collapsedAll }, hidden = collapsedAll && i > 0, card = card)
+                        val together = groupAt(message, i)
+                        if (together != null) {
+                            // One row for them all, above the replies to each.
+                            if (i == together.first) rows += ChatRow.MediaItem(
+                                b, i, trayBefore = i > 0 && (hasTray(i - 1) || groupAt(message, i - 1) != null), hidden = collapsedAll, eases = wholeCard != null, pictures = together,
+                                replied = together.places.filter { hasTray(it) }.mapTo(LinkedHashSet()) { media.items[it].id },
+                            )
+                            continue
+                        }
+                        // (Under a group is its strip, never a picture.)
+                        val trayBefore = i > 0 && (hasTray(i - 1) || groupAt(message, i - 1) != null)
+                        rows += if (wholeCard != null) ChatRow.MediaItem(b, i, trayBefore = trayBefore, fold = pictureFold?.takeIf { card != null }, hidden = collapsedAll, card = card, eases = true)
+                        else ChatRow.MediaItem(b, i, trayBefore = trayBefore, fold = pictureFold ?: wholeFold?.takeIf { i == 0 || collapsedAll }, hidden = collapsedAll && i > 0, card = card)
                     }
                     rows += ChatRow.MediaTop(b)
                     continue
@@ -859,7 +898,11 @@ class ChatRows private constructor(
             val before = previous?.byKey
             val kept = if (before == null) rows else rows.map { row -> before[row.key]?.takeIf { it == row } ?: row }
             val index = HashMap<String, Int>(kept.size * 2)
-            kept.forEachIndexed { i, row -> index[row.key] = i }
+            kept.forEachIndexed { i, row ->
+                index[row.key] = i
+                // Each picture of a group is found by its own key too: a jump to one goes to the row it is in.
+                if (row is ChatRow.MediaItem && row.pictures != null) row.items.forEach { index[ChatRow.itemKey(row.bubble.message.id, it.id)] = i }
+            }
             return ChatRows(
                 kept, index, messages = messages, window = input.window, more = start > 0, readers = readerMessages,
                 drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, captionClosesAt = captionClosesAt, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, folds = folds, live = live,
@@ -1019,7 +1062,20 @@ class ChatRows private constructor(
         replies.threads[id]?.get(item)?.let { tray(item, it, timeline.piecesOf(id, item), folds[id to item], ::partKey) }
 
     /** The row with [key]; null when it isn't shown. */
-    fun row(key: String): ChatRow? = byKey[key]
+    fun row(key: String): ChatRow? = byKey[key] ?: index[key]?.let { rows.getOrNull(it) }
+
+    /**
+     * What [key] is about in a group of pictures taken close together ([ChatRow.MediaItem.pictures]): the group's row and
+     * the picture, which must be the big one there for the row to be seen (one of the group's pictures, or the replies to
+     * one). Null: no group's.
+     */
+    fun pictureIn(key: String): Pair<ChatRow.MediaItem, String>? {
+        val row = row(key) as? ChatRow.MediaPart ?: return null
+        val message = row.bubble.message.id
+        if (row is ChatRow.MediaTray) return (row(ChatRow.itemKey(message, row.item)) as? ChatRow.MediaItem)?.takeIf { it.pictures != null }?.let { it to row.item }
+        if (row !is ChatRow.MediaItem || row.pictures == null) return null
+        return row.items.firstOrNull { ChatRow.itemKey(message, it.id) == key }?.let { row to it.id }
+    }
 
     /**
      * How many of the chat's newest messages must be shown for the row with [key] to be among the rows: a message's (its

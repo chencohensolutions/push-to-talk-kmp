@@ -9,6 +9,9 @@ import com.chencohen.ptt.ui.media.MediaBottomPart
 import com.chencohen.ptt.ui.media.MediaTrayPart
 import com.chencohen.ptt.ui.media.MediaItemPart
 import com.chencohen.ptt.ui.media.MediaTopPart
+import com.chencohen.ptt.ui.media.Together
+import com.chencohen.ptt.ui.media.TurnedPictures
+import com.chencohen.ptt.ui.media.bigNow
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
@@ -224,6 +227,8 @@ class ConversationActions(
     val mediaText: (messageId: String, itemId: String, text: String) -> Unit = { _, _, _ -> },
     /** Takes one item out of my message for everyone. */
     val mediaRemove: (messageId: String, itemId: String) -> Unit = { _, _ -> },
+    /** A picture of my message shows first among those taken close to it, for everyone. */
+    val mediaFirst: (messageId: String, itemId: String) -> Unit = { _, _ -> },
     /** A video's clip (its 1080p HEVC preview, an MP4): kept here, then read in pieces as it plays. */
     val mediaClip: com.chencohen.ptt.ui.media.ClipAccess = com.chencohen.ptt.ui.media.ClipAccess(),
     /** A shared picture or video tapped: the viewer (its original comes with it). */
@@ -969,6 +974,15 @@ private fun ConversationScreenIn(
         val rows by rowsController.state.collectAsState()
         if (split != null) androidx.compose.runtime.SideEffect { split.rows.value = rows }
         val rowsNow = androidx.compose.runtime.rememberUpdatedState(rows)
+        // One of the pictures taken close together, or the replies to it, is seen only while it is the big one there.
+        val turnTo: (String) -> Unit = remember(user) {
+            { key ->
+                rowsNow.value.pictureIn(key)?.let { (group, picture) -> TurnedPictures.turn(group.key, picture) }
+                Unit
+            }
+        }
+        // Left, each group is back at its main picture.
+        androidx.compose.runtime.DisposableEffect(user) { onDispose { TurnedPictures.forget() } }
         // Folding and opening in place keeps the tapped line where it is on screen, its chevron only turning (2026-12-02, hen:
         // "the chevron should be to the left with the time so it wouldn't move when open"): the row above it holds its place,
         // every frame of the move (before that frame is laid out: a scroll from inside the list's measuring crashed, hen 18:07),
@@ -1501,10 +1515,11 @@ private fun ConversationScreenIn(
                         } != null
                 }
             }
-            val jump: (String, Boolean) -> Unit = remember(user, list, jumpEdge, reveal) {
+            val jump: (String, Boolean) -> Unit = remember(user, list, jumpEdge, reveal, turnTo) {
                 { key, down ->
                     scope.launch {
                         if (!reveal(key)) return@launch
+                        turnTo(key)
                         list.goTo(down, jumpEdge) {
                             rowsNow.value.index[key]
                         }
@@ -1664,6 +1679,8 @@ private fun ConversationScreenIn(
               if (reply != null && boxUi.box.place == place && pageSheet == null && threadSheet == null) actions.replyTo?.invoke(null, "")
               if (draft.text.isEmpty()) draft.editing = false
           }
+          // The box on one of the pictures taken close together: that one is the big one, so its replies (and the box) are there.
+          LaunchedEffect(chatBox?.id, chatBox?.item) { chatBox?.takeIf { it.item.isNotEmpty() }?.let { turnTo(ChatRow.itemKey(it.id, it.item)) } }
           TellWriting(draft, "box", boxUi.hasFocus && boxUi.box.key != null, boxWords, actions)
           SafeBackHandler(chatBox != null && boxUi.box.answers(chatBox.id, chatBox.item, place)) { boxUi.cancel() }
           LaunchedEffect(boxUi.box.phase, boxUi.box.key) {
@@ -2158,9 +2175,18 @@ private fun ConversationScreenIn(
                                                 // The message's picture [id], as its row shows it now: whose shadow falls on this row.
                                                 val pictureOf = { id: String? -> id?.let { rows.row(ChatRow.itemKey(message.id, it)) } as? ChatRow.MediaItem }
                                                 // The picture after [id] stands right at the end of what is under [id].
-                                                val pictureAfter = { id: String -> media?.items?.let { all -> all.getOrNull(all.indexOfFirst { it.id == id } + 1) }?.let { pictureOf(it.id)?.pictureAtTop } == true }
-                                                // Where the row and the picture in it lie: a swipe that starts on the picture answers that picture.
-                                                val places = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+                                                val pictureAfter = { id: String -> media?.items?.let { all -> all.getOrNull((pictureOf(id)?.pictures?.last ?: all.indexOfFirst { it.id == id }) + 1) }?.let { pictureOf(it.id)?.pictureAtTop } == true }
+                                                // The big one now of the pictures taken close together that [id] is one of; one alone: itself.
+                                                val bigOf = { id: String -> pictureOf(id)?.takeIf { it.pictures != null }?.bigNow()?.id ?: id }
+                                                // Nothing of the message's items comes after [id] (or after those it is together with).
+                                                val endsItems = { id: String -> media?.items?.let { all -> (pictureOf(id)?.pictures?.last ?: all.indexOfFirst { it.id == id }) == all.lastIndex } == true }
+                                                // Where the row, the picture in it and a strip that scrolls lie: a swipe that starts on the picture answers that picture.
+                                                val places = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(3) }
+                                                val onStrip = { at: androidx.compose.ui.geometry.Offset ->
+                                                    val whole = places[0]
+                                                    val strip = places[2]
+                                                    whole != null && strip != null && whole.isAttached && strip.isAttached && whole.localBoundingBoxOf(strip).contains(at)
+                                                }
                                                 val onPicture = { at: androidx.compose.ui.geometry.Offset ->
                                                     val whole = places[0]
                                                     val picture = places[1]
@@ -2177,7 +2203,7 @@ private fun ConversationScreenIn(
                                                 SwipeToReply(
                                                     replyItem != null && selected.isEmpty(), { replyItem?.invoke("") }, Modifier.fillMaxWidth(),
                                                     onReplyAt = if (pictureRow != null) ({ at -> replyItem?.invoke(if (onPicture(at)) pictureRow.item.id else "") }) else null,
-                                                    startsAt = if (pictureRow != null && several) ({ at -> !onPicture(at) }) else null,
+                                                    startsAt = if (pictureRow != null && several) ({ at -> !onPicture(at) && !onStrip(at) }) else null,
                                                     shared = swipes.of(message.id), part = row.key,
                                                 ) {
                                                     // A picture that can collapse changes its height in one ease move (clipped, so it is revealed) under its line, which
@@ -2195,17 +2221,25 @@ private fun ConversationScreenIn(
                                                             is ChatRow.MediaItem -> {
                                                                 // The replies under the picture before it reach this one, unless they are in their page now.
                                                                 val before = media?.items?.getOrNull(row.at - 1)?.id
+                                                                // Pictures taken close together: the big one of them now.
+                                                                val shown = row.bigNow()
+                                                                val shownAt = if (row.pictures == null) row.at else media?.items?.indexOfFirst { it.id == shown.id } ?: row.at
                                                                 // A picture of a collapsed whole message shows nothing (its row stays, so opening is one eased move).
                                                                 if (!row.hidden) MediaItemPart(
-                                                                    message, row.at, look, actions.mediaPreview, actions.openMedia, actions.retry, { select(); if (message.id in selected) pressedItem = message.id to row.item.id }, selected.isNotEmpty(),
+                                                                    message, shownAt, look, actions.mediaPreview, actions.openMedia, actions.retry, { select(); if (message.id in selected) pressedItem = message.id to shown.id }, selected.isNotEmpty(),
                                                                     texting = isSelected && message.outgoing,
                                                                     setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
-                                                                    trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
+                                                                    trayBefore = row.trayBefore && (before?.let { pictureOf(it) }?.pictures != null || !(threadSheet?.id == message.id && threadSheet?.item == before)),
                                                                     under = !row.trayBefore && pictureOf(before)?.pictureAtEnd == true,
-                                                                    over = pictureAfter(row.item.id),
+                                                                    over = pictureAfter(row.item.id) && (row.pictures == null || rows.row(ChatRow.trayKey(message.id, shown.id, 0)) == null),
+                                                                    together = if (row.pictures == null) null else Together(
+                                                                        row, reply = replyItem?.takeIf { selected.isEmpty() },
+                                                                        showFirst = if (message.outgoing && media?.quiet != true && !slot && selected.isEmpty()) ({ id -> TurnedPictures.turn(row.key, id); actions.mediaFirst(message.id, id) }) else null,
+                                                                        strip = { places[2] = it },
+                                                                    ),
                                                                     // My last one while its caption is still written, with no replies under it.
-                                                                    closes = message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item.id && rows.row(ChatRow.trayKey(message.id, row.item.id, 0)) == null,
+                                                                    closes = message.outgoing && media?.quiet == true && endsItems(row.item.id) && rows.row(ChatRow.trayKey(message.id, shown.id, 0)) == null,
                                                                     // Folded: the slim line in the picture's place; opened: the same line, the picture under it.
                                                                     // A picture's own fold is its card (G), the picture and its whole thread in it either way.
                                                                     foldOpen = row.card == null && row.fold?.open == true,
@@ -2250,7 +2284,8 @@ private fun ConversationScreenIn(
                                                                         }
                                                                     },
                                                                 ) { picture ->
-                                                                    SwipeToReply(several && replyItem != null && selected.isEmpty(), { replyItem?.invoke(row.item.id) }, Modifier.onGloballyPositioned { places[1] = it }) {
+                                                                    // (Pictures taken close together: a swipe turns them, and answers nothing.)
+                                                                    SwipeToReply(several && row.pictures == null && replyItem != null && selected.isEmpty(), { replyItem?.invoke(row.item.id) }, Modifier.onGloballyPositioned { places[1] = it }) {
                                                                         // Opened in place: ⌃ in its corner collapses it again.
                                                                         picture()
                                                                     }
@@ -2264,8 +2299,9 @@ private fun ConversationScreenIn(
                                                             }
                                                             is ChatRow.MediaTray -> {
                                                                 // The bubble's end only where nothing of it follows: under my last picture while its caption is still written.
-                                                                val end = row.closes && message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item
-                                                                MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true, over = row.closes && !end && pictureAfter(row.item)) { trayRow(row, end) }
+                                                                val end = row.closes && message.outgoing && media?.quiet == true && endsItems(row.item)
+                                                                // Of pictures taken close together, only the big one's replies show (and those being answered in the box here).
+                                                                if (bigOf(row.item) == row.item || chatBox?.id == message.id && chatBox?.item == row.item) MediaTrayPart(look, end, under = row.opens && pictureOf(row.item)?.pictureAtEnd == true, over = row.closes && !end && pictureAfter(row.item)) { trayRow(row, end) }
                                                             }
                                                             is ChatRow.MediaBottom -> {
                                                                 val edit = edits.of(message.id)
@@ -2284,7 +2320,7 @@ private fun ConversationScreenIn(
                                                                     val dayWord = dayLabel(dayOf(message.at))
                                                                     val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
                                                                     // Under the last picture's own tray or card: one line between them.
-                                                                    val afterTray = lastId != null && (rows.row(ChatRow.trayKey(message.id, lastId, 0)) != null || (rows.row(ChatRow.itemKey(message.id, lastId)) as? ChatRow.MediaItem)?.card != null)
+                                                                    val afterTray = lastId != null && (rows.row(ChatRow.trayKey(message.id, bigOf(lastId), 0)) != null || (rows.row(ChatRow.itemKey(message.id, lastId)) as? ChatRow.MediaItem)?.card != null)
                                                                     MediaTrayPart(look, end = true, under = under) {
                                                                         FoldCard(
                                                                             com.chencohen.ptt.messaging.ReplyFold.Fold.key(wholeFold.root, wholeFold.item), tag, wholeFold.open,
@@ -2514,6 +2550,7 @@ private fun ConversationScreenIn(
                         // Its thread opens in its sheet, as the chat glides to what it answers.
                         sheetQuiet = true
                         threadSheet = ref
+                        if (ref.item.isNotEmpty()) turnTo(ChatRow.itemKey(ref.id, ref.item))
                         val index = rowsNow.value.place(ref.id, ref.item)
                         if (index != null) scope.launch { list.animateScrollToItem(index) }
                     }
@@ -2527,7 +2564,7 @@ private fun ConversationScreenIn(
                 androidx.compose.runtime.snapshotFlow {
                     val shownNow = rowsNow.value
                     if (shownNow.threadDrafts.isEmpty()) emptyList()
-                    else shownNow.threadHints(list.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? String }, threadSheet)
+                    else shownNow.threadHints(list.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { i -> (i.key as? String)?.takeIf { i.size > 0 } }, threadSheet)
                 }.collect { threadHints = it }
             }
             androidx.compose.animation.AnimatedVisibility(
@@ -2540,6 +2577,7 @@ private fun ConversationScreenIn(
                 shownHint?.let { hint ->
                     val who = hint.draft.who ?: user
                     ThreadDraftHint(who, if (hint.draft.who != null) memberName(who) else contact?.name ?: user) {
+                        hint.row?.let(turnTo)
                         val index = hint.row?.let { rowsNow.value.index[it] }
                         if (index != null) scope.launch { list.animateScrollToItem(index) }
                     }

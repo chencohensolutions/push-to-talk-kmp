@@ -1150,6 +1150,12 @@
 "media_text_above_hint" = "Text above this picture…";
 "media_text_above" = "Write above this picture";
 "media_info" = "Info";
+"group_taken" = "taken %1$@";
+"group_photo_n" = "Photo %1$ld of %2$ld";
+"media_show_first" = "Show first";
+"media_shows_first" = "Shows first";
+"media_first_done" = "Shown first for everyone";
+"media_first_failed" = "The first picture didn't change: no network";
 "media_crop" = "Crop and focus";
 "crop_close" = "Close without changes";
 "crop_done" = "Done";

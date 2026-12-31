@@ -8,6 +8,9 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
 - **Out of the chat and back into it.** The picture grows from where it sits in the chat to fill the screen while the
   black comes up behind it, in one move (300 ms); back shrinks it into the same place (the chat stays drawn under the
   viewer, so it is there to shrink into). Opened from elsewhere, it simply fades in.
+- **Pictures taken close together** ([conversation.md](conversation.md), "Pictures taken close together are one"; 2026-12-31, hen: "choose
+  the main image that will be shown"). A swipe here turns the chat's group under it too, so back shrinks into the picture
+  left. On my own message a star beside "3 / 5" (`viewer-show-first`) makes this one show first for everyone; on the one that does, it is filled.
 - **A film of Film live** plays from now or from anywhere since its start: [film.md](film.md).
 - **The preview at once, then the original.** The preview this phone shows in the chat is drawn first. The untouched
   original is asked for quietly (`MessagingController.openOriginal`): on the phone that shared it, it is read from where

@@ -810,6 +810,56 @@ class MediaSharingTest {
     }
 
     @Test
+    fun theSenderChoosesWhichPictureOfAGroupShowsFirst() = runTest {
+        val (server, hen, dana) = paired()
+        val message = hen.work.async { hen.messaging.shareMedia("dana", listOf("a", "b", "c"), "three") }.also { advanceUntilIdle() }.await().single()
+        val (a, b, c) = message.media!!.items
+        fun main(phone: MediaPhone) = phone.store.message(message.id)!!.media!!.items.let { items -> items[PictureGroups.of(items).single().main].id }
+        fun order(phone: MediaPhone) = phone.store.message(message.id)!!.media!!.items.map { it.id }
+        assertEquals(a.id, main(hen))
+        assertEquals(a.id, main(dana))
+        val previews = server.files.keys.toSet()
+
+        // Hers isn't mine to choose in.
+        assertFalse(dana.work.async { dana.messaging.showFirst(message.id, b.id) }.also { advanceUntilIdle() }.await())
+        assertEquals(a.id, main(dana))
+
+        assertTrue(hen.work.async { hen.messaging.showFirst(message.id, c.id) }.also { advanceUntilIdle() }.await())
+        for (phone in listOf(hen, dana)) {
+            assertEquals(c.id, main(phone))
+            assertEquals(listOf(a.id, b.id, c.id), order(phone), "the order stays")
+        }
+        assertEquals("three", dana.store.message(message.id)!!.media!!.caption)
+        assertEquals(previews, server.files.keys.toSet(), "nothing is made or uploaded again")
+
+        // The first again: the last chosen wins, though the clock stands still.
+        assertTrue(hen.work.async { hen.messaging.showFirst(message.id, a.id) }.also { advanceUntilIdle() }.await())
+        assertEquals(a.id, main(hen))
+        assertEquals(a.id, main(dana))
+        assertTrue(hen.work.async { hen.messaging.showFirst(message.id, b.id) }.also { advanceUntilIdle() }.await())
+
+        // Words above it, and a new crop, keep it; so does an edit from an app that knows nothing of it.
+        hen.work.async { hen.messaging.setMediaText(message.id, b.id, "here") }.also { advanceUntilIdle() }.await()
+        hen.work.async { hen.messaging.recrop(message.id, b.id, com.chencohen.ptt.messaging.CropContent(top = 1_000)) }.also { advanceUntilIdle() }.await()
+        assertEquals(b.id, main(dana))
+        val there = dana.store.message(message.id)!!
+        assertEquals("here", there.media!!.items[1].text)
+        dana.messaging.takeEdit("hen", null, mine = false, com.chencohen.ptt.messaging.EditContent(message.id, item = there.media!!.items[1].copy(text = "there", mainAt = 0)))
+        assertEquals("there", dana.store.message(message.id)!!.media!!.items[1].text)
+        assertEquals(b.id, main(dana))
+
+        // Only its writer's edit counts: on hen's phone one that says it is dana's changes nothing.
+        hen.messaging.takeEdit("dana", null, mine = false, com.chencohen.ptt.messaging.EditContent(message.id, item = c.copy(mainAt = Long.MAX_VALUE)))
+        assertEquals(b.id, main(hen))
+
+        // Shared again, it is a message of its own: its first shows first.
+        val again = hen.work.async { hen.messaging.shareMedia("dana", listOf("a", "b"), "") }.also { advanceUntilIdle() }.await().single()
+        assertEquals(listOf(0L, 0L), dana.store.message(again.id)!!.media!!.items.map { it.mainAt })
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun onePictureTakenOutOfASentMessageIsGoneForThemAndFromTheServer() = runTest {
         val (server, hen, dana) = paired()
         val message = hen.work.async { hen.messaging.shareMedia("dana", listOf("a", "b"), "two") }.also { advanceUntilIdle() }.await().single()

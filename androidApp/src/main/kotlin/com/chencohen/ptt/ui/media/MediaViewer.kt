@@ -63,8 +63,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.GallerySave
 import com.chencohen.ptt.media.OriginalState
+import com.chencohen.ptt.media.PictureGroups
 import com.chencohen.ptt.media.ViewerQuality
 import com.chencohen.ptt.messaging.AttachmentContent
+import com.chencohen.ptt.messaging.ChatRow
 import com.chencohen.ptt.messaging.MediaKind
 import androidx.compose.ui.draw.drawBehind
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -119,6 +121,8 @@ internal fun MediaViewer(
     push: (@Composable (shown: Boolean) -> Unit)? = null,
     /** The comments and who pushes, over a film while it is live (FilmWatch): only over the chat it is in. */
     comments: Boolean = false,
+    /** My message: this picture shows first among those taken close to it, for everyone (PictureGroups); null: not mine. */
+    showFirst: ((itemId: String) -> Unit)? = null,
 ) {
     VideoAutoplay.Covered()
     val media = message.media ?: return back()
@@ -139,6 +143,12 @@ internal fun MediaViewer(
         // original image"): a cropped picture heads for its crop, and as soon as its original is decoded (often within
         // this move, for mine) it heads for the whole picture instead, the two moves blending into one.
         shown.animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
+    }
+    // The chat under it turns its group to the picture shown here, so closing goes back into it.
+    LaunchedEffect(pager.currentPage) {
+        val now = items.getOrNull(pager.currentPage) ?: return@LaunchedEffect
+        val together = PictureGroups.with(media.items, now.id) ?: return@LaunchedEffect
+        TurnedPictures.turn(ChatRow.itemKey(message.id, media.items[together.first].id), now.id)
     }
     // Each video page's player, for the controls of the one shown.
     val players = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.media3.common.Player>() }
@@ -352,6 +362,14 @@ internal fun MediaViewer(
                 quality?.let { QualityChip(it, Modifier.padding(top = 4.dp)) }
             }
             if (items.size > 1) Text("${pager.currentPage + 1} / ${items.size}", color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
+            // The main one of the pictures taken close together (2026-12-31, hen: "choose the main image that will be shown").
+            val together = if (showFirst != null && item != null) PictureGroups.with(media.items, item.id) else null
+            if (showFirst != null && item != null && together != null) {
+                val main = media.items[together.main].id == item.id
+                Box(Modifier.size(48.dp).clip(CircleShape).testTag("viewer-show-first").clickable(enabled = !main) { showFirst(item.id) }, contentAlignment = Alignment.Center) {
+                    Icon(if (main) LibraryIcons.StarFilled else LibraryIcons.Star, stringResource(if (main) R.string.media_shows_first else R.string.media_show_first), tint = Color.White)
+                }
+            }
             // Crop and focus (2026-11-28, hen: "edit the composition after message sent"), on anyone's picture in the chat
             // (2026-11-29, hen: "every user in the chat can edit the crop image of a message").
             if (item != null && crop != null && item.kind == MediaKind.IMAGE) Box(Modifier.size(48.dp).clip(CircleShape).clickable { crop(item.id) }, contentAlignment = Alignment.Center) {

@@ -827,8 +827,10 @@ internal class MediaSharing(
         // Only its words above it (2026-11-28, hen: "add text to each image" after sending), a video's too.
         if (edit.previews.map { it.blob } == item.previews.map { it.blob }) {
             val words = edit.text.take(MAX_CAPTION)
-            if (words == item.text) return false
-            store.putMessage(message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) item.copy(text = words) else it })))
+            // Or that it shows first now ([showFirst]); an edit from an app that doesn't know of it takes nothing back.
+            val main = maxOf(item.mainAt, edit.mainAt)
+            if (words == item.text && main == item.mainAt) return false
+            store.putMessage(message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) item.copy(text = words, mainAt = main) else it })))
             publish()
             return true
         }
@@ -843,6 +845,7 @@ internal class MediaSharing(
         val now = item.copy(
             previews = checked.previews, thumb = checked.thumb.takeIf { it.isNotEmpty() } ?: item.thumb,
             crop = if (asked) item.crop else drawn, previewCrop = if (asked) drawn ?: CropContent() else null,
+            mainAt = maxOf(item.mainAt, edit.mainAt),
         )
         val updated = message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) now else it }))
         store.putMessage(updated)
@@ -901,6 +904,39 @@ internal class MediaSharing(
         // Not sent yet: the message goes with them.
         if (message.status == MessageStatus.PENDING) return true
         send(message.user, Content(edit = EditContent(messageId, editedAt = now(), item = now)), PushKind.SYNC, "")
+        return true
+    }
+
+    /**
+     * Picture [itemId] of my message [messageId] shows first among those taken close to it (2026-12-31, hen: "choose the
+     * main image that will be shown"; [PictureGroups]), for everyone: a quiet edit, as the words above it are. The order
+     * stays. False: not mine, gone, not in a group, or the chat couldn't be told (it is then as it was here too).
+     */
+    suspend fun showFirst(messageId: String, itemId: String): Boolean {
+        val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted } ?: return false
+        val media = message.media ?: return false
+        val group = PictureGroups.with(media.items, itemId) ?: return false
+        val main = media.items[group.main]
+        if (main.id == itemId) return true
+        // After the one chosen before it, whatever the clock says.
+        val at = maxOf(now(), main.mainAt + 1)
+        // Not sent yet: the message goes with it.
+        if (message.status != MessageStatus.PENDING && message.status != MessageStatus.FAILED) {
+            val chosen = media.items.first { it.id == itemId }.copy(mainAt = at)
+            try {
+                send(message.user, Content(edit = EditContent(messageId, editedAt = now(), item = chosen)), PushKind.SYNC, "")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("TalkMedia: showing $messageId/$itemId first not sent: $e")
+                return false
+            }
+        }
+        // As it is by now.
+        val latest = store.message(messageId)?.takeIf { !it.deleted } ?: return false
+        val items = latest.media?.items ?: return false
+        store.putMessage(latest.copy(media = latest.media.copy(items = items.map { if (it.id == itemId) it.copy(mainAt = at) else it })))
+        publish()
         return true
     }
 
@@ -1230,7 +1266,7 @@ internal class MediaSharing(
         val item = again.item
         fun keyed(part: PartContent, kind: MediaCrypto.Part) = part.copy(key = keyOf(item, part, kind), growing = false)
         return item.copy(
-            id = itemId, text = "", originDevice = 0, key = ByteArray(0),
+            id = itemId, text = "", originDevice = 0, key = ByteArray(0), mainAt = 0,
             previews = item.previews.map { keyed(it, MediaCrypto.Part.PREVIEW) },
             poster = item.poster?.let { keyed(it, MediaCrypto.Part.POSTER) },
             clip = item.clip?.let { keyed(it, MediaCrypto.Part.CLIP) },

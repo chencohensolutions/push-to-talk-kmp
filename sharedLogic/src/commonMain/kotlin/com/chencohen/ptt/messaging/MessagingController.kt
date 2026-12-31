@@ -213,6 +213,11 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { runCatching { messaging.setMediaText(messageId, itemId, text) } } }
     }
 
+    /** Picture [itemId] of my message [messageId] shows first in its group, for everyone; [done]: whether it does, on the main thread. */
+    fun showFirst(messageId: String, itemId: String, done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.showFirst(messageId, itemId) }.getOrDefault(false) }) }
+    }
+
     /** Takes item [itemId] out of my message [messageId] for everyone. */
     fun removeMediaItem(messageId: String, itemId: String) {
         scope.launch { withContext(work) { runCatching { messaging.removeMediaItem(messageId, itemId) } } }
