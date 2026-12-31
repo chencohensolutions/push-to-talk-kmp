@@ -11,11 +11,11 @@ import kotlin.math.ceil
 /** The bubble's title, under its map. */
 enum class BubbleTitle { IM_HERE, MINE, THEIRS }
 
-/** The line over the bubble's map (until 2026-12-31 a label on it): none, "Live · 15 min left", or "Ended at 21:31". */
+/** The line over the bubble's map (until 2026-12-31 a label on it): none, "Live · 15 min left" or "Live · until I'm home" ([Live.ends]), or "Ended at 21:31 · home" ([Ended.why]: by itself). */
 sealed interface BubbleHead {
     data object None : BubbleHead
-    data class Live(val left: TimeLeft) : BubbleHead
-    data class Ended(val at: Long) : BubbleHead
+    data class Live(val left: TimeLeft, val ends: ShareEnd = ShareEnd.TIME) : BubbleHead
+    data class Ended(val at: Long, val why: StopWhy = StopWhy.NONE) : BubbleHead
 }
 
 /** The bubble's second line. */
@@ -31,8 +31,11 @@ sealed interface BubbleLine {
     /** "Stops by itself at 22:08". */
     data class StopsAt(val at: Long) : BubbleLine
 
-    /** Over: "23 min · 1.2 km · we met": how long, how far its person went ([gone] null: not known), and [why] when it stopped by itself. */
-    data class Over(val length: TimeLeft, val gone: HowFar?, val why: StopWhy) : BubbleLine
+    /** Mine, live, with no time: what it waits for ([ShareEnd.HOME] or [ShareEnd.TOGETHER]); [alone]: nobody else shares here, so we can't be together yet. */
+    data class StopsWhen(val ends: ShareEnd, val alone: Boolean) : BubbleLine
+
+    /** Over: "23 min · 1.2 km": how long, and how far its person went ([gone] null: not known). */
+    data class Over(val length: TimeLeft, val gone: HowFar?) : BubbleLine
 
     /** Theirs, live: "1.2 km from you · updated now" ([away] null: my phone doesn't know where I am; [minutes] 0: now). */
     data class Away(val away: HowFar?, val minutes: Int) : BubbleLine
@@ -66,8 +69,9 @@ data class LocationBubble(
             val drawn = share?.let { Glide.of(it, now) } ?: place
             val mine = message.outgoing
             val line = when {
+                live && mine && location.ends != ShareEnd.TIME -> BubbleLine.StopsWhen(location.ends, state.others(message.user, now).isEmpty())
                 live && mine -> BubbleLine.StopsAt(location.until)
-                over > 0 -> BubbleLine.Over(TimeLeft.lasted(over - (location.since.takeIf { it > 0 } ?: message.shownAt)), null, location.why)
+                over > 0 -> BubbleLine.Over(TimeLeft.lasted(over - (location.since.takeIf { it > 0 } ?: message.shownAt)), null)
                 mine -> exact(place, improving = message.id in state.sharpening)
                 else -> {
                     val away = (if (live) state.hereNow(now) else state.hereBeside(now))?.let { HowFar.of(Geo.metres(it, place)) }
@@ -82,7 +86,7 @@ data class LocationBubble(
                     live || over > 0 -> BubbleTitle.MINE
                     else -> BubbleTitle.IM_HERE
                 },
-                head = if (live) BubbleHead.Live(TimeLeft.of(location.until - now)) else if (over > 0) BubbleHead.Ended(over) else BubbleHead.None,
+                head = if (live) BubbleHead.Live(TimeLeft.of(location.until - now), location.ends) else if (over > 0) BubbleHead.Ended(over, location.why) else BubbleHead.None,
                 line = line,
                 place = drawn,
                 trail = if (location.wasLive) share?.trail ?: location.trail else emptyList(),
@@ -168,29 +172,32 @@ data class LocationStrip(
     val until: Long,
     /** In the same place: seconds till it stops by itself; null: not now. */
     val stopsIn: Int?,
+    /** What ends it; [until] is then only the latest. */
+    val ends: ShareEnd = ShareEnd.TIME,
 ) {
     companion object {
         fun of(share: MyShare?, now: Long): LocationStrip? {
             if (share == null || share.until <= now) return null
-            return LocationStrip(TimeLeft.of(share.until - now), share.until, share.stopsAt.takeIf { it > 0 }?.let { ((it - now + 999) / 1000).coerceIn(0, LocationRules.MET_MS / 1000).toInt() })
+            return LocationStrip(TimeLeft.of(share.until - now), share.until, share.stopsAt.takeIf { it > 0 }?.let { ((it - now + 999) / 1000).coerceIn(0, LocationRules.MET_MS / 1000).toInt() }, share.ends)
         }
     }
 }
 
 /**
- * What Android's notification says while I share: with whom ([chats]), how long the longest still goes, and the one that
+ * What Android's notification says while I share: with whom ([chats]), how long the longest still goes, or what ends it ([ends]), and the one that
  * is about to stop by itself for being in the same place ([stopping]: its chat; [stopsIn] seconds), the soonest of them.
  * The chat itself doesn't show that countdown, so it is here, with Keep going.
  */
-data class ShareNotice(val chats: List<String>, val left: TimeLeft, val until: Long, val stopping: String?, val stopsIn: Int) {
+data class ShareNotice(val chats: List<String>, val left: TimeLeft, val until: Long, val stopping: String?, val stopsIn: Int, val ends: ShareEnd = ShareEnd.TIME) {
     companion object {
         /** Null: nothing is shared. */
         fun of(state: LocationState, now: Long): ShareNotice? {
             val shares = state.mine.values.filter { it.until > now }
             if (shares.isEmpty()) return null
-            val until = shares.maxOf { it.until }
+            val longest = shares.maxBy { it.until }
+            val until = longest.until
             val next = shares.filter { it.stopsAt > 0 }.minByOrNull { it.stopsAt }
-            return ShareNotice(shares.map { it.chat }, TimeLeft.of(until - now), until, next?.chat, next?.let { LocationStrip.of(it, now)?.stopsIn } ?: 0)
+            return ShareNotice(shares.map { it.chat }, TimeLeft.of(until - now), until, next?.chat, next?.let { LocationStrip.of(it, now)?.stopsIn } ?: 0, longest.ends)
         }
     }
 }

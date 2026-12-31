@@ -1788,6 +1788,7 @@ internal class Messaging(
             override suspend fun tellWay(chat: String, content: com.chencohen.ptt.location.meet.MeetWayContent): Boolean = tellPlace(chat, Content(meetWay = content), live = true)
 
             override fun home(): Boolean = homeSince > 0
+            override fun ends(chat: String) = com.chencohen.ptt.location.LocationRules.ends(_state.value, chat)
             override fun stopsMet(): Boolean = _state.value.talkSettings.locationStopsMet
             override fun stopsHome(): Boolean = _state.value.talkSettings.locationStopsHome
             override fun front(): Boolean = foreground

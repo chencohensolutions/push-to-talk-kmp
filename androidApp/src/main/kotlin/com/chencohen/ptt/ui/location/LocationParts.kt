@@ -85,6 +85,7 @@ import com.chencohen.ptt.location.LocationStrip
 import com.chencohen.ptt.location.MapMarker
 import com.chencohen.ptt.location.PathSpan
 import com.chencohen.ptt.location.Place
+import com.chencohen.ptt.location.ShareEnd
 import com.chencohen.ptt.location.StopWhy
 import com.chencohen.ptt.location.TimeLeft
 import com.chencohen.ptt.location.TrailPoint
@@ -129,6 +130,10 @@ internal class LocationUi(
     /** Location in +'s tray: at once, no page in between. */
     val send: () -> Unit,
     val keep: (messageId: String, minutes: Int) -> Unit,
+    /** What a live share here can go on until besides a time; Keep sharing until then; and mine that is live goes on until then instead. */
+    val ends: State<List<ShareEnd>>,
+    val keepUntil: (messageId: String, ends: ShareEnd) -> Unit,
+    val runUntil: (ShareEnd) -> Unit,
     val extend: (minutes: Int) -> Unit,
     val stop: () -> Unit,
     val keepGoing: () -> Unit,
@@ -182,10 +187,26 @@ internal fun timeLeft(resources: Resources, left: TimeLeft): String = when {
     else -> resources.getString(R.string.location_hours, left.hours)
 }
 
-/** "📍 Location", or "📍 Live location · 1 hour" for one that was sent live for [lengthMs]: a notification's line and the chat list's. */
-internal fun locationPreview(resources: Resources, lengthMs: Long): String =
-    if (lengthMs <= 0) resources.getString(R.string.location_preview)
+/** "📍 Location", or "📍 Live location · 1 hour" for one that was sent live for [lengthMs], "· until home" by its [ends]: a notification's line and the chat list's. */
+internal fun locationPreview(resources: Resources, lengthMs: Long, ends: ShareEnd): String =
+    if (ends == ShareEnd.HOME) resources.getString(R.string.location_preview_home)
+    else if (ends == ShareEnd.TOGETHER) resources.getString(R.string.location_preview_together)
+    else if (lengthMs <= 0) resources.getString(R.string.location_preview)
     else resources.getString(R.string.location_preview_live, timeLeft(resources, TimeLeft.of(lengthMs)))
+
+/** "until I'm home", "until Dana is home", "until we're together": what ends the live share of [user] ("" me); null: its time. */
+@Composable
+internal fun untilWords(ends: ShareEnd, user: String): String? = when (ends) {
+    ShareEnd.TIME -> null
+    ShareEnd.HOME -> if (user.isEmpty()) stringResource(R.string.location_until_home) else genderedString(R.string.location_until_home_theirs, user, placeName(user))
+    ShareEnd.TOGETHER -> stringResource(R.string.location_until_together)
+}
+
+/** The same as a choice: "Until I'm home", "Until we're all together". */
+internal fun untilChoice(ends: ShareEnd): Int = if (ends == ShareEnd.HOME) R.string.location_keep_home else R.string.location_keep_together
+
+/** Of a test tag. */
+private fun untilTag(ends: ShareEnd): String = if (ends == ShareEnd.HOME) "home" else "together"
 
 /** [user] as this phone names them. */
 @Composable
@@ -274,8 +295,15 @@ internal fun LocationContent(message: TextMessage) {
         AnimatedContent(bubble.head, contentKey = { it::class }, transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) }, label = "location head") { head ->
             when (head) {
                 BubbleHead.None -> Unit
-                is BubbleHead.Live -> Head(stringResource(R.string.location_tag_live, timeLeft(LocalResources.current, head.left)), ink, dot = true)
-                is BubbleHead.Ended -> Head(stringResource(R.string.location_tag_ended, clockTime(ui?.here(head.at) ?: head.at)), muted, dot = false)
+                is BubbleHead.Live -> Head(untilWords(head.ends, user)?.let { stringResource(R.string.location_tag_live_until, it) } ?: stringResource(R.string.location_tag_live, timeLeft(LocalResources.current, head.left)), ink, dot = true)
+                is BubbleHead.Ended -> {
+                    val why = when (head.why) {
+                        StopWhy.MET -> stringResource(R.string.location_over_met)
+                        StopWhy.HOME -> stringResource(R.string.location_over_home)
+                        StopWhy.NONE -> null
+                    }
+                    Head(listOfNotNull(stringResource(R.string.location_tag_ended, clockTime(ui?.here(head.at) ?: head.at)), why).joinToString(" · "), muted, dot = false)
+                }
             }
         }
         Box(Modifier.clip(RoundedCornerShape(13.dp))) {
@@ -311,15 +339,10 @@ internal fun LocationContent(message: TextMessage) {
             is BubbleLine.From ->
                 if (line.exact > 0) stringResource(R.string.location_away_exact, distanceWords(line.away), line.exact) else stringResource(R.string.location_away, distanceWords(line.away))
             is BubbleLine.StopsAt -> stringResource(R.string.location_stops_at, clockTime(ui?.here(line.at) ?: line.at))
-            is BubbleLine.Over -> listOfNotNull(
-                timeLeft(LocalResources.current, line.length),
-                line.gone?.let { distanceWords(it) },
-                when (line.why) {
-                    StopWhy.MET -> stringResource(R.string.location_over_met)
-                    StopWhy.HOME -> stringResource(R.string.location_over_home)
-                    StopWhy.NONE -> null
-                },
-            ).joinToString(" · ")
+            is BubbleLine.StopsWhen -> stringResource(
+                if (line.ends == ShareEnd.HOME) R.string.location_waits_home else if (line.alone) R.string.location_waits_share else R.string.location_waits_together,
+            )
+            is BubbleLine.Over -> listOfNotNull(timeLeft(LocalResources.current, line.length), line.gone?.let { distanceWords(it) }).joinToString(" · ")
             is BubbleLine.Away -> {
                 val updated = if (line.minutes <= 0) stringResource(R.string.location_updated_now) else stringResource(R.string.location_updated_minutes, line.minutes)
                 line.away?.let { stringResource(R.string.location_away, distanceWords(it)) + " · " + updated } ?: updated
@@ -378,29 +401,36 @@ private fun Head(text: String, color: Color, dot: Boolean) {
 
 // --- Under it, and in the chat --------------------------------------------------------------------------------------
 
-/** Keep sharing: 15 min, 1 hour, 8 hours, right under my location [id] for a minute, while it is my newest message. */
+/** Keep sharing: 15 min, 1 hour, 8 hours, until I'm home, until we're all together ([LocationUi.ends]; on a narrow screen those two are a second row), right under my location [id] for a minute, while it is my newest message. */
 @Composable
 internal fun KeepSharing(id: String, messages: State<List<TextMessage>>) {
     val ui = LocalLocation.current ?: return
     val offered by remember(id, ui) { derivedStateOf { LocationRules.offer(messages.value, ui.now)?.id == id } }
     AnimatedVisibility(offered, enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(180)) + shrinkVertically(tween(220))) {
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp).testTag("location-keep"), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.location_keep), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.weight(1f, fill = false).padding(end = 2.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(top = 2.dp).testTag("location-keep"),
+            horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.location_keep), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(end = 2.dp))
             LocationRules.KEEP_MINUTES.forEach { minutes ->
-                val words = timeLeft(LocalResources.current, TimeLeft(minutes / 60, minutes % 60))
-                // The touch is taller than the pill.
-                Box(
-                    Modifier.testTag("location-keep-$minutes").clip(LibraryShapes.Pill).clickable(role = Role.Button) { ui.keep(id, minutes) }
-                        .heightIn(min = 44.dp).padding(horizontal = 3.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        words, color = liveInk, style = LibraryType.Caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1,
-                        modifier = Modifier.border(1.dp, liveInk.copy(alpha = 0.6f), LibraryShapes.Pill).padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
+                KeepChip(timeLeft(LocalResources.current, TimeLeft(minutes / 60, minutes % 60)), "location-keep-$minutes") { ui.keep(id, minutes) }
             }
+            ui.ends.value.forEach { ends -> KeepChip(stringResource(untilChoice(ends)), "location-keep-" + untilTag(ends)) { ui.keepUntil(id, ends) } }
         }
+    }
+}
+
+/** One of Keep sharing's choices; the touch is taller than the pill. */
+@Composable
+private fun KeepChip(words: String, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier.testTag(tag).clip(LibraryShapes.Pill).clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            words, color = liveInk, style = LibraryType.Caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.border(1.dp, liveInk.copy(alpha = 0.6f), LibraryShapes.Pill).padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }
 
@@ -477,7 +507,8 @@ internal fun LocationShareRow(close: () -> Unit) {
             val stopsIn = now.stopsIn
             Text(
                 if (stopsIn != null) stringResource(R.string.location_same_place, countdown(stopsIn))
-                else stringResource(R.string.location_strip, timeLeft(LocalResources.current, now.left)),
+                else untilWords(now.ends, "")?.let { stringResource(R.string.location_strip_until, it) }
+                    ?: stringResource(R.string.location_strip, timeLeft(LocalResources.current, now.left)),
                 color = LibraryColors.OnBackground, style = LibraryType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
@@ -521,7 +552,7 @@ private fun StripButton(text: String, color: Color, tag: String, onClick: () -> 
     }
 }
 
-/** That row's sheet: how long is left, more of it, Stop, and what stops it by itself. */
+/** That row's sheet: how long is left, more of it, Stop, until when else, and what stops it by itself; one with no time has neither more nor those switches. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LocationSheet(ui: LocationUi, name: String, settings: TalkSettings, change: (TalkSettings) -> Unit, close: () -> Unit) {
@@ -542,14 +573,22 @@ internal fun LocationSheet(ui: LocationUi, name: String, settings: TalkSettings,
                 Text(stringResource(R.string.location_sheet_title, name), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.semantics { heading() })
             }
             Text(
-                stringResource(R.string.location_sheet_left, timeLeft(LocalResources.current, now.left), clockTime(ui.here(now.until))),
+                if (now.ends != ShareEnd.TIME) stringResource(R.string.location_until_most, stringResource(untilChoice(now.ends)))
+                else stringResource(R.string.location_sheet_left, timeLeft(LocalResources.current, now.left), clockTime(ui.here(now.until))),
                 color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 3.dp),
             )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetButton(stringResource(R.string.location_more_15), "location-more-15", LibraryColors.Background, LibraryColors.OnBackground, Modifier.weight(1f)) { ui.extend(15) }
-                SheetButton(stringResource(R.string.location_more_hour), "location-more-60", LibraryColors.Background, LibraryColors.OnBackground, Modifier.weight(1f)) { ui.extend(60) }
+            val others = ui.ends.value.filter { it != now.ends }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = if (others.isEmpty()) 16.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (now.ends == ShareEnd.TIME) {
+                    SheetButton(stringResource(R.string.location_more_15), "location-more-15", LibraryColors.Background, LibraryColors.OnBackground, Modifier.weight(1f)) { ui.extend(15) }
+                    SheetButton(stringResource(R.string.location_more_hour), "location-more-60", LibraryColors.Background, LibraryColors.OnBackground, Modifier.weight(1f)) { ui.extend(60) }
+                }
                 SheetButton(stringResource(R.string.location_stop), "location-sheet-stop", STOP_RED, Color.White, Modifier.weight(1f)) { ui.stop(); close() }
             }
+            if (others.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (ends in others) SheetButton(stringResource(untilChoice(ends)), "location-more-" + untilTag(ends), LibraryColors.Background, LibraryColors.OnBackground, Modifier.weight(1f)) { ui.runUntil(ends) }
+            }
+            if (now.ends != ShareEnd.TIME) return@Column
             Text(stringResource(R.string.location_by_itself), color = LibraryColors.Muted, style = LibraryType.SectionLabel, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
             Box(Modifier.padding(horizontal = 4.dp).testTag("location-stop-met")) {
                 SwitchRow(stringResource(R.string.location_stop_met), stringResource(R.string.location_stop_met_body), settings.locationStopsMet) { change(settings.copy(locationStopsMet = it)) }

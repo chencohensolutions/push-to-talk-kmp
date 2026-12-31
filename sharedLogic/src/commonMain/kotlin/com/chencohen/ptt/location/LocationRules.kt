@@ -1,5 +1,7 @@
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.messaging.Group
+import com.chencohen.ptt.messaging.MessagingState
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messaging.shownAt
 import kotlin.math.abs
@@ -52,7 +54,22 @@ object LocationRules {
     val KEEP_MINUTES: List<Int> = listOf(15, 60, 480)
     const val SHARE_TOO_MINUTES = 60
 
-    /** A live share can be lengthened up to this much ahead. */
+    /**
+     * What a live share of mine can go on until besides a time (2026-12-31, hen: "until im home and until we are all
+     * together"), in the order they stand: my being home, once this phone knows a home ([homeKnown]) and isn't there
+     * ([home]); our being together, with [someone] else in the chat.
+     */
+    fun ends(homeKnown: Boolean, home: Boolean, someone: Boolean): List<ShareEnd> =
+        listOfNotNull(ShareEnd.HOME.takeIf { homeKnown && !home }, ShareEnd.TOGETHER.takeIf { someone })
+
+    /** Those for [chat] as [state] has it. */
+    fun ends(state: MessagingState, chat: String): List<ShareEnd> {
+        // I am one of a group's readers.
+        val someone = Group.idOf(chat)?.let { id -> state.groups.any { it.id == id && it.readers.size > 1 } } ?: state.contacts.any { it.user == chat }
+        return ends(state.talkSettings.homeWifi.isNotEmpty(), state.ownStatus.homeSince > 0, someone)
+    }
+
+    /** A live share can be lengthened up to this much ahead; one until I am home or we are together ends by then at the latest. */
     const val LONGEST_MS = 24 * 60 * 60_000L
 
     /** While I share live my place is read, and kept in my path, this often, whoever looks (2026-12-31, hen: "save it each second"). */

@@ -651,11 +651,16 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
     val folded = remember(messaging) { messaging.state.map { it.talkSettings.locationBannerFolded }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings.locationBannerFolded })
     val roads = messaging.roads.collectAsStateWithLifecycle()
-    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, folded, roads) {
+    val ends = remember(chat, messaging) { messaging.state.map { com.chencohen.ptt.location.LocationRules.ends(it, chat) }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(remember(chat, messaging) { com.chencohen.ptt.location.LocationRules.ends(messaging.state.value, chat) })
+    val ui = remember(chat, messaging, host, start, state, map, paths, sheet, folded, roads, ends) {
         com.chencohen.ptt.ui.location.LocationUi(
             chat = chat, state = state, clock = clock, nameOf = nameOf,
             send = { start(0) },
             keep = { id, minutes -> messaging.keepLocation(id, minutes) },
+            ends = ends,
+            keepUntil = { id, until -> messaging.keepLocationUntil(id, until) },
+            runUntil = { until -> messaging.runLocationUntil(chat, until) },
             extend = { minutes -> messaging.extendLocation(chat, minutes) },
             stop = { messaging.stopLocation(chat) },
             keepGoing = { messaging.keepLocationGoing(chat) },

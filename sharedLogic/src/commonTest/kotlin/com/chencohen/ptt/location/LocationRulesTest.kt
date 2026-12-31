@@ -236,6 +236,22 @@ class LocationRulesTest {
     }
 
     @Test
+    fun untilHomeAndUntilTogetherAreOfferedWhereTheyCanCome() {
+        assertEquals(listOf(ShareEnd.HOME, ShareEnd.TOGETHER), LocationRules.ends(homeKnown = true, home = false, someone = true))
+        assertEquals(listOf(ShareEnd.TOGETHER), LocationRules.ends(homeKnown = false, home = false, someone = true), "no home Wi-Fi chosen")
+        assertEquals(listOf(ShareEnd.TOGETHER), LocationRules.ends(homeKnown = true, home = true, someone = true), "home already")
+        assertEquals(listOf(ShareEnd.HOME), LocationRules.ends(homeKnown = true, home = false, someone = false), "nobody else there")
+    }
+
+    @Test
+    fun whatEndsAShareTravelsAndAnOlderOrNewerAppStillHasItsTime() {
+        for (ends in ShareEnd.entries) assertEquals(ends, LocationContent.of(SharedLocation(spot(0.0), until = 9, since = 1, ends = ends)).toShared()?.ends)
+        assertEquals(ShareEnd.TIME, LocationContent(SpotContent.of(spot(0.0)), until = 9).toShared()?.ends, "from an older app")
+        val newer = LocationContent(SpotContent.of(spot(0.0)), until = 9, ends = 7).toShared()
+        assertEquals(ShareEnd.TIME to 9L, newer?.ends to newer?.until)
+    }
+
+    @Test
     fun closingIsTheLastTenSeconds() {
         val closing = Closing()
         assertEquals(Closing.Kind.NEITHER, closing.at(0, 1_000.0).kind)
