@@ -702,6 +702,61 @@ class LocationSharingTest {
     }
 
     @Test
+    fun inTheBackFarAwayMyPlaceIsReadCoarsely() = two { _, hen, dana ->
+        val fine = PlaceNeed(LocationRules.NEAR_EVERY_MS, back = true)
+        val coarse = PlaceNeed(LocationRules.FAR_EVERY_MS, back = true, coarse = true)
+        dana.messaging.keepConnected(true)
+        hen.at(spot(5_000.0))
+        hen.send("dana", 60)
+        advanceTimeBy(3_000)
+        assertEquals(PlaceNeed(LocationRules.MOVING_MS), dana.location.need, "on screen")
+        dana.controller.stop()
+        suspend fun henAt(metres: Double, seconds: Int = 5) = repeat(seconds) {
+            hen.at(spot(metres))
+            advanceTimeBy(1_000)
+        }
+        fun said() = hen.location.mine.getValue("dana").near["dana"]?.near
+        henAt(4_900.0)
+        assertEquals(fine, dana.location.need, "where she is isn't known")
+        dana.at(spot(0.0))
+        advanceTimeBy(100)
+        assertEquals(coarse, dana.location.need)
+        // Hen comes nearer: their place alone switches it, though hers is a minute old.
+        henAt(1_100.0, 50)
+        assertEquals(coarse, dana.location.need)
+        henAt(900.0)
+        assertEquals(fine, dana.location.need)
+        henAt(1_100.0)
+        assertEquals(fine, dana.location.need, "back over the line by a little")
+        henAt(1_500.0)
+        assertEquals(coarse, dana.location.need)
+        // A coarse place that can be near: a fine one is read, and nothing is said meanwhile.
+        dana.at(spot(200.0, accuracy = 500f))
+        advanceTimeBy(100)
+        assertEquals(fine, dana.location.need)
+        assertNull(said())
+        dana.at(spot(1_430.0))
+        henAt(1_500.0)
+        assertEquals(Near.CLOSE, said())
+        // Close was said: vague places from far off say nothing and stay fine; a good one says they left, and then it is coarse.
+        dana.at(spot(5_000.0, accuracy = 300f))
+        henAt(1_500.0)
+        assertEquals(fine to Near.CLOSE, dana.location.need to said())
+        dana.at(spot(5_000.0))
+        henAt(1_510.0)
+        henAt(1_530.0)
+        assertEquals(coarse to Near.FAR, dana.location.need to said())
+        // Her place gets old: not gone by.
+        henAt(1_540.0, 125)
+        assertEquals(fine, dana.location.need)
+        dana.controller.start()
+        advanceTimeBy(1_000)
+        henAt(1_560.0)
+        assertEquals(PlaceNeed(LocationRules.MOVING_MS), dana.location.need)
+        dana.messaging.keepConnected(false)
+    }
+
+    @Test
     fun untilTogetherAReportThatGoesStaleCountsForNothing() = two { _, hen, dana ->
         hen.at(spot(0.0))
         dana.at(spot(10.0))

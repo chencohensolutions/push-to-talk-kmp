@@ -110,6 +110,17 @@ object LocationRules {
     /** "Close" is said again this often while it holds. */
     const val NEAR_EVERY_MS = 30_000L
 
+    /**
+     * A phone that only says how close it is, with Talk in the back, reads its place at low power and only this often while
+     * everyone who shares with it is far (2026-12-31, hen: "will it drain the other phone battery if im sharing location?").
+     * Less than [FRESH_MS], so its place always says something.
+     */
+    const val FAR_EVERY_MS = 60_000L
+
+    /** Far from this on; and near again, with [NEAR_EVERY_MS] and GPS, from this down. */
+    const val FAR_M = 1_200.0
+    const val NEARING_M = 1_000.0
+
     /** A place vaguer than this (the rough location Android can give) says nothing of being close. */
     const val VAGUE_M = 100f
 
@@ -141,6 +152,15 @@ object LocationRules {
         // Standing still my place is read once a minute: one a little early isn't left for the next.
         if (passed >= REST_MS - 5_000) return true
         return passed >= CHANGED_MS - 100 && Glide.differs(last, here)
+    }
+
+    /**
+     * Whether [here] is so far from [there] that a coarse place is enough, [was]: it is read so already. The nearest they
+     * can be counts, by how exact both are; without my place, or not knowing how exact one is: no.
+     */
+    fun far(here: Place?, there: Place, was: Boolean): Boolean {
+        if (here == null || here.accuracy <= 0 || there.accuracy <= 0) return false
+        return Geo.metres(here, there) - here.accuracy - there.accuracy > if (was) NEARING_M else FAR_M
     }
 
     /** How close [a] and [b] are; null where either is too vague to say. */

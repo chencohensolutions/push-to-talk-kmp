@@ -215,6 +215,24 @@ class LocationRulesTest {
     }
 
     @Test
+    fun farEnoughForACoarsePlace() {
+        fun far(metres: Double, was: Boolean = false, mine: Float = 10f, theirs: Float = 10f) = LocationRules.far(spot(0.0, accuracy = mine), spot(metres, accuracy = theirs), was)
+        assertTrue(far(1_300.0))
+        assertFalse(far(1_100.0), "not yet")
+        assertTrue(far(1_100.0, was = true), "still")
+        assertFalse(far(1_000.0, was = true))
+        // The nearest they can be counts, whosever place is vague.
+        assertFalse(far(1_400.0, was = true, mine = 500f))
+        assertFalse(far(1_400.0, was = true, theirs = 500f))
+        assertTrue(far(1_600.0, was = true, mine = 500f))
+        // Not known: a fine one.
+        assertFalse(LocationRules.far(null, spot(9_000.0), was = true))
+        assertFalse(far(9_000.0, mine = 0f))
+        assertFalse(far(9_000.0, theirs = 0f))
+        assertTrue(LocationRules.FAR_EVERY_MS < LocationRules.FRESH_MS)
+    }
+
+    @Test
     fun theTrailStaysShort() {
         var trail = emptyList<TrailPoint>()
         for (i in 0 until 1_000) trail = LocationRules.trail(trail, spot(i * 12.0))

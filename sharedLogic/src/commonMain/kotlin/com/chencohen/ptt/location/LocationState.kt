@@ -44,9 +44,10 @@ data class MyShare(
 
 /**
  * How often this phone's place is needed now ([everyMs]; 0: not at all); [back]: with nothing of Talk's on screen and no share of mine, which only "all the time" allows;
- * [rest]: I share and stand still, so at low power, with the phone's motion sensor telling [LocationSharing.moves].
+ * [rest]: I share and stand still, so at low power, with the phone's motion sensor telling [LocationSharing.moves];
+ * [coarse]: in the back, far from everyone who shares, so at low power too, but with no motion sensor: they may come to me.
  */
-data class PlaceNeed(val everyMs: Long = 0, val back: Boolean = false, val rest: Boolean = false)
+data class PlaceNeed(val everyMs: Long = 0, val back: Boolean = false, val rest: Boolean = false, val coarse: Boolean = false)
 
 /** A live share's way on the open map; [anchor]: the point in it that stays when more comes before it, the place of time [from]. */
 data class DrawnWay(val points: List<TrailPoint>, val anchor: Int, val from: Long)

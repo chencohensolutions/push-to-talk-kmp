@@ -147,6 +147,11 @@ For a share that goes by time. Two switches in that sheet, kept in TalkSettings,
   "same place" (under 50 m), never where it is: to the sharer alone when paired with them, else through the group. It does so
   with Talk on screen when location is allowed, and in the back only when Android allows it all the time (Settings › Status asks for that,
   not this). The sharer sees "Dana is close to you · less than 100 m" once per share in the chat, and on the map.
+- **What it costs their phone** (hen, 2026-12-31: "will it drain the other phone battery if im sharing location?"): in the back it reads its place only while the sharer's places reach it
+  (its connection is open, as with Stay connected), and by GPS every 30 s only when near. While everyone who shares with it is over 1.2 km away it reads one place a minute by Wi-Fi and cells, without GPS (`PlaceNeed.coarse`, `FAR_EVERY_MS`), and goes back to
+  GPS from 1 km down (`FAR_M`, `NEARING_M`). The distance is the least it can be with how vague both places are, so ±500 m near the line means GPS. It also stays with GPS when it doesn't know where it is (no place, or older than 2 minutes) or how exact a place
+  is, and from saying "close" until it said that it isn't any more: only a GPS-quality place says someone left. A new place of a sharer who comes nearer switches it at once.
+  Someone who comes at driving speed can be said to be close up to about a minute later than before. With Talk on screen nothing is different.
 
 ## The map
 

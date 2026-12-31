@@ -191,10 +191,21 @@ internal class LocationSharing(
             s.mine.isNotEmpty() -> PlaceNeed(LocationRules.SAVED_MS)
             front && s.shares.values.any { !it.mine && it.until > now } -> PlaceNeed(LocationRules.MOVING_MS)
             // In the back only while their places come (the connection is open there).
-            !front && s.shares.values.any { !it.mine && it.until > now && now - it.heardAt < LocationRules.FRESH_MS } -> PlaceNeed(LocationRules.NEAR_EVERY_MS, back = true)
+            !front -> s.shares.values.filter { !it.mine && it.until > now && now - it.heardAt < LocationRules.FRESH_MS }.let { compared ->
+                if (compared.isEmpty()) PlaceNeed()
+                else if (compared.all { farFrom(s, it, now) }) PlaceNeed(LocationRules.FAR_EVERY_MS, back = true, coarse = true)
+                else PlaceNeed(LocationRules.NEAR_EVERY_MS, back = true)
+            }
             else -> PlaceNeed()
         }
     }
+
+    /**
+     * [other] is far enough for a coarse place of mine. Never while my last word to them is that I am close: that I left is
+     * said by a fine place, so a coarse one that is wrong can't say it.
+     */
+    private fun farFrom(s: LocationState, other: LiveShare, now: Long): Boolean =
+        (nearSaid[other.id]?.near ?: Near.FAR) == Near.FAR && LocationRules.far(s.hereNow(now), other.place, was = s.need.coarse)
 
     /**
      * I share and stand still: my place is read once a minute, until I move. Not while anyone looks at the map or I am in a
