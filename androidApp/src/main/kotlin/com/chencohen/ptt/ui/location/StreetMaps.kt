@@ -99,9 +99,10 @@ private object StreetMaps {
     fun ready(context: Context): Boolean = ready ?: runCatching {
         // Its own log would say which tiles, so where: none of it.
         Logger.setVerbosity(Logger.NONE)
+        // First: the two calls after it throw until MapLibre has started.
+        MapLibre.getInstance(context.applicationContext)
         HttpRequestUtil.setLogEnabled(false)
         HttpRequestUtil.setOkHttpClient(client(context))
-        MapLibre.getInstance(context.applicationContext)
         true
     }.getOrElse {
         Log.w(TAG, "no streets: MapLibre didn't start", it)
