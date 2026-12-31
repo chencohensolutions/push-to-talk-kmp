@@ -76,13 +76,13 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
 ## Until I'm home, until we're together
 
 hen, 2026-12-31, on Keep sharing's choices: "add here an option until im home and until we are all together". `ShareEnd`; both also in the sheet
-of a share that runs. Share too and Join are one tap with no choice, still for an hour; the sheet changes that after.
+of a share that runs. Start sharing and Join are one tap with no choice, still for an hour; the sheet changes that after.
 
 - **Until I'm home** ends when this phone joins the home Wi-Fi, the rule of "When I get home" below. Offered only with a home Wi-Fi chosen in Settings ›
   Status and while not there (`LocationRules.ends`). Being together doesn't end it.
 - **Until we're all together** ends after 2 minutes with everyone who shares live in the chat within 50 m, with the same countdown and Keep going as
   below. Offered wherever there is someone else. **Only those who share count**: a phone that only says it is close doesn't, so until
-  someone else shares it can't end by this. My bubble says so, "Waiting for someone else here to share too", and theirs has Share too on its map, as for any live
+  someone else shares it can't end by this. My bubble says so, "Waiting for someone else here to share too", and theirs has Start sharing on its banner and map, as for any live
   share. **Keep going** holds until one of us was over 100 m away; then being together counts again. Coming home doesn't end it.
 - **They hold whatever the two switches say**, as they were chosen for this share; the switches are for shares that go by time.
 - **24 hours at most** (`LONGEST_MS`), as every live share, so neither runs forever: also when the home Wi-Fi was changed or removed, Android
@@ -115,8 +115,7 @@ right under the header (`location-banner`), with a teal hairline under it (`Loca
   Too many for the width: "+3" (`location-banner-more`), and I am still among those shown when two fit.
 - **A short line** (`location-banner-line`): "Sharon · 400 m", of several the nearest to me; "3 sharing" while my place isn't known, "My location, live" when only I share.
 - **Open map** (`location-banner-map`). A tap beside the buttons opens it too.
-- **Stop sharing** (`location-banner-stop`, red) while I share there from this phone, at once. Else **Start sharing** (`location-banner-start`, teal): live for an hour in one tap, as Share
-  too; dimmed while my place is being found. Neither where I can't write, nor when I share from another phone of mine: only that one can stop it.
+- **Stop sharing** (`location-banner-stop`, red) while I share there from this phone, at once. Else **Start sharing** (`location-banner-start`, teal): live for an hour in one tap; dimmed while my place is being found. Neither where I can't write, nor when I share from another phone of mine: only that one can stop it.
 - **When it is narrow** (Hebrew, large text; `BannerFit`) the line goes first, whole, then faces, then Open map's words for its icon. The buttons never go.
 - It stays with the keyboard up. It comes and goes in one move of 300 ms; the messages keep their place over the writing box. A call at the top hangs under it. It is part of the
   chat's own screen: not in the floating chat, not over a message's or a picture's page.
@@ -156,7 +155,7 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
   them, one to one too; my own face centres on me and leaves those as they were. A pinch zooms round them. It ends when the map is dragged (12 dp, so a finger lifted after a pinch doesn't
   end it), by Fit everyone, by a second tap on the same face or row, or when they stop sharing: the last three go back to everyone. In a meeting too, by the meeting's rows as well.
 - **Paths** (hen, 2026-12-31: "i want to see the path on screen without taping on the clock", "toggle user paths"; `MapPaths`): each one's whole path of the share that is on, a line in
-  their colour under the faces, with a ring where it began; on at first. At the end of each row that shares a winding line turns that one's off and on (`location-path-toggle-<user>`, `-me`), and
+  their colour in the chat (the deep shade its outlines and rings have, mine my bubbles'), the same as in the clock's view and an ended bubble (`colorsOf`), under the faces, with a ring where it began; on at first. At the end of each row that shares a winding line turns that one's off and on (`location-path-toggle-<user>`, `-me`), and
   **Paths** beside Fit everyone (`location-map-paths`) everyone's: all off when all show, else all on. Kept on this phone for every chat (`TalkSettings.locationPaths`). Off, the last of the way
   is the dotted trail. A path has 1000 points at most (thinned to every other one), and a stretch nothing was heard from is a straight line here; the clock's view dashes it and has every place. In a meeting they are drawn under the ways
   to the point, which have the same colours. Fit everyone fits the faces, not the paths.
@@ -174,7 +173,9 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
 - **Navigate** (`location-navigate`) hands the place to the phone's map app (`geo:`), which has the streets.
 - A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west · ± 8 m", "not moving", or "updated 3 min
   ago" (`location-person-line-<user>`, `-me`). A tap on a row is a tap on their face.
-- **Share too** (`location-share-too`) on my row while I don't share there: live for an hour, in one tap.
+- **Stop sharing** (`location-map-stop`, red) and **Start sharing** (`location-map-start`, teal) under the card's head, beside Meet (hen, 2026-12-31: "i want to be able to to stop sharing or
+  start sharing from full screen map"; until then Share too on my row): the banner's button by the banner's rule (`ShareButton`), an hour in one tap, longer in the sheet. Stopping leaves the map open with the others on it,
+  and my face becomes a dot only I see. In a meeting Stop sharing is at the card's end, and Join is what starts.
 - Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
 - "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
 

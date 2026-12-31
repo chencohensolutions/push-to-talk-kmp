@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -80,6 +82,7 @@ import com.chencohen.ptt.location.MapPerson
 import com.chencohen.ptt.location.MapStyle
 import com.chencohen.ptt.location.PersonLine
 import com.chencohen.ptt.location.Place
+import com.chencohen.ptt.location.ShareButton
 import com.chencohen.ptt.location.TrailPoint
 import com.chencohen.ptt.location.Way
 import com.chencohen.ptt.location.meet.MeetHead
@@ -115,8 +118,6 @@ internal fun LocationMapScreen(
     message: TextMessage?,
     /** Tells the rules that this chat's map is open, or (null) closed. */
     open: (String?) -> Unit,
-    /** Null where I can't write. */
-    shareToo: (() -> Unit)?,
     /** No maps app took it. */
     noMaps: () -> Unit,
     /** The paths of who shares live now, with their time bar. */
@@ -136,6 +137,7 @@ internal fun LocationMapScreen(
     }
     var chosenRow by rememberSaveable(ui.chat) { mutableStateOf<String?>(null) }
     val meet by remember(ui) { derivedStateOf { MeetView.of(ui.chat, ui.state.value, ui.now) } }
+    val button by remember(ui) { derivedStateOf { ShareButton.of(ui.chat, ui.state.value, ui.now, ui.writable.value) } }
     val canMeet by remember(ui) { derivedStateOf { MeetView.canMeet(ui.chat, ui.state.value, ui.now) } }
     // Nearly at the meeting point, the arrow is for the one nearest to me.
     val wanted = meet?.nearest ?: chosenRow
@@ -144,9 +146,9 @@ internal fun LocationMapScreen(
     val othersNow = rememberUpdatedState(others)
     val look = { wantedUser: String? -> LocationMapView.of(ui.chat, othersNow.value, messageNow.value, wantedUser, ui.state.value, System.currentTimeMillis() + ui.state.value.clock, closing, ui.paths.value) }
     var view by remember(ui.chat) { mutableStateOf(look(wanted)) }
-    // Each second, and at once when someone else is chosen (getting closer is worked out anew for them) or a path is turned on or off.
+    // Each second, and at once when someone else is chosen (getting closer is worked out anew for them), a path is turned on or off, or I stop or start.
     val drawnPaths = ui.paths.value
-    LaunchedEffect(ui.chat, wanted, drawnPaths) {
+    LaunchedEffect(ui.chat, wanted, drawnPaths, button) {
         var chosen = view.chosen
         while (true) {
             var next = look(wanted)
@@ -240,11 +242,14 @@ internal fun LocationMapScreen(
             if (meeting != null) {
                 if (meeting.nearest != null) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LibraryColors.Muted.copy(alpha = 0.2f))
                 MeetCard(ui, meeting, colors, noMaps, tap)
-                if (shareToo != null && MeetView.canJoin(ui.chat, null, ui.state.value)) MeetButton(stringResource(R.string.location_meet_join), "location-meet-join-map", Modifier.padding(top = 8.dp), onClick = shareToo)
+                if (ui.writable.value && MeetView.canJoin(ui.chat, null, ui.state.value)) MeetButton(stringResource(R.string.location_meet_join), "location-meet-join-map", Modifier.padding(top = 8.dp), onClick = ui.join)
+                else if (button == ShareButton.STOP) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) { ShareButtonOf(ui, button) }
                 return@Column
             }
-            if (canMeet) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
-                CardButton(stringResource(R.string.location_meet), LocationTeal, Color.White, "location-meet", ui.meet)
+            // Beside each other, or under each other where the words are too wide.
+            if (canMeet || button != ShareButton.NONE) FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShareButtonOf(ui, button)
+                if (canMeet) CardButton(stringResource(R.string.location_meet), LocationTeal, Color.White, "location-meet", onClick = ui.meet)
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LibraryColors.Muted.copy(alpha = 0.2f))
             Column(Modifier.heightIn(max = 232.dp).verticalScroll(rememberScrollState())) {
@@ -254,7 +259,6 @@ internal fun LocationMapScreen(
                         person, chosen = person.user == (hand.following ?: view.chosen.takeIf { group }),
                         choose = if (person.user in onMap) ({ tap(person.user) }) else null,
                         color = colors[person.user] ?: LocationTeal, path = { ui.setPaths(ui.paths.value.toggled(person.user)) },
-                        shareToo = shareToo?.takeIf { person.canShare },
                     )
                 }
             }
@@ -303,12 +307,12 @@ private fun Head(head: MapHead, canNavigate: Boolean, here: Place?, navigate: ()
             Text(title, color = LibraryColors.OnBackground, style = if (toward != null) LibraryType.ScreenTitle else LibraryType.RowTitle, modifier = Modifier.testTag("location-map-title"))
             if (second != null) Text(second, color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.testTag("location-map-line"))
         }
-        if (canNavigate) CardButton(stringResource(R.string.location_navigate), LibraryColors.Inverse, LibraryColors.OnInverse, "location-navigate", navigate)
+        if (canNavigate) CardButton(stringResource(R.string.location_navigate), LibraryColors.Inverse, LibraryColors.OnInverse, "location-navigate", onClick = navigate)
     }
 }
 
 @Composable
-private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?, color: Color, path: () -> Unit, shareToo: (() -> Unit)?) {
+private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?, color: Color, path: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(LibraryShapes.Tile)
             .then(if (chosen) Modifier.background(LocationTeal.copy(alpha = 0.16f)) else Modifier)
@@ -333,7 +337,6 @@ private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?,
                 person.exact, Modifier.testTag("location-person-line-${person.user.ifEmpty { "me" }}"),
             )
         }
-        if (shareToo != null) CardButton(stringResource(R.string.location_share_too), LocationTeal, Color.White, "location-share-too", shareToo)
         val drawn = person.path
         if (drawn != null) {
             val words = stringResource(R.string.location_path_toggle, name)
@@ -359,10 +362,21 @@ private fun PathsButton(on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+/** Stop sharing, which leaves the map open, or Start sharing: live for an hour, in one tap. */
 @Composable
-private fun CardButton(text: String, color: Color, ink: Color, tag: String, onClick: () -> Unit) {
+private fun ShareButtonOf(ui: LocationUi, button: ShareButton) {
+    when (button) {
+        ShareButton.STOP -> CardButton(stringResource(R.string.location_banner_stop), STOP_RED, Color.White, "location-map-stop", onClick = ui.stop)
+        ShareButton.START, ShareButton.STARTING ->
+            CardButton(stringResource(R.string.location_banner_start), LocationTeal, Color.White, "location-map-start", enabled = button == ShareButton.START, onClick = ui.join)
+        ShareButton.NONE -> Unit
+    }
+}
+
+@Composable
+private fun CardButton(text: String, color: Color, ink: Color, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier.testTag(tag).padding(start = 8.dp).clip(LibraryShapes.Pill).background(color).clickable(role = Role.Button, onClick = onClick)
+        Modifier.testTag(tag).padding(start = 8.dp).alpha(if (enabled) 1f else 0.5f).clip(LibraryShapes.Pill).background(color).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp).padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = ink, style = LibraryType.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1) }

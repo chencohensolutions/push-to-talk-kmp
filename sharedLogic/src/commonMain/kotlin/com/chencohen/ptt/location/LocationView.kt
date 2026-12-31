@@ -119,22 +119,9 @@ data class LocationBanner(
     val sharers: List<String>,
     /** The one nearest to me, and how far; null: nobody else, or my place isn't known. */
     val nearest: Near?,
-    val button: Button,
+    val button: ShareButton,
 ) {
     data class Near(val user: String, val away: HowFar)
-
-    /** The button at its end. */
-    enum class Button {
-        /** I share there from this phone. */
-        STOP,
-        START,
-
-        /** Start was tapped: my place is being found. */
-        STARTING,
-
-        /** I can't write there, or share from another phone of mine, which alone can stop it. */
-        NONE,
-    }
 
     /** The first [faces] of [sharers] that fit, but always me when I share and two fit. */
     fun faces(faces: Int): List<String> = when {
@@ -154,13 +141,32 @@ data class LocationBanner(
             return LocationBanner(
                 others.map { it.user } + if (mine) listOf("") else emptyList(),
                 if (here == null) null else others.map { it.user to Geo.metres(here, it.place) }.minByOrNull { it.second }?.let { (user, metres) -> Near(user, HowFar.of(metres)) },
-                when {
-                    (state.mine[chat]?.until ?: 0) > now -> Button.STOP
-                    mine || !canWrite -> Button.NONE
-                    chat in state.finding -> Button.STARTING
-                    else -> Button.START
-                },
+                ShareButton.of(chat, state, now, canWrite),
             )
+        }
+    }
+}
+
+/** Stop or Start sharing, on the banner and on the full map (2026-12-31, hen: "i want to be able to to stop sharing or start sharing from full screen map"). */
+enum class ShareButton {
+    /** I share there from this phone. */
+    STOP,
+
+    /** Live for [LocationRules.SHARE_TOO_MINUTES]. */
+    START,
+
+    /** Start was tapped: my place is being found. */
+    STARTING,
+
+    /** I can't write there, or share from another phone of mine, which alone can stop it. */
+    NONE;
+
+    companion object {
+        fun of(chat: String, state: LocationState, now: Long, canWrite: Boolean): ShareButton = when {
+            (state.mine[chat]?.until ?: 0) > now -> STOP
+            !canWrite || state.shares.values.any { it.chat == chat && it.mine && it.until > now } -> NONE
+            chat in state.finding -> STARTING
+            else -> START
         }
     }
 }
@@ -257,8 +263,6 @@ data class MapPerson(
     /** Null: they don't say where they are. */
     val place: Place?,
     val line: PersonLine,
-    /** Me, not sharing here: Share too stands on my row. */
-    val canShare: Boolean = false,
     /** Whether their whole path is drawn; null: they don't share live, so there is none to turn on or off. */
     val path: Boolean? = null,
 ) {
@@ -304,6 +308,8 @@ data class MapMarker(val user: String, val place: Place, val trail: List<TrailPo
     val anchor: Int = 0,
     /** [trail] is their whole path, drawn as a line in their colour; else the last of the way, dotted. */
     val whole: Boolean = false,
+    /** Me, not sharing: my place is a dot, for my eyes only. */
+    val dot: Boolean = false,
 )
 
 /**
@@ -355,7 +361,7 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
             val rows = sharing.map { MapPerson(it.user, it.place, line(it.place, it.heardAt, now), path = paths.shows(it.user)) } +
                 // One to one, the other is there even when they don't share.
                 (if (!group && sharing.isEmpty() && mine != null) others.map { MapPerson(it, null, PersonLine.SeesMine) } else emptyList()) +
-                listOf(MapPerson("", here, if (mine == null) PersonLine.NotShared else if (here == null) PersonLine.Still else line(here, here.at, now), canShare = mine == null && chat !in state.finding, path = if (mine == null) null else paths.shows("")))
+                listOf(MapPerson("", here, if (mine == null) PersonLine.NotShared else if (here == null) PersonLine.Still else line(here, here.at, now), path = if (mine == null) null else paths.shows("")))
             return LocationMapView(markers, rows, head, chosen?.user, target, sharing.isNotEmpty() || mine != null)
         }
 
@@ -363,7 +369,7 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
         private fun marker(user: String, place: Place, share: LiveShare?, state: LocationState, paths: MapPaths): MapMarker {
             val whole = share != null && paths.shows(user)
             val way = share?.takeIf { whole }?.let { state.ways[it.id] }
-            return MapMarker(user, place, way?.points ?: share?.trail.orEmpty(), live = share != null, anchor = way?.anchor ?: 0, whole = whole)
+            return MapMarker(user, place, way?.points ?: share?.trail.orEmpty(), live = share != null, anchor = way?.anchor ?: 0, whole = whole, dot = user.isEmpty() && share == null)
         }
 
         private fun line(place: Place, heardAt: Long, now: Long): PersonLine = when {

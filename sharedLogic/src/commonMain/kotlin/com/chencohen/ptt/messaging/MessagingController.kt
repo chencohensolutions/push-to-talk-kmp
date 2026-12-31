@@ -571,7 +571,7 @@ class MessagingController internal constructor(
     val location: StateFlow<com.chencohen.ptt.location.LocationState> get() = messaging.location.state
     val currentLocation: com.chencohen.ptt.location.LocationState get() = messaging.location.state.value
 
-    /** Location in +'s tray ([liveMinutes] 0), or Share too on the map; [done] says what came of it. */
+    /** Location in +'s tray ([liveMinutes] 0), or Start sharing; [done] says what came of it. */
     fun sendLocation(chat: String, liveMinutes: Int, done: (com.chencohen.ptt.location.LocationSend) -> Unit) {
         scope.launch { done(withContext(work) { messaging.location.send(chat, liveMinutes) }) }
     }

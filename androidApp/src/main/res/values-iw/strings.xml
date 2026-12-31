@@ -2359,7 +2359,6 @@
     <string name="location_group_sees">הקבוצה רואה את המיקום שלי</string>
     <string name="location_not_shared">לא משותף</string>
     <string name="location_nobody">אין עכשיו שיתוף מיקום</string>
-    <string name="location_share_too">לשתף גם</string>
     <string name="location_navigate">ניווט</string>
     <string name="location_every_second">מתעדכן כל שנייה כשהמפה פתוחה</string>
     <string name="location_no_maps">אין יישומון מפות בטלפון הזה</string>

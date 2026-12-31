@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -37,6 +39,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -124,6 +128,8 @@ internal fun PlacesDrawing(
     val ring = if (dark) Color(0xFFF2FBF5) else Color.White
     val words = LibraryColors.Muted
     val lineInk = LibraryColors.OnBackground.copy(alpha = 0.55f)
+    val mine = LibraryColors.MineLine
+    val me = stringResource(R.string.location_me)
     val everyone = stringResource(R.string.location_map_fit)
     val centre = stringResource(R.string.location_face_follow)
     val fitted = remember(fit ?: markers, width, height, top, bottom, least, whole, margin, side, density) {
@@ -210,7 +216,7 @@ internal fun PlacesDrawing(
         // A face on the meeting's point has the flag over it, on a pole that goes down behind the faces to the point.
         val flagUp = if (flag == null) 0f else remember(map, markers, stand, outside, flag, flagSize, face, density) {
             val faces = markers.mapIndexedNotNull { i, m ->
-                if (m.user in outside) null else PlacesMap.Point(stand[i], map.at(m.place).y)
+                if (m.user in outside || m.dot) null else PlacesMap.Point(stand[i], map.at(m.place).y)
             }
             with(density) { FlagOver.up(map.at(flag.latitude, flag.longitude), faces, (face + 6.dp).toPx(), (face + 14.dp).toPx(), flagSize.toPx(), (flagSize * FLAG_SHAPE).toPx()) }
         }
@@ -220,7 +226,20 @@ internal fun PlacesDrawing(
             drawLine(FLAG_RED, foot, Offset(foot.x, foot.y - flagUp), 3.dp.toPx(), StrokeCap.Round)
         }
         markers.forEachIndexed { i, m ->
-            if (m.user !in outside) key(m.user) {
+            if (m.user !in outside && m.dot) key(m.user, "dot") {
+                val point = map.at(m.place)
+                Box(
+                    Modifier.absoluteOffset { IntOffset((point.x - 24.dp.toPx()).roundToInt(), (point.y - 24.dp.toPx()).roundToInt()) }.size(48.dp)
+                        .then(
+                            if (onFace == null) Modifier
+                            else Modifier.testTag("location-face-me").clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (hand?.following == m.user) everyone else centre) { onFace(m.user) },
+                        )
+                        .drawBehind {
+                            drawCircle(if (hand?.following == m.user) LocationTeal else Color.White, 10.dp.toPx())
+                            drawCircle(mine, 7.dp.toPx())
+                        }.semantics { contentDescription = me },
+                )
+            } else if (m.user !in outside) key(m.user) {
                 val w = face + 6.dp
                 val h = face + 14.dp
                 val point = map.at(m.place)

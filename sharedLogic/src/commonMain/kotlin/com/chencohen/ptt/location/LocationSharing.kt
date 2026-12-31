@@ -277,7 +277,7 @@ internal class LocationSharing(
 
     // ---- sending ----
 
-    /** Location in +'s tray ([liveMinutes] 0), or Share too on the map: sends where this phone is, live for [liveMinutes]. */
+    /** Location in +'s tray ([liveMinutes] 0), or Start sharing: sends where this phone is, live for [liveMinutes]. */
     suspend fun send(chat: String, liveMinutes: Int): LocationSend {
         if (chat in _state.value.mine) return LocationSend.LIVE_ALREADY
         if (chat in _state.value.finding || !link.canShare(chat)) return LocationSend.NOT_SENT

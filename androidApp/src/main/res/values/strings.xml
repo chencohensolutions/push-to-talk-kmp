@@ -2335,7 +2335,6 @@
     <string name="location_group_sees">The group sees my location</string>
     <string name="location_not_shared">Not shared</string>
     <string name="location_nobody">Nobody shares their location now</string>
-    <string name="location_share_too">Share too</string>
     <string name="location_navigate">Navigate</string>
     <string name="location_every_second">Updates every second while the map is open</string>
     <string name="location_no_maps">No map app on this phone</string>

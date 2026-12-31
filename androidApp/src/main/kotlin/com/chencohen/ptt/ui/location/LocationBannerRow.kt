@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.location.BannerFit
 import com.chencohen.ptt.location.LocationBanner
+import com.chencohen.ptt.location.ShareButton
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.contacts.LocalMemberHues
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -85,9 +86,9 @@ private fun Banner(ui: LocationUi, banner: LocationBanner) {
     val bold = LibraryType.Caption.copy(fontWeight = FontWeight.SemiBold)
     val openWords = stringResource(R.string.location_open_map)
     val action = when (banner.button) {
-        LocationBanner.Button.STOP -> stringResource(R.string.location_banner_stop)
-        LocationBanner.Button.START, LocationBanner.Button.STARTING -> stringResource(R.string.location_banner_start)
-        LocationBanner.Button.NONE -> null
+        ShareButton.STOP -> stringResource(R.string.location_banner_stop)
+        ShareButton.START, ShareButton.STARTING -> stringResource(R.string.location_banner_start)
+        ShareButton.NONE -> null
     }
     val near = banner.nearest
     val one = banner.sharers.singleOrNull()
@@ -131,8 +132,8 @@ private fun Banner(ui: LocationUi, banner: LocationBanner) {
                 Icon(LibraryIcons.Map, openWords, tint = liveInk, modifier = Modifier.size(22.dp))
             }
             if (action != null) {
-                if (banner.button == LocationBanner.Button.STOP) BannerButton(action, "location-banner-stop", Color.White, STOP_RED, onClick = ui.stop)
-                else BannerButton(action, "location-banner-start", Color.White, LocationTeal, enabled = banner.button == LocationBanner.Button.START, onClick = ui.join)
+                if (banner.button == ShareButton.STOP) BannerButton(action, "location-banner-stop", Color.White, STOP_RED, onClick = ui.stop)
+                else BannerButton(action, "location-banner-start", Color.White, LocationTeal, enabled = banner.button == ShareButton.START, onClick = ui.join)
             }
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(LocationTeal.copy(alpha = 0.7f)))

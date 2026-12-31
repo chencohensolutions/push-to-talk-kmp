@@ -99,14 +99,14 @@ class LocationViewTest {
         assertNull(banner("dana", state(share("noa", spot(0.0), chat = "noa"), here = spot(0.0, at = now))), "another chat's")
         // One to one, my place not known: their face, and no distance.
         val dana = banner("dana", state(share("dana", spot(0.0))))!!
-        assertEquals(LocationBanner(listOf("dana"), null, LocationBanner.Button.START), dana)
+        assertEquals(LocationBanner(listOf("dana"), null, ShareButton.START), dana)
         val beside = banner("dana", state(share("dana", spot(0.0, 1_200.0)), here = spot(0.0, at = now)))!!
         assertEquals(LocationBanner.Near("dana", HowFar("1.2", true)), beside.nearest)
         assertEquals(listOf("dana"), beside.sharers, "I don't share")
         // Only I share.
         val mine = MyShare("s", "dana", now, now + 58 * min)
         val only = state(share("", spot(0.0)), here = spot(5.0, at = now), mine = mine)
-        assertEquals(LocationBanner(listOf(""), null, LocationBanner.Button.STOP), banner("dana", only))
+        assertEquals(LocationBanner(listOf(""), null, ShareButton.STOP), banner("dana", only))
         assertNull(banner("dana", only, at = now + 58 * min), "its time is up")
         // A group: whoever began first is first, I am last; the nearest is another; two phones of one are one face.
         val group = state(
@@ -127,14 +127,16 @@ class LocationViewTest {
     fun theBannersButtonStopsOrStartsWhatThisPhoneCan() {
         fun button(state: LocationState, canWrite: Boolean = true) = LocationBanner.of("dana", state, now, canWrite)!!.button
         val theirs = state(share("dana", spot(0.0)))
-        assertEquals(LocationBanner.Button.START, button(theirs))
-        assertEquals(LocationBanner.Button.STARTING, button(theirs.copy(finding = setOf("dana"))))
-        assertEquals(LocationBanner.Button.START, button(theirs.copy(finding = setOf("noa"))))
-        assertEquals(LocationBanner.Button.NONE, button(theirs, canWrite = false))
-        assertEquals(LocationBanner.Button.NONE, button(state(share("", spot(0.0)))), "from another phone of mine")
+        assertEquals(ShareButton.START, button(theirs))
+        assertEquals(ShareButton.STARTING, button(theirs.copy(finding = setOf("dana"))))
+        assertEquals(ShareButton.START, button(theirs.copy(finding = setOf("noa"))))
+        assertEquals(ShareButton.NONE, button(theirs, canWrite = false))
+        assertEquals(ShareButton.NONE, button(state(share("", spot(0.0)))), "from another phone of mine")
         val mine = state(share("", spot(0.0)), share("dana", spot(0.0)), mine = MyShare("s", "dana", now, now + min))
-        assertEquals(LocationBanner.Button.STOP, button(mine))
-        assertEquals(LocationBanner.Button.STOP, button(mine, canWrite = false), "stopping needs no writing")
+        assertEquals(ShareButton.STOP, button(mine))
+        assertEquals(ShareButton.STOP, button(mine, canWrite = false), "stopping needs no writing")
+        // The map's is the same rule, also where nobody shares: no banner there.
+        assertEquals(ShareButton.START, ShareButton.of("dana", LocationState(), now, canWrite = true))
     }
 
     @Test
@@ -205,10 +207,10 @@ class LocationViewTest {
         assertEquals(listOf(MapPerson("dana", theirs.place, PersonLine.Moving(42, Way.EAST), path = true), MapPerson("", spot(0.0, at = now), PersonLine.Still, path = true)), both.people)
         assertEquals(theirs.place, both.target)
 
-        // They share, I don't: Share too on my row. Without my place: only theirs.
+        // They share, I don't. Without my place: only theirs.
         val oneSided = LocationMapView.of("dana", listOf("dana"), null, null, state(theirs), now, closing)
         assertEquals(MapHead.Place("dana"), oneSided.head)
-        assertEquals(MapPerson("", null, PersonLine.NotShared, canShare = true), oneSided.people.last())
+        assertEquals(MapPerson("", null, PersonLine.NotShared), oneSided.people.last())
 
         // Only I share: they see me; then their phone says they are close.
         val alone = state(share("", spot(0.0), "s"), here = spot(0.0, at = now), mine = mine)
@@ -268,5 +270,20 @@ class LocationViewTest {
         assertFalse(view(MapPaths(on = false)).anyPath)
         val mine = view(MapPaths(), shares.copy(shares = shares.shares + ("s" to share("", spot(0.0), "s", chat = "#g")), mine = mapOf("#g" to MyShare("s", "#g", now, now + min))))
         assertEquals(true, mine.people.last().path)
+    }
+
+    @Test
+    fun stoppedOnTheMapIAmADotAndTheOthersStay() {
+        val here = spot(0.0, at = now)
+        val dana = share("dana", spot(500.0))
+        fun view(state: LocationState, message: TextMessage? = null) = LocationMapView.of("dana", listOf("dana"), message, null, state, now, Closing())
+        val sharing = view(state(dana, share("", here, "s"), here = here, mine = MyShare("s", "dana", now, now + min)))
+        assertEquals(listOf("dana" to false, "" to false), sharing.markers.map { it.user to it.dot })
+        val stopped = view(state(dana, here = here))
+        assertEquals(listOf("dana" to false, "" to true), stopped.markers.map { it.user to it.dot })
+        assertEquals(PersonLine.NotShared, stopped.people.last().line)
+        assertIs<MapHead.Toward>(stopped.head)
+        // The place I sent once keeps my face.
+        assertFalse(view(state(here = here), message(true, SharedLocation(spot(300.0)))).markers.single().dot)
     }
 }

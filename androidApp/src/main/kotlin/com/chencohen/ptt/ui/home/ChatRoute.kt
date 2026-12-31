@@ -553,7 +553,6 @@ internal fun ChatRoute(
             others = if (isGroup) groupChat?.members.orEmpty() else listOf(chat),
             message = slice.messages.firstOrNull { it.id == map },
             open = { messaging.locationMap(it) },
-            shareToo = if (writable) places.shareToo else null,
             noMaps = { host.messages.post(resources.getString(R.string.location_no_maps)) },
             openPaths = places.openPaths,
             hues = slice.memberHues,
@@ -585,7 +584,6 @@ private class ChatLocations(
     val paths: Boolean,
     val fromMap: Boolean,
     val openPaths: () -> Unit,
-    val shareToo: () -> Unit,
     val closeMap: () -> Unit,
     val closeSheet: () -> Unit,
 )
@@ -686,9 +684,8 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             roads = roads, roadsGet = messaging::fetchRoads, roadsStop = messaging::deleteRoads,
         )
     }
-    val shareToo: () -> Unit = remember(start) { { start(com.chencohen.ptt.location.LocationRules.SHARE_TOO_MINUTES) } }
     val closeMap: () -> Unit = remember(map, paths) { { if (paths.value == 2) paths.value = 0 else map.value = null } }
     val openPaths: () -> Unit = remember(paths) { { paths.value = 2 } }
     val closeSheet: () -> Unit = remember(sheet) { { sheet.value = false } }
-    return ChatLocations(ui, map.value, sheet.value, paths.value > 0, paths.value == 2, openPaths, shareToo, closeMap, closeSheet)
+    return ChatLocations(ui, map.value, sheet.value, paths.value > 0, paths.value == 2, openPaths, closeMap, closeSheet)
 }
