@@ -85,6 +85,11 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   audio session was interrupted. A microphone track that doesn't open within 6 s is given up on (the press then
   ends as refused instead of staying "connecting"), and only one is being opened at a time: a simulator whose
   Mac audio hung (a macOS microphone prompt for the Simulator not answered) never answers its audio session.
+- **The rest of Push's row** (2026-12-01, today's Android changes): my own face alone in my pill with the heard ring and
+  the call-ended pill, the one Hang up and Silence beside Push, the options button (`Parts/PushRow.swift`), the battery
+  (this phone's own through `IosPtt.setBattery`, theirs under their name, in the header, on their face while low, the
+  three switches on their page). Skipped: speech-to-text, the floating window and bar, Telecom (iOS has none of them).
+  The logic is shared; `IosViews` only picks it out (`heardFace`, `callEnded`, `hangUps`, `silenced`, `chatOptions`, `battery`).
 - **The Push button** in a conversation, under the line to write, and the voice pills over the chat
   (docs/screens/conversation.md, "On iOS"). A push goes into the room only (hen, 2026-11-27), so nothing is recorded
   on the phone: the transport's `capture` gives no packets.

@@ -43,6 +43,18 @@ final class TalkModel: ObservableObject {
         pairing = Store(ptt.pairing.currentState) { ptt.pairing.observe(onChange: $0) }
         settings = Store(ptt.settingsController.currentState) { ptt.settingsController.observe(onChange: $0) }
         pictures = Pictures(ptt: ptt)
+        // This phone's battery for the chats it is shared with (docs/screens/contacts.md, "Battery"): the system's level
+        // and charging state, told to the shared code as they change.
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let tellBattery = { [weak ptt] in
+            let device = UIDevice.current
+            guard device.batteryLevel >= 0 else { return }
+            let charging = device.batteryState == .charging || device.batteryState == .full
+            ptt?.setBattery(percent: Int32((device.batteryLevel * 100).rounded()), charging: charging)
+        }
+        tellBattery()
+        NotificationCenter.default.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { _ in tellBattery() }
+        NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { _ in tellBattery() }
         showWizard = !ptt.connection.currentState.enrolled
         // In its last 30 days the certificate is renewed; offline, it is tried again at the next start.
         ptt.renewal.renewIfDue(onDone: { result in
