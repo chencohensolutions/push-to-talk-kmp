@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -33,6 +36,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -69,7 +73,7 @@ internal val CREDIT_ROOM = 20.dp
 private val TRAIL = Color(0xFF2BB3A3)
 
 /**
- * Places drawn by the phone alone (sharedLogic location/PlacesMap): north up, a light grid, each one's face at their
+ * Places drawn by the phone alone (sharedLogic location/PlacesMap): north up or [turn]ed, a light grid, each one's face at their
  * place with the circle they may be in and the way they went, over the streets (StreetMaps.kt) or, without them, a grid.
  * The same drawing in a bubble and on the full map ([whole]: the whole way fits too, not only the faces).
  */
@@ -96,6 +100,10 @@ internal fun PlacesDrawing(
     fit: List<Place>? = null,
     /** The room at the left and the right, when it isn't [margin]. */
     side: Dp = margin,
+    /** What is up, in degrees from north; faces and words stay upright. Not given: north. */
+    turn: State<Float>? = null,
+    /** Which way the phone points is seen from my dot: straight up, as the map turns with it. */
+    beam: Boolean = false,
     /** It can be dragged and pinched, and whoever is outside then has their face at the edge. */
     hand: MapHand? = null,
     /** A face was tapped, on the map or at its edge. Not given: one at the edge is brought into view, and the others take no touch. */
@@ -134,10 +142,11 @@ internal fun PlacesDrawing(
     val me = stringResource(R.string.location_me)
     val everyone = stringResource(R.string.location_map_fit)
     val centre = stringResource(R.string.location_face_follow)
-    val fitted = remember(fit ?: markers, width, height, top, bottom, least, whole, margin, side, density) {
+    val turned = turn?.value ?: 0f
+    val fitted = remember(fit ?: markers, width, height, top, bottom, least, whole, margin, side, density, turned) {
         with(density) {
             val places = fit ?: markers.map { it.place } + if (whole) markers.flatMap { m -> m.trail.map { Place(it.latitude, it.longitude) } } else emptyList()
-            PlacesMap(places, width.toPx(), height.toPx(), margin.toPx(), top.toPx(), bottom.toPx(), least, side.toPx())
+            PlacesMap(places, width.toPx(), height.toPx(), margin.toPx(), top.toPx(), bottom.toPx(), least, side.toPx(), turn = turned)
         }
     }
     val sight = hand?.shown(fitted, markers)
@@ -170,8 +179,10 @@ internal fun PlacesDrawing(
         }), contentAlignment = AbsoluteAlignment.TopLeft) {
         Canvas(Modifier.size(width, height)) {
             drawRect(paper)
-            map.columns.forEach { x -> drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
-            map.rows.forEach { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+            rotate(-map.turn, Offset(map.pivot.x, map.pivot.y)) {
+                map.columns.forEach { x -> drawLine(grid, Offset(x, map.grid.top), Offset(x, map.grid.bottom), 1.dp.toPx()) }
+                map.rows.forEach { y -> drawLine(grid, Offset(map.grid.left, y), Offset(map.grid.right, y), 1.dp.toPx()) }
+            }
         }
         // The streets cover the grid wherever they have come.
         val streets = streetsOn() && ready
@@ -192,6 +203,7 @@ internal fun PlacesDrawing(
                     drawCircle(ink.copy(alpha = 0.45f), r, at, style = Stroke(1.dp.toPx()))
                 }
             }
+            if (beam) markers.firstOrNull { it.dot }?.let { m -> drawBeam(map.at(m.place).let { Offset(it.x, it.y) }, mine) }
             between?.let { (a, b) ->
                 drawLine(
                     lineInk, map.at(a).let { Offset(it.x, it.y) }, map.at(b).let { Offset(it.x, it.y) }, 2.dp.toPx(), StrokeCap.Round,
@@ -287,6 +299,15 @@ private fun Modifier.onGround(map: PlacesMap, place: TrailPoint, width: Dp, heig
     val at = map.at(place.latitude, place.longitude)
     IntOffset((at.x - width.toPx() / 2).roundToInt(), (at.y - (height + up).toPx()).roundToInt())
 }.size(width, height)
+
+/** Ahead of the phone, which is up: a light that fades away from [at]. */
+private fun DrawScope.drawBeam(at: Offset, color: Color) {
+    val reach = 44.dp.toPx()
+    drawArc(
+        Brush.radialGradient(listOf(color.copy(alpha = 0.55f), color.copy(alpha = 0f)), at, reach),
+        startAngle = -90f - 28f, sweepAngle = 56f, useCenter = true, topLeft = Offset(at.x - reach, at.y - reach), size = Size(reach * 2, reach * 2),
+    )
+}
 
 /** The way someone went to where they are: their whole path a line with a ring where it began, else dotted. A dot stands on its anchor, so none moves when more of the way comes before it. */
 private fun DrawScope.drawTrail(map: PlacesMap, marker: MapMarker, color: Color) {

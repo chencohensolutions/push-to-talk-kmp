@@ -311,6 +311,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_LOCATION_PATHS)?.let { runCatching { json.decodeFromString(com.chencohen.ptt.location.MapPaths.serializer(), it) }.getOrNull() } ?: com.chencohen.ptt.location.MapPaths()
         set(value) = store.putString(KEY_LOCATION_PATHS, json.encodeToString(com.chencohen.ptt.location.MapPaths.serializer(), value))
 
+    /** The live map turns with the phone (location/MapTurn), in every chat; north up until turned on. */
+    var locationTurns: Boolean
+        get() = store.getString(KEY_LOCATION_TURNS) == "true"
+        set(value) = store.putString(KEY_LOCATION_TURNS, value.toString())
+
     /** Settings › Privacy › Street maps: the streets under a map, from OpenStreetMap's servers (location/MapStyle); on. */
     var streetMaps: Boolean
         get() = store.getString(KEY_STREET_MAPS) != "false"
@@ -843,6 +848,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_STREET_MAPS = "street_maps"
         private const val KEY_ROADS_BY_TAP = "roads_by_tap"
         private const val KEY_LOCATION_PATHS = "location_paths"
+        private const val KEY_LOCATION_TURNS = "location_turns"
         private const val KEY_STATUS_TOLD = "status_told"
         private const val KEY_PEER_STATUS = "status_peers"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
