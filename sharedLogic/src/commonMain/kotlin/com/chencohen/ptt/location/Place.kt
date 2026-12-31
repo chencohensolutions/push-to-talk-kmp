@@ -74,6 +74,8 @@ data class SharedLocation(
     val untold: Boolean = false,
     /** Mine: whose phone said they are close, and when first (one line in the chat each). This phone only. */
     val close: Map<String, Long> = emptyMap(),
+    /** The meetings begun from this live share, for their lines in the chat (location/meet). This phone only. */
+    val meets: List<com.chencohen.ptt.location.meet.MeetNote> = emptyList(),
 ) {
     val wasLive: Boolean get() = until > 0
 
@@ -151,6 +153,12 @@ data class TimeLeft(val hours: Int, val minutes: Int) {
     companion object {
         fun of(ms: Long): TimeLeft {
             val all = ((ms.coerceAtLeast(0) + 59_999) / 60_000).toInt()
+            return TimeLeft(all / 60, all % 60)
+        }
+
+        /** How long something that is over took: to the nearest minute, one at least. */
+        fun lasted(ms: Long): TimeLeft {
+            val all = ((ms + 30_000) / 60_000).toInt().coerceAtLeast(1)
             return TimeLeft(all / 60, all % 60)
         }
     }

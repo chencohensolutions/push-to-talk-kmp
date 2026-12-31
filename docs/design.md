@@ -2054,10 +2054,13 @@ phone; telling contacts, in the chat, that a message they delete for everyone st
 
 ## Sharing my location (2026-12-31, hen)
 
-One tap in +'s tray sends where I am; the same message can go live, with a strip over the writing line, the header's line on
-their phone, a map without streets drawn by the phone, and stops by itself: [screens/location.md](screens/location.md).
+One tap in +'s tray sends where I am; the same message can go live, with a strip of the map under the
+chat's header, a full map, and stops by itself: [screens/location.md](screens/location.md).
 `location/` (sharedLogic) has the rules and the engine; places go end to end to the phones connected now, like typing, and
 only what changes the share is queued. The server and its frames didn't change. Android reads its place in one spot
 (`LocationReader`), as often as the engine says and only while it needs it; `LocationService` keeps a live share going.
 Every place of a live share is kept whole beside its message (`PathBook`), and a phone asks the one that shared for what it lacks; the
-ended share's map plays everyone's path back over a time bar (`PathView`). Next: streets on the map from a file on our own server, and iOS.
+ended share's map plays everyone's path back over a time bar (`PathView`). The streets under the maps are
+OpenStreetMap's tiles, drawn by MapLibre under Talk's own drawing (`MapStyle`, `ui/location/StreetMaps.kt`; Settings › Privacy › Street maps). Everyone who shares can **meet** at one point (`location/meet/`), each phone planning its own way by
+Valhalla over the roads it got once from the server (`RoadData`, `RoadPlanner`). Next: the streets
+from a map file on our own server, and iOS.

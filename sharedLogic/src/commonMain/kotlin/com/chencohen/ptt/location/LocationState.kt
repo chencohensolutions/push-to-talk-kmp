@@ -50,12 +50,18 @@ data class LocationState(
     val here: Place? = null,
     /** The chats a location is being found and sent in. */
     val finding: Set<String> = emptySet(),
-    /** My locations just sent, which a sharper place still replaces, by message. */
+    /** My locations just sent, which a better place still replaces ([LocationRules.SHARPEN_MS]), by message. */
     val sharpening: Set<String> = emptySet(),
     /** The chat whose map is open here. */
     val map: String? = null,
     /** The whole paths of the shares a map shows here, by message ([LocationSharing.showPaths]). */
     val paths: Map<String, List<Place>> = emptyMap(),
+    /** How many times more of a share's path came from the phone that made it, by message: an ended bubble is drawn anew then. */
+    val pathsCame: Map<String, Int> = emptyMap(),
+    /** What is kept of meetings with each of [paths]. */
+    val pathMeets: Map<String, List<com.chencohen.ptt.location.meet.KeptMeet>> = emptyMap(),
+    /** The chats' meetings, by chat; one that is over stays a minute (location/meet). */
+    val meets: Map<String, com.chencohen.ptt.location.meet.Meeting> = emptyMap(),
     val need: PlaceNeed = PlaceNeed(),
     /** The server's clock less this phone's: what "now" is here. */
     val clock: Long = 0,
@@ -65,6 +71,9 @@ data class LocationState(
 
     /** Where I am, to say how far a location that isn't live is ([LocationRules.BESIDE_MS]). */
     fun hereBeside(now: Long): Place? = here?.takeIf { now - it.at < LocationRules.BESIDE_MS }
+
+    /** This phone's place is read for something of mine, which goes on with the app off the screen too: Android asks for a notification then. */
+    val reads: Boolean get() = mine.isNotEmpty() || finding.isNotEmpty() || sharpening.isNotEmpty()
 
     /** The others who share live in [chat], the first to begin first. */
     fun others(chat: String, now: Long): List<LiveShare> = shares.values.filter { it.chat == chat && !it.mine && it.until > now }.sortedWith(compareBy({ it.since }, { it.id }))

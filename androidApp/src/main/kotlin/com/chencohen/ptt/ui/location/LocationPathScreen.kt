@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -68,7 +70,6 @@ import com.chencohen.ptt.location.PathTime
 import com.chencohen.ptt.location.PersonLine
 import com.chencohen.ptt.location.Place
 import com.chencohen.ptt.location.SharePath
-import com.chencohen.ptt.location.TimeLeft
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.contacts.Avatar
@@ -157,7 +158,10 @@ internal fun LocationPathScreen(
     val scene = remember(all, now, at) { PathScene.of(ui.chat, now, all, at ?: now.end) }
     val colors = colorsOf(now.shares.map { it.user }.distinct(), hues)
     val drawn = remember(all, colors) { all.map { DrawnPath(it.parts, colors[it.user] ?: Color.Gray) } }
-    val fit = remember(all) { bounds(all) }
+    // A meeting's point where it was at the moment shown; in view all along.
+    val meets = ui.state.value.pathMeets
+    val flag = remember(now, meets, scene.at) { now.flag(meets, scene.at) }
+    val fit = remember(all, now, meets) { SharePath.corners(all).let { corners -> if (corners.isEmpty()) corners else corners + listOfNotNull(now.flag(meets, now.end)?.let { Place(it.latitude, it.longitude) }) } }
     // With no path kept, at least where the share ended.
     val markers = scene.markers.ifEmpty {
         if (all.any { it.places.isNotEmpty() }) emptyList()
@@ -166,13 +170,17 @@ internal fun LocationPathScreen(
     val density = LocalDensity.current
     val context = LocalContext.current
     var cardHeight by remember { mutableIntStateOf(0) }
+    val hand = rememberMapHand(ui)
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-path")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 38.dp,
-            top = 154.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp, least = 100.0,
+            top = 154.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp + CREDIT_ROOM, least = 100.0,
             whole = false, scale = true, margin = 32.dp,
             paths = drawn, fit = fit.ifEmpty { null },
+            live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
+            hand = hand, colorOf = colors::get, flag = flag,
         )
+        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
         Row(
             Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +209,7 @@ internal fun LocationPathScreen(
             Modifier.align(Alignment.BottomCenter).onSizeChanged { cardHeight = it.height }.navigationBarRoom().padding(12.dp).fillMaxWidth()
                 .shadow(8.dp, card).background(LibraryColors.Raised, card).padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            val long = timeLeft(LocalResources.current, TimeLeft(now.minutes / 60, now.minutes % 60))
+            val long = timeLeft(LocalResources.current, now.length)
             Text(
                 stringResource(R.string.location_path_when, dayAndTime(ui.here(now.start)), clockTime(ui.here(now.end)), long),
                 color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.testTag("location-path-when"),
@@ -247,10 +255,8 @@ private fun PathPersonRow(person: PathPerson, color: Color) {
                 is PersonLine.Updated -> stringResource(R.string.location_updated_minutes, line.minutes)
                 else -> stringResource(R.string.location_still)
             }
-            Text(
-                if (person.line == null) moving else stringResource(R.string.location_path_gone, distanceWords(person.gone)) + " · " + moving,
-                color = LibraryColors.Muted, style = LibraryType.Caption,
-            )
+            // How exact their place was at that moment, as on the live map.
+            RowLine(if (person.line == null) moving else stringResource(R.string.location_path_gone, distanceWords(person.gone)) + " · " + moving, person.exact)
         }
     }
 }
@@ -284,7 +290,7 @@ private fun TimeBar(part: Float, clock: String, playing: Boolean, play: () -> Un
 
 /** Each one's line: their colour in the chat, mine my bubbles'. In a group with no colours chosen, each a different one. */
 @Composable
-private fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, Color> {
+internal fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, Color> {
     val mine = LibraryColors.MineLine
     // The page's own teal is too dark for a line on the dark map.
     val theirs = if (LibraryColors.TheirLine == LibraryColors.Accent) liveInk else LibraryColors.TheirLine
@@ -292,16 +298,6 @@ private fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, C
     return remember(users, hues, mine, theirs, group) {
         users.withIndex().associate { (i, user) -> user to (if (user.isEmpty()) mine else hues[user]?.let(::chatHueLine) ?: if (group) chatHueLine(i) ?: theirs else theirs) }
     }
-}
-
-/** The corners of all the paths: what the map keeps in view while the faces move. */
-private fun bounds(paths: List<SharePath>): List<Place> {
-    val places = paths.flatMap { it.places }
-    if (places.isEmpty()) return emptyList()
-    return listOf(
-        Place(places.minOf { it.latitude }, places.minOf { it.longitude }),
-        Place(places.maxOf { it.latitude }, places.maxOf { it.longitude }),
-    )
 }
 
 /** "21:08" today, else with its date. */

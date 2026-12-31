@@ -458,6 +458,10 @@ data class TalkSettings(
      */
     val locationStopsMet: Boolean = true,
     val locationStopsHome: Boolean = true,
+    /** The map under a chat's header is folded to a line: as the hand left it, on this phone. */
+    val locationBannerFolded: Boolean = false,
+    /** Settings › Privacy › Street maps: off, a map asks nobody for its streets and is drawn without them. */
+    val streetMaps: Boolean = true,
 ) {
     /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
     fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
@@ -852,6 +856,10 @@ internal class Messaging(
     clipFiles: ClipFiles = MemoryClipFiles(),
     blobApi: BlobApi? = null,
     mediaFiles: com.chencohen.ptt.media.MediaFiles = com.chencohen.ptt.media.MemoryMediaFiles(),
+    /** What plans the ways of a meeting (location/meet). */
+    routePlanner: com.chencohen.ptt.location.meet.RoutePlanner = com.chencohen.ptt.location.meet.StraightPlanner,
+    /** The road data on this phone, for Settings and the meeting's card; null: it can't plan by roads. */
+    val roads: com.chencohen.ptt.location.meet.Roads? = null,
 ) {
     /** Android's notifications; set by the app. */
     var notifier: MessageNotifier? = null
@@ -1702,6 +1710,8 @@ internal class Messaging(
         onNear = { _, author, near -> if (author != device()?.user) location.takeNear(author, near) },
         onPathAsk = { _, author, ask -> location.takePathAsk(author, mine = author == device()?.user, ask) },
         onPath = { author, path -> location.takePath(author, mine = author == device()?.user, path) },
+        onMeet = { group, author, meet -> location.meetings.take(group.chat, if (author == device()?.user) "" else author, meet) },
+        onMeetWay = { group, author, way -> location.meetings.takeWay(group.chat, if (author == device()?.user) "" else author, way) },
         onWatching = { group, author, watching -> if (author != device()?.user) films.heard(group.chat, author, watching) },
         onPhotos = { group, author, photos -> takePhotos(group.chat, author, mine = author == device()?.user, photos) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
@@ -1770,6 +1780,13 @@ internal class Messaging(
             override suspend fun tellPath(chat: String, user: String, path: com.chencohen.ptt.location.PathContent): Boolean =
                 tellPlace(alone(user) ?: chat, Content(path = path), live = false)
 
+            override fun me(): String = device()?.user.orEmpty()
+            override fun newId(): String = this@Messaging.newId()
+
+            override suspend fun tellMeet(chat: String, content: com.chencohen.ptt.location.meet.MeetContent, live: Boolean): Boolean = tellPlace(chat, Content(meet = content), live)
+
+            override suspend fun tellWay(chat: String, content: com.chencohen.ptt.location.meet.MeetWayContent): Boolean = tellPlace(chat, Content(meetWay = content), live = true)
+
             override fun home(): Boolean = homeSince > 0
             override fun stopsMet(): Boolean = _state.value.talkSettings.locationStopsMet
             override fun stopsHome(): Boolean = _state.value.talkSettings.locationStopsHome
@@ -1786,7 +1803,7 @@ internal class Messaging(
                 notifier?.photosJoined(contact, group, unreadShown(message.user))
             }
         },
-        scope,
+        scope, routePlanner,
     )
 
     /** Where this phone is, read [ageMs] ago ([MessagingController.placeHere]). */
@@ -3267,6 +3284,8 @@ internal class Messaging(
         homeWifi = settings.homeWifi,
         locationStopsMet = settings.locationStopsMet,
         locationStopsHome = settings.locationStopsHome,
+        locationBannerFolded = settings.locationBannerFolded,
+        streetMaps = settings.streetMaps,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
@@ -3428,6 +3447,8 @@ internal class Messaging(
         // Written only when changed, so one never chosen keeps following the default.
         if (talk.locationStopsMet != before.locationStopsMet) settings.locationStopsMet = talk.locationStopsMet
         if (talk.locationStopsHome != before.locationStopsHome) settings.locationStopsHome = talk.locationStopsHome
+        if (talk.locationBannerFolded != before.locationBannerFolded) settings.locationBannerFolded = talk.locationBannerFolded
+        if (talk.streetMaps != before.streetMaps) settings.streetMaps = talk.streetMaps
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
@@ -6392,6 +6413,8 @@ internal class Messaging(
             content.place?.let { location.take(to, null, mine = true, it) }
             content.pathAsk?.let { location.takePathAsk(self.user, mine = true, it) }
             content.path?.let { location.takePath(self.user, mine = true, it) }
+            content.meet?.let { location.meetings.take(to, "", it) }
+            content.meetWay?.let { location.meetings.takeWay(to, "", it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
             content.talkKey?.let { live.takeKey(to, "${self.user}.${envelope.senderDevice}", it) }
             content.call?.let { calls.receive(to, self.user, it, envelope.serverTimestamp, ownCopy = true) }
@@ -6440,6 +6463,8 @@ internal class Messaging(
         content.near?.let { location.takeNear(contact.user, it) }
         content.pathAsk?.let { location.takePathAsk(contact.user, mine = false, it) }
         content.path?.let { location.takePath(contact.user, mine = false, it) }
+        content.meet?.let { location.meetings.take(contact.user, contact.user, it) }
+        content.meetWay?.let { location.meetings.takeWay(contact.user, contact.user, it) }
         content.historyRequest?.let { request ->
             scope.launch {
                 try {

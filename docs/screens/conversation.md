@@ -37,8 +37,9 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
 
 While it is on screen, texts that come in are read at once (no notification), and a read receipt goes back.
 
-While someone shares their location live, the header's line says how far they are and opens the map, and while I share a
-strip over the writing line says so, with Stop: [location.md](location.md).
+While someone shares their location live, their face in the header wears a teal pin and a strip of the map lies under the header
+(`location-banner`, 104 dp; pulled up, a line of 40), which opens the map; the header's own line stays as it is without a share. While I share, the options button wears the pin and its drawer's first row says so, with Stop:
+[location.md](location.md).
 
 A group's chat uses this screen with a group header and authors on the bubbles: see [groups.md](groups.md).
 
@@ -1839,7 +1840,8 @@ options button is the chat's own, on the Talk screen too since 2026-12-23, not i
 edge, full width, with a drag handle (`chat-options-card` on its content); a swipe down or a tap on the dimmed chat above
 closes it (**no long press anywhere**). It is one slide up, scrolls when its content is taller than the screen, and stays
 above the navigation bar. Its words are the chat's language and direction (Hebrew right to left); "Dana" below is the
-contact's name, or the group's. Fable's menu (2026-12-02, hen approved it) has two halves named by who sends, a divider
+contact's name, or the group's. While my location goes out live here, its first row is that, with Stop, and the button
+wears a teal pin at its bottom start (`location-strip`, `chat-options-location`; [location.md](location.md), 2026-12-31). Fable's menu (2026-12-02, hen approved it) has two halves named by who sends, a divider
 between them.
 
 **Compact** (2026-12-17, hen: "we need to rethink about the menu and make some of the features more compact"; Fable's
@@ -2145,12 +2147,12 @@ The iPhone's conversation has no **+** and no options button yet; the shared rul
 
 ## Who's with me? (2026-12-10, hen: "maybe a quick way to set the people near me"; Fable's mock, near-silence/)
 
-The options drawer's first row, **Who's with me?**, with two linked rings and who is next to me now ("With Sharon",
+The options drawer's first row (after my live location's, while I share it), **Who's with me?**, with two linked rings and who is next to me now ("With Sharon",
 or "Nobody next to me"), opens a sheet: the chat's other people as big faces to tick ("seems near" under any the echo
 pointed at), **Until**: We leave this Wi-Fi (the default) / 2 hours / I turn it off, and **Done**. Ticked people's
 phones don't play my voice and mine doesn't play theirs in our groups (docs/design.md, "Together"). Only a group's
 drawer has the row: a one-to-one chat plays as always (2026-12-12, hen). A group header's faces carry the
-rings (top end, white on ink) for them, and its line says "With Sharon". A note over the writing row for six seconds
+rings (top left, white on ink; top right is a live location's pin) for them, and its line says "With Sharon". A note over the writing row for six seconds
 says when it begins or ends: "Sharon is next to you · Not playing your voice on her phone · Undo" (the echo caught, or
 set here), "hen is next to you · hen's voice isn't played here · Play here" (set by the other phone), "Sharon is no
 longer with you" (a Wi-Fi left, the time up); an echo from one of several phones: "A phone near you echoed" with

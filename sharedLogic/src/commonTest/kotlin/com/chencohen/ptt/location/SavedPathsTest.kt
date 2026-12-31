@@ -15,7 +15,7 @@ class SavedPathsTest {
 
     /** [metres] north of a corner, [seconds] after noon. */
     private fun at(seconds: Int, metres: Double, speed: Float? = null, accuracy: Float = 5f) =
-        Place(32.0 + metres / PlacesMap.METRES, 34.8, accuracy, noon + seconds * 1000L, speed)
+        Place(32.0 + metres / 111_320.0, 34.8, accuracy, noon + seconds * 1000L, speed)
 
     private fun share(id: String, from: Int, until: Int, outgoing: Boolean = false, author: String? = null, ended: Int = 0, chat: String = "dana") = TextMessage(
         id, chat, outgoing = outgoing, body = "📍", at = noon + from * 1000L, author = author,
@@ -85,8 +85,8 @@ class SavedPathsTest {
         val all = listOf(before, hers, mine, later)
         val now = noon + 2_000_000L
         val span = assertNotNull(PathSpan.of(all, hers, now))
-        assertEquals(PathSpan(noon, noon + 1_380_000, false, listOf(PathShare("1", "dana"), PathShare("2", ""))), span)
-        assertEquals(23, span.minutes)
+        assertEquals(PathSpan(noon, noon + 1_380_000, false, listOf(PathShare("1", "dana"), PathShare("2", "")), setOf("1")), span)
+        assertEquals(TimeLeft(0, 23), span.length)
         // From the live map: who shares now, from when they began; its end is now.
         val live = assertNotNull(PathSpan.of(all, null, now))
         assertEquals(listOf(noon + 1_400_000, now), listOf(live.start, live.end))
@@ -155,5 +155,98 @@ class SavedPathsTest {
         assertEquals(noon + 30_000, PathTime.played(span, noon, 1_000))
         assertNull(PathTime.played(span, noon + 599_000, 100))
         assertFalse(PathTime.part(PathSpan(noon, noon, false, emptyList()), noon).isNaN())
+    }
+
+    private val box = BubbleBox(900f, 480f, 40f, 78f, 120f, 12f, 120.0)
+
+    private fun ask(messages: List<TextMessage>, of: TextMessage) =
+        BubbleAsk(assertNotNull(PathSpan.of(messages, of, noon + 10_000_000)), if (of.outgoing) "" else of.author ?: of.user, of.location!!.place, box, 0)
+
+    @Test
+    fun anEndedBubbleHasEveryonesPathOfItsTime() {
+        val mine = share("1", 0, 3600, outgoing = true, ended = 600)
+        val hers = share("2", 300, 3600, ended = 1200)
+        val later = share("3", 700, 3600)
+        val kept = mapOf(
+            "1" to (0..600).map { at(it, it * 2.0, speed = 2f) },
+            "2" to (300..1200).map { at(it, 5000.0 - it * 2.0, speed = 2f) },
+            "3" to listOf(at(700, 90_000.0), at(710, 91_000.0)),
+        )
+        val made = BubblePaths.of(ask(listOf(mine, hers, later), mine), kept)
+        assertEquals(listOf("dana", ""), made.paths.map { it.user }, "others first, mine last; not who began after it")
+        assertEquals(HowFar("1.2", true), made.gone, "how far I went, not how far she did")
+        // Faces where each was as mine ended, and all of it in the box with room for them.
+        assertEquals(listOf("dana" to 3800.0, "" to 1200.0), made.markers.map { it.user to kotlin.math.round((it.place.latitude - 32.0) * 111_320.0) })
+        assertTrue(made.markers.all { it.live && it.place.accuracy == 0f })
+        val map = PlacesMap(made.fit, box.width, box.height, box.margin, box.top, box.bottom, box.least, box.side)
+        made.paths.flatMap { it.parts }.flatMap { it.points }.map { map.at(it.latitude, it.longitude) }.forEach {
+            assertTrue(it.x in box.side - 1..box.width - box.side + 1 && it.y in box.top + box.margin - 1..box.height - box.bottom - box.margin + 1, "$it")
+        }
+        // Hers, of the same time, is of her: until hers ended, after mine did.
+        val other = BubblePaths.of(ask(listOf(mine, hers, later), hers), kept)
+        assertEquals(setOf("", "dana"), other.paths.mapTo(HashSet()) { it.user })
+        assertEquals(HowFar("1.8", true), other.gone)
+    }
+
+    @Test
+    fun aBubbleWithNoPathKept() {
+        val mine = share("1", 0, 600, outgoing = true)
+        val hers = share("2", 0, 600)
+        assertTrue(BubblePaths.of(ask(listOf(mine), mine), emptyMap()).none)
+        assertTrue(BubblePaths.of(ask(listOf(mine), mine), mapOf("1" to listOf(at(1, 0.0)))).none, "one place is no way")
+        // Mine is known and hers isn't: her face stands at the last place she sent, in view too.
+        val made = BubblePaths.of(ask(listOf(mine, hers), hers), mapOf("1" to listOf(at(0, 500.0), at(30, 600.0))))
+        assertEquals(listOf("dana", ""), made.markers.map { it.user })
+        assertEquals(32.0, made.fit.minOf { it.latitude }, 1e-9)
+        assertNull(made.gone)
+    }
+
+    @Test
+    fun aBubblesLineHasOnlyWhatIsSeen() {
+        // Two hours of standing, heard of every two minutes with the fix wandering, then a walk of 1 km.
+        val places = (0 until 60).map { at(it * 120, if (it % 2 == 0) 0.0 else 3.0) } + (0..1000).map { at(7200 + it, it.toDouble(), speed = 1f) }
+        val parts = SharePath("", places).parts
+        val world = PlacesMap(SharePath.corners(listOf(SharePath("", places))), 900f, 480f, 40f, 120f, 12f, 120.0).sight.world
+        val thin = BubblePaths.thin(parts, world)
+        assertTrue(parts.sumOf { it.points.size } > 400 && thin.sumOf { it.points.size } < 220, "${thin.sumOf { it.points.size }}")
+        assertEquals(1, thin.size, "nothing of the standing is seen")
+        fun y(p: TrailPoint) = Mercator.y(p.latitude) * world
+        val points = thin.single().points
+        assertEquals(parts.last().points.last(), points.last())
+        assertTrue(points.zipWithNext().dropLast(1).all { (a, b) -> kotlin.math.abs(y(a) - y(b)) >= BubblePaths.APART - 1e-6 })
+        // Many short steps, each too small to see alone, still add up to the way.
+        val slow = (0..200).map { PathPart(listOf(TrailPoint(32.0 + it * 1e-6, 34.8), TrailPoint(32.0 + (it + 1) * 1e-6, 34.8)), gap = it % 2 == 1) }
+        val gone = BubblePaths.thin(slow, 1.5 / (Mercator.y(32.0) - Mercator.y(32.0 + 5e-6)) * 1.0001)
+        assertTrue(gone.size in 35..45, "${gone.size}")
+        gone.zipWithNext().forEach { (a, b) -> assertEquals(a.points.last(), b.points.first(), "one line, with no hole") }
+        assertTrue(BubblePaths.thin(emptyList(), 1.0).isEmpty())
+    }
+
+    @Test
+    fun facesThatMetStandBesideEachOther() {
+        fun p(x: Float, y: Float = 100f) = PlacesMap.Point(x, y)
+        assertEquals(listOf(100f, 300f), FacesBeside.of(listOf(p(100f), p(300f)), 40f, 0f, 900f))
+        assertEquals(listOf(100f, 110f), FacesBeside.of(listOf(p(100f, 0f), p(110f, 200f)), 40f, 0f, 900f), "one over the other")
+        assertEquals(listOf(80f, 120f), FacesBeside.of(listOf(p(100f), p(100f)), 40f, 0f, 900f))
+        assertEquals(listOf(60f, 20f), FacesBeside.of(listOf(p(12f), p(4f)), 40f, 0f, 900f), "never out of the box")
+        val many = FacesBeside.of(List(6) { p(90f) }, 40f, 0f, 100f)
+        assertEquals(listOf(20f, 80f), listOf(many.first(), many.last()))
+        assertTrue(FacesBeside.of(emptyList(), 40f, 0f, 100f).isEmpty())
+    }
+
+    @Test
+    fun theMapsMadeLastAreKept() {
+        val mine = share("1", 0, 600, outgoing = true)
+        val first = ask(listOf(mine), mine)
+        val kept = BubblePathsKept()
+        val made = BubblePaths.of(first, emptyMap())
+        kept.put(first, made)
+        assertEquals(made, kept.get(first))
+        assertNull(kept.get(first.copy(came = 1)), "more of a path came")
+        repeat(BubblePathsKept.MOST - 1) { kept.put(first.copy(came = it + 2), made) }
+        assertNotNull(kept.get(first))
+        kept.put(first.copy(came = 1000), made)
+        assertNotNull(kept.get(first), "looked at just before")
+        assertNull(kept.get(first.copy(came = 2)))
     }
 }

@@ -2,6 +2,8 @@
 
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.location.meet.KeptMeet
+import com.chencohen.ptt.location.meet.KeptMeets
 import com.chencohen.ptt.store.SecureStore
 import com.chencohen.ptt.store.Spaces
 import com.chencohen.ptt.util.SyncLock
@@ -52,6 +54,17 @@ internal class PathBook(private val store: SecureStore) {
     /** What [id]'s own phone sent of its path: put in by time, and taken over what this phone had of the same moment. */
     fun merge(id: String, places: List<Place>) = lock.locked { if (places.isNotEmpty()) mergeIn(id, places, over = true) }
 
+    /** What is kept of the meetings share [id] was in. */
+    fun meets(id: String): List<KeptMeet> = lock.locked {
+        store.get(Spaces.LOCATION_PATHS, "$id/$MEETS")?.let { runCatching { ProtoBuf.decodeFromByteArray(KeptMeets.serializer(), it).meets }.getOrNull() }.orEmpty()
+    }
+
+    fun addMeet(id: String, meet: KeptMeet) = addMeets(id, listOf(meet))
+
+    fun addMeets(id: String, more: List<KeptMeet>) = lock.locked {
+        if (more.isNotEmpty()) store.put(Spaces.LOCATION_PATHS, "$id/$MEETS", ProtoBuf.encodeToByteArray(KeptMeets.serializer(), KeptMeets(KeptMeet.merge(meets(id), more))))
+    }
+
     /** Until when this phone has the path of [id] whole, as its own phone keeps it; 0: not asked yet. */
     fun wholeTo(id: String): Long = lock.locked { store.get(Spaces.LOCATION_PATHS, "$id/$WHOLE")?.decodeToString()?.toLongOrNull() ?: 0L }
 
@@ -95,6 +108,7 @@ internal class PathBook(private val store: SecureStore) {
         const val IN_PIECE = 200
         private const val PIECE = "p"
         private const val WHOLE = "whole"
+        private const val MEETS = "meets"
     }
 }
 
@@ -180,4 +194,6 @@ internal data class PathContent(
     @ProtoNumber(2) val after: Long = 0,
     @ProtoNumber(3) val upTo: Long = 0,
     @ProtoNumber(4) val places: PlacesContent = PlacesContent(),
+    /** The meetings it was in, with the first piece. */
+    @ProtoNumber(5) val meets: List<KeptMeet> = emptyList(),
 )

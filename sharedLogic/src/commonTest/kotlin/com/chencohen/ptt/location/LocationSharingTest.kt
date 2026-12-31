@@ -36,7 +36,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class PlacePrefs : KeyValueStore {
+internal class PlacePrefs : KeyValueStore {
     val values = mutableMapOf<String, String>()
     override fun getString(key: String) = values[key]
     override fun putString(key: String, value: String?) {
@@ -44,7 +44,7 @@ private class PlacePrefs : KeyValueStore {
     }
 }
 
-private class Quiet : MessageNotifier {
+internal class Quiet : MessageNotifier {
     var wentLive = 0
     override fun incoming(contact: Contact, unread: List<TextMessage>) {}
     override fun read(user: String) {}
@@ -53,10 +53,10 @@ private class Quiet : MessageNotifier {
     }
 }
 
-private const val BEGAN = 1_000_000L
+internal const val BEGAN = 1_000_000L
 
 /** One phone against [server], its clock the test's. */
-private class PlacePhone(val server: FakeServer, val user: String, val scope: TestScope, seed: Int, number: Int = 1, val store: MessagingStore = MessagingStore(MemoryStore()), engine: FakeCryptoEngine? = null) {
+internal class PlacePhone(val server: FakeServer, val user: String, val scope: TestScope, seed: Int, number: Int = 1, val store: MessagingStore = MessagingStore(MemoryStore()), engine: FakeCryptoEngine? = null, planner: com.chencohen.ptt.location.meet.RoutePlanner = com.chencohen.ptt.location.meet.StraightPlanner) {
     val settings = PttSettings(PlacePrefs()).apply {
         serverUrl = "https://203.0.113.7:56400/query"
         identityAlias = "ptt-device-$user-$number"
@@ -69,9 +69,9 @@ private class PlacePhone(val server: FakeServer, val user: String, val scope: Te
     private val job = SupervisorJob()
     val notes = Quiet()
     fun now() = BEGAN + scope.testScheduler.currentTime
-    val messaging = Messaging(settings, this.engine, store, server.api(address), server.connector(address), CoroutineScope(scope.coroutineContext + job), now = ::now, random = Random(seed)).also { it.notifier = notes }
+    val messaging = Messaging(settings, this.engine, store, server.api(address), server.connector(address), CoroutineScope(scope.coroutineContext + job), now = ::now, random = Random(seed), routePlanner = planner).also { it.notifier = notes }
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
-    val controller = MessagingController(messaging, dispatcher, main = dispatcher)
+    val controller = MessagingController(messaging, dispatcher, main = dispatcher, compute = dispatcher)
     val location get() = controller.currentLocation
     var sent: LocationSend? = null
 
@@ -133,15 +133,105 @@ class LocationSharingTest {
         assertEquals(6f, dana.chat("hen").single().location?.place?.accuracy)
         assertEquals(6f, hen.chat("dana").single().location?.place?.accuracy)
         assertEquals(PushKind.NONE, server.pushKinds.last(), "and that never does")
-        assertFalse(server.ephemeral.last(), "a phone that is off gets it later")
-        // Ten seconds later it stays as it is, and this phone's place isn't read any more.
-        advanceTimeBy(10_000)
+        assertTrue(server.ephemeral.last(), "only to a phone connected now")
+        // A minute later it stays as it is, and this phone's place isn't read any more.
+        advanceTimeBy(56_000)
+        assertEquals(1_000L, hen.location.need.everyMs)
+        assertTrue(hen.location.reads)
+        advanceTimeBy(3_000)
+        assertFalse(server.ephemeral.last(), "a phone that is off gets the last one later")
+        val told = server.accepted.size
         hen.at(spot(3.0, accuracy = 2f))
         advanceTimeBy(5_000)
         assertEquals(6f, dana.chat("hen").single().location?.place?.accuracy)
         assertEquals(PlaceNeed(), hen.location.need)
+        assertEquals(told, server.accepted.size)
+        assertFalse(hen.location.reads)
+        assertEquals(emptyList(), hen.store.paths.path(mine.id), "no path is kept")
+        assertTrue(hen.location.shares.isEmpty() && dana.location.shares.isEmpty(), "and it is nowhere live")
         // Its words can't be edited.
         assertFalse(hen.messaging.editText(mine.id, "elsewhere"))
+    }
+
+    /** The places of [id] that went after it, with whether only to the phones connected. */
+    private fun FakeServer.placesFrom(at: Int) = accepted.drop(at).mapIndexedNotNull { i, sent -> contentOf(sent)?.place?.let { it to ephemeral[at + i] } }
+
+    @Test
+    fun aLocationGetsBetterAtMostEveryThreeSecondsAndAPhoneThatIsOffGetsTheLast() = two { server, hen, dana ->
+        hen.at(spot(0.0, accuracy = 60f))
+        hen.send("dana")
+        advanceTimeBy(1_500)
+        dana.controller.stop()
+        runCurrent()
+        val before = server.accepted.size
+        // One better each second, then walking on.
+        for (i in 1..6) {
+            hen.at(spot(0.0, accuracy = 60f - i * 9))
+            advanceTimeBy(1_000)
+        }
+        val quick = server.placesFrom(before).size
+        assertTrue(quick in 2..3, "$quick")
+        for (i in 1..20) {
+            hen.at(spot(i * 4.0, accuracy = 6f))
+            advanceTimeBy(1_000)
+        }
+        near(16.0, spot(80.0), hen.chat("dana").single().location?.place)
+        // The app leaves the screen: it goes on.
+        hen.controller.stop()
+        hen.at(spot(200.0, accuracy = 8f))
+        advanceTimeBy(4_000)
+        near(1.0, spot(200.0), hen.chat("dana").single().location?.place)
+        assertTrue(hen.location.reads)
+        advanceTimeBy(35_000)
+        assertFalse(hen.location.reads)
+        val sent = server.placesFrom(before)
+        assertEquals(1, sent.count { !it.second }, "one waits for a phone that is off")
+        assertFalse(sent.last().second)
+        dana.controller.start()
+        advanceTimeBy(3_000)
+        near(1.0, spot(200.0), dana.chat("hen").single().location?.place)
+    }
+
+    @Test
+    fun aLocationStopsGettingBetterOnceItIsGoodOrLiveOrDeleted() = two { server, hen, dana ->
+        fun stand(seconds: Int, accuracy: Float) = repeat(seconds) {
+            hen.at(spot(0.0, accuracy = accuracy))
+            advanceTimeBy(1_000)
+        }
+        // Good from the start: ten seconds more, and nothing goes after it.
+        stand(1, 4f)
+        hen.send("dana")
+        runCurrent()
+        val before = server.accepted.size
+        stand(9, 4f)
+        assertTrue(hen.location.reads)
+        stand(3, 4f)
+        assertFalse(hen.location.reads)
+        assertEquals(emptyList(), server.placesFrom(before))
+        // A good place that isn't read again isn't trusted: it is looked for the whole minute.
+        hen.send("dana")
+        advanceTimeBy(20_000)
+        assertTrue(hen.location.reads)
+        // Live in that minute: it goes on from there, with the live share's rules.
+        val id = hen.chat("dana").last().id
+        hen.controller.keepLocation(id, 15)
+        advanceTimeBy(2_000)
+        assertEquals(emptySet(), hen.location.sharpening)
+        assertTrue(hen.location.reads)
+        hen.controller.stopLocation("dana")
+        advanceTimeBy(1_000)
+        assertFalse(hen.location.reads)
+        // Deleted: it stops, and nothing more is said of it.
+        hen.at(spot(0.0, accuracy = 50f))
+        hen.send("dana")
+        advanceTimeBy(1_000)
+        hen.messaging.deleteMessage(hen.chat("dana").last().id)
+        advanceTimeBy(2_000)
+        assertFalse(hen.location.reads)
+        val after = server.accepted.size
+        hen.at(spot(0.0, accuracy = 5f))
+        advanceTimeBy(5_000)
+        assertEquals(after, server.accepted.size)
     }
 
     @Test
@@ -360,6 +450,10 @@ class LocationSharingTest {
         dana.at(spot(10.0))
         dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(locationStopsMet = false))
         assertFalse(dana.settings.locationStopsMet)
+        assertTrue(dana.messaging.talkSettings().streetMaps, "on until it is turned off")
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(locationBannerFolded = true, streetMaps = false))
+        assertFalse(dana.settings.streetMaps)
+        assertTrue(dana.settings.locationBannerFolded && dana.messaging.talkSettings().locationBannerFolded, "folded stays, on this phone")
         hen.send("dana", 60)
         dana.send("hen", 60)
         repeat(60) {
@@ -623,6 +717,45 @@ class LocationSharingTest {
     }
 
     @Test
+    fun anEndedBubbleReadsItsPathAndAsksForTheRestOnce() = two { server, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana", 60)
+        advanceTimeBy(2_000)
+        val id = hen.chat("dana").single().id
+        // A place each second, and only one in five goes out as it is read.
+        repeat(100) {
+            hen.at(spot(2.0 * it))
+            advanceTimeBy(1_000)
+        }
+        hen.controller.stopLocation("dana")
+        advanceTimeBy(1_000)
+        assertTrue(dana.store.paths.path(id).size < hen.store.paths.path(id).size)
+        val message = dana.chat("hen").single()
+        val span = assertNotNull(PathSpan.of(listOf(message), message, dana.now()))
+        fun ask() = BubbleAsk(span, "hen", message.location!!.place, BubbleBox(900f, 480f, 40f, 78f, 120f, 12f, 120.0), dana.location.pathsCame[id] ?: 0)
+        val made = ArrayList<BubblePaths>()
+        val first = ask()
+        assertNull(dana.controller.keptBubblePaths(first))
+        dana.controller.makeBubblePaths(first) { made += it }
+        advanceTimeBy(100)
+        assertEquals(listOf("hen"), made.single().paths.map { it.user })
+        assertEquals(made.single(), dana.controller.keptBubblePaths(first))
+        assertTrue(dana.location.paths.isEmpty(), "a bubble leaves the paths' map alone")
+        // On screen, the rest is asked for, and the bubble hears that it came.
+        dana.controller.lookAtLocationPaths(span.ids)
+        advanceTimeBy(3_000)
+        assertEquals(hen.store.paths.path(id).map { it.at }, dana.store.paths.path(id).map { it.at })
+        assertEquals(1, dana.location.pathsCame[id])
+        assertNull(dana.controller.keptBubblePaths(ask()), "it is made again")
+        val asked = server.accepted.count { server.contentOf(it)?.pathAsk != null }
+        advanceTimeBy(60_000)
+        dana.controller.lookAtLocationPaths(span.ids)
+        advanceTimeBy(3_000)
+        assertEquals(1, asked)
+        assertEquals(asked, server.accepted.count { server.contentOf(it)?.pathAsk != null })
+    }
+
+    @Test
     fun aGroupsPathsAreEveryonesAndOnlyMembersGetThem() = runTest {
         val server = FakeServer().also { it.clock = { BEGAN + testScheduler.currentTime } }
         val hen = PlacePhone(server, "hen", this, 1)
@@ -653,9 +786,7 @@ class LocationSharingTest {
             advanceTimeBy(5_000)
         }
         val state = hen.location
-        val header = HeaderPlace.of(chat, state, hen.now()) as HeaderPlace.Group
-        assertEquals(setOf("dana", "noa"), header.users.toSet())
-        assertEquals(0, header.more)
+        assertEquals(setOf("dana", "noa"), LocationBanner.of(chat, state, hen.now())!!.sharers.toSet())
         val map = LocationMapView.of(chat, listOf("dana", "noa"), null, "noa", state, hen.now(), Closing())
         assertEquals(setOf("dana", "noa"), map.markers.map { it.user }.toSet())
         assertEquals("noa", map.chosen)
@@ -667,10 +798,10 @@ class LocationSharingTest {
         noa.controller.locationMap(null)
         dana.controller.stopLocation(chat)
         advanceTimeBy(2_000)
-        assertEquals(listOf("noa"), (HeaderPlace.of(chat, hen.location, hen.now()) as HeaderPlace.Group).users)
+        assertEquals(listOf("noa"), LocationBanner.of(chat, hen.location, hen.now())!!.sharers)
         noa.controller.stopLocation(chat)
         advanceTimeBy(2_000)
-        assertNull(HeaderPlace.of(chat, hen.location, hen.now()))
+        assertNull(LocationBanner.of(chat, hen.location, hen.now()))
 
         // Dana's ended share on hen's phone (a contact of both) and on noa's (none of dana's): both paths, whole.
         for (phone in listOf(hen, noa)) {

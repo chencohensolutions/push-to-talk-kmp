@@ -1,5 +1,11 @@
 package com.chencohen.ptt.location
 
+import com.chencohen.ptt.location.meet.KeptMeet
+import com.chencohen.ptt.location.meet.MeetContent
+import com.chencohen.ptt.location.meet.MeetWayContent
+import com.chencohen.ptt.location.meet.Meetings
+import com.chencohen.ptt.location.meet.RoutePlanner
+import com.chencohen.ptt.location.meet.StraightPlanner
 import com.chencohen.ptt.messaging.TextMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -65,6 +71,14 @@ internal interface LocationLink {
     /** My places go out: the connection stays open in the back ([on]), or may close. */
     suspend fun hold(on: Boolean)
 
+    /** This user, as others know them. */
+    fun me(): String
+    fun newId(): String
+
+    /** To [chat]: how its meeting is ([live]: only to the phones connected now), and my way there. False: it didn't go. */
+    suspend fun tellMeet(chat: String, content: MeetContent, live: Boolean): Boolean
+    suspend fun tellWay(chat: String, content: MeetWayContent): Boolean
+
     /** An unread location message went live: its notification says so, without a sound. */
     fun wentLive(message: TextMessage)
 }
@@ -76,7 +90,12 @@ internal interface LocationLink {
  * end and only to phones connected now; what changes the share itself (it went live, longer, ended, a sharper place)
  * waits for a phone that is off.
  */
-internal class LocationSharing(private val link: LocationLink, private val scope: CoroutineScope) {
+internal class LocationSharing(
+    private val link: LocationLink,
+    private val scope: CoroutineScope,
+    /** What plans the ways of a meeting. */
+    planner: RoutePlanner = StraightPlanner,
+) {
     private val _state = MutableStateFlow(LocationState())
     val state: StateFlow<LocationState> = _state.asStateFlow()
 
@@ -99,8 +118,21 @@ internal class LocationSharing(private val link: LocationLink, private val scope
 
     /** Shares whose path was asked for from here, and when; and who is being answered. */
     private val pathAsked = HashMap<String, Long>()
+    private val lookedAsked = HashSet<String>()
     private val answering = HashSet<Pair<String, String>>()
     private var swept = false
+
+    /** What keeps the connection open in the back: my live shares ([LIVE]), and each location still getting better. */
+    private val holders = HashSet<String>()
+
+    private suspend fun hold(who: String) {
+        holders += who
+        link.hold(true)
+    }
+
+    private suspend fun letGo(who: String) {
+        if (holders.remove(who) && holders.isEmpty()) link.hold(false)
+    }
 
     /** Others' locations that aren't live, on screen here (their messages): they say how far they are from this phone. */
     private val looked = HashSet<String>()
@@ -114,6 +146,9 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     private var watcher: Job? = null
     private var ending: Job? = null
     private val telling = HashSet<Job>()
+
+    /** The meetings of those who share live. */
+    val meetings = Meetings(link, scope, planner, { _state.value }, ::set)
 
     private fun set(change: (LocationState) -> LocationState) {
         val next = change(_state.value)
@@ -206,31 +241,47 @@ internal class LocationSharing(private val link: LocationLink, private val scope
             if (liveMinutes > 0) begin(id)
         } finally {
             val new = id
-            set { it.copy(finding = it.finding - chat, sharpening = if (new == null) it.sharpening else it.sharpening + new) }
+            set { it.copy(finding = it.finding - chat, sharpening = if (new == null || liveMinutes > 0) it.sharpening else it.sharpening + new) }
         }
         val sent = id
-        scope.launch {
+        scope.launch { link.deliver(sent) }
+        if (liveMinutes <= 0) scope.launch {
             try {
-                launch { link.deliver(sent) }
+                hold(sent)
                 sharpen(sent)
             } finally {
                 set { it.copy(sharpening = it.sharpening - sent) }
             }
+            // The place it stays with, kept for the phones that are off; the ones before went only to those connected.
+            withTimeoutOrNull(15_000) { tellNow(sent) }
+            letGo(sent)
         }
         return LocationSend.SENT
     }
 
-    /** For ten seconds a clearly sharper fix takes the sent one's place, in the same message. */
+    /**
+     * For a minute a better fix takes the sent one's place, in the same message, with the app off the screen too. It stops
+     * sooner once it is as good as it gets, when the message goes live (its places go by themselves then) or is deleted.
+     */
     private suspend fun sharpen(id: String) {
-        val end = link.now() + LocationRules.FIND_MS
-        while (link.now() < end) {
+        val began = link.now()
+        var since = began
+        var went = 0L
+        while (link.now() - began < LocationRules.SHARPEN_MS) {
             delay(1_000)
             val message = link.message(id)?.takeIf { !it.deleted } ?: return
-            val location = message.location ?: return
-            // Live now: its places go by themselves.
-            if (location.wasLive) return
+            val location = message.location?.takeIf { !it.wasLive } ?: return
             val here = _state.value.here ?: continue
-            if (LocationRules.sharper(here, location.place)) change(id) { it.copy(place = here) }
+            val now = link.now()
+            if (LocationRules.better(here, location.place)) {
+                if (now - went < LocationRules.SHARPEN_EVERY_MS) continue
+                went = now
+                since = now
+                val changed = location.copy(place = here, untold = true)
+                link.put(message.copy(location = changed))
+                link.publish()
+                if (link.sent(id)) scope.launch { link.tell(message.user, LocationContent.of(changed, id), live = true) }
+            } else if (LocationRules.goodEnough(location.place, since, here)) return
         }
     }
 
@@ -256,7 +307,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         if (!link.sent(id) || !link.tell(message.user, LocationContent.of(location, id), live = false)) return
         val after = link.message(id) ?: return
         // Changed again meanwhile: that is told by its own turn.
-        if (after.location?.copy(close = location.close) == location) link.put(after.copy(location = after.location.copy(untold = false)))
+        if (after.location?.copy(close = location.close, meets = location.meets) == location) link.put(after.copy(location = after.location.copy(untold = false)))
     }
 
     /** Connected: what the chats weren't told while away. */
@@ -297,7 +348,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         run()
     }
 
-    /** +15 min, +1 hour on the strip's sheet. */
+    /** +15 min, +1 hour on the sheet of my live location. */
     fun extend(chat: String, minutes: Int) {
         val share = _state.value.mine[chat] ?: return
         val until = minOf(share.until + minutes * 60_000L, link.now() + LocationRules.LONGEST_MS)
@@ -339,14 +390,14 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     private fun run() {
         if (ticker?.isActive == true) return
         ticker = scope.launch {
-            link.hold(true)
+            hold(LIVE)
             while (_state.value.mine.isNotEmpty()) {
                 for (chat in _state.value.mine.keys.toList()) tick(chat)
                 if (_state.value.mine.isNotEmpty()) delay(1_000)
             }
             // The word that it ended goes before the connection may close.
             withTimeoutOrNull(15_000) { telling.toList().forEach { it.join() } }
-            if (_state.value.mine.isEmpty()) link.hold(false)
+            if (_state.value.mine.isEmpty()) letGo(LIVE)
         }.also { job ->
             // One begun while the last one was letting go.
             job.invokeOnCompletion { if (it == null && _state.value.mine.isNotEmpty()) scope.launch { run() } }
@@ -440,6 +491,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         sayNear()
         // Now, not at the next second: a phone asleep in a pocket wakes for its place alone.
         for (chat in _state.value.mine.keys.toList()) tick(chat)
+        for (chat in _state.value.meets.keys.toList()) if (chat in _state.value.mine) meetings.tick(chat)
     }
 
     /** Tells those who share with me, and whom I don't share with, how close I am: only that. */
@@ -491,8 +543,20 @@ internal class LocationSharing(private val link: LocationLink, private val scope
 
     /** The paths of [ids] are on screen here; those of other phones are asked for what this one lacks. */
     suspend fun showPaths(ids: Set<String>) {
-        set { s -> s.copy(paths = ids.associateWith { s.paths[it] ?: link.paths.path(it) }) }
+        set { s -> s.copy(paths = ids.associateWith { s.paths[it] ?: link.paths.path(it) }, pathMeets = ids.associateWith(link.paths::meets)) }
         askPaths(ids)
+    }
+
+    /** All of [id]'s path that is kept here: tens of thousands of places at most. */
+    fun path(id: String): List<Place> = link.paths.path(id)
+
+    /** What is kept of the meetings it was in. */
+    fun meets(id: String): List<KeptMeet> = link.paths.meets(id)
+
+    /** Ended bubbles with the paths of [ids] are on screen: what is lacking is asked for, once while Talk runs, as a chat is scrolled past many. */
+    suspend fun lookAtPaths(ids: Set<String>) {
+        askPaths(ids - lookedAsked)
+        ids.filterTo(lookedAsked) { it in pathAsked }
     }
 
     /**
@@ -531,7 +595,7 @@ internal class LocationSharing(private val link: LocationLink, private val scope
                     val last = piece.lastOrNull()?.at ?: after
                     // Over, there is nothing more to ask for after this.
                     val upTo = if (i < pieces.lastIndex) last else maxOf(last, location.over(link.now()))
-                    if (!link.tellPath(message.user, if (mine) "" else user, PathContent(ask.id, after, upTo, PlacesContent.of(piece)))) break
+                    if (!link.tellPath(message.user, if (mine) "" else user, PathContent(ask.id, after, upTo, PlacesContent.of(piece), if (i == 0) link.paths.meets(ask.id) else emptyList()))) break
                     after = upTo
                 }
             } finally {
@@ -545,11 +609,14 @@ internal class LocationSharing(private val link: LocationLink, private val scope
         val message = link.message(content.id)?.takeIf { it.outgoing == mine && !it.deleted } ?: return
         if (!mine && (message.author ?: message.user) != user) return
         if (message.location?.let { it.wasLive && !it.here } != true) return
-        link.paths.merge(content.id, content.places.toPlaces())
+        val places = content.places.toPlaces()
+        link.paths.merge(content.id, places)
+        link.paths.addMeets(content.id, content.meets)
+        if (places.isNotEmpty() || content.meets.isNotEmpty()) set { it.copy(pathsCame = it.pathsCame + (content.id to (it.pathsCame[content.id] ?: 0) + 1)) }
         // With a piece missing before it, this one is kept but the rest is asked for again.
         val whole = link.paths.wholeTo(content.id)
         if (content.after <= whole && content.upTo > whole) link.paths.setWholeTo(content.id, content.upTo)
-        if (content.id in _state.value.paths) set { it.copy(paths = it.paths + (content.id to link.paths.path(content.id))) }
+        if (content.id in _state.value.paths) set { it.copy(paths = it.paths + (content.id to link.paths.path(content.id)), pathMeets = it.pathMeets + (content.id to link.paths.meets(content.id))) }
     }
 
     // ---- from the others ----
@@ -713,6 +780,9 @@ internal class LocationSharing(private val link: LocationLink, private val scope
     }
 
     private companion object {
+        /** My live shares among [holders]; the others are messages. */
+        const val LIVE = "live"
+
         /** The same path is asked for at most this often. */
         const val ASK_EVERY_MS = 30_000L
 

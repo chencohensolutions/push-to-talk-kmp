@@ -4,11 +4,12 @@ hen, 2026-12-31: "i want to be able to share my location, suggest ux, it should 
 location in header when she sharing live location because the message can become out of view", "stop sharing automatically
 when if both at the same location for 2 minutes or at home", "when only one person is sharing, her phone will update my
 phone that im close to her", and "see the map and show full information for navigating to each other by direction and
-distance and speed, updates each second when map is open". Stage 1: the map has no streets; streets, from a map file on our
-own server, are stage 2. Android only; iOS and older apps show the message as its text, "📍 32.08530, 34.78180".
+distance and speed, updates each second when map is open". The streets under the maps are OpenStreetMap's
+([Streets](#streets)). Android only; iOS and older apps show the message as its text, "📍 32.08530, 34.78180".
 
 The rules are sharedLogic `location/` (`Place`, `LocationRules`, `PlacesMap`, `LocationSharing` the engine, `LocationView`
-what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`, `LocationMapScreen.kt`).
+what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the streets); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDrawing.kt`,
+`LocationBannerStrip.kt`, `MapHand.kt`, `StreetMaps.kt`, `LocationMapScreen.kt`).
 
 ## Sending
 
@@ -16,8 +17,16 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
   and in groups. **A tap sends at once**, with no map to confirm. The first time Android asks to allow location ("While
   using the app"), and the send goes on by itself once allowed. Refused: "Location isn't allowed. Nothing was sent."
 - A place younger than 2 minutes goes at once; else one is waited for up to 10 s ("Finding your place…" over the writing
-  line, `location-finding`), then "Your place couldn't be found. Nothing was sent." For 10 s after, a clearly sharper place
-  replaces it in the same message. When only the approximate location is allowed, that goes, and the message says how exact it is.
+  line, `location-finding`), then "Your place couldn't be found. Nothing was sent." When only the approximate location is allowed, that goes, and the message says how exact it is.
+- **It gets better for a minute** (2026-12-31, hen: "keep it live for a minute to gain more accuracy over time"; it was 10 s). The
+  same message's place is replaced when a fix is clearly more exact (its circle at least a fifth smaller) or I have really moved (5 m at least, and
+  further than both can be wrong), at most every 3 s (`LocationRules.better`). It ends sooner once it is 5 m exact and 10 s brought
+  nothing better, when it goes live (which goes on from there), or when it is deleted. My bubble says "Exact to 12 m · improving"
+  and its circle shrinks; theirs just moves. It is no live share: no path, pin, strip under the header or options row. The places in between go
+  only to the phones connected now; the one it stays with waits for a phone that is off. Leaving the app doesn't end it:
+  `LocationService` runs from the tap, silent, "Finding your exact place", which Android shows only after about 10 s and which goes by itself.
+- **Every location's bubble is as wide as the widest bubble** (2026-12-31, hen; `bubbleMaxWidth`), mine and theirs, live or not. Its
+  map fills it, as high as before for its width (145 for 262), up to 220 dp.
 - **My bubble**: a small map with my face, a circle as big as the accuracy, "I'm here" and "Exact to 12 m". A location can't
   be edited; it can be deleted, reacted to and replied to. In a chat with Private on it is covered as any private message.
 - **Keep sharing** (`location-keep`): under it for 60 s while it is my newest message: 15 min, 1 hour, 8 hours
@@ -25,20 +34,32 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
 
 ## A live share
 
-- The bubble's label "Live · 58 min left", "My location, live", "Stops by itself at 22:08", the way walked as a dotted trail.
-- **The strip over the writing line** (`location-strip`), in that chat only: my face, "My location is shared · 58 min left",
+- **The bubble's head** (`location-bubble-head`), a line over its map and not on it (2026-12-31, hen: "add the information at the header of
+  the bubble"; `BubbleHead`): a teal dot, "Live · 58 min left"; once over "Ended at 21:31". A location sent once has none. Under the map
+  "My location" or "Dana's location" and "Stops by itself at 22:08"; on the map the way walked as a dotted trail.
+- **The first row of the chat's options** (`location-strip`) while I share there: my face, "My location is shared · 58 min left",
   **Stop** (`location-stop`). A tap elsewhere on it opens its sheet (`location-sheet`): +15 min, +1 hour
   (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), and Stop by itself. Location in the tray
-  while I share there opens the sheet too. While a reply's box is open in the chat the strip is away with the main box.
+  while I share there opens the sheet too. (Until 2026-12-31 it was a strip over the writing line; hen: "move the banner to the
+  menu".) The **options button** wears a teal pin meanwhile (`chat-options-location`), at its bottom start: the crossed eye of
+  Private is at its top start and the bell of a busy chat at its top end, so all three can show. Where nothing can be
+  written any more the share has ended by itself; where writing only waits for a new safety number to be accepted, there is no
+  options button and the row stands over the note at the bottom.
 - **The notification** (`LocationService`, a foreground service of type `location` started by the tap): "Your location is
-  shared with Dana", the time left, Stop, which ends every share. "While using the app" is enough: background location is never asked for here.
+  shared with Dana", the time left, Stop, which ends every share. While one counts down in the same place it says so instead, "Same place · stops
+  in 1:40", each second and without a sound, with **Keep going** beside Stop (`ShareNotice`; shared in several chats: the one that
+  stops first, by name), since the chat itself doesn't show it. "While using the app" is enough: background location is never asked for here.
 - **How often places go**: every 5 s when moved by 5 m, else each minute; each second while anyone in the chat has the map
   open (they say so each 10 s, and count for 15 s). They go end to end to the phones connected now, with no push and nothing
   queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
-- **Ended**: the last place in grey, "Ended 21:31" and why ("Stopped by itself · we met", "· home"; nothing for its time or
-  Stop). A small line in the chat at that time says the same (`location-line`). The lines are worked out from the message, not messages.
+- **Ended** (2026-12-31, hen: "don't show it grayed out, show in the bubble the map with the rout paths of each member, zoom to
+  fit"): in full colour, the paths of whoever shared in this one's time, the same set, time and colours as on the paths' map ("Saved
+  paths"): a ring where each began, gaps dashed, their face where they were as it ended, all of it in view. Faces that would lie on one another, as
+  after meeting, stand side by side (`FacesBeside`). With no path kept here: the last place, as a live one's. Under it how long it was, how far
+  the bubble's person went (left out when not known, or they stayed put), and why it stopped by itself: "23 min · 1.2 km · we met", "· home". A
+  small line in the chat at that time says why, too (`location-line`). The lines are worked out from the message, not messages.
   One that comes as the chat's newest while the chat is at its end scrolls into view as a new message does, over the
-  writing box and the strip (`ChatRows.lineCame`); scrolled up, nothing moves and it isn't counted at the arrow.
+  writing box (`ChatRows.lineCame`); scrolled up, nothing moves and it isn't counted at the arrow.
 - One live share per chat for each person. It also ends when the pairing ends.
 
 ## Receiving
@@ -48,17 +69,36 @@ what the screens say); the drawing `ui/location/` (`LocationParts.kt`, `PlacesDr
   once as its bubble comes on screen (up to 10 s, `LocationSharing.looksAt`), and again only when that is 2 minutes old with the
   bubble still there; nothing is read in the back.
   The notification and the chat list: "📍 Location", "📍 Live location · 1 hour".
-- **The header** while they share live (`chat-header-location`): a dot, "Live · 1.2 km from you" and an arrow to where they
-  are, north up (the compass is only read on the map); "Live location" when my place isn't known. In a group "Live: Sharon, Dana +2",
-  in place of the members' count.
-- **A tap on a location's bubble or on the header's line opens the map.**
+- The header's line says nothing of it any more (until 2026-12-31: "Live · 1.2 km from you"): the strip under the header does.
+- **A pin on the faces in the header** (`header-face-location`; 2026-12-31, hen: "i want to see location indication on the faces in the
+  header, if they share location"): teal with a white pin, at the top right of each one who shares live in this chat
+  (`LocationPins`), in either direction; a tap on the face does what it did.
+- **A tap on a location's bubble or on the strip under the header opens the map.**
+
+## The strip under the header
+
+hen, 2026-12-31: "i want to show a banner when any of the members is sharing and tap it will open the map to show all members
+on map"; of three designs, "a strip of the real map". While anyone in the chat shares live, me too and also when only I do,
+104 dp of map lie right under the header (`location-banner`), as wide as the screen, with a teal hairline under it.
+
+- **On it** (`LocationBanner`): the face of everyone who shares, moving live, each with their accuracy circle; my own place as a dot
+  while I don't share. Everyone is always in view, north up; it isn't moved by hand. A label at its bottom start: "3 sharing · Map", for
+  one "Sharon · Map" (`location-banner-label`). A tap anywhere opens the full map with everyone.
+- **Pulled up it folds to a line of 40 dp** (`location-banner-line`), pulled down it is the strip again (`BannerFold`: past half the
+  way, or a flick): up to three faces, "3 sharing location · Sharon 400 m" (the one nearest to me, when my place is known), for one "Live:
+  Sharon · 400 m", and "Map ›". Folded or open is kept on this phone for every chat (`TalkSettings.locationBannerFolded`). TalkBack
+  has it as an action.
+- **With the keyboard up** the line shows while the strip would leave less than 168 dp of chat (three short messages), whatever was
+  chosen; then it can't be pulled.
+- It comes, goes and folds in one move of 300 ms. The messages keep their place over the writing box; the strip takes from the top.
+  A call at the top hangs under it. It is part of the chat's own screen: not in the floating chat, not over a message's or a picture's page.
 
 ## Stopping by itself
 
-Two switches in the strip's sheet, kept in TalkSettings, both on at first (hen hasn't confirmed that):
+Two switches in that sheet, kept in TalkSettings, both on at first (hen hasn't confirmed that):
 
 - **When we are in the same place** (`location-stop-met`): 50 m or less for 2 minutes. Everyone in the chat who shares or
-  reports counts. The strip counts down, "Same place · stops in 1:40", with **Keep going** (`location-keep-going`), which
+  reports counts. The options' row and the notification count down, "Same place · stops in 1:40", with **Keep going** (`location-keep-going`), which
   turns it off for this share. A place vaguer than 100 m says nothing of being near.
 - **When I get home** (`location-stop-home`): the phone joins the home Wi-Fi of Settings › Status, after having been away
   since the share began (a share begun at home isn't ended at once). With no home Wi-Fi chosen it is grey and says where to choose it.
@@ -69,19 +109,105 @@ Two switches in the strip's sheet, kept in TalkSettings, both on at first (hen h
 
 ## The map
 
-`location-map`, over the chat, which stays as it was; back (`location-map-back`) closes it. Drawn by the phone alone, so no
-map server learns anything: north up, a light grid, a scale bar, each one's face with their circle and trail, my place (only
+`location-map`, over the chat, which stays as it was; back (`location-map-back`) closes it. North up, over the
+streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
+
+- **Moved by hand** (2026-12-31): dragged with a finger, zoomed with two, it stays where it was left. **Fit everyone**
+  (`location-map-fit`), over the card at the right, is there meanwhile: one move, and it follows everyone again.
+- **Whoever is outside what shows has their face at the map's edge** (`location-edge-<user>`, `-me`; hen: "show his face at the edge of
+  the map with an arrow about where it is"): on the line from the middle to their place, clear of the title and the card, in a ring with an
+  arrow towards them. Several at one place move apart along the edge (`MapEdge`). A tap moves the map to have them in view with
+  whoever is already, and in a group makes them the chosen one. The same on the map of saved paths. The strip and the bubbles
+  always hold everyone, so they have none.
+- **How exact each place is, live** (hen: "i want to see each one accuracy live"): "± 8 m" at the end of each row, mine too, in the
+  warning colour over 100 m (`HowExact`). Each circle is to scale at any zoom, never smaller than 9 dp, so 5 m is seen too.
 
 - **The card** (`location-map-card`): a big arrow to them, relative to the way the phone points when it has a compass (read
   only while the map is open), else north up; how far; "north-east of me · getting closer · about 4 min" (from the last 10 s; the
   minutes only while getting closer).
 - **Navigate** (`location-navigate`) hands the place to the phone's map app (`geo:`), which has the streets.
-- A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west", "not moving", or "updated 3 min
-  ago". In a group a tap on a row makes them the one the arrow and Navigate are for.
+- A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west · ± 8 m", "not moving", or "updated 3 min
+  ago" (`location-person-line-<user>`, `-me`). In a group a tap on a row makes them the one the arrow and Navigate are for.
 - **Share too** (`location-share-too`) on my row while I don't share there: live for an hour, in one tap.
 - Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
 - "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
+
+## Streets
+
+hen, 2026-12-31: "there is no map, integrate open street map".
+
+- **Where they come from**: OpenStreetMap's standard tiles, `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, up to zoom 19, drawn by
+  MapLibre (`org.maplibre.gl:android-sdk`). `MapStyle` (sharedLogic) is the one place that says so. **The plan** is the owner's own server
+  instead: one vector map file (PMTiles) over the app's mTLS connection, so nobody outside learns even the area.
+- **MapLibre draws the streets and nothing else.** Faces, circles, trails, paths, edge faces, the scale and the strip's label are Talk's, over them,
+  as before. The shared `PlacesMap` alone says what a map shows (fit, follow, drag, pinch), in the tiles' own projection (`Mercator`,
+  `MapCamera`); MapLibre's camera is put there with every change, with no gestures or moves of its own. North is always up.
+- **The dark theme** has the same tiles turned dark: light for dark, with the hues turned back, so water stays blue.
+- **Where there is no tile the grid shows**, as before there were streets: while they load, without a network, with the switch off, and
+  when a map shows the whole earth from top to bottom.
+- **The full map, the paths' map and the strip** have a live view (`location-map-streets`). **A bubble has a picture** (`location-bubble-streets`,
+  `MapSnapshotter`), as a chat can't hold a live map for each: made one at a time, kept in memory, 16 dp bigger than the bubble on each side so its map can move a
+  little over it, and made anew when it moved by over 8 dp, at most every 5 s (`Streets`). One that failed is tried again after 30 s.
+- **"© OpenStreetMap" stands on every map with streets** (`location-map-credit`), at its bottom end, over all else on it; on the full maps, over the
+  card with the scale and Fit everyone above it, a tap opens openstreetmap.org/copyright.
+- **What OpenStreetMap learns**: this phone's internet address and which tiles it asked for, so the area looked at. Never whose place it is, or
+  how many. A plain client asks (`StreetMaps`), with the system's trust: not the one with this phone's certificate for our server; it names the
+  app as their [tile policy](https://operations.osmfoundation.org/policies/tiles/) asks (`Talk/<version> (Android; com.chencohen.ptt)`),
+  and refuses any other host. Only tiles on screen are asked for, none ahead; they are kept in the app's cache folder (MapLibre's own, for as long as their
+  headers say). MapLibre's log is off, as it would name the tiles.
+- **A covered private message asks for nothing**: its bubble has no map until it is uncovered.
+- **Settings › Privacy › Street maps** (`privacy-street-maps`, `TalkSettings.streetMaps`), on at first. Off: the grid, and nothing is asked for.
+
+## Meeting
+
+hen, 2026-12-31: "everyone will walking or drive to the closest position to all of us and meet in the middle … we all know the
+shared route". One point for everyone who shares live in the chat, each one's way there, and everyone sees every way. Code: sharedLogic `location/meet/`.
+
+- **Meet** (`location-meet`) stands on the map's card while I share live there and someone else does. The phone it is tapped on is the
+  meeting's **planner**. A small line in the chat says "Dana started a meeting" (`location-meet-chat-line`), with **Join** (`location-meet-join`; on the map
+  `location-meet-join-map`) for who doesn't share there: live for an hour, and in it. Everyone who shares live is in it; who stops sharing leaves. No phone rings for it.
+- **The point** (`MeetingPoint`) is where the last one to arrive arrives soonest; of two such, the one with the smaller sum. Looked for among everyone's own
+  place and places each tenth of the ways between them (25 at most; the ways between the 10 pairs furthest apart), by the route planner's table of times and
+  each one's way of moving. The planner's phone alone does that and tells the others.
+- **It stays put**: looked at again each minute, and when someone comes, leaves or moves another way, it moves only if the last one arrives 2 minutes and a fifth sooner,
+  and never with anyone in the last 150 m of their way.
+- **By hand**: whoever is in it holds a spot on the map and taps **Meet here** (`location-meet-here`). It moves there for everyone, "Chosen by Dana", and stays until someone taps
+  **Best point again** (`location-meet-auto`). Each such tap has a higher turn, so what the planner worked out meanwhile doesn't undo it (`MeetPoint.over`).
+- **Walk or Drive** (`location-meet-mode`: `location-meet-walk`, `-drive`): Drive by itself after 20 s over 15 km/h, until I choose.
+- **My way** is planned by my own phone and its line is told to the others, who only draw it. Planned again when I am 40 m off it for 10 s (`OffRoute`), when the point moves, or
+  when I move another way; what is left of it is read off the line as I go. What is left goes to the others each 10 s, the line when it changes and each 30 s.
+- **The map**: a red flag at the point (`location-meet-point`), what is left of each one's way in their colour, mine thicker and on top; all of it in view. The card
+  (`location-meet-card`): "All together in about 12 min" (`location-meet-title`; the longest), under it who chose the point and "No roads yet" (`location-meet-line`), and a row for each
+  (`location-meet-person-<user>`, `-me`), the last to arrive at the bottom. In my last 50 m the arrow and the distance are there too, to the one nearest to me.
+- **Open in Waze** (`location-meet-waze`), when I drive; once tapped it is gone until the point moves.
+- **It ends** when everyone is within 50 m of everyone else for 30 s ("You're together"), by the planner's **Stop meeting** (`location-meet-stop`), or when fewer than two share. The map says so
+  for a minute (`location-meet-over`) and the chat has a line. The shares go on until they end by their own rules.
+- **When the planner's phone stops sharing, or is silent for 90 s** (it says each 20 s that it is there), the smallest user id of those who share and are heard from goes on, as the
+  next term (`Meeting.next`, `hear`). Two who tap Meet at once: the first stays, everywhere.
+- **Kept**: the points with their times and each one's routes, with the paths of the shares that were in it (`KeptMeet`), so asked for with them. An ended bubble and the
+  paths' map show the flag (there where it was at the moment shown).
+- **No roads yet**: what plans is a `RoutePlanner`, given by the platform (`AndroidPtt`, `IosPtt`): on Android `RoadPlanner`, over the roads on the phone (below), on iOS
+  `StraightPlanner` for now. While a phone has no roads its way is straight and dashed, and a point its phone works out is in the middle by everyone's speed (5 km/h on foot, 40
+  driving). The same stands in when the planner finds no way, fails or takes over 20 s, but a point found by the roads isn't given up for it. Roads that come in the middle of a meeting are used at once.
+- **Private messages**: a meeting goes by the shares it is made of. Its lines in the chat are its starter's share's, and the flag is each share's own: covered with it. The live map shows it with the
+  live places, covered or not.
+
+## Roads
+
+hen, 2026-12-31, chose that the ways are worked out **on each phone**, which downloads the roads once from its own server (push-to-talk-server-go `docs/roads.md`): OpenStreetMap's roads
+of Israel and Palestine, some hundreds of megabytes, new each month. The server hands everyone the same file and learns no place; nobody else is asked anything.
+Code: sharedLogic `location/meet/RoadData.kt` (`Roads`, when they are got), `RoadPlanner.kt`, `ValhallaJson`; `androidMain/location/AndroidRoads.kt` (the file, and Valhalla over it by `valhalla-mobile`).
+
+- **When**: only once a meeting I am in needs them, or by a tap; never else. On Wi-Fi they come by themselves. On mobile data the card asks first, with the size: "Roads: get the streets' data
+  (N MB)" and **Get** (`location-roads-ask`, `location-roads-get`). A download that came by itself stops when the Wi-Fi is gone, and asks; one that was tapped goes on.
+- **Coming**: "Getting the streets: 40 of N MB" with a bar (`location-roads-progress`) and **Stop** (`location-roads-stop`), which throws away what came. Then "Checking the streets…" (`location-roads-checking`).
+- **A cut download goes on** from where it was (`Range`), after 1 to 30 s, and by the next minute of the meeting, or a tap, when that didn't help; also after the app was closed.
+- **Checked** by the SHA-256 the server told before anything reads them. What is wrong is thrown away, got once more, and then only by a tap. 200 MB of the phone stay free.
+- **A newer version** is looked for each hour of a meeting and when Settings open; on Wi-Fi it comes in a meeting without a word and takes the old one's place, on mobile data only by a tap in Settings.
+- **Settings › Privacy › Roads for meeting** (`privacy-roads`): their size with **Delete** (`privacy-roads-delete`), or **Get**, or **Update** (`privacy-roads-get`). Deleted, they come again only by a tap.
+- They are in the app's own storage, out of any backup, and read in place. Valhalla is opened when a way is first asked for and closed 5 minutes after the last.
+- The Valhalla in the app and the one that makes the file are the same version (gradle/libs.versions.toml, the server's `roads.yml`): raise both together.
 
 ## Saved paths
 
@@ -93,7 +219,10 @@ location information".
   own phone keeps each fix it reads, also those too near the last to be sent. The bubble's and the live map's short trail stays as it was.
 - **As long as its message.** Deleted for me, my copy goes (once Undo has passed); deleted for everyone, everyone's does; so does a
   chat's with its messages. A single location (never live) has no path.
-- **What a phone lacks it asks for** when the paths are on screen: only the phone that shared has them whole. The ask says until when
+- **In an ended bubble** (`BubblePaths`): the paths are read and the map worked out off the screen's thread, without the points
+  nearer than 1.5 pixels to the last one drawn, and the last 40 maps are kept in memory; the grid shows for the moment the first time takes. It is made
+  again when more of a path comes from another phone (`LocationState.pathsCame`), or when whose shares are in it changes.
+- **What a phone lacks it asks for** when the paths are on screen, on their map or (once while Talk runs) in a bubble: only the phone that shared has them whole. The ask says until when
   this phone is whole already, so an ended share is asked for until it is complete, then never again. The answer comes in
   pieces of 1000 places, to the one who asked when the two are paired, else through the group; both wait for a phone that is off. An answer
   is taken only from the share's own writer, and given only to who reads the chat. If that phone is gone for good, or the share is from
@@ -106,11 +235,11 @@ location information".
   where it was. Play (`location-path-play`) runs it 30 times as fast. It goes left to right in Hebrew too, as a clip's does.
 - **The card**: "21:08 – 21:31 · 23 min" (`location-path-when`); one to one, how far apart the two were at that moment (`location-path-apart`); for each
   (`location-path-person-<user>`, `-me`) the whole way and the average speed in motion ("3.4 km · 18 km/h on average"), and at that moment "1.2 km so
-  far · 42 km/h · heading south-west". Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. A gap's
+  far · 42 km/h · heading south-west · ± 8 m", how exact their place was then. Standing, a fix wanders: a step counts once it is over 5 m and over half its accuracy. A gap's
   way counts as gone, in a straight line, but not in the average.
 - **While live**: the clock button on the live map (`location-map-history`) shows the same of who shares now, its end following now; back returns to the live map.
 
 ## On the wire
 
 `Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id), 56
-`mapOpen`, 57 `near`, 58 `pathAsk`, 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.
+`mapOpen`, 57 `near`, 58 `pathAsk`, 60 `meet` (the whole meeting each time), 61 `meetWay` (a way as a polyline of six digits, and what is left), 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.

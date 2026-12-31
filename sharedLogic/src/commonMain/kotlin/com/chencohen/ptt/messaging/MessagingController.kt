@@ -39,6 +39,8 @@ class MessagingController internal constructor(
     private val work: CoroutineDispatcher,
     /** Where the callbacks run (the UI's thread). */
     main: CoroutineDispatcher = Dispatchers.Main,
+    /** For long work on what was read (an ended location bubble's map). */
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + main + logFailures)
 
@@ -591,6 +593,44 @@ class MessagingController internal constructor(
 
     /** The whole paths of live shares [ids] (their messages) are on screen (none: closed): read, and what is missing asked for. */
     fun showLocationPaths(ids: Set<String>) = onWork { messaging.location.showPaths(ids) }
+
+    /** Meet, on [chat]'s map: everyone who shares live there is given one point to meet at (location/meet). */
+    fun meet(chat: String) = onWork { messaging.location.meetings.start(chat) }
+
+    /** Meet here: the point is at [place] for everyone, until [bestMeetingPoint]. */
+    fun meetHere(chat: String, place: com.chencohen.ptt.location.TrailPoint) = onWork { messaging.location.meetings.here(chat, place) }
+    fun bestMeetingPoint(chat: String) = onWork { messaging.location.meetings.best(chat) }
+
+    /** How I move there. */
+    fun meetBy(chat: String, by: com.chencohen.ptt.location.meet.MoveBy) = onWork { messaging.location.meetings.by(chat, by) }
+    fun stopMeeting(chat: String) = onWork { messaging.location.meetings.stop(chat) }
+
+    /** The roads on this phone, for the ways to a meeting point (location/meet/RoadData). */
+    val roads: StateFlow<com.chencohen.ptt.location.meet.RoadsState> =
+        messaging.roads?.state ?: kotlinx.coroutines.flow.MutableStateFlow(com.chencohen.ptt.location.meet.RoadsState())
+
+    /** Get them, whatever the network; Settings are on screen; Delete (or a download given up). */
+    fun fetchRoads() = messaging.roads?.get() ?: Unit
+    fun refreshRoads() = messaging.roads?.refresh() ?: Unit
+    fun deleteRoads() = messaging.roads?.delete() ?: Unit
+
+    private val bubblePaths = com.chencohen.ptt.location.BubblePathsKept()
+
+    /** An ended location bubble's map, when it was made already; null: [makeBubblePaths] makes it. */
+    fun keptBubblePaths(ask: com.chencohen.ptt.location.BubbleAsk): com.chencohen.ptt.location.BubblePaths? = bubblePaths.get(ask)
+
+    /** Reads the paths of an ended location bubble and makes its map, all off the screen's thread; one path at a time, so messages get their turn. */
+    fun makeBubblePaths(ask: com.chencohen.ptt.location.BubbleAsk, done: (com.chencohen.ptt.location.BubblePaths) -> Unit) {
+        scope.launch {
+            val made = bubblePaths.get(ask) ?: ask.span.ids.associateWith { id -> withContext(work) { messaging.location.path(id) to messaging.location.meets(id) } }
+                .let { kept -> withContext(compute) { com.chencohen.ptt.location.BubblePaths.of(ask, kept.mapValues { it.value.first }, kept.mapValues { it.value.second }) } }
+                .also { bubblePaths.put(ask, it) }
+            done(made)
+        }
+    }
+
+    /** Ended bubbles with the paths of [ids] are on screen: what this phone lacks of them is asked for. */
+    fun lookAtLocationPaths(ids: Set<String>) = onWork { messaging.location.lookAtPaths(ids) }
 
     /** Where this phone is, read [ageMs] ago (the place's own time isn't looked at). */
     fun placeHere(place: com.chencohen.ptt.location.Place, ageMs: Long) = onWork { messaging.placeHere(place, ageMs) }

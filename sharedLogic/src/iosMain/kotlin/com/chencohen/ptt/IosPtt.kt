@@ -136,6 +136,8 @@ class IosPtt(
             clipFiles = IosClipFiles(),
             blobApi = KtorBlobApi(http),
             mediaFiles = IosMediaFiles(),
+            // No roads on iOS yet (docs/ios.md): a RoadPlanner over valhalla-mobile's Swift package goes here.
+            routePlanner = com.chencohen.ptt.location.meet.StraightPlanner,
         ).also {
             it.screenWidthPx = minOf(screenWidthPx, screenHeightPx)
             it.screenHeightPx = maxOf(screenWidthPx, screenHeightPx)

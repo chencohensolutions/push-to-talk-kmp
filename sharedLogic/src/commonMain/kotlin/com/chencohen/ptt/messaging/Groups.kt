@@ -95,6 +95,9 @@ internal class Groups(
     /** A member asks for the path of a live share in the group, or sends some of theirs. */
     private val onPathAsk: (group: Group, author: String, ask: com.chencohen.ptt.location.PathAskContent) -> Unit = { _, _, _ -> },
     private val onPath: (author: String, path: com.chencohen.ptt.location.PathContent) -> Unit = { _, _ -> },
+    /** The group's meeting as a member has it, or a member's own way there. */
+    private val onMeet: (group: Group, author: String, meet: com.chencohen.ptt.location.meet.MeetContent) -> Unit = { _, _, _ -> },
+    private val onMeetWay: (group: Group, author: String, way: com.chencohen.ptt.location.meet.MeetWayContent) -> Unit = { _, _, _ -> },
     private val onProfile: (group: Group, author: String, profile: ProfileContent) -> Unit = { _, _, _ -> },
     private val onFullFace: (group: Group, author: String, face: FullFaceContent) -> Unit = { _, _, _ -> },
     private val onReaction: (group: Group, author: String, reaction: ReactionContent) -> Unit = { _, _, _ -> },
@@ -963,6 +966,8 @@ internal class Groups(
         content.near?.let { onNear(group, author, it) }
         content.pathAsk?.let { onPathAsk(group, author, it) }
         content.path?.let { onPath(author, it) }
+        content.meet?.let { onMeet(group, author, it) }
+        content.meetWay?.let { onMeetWay(group, author, it) }
         content.watching?.let { onWatching(group, author, it) }
         content.profile?.let { onProfile(group, author, it) }
         content.fullFace?.let { onFullFace(group, author, it) }

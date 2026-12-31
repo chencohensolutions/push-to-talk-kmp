@@ -22,7 +22,10 @@ class LocationViewTest {
         val mine = LocationBubble.of(message(true, shared), LocationState(), now)!!
         assertEquals(BubbleTitle.IM_HERE, mine.title)
         assertEquals(BubbleLine.Exact(12), mine.line)
-        assertEquals(BubbleTag.None, mine.tag)
+        val improving = LocationState(sharpening = setOf("l"))
+        assertEquals(BubbleLine.Exact(12, improving = true), LocationBubble.of(message(true, shared), improving, now)!!.line)
+        assertTrue(improving.reads && !LocationState(here = spot(0.0)).reads)
+        assertEquals(BubbleHead.None, mine.head)
         val theirs = message(false, shared, at = now - 5 * min)
         assertEquals(BubbleLine.Exact(12), LocationBubble.of(theirs, LocationState(), now)!!.line, "my own place isn't known, and isn't asked for")
         val near = LocationBubble.of(theirs, state(here = spot(1_200.0, at = now)), now)!!
@@ -39,8 +42,8 @@ class LocationViewTest {
     fun aLiveBubbleAndAnEndedOne() {
         val shared = SharedLocation(spot(0.0), until = now + 58 * min, since = now - 2 * min)
         val mine = LocationBubble.of(message(true, shared), LocationState(), now)!!
-        assertEquals(BubbleTitle.MINE_LIVE, mine.title)
-        assertEquals(BubbleTag.Live(TimeLeft(0, 58)), mine.tag)
+        assertEquals(BubbleTitle.MINE, mine.title, "the head says it is live")
+        assertEquals(BubbleHead.Live(TimeLeft(0, 58)), mine.head)
         assertEquals(BubbleLine.StopsAt(shared.until), mine.line)
         // Theirs shows the share's own last place, not the message's.
         val theirs = LocationBubble.of(message(false, shared), state(share("dana", spot(500.0), "l"), here = spot(0.0, at = now)), now)!!
@@ -48,20 +51,92 @@ class LocationViewTest {
         assertFalse(theirs.asksMine, "a live one has this phone's place read already")
         assertFalse(LocationBubble.of(message(false, shared.copy(endedAt = now)), LocationState(), now)!!.asksMine)
         val ended = LocationBubble.of(message(true, shared.copy(endedAt = now, why = StopWhy.MET)), LocationState(), now)!!
-        assertEquals(BubbleTag.Ended(now), ended.tag)
-        assertEquals(BubbleLine.Stopped(StopWhy.MET), ended.line)
+        assertEquals(BubbleHead.Ended(now), ended.head)
+        assertEquals(BubbleLine.Over(TimeLeft(0, 2), null, StopWhy.MET), ended.line, "how long, while its path is being read")
+        val paths = BubblePaths(emptyList(), emptyList(), emptyList(), HowFar("1.2", true))
+        assertEquals(BubbleLine.Over(TimeLeft(0, 2), HowFar("1.2", true), StopWhy.MET), ended.with(paths).line)
+        assertEquals(mine, mine.with(paths), "only an ended one says how far")
         assertTrue(ended.ended && !ended.live)
-        assertEquals(BubbleLine.None, LocationBubble.of(message(true, shared.copy(endedAt = now)), LocationState(), now)!!.line, "stopped by hand: nothing to say")
+        assertEquals(StopWhy.NONE, assertIs<BubbleLine.Over>(LocationBubble.of(message(true, shared.copy(endedAt = now)), LocationState(), now)!!.line).why)
+        // Its time ran out, an hour and 20 minutes after it began: from then, not from when it is looked at.
+        val ranOut = LocationBubble.of(message(false, SharedLocation(spot(0.0), until = now - 5 * min, since = now - 85 * min)), LocationState(), now)!!
+        assertEquals(BubbleHead.Ended(now - 5 * min), ranOut.head)
+        assertEquals(BubbleLine.Over(TimeLeft(1, 20), null, StopWhy.NONE), ranOut.line)
+        assertEquals(TimeLeft(0, 1), TimeLeft.lasted(3_000))
     }
 
     @Test
-    fun theHeader() {
-        assertNull(HeaderPlace.of("dana", LocationState(), now))
-        assertNull(HeaderPlace.of("dana", state(share("", spot(0.0)), here = spot(0.0, at = now)), now), "my own isn't said there")
-        assertEquals(HeaderPlace.One(null, 0f), HeaderPlace.of("dana", state(share("dana", spot(0.0))), now))
-        assertEquals(HeaderPlace.One(HowFar("1.2", true), 90f), HeaderPlace.of("dana", state(share("dana", spot(0.0, 1_200.0)), here = spot(0.0, at = now)), now))
-        val group = state(share("dana", spot(0.0), chat = "#g"), share("noa", spot(0.0), chat = "#g", since = 2), share("tal", spot(0.0), chat = "#g", since = 3))
-        assertEquals(HeaderPlace.Group(listOf("dana", "noa"), 1), HeaderPlace.of("#g", group, now))
+    fun theBannerIsEveryoneWhoSharesAndMyOwnPlace() {
+        assertNull(LocationBanner.of("dana", LocationState(), now))
+        assertNull(LocationBanner.of("dana", state(share("noa", spot(0.0), chat = "noa"), here = spot(0.0, at = now)), now), "another chat's")
+        // One to one, my place not known: their face, and no distance.
+        val dana = LocationBanner.of("dana", state(share("dana", spot(0.0))), now)!!
+        assertEquals(listOf("dana"), dana.sharers)
+        assertEquals(listOf("dana"), dana.markers.map { it.user })
+        assertNull(dana.nearest)
+        // Known: I am a dot, not one of those who share.
+        val beside = LocationBanner.of("dana", state(share("dana", spot(0.0, 1_200.0)), here = spot(0.0, at = now)), now)!!
+        assertEquals(LocationBanner.Near("dana", HowFar("1.2", true)), beside.nearest)
+        assertEquals(listOf("dana" to true, "" to false), beside.markers.map { it.user to it.live })
+        assertEquals(listOf("dana"), beside.sharers)
+        // Only I share.
+        val me = LocationBanner.of("dana", state(share("", spot(0.0)), here = spot(5.0, at = now)), now)!!
+        assertEquals(listOf(""), me.sharers)
+        assertEquals(listOf(MapMarker("", spot(5.0, at = now), emptyList(), live = true)), me.markers)
+        assertNull(me.nearest)
+        assertNull(LocationBanner.of("dana", state(share("", spot(0.0))), now + 58 * min), "its time is up")
+        // A group: whoever began first is first, I am last; the nearest is another; two phones of one are one face.
+        val group = state(
+            share("", spot(0.0), chat = "#g", since = 1), share("dana", spot(900.0), chat = "#g", since = 3), share("noa", spot(400.0), chat = "#g", since = 2),
+            share("noa", spot(9_000.0), id = "old", chat = "#g", since = 2).copy(heardAt = now - 5_000), here = spot(0.0, at = now),
+        )
+        val all = LocationBanner.of("#g", group, now)!!
+        assertEquals(listOf("noa", "dana", ""), all.sharers)
+        assertEquals(LocationBanner.Near("noa", HowFar("400", false)), all.nearest)
+        assertEquals(3, all.markers.size)
+    }
+
+    @Test
+    fun theBannerFoldsByHandAndUnderATallKeyboard() {
+        assertFalse(BannerFold.line(folded = false, keyboard = false, chat = 50f))
+        assertTrue(BannerFold.line(folded = true, keyboard = false, chat = 500f))
+        assertTrue(BannerFold.line(folded = false, keyboard = true, chat = 167f))
+        assertFalse(BannerFold.line(folded = false, keyboard = true, chat = 168f))
+        assertTrue(BannerFold.folds(0.4f, 0f) && !BannerFold.folds(0.6f, 0f))
+        assertTrue(BannerFold.folds(0.9f, -400f), "a flick up")
+        assertFalse(BannerFold.folds(0.1f, 400f), "a flick down")
+    }
+
+    @Test
+    fun howExactEachPlaceIs() {
+        assertEquals(HowExact(8, false), HowExact.of(spot(0.0, accuracy = 7.2f)))
+        assertEquals(HowExact(100, false), HowExact.of(spot(0.0, accuracy = 100f)))
+        assertEquals(HowExact(101, true), HowExact.of(spot(0.0, accuracy = 100.4f)))
+        assertNull(HowExact.of(spot(0.0, accuracy = 0f)))
+        assertNull(HowExact.of(null))
+        val map = LocationMapView.of("dana", listOf("dana"), null, null, state(share("dana", spot(0.0, accuracy = 130f)), here = spot(50.0, accuracy = 5f, at = now)), now, Closing())
+        assertEquals(listOf("dana" to HowExact(130, true), "" to HowExact(5, false)), map.people.map { it.user to it.exact }, "mine too, also while I don't share")
+    }
+
+    @Test
+    fun thePinIsOnWhoeverSharesLiveInThisChat() {
+        assertEquals(emptySet(), LocationPins.of("dana", LocationState(), now))
+        assertEquals(setOf("dana"), LocationPins.of("dana", state(share("dana", spot(0.0)), share("noa", spot(0.0), chat = "noa")), now), "another chat's isn't this one's")
+        val group = state(share("dana", spot(0.0), chat = "#g"), share("noa", spot(0.0), chat = "#g"), share("", spot(0.0), chat = "#g"), share("tal", spot(0.0), chat = "tal"))
+        assertEquals(setOf("dana", "noa", ""), LocationPins.of("#g", group, now), "I too")
+        assertEquals(emptySet(), LocationPins.of("#g", group, now + 58 * min), "their time is up")
+    }
+
+    @Test
+    fun theNotificationCountsDownTheOneThatStopsFirst() {
+        fun mine(chat: String, left: Long, since: Long = 0) = MyShare("s$chat", chat, now, now + left * min, sameSince = since)
+        fun notice(vararg shares: MyShare) = ShareNotice.of(LocationState(mine = shares.associateBy { it.chat }), now)
+        assertNull(notice())
+        assertNull(notice(mine("dana", 0)))
+        assertEquals(ShareNotice(listOf("dana", "noa"), TimeLeft(1, 0), now + 60 * min, null, 0), notice(mine("dana", 15), mine("noa", 60)))
+        val both = notice(mine("dana", 15, since = now - 20_000), mine("noa", 60, since = now - 50_000))!!
+        assertEquals("noa" to 70, both.stopping to both.stopsIn)
+        assertNull(notice(mine("dana", 15, since = now - 20_000).copy(keepGoing = true))!!.stopping, "Keep going was tapped")
     }
 
     @Test

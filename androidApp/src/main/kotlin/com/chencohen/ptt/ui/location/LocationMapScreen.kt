@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,9 +75,13 @@ import com.chencohen.ptt.location.LocationMapView
 import com.chencohen.ptt.location.MapHead
 import com.chencohen.ptt.location.MapMarker
 import com.chencohen.ptt.location.MapPerson
+import com.chencohen.ptt.location.MapStyle
 import com.chencohen.ptt.location.PersonLine
 import com.chencohen.ptt.location.Place
+import com.chencohen.ptt.location.TrailPoint
 import com.chencohen.ptt.location.Way
+import com.chencohen.ptt.location.meet.MeetHead
+import com.chencohen.ptt.location.meet.MeetView
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.ui.contacts.Avatar
@@ -112,6 +119,8 @@ internal fun LocationMapScreen(
     noMaps: () -> Unit,
     /** The paths of who shares live now, with their time bar. */
     openPaths: () -> Unit,
+    /** A group's members' own colours, by user: their ways to the meeting point. */
+    hues: Map<String, Int>,
     close: () -> Unit,
 ) {
     SafeBackHandler(true, close)
@@ -123,7 +132,11 @@ internal fun LocationMapScreen(
         openNow.value(ui.chat)
         onStopOrDispose { openNow.value(null) }
     }
-    var wanted by rememberSaveable(ui.chat) { mutableStateOf<String?>(null) }
+    var chosenRow by rememberSaveable(ui.chat) { mutableStateOf<String?>(null) }
+    val meet by remember(ui) { derivedStateOf { MeetView.of(ui.chat, ui.state.value, ui.now) } }
+    val canMeet by remember(ui) { derivedStateOf { MeetView.canMeet(ui.chat, ui.state.value, ui.now) } }
+    // Nearly at the meeting point, the arrow is for the one nearest to me.
+    val wanted = meet?.nearest ?: chosenRow
     val closing = remember(ui.chat) { Closing() }
     val messageNow = rememberUpdatedState(message)
     val othersNow = rememberUpdatedState(others)
@@ -147,17 +160,31 @@ internal fun LocationMapScreen(
     val density = LocalDensity.current
     val group = Group.idOf(ui.chat) != null
     var cardHeight by remember { mutableIntStateOf(0) }
+    val hand = rememberMapHand(ui.chat)
     val markers = gliding(view.markers)
     val here = markers.firstOrNull { it.user.isEmpty() }?.place
     val there = view.chosen?.let { c -> markers.firstOrNull { it.user == c }?.place }
+    val meeting = meet?.takeIf { it.on }
+    val colors = colorsOf(meeting?.people.orEmpty().map { it.user }.sorted(), hues)
+    // A spot of the map held, to meet there.
+    var held by remember(ui.chat) { mutableStateOf<TrailPoint?>(null) }
+    if (held != null && meeting?.canMove != true) held = null
     // A touch on the map is its own, never the chat's behind it.
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-map")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 44.dp,
-            top = 160.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp, least = 100.0,
+            top = 160.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp + CREDIT_ROOM, least = 100.0,
             whole = false, scale = true, margin = 36.dp,
-            between = if (here != null && there != null) here to there else null,
+            between = if (here != null && there != null && (meeting == null || meeting.nearest != null)) here to there else null,
+            paths = remember(meeting?.lines, colors) { meeting?.drawn(colors).orEmpty() },
+            fit = meeting?.takeIf { it.fit.isNotEmpty() }?.let { m -> markers.map { it.place } + m.fit },
+            flag = meeting?.point, held = held, onHold = if (meeting?.canMove == true) ({ held = it }) else null,
+            meetHere = { held = null; ui.meetHere(it) },
+            live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
+            hand = hand, onEdge = { user -> if (group && user.isNotEmpty()) chosenRow = user },
         )
+        // Over the card, at the right in every language, as the scale is at the left.
+        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
         Row(
             Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -185,15 +212,30 @@ internal fun LocationMapScreen(
         ) {
             val target = view.target
             val label = view.chosen?.let { placeName(it) } ?: stringResource(R.string.location_mine)
-            Head(view.head, target != null, here) {
+            val over = meet?.head as? MeetHead.Over
+            if (over != null) Text(
+                stringResource(if (over.together) R.string.location_meet_together else R.string.location_meet_ended),
+                color = liveInk, style = LibraryType.RowTitle, modifier = Modifier.padding(bottom = 10.dp).testTag("location-meet-over"),
+            )
+            // In a meeting the point is what matters, until the last steps to each other.
+            if (meeting == null || meeting.nearest != null) Head(view.head, target != null, here) {
                 if (target != null) navigate(context, target, label, noMaps)
+            }
+            if (meeting != null) {
+                if (meeting.nearest != null) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LibraryColors.Muted.copy(alpha = 0.2f))
+                MeetCard(ui, meeting, colors, noMaps)
+                if (shareToo != null && MeetView.canJoin(ui.chat, null, ui.state.value)) MeetButton(stringResource(R.string.location_meet_join), "location-meet-join-map", Modifier.padding(top = 8.dp), onClick = shareToo)
+                return@Column
+            }
+            if (canMeet) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+                CardButton(stringResource(R.string.location_meet), LocationTeal, Color.White, "location-meet", ui.meet)
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LibraryColors.Muted.copy(alpha = 0.2f))
             Column(Modifier.heightIn(max = 232.dp).verticalScroll(rememberScrollState())) {
                 view.people.forEach { person ->
                     PersonRow(
                         person, chosen = group && person.user.isNotEmpty() && person.user == view.chosen,
-                        choose = if (group && person.user.isNotEmpty()) ({ wanted = person.user }) else null,
+                        choose = if (group && person.user.isNotEmpty()) ({ chosenRow = person.user }) else null,
                         shareToo = shareToo?.takeIf { person.canShare },
                     )
                 }
@@ -262,7 +304,7 @@ private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?,
         Avatar(person.user, 34.dp, name)
         Column(Modifier.weight(1f)) {
             Text(name, color = LibraryColors.OnBackground, style = LibraryType.Body.copy(fontWeight = FontWeight.SemiBold))
-            Text(
+            RowLine(
                 when (val line = person.line) {
                     is PersonLine.Moving -> line.heading?.let { stringResource(R.string.location_moving_to, line.kmh, stringResource(it.word)) } ?: stringResource(R.string.location_moving, line.kmh)
                     PersonLine.Still -> stringResource(R.string.location_still)
@@ -270,7 +312,7 @@ private fun PersonRow(person: MapPerson, chosen: Boolean, choose: (() -> Unit)?,
                     PersonLine.SeesMine -> genderedString(R.string.location_sees_mine, person.user)
                     PersonLine.NotShared -> stringResource(R.string.location_not_shared)
                 },
-                color = LibraryColors.Muted, style = LibraryType.Caption,
+                person.exact, Modifier.testTag("location-person-line-${person.user.ifEmpty { "me" }}"),
             )
         }
         if (shareToo != null) CardButton(stringResource(R.string.location_share_too), LocationTeal, Color.White, "location-share-too", shareToo)
@@ -305,9 +347,14 @@ internal fun navigate(context: Context, place: Place, label: String, none: () ->
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$spot?q=$spot(${Uri.encode(label)})"))) }.onFailure { none() }
 }
 
+/** Who made the streets, and their licence. */
+internal fun openStreetCredit(context: Context) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MapStyle.CREDIT_URL))) }
+}
+
 /** [markers] on their way from where they were to where they are now, through the second until the next: nothing jumps. */
 @Composable
-private fun gliding(markers: List<MapMarker>): List<MapMarker> {
+internal fun gliding(markers: List<MapMarker>): List<MapMarker> {
     val progress = remember { Animatable(1f) }
     // From where, and to where: what is drawn at the start of a move is what was drawn last.
     val from = remember { mutableStateOf(markers) }
