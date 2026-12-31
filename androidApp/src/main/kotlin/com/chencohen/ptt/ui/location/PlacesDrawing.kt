@@ -1,6 +1,7 @@
 package com.chencohen.ptt.ui.location
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absoluteOffset
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +22,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -35,6 +38,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -90,22 +96,20 @@ internal fun PlacesDrawing(
     fit: List<Place>? = null,
     /** The room at the left and the right, when it isn't [margin]. */
     side: Dp = margin,
-    /** I don't share: my place is a dot, not a face. */
-    dot: Boolean = false,
     /** It can be dragged and pinched, and whoever is outside then has their face at the edge. */
     hand: MapHand? = null,
-    /** An edge face was tapped, besides being brought into view. */
-    onEdge: (user: String) -> Unit = {},
-    /** Each one's own colour, for their edge face; null: live's, or grey. */
+    /** A face was tapped, on the map or at its edge. Not given: one at the edge is brought into view, and the others take no touch. */
+    onFace: ((user: String) -> Unit)? = null,
+    /** Each one's own colour, for their edge face and their whole path; null: live's, or grey. */
     colorOf: (user: String) -> Color? = { null },
+    /** Who talks now ("" me): a teal ring and a small microphone. */
+    talking: Set<String> = emptySet(),
     /** Faces that would lie on one another stand beside each other. */
     beside: Boolean = false,
     /** What it shows is known; until then no streets are asked for. */
     ready: Boolean = true,
     /** The streets under it move with it; else they are a picture, for a chat's list. */
     live: Boolean = false,
-    /** The live streets come a moment after the screen they are on. */
-    later: Boolean = false,
     /** Where their credit stands, from the bottom and from the end; a tap on it does [openCredit]. */
     creditUp: Dp = 4.dp,
     creditIn: Dp = 6.dp,
@@ -127,14 +131,17 @@ internal fun PlacesDrawing(
     val words = LibraryColors.Muted
     val lineInk = LibraryColors.OnBackground.copy(alpha = 0.55f)
     val mine = LibraryColors.MineLine
+    val me = stringResource(R.string.location_me)
+    val everyone = stringResource(R.string.location_map_fit)
+    val centre = stringResource(R.string.location_face_follow)
     val fitted = remember(fit ?: markers, width, height, top, bottom, least, whole, margin, side, density) {
         with(density) {
             val places = fit ?: markers.map { it.place } + if (whole) markers.flatMap { m -> m.trail.map { Place(it.latitude, it.longitude) } } else emptyList()
             PlacesMap(places, width.toPx(), height.toPx(), margin.toPx(), top.toPx(), bottom.toPx(), least, side.toPx())
         }
     }
-    if (hand != null) SideEffect { hand.fitted = fitted }
-    val sight = hand?.sight
+    val sight = hand?.shown(fitted, markers)
+    if (hand != null) SideEffect { hand.drew(fitted, markers, sight) }
     val map = remember(fitted, sight) { if (sight == null) fitted else fitted.looking(sight) }
     // Followed, everyone is inside: only a hand puts someone out.
     val edges = if (sight == null) emptyList() else with(density) {
@@ -168,10 +175,12 @@ internal fun PlacesDrawing(
         }
         // The streets cover the grid wherever they have come.
         val streets = streetsOn() && ready
-        if (streets && live) LiveStreets(map, dark, later, Modifier.size(width, height))
+        if (streets && live) LiveStreets(map, dark, Modifier.size(width, height))
         var credited by remember { mutableStateOf(false) }
         if (streets && !live) PicturedStreets(map, width, height, dark, Modifier.size(width, height), shown = { credited = true })
         Canvas(Modifier.size(width, height)) {
+            // Whole paths, then the ways to a meeting, then where everyone may be.
+            markers.forEach { m -> if (m.trail.isNotEmpty()) drawTrail(map, m, if (m.whole) colorOf(m.user) ?: TRAIL else if (m.live) TRAIL else words) }
             lines.forEach { drawPathLine(it) }
             markers.forEach { m ->
                 val at = map.at(m.place).let { Offset(it.x, it.y) }
@@ -181,11 +190,6 @@ internal fun PlacesDrawing(
                 if (r > 0f) {
                     drawCircle(ink.copy(alpha = 0.16f), r, at)
                     drawCircle(ink.copy(alpha = 0.45f), r, at, style = Stroke(1.dp.toPx()))
-                }
-                if (m.trail.isNotEmpty()) drawTrail(map, m, ink)
-                if (dot && m.user.isEmpty() && !m.live) {
-                    drawCircle(Color.White, 8.dp.toPx(), at)
-                    drawCircle(mine, 6.dp.toPx(), at)
                 }
             }
             between?.let { (a, b) ->
@@ -212,9 +216,9 @@ internal fun PlacesDrawing(
             if (beside) with(density) { FacesBeside.of(points, (face + 6.dp).toPx(), 0f, width.toPx()) } else points.map { it.x }
         }
         // A face on the meeting's point has the flag over it, on a pole that goes down behind the faces to the point.
-        val flagUp = if (flag == null) 0f else remember(map, markers, stand, outside, flag, flagSize, face, dot, density) {
+        val flagUp = if (flag == null) 0f else remember(map, markers, stand, outside, flag, flagSize, face, density) {
             val faces = markers.mapIndexedNotNull { i, m ->
-                if (m.user in outside || (dot && m.user.isEmpty() && !m.live)) null else PlacesMap.Point(stand[i], map.at(m.place).y)
+                if (m.user in outside || m.dot) null else PlacesMap.Point(stand[i], map.at(m.place).y)
             }
             with(density) { FlagOver.up(map.at(flag.latitude, flag.longitude), faces, (face + 6.dp).toPx(), (face + 14.dp).toPx(), flagSize.toPx(), (flagSize * FLAG_SHAPE).toPx()) }
         }
@@ -224,7 +228,20 @@ internal fun PlacesDrawing(
             drawLine(FLAG_RED, foot, Offset(foot.x, foot.y - flagUp), 3.dp.toPx(), StrokeCap.Round)
         }
         markers.forEachIndexed { i, m ->
-            if (m.user !in outside && !(dot && m.user.isEmpty() && !m.live)) key(m.user) {
+            if (m.user !in outside && m.dot) key(m.user, "dot") {
+                val point = map.at(m.place)
+                Box(
+                    Modifier.absoluteOffset { IntOffset((point.x - 24.dp.toPx()).roundToInt(), (point.y - 24.dp.toPx()).roundToInt()) }.size(48.dp)
+                        .then(
+                            if (onFace == null) Modifier
+                            else Modifier.testTag("location-face-me").clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (hand?.following == m.user) everyone else centre) { onFace(m.user) },
+                        )
+                        .drawBehind {
+                            drawCircle(if (hand?.following == m.user || m.user in talking) LocationTeal else Color.White, 10.dp.toPx())
+                            drawCircle(mine, 7.dp.toPx())
+                        }.semantics { contentDescription = me },
+                )
+            } else if (m.user !in outside) key(m.user) {
                 val w = face + 6.dp
                 val h = face + 14.dp
                 val point = map.at(m.place)
@@ -232,18 +249,27 @@ internal fun PlacesDrawing(
                     // Its point stands on the place.
                     Modifier.absoluteOffset { IntOffset((stand[i] - w.toPx() / 2).roundToInt(), (point.y - h.toPx()).roundToInt()) }
                         .size(w, h).then(if (m.live) Modifier else Modifier.alpha(0.85f))
-                        .drawBehind { pin(ring) },
+                        .then(
+                            if (onFace == null) Modifier
+                            else Modifier.testTag("location-face-${m.user.ifEmpty { "me" }}").clickable(role = Role.Button, onClickLabel = if (hand?.following == m.user) everyone else centre) { onFace(m.user) },
+                        )
+                        .drawBehind {
+                            if (m.user in talking) drawCircle(LocationTeal.copy(alpha = 0.35f), size.width / 2 + 5.dp.toPx(), Offset(size.width / 2, size.width / 2))
+                            pin(if (hand?.following == m.user || m.user in talking) LocationTeal else ring)
+                        },
                     contentAlignment = Alignment.TopCenter,
-                ) { Box(Modifier.padding(top = 3.dp)) { Avatar(m.user, face, if (m.user.isEmpty()) stringResource(R.string.location_me) else placeName(m.user)) } }
+                ) {
+                    Box(Modifier.padding(top = 3.dp)) { Avatar(m.user, face, if (m.user.isEmpty()) stringResource(R.string.location_me) else placeName(m.user)) }
+                    if (m.user in talking) TalkingMark(m.user, Modifier.align(AbsoluteAlignment.TopRight).absoluteOffset(3.dp, face - 12.dp))
+                }
             }
         }
         if (flag != null) MeetFlag(flagSize, Modifier.testTag("location-meet-point").onGround(map, flag, flagSize, flagSize * FLAG_SHAPE, up = with(density) { flagUp.toDp() }))
         edges.forEach { edge ->
             key("edge", edge.user) {
                 val there = markers.first { it.user == edge.user }
-                EdgeFaceMark(edge, colorOf(edge.user) ?: if (there.live) LocationTeal else words) {
-                    hand?.bring(there.place, markers.filter { it.user !in outside }.map { it.place })
-                    onEdge(edge.user)
+                EdgeFaceMark(edge, if (edge.user in talking) LocationTeal else colorOf(edge.user) ?: if (there.live) LocationTeal else words, edge.user in talking) {
+                    if (onFace != null) onFace(edge.user) else hand?.bring(there.place, markers.filter { it.user !in outside }.map { it.place })
                 }
             }
         }
@@ -262,7 +288,7 @@ private fun Modifier.onGround(map: PlacesMap, place: TrailPoint, width: Dp, heig
     IntOffset((at.x - width.toPx() / 2).roundToInt(), (at.y - (height + up).toPx()).roundToInt())
 }.size(width, height)
 
-/** The way someone went, dotted, to where they are. A dot stands on its anchor, so none moves when more of the way comes before it. */
+/** The way someone went to where they are: their whole path a line with a ring where it began, else dotted. A dot stands on its anchor, so none moves when more of the way comes before it. */
 private fun DrawScope.drawTrail(map: PlacesMap, marker: MapMarker, color: Color) {
     val path = Path()
     var before = 0f
@@ -276,6 +302,13 @@ private fun DrawScope.drawTrail(map: PlacesMap, marker: MapMarker, color: Color)
         y = at.y
     }
     map.at(marker.place).let { path.lineTo(it.x, it.y) }
+    if (marker.whole) {
+        drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val start = map.at(marker.trail.first().latitude, marker.trail.first().longitude).let { Offset(it.x, it.y) }
+        drawCircle(Color.White, 6.dp.toPx(), start)
+        drawCircle(color, 6.dp.toPx(), start, style = Stroke(3.dp.toPx()))
+        return
+    }
     val step = 1f + 8.dp.toPx()
     drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, step - 1f), step - before % step)))
 }

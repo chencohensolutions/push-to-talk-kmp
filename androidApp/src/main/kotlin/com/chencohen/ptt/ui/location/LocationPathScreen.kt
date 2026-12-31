@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.chencohen.ptt.R
+import com.chencohen.ptt.location.MapCard
+import com.chencohen.ptt.location.MapDrawer
 import com.chencohen.ptt.location.MapMarker
 import com.chencohen.ptt.location.PathPerson
 import com.chencohen.ptt.location.PathScene
@@ -78,7 +80,6 @@ import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.style.chatHueLine
-import com.chencohen.ptt.ui.style.navigationBarRoom
 import com.chencohen.ptt.ui.style.statusBarRoom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -106,9 +107,13 @@ internal fun LocationPathScreen(
     /** Tells the rules that this chat's map is open, or (null) closed: a live path goes on each second. */
     open: (String?) -> Unit,
     noMaps: () -> Unit,
+    /** The chat under it, and who talks there now, as on the live map. */
+    drawer: MapDrawerState,
+    talking: Set<String>,
     close: () -> Unit,
 ) {
-    SafeBackHandler(true, close)
+    val back = { if (drawer.up) drawer.fold() else close() }
+    SafeBackHandler(true, back)
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
     val messagesNow = rememberUpdatedState(messages)
@@ -171,21 +176,25 @@ internal fun LocationPathScreen(
     val context = LocalContext.current
     var cardHeight by remember { mutableIntStateOf(0) }
     val hand = rememberMapHand(ui)
+    val room = drawerRoom(drawer)
+    val shape = MapCard.of(drawer.up)
+    val fits by remember(drawer) { derivedStateOf { drawer.height == 0f || MapDrawer.cardFits(drawer.height, drawer.top, drawer.visible) } }
+    val cardRoom = if (fits) with(density) { cardHeight.toDp() } else 0.dp
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Background).pointerInput(Unit) { detectTapGestures { } }.testTag("location-path")) {
         PlacesDrawing(
             markers = markers, width = maxWidth, height = maxHeight, face = 38.dp,
-            top = 154.dp, bottom = with(density) { cardHeight.toDp() } + 24.dp + CREDIT_ROOM, least = 100.0,
+            top = 154.dp, bottom = MapDrawer.under(maxHeight.value, 154f, (room + cardRoom + 24.dp + CREDIT_ROOM).value).dp, least = 100.0,
             whole = false, scale = true, margin = 32.dp,
             paths = drawn, fit = fit.ifEmpty { null },
-            live = true, creditUp = with(density) { cardHeight.toDp() } + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
-            hand = hand, colorOf = colors::get, flag = flag,
+            live = true, creditUp = room + cardRoom + 2.dp, creditIn = 14.dp, openCredit = { openStreetCredit(context) },
+            hand = hand, colorOf = colors::get, flag = flag, talking = talking,
         )
-        FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = with(density) { cardHeight.toDp() } + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
+        if (fits) FitEveryone(hand, Modifier.align(AbsoluteAlignment.BottomRight).onDrawer(drawer).padding(bottom = cardRoom + 4.dp + CREDIT_ROOM).absolutePadding(right = 12.dp))
         Row(
-            Modifier.fillMaxWidth().background(LibraryColors.TopFade).statusBarRoom().height(64.dp).padding(start = 4.dp, end = 4.dp),
+            Modifier.fillMaxWidth().callUnder().background(LibraryColors.TopFade).statusBarRoom().height(MAP_TITLE).padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = close).testTag("location-path-back"), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back).testTag("location-path-back"), contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Back, stringResource(R.string.library_back), tint = LibraryColors.OnBackground)
             }
             Text(
@@ -205,11 +214,18 @@ internal fun LocationPathScreen(
             }
         }
         val card = RoundedCornerShape(24.dp)
-        Column(
-            Modifier.align(Alignment.BottomCenter).onSizeChanged { cardHeight = it.height }.navigationBarRoom().padding(12.dp).fillMaxWidth()
-                .shadow(8.dp, card).background(LibraryColors.Raised, card).padding(horizontal = 16.dp, vertical = 14.dp),
+        if (fits) Column(
+            Modifier.align(Alignment.BottomCenter).onDrawer(drawer).onSizeChanged { cardHeight = it.height }.padding(12.dp).fillMaxWidth()
+                .heightIn(max = drawer.cardMost)
+                .shadow(8.dp, card).background(LibraryColors.Raised, card)
+                .then(if (shape == MapCard.LINE) Modifier.clip(card) else Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp)),
         ) {
             val long = timeLeft(LocalResources.current, now.length)
+            if (shape == MapCard.LINE) {
+                val whole = stringResource(R.string.location_path_when, dayAndTime(ui.here(now.start)), clockTime(ui.here(now.end)), long)
+                LineRow(null, drawer::fold) { append(whole) }
+                return@Column
+            }
             Text(
                 stringResource(R.string.location_path_when, dayAndTime(ui.here(now.start)), clockTime(ui.here(now.end)), long),
                 color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.testTag("location-path-when"),
@@ -288,7 +304,7 @@ private fun TimeBar(part: Float, clock: String, playing: Boolean, play: () -> Un
     }
 }
 
-/** Each one's line: their colour in the chat, mine my bubbles'. In a group with no colours chosen, each a different one. */
+/** Each one's line: their colour in the chat, mine my bubbles'. In a group with no colours chosen, each a different one, the same wherever the same people are drawn. */
 @Composable
 internal fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, Color> {
     val mine = LibraryColors.MineLine
@@ -296,7 +312,7 @@ internal fun colorsOf(users: List<String>, hues: Map<String, Int>): Map<String, 
     val theirs = if (LibraryColors.TheirLine == LibraryColors.Accent) liveInk else LibraryColors.TheirLine
     val group = LocalLocation.current?.let { Group.idOf(it.chat) != null } == true
     return remember(users, hues, mine, theirs, group) {
-        users.withIndex().associate { (i, user) -> user to (if (user.isEmpty()) mine else hues[user]?.let(::chatHueLine) ?: if (group) chatHueLine(i) ?: theirs else theirs) }
+        (users + "").distinct().sorted().withIndex().associate { (i, user) -> user to (if (user.isEmpty()) mine else hues[user]?.let(::chatHueLine) ?: if (group) chatHueLine(i) ?: theirs else theirs) }
     }
 }
 

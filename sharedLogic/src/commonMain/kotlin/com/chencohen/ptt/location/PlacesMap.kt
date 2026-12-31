@@ -132,6 +132,14 @@ class PlacesMap(
         return MapSight((groundX - (x + panX - width / 2) / world).coerceIn(0.0, 1.0), if (above <= below + 1e-9) nextY.coerceIn(minOf(above, below), below) else nextY, world)
     }
 
+    /** [place] in the middle of what isn't covered, as near as it is now. */
+    fun centring(place: Place): MapSight {
+        val above = centreY / sight.world
+        val below = 1 - (height - centreY) / sight.world
+        val y = Mercator.y(place.latitude)
+        return sight.copy(x = Mercator.x(place.longitude), y = if (above <= below + 1e-9) y.coerceIn(minOf(above, below), below) else y)
+    }
+
     /** [place] brought into view with [others], who are in view already; never closer than it is now. */
     fun including(place: Place, others: List<Place>): MapSight {
         val fitted = PlacesMap(others + place, width, height, margin, top, bottom, least, side).sight

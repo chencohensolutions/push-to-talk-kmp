@@ -306,10 +306,10 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_LOCATION_HOME) != "false"
         set(value) = store.putString(KEY_LOCATION_HOME, value.toString())
 
-    /** The map under a chat's header while someone shares live there is folded to a line (location/LocationBanner). */
-    var locationBannerFolded: Boolean
-        get() = store.getString(KEY_LOCATION_BANNER) == "true"
-        set(value) = store.putString(KEY_LOCATION_BANNER, value.toString())
+    /** Whose paths the live map draws (location/MapLook); everyone's until changed. */
+    var locationPaths: com.chencohen.ptt.location.MapPaths
+        get() = store.getString(KEY_LOCATION_PATHS)?.let { runCatching { json.decodeFromString(com.chencohen.ptt.location.MapPaths.serializer(), it) }.getOrNull() } ?: com.chencohen.ptt.location.MapPaths()
+        set(value) = store.putString(KEY_LOCATION_PATHS, json.encodeToString(com.chencohen.ptt.location.MapPaths.serializer(), value))
 
     /** Settings › Privacy › Street maps: the streets under a map, from OpenStreetMap's servers (location/MapStyle); on. */
     var streetMaps: Boolean
@@ -842,7 +842,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_LOCATION_HOME = "location_stops_home"
         private const val KEY_STREET_MAPS = "street_maps"
         private const val KEY_ROADS_BY_TAP = "roads_by_tap"
-        private const val KEY_LOCATION_BANNER = "location_banner_folded"
+        private const val KEY_LOCATION_PATHS = "location_paths"
         private const val KEY_STATUS_TOLD = "status_told"
         private const val KEY_PEER_STATUS = "status_peers"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"

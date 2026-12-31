@@ -52,7 +52,6 @@ import com.chencohen.ptt.R
 import com.chencohen.ptt.genderedString
 import com.chencohen.ptt.location.MeetLine
 import com.chencohen.ptt.location.PathPart
-import com.chencohen.ptt.location.meet.MeetHead
 import com.chencohen.ptt.location.meet.MeetPerson
 import com.chencohen.ptt.location.meet.MeetView
 import com.chencohen.ptt.location.meet.MoveBy
@@ -132,9 +131,8 @@ internal fun MeetView.drawn(colors: Map<String, Color>): List<DrawnPath> = lines
 
 /** The meeting's card: when everyone is there, a row for each, how I move, and what can be done about the point. */
 @Composable
-internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>, noMaps: () -> Unit) {
+internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>, noMaps: () -> Unit, tap: (user: String) -> Unit) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     Column(Modifier.testTag("location-meet-card")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(end = 12.dp).size(44.dp).background(FLAG_RED.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
@@ -142,12 +140,7 @@ internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    when (val head = view.head) {
-                        MeetHead.Looking -> stringResource(R.string.location_meet_looking)
-                        is MeetHead.In -> stringResource(R.string.location_meet_in, timeLeft(resources, head.left))
-                        MeetHead.There -> stringResource(R.string.location_meet_all_there)
-                        is MeetHead.Over -> stringResource(if (head.together) R.string.location_meet_together else R.string.location_meet_ended)
-                    },
+                    meetWords(view.head),
                     color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.testTag("location-meet-title"),
                 )
                 val chosen = view.chosenBy?.let { if (it.isEmpty()) stringResource(R.string.location_meet_chosen_me) else stringResource(R.string.location_meet_chosen, placeName(it)) }
@@ -163,7 +156,7 @@ internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>
         val roads by remember(ui) { derivedStateOf { RoadsCard.of(ui.roads.value) } }
         if (view.by != null) roads?.let { RoadsLine(it, ui.roadsGet, ui.roadsStop) }
         Column(Modifier.padding(top = 8.dp).heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
-            view.people.forEach { MeetRow(it, colors[it.user] ?: Color.Gray) }
+            view.people.forEach { MeetRow(it, colors[it.user] ?: Color.Gray) { tap(it.user) } }
         }
         val by = view.by
         if (by != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,8 +191,8 @@ internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>
 
 /** Someone's row: their line's colour, how they move and how far, and in how long they are there. */
 @Composable
-private fun MeetRow(person: MeetPerson, color: Color) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).testTag("location-meet-person-${person.user.ifEmpty { "me" }}"), verticalAlignment = Alignment.CenterVertically) {
+private fun MeetRow(person: MeetPerson, color: Color, tap: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(LibraryShapes.Tile).clickable(role = Role.Button, onClick = tap).padding(vertical = 5.dp).testTag("location-meet-person-${person.user.ifEmpty { "me" }}"), verticalAlignment = Alignment.CenterVertically) {
         val name = if (person.user.isEmpty()) stringResource(R.string.location_me) else placeName(person.user)
         Box(Modifier.width(4.dp).height(34.dp).background(color, CircleShape))
         Box(Modifier.padding(start = 8.dp)) { Avatar(person.user, 34.dp, name) }

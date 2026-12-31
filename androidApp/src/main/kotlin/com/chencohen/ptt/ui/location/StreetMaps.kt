@@ -139,18 +139,12 @@ internal fun streetsOn(): Boolean {
     return on
 }
 
-/** Live streets under a map ([map]); transparent where a picture hasn't come. [later]: what is on screen first is drawn first. */
+/** Live streets under a map ([map]); transparent where a picture hasn't come. */
 @Composable
-internal fun LiveStreets(map: PlacesMap, dark: Boolean, later: Boolean, modifier: Modifier) {
+internal fun LiveStreets(map: PlacesMap, dark: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val camera = Streets.camera(true, map, LocalDensity.current.density) ?: return
     if (!remember { StreetMaps.ready(context) }) return
-    var now by remember { mutableStateOf(!later) }
-    LaunchedEffect(Unit) {
-        if (!now) delay(350)
-        now = true
-    }
-    if (!now) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     Box(modifier.testTag("location-map-streets")) {
         AndroidView(
@@ -164,7 +158,7 @@ internal fun LiveStreets(map: PlacesMap, dark: Boolean, later: Boolean, modifier
 
 private fun options(context: Context, camera: MapCamera): MapLibreMapOptions = MapLibreMapOptions.createFromAttributes(context)
     .camera(camera.position())
-    // Drawn as any view, so it folds and fades with the strip; clear until its first picture, over Talk's own grid.
+    // Drawn as any view, so it comes and goes with its screen; clear until its first picture, over Talk's own grid.
     .textureMode(true).translucentTextureSurface(true).foregroundLoadColor(android.graphics.Color.TRANSPARENT)
     // The credit is Talk's own (StreetCredit); no compass, as north is up.
     .compassEnabled(false).logoEnabled(false).attributionEnabled(false)

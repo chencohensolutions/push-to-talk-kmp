@@ -450,9 +450,9 @@ class LocationSharingTest {
         dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(locationStopsMet = false))
         assertFalse(dana.settings.locationStopsMet)
         assertTrue(dana.messaging.talkSettings().streetMaps, "on until it is turned off")
-        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(locationBannerFolded = true, streetMaps = false))
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(locationPaths = MapPaths(on = false), streetMaps = false))
         assertFalse(dana.settings.streetMaps)
-        assertTrue(dana.settings.locationBannerFolded && dana.messaging.talkSettings().locationBannerFolded, "folded stays, on this phone")
+        assertFalse(dana.settings.locationPaths.on || dana.messaging.talkSettings().locationPaths.on, "the paths stay off, on this phone")
         hen.send("dana", 60)
         dana.send("hen", 60)
         repeat(60) {
@@ -1008,9 +1008,8 @@ class LocationSharingTest {
         assertEquals(share.place, map.target)
         assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), assertIs<MapHead.Toward>(map.head).away)
         assertEquals(share.place, map.people.first { it.user == "hen" }.place)
-        val strip = LocationBanner.of("hen", dana.location, dana.now())!!
-        assertEquals(seen, strip.markers.single { it.user == "hen" }.place)
-        assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), strip.nearest?.away)
+        val banner = LocationBanner.of("hen", dana.location, dana.now(), canWrite = true)!!
+        assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), banner.nearest?.away)
         val bubble = LocationBubble.of(dana.chat("hen").single(), dana.location, dana.now())!!
         assertEquals(seen, bubble.place)
         assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), assertIs<BubbleLine.Away>(bubble.line).away)
@@ -1222,7 +1221,7 @@ class LocationSharingTest {
             advanceTimeBy(5_000)
         }
         val state = hen.location
-        assertEquals(setOf("dana", "noa"), LocationBanner.of(chat, state, hen.now())!!.sharers.toSet())
+        assertEquals(setOf("dana", "noa"), LocationBanner.of(chat, state, hen.now(), true)!!.sharers.toSet())
         val map = LocationMapView.of(chat, listOf("dana", "noa"), null, "noa", state, hen.now(), Closing())
         assertEquals(setOf("dana", "noa"), map.markers.map { it.user }.toSet())
         assertEquals("noa", map.chosen)
@@ -1234,10 +1233,10 @@ class LocationSharingTest {
         noa.controller.locationMap(null)
         dana.controller.stopLocation(chat)
         advanceTimeBy(2_000)
-        assertEquals(listOf("noa"), LocationBanner.of(chat, hen.location, hen.now())!!.sharers)
+        assertEquals(listOf("noa"), LocationBanner.of(chat, hen.location, hen.now(), true)!!.sharers)
         noa.controller.stopLocation(chat)
         advanceTimeBy(2_000)
-        assertNull(LocationBanner.of(chat, hen.location, hen.now()))
+        assertNull(LocationBanner.of(chat, hen.location, hen.now(), true))
 
         // Dana's ended share on hen's phone (a contact of both) and on noa's (none of dana's): both paths, whole.
         for (phone in listOf(hen, noa)) {

@@ -50,7 +50,7 @@ object LocationRules {
     /** Keep sharing stands under my new location this long. */
     const val OFFER_MS = 60_000L
 
-    /** Keep sharing's choices, and Share too's. */
+    /** Keep sharing's choices, and Start sharing's. */
     val KEEP_MINUTES: List<Int> = listOf(15, 60, 480)
     const val SHARE_TOO_MINUTES = 60
 

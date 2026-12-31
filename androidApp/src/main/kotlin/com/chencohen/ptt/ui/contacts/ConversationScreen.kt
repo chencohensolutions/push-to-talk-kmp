@@ -335,6 +335,8 @@ internal fun ConversationScreen(
     playing: androidx.compose.runtime.State<NowPlaying?>? = null,
     /** The floating chat in two windows (2026-11-29, hen): this one the card of messages, [SplitBottom]'s the rest. */
     split: SplitBottom? = null,
+    /** In the drawer under its full map (docs/screens/location.md): no header or banner of its own, and no room for the status bar. */
+    underMap: Boolean = false,
 ) {
     val phone = androidx.compose.ui.platform.LocalLayoutDirection.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -342,7 +344,7 @@ internal fun ConversationScreen(
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright, page = stage == null) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues, LocalMemberNames provides memberNames) {
-            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftVoices, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
+            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftVoices, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split, underMap)
           }
         }
     }
@@ -400,7 +402,9 @@ private fun ConversationScreenIn(
     /** What plays now, as it goes (ConversationScreen's [playing]); null: [talk]'s. */
     playing: androidx.compose.runtime.State<NowPlaying?>? = null,
     split: SplitBottom? = null,
+    underMap: Boolean = false,
 ) {
+    val underMapNow = androidx.compose.runtime.rememberUpdatedState(underMap)
     // In the floating window, as it floats: its header, no status bar room.
     val embedded = embeddedHeader != null && !embeddedFull
     // A video burst tapped in the chat plays full screen over it (2026-11-23, hen); Back or a tap closes it.
@@ -571,6 +575,7 @@ private fun ConversationScreenIn(
                     // The card at the top of the screen: the keyboard and the system's bars are the bottom window's.
                     split != null -> if (embeddedFull) Modifier.statusBarsPadding() else Modifier
                     embedded -> Modifier.navigationBarsPadding().imePadding()
+                    underMap -> Modifier.navigationBarsPadding().keyboardRoom(keyboardRoom, navBars)
                     else -> Modifier.statusBarsPadding().navigationBarsPadding().keyboardRoom(keyboardRoom, navBars)
                 },
             ),
@@ -647,20 +652,21 @@ private fun ConversationScreenIn(
                     }
                 }
                 when {
+                    // Only a thread's page needs the way back that is in it.
+                    underMap && threadBack == null -> Unit
                     embedded && embeddedHeader != null -> Box(Modifier.seeThrough(seeThrough)) { embeddedHeader() }
                     group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing, thread = threadBack, threadSubtitle = pageSubtitle, unheard = here.unheard.keys)
                     else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty(), thread = threadBack, threadSubtitle = pageSubtitle, unheard = here.unheard.isNotEmpty(), told = here.told[user] ?: 0)
                 }
             }
         }
-        // Who shares their location live, on a strip of the map (2026-12-31, hen; docs/screens/location.md); the app's own chat only.
-        if (split == null && stage == null && !embedded) Box(
-            // Over the messages: its shadow falls on them.
+        // Who shares their location live, with Open map and Stop or Start sharing (2026-12-31, hen; docs/screens/location.md); the app's own chat only.
+        if (split == null && stage == null && !embedded && !underMap) Box(
             Modifier.fillMaxWidth().zIndex(1f)
-                // The call at the top of the app hangs under this (CallTop): the header, or the strip under it.
+                // The call at the top of the app hangs under this (CallTop): the header, or the banner under it.
                 .onGloballyPositioned { com.chencohen.ptt.ui.live.CallTopRoom.chatLine = (it.positionInWindow().y + it.size.height) / navDensity.density }
                 .graphicsLayer { if (talkMove != null && pageMove != null) translationY = 40.dp.toPx() * (1f - pageMove.shown) },
-        ) { com.chencohen.ptt.ui.location.LocationBannerStrip(keyboard = { keyboardRoom.target() }, hidden = pageSheet != null || threadSheet != null) }
+        ) { com.chencohen.ptt.ui.location.LocationBannerRow(hidden = pageSheet != null || threadSheet != null) }
         // From here on, in parts of their own (Isolated): the screen in one method was too big for Android to compile
         // (ART's limit is 10,000 instructions; it was 21,584), so it always ran interpreted.
         Isolated {
@@ -1947,7 +1953,7 @@ private fun ConversationScreenIn(
           var boxSettling by remember { mutableStateOf(false) }
           LaunchedEffect(boxOut) { if (boxOut) boxSettling = true else { delay(500); boxSettling = false } }
           val chatRoom = remember(density, split) {
-              LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE, topMore = { if (split == null && stage == null && !embedded) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp }) { 11.dp + with(density) { floatingPx().toDp() } }
+              LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE, topMore = { if (split == null && stage == null && !embedded && !underMapNow.value) com.chencohen.ptt.ui.live.CallTopRoom.room.dp else 0.dp }) { 11.dp + with(density) { floatingPx().toDp() } }
           }
           val chatRoomPx: () -> Float = { with(density) { chatRoom.last.toPx() } }
           androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
