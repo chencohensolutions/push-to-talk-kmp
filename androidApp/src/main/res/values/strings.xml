@@ -2312,6 +2312,8 @@
     <string name="location_map_card_open">Show the whole card</string>
     <string name="location_map_fit">Fit everyone</string>
     <string name="location_map_paths">Paths</string>
+    <string name="location_map_turn">Turn the map with the phone</string>
+    <string name="location_map_north">North up</string>
     <string name="location_path_toggle">%1$s: path on the map</string>
     <string name="location_face_follow">Keep in the middle of the map</string>
     <string name="location_edge_show">Show on the map</string>

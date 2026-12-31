@@ -2165,6 +2165,8 @@
 "location_map_card_open" = "להציג את כל הפרטים";
 "location_map_fit" = "כולם על המפה";
 "location_map_paths" = "מסלולים";
+"location_map_turn" = "סיבוב המפה עם הטלפון";
+"location_map_north" = "הצפון למעלה";
 "location_path_toggle" = "%1$@: המסלול על המפה";
 "location_face_follow" = "להשאיר באמצע המפה";
 "location_edge_show" = "הצגה על המפה";

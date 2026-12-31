@@ -2166,6 +2166,8 @@
 "location_map_card_open" = "Show the whole card";
 "location_map_fit" = "Fit everyone";
 "location_map_paths" = "Paths";
+"location_map_turn" = "Turn the map with the phone";
+"location_map_north" = "North up";
 "location_path_toggle" = "%1$@: path on the map";
 "location_face_follow" = "Keep in the middle of the map";
 "location_edge_show" = "Show on the map";

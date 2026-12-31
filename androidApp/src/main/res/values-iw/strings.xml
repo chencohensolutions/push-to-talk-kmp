@@ -2336,6 +2336,8 @@
     <string name="location_map_card_open">להציג את כל הפרטים</string>
     <string name="location_map_fit">כולם על המפה</string>
     <string name="location_map_paths">מסלולים</string>
+    <string name="location_map_turn">סיבוב המפה עם הטלפון</string>
+    <string name="location_map_north">הצפון למעלה</string>
     <string name="location_path_toggle">%1$s: המסלול על המפה</string>
     <string name="location_face_follow">להשאיר באמצע המפה</string>
     <string name="location_edge_show">הצגה על המפה</string>

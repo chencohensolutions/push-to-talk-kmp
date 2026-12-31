@@ -160,6 +160,9 @@ internal class LocationUi(
     /** Whose whole paths the live map draws, in every chat on this phone; and changes that. */
     val paths: State<MapPaths>,
     val setPaths: (MapPaths) -> Unit,
+    /** The live map turns with the phone, in every chat on this phone; and changes that. */
+    val turns: State<Boolean>,
+    val setTurns: (Boolean) -> Unit,
     /** Meet, and then: where the point is, how I move, that it is over (docs/screens/location.md, "Meeting"). */
     val meet: () -> Unit,
     val meetHere: (TrailPoint) -> Unit,

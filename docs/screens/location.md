@@ -155,7 +155,7 @@ For a share that goes by time. Two switches in that sheet, kept in TalkSettings,
 
 ## The map
 
-`location-map`, over the chat, which is the drawer at its bottom ("The chat under the map"); back (`location-map-back`) folds that first when it is pulled up, then closes the map. North up, over the
+`location-map`, over the chat, which is the drawer at its bottom ("The chat under the map"); back (`location-map-back`) folds that first when it is pulled up, then closes the map. North up (or turned with the phone, below), over the
 streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
@@ -172,6 +172,14 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
   location?"; `location-face-<user>`, `-me`; `MapFollow`, `PlacesMap.centring`): at the zoom the map had, and from then on the map goes with them. Their pin's ring is teal, and the card's line, the arrow and Navigate are for
   them, one to one too; my own face centres on me, and the line is about me. A pinch zooms round them. It ends when the map is dragged (12 dp, so a finger lifted after a pinch doesn't
   end it), by Fit everyone, by a second tap on the same face, or when they stop sharing: the last three go back to everyone. In a meeting too, by the meeting's rows as well.
+- **The compass** (hen, 2026-12-31: "add an option to rotate the map consistently with compass so i could navigate more easily, I'll point to that direction and procceed"; `location-map-compass`), a round button between Fit everyone and Paths: a
+  tap turns the map with the phone, so what is ahead of it is up, and a second one puts north up again in one move. Off at first; kept on this phone for every chat (`TalkSettings.locationTurns`). Its needle always points north on the map; teal while on. A phone without a compass has no button.
+  - Streets, faces, paths, circles, the meeting's flag and ways, the grid and the faces at the edge with their arrows turn together, about the middle of what the title and the card leave, where whoever is followed stays (`PlacesMap.turn`; MapLibre is told the same). Faces, the flag and Talk's own words
+    stay upright. The street names are part of OpenStreetMap's pictures, so they turn with the streets and are upside down when walking south.
+  - Everyone is kept in view as the screen stands, so the zoom changes a little as the phone turns; moved by hand or following someone it doesn't. Dragging, pinching, a tap on a face, Fit everyone and holding a spot to meet go by the screen, as with north up. Two fingers don't turn it.
+  - It follows softly (two thirds of the way in 0.15 s) and stands until the phone has turned 3 degrees, so it doesn't tremble in the hand (`MapTurn`). By true north. The sensor (`Heading.kt`) is on only while the map is on screen.
+  - My dot has a light ahead of it, up, meanwhile; my face, when I share, has none. The card's arrow points where to walk as the phone is held, as it did before; it now goes by the map's own turn, so the two agree.
+  - The saved paths' map and the bubbles stay north up. On a screen narrower than 380 dp Paths is only its sign while Fit everyone is there.
 - **Paths** (hen, 2026-12-31: "i want to see the path on screen without taping on the clock", "toggle user paths"; `MapPaths`): each one's whole path of the share that is on, a line in
   their colour in the chat (the deep shade its outlines and rings have, mine my bubbles'), the same as in the clock's view and an ended bubble (`colorsOf`), under the faces, with a ring where it began; on at first. A hold on a face in the card turns that one's off and on (its ring is dashed while it is off; `location-path-toggle-<user>`, `-me`, says "path shown" or "path hidden"), and
   **Paths** beside Fit everyone (`location-map-paths`) everyone's: all off when all show, else all on. Kept on this phone for every chat (`TalkSettings.locationPaths`). Off, the last of the way

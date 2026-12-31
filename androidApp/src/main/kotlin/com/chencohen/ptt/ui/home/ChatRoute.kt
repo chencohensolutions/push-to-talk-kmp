@@ -689,10 +689,12 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
     // Whose paths the live map draws: one choice for every chat.
     val drawn = remember(messaging) { messaging.state.map { it.talkSettings.locationPaths }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings.locationPaths })
+    val turns = remember(messaging) { messaging.state.map { it.talkSettings.locationTurns }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings.locationTurns })
     val roads = messaging.roads.collectAsStateWithLifecycle()
     val ends = remember(chat, messaging) { messaging.state.map { com.chencohen.ptt.location.LocationRules.ends(it, chat) }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(chat, messaging) { com.chencohen.ptt.location.LocationRules.ends(messaging.state.value, chat) })
-    val ui = remember(chat, messaging, host, start, state, map, paths, under, centre, sheet, drawn, roads, ends) {
+    val ui = remember(chat, messaging, host, start, state, map, paths, under, centre, sheet, drawn, turns, roads, ends) {
         com.chencohen.ptt.ui.location.LocationUi(
             chat = chat, state = state, clock = clock, nameOf = nameOf,
             send = { start(0) },
@@ -730,6 +732,8 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             writable = canWrite,
             paths = drawn,
             setPaths = { host.now.onTalkSettings(messaging.state.value.talkSettings.copy(locationPaths = it)) },
+            turns = turns,
+            setTurns = { host.now.onTalkSettings(messaging.state.value.talkSettings.copy(locationTurns = it)) },
             meet = { messaging.meet(chat) },
             meetHere = { messaging.meetHere(chat, it) },
             meetBest = { messaging.bestMeetingPoint(chat) },

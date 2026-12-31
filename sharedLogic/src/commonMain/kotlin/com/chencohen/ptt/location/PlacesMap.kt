@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.pow
@@ -33,8 +34,8 @@ object Mercator {
     fun latitude(y: Double): Double = atan(sinh(PI * (1 - 2 * y))) * 180 / PI
 }
 
-/** What the streets' map is told to show: the ground in the middle of the view, and the tiles' zoom. */
-data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Double)
+/** What the streets' map is told to show: the ground in the middle of the view, the tiles' zoom, and which way is up ([bearing], degrees from north). */
+data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Double, val bearing: Double = 0.0)
 
 /** What a map looks at: the place in its middle on [Mercator]'s earth, and how many points of the screen the whole earth is wide. */
 data class MapSight(val x: Double, val y: Double, val world: Double) {
@@ -54,7 +55,9 @@ data class MapSight(val x: Double, val y: Double, val world: Double) {
 }
 
 /**
- * Places drawn in a box: north up, everyone inside it with room around them, never closer than [least] metres across. It
+ * Places drawn in a box: north up, or [turn] degrees from north (2026-12-31, hen: "rotate the map consistently with
+ * compass"; MapTurn), everyone inside it with room around them, never closer than [least] metres across. It turns about the
+ * middle of what isn't covered, where [sight] is, so whoever is followed stays there. It
  * alone says what a map shows; the streets under it (MapStyle) are told to show the same ([camera]), so its projection is
  * theirs to the point ([Mercator]). [top] and [bottom]: what covers the box there (a title, a card), where nobody should
  * be. [side]: the room at the left and the right, when it isn't [margin]. [looks]: a hand moved it (2026-12-31, hen), so it
@@ -70,79 +73,114 @@ class PlacesMap(
     private val least: Double,
     private val side: Float = margin,
     looks: MapSight? = null,
+    val turn: Float = 0f,
 ) {
     data class Point(val x: Float, val y: Float)
 
     private val centreY = top + (height - top - bottom) / 2
 
+    // Exactly 1 and 0 with north up.
+    private val cosine = cos(turn * PI / 180)
+    private val sine = sin(turn * PI / 180)
+
+    /** What it turns about. */
+    val pivot: Point = Point(width / 2, centreY)
+
+    /** The ground's way east and south for one on the screen, right and down. */
+    private fun east(right: Double, down: Double): Double = right * cosine - down * sine
+
+    private fun south(right: Double, down: Double): Double = right * sine + down * cosine
+
+    /** How far the box reaches over the ground from [pivot], north (negative) and south, in points of the screen. */
+    private val northEnd: Double
+    private val southEnd: Double
+
+    init {
+        val corners = listOf(-width / 2, width / 2).flatMap { x -> listOf(-centreY, height - centreY).map { y -> south(x.toDouble(), y.toDouble()) } }
+        // With north up the sides say nothing.
+        northEnd = if (turn == 0f) -centreY.toDouble() else corners.min()
+        southEnd = if (turn == 0f) (height - centreY).toDouble() else corners.max()
+    }
+
     /** What it shows now, to move on from: the ground at the middle of what isn't covered. */
     val sight: MapSight = looks ?: run {
-        val xs = places.map { Mercator.x(it.longitude) }
-        val ys = places.map { Mercator.y(it.latitude) }
-        val x = ((xs.minOrNull() ?: 0.5) + (xs.maxOrNull() ?: 0.5)) / 2
-        val y = ((ys.minOrNull() ?: 0.5) + (ys.maxOrNull() ?: 0.5)) / 2
+        // Laid out as the screen is, turned.
+        val points = places.map { Mercator.x(it.longitude) to Mercator.y(it.latitude) }.ifEmpty { listOf(0.5 to 0.5) }
+        val xs = points.map { (x, y) -> x * cosine + y * sine }
+        val ys = points.map { (x, y) -> y * cosine - x * sine }
+        val right = (xs.min() + xs.max()) / 2
+        val down = (ys.min() + ys.max()) / 2
+        val x = east(right, down)
+        val y = south(right, down)
         val closest = least / metresAcross(y)
-        val wide = maxOf((xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0), closest)
-        val high = maxOf((ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0), closest)
+        val wide = maxOf(xs.max() - xs.min(), closest)
+        val high = maxOf(ys.max() - ys.min(), closest)
         MapSight(x, y, minOf((width - 2 * side).coerceAtLeast(1f) / wide, (height - top - bottom - 2 * margin).coerceAtLeast(1f) / high))
     }
 
     /** The same, of the box's own middle: what a picture of the whole box looks at. */
-    val view: MapSight = sight.copy(y = sight.y + (height / 2 - centreY) / sight.world)
+    val view: MapSight = (height / 2 - centreY).toDouble().let { down -> sight.copy(x = sight.x + east(0.0, down) / sight.world, y = sight.y + south(0.0, down) / sight.world) }
 
     fun at(latitude: Double, longitude: Double): Point = on(Mercator.x(longitude), Mercator.y(latitude))
 
     fun at(place: Place): Point = at(place.latitude, place.longitude)
 
     /** Where a point of [Mercator]'s earth is in the box. */
-    fun on(x: Double, y: Double): Point = Point((width / 2 + (x - sight.x) * sight.world).toFloat(), (centreY + (y - sight.y) * sight.world).toFloat())
+    fun on(x: Double, y: Double): Point {
+        val east = (x - sight.x) * sight.world
+        val south = (y - sight.y) * sight.world
+        return Point((width / 2 + east * cosine + south * sine).toFloat(), (centreY + south * cosine - east * sine).toFloat())
+    }
 
     /** The ground under a point of the box. */
-    fun ground(x: Float, y: Float): TrailPoint =
-        TrailPoint(Mercator.latitude((sight.y + (y - centreY) / sight.world).coerceIn(0.0, 1.0)), Mercator.longitude((sight.x + (x - width / 2) / sight.world).coerceIn(0.0, 1.0)))
+    fun ground(x: Float, y: Float): TrailPoint {
+        val right = (x - width / 2).toDouble()
+        val down = (y - centreY).toDouble()
+        return TrailPoint(Mercator.latitude((sight.y + south(right, down) / sight.world).coerceIn(0.0, 1.0)), Mercator.longitude((sight.x + east(right, down) / sight.world).coerceIn(0.0, 1.0)))
+    }
 
     /** How far [metres] is in the box, at its middle: the scale's line. */
     fun length(metres: Double): Float = (metres / metresAcross(sight.y) * sight.world).toFloat()
 
     /**
      * What the streets' map shows for this, on a screen of [density] points for each dp; null: this shows more than the
-     * whole earth from top to bottom, where that map would show something else.
+     * whole earth from north to south, where that map would show something else.
      */
     fun camera(density: Float): MapCamera? {
         val zoom = log2(view.world / (TILE_DP * density))
-        val half = height / 2 / view.world
-        if (zoom < 0 || view.y - half < -1e-9 || view.y + half > 1 + 1e-9) return null
-        return MapCamera(view.latitude, view.longitude, zoom)
+        if (zoom < 0 || sight.y + northEnd / sight.world < -1e-9 || sight.y + southEnd / sight.world > 1 + 1e-9) return null
+        return MapCamera(view.latitude, view.longitude, zoom, turn.toDouble())
     }
 
     /** The same box, showing [sight]. */
-    fun looking(sight: MapSight): PlacesMap = PlacesMap(places, width, height, margin, top, bottom, least, side, sight)
+    fun looking(sight: MapSight): PlacesMap = PlacesMap(places, width, height, margin, top, bottom, least, side, sight, turn)
 
     /** A hand on it: what is under ([x], [y]) goes by ([panX], [panY]), and all around it grows [zoom] times. */
     fun held(x: Float, y: Float, panX: Float, panY: Float, zoom: Float): MapSight {
-        val groundX = sight.x + (x - width / 2) / sight.world
-        val groundY = sight.y + (y - centreY) / sight.world
+        val right = (x - width / 2).toDouble()
+        val down = (y - centreY).toDouble()
+        val groundX = sight.x + east(right, down) / sight.world
+        val groundY = sight.y + south(right, down) / sight.world
         // No closer than CLOSEST_M across, unless it is already; no further than the earth from top to bottom.
         val furthest = height.toDouble()
         val closest = maxOf(width / CLOSEST_M * metresAcross(sight.y), sight.world)
         val world = (sight.world * zoom).coerceIn(minOf(furthest, sight.world), maxOf(closest, furthest))
-        val above = centreY / world
-        val below = 1 - (height - centreY) / world
-        val nextY = groundY - (y + panY - centreY) / world
-        return MapSight((groundX - (x + panX - width / 2) / world).coerceIn(0.0, 1.0), if (above <= below + 1e-9) nextY.coerceIn(minOf(above, below), below) else nextY, world)
+        return MapSight((groundX - east(right + panX, down + panY) / world).coerceIn(0.0, 1.0), within(groundY - south(right + panX, down + panY) / world, world), world)
+    }
+
+    /** [y] for the middle, moved so that nothing north or south of the earth shows, where it can be. */
+    private fun within(y: Double, world: Double): Double {
+        val above = -northEnd / world
+        val below = 1 - southEnd / world
+        return if (above <= below + 1e-9) y.coerceIn(minOf(above, below), below) else y
     }
 
     /** [place] in the middle of what isn't covered, as near as it is now. */
-    fun centring(place: Place): MapSight {
-        val above = centreY / sight.world
-        val below = 1 - (height - centreY) / sight.world
-        val y = Mercator.y(place.latitude)
-        return sight.copy(x = Mercator.x(place.longitude), y = if (above <= below + 1e-9) y.coerceIn(minOf(above, below), below) else y)
-    }
+    fun centring(place: Place): MapSight = sight.copy(x = Mercator.x(place.longitude), y = within(Mercator.y(place.latitude), sight.world))
 
     /** [place] brought into view with [others], who are in view already; never closer than it is now. */
     fun including(place: Place, others: List<Place>): MapSight {
-        val fitted = PlacesMap(others + place, width, height, margin, top, bottom, least, side).sight
+        val fitted = PlacesMap(others + place, width, height, margin, top, bottom, least, side, turn = turn).sight
         return fitted.copy(world = minOf(fitted.world, sight.world))
     }
 
@@ -153,18 +191,25 @@ class PlacesMap(
     /** A round length for the scale and the grid, at most a third of the box: 10, 20, 50, 100 metres and so on. */
     val round: Int = generateSequence(1) { it * 10 }.takeWhile { it <= 1_000_000 }.flatMap { listOf(it, it * 2, it * 5) }.lastOrNull { length(it.toDouble()) <= width / 3 } ?: 1
 
-    /** Where the grid's lines up and down cross the box; they stay with the ground as the map moves. */
-    val columns: List<Float> = lines(sight.x, width / 2, width)
+    /**
+     * What the grid's lines fill, before they are turned with the ground about [pivot] ([turn] degrees anticlockwise): the
+     * box itself with north up, else as much as covers it at any turn.
+     */
+    val grid: MapBox = if (turn == 0f) MapBox(0f, 0f, width, height)
+    else hypot(width / 2, maxOf(centreY, height - centreY)).let { MapBox(width / 2 - it, centreY - it, width / 2 + it, centreY + it) }
 
-    val rows: List<Float> = lines(sight.y, centreY, height)
+    /** Where the grid's lines up and down cross [grid]; they stay with the ground as the map moves. */
+    val columns: List<Float> = lines(sight.x, width / 2, grid.left, grid.right)
 
-    private fun lines(ground: Double, screen: Float, size: Float): List<Float> {
+    val rows: List<Float> = lines(sight.y, centreY, grid.top, grid.bottom)
+
+    private fun lines(ground: Double, screen: Float, from: Float, to: Float): List<Float> {
         // As wide as [round] at a whole degree near here: a step that changed with each move would slide the lines.
         val step = round / (Mercator.ROUND_M * cos(kotlin.math.round(sight.latitude) * PI / 180).coerceAtLeast(0.01))
         if (step * sight.world < 4) return emptyList()
-        // The ground's own multiple of the step at or before the box's start.
-        val first = floor((ground - screen / sight.world) / step)
-        return generateSequence(0) { it + 1 }.map { (screen + ((first + it) * step - ground) * sight.world).toFloat() }.takeWhile { it <= size }.filter { it >= 0 }.toList()
+        // The ground's own multiple of the step at or before the start.
+        val first = floor((ground - (screen - from) / sight.world) / step)
+        return generateSequence(0) { it + 1 }.map { (screen + ((first + it) * step - ground) * sight.world).toFloat() }.takeWhile { it <= to }.filter { it >= from }.toList()
     }
 
     companion object {

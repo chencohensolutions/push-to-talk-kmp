@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -137,11 +138,11 @@ private fun Face(face: CardFace, color: Color, modifier: Modifier, tap: () -> Un
 
 /** The one chosen: an arrow to them from the way the phone points (else north up), their name and how far, how they move, and the buttons. */
 @Composable
-internal fun ChosenLine(card: PeopleCard, here: Place?, act: (CardAction) -> Unit) {
+internal fun ChosenLine(card: PeopleCard, here: Place?, /** What is up on the map while it turns with the phone. */ turn: State<Float>?, act: (CardAction) -> Unit) {
     val one = card.chosen
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("location-card-chosen"), verticalAlignment = Alignment.CenterVertically) {
         val bearing = one.bearing
-        if (bearing != null) WayArrow(turning(bearing - (phoneHeading(here) ?: 0f)), liveInk, 24.dp, Modifier.padding(start = 2.dp))
+        if (bearing != null) WayArrow(wayOnScreen(bearing, here, turn), liveInk, 24.dp, Modifier.padding(start = 2.dp))
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             val style = LibraryType.Body.copy(fontWeight = FontWeight.SemiBold)
             Row(Modifier.testTag("location-map-title")) {
