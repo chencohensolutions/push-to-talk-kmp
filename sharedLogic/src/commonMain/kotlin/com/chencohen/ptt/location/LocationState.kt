@@ -54,6 +54,8 @@ data class LocationState(
     val sharpening: Set<String> = emptySet(),
     /** The chat whose map is open here. */
     val map: String? = null,
+    /** The ways of the live shares on the map open here, out of their whole paths; without one, [LiveShare.trail] is drawn. */
+    val ways: Map<String, List<TrailPoint>> = emptyMap(),
     /** The whole paths of the shares a map shows here, by message ([LocationSharing.showPaths]). */
     val paths: Map<String, List<Place>> = emptyMap(),
     /** How many times more of a share's path came from the phone that made it, by message: an ended bubble is drawn anew then. */

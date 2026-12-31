@@ -55,6 +55,9 @@ object LocationRules {
     /** A live share can be lengthened up to this much ahead. */
     const val LONGEST_MS = 24 * 60 * 60_000L
 
+    /** While I share live my place is read, and kept in my path, this often, whoever looks (2026-12-31, hen: "save it each second"). */
+    const val SAVED_MS = 1_000L
+
     // Places go this often: every second while watched, every 5 s while moving (5 m at least), else a heartbeat.
     const val WATCHED_MS = 1_000L
     const val MOVING_MS = 5_000L
@@ -133,15 +136,18 @@ object LocationRules {
      */
     fun together(others: Collection<Near?>): Boolean = others.isNotEmpty() && others.all { it == Near.SAME }
 
-    /** The way walked with [place] on it: a new point each 10 m, and thinned to every other one when it is long. */
-    fun trail(trail: List<TrailPoint>, place: Place): List<TrailPoint> {
+    /** The way walked with [place] on it: a new point each 10 m, and thinned to every other one when it has over [most]. */
+    fun trail(trail: List<TrailPoint>, place: Place, most: Int = TRAIL_MOST): List<TrailPoint> {
         val last = trail.lastOrNull()
         if (last != null && Geo.metres(last.latitude, last.longitude, place.latitude, place.longitude) < TRAIL_STEP_M) return trail
         // A vague fix would draw a jump there and back.
         if (last != null && place.accuracy > VAGUE_M) return trail
         val longer = trail + TrailPoint(place.latitude, place.longitude)
-        return if (longer.size <= TRAIL_MOST) longer else longer.filterIndexed { i, _ -> i % 2 == 0 || i == longer.lastIndex }
+        return if (longer.size <= most) longer else longer.filterIndexed { i, _ -> i % 2 == 0 || i == longer.lastIndex }
     }
+
+    /** The way along a whole [path], for the open map. */
+    fun way(path: List<Place>): List<TrailPoint> = path.fold(emptyList()) { way, place -> trail(way, place, WAY_MOST) }
 
     /**
      * My newest message of [messages] when Keep sharing stands under it at [now]: a location sent from this phone in the
@@ -155,6 +161,9 @@ object LocationRules {
 
     private const val TRAIL_STEP_M = 10.0
     private const val TRAIL_MOST = 120
+
+    /** The points of a way on the open map, out of the whole path: 10 km at every 10 m. */
+    const val WAY_MOST = 1_000
 }
 
 /** Whether we are getting closer, from the distances of the last ten seconds. */

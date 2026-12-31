@@ -314,7 +314,7 @@ class LocationSharingTest {
         advanceTimeBy(2_000)
         assertNull(LocationRules.offer(hen.chat("dana"), hen.now()))
         assertEquals(1, hen.location.mine.size)
-        assertEquals(LocationRules.MOVING_MS, hen.location.need.everyMs)
+        assertEquals(1_000L, hen.location.need.everyMs, "read each second, whoever looks")
         val theirs = dana.chat("hen").single()
         assertEquals(id, theirs.id)
         assertTrue(assertNotNull(theirs.location).live(dana.now()))
@@ -410,13 +410,12 @@ class LocationSharingTest {
         // Closed: at once back to every five.
         dana.controller.locationMap(null)
         assertTrue(places(10) <= 2)
-        assertEquals(LocationRules.MOVING_MS, hen.location.need.everyMs)
         // Their phone went without a word: 15 seconds.
         dana.controller.locationMap("hen")
         places(3)
         dana.stop()
         places(17)
-        assertEquals(LocationRules.MOVING_MS, hen.location.need.everyMs)
+        assertTrue(places(20) <= 1)
     }
 
     @Test
@@ -634,14 +633,15 @@ class LocationSharingTest {
         assertEquals(51, hen.store.paths.path(id).size)
         assertTrue(dana.store.paths.path(id).size < 10)
         assertEquals(35.5f, hen.store.paths.path(id).first().altitude)
-        // Off while hen walks 200 m and stops.
-        dana.stop()
+        // Hen goes on for 200 m; her phone loses what came of it, as one that was never sent it whole.
         repeat(20) {
             hen.at(spot(10.0 * it))
             advanceTimeBy(5_000)
         }
         hen.controller.stopLocation("dana")
-        advanceTimeBy(2_000)
+        advanceTimeBy(30_000)
+        dana.store.paths.remove(id)
+        dana.stop()
         val again = PlacePhone(server, "dana", this, 7, store = dana.store, engine = dana.engine)
         again.controller.start()
         advanceTimeBy(3_000)
@@ -673,10 +673,9 @@ class LocationSharingTest {
         advanceTimeBy(2_000)
         val id = hen.chat("dana").single().id
         hen.store.paths.merge(id, (1..2_500).map { spot(it.toDouble()).copy(at = hen.now() + it * 1_000L) })
-        hen.controller.stopLocation("dana")
-        advanceTimeBy(1_000)
-        hen.stop()
         dana.controller.showLocationPaths(setOf(id))
+        hen.controller.stopLocation("dana")
+        hen.stop()
         advanceTimeBy(5_000)
         assertTrue(dana.store.paths.path(id).size < 5)
         val again = PlacePhone(server, "hen", this, 8, store = hen.store, engine = hen.engine)
@@ -706,8 +705,9 @@ class LocationSharingTest {
         assertEquals(size, hen.store.paths.path(id).size, "Undo may still come")
         hen.messaging.undoDelete(listOf(id))
         advanceTimeBy(1_000)
+        // (Just over, it is waited for a little before it is asked for.)
         dana.controller.showLocationPaths(setOf(id))
-        advanceTimeBy(1_000)
+        advanceTimeBy(25_000)
         assertEquals(size, dana.location.paths.getValue(id).size)
         // For me only: mine goes, hers stays.
         hen.messaging.deleteForMe(listOf(id))
@@ -717,7 +717,7 @@ class LocationSharingTest {
     }
 
     @Test
-    fun anEndedBubbleReadsItsPathAndAsksForTheRestOnce() = two { server, hen, dana ->
+    fun anEndedBubbleIsDrawnAnewWhenTheWholePathComesUnasked() = two { server, hen, dana ->
         hen.at(spot(0.0))
         hen.send("dana", 60)
         advanceTimeBy(2_000)
@@ -727,32 +727,143 @@ class LocationSharingTest {
             hen.at(spot(2.0 * it))
             advanceTimeBy(1_000)
         }
+        assertTrue(dana.store.paths.path(id).size < 30)
+        dana.stop()
         hen.controller.stopLocation("dana")
-        advanceTimeBy(1_000)
-        assertTrue(dana.store.paths.path(id).size < hen.store.paths.path(id).size)
-        val message = dana.chat("hen").single()
-        val span = assertNotNull(PathSpan.of(listOf(message), message, dana.now()))
-        fun ask() = BubbleAsk(span, "hen", message.location!!.place, BubbleBox(900f, 480f, 40f, 78f, 120f, 12f, 120.0), dana.location.pathsCame[id] ?: 0)
+        advanceTimeBy(5_000)
+        val again = PlacePhone(server, "dana", this, 7, store = dana.store, engine = dana.engine)
+        val message = dana.store.message(id)!!.let { it.copy(location = it.location!!.copy(endedAt = hen.now())) }
+        val span = assertNotNull(PathSpan.of(listOf(message), message, hen.now()))
+        fun ask() = BubbleAsk(span, "hen", message.location!!.place, BubbleBox(900f, 480f, 40f, 78f, 120f, 12f, 120.0), again.location.pathsCame[id] ?: 0)
         val made = ArrayList<BubblePaths>()
         val first = ask()
-        assertNull(dana.controller.keptBubblePaths(first))
-        dana.controller.makeBubblePaths(first) { made += it }
+        again.controller.makeBubblePaths(first) { made += it }
         advanceTimeBy(100)
         assertEquals(listOf("hen"), made.single().paths.map { it.user })
-        assertEquals(made.single(), dana.controller.keptBubblePaths(first))
-        assertTrue(dana.location.paths.isEmpty(), "a bubble leaves the paths' map alone")
-        // On screen, the rest is asked for, and the bubble hears that it came.
-        dana.controller.lookAtLocationPaths(span.ids)
-        advanceTimeBy(3_000)
-        assertEquals(hen.store.paths.path(id).map { it.at }, dana.store.paths.path(id).map { it.at })
-        assertEquals(1, dana.location.pathsCame[id])
-        assertNull(dana.controller.keptBubblePaths(ask()), "it is made again")
-        val asked = server.accepted.count { server.contentOf(it)?.pathAsk != null }
+        assertEquals(made.single(), again.controller.keptBubblePaths(first))
+        // Its phone was off as the share ended: the path waited for it at the server.
+        again.controller.start()
+        advanceTimeBy(1_000)
+        again.controller.lookAtLocationPaths(span.ids)
         advanceTimeBy(60_000)
-        dana.controller.lookAtLocationPaths(span.ids)
+        assertEquals(hen.store.paths.path(id).map { it.at }, again.store.paths.path(id).map { it.at })
+        assertEquals(1, again.location.pathsCame[id])
+        assertNull(again.controller.keptBubblePaths(ask()), "it is made again")
+        assertTrue(again.location.paths.isEmpty(), "a bubble leaves the paths' map alone")
+        assertEquals(0, server.count { it.pathAsk != null })
+        assertTrue(server.accepted.none { server.contentOf(it)?.path != null && it.pushKind != PushKind.NONE })
+        again.stop()
+    }
+
+    private fun FakeServer.count(of: (com.chencohen.ptt.messaging.Content) -> Boolean) = accepted.mapNotNull(::contentOf).count(of)
+
+    private suspend fun TestScope.walk(phone: PlacePhone, seconds: Int, from: Double = 0.0, step: Double = 2.0) = repeat(seconds) {
+        phone.at(spot(from + step * it))
+        advanceTimeBy(1_000)
+    }
+
+    @Test
+    fun openingTheMapBringsEverySecondSoFarAndOpeningItAgainOnlyWhatIsNew() = two { server, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana", 60)
+        advanceTimeBy(2_000)
+        val id = hen.chat("dana").single().id
+        val before = server.count { it.place != null }
+        walk(hen, 300)
+        assertEquals(301, hen.store.paths.path(id).size, "each second, with nobody looking")
+        assertTrue(server.count { it.place != null } - before in 45..62, "and sent as before: ${server.count { it.place != null } - before}")
+        assertEquals(0, server.count { it.path != null })
+        dana.controller.locationMap("hen")
+        walk(hen, 10, 600.0)
+        assertEquals(hen.store.paths.path(id).map { it.at }.dropLast(2), dana.store.paths.path(id).map { it.at }.filter { it <= hen.store.paths.path(id).dropLast(2).last().at })
+        val contents = server.accepted.mapNotNull(server::contentOf)
+        val opened = contents.indexOfFirst { it.mapOpen != null }
+        assertTrue(contents.drop(opened).indexOfFirst { it.place != null } < contents.drop(opened).indexOfFirst { it.path != null }, "where he is comes first")
+        // The way on her map is the whole one, 10 m apart.
+        val way = dana.location.ways.getValue(id)
+        assertTrue(way.size in 50..62, "${way.size}")
+        assertEquals(way, LocationMapView.of("hen", listOf("hen"), null, null, dana.location, dana.now(), Closing()).markers.single { it.user == "hen" }.trail)
+        assertEquals(1, server.count { it.pathAsk != null }, "once while it is open")
+        dana.controller.locationMap(null)
+        advanceTimeBy(100)
+        assertTrue(dana.location.ways.isEmpty())
+        walk(hen, 5, 620.0)
+        // Opened again at once: asked as soon as it may be, for what is new alone.
+        dana.controller.locationMap("hen")
+        walk(hen, 40, 630.0)
+        assertEquals(2, server.count { it.pathAsk != null })
+        val second = server.accepted.mapNotNull(server::contentOf).mapNotNull { it.path }.last()
+        assertTrue(second.places.at.size < 60, "${second.places.at.size}")
+        val whole = hen.store.paths.path(id).map { it.at }
+        assertTrue(dana.store.paths.path(id).map { it.at }.containsAll(whole.take(320)))
+        // The end brings only what she wasn't sent.
+        dana.controller.locationMap(null)
+        walk(hen, 30, 700.0)
+        hen.controller.stopLocation("dana")
         advanceTimeBy(3_000)
-        assertEquals(1, asked)
-        assertEquals(asked, server.accepted.count { server.contentOf(it)?.pathAsk != null })
+        val last = server.accepted.mapNotNull(server::contentOf).mapNotNull { it.path }.last()
+        assertEquals(second.upTo, last.after)
+        assertEquals(hen.store.paths.path(id).map { it.at }, dana.store.paths.path(id).map { it.at })
+    }
+
+    @Test
+    fun aPathOwedGoesOnceThereIsAConnectionAlsoAfterARestart() = two { server, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana", 15)
+        advanceTimeBy(2_000)
+        val id = hen.chat("dana").single().id
+        walk(hen, 62)
+        // The app is killed, and opened after the time is up: at most the last five seconds are lost.
+        hen.stop()
+        val store = MessagingStore(hen.store.let { it.store })
+        advanceTimeBy(16 * 60_000L)
+        assertTrue(dana.store.paths.path(id).size < 20)
+        val again = PlacePhone(server, "hen", this, 9, store = store, engine = hen.engine)
+        assertTrue(again.store.paths.path(id).size in 58..63, "${again.store.paths.path(id).size}")
+        again.controller.start()
+        advanceTimeBy(5_000)
+        assertTrue(assertNotNull(again.chat("dana").single().location).endedAt > 0)
+        assertEquals(again.store.paths.path(id).map { it.at }.toSet() - dana.store.paths.path(id).map { it.at }.toSet(), emptySet())
+        assertEquals(emptySet(), again.store.paths.owed())
+        assertEquals(0, server.count { it.pathAsk != null })
+        val sent = server.count { it.path != null }
+        // Told once: another start sends nothing.
+        again.controller.stop()
+        advanceTimeBy(1_000)
+        again.controller.start()
+        advanceTimeBy(5_000)
+        assertEquals(sent, server.count { it.path != null })
+        again.stop()
+    }
+
+    @Test
+    fun aPathNobodySendsIsAskedForAfterAWhile() = two { server, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana", 15)
+        advanceTimeBy(2_000)
+        val id = hen.chat("dana").single().id
+        walk(hen, 20)
+        hen.stop()
+        advanceTimeBy(15 * 60_000L - 21_000)
+        assertTrue(assertNotNull(dana.chat("hen").single().location).endedAt > 0)
+        dana.controller.lookAtLocationPaths(setOf(id))
+        advanceTimeBy(10_000)
+        assertEquals(0, server.count { it.pathAsk != null })
+        advanceTimeBy(15_000)
+        assertEquals(1, server.count { it.pathAsk != null })
+    }
+
+    @Test
+    fun deletedForMeWhileLiveTheOthersStillGetItsPath() = two { _, hen, dana ->
+        hen.at(spot(0.0))
+        hen.send("dana", 60)
+        advanceTimeBy(2_000)
+        val id = hen.chat("dana").single().id
+        walk(hen, 30)
+        hen.messaging.deleteForMe(listOf(id))
+        advanceTimeBy(20_000)
+        assertTrue(hen.store.paths.ids().isEmpty())
+        assertEquals(31, dana.store.paths.path(id).size)
     }
 
     @Test
@@ -809,6 +920,8 @@ class LocationSharingTest {
             val danas = messages.first { (it.author ?: "") == "dana" }
             val span = assertNotNull(PathSpan.of(messages, danas, phone.now()))
             assertEquals(if (phone === noa) listOf("dana", "") else listOf("dana", "noa"), span.shares.map { it.user })
+            // Nobody asked but noa's open map: it came as each share ended, also to noa, whom dana can write to only in the group.
+            assertEquals(1, server.count { it.pathAsk != null })
             phone.controller.showLocationPaths(span.ids)
             advanceTimeBy(3_000)
             assertEquals(dana.store.paths.path(danas.id).map { it.at }, phone.location.paths.getValue(danas.id).map { it.at })

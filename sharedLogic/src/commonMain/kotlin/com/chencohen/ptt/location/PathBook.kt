@@ -21,11 +21,12 @@ import kotlin.math.roundToInt
  * Every place of the live shares, each member's (2026-12-31, hen: "save path with time, save all location information"),
  * by their message's id, for as long as the message is (docs/screens/location.md, "Saved paths"). Unthinned, beside the
  * short trail a message keeps for its bubble. In the encrypted store, in pieces of [IN_PIECE] places, so a new place
- * writes one small piece again and not the whole path.
+ * writes one small piece again and not the whole path. My own come each second and are written together every
+ * [SAVE_EVERY_MS], about 4 KB at a time: an app that is killed loses those seconds at most.
  */
 internal class PathBook(private val store: SecureStore) {
-    /** The newest piece of a path being written: its number and its places. */
-    private class Tail(var number: Int, val places: ArrayList<Place>)
+    /** The newest piece of a path being written: its number, its places, and when it was last written; [waits]: there are newer ones since. */
+    private class Tail(var number: Int, val places: ArrayList<Place>, var savedAt: Long = 0, var waits: Boolean = false)
 
     private val lock = SyncLock()
     private val tails = HashMap<String, Tail>()
@@ -33,23 +34,41 @@ internal class PathBook(private val store: SecureStore) {
     /** The whole path of [id], oldest first. */
     fun path(id: String): List<Place> = lock.locked { read(id) }
 
-    /** Another place of [id]'s path. The usual one is the newest, and is written alone. */
-    fun add(id: String, place: Place) = lock.locked {
+    /**
+     * Another place of [id]'s path; the usual one is the newest. Written at once, or with [now] (mine, each second) only
+     * when the last writing is [SAVE_EVERY_MS] old: [save] writes what is left when no more come.
+     */
+    fun add(id: String, place: Place, now: Long? = null) = lock.locked {
         val tail = tail(id)
         val last = tail.places.lastOrNull()
         when {
             last == null || place.at > last.at -> {
                 if (tail.places.size >= IN_PIECE) {
+                    if (tail.waits) write(id, tail)
                     tail.number++
                     tail.places.clear()
                 }
                 tail.places += place
-                write(id, tail.number, tail.places)
+                tail.waits = true
+                if (now == null || due(tail, now)) {
+                    write(id, tail)
+                    tail.savedAt = now ?: 0
+                }
             }
             place.at == last.at -> Unit
             else -> mergeIn(id, listOf(place), over = false)
         }
     }
+
+    /** Writes the places of [id] that wait for it: once they are due at [now], or (null) whatever there is. */
+    fun save(id: String, now: Long? = null) = lock.locked {
+        val tail = tails[id]?.takeIf { it.waits } ?: return@locked
+        if (now != null && !due(tail, now)) return@locked
+        write(id, tail)
+        tail.savedAt = now ?: 0
+    }
+
+    private fun due(tail: Tail, now: Long) = tail.savedAt == 0L || now - tail.savedAt !in 0 until SAVE_EVERY_MS
 
     /** What [id]'s own phone sent of its path: put in by time, and taken over what this phone had of the same moment. */
     fun merge(id: String, places: List<Place>) = lock.locked { if (places.isNotEmpty()) mergeIn(id, places, over = true) }
@@ -70,6 +89,18 @@ internal class PathBook(private val store: SecureStore) {
 
     fun setWholeTo(id: String, at: Long) = lock.locked { store.put(Spaces.LOCATION_PATHS, "$id/$WHOLE", at.toString().encodeToByteArray()) }
 
+    /** Until when everyone in the chat was sent the path of my share [id]; 0: nothing went to all of them. */
+    fun givenTo(id: String): Long = lock.locked { store.get(Spaces.LOCATION_PATHS, "$id/$GIVEN")?.decodeToString()?.toLongOrNull() ?: 0L }
+
+    fun setGivenTo(id: String, at: Long) = lock.locked { store.put(Spaces.LOCATION_PATHS, "$id/$GIVEN", at.toString().encodeToByteArray()) }
+
+    /** My shares that are over and whose path the chat wasn't sent whole yet, also after a restart. */
+    fun owed(): Set<String> = lock.locked { store.keys(Spaces.LOCATION_PATHS).filter { it.endsWith("/$OWED") }.mapTo(LinkedHashSet()) { it.substringBefore('/') } }
+
+    fun setOwed(id: String, on: Boolean) = lock.locked {
+        if (on) store.put(Spaces.LOCATION_PATHS, "$id/$OWED", byteArrayOf(1)) else store.remove(Spaces.LOCATION_PATHS, "$id/$OWED")
+    }
+
     /** The message is gone: its path too. */
     fun remove(id: String) = lock.locked {
         tails.remove(id)
@@ -81,7 +112,19 @@ internal class PathBook(private val store: SecureStore) {
 
     private fun pieces(id: String): List<String> = store.keys(Spaces.LOCATION_PATHS).filter { it.startsWith("$id/$PIECE") }
 
-    private fun read(id: String): List<Place> = pieces(id).flatMap { key -> store.get(Spaces.LOCATION_PATHS, key)?.let(::decode).orEmpty() }
+    private fun read(id: String): List<Place> = numbers(id).flatMap { places(id, it) }
+
+    /** The pieces there are, the one that waits to be written too; they have no gaps. */
+    private fun numbers(id: String): List<Int> {
+        val kept = pieces(id).mapNotNull { it.substringAfterLast(PIECE).toIntOrNull() }
+        val tail = tails[id]?.takeIf { it.places.isNotEmpty() } ?: return kept
+        return if (kept.lastOrNull().let { it == null || it < tail.number }) kept + tail.number else kept
+    }
+
+    private fun places(id: String, number: Int): List<Place> =
+        tails[id]?.takeIf { it.number == number }?.places?.toList() ?: store.get(Spaces.LOCATION_PATHS, key(id, number))?.let(::decode).orEmpty()
+
+    private fun key(id: String, number: Int) = "$id/$PIECE${number.toString().padStart(6, '0')}"
 
     private fun tail(id: String): Tail = tails.getOrPut(id) {
         val key = pieces(id).lastOrNull()
@@ -89,26 +132,40 @@ internal class PathBook(private val store: SecureStore) {
     }
 
     private fun mergeIn(id: String, places: List<Place>, over: Boolean) {
-        val had = read(id)
+        // From the piece the first of them falls in: the ones before stay as they are, however long the path is.
+        val first = places.minOf { it.at }
+        val numbers = numbers(id)
+        var from = numbers.size
+        var had = emptyList<Place>()
+        while (from > 0 && (had.isEmpty() || had.first().at > first)) had = places(id, numbers[--from]) + had
+        val start = numbers.getOrElse(from) { 0 }
         val byTime = HashMap<Long, Place>(had.size + places.size)
         for (p in if (over) had + places else places + had) byTime[p.at] = p
         val all = byTime.values.sortedBy { it.at }
         val chunks = all.chunked(IN_PIECE)
-        chunks.forEachIndexed { i, piece -> write(id, i, piece) }
+        chunks.forEachIndexed { i, piece -> write(id, start + i, piece) }
         // (There are never fewer places than before, so no old piece is left over.)
-        tails[id] = Tail(chunks.lastIndex, ArrayList(chunks.last()))
+        tails[id] = Tail(start + chunks.lastIndex, ArrayList(chunks.last()))
+    }
+
+    private fun write(id: String, tail: Tail) {
+        write(id, tail.number, tail.places)
+        tail.waits = false
     }
 
     private fun write(id: String, number: Int, places: List<Place>) =
-        store.put(Spaces.LOCATION_PATHS, "$id/$PIECE${number.toString().padStart(6, '0')}", ProtoBuf.encodeToByteArray(PlacesContent.serializer(), PlacesContent.of(places)))
+        store.put(Spaces.LOCATION_PATHS, key(id, number), ProtoBuf.encodeToByteArray(PlacesContent.serializer(), PlacesContent.of(places)))
 
     private fun decode(bytes: ByteArray): List<Place> = runCatching { ProtoBuf.decodeFromByteArray(PlacesContent.serializer(), bytes).toPlaces() }.getOrDefault(emptyList())
 
     companion object {
         const val IN_PIECE = 200
+        const val SAVE_EVERY_MS = 5_000L
         private const val PIECE = "p"
         private const val WHOLE = "whole"
         private const val MEETS = "meets"
+        private const val GIVEN = "given"
+        private const val OWED = "owed"
     }
 }
 

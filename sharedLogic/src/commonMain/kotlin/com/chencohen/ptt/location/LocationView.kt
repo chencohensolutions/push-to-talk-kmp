@@ -286,8 +286,8 @@ data class LocationMapView(val markers: List<MapMarker>, val people: List<MapPer
             val old = message?.location?.takeIf { !message.deleted && !it.live(now) }
             val oldUser = if (message == null || message.outgoing) "" else message.author ?: message.user
             val oldMarker = old?.takeIf { sharing.none { s -> s.user == oldUser } }?.let { MapMarker(oldUser, it.place, it.trail, live = false) }
-            val markers = listOfNotNull(oldMarker) + sharing.map { MapMarker(it.user, it.place, it.trail, live = true) } +
-                listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { MapMarker("", it, mine?.let { m -> state.shares[m.id]?.trail }.orEmpty(), live = mine != null) })
+            val markers = listOfNotNull(oldMarker) + sharing.map { MapMarker(it.user, it.place, state.ways[it.id] ?: it.trail, live = true) } +
+                listOfNotNull(here?.takeIf { oldMarker?.user != "" }?.let { MapMarker("", it, mine?.let { m -> state.ways[m.id] ?: state.shares[m.id]?.trail }.orEmpty(), live = mine != null) })
             val theirs = markers.filter { it.user.isNotEmpty() }
             val chosen = theirs.firstOrNull { it.user == wanted } ?: theirs.firstOrNull { it.live } ?: theirs.firstOrNull()
             // My own old place opened by itself: Navigate goes back to it.

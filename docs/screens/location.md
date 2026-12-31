@@ -49,6 +49,8 @@ what the screens say, `MapEdge` the faces at the map's edge, `MapStyle` the stre
   shared with Dana", the time left, Stop, which ends every share. While one counts down in the same place it says so instead, "Same place · stops
   in 1:40", each second and without a sound, with **Keep going** beside Stop (`ShareNotice`; shared in several chats: the one that
   stops first, by name), since the chat itself doesn't show it. "While using the app" is enough: background location is never asked for here.
+- **My place is read and saved every second** while I share live (2026-12-31, hen: "when i share the location i want to save it each
+  second"; `LocationRules.SAVED_MS`), whoever looks, also with the screen off. Sending is another matter, so that nothing goes each second with no map open:
 - **How often places go**: every 5 s when moved by 5 m, else each minute; each second while anyone in the chat has the map
   open (they say so each 10 s, and count for 15 s). They go end to end to the phones connected now, with no push and nothing
   queued. What changes the share (live, longer, ended, a sharper place) is queued for a phone that is off.
@@ -113,6 +115,10 @@ Two switches in that sheet, kept in TalkSettings, both on at first (hen hasn't c
 streets, with a scale bar, each one's face with their circle and trail, my place (only
 on my phone unless I share), a dotted line between us. It keeps everyone in view, and places glide from one second to the next.
 
+- **Opened, it gets the whole way so far** (2026-12-31, hen: "when opening the map the full path should be sent to the chat"): first where they are now, then every
+  second their phone saved, asked of it by this phone ("Saved paths") and drawn as the dotted trail, a point each 10 m (`LocationState.ways`). It goes to who opened
+  the map, not to everyone: whoever opens it gets it. Opened again, or connected again, only what is new since comes; the same share is asked at most each 30 s. The strip under the
+  header isn't an open map: it shows the places as they go with nobody looking, and asks for nothing.
 - **Moved by hand** (2026-12-31): dragged with a finger, zoomed with two, it stays where it was left. **Fit everyone**
   (`location-map-fit`), over the card at the right, is there meanwhile: one move, and it follows everyone again.
 - **Whoever is outside what shows has their face at the map's edge** (`location-edge-<user>`, `-me`; hen: "show his face at the edge of
@@ -216,13 +222,20 @@ location information".
 
 - **Everything is kept.** `PathBook` (sharedLogic) keeps every place of a live share in the encrypted store
   (`Spaces.LOCATION_PATHS`), unthinned: its time, place, accuracy, speed, heading, altitude, and how exact each of those is. My
-  own phone keeps each fix it reads, also those too near the last to be sent. The bubble's and the live map's short trail stays as it was.
+  own phone keeps each fix it reads, one a second, also those too near the last to be sent. The bubble's short trail stays as it was. My places are written together every
+  5 s (one piece of 200 places, about 4 KB), so an app that is killed loses those seconds at most; the end of the share writes the rest.
+- **When a share ends, its whole path goes to everyone in the chat** (hen: "when ending the sharing the path should be updated"), one to one or a group, with nobody
+  asking and no push: Stop, its time, stopping by itself, deleting it for me. Only what the chat wasn't sent yet, in pieces of 1000 places; a phone that is off gets
+  them from the server's queue. What couldn't go (no connection, the app closed) stays owed (`PathBook.owed`) and goes with the next connection. A share whose time passed while
+  the app was killed ends, and sends its path, when the app next runs.
+- **Its size**: an hour, 3600 places with all Android says of each, is 4 messages and 72 KB, 20 bytes a place (the server takes 256 KB in one); 8 hours about 580 KB. The store holds as much.
 - **As long as its message.** Deleted for me, my copy goes (once Undo has passed); deleted for everyone, everyone's does; so does a
   chat's with its messages. A single location (never live) has no path.
 - **In an ended bubble** (`BubblePaths`): the paths are read and the map worked out off the screen's thread, without the points
   nearer than 1.5 pixels to the last one drawn, and the last 40 maps are kept in memory; the grid shows for the moment the first time takes. It is made
-  again when more of a path comes from another phone (`LocationState.pathsCame`), or when whose shares are in it changes.
-- **What a phone lacks it asks for** when the paths are on screen, on their map or (once while Talk runs) in a bubble: only the phone that shared has them whole. The ask says until when
+  again when more of a path comes from another phone (`LocationState.pathsCame`, once for pieces that come together), or when whose shares are in it changes.
+- **What a phone lacks it asks for** when the paths are on screen, on their map, on the live map or (once while Talk runs) in a bubble: only the phone that shared has them whole. A share that
+  ended under 20 s ago isn't asked for yet, as its path comes by itself. The ask says until when
   this phone is whole already, so an ended share is asked for until it is complete, then never again. The answer comes in
   pieces of 1000 places, to the one who asked when the two are paired, else through the group; both wait for a phone that is off. An answer
   is taken only from the share's own writer, and given only to who reads the chat. If that phone is gone for good, or the share is from

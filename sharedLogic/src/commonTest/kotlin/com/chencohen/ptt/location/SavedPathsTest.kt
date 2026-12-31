@@ -47,6 +47,78 @@ class SavedPathsTest {
         assertEquals(0, again.wholeTo("a"))
     }
 
+    /** Counts what is written, by key. */
+    private class Counted(val under: MemoryStore = MemoryStore()) : com.chencohen.ptt.store.SecureStore by under {
+        val written = ArrayList<String>()
+        override fun put(space: String, key: String, value: ByteArray) {
+            written += key
+            under.put(space, key, value)
+        }
+    }
+
+    @Test
+    fun aPlaceEachSecondIsWrittenEveryFive() {
+        val store = Counted()
+        val book = PathBook(store)
+        repeat(3600) { book.add("a", at(it, it * 1.0), noon + it * 1000L) }
+        assertTrue(store.written.size in 720..740, "${store.written.size}")
+        assertEquals(3600, book.path("a").size, "what waits is read too")
+        // Killed now, the last seconds are lost, and only they.
+        val left = PathBook(store.under).path("a").size
+        assertTrue(left in 3595..3600, "$left")
+        assertEquals((0 until left).map { noon + it * 1000L }, PathBook(store.under).path("a").map { it.at })
+        // No more come: written once five seconds have passed, or at once as the share ends.
+        book.add("a", at(3600, 0.0), noon + 3_600_000)
+        book.save("a")
+        assertEquals(3601, PathBook(store.under).path("a").size)
+        book.add("a", at(3601, 0.0), noon + 3_601_000)
+        book.add("a", at(3602, 0.0), noon + 3_602_000)
+        book.save("a", noon + 3_602_500)
+        assertEquals(3601, PathBook(store.under).path("a").size, "two wait")
+        book.save("a", noon + 3_606_100)
+        assertEquals(3603, PathBook(store.under).path("a").size)
+    }
+
+    @Test
+    fun morePlacesWriteOnlyThePiecesTheyFallIn() {
+        val store = Counted()
+        val book = PathBook(store)
+        // What came live of an hour, one in five, and then the whole of it in pieces.
+        for (i in 0..3600 step 5) book.add("a", at(i, i * 1.0))
+        store.written.clear()
+        (0..3600).chunked(1000).forEach { piece -> book.merge("a", piece.map { at(it, it * 1.0) }) }
+        assertEquals((0..3600).map { noon + it * 1000L }, book.path("a").map { it.at })
+        assertEquals((0..3600).map { noon + it * 1000L }, PathBook(store.under).path("a").map { it.at })
+        store.written.clear()
+        book.merge("a", (3590..3700).map { at(it, 1.0) })
+        assertEquals(listOf("a/p000017", "a/p000018"), store.written)
+        assertEquals(3701, book.path("a").size)
+        // One from before the first, with places waiting: nothing is lost.
+        book.add("a", at(3701, 1.0), noon + 3_701_000)
+        book.add("a", at(3702, 1.0), noon + 3_702_000)
+        book.add("a", at(-3, 1.0), noon)
+        assertEquals(listOf(-3) + (0..3702), PathBook(store.under).path("a").map { ((it.at - noon) / 1000).toInt() })
+    }
+
+    /** An hour's walk, a fix each second with all Android says, as its bytes on the wire and in the store. */
+    @Test
+    fun anHourIsAboutSeventyKilobytes() {
+        val random = kotlin.random.Random(4)
+        var lat = 32.0853
+        var lon = 34.7818
+        val hour = (0 until 3600).map { i ->
+            lat += (1.2 + random.nextDouble(-0.5, 0.5)) / 111_195
+            lon += random.nextDouble(-0.7, 0.9) / 94_000
+            Place(lat, lon, 4f + random.nextFloat() * 8, noon + i * 1000L + random.nextInt(-15, 15), 1.3f + random.nextFloat() * 0.4f, random.nextFloat() * 359, 38f + random.nextFloat() * 4, 3f + random.nextFloat() * 3, 0.2f + random.nextFloat(), 5f + random.nextFloat() * 40)
+        }
+        val pieces = hour.chunked(1_000).map { com.chencohen.ptt.messaging.ContentCodec.encode(com.chencohen.ptt.messaging.Content(path = PathContent("0123456789abcdef", 1, 2, PlacesContent.of(it)))) }
+        val bytes = pieces.sumOf { it.size }
+        println("an hour's path: ${pieces.size} messages, $bytes bytes, ${bytes / 3600.0} a place; the largest ${pieces.maxOf { it.size }}")
+        assertTrue(bytes in 50_000..80_000, "$bytes")
+        // Far under what the server takes in one envelope.
+        assertTrue(pieces.maxOf { it.size } < 256 * 1024 / 8)
+    }
+
     @Test
     fun whatTheSharersPhoneSaysTakesThePlaceOfTheRough() {
         val book = PathBook(MemoryStore())
