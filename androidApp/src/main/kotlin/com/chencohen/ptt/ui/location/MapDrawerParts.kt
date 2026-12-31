@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.chencohen.ptt.R
+import com.chencohen.ptt.genderedString
 import com.chencohen.ptt.location.MapCardLine
 import com.chencohen.ptt.location.MapChatLine
 import com.chencohen.ptt.location.MapDrawer
@@ -80,10 +81,10 @@ import com.chencohen.ptt.ui.live.CallTopRoom
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryType
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /*
  * The chat as a drawer under its full map (2026-12-31, hen chose "B. The chat as a drawer"; docs/screens/location.md, "The
@@ -260,23 +261,22 @@ internal fun Modifier.callUnder(): Modifier {
     return onGloballyPositioned { CallTopRoom.chatLine = (it.positionInWindow().y + it.size.height) / density }
 }
 
-/** The card while the chat is pulled up: whom it is about, how far, how fast, how exact; [otherwise] the card's own words. A tap opens it again. */
+/** The card while the chat is pulled up: whom it is about, how far, how fast, how exact. A tap opens it again. */
 @Composable
-internal fun CardLine(line: MapCardLine, otherwise: String, arrow: (@Composable () -> Unit)?, open: () -> Unit) {
-    val user = line.user
+internal fun CardLine(line: MapCardLine, arrow: (@Composable () -> Unit)?, open: () -> Unit) {
     val bold = SpanStyle(color = LibraryColors.OnBackground, fontWeight = FontWeight.SemiBold)
     val warning = LibraryColors.Warning
     val meet = line.meet
-    val main = when {
-        meet != null -> meetWords(meet)
-        user == null -> otherwise
-        else -> listOfNotNull(if (user.isEmpty()) stringResource(R.string.location_me) else placeName(user), line.away?.let { distanceWords(it) }).joinToString(" · ")
+    if (meet != null) {
+        val words = meetWords(meet)
+        return LineRow(arrow, open) { withStyle(bold) { append(words) } }
     }
-    val fast = line.kmh?.let { stringResource(R.string.location_moving, it) }
+    val main = listOfNotNull(if (line.user.isEmpty()) stringResource(R.string.location_me) else placeName(line.user), line.away?.let { distanceWords(it) }).joinToString(" · ")
+    val how = line.kmh?.let { stringResource(R.string.location_moving, it) } ?: if (line.silent) genderedString(R.string.location_not_sharing, line.user) else null
     val exact = line.exact?.let { stringResource(R.string.location_row_exact, it.metres) }
     LineRow(arrow, open) {
         withStyle(bold) { append(main) }
-        if (fast != null) append(" · $fast")
+        if (how != null) append(" · $how")
         if (exact != null) {
             append(" · ")
             withStyle(SpanStyle(color = if (line.exact?.vague == true) warning else Color.Unspecified)) { append(exact) }

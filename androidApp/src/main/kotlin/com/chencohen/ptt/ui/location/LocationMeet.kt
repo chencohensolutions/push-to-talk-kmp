@@ -95,7 +95,7 @@ internal fun MeetFlag(size: Dp, modifier: Modifier = Modifier) {
 }
 
 /** A flag on its pole, [high] tall, about [middle]. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.flag(middle: Offset, high: Float, color: Color) {
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.flag(middle: Offset, high: Float, color: Color) {
     val left = middle.x - high * 0.32f
     val top = middle.y - high / 2
     drawLine(color, Offset(left, top), Offset(left, top + high), high * 0.12f, StrokeCap.Round)
@@ -129,9 +129,9 @@ internal fun MeetView.drawn(colors: Map<String, Color>): List<DrawnPath> = lines
     DrawnPath(listOf(PathPart(it.points, gap = !it.roads)), colors[it.user] ?: Color.Gray, if (it.user.isEmpty()) 6.dp else 4.dp, ends = false)
 }
 
-/** The meeting's card: when everyone is there, a row for each, how I move, and what can be done about the point. */
+/** The meeting's card: when everyone is there, with [end] beside it, a row for each, how I move, and what can be done about the point. */
 @Composable
-internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>, noMaps: () -> Unit, tap: (user: String) -> Unit) {
+internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>, noMaps: () -> Unit, tap: (user: String) -> Unit, end: @Composable () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.testTag("location-meet-card")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,6 +151,7 @@ internal fun MeetCard(ui: LocationUi, view: MeetView, colors: Map<String, Color>
                 )
                 if (second.isNotEmpty()) Text(second.joinToString(" · "), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.testTag("location-meet-line"))
             }
+            end()
         }
         // My way needs the roads here, unless I am not in it.
         val roads by remember(ui) { derivedStateOf { RoadsCard.of(ui.roads.value) } }

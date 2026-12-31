@@ -84,29 +84,22 @@ class MapChatLine(val line: RowLine?, val at: Long?, val badge: String?, val pus
     }
 }
 
-/** The card in one line: "Sharon · 400 m · 38 km/h · ± 8 m"; in a meeting its big words ([meet]), until the last steps to each other. */
+/** The card in one line, about the one chosen: "Sharon · 400 m · 38 km/h · ± 8 m"; in a meeting its big words ([meet]), until the last steps to each other. */
 data class MapCardLine(
-    /** Whom it is about ("" me); null: nobody, the card's big words stand. */
-    val user: String?,
+    /** "" me. */
+    val user: String,
     val away: HowFar?,
     /** Null: they don't move, or weren't heard of for a while. */
     val kmh: Int?,
     val exact: HowExact?,
+    /** They don't share. */
+    val silent: Boolean,
     val meet: MeetHead? = null,
 ) {
     companion object {
-        fun of(view: LocationMapView, meet: MeetView?): MapCardLine {
-            if (meet != null && meet.on && meet.nearest == null) return MapCardLine(null, null, null, null, meet.head)
-            val user = when (val head = view.head) {
-                is MapHead.Toward -> head.user
-                is MapHead.Place -> head.user
-                else -> null
-            } ?: return MapCardLine(null, null, null, null)
-            val row = view.people.firstOrNull { it.user == user }
-            return MapCardLine(
-                user, (view.head as? MapHead.Toward)?.away, (row?.line as? PersonLine.Moving)?.kmh,
-                HowExact.of(row?.place ?: view.markers.firstOrNull { it.user == user }?.place),
-            )
+        fun of(card: PeopleCard, meet: MeetView?): MapCardLine {
+            val one = card.chosen
+            return MapCardLine(one.user, one.away, (one.line as? PersonLine.Moving)?.kmh, one.exact, one.line == PersonLine.NotSharing, meet?.takeIf { it.on && it.nearest == null }?.head)
         }
     }
 }

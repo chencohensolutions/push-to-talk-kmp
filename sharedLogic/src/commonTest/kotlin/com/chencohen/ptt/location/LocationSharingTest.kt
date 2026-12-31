@@ -1006,7 +1006,7 @@ class LocationSharingTest {
         val map = LocationMapView.of("hen", listOf("hen"), null, null, dana.location, dana.now(), Closing())
         assertEquals(seen, map.markers.single { it.user == "hen" }.place)
         assertEquals(share.place, map.target)
-        assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), assertIs<MapHead.Toward>(map.head).away)
+        assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), map.people.first { it.user == "hen" }.away)
         assertEquals(share.place, map.people.first { it.user == "hen" }.place)
         val banner = LocationBanner.of("hen", dana.location, dana.now(), canWrite = true)!!
         assertEquals(HowFar.of(Geo.metres(dana.location.here!!, share.place)), banner.nearest?.away)

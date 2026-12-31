@@ -150,12 +150,12 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
   header isn't an open map: it goes by the places that come with nobody looking, and asks for nothing.
 - **Moved by hand** (2026-12-31): dragged with a finger, zoomed with two, it stays where it was left. **Fit everyone**
   (`location-map-fit`), over the card at the right, is there meanwhile: one move, and it follows everyone again.
-- **A tap on a face, or on their row in the card, keeps them in the middle** (hen, 2026-12-31: "will i be able to tap on a user and the view will center its
-  location?"; `location-face-<user>`, `-me`; `MapFollow`, `PlacesMap.centring`): at the zoom the map had, and from then on the map goes with them. Their pin's ring is teal and their row tinted, and the arrow and Navigate are for
-  them, one to one too; my own face centres on me and leaves those as they were. A pinch zooms round them. It ends when the map is dragged (12 dp, so a finger lifted after a pinch doesn't
-  end it), by Fit everyone, by a second tap on the same face or row, or when they stop sharing: the last three go back to everyone. In a meeting too, by the meeting's rows as well.
+- **A tap on a face, on the map or in the card, keeps them in the middle** (hen, 2026-12-31: "will i be able to tap on a user and the view will center its
+  location?"; `location-face-<user>`, `-me`; `MapFollow`, `PlacesMap.centring`): at the zoom the map had, and from then on the map goes with them. Their pin's ring is teal, and the card's line, the arrow and Navigate are for
+  them, one to one too; my own face centres on me, and the line is about me. A pinch zooms round them. It ends when the map is dragged (12 dp, so a finger lifted after a pinch doesn't
+  end it), by Fit everyone, by a second tap on the same face, or when they stop sharing: the last three go back to everyone. In a meeting too, by the meeting's rows as well.
 - **Paths** (hen, 2026-12-31: "i want to see the path on screen without taping on the clock", "toggle user paths"; `MapPaths`): each one's whole path of the share that is on, a line in
-  their colour in the chat (the deep shade its outlines and rings have, mine my bubbles'), the same as in the clock's view and an ended bubble (`colorsOf`), under the faces, with a ring where it began; on at first. At the end of each row that shares a winding line turns that one's off and on (`location-path-toggle-<user>`, `-me`), and
+  their colour in the chat (the deep shade its outlines and rings have, mine my bubbles'), the same as in the clock's view and an ended bubble (`colorsOf`), under the faces, with a ring where it began; on at first. A hold on a face in the card turns that one's off and on (its ring is dashed while it is off; `location-path-toggle-<user>`, `-me`, says "path shown" or "path hidden"), and
   **Paths** beside Fit everyone (`location-map-paths`) everyone's: all off when all show, else all on. Kept on this phone for every chat (`TalkSettings.locationPaths`). Off, the last of the way
   is the dotted trail. A path has 1000 points at most (thinned to every other one), and a stretch nothing was heard from is a straight line here; the clock's view dashes it and has every place. In a meeting they are drawn under the ways
   to the point, which have the same colours. Fit everyone fits the faces, not the paths.
@@ -164,20 +164,26 @@ on my phone unless I share), a dotted line between us. It keeps everyone in view
   arrow towards them. Several at one place move apart along the edge (`MapEdge`). A tap on it is a tap on their face: into the middle, and followed (until 2026-12-31 it brought them into view
   with whoever was already). On the map of saved paths, where nobody is followed, it still does that. The bubbles
   always hold everyone, so they have none.
-- **How exact each place is, live** (hen: "i want to see each one accuracy live"): "± 8 m" at the end of each row, mine too, in the
-  warning colour over 100 m (`HowExact`). Each circle is to scale at any zoom, never smaller than 9 dp, so 5 m is seen too.
+- **How exact each place is, live** (hen: "i want to see each one accuracy live"): "± 8 m" in the card's line for the one chosen, me too, in the
+  warning colour over 100 m (`HowExact`), and for everyone at once as their circle on the map. Each circle is to scale at any zoom, never smaller than 9 dp, so 5 m is seen too.
 
-- **The card** (`location-map-card`): a big arrow to them, relative to the way the phone points when it has a compass (read
-  only while the map is open), else north up; how far; "north-east of me · getting closer · about 4 min" (from the last 10 s; the
-  minutes only while getting closer).
-- **Navigate** (`location-navigate`) hands the place to the phone's map app (`geo:`), which has the streets.
-- A row for each person (`location-person-<user>`, `-me`): "42 km/h · heading south-west · ± 8 m", "not moving", or "updated 3 min
-  ago" (`location-person-line-<user>`, `-me`). A tap on a row is a tap on their face.
-- **Stop sharing** (`location-map-stop`, red) and **Start sharing** (`location-map-start`, teal) under the card's head, beside Meet (hen, 2026-12-31: "i want to be able to to stop sharing or
-  start sharing from full screen map"; until then Share too on my row): the banner's button by the banner's rule (`ShareButton`), an hour in one tap, longer in the sheet. Stopping leaves the map open with the others on it,
-  and my face becomes a dot only I see. In a meeting Stop sharing is at the card's end, and Join is what starts.
-- Only I share: "Dana is close to you" when their phone said so, else "Dana sees my location · isn't sharing theirs".
-- "Updates every second while the map is open" while someone shares live. A location that isn't live opens the same map with its one place.
+### The card
+
+hen, 2026-12-31: "the list of participants panel is too big, how will it look in a group chat? suggest a way to make it more compact", then of three mocks "A. Faces in a row". Until then: a big arrow
+and title, wide buttons, and a row for each. `location-map-card`; the rules are sharedLogic's `location/PeopleCard.kt`, Android's parts `ui/location/PeopleCardParts.kt`. It is as high for two people as for twenty.
+
+- **The row of faces** (`location-card-faces`): everyone in the chat, who shares first, the nearest to me first, then who doesn't, I last; it scrolls sideways. Each (`location-card-face-<user>`, `-me`) has a ring in the colour of
+  their path, and under it how far they are from me ("400 m"), "not sharing", or "Me"; their name while my own place isn't known. The one chosen has a soft halo and a bold label.
+- **A tap** chooses: the line below is about them and, when they are on the map, it keeps them in the middle (a second tap shows everyone again; they stay chosen). **A hold** turns their path off and on. Until a face is tapped the
+  nearest who shares is chosen, or I when nobody else does.
+- **The line** (`location-card-chosen`): an arrow to them, relative to the way the phone points when it has a compass (read only while the map is open), else north up; "Sharon · 400 m" (`location-map-title`; a long name is cut, never the
+  distance); and beneath it "38 km/h west · ± 8 m · getting closer · about 4 min" (`location-map-line`), "not moving", "updated 3 min ago" or "not sharing" ("less than 100 m" when their phone says they are close). From the last 10 s; the minutes only while
+  getting closer. What doesn't fit goes, in this order: the minutes, getting closer, the heading (`ChosenWords`).
+- **Round buttons** at its end (`CardAction`; each has its words for TalkBack): **Navigate** (`location-navigate`), which hands the place of the one chosen to the phone's map app (`geo:`), when they have one; **Meet** (`location-meet`); and red **Stop sharing**
+  (`location-map-stop`) or teal **Start sharing** (`location-map-start`; hen, 2026-12-31: "i want to be able to to stop sharing or start sharing from full screen map"): the banner's button by the banner's rule (`ShareButton`), an hour in one tap, longer in the
+  sheet. Stopping leaves the map open with the others on it, and my face becomes a dot only I see.
+- **In a meeting** the meeting's own card is there instead, with Stop sharing beside its title; Join is what starts. In my last 50 m the line stands over it, for the one nearest to me.
+- A location that isn't live opens the same map with its one place, its sender first among those who don't share.
 
 ## The chat under the map
 
@@ -192,7 +198,7 @@ On the live map, a single location's and the saved paths' alike. The rules are s
   The map above stays live and is fitted anew over it.
 - **Back** folds it first, then closes the map; a thread, a selection or a sheet opened in the chat closes before that. Pulled down, or a tap on the grip or the card's line, folds it too, and the keyboard goes.
 - **With the keyboard up** the drawer grows, so 320 dp of chat stay over the keyboard, but never over the map's title. Where that leaves the map less than 110 dp, the card, Fit everyone and Paths go until there is room.
-- **The card** stands on the drawer. Pulled up it is one line (`location-map-card-line`; `MapCard`, `MapCardLine`): the arrow, "Sharon · 400 m · 38 km/h · ± 8 m", in a meeting "All together in about 12 min", on the saved
+- **The card** stands on the drawer. Pulled up it is one line (`location-map-card-line`; `MapCard`, `MapCardLine`): the arrow and the one chosen, "Sharon · 400 m · 38 km/h · ± 8 m", in a meeting "All together in about 12 min", on the saved
   paths the share's time; a tap folds the chat and the card is whole again. Fit everyone, Paths and the clock stay. Whole, it is never higher than its room and scrolls.
 - **What is read**: only what comes, or waits, while the chat is pulled up (`MapDrawer.covers`, `Messaging.coverChat`). Folded, a message changes the line and the count, with no notification and nothing over the map; its writer isn't told
   it is read, or that I look at the chat; a push from the folded drawer reads nothing either. Pushes play as in the open chat.
