@@ -65,6 +65,7 @@ import com.chencohen.ptt.Heading
 import com.chencohen.ptt.R
 import com.chencohen.ptt.location.CardAction
 import com.chencohen.ptt.location.Closing
+import com.chencohen.ptt.location.Geo
 import com.chencohen.ptt.location.LocationMapView
 import com.chencohen.ptt.location.MapCard
 import com.chencohen.ptt.location.MapCardLine
@@ -87,6 +88,8 @@ import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.style.statusBarRoom
 import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The chat's map (2026-12-31, hen: "see the map and show full information for navigating to each other by direction and
@@ -326,7 +329,10 @@ internal fun openStreetCredit(context: Context) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MapStyle.CREDIT_URL))) }
 }
 
-/** [markers] on their way from where they were to where they are now, through the second until the next: nothing jumps. */
+/**
+ * [markers] on their way from where they were to where they are now, through the second until the next: nothing jumps. While everyone
+ * stays where they are it rests: a place comes each second also then, and gliding to it kept the open map drawing without end.
+ */
 @Composable
 internal fun gliding(markers: List<MapMarker>): List<MapMarker> {
     val progress = remember { Animatable(1f) }
@@ -334,13 +340,31 @@ internal fun gliding(markers: List<MapMarker>): List<MapMarker> {
     val from = remember { mutableStateOf(markers) }
     val to = remember { mutableStateOf(markers) }
     LaunchedEffect(markers) {
-        if (markers == to.value) return@LaunchedEffect
+        if (!moved(to.value, markers)) {
+            to.value = markers
+            // A move this one came in the middle of goes on to its end.
+            val left = 1f - progress.value
+            if (left > 0f) progress.animateTo(1f, tween((GLIDE_MS * left).roundToInt(), easing = LinearEasing))
+            return@LaunchedEffect
+        }
         from.value = between(from.value, to.value, progress.value)
         progress.snapTo(0f)
         to.value = markers
-        progress.animateTo(1f, tween(900, easing = LinearEasing))
+        progress.animateTo(1f, tween(GLIDE_MS, easing = LinearEasing))
     }
     return between(from.value, to.value, progress.value)
+}
+
+private const val GLIDE_MS = 900
+
+/** Less than this isn't seen on the map, in metres. A phone lying still says a slightly other place and accuracy each second. */
+private const val SEEN_MOVE_M = 0.3
+private const val SEEN_ACCURACY_M = 0.5f
+
+/** Someone in both is at another place, or known more or less exactly, by enough to be seen. */
+private fun moved(from: List<MapMarker>, to: List<MapMarker>): Boolean = to.any { m ->
+    val old = from.firstOrNull { it.user == m.user }?.place ?: return@any false
+    Geo.metres(old, m.place) >= SEEN_MOVE_M || abs(old.accuracy - m.place.accuracy) >= SEEN_ACCURACY_M
 }
 
 private fun between(from: List<MapMarker>, to: List<MapMarker>, t: Float): List<MapMarker> = if (t >= 1f) to else to.map { m ->
