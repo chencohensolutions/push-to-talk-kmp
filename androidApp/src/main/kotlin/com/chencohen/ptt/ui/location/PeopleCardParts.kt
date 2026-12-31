@@ -131,7 +131,8 @@ private fun Face(face: CardFace, color: Color, modifier: Modifier, tap: () -> Un
             },
             color = if (face.chosen) LibraryColors.OnBackground else LibraryColors.Muted,
             style = if (face.chosen) LibraryType.Small.copy(fontWeight = FontWeight.Bold) else LibraryType.Small,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 84.dp).padding(horizontal = 2.dp),
+            // Clear of the tile's round corners, which cut the ends of "not sharing".
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 96.dp).padding(horizontal = 8.dp),
         )
     }
 }
