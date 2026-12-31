@@ -2096,6 +2096,10 @@
 "location_until_home_theirs" = "עד ההגעה של %1$@ הביתה";
 "location_until_home_theirs_m" = "עד ש%1$@ יגיע הביתה";
 "location_until_home_theirs_f" = "עד ש%1$@ תגיע הביתה";
+"location_until_back_home" = "עד שאחזור הביתה";
+"location_until_back_home_theirs" = "עד החזרה של %1$@ הביתה";
+"location_until_back_home_theirs_m" = "עד ש%1$@ יחזור הביתה";
+"location_until_back_home_theirs_f" = "עד ש%1$@ תחזור הביתה";
 "location_until_together" = "עד שניפגש";
 "location_tag_ended" = "הסתיים ב־%1$@";
 "location_stops_at" = "נעצר לבד ב־%1$@";
@@ -2108,8 +2112,12 @@
 "location_away_exact" = "%1$@ ממך · מדויק עד %2$ld מ׳";
 "location_updated_now" = "עודכן עכשיו";
 "location_updated_minutes" = "עודכן לפני %1$ld דק׳";
-"location_keep" = "להמשיך לשתף";
+"location_share_live" = "לשתף מיקום חי";
+"location_share_live_title" = "לשתף מיקום חי";
+"location_minutes" = "%1$ld דקות";
 "location_keep_home" = "עד שאגיע הביתה";
+"location_keep_back_home" = "עד שאחזור הביתה";
+"location_back_home_note" = "מתחיל כשאצא מהבית, נגמר כשאחזור";
 "location_keep_together" = "עד שכולנו ביחד";
 "location_one_hour" = "שעה";
 "location_hours" = "%1$ld שעות";
@@ -2140,6 +2148,7 @@
 "location_preview" = "📍 מיקום";
 "location_preview_live" = "📍 מיקום חי · %1$@";
 "location_preview_home" = "📍 מיקום חי · עד ההגעה הביתה";
+"location_preview_back_home" = "📍 מיקום חי · עד החזרה הביתה";
 "location_preview_together" = "📍 מיקום חי · עד שניפגש";
 "location_line_close" = "%1$@ ממש לידך · פחות מ־100 מ׳";
 "location_line_close_m" = "%1$@ קרוב אליך · פחות מ־100 מ׳";

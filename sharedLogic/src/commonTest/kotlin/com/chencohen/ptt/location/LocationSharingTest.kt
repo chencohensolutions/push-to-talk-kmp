@@ -570,7 +570,7 @@ class LocationSharingTest {
     }
 
     @Test
-    fun untilImHomeIsNotOfferedAtHomeOrWithNoHomeKnown() = two { _, hen, dana ->
+    fun untilImHomeIsUntilImBackAtHomeAndNothingWithNoHomeKnown() = two { _, hen, dana ->
         fun offered() = LocationRules.ends(hen.messaging.state.value, "dana")
         assertEquals(listOf(ShareEnd.TOGETHER), offered())
         hen.at(spot(0.0))
@@ -582,13 +582,69 @@ class LocationSharingTest {
         assertEquals(listOf(ShareEnd.HOME, ShareEnd.TOGETHER), offered())
         hen.messaging.setWifi("Nest")
         advanceTimeBy(1_000)
-        assertEquals(listOf(ShareEnd.TOGETHER), offered())
+        assertEquals(listOf(ShareEnd.BACK_HOME, ShareEnd.TOGETHER), offered())
         // Home by the time it was tapped.
         hen.controller.keepLocationUntil(id, ShareEnd.HOME)
         advanceTimeBy(1_000)
         assertTrue(hen.location.mine.isEmpty())
-        assertEquals(emptyList(), LocationRules.ends(hen.messaging.state.value, "noa"), "nobody there")
+        assertEquals(listOf(ShareEnd.BACK_HOME), LocationRules.ends(hen.messaging.state.value, "noa"), "nobody there to be together with")
         assertFalse(assertNotNull(dana.chat("hen").single().location).wasLive)
+    }
+
+    @Test
+    fun untilImBackHomeCountsOnceILeftAndNotForABlinkOfTheWifi() = two { server, hen, dana ->
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(homeWifi = "Nest", locationStopsHome = false))
+        hen.messaging.setWifi("Nest")
+        advanceTimeBy(1_000)
+        hen.at(spot(0.0))
+        val id = keepUntil(hen, "dana", ShareEnd.BACK_HOME)
+        val theirs = assertNotNull(dana.chat("hen").single().location)
+        assertEquals(ShareEnd.BACK_HOME to LocationRules.LONGEST_MS, theirs.ends to theirs.until - theirs.since, "live at once, and theirs says it")
+        advanceTimeBy(10 * 60_000L)
+        assertEquals(1, hen.location.mine.size, "at home it only waits")
+        // The Wi-Fi goes for a moment, twice: neither was going out, nor are they added up.
+        repeat(2) {
+            hen.messaging.setWifi(null)
+            advanceTimeBy(90_000)
+            hen.messaging.setWifi("Nest")
+            advanceTimeBy(5_000)
+        }
+        assertEquals(1, hen.location.mine.size)
+        assertFalse(assertNotNull(hen.chat("dana").single().location).left)
+        hen.messaging.setWifi(null)
+        advanceTimeBy(LocationRules.LEFT_MS + 3_000)
+        assertTrue(assertNotNull(hen.chat("dana").single().location).left)
+        // Android ends the app while I am out: kept with the share, coming home still ends it.
+        hen.stop()
+        advanceTimeBy(20 * 60_000L)
+        val again = PlacePhone(server, "hen", this, 9, store = hen.store, engine = hen.engine)
+        again.controller.start()
+        again.messaging.setTalkSettings(again.messaging.talkSettings().copy(homeWifi = "Nest", locationStopsHome = false))
+        advanceTimeBy(3_000)
+        assertEquals(ShareEnd.BACK_HOME, again.location.mine.getValue("dana").ends)
+        again.messaging.setWifi("Nest")
+        advanceTimeBy(5_000)
+        assertTrue(again.location.mine.isEmpty())
+        assertEquals(StopWhy.HOME, assertNotNull(dana.chat("hen").single { it.id == id }.location).why)
+        again.stop()
+    }
+
+    @Test
+    fun untilImBackHomeTappedOnTheWayOutIsUntilImHome() = two { _, hen, dana ->
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(homeWifi = "Nest"))
+        advanceTimeBy(1_000)
+        hen.at(spot(0.0))
+        keepUntil(hen, "dana", ShareEnd.BACK_HOME)
+        assertEquals(ShareEnd.HOME, hen.location.mine.getValue("dana").ends)
+        // Until together instead, and at home until back there: that one begins anew.
+        hen.controller.runLocationUntil("dana", ShareEnd.TOGETHER)
+        advanceTimeBy(1_000)
+        hen.messaging.setWifi("Nest")
+        advanceTimeBy(2_000)
+        hen.controller.runLocationUntil("dana", ShareEnd.BACK_HOME)
+        advanceTimeBy(5_000)
+        assertEquals(ShareEnd.BACK_HOME, hen.location.mine.getValue("dana").ends)
+        assertEquals(ShareEnd.BACK_HOME, dana.chat("hen").single().location?.ends)
     }
 
     @Test

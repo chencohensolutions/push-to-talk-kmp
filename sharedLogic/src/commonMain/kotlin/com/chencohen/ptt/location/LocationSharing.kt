@@ -121,6 +121,9 @@ internal class LocationSharing(
     /** My shares that were away from home since they began: only then does coming home end them. */
     private val away = HashSet<String>()
 
+    /** My shares until I'm back home: since when this phone is off the home Wi-Fi ([LocationRules.LEFT_MS]). */
+    private val outSince = HashMap<String, Long>()
+
     /** Shares whose path was asked for from here, and when; and who is being answered. */
     private val pathAsked = HashMap<String, Long>()
     private val lookedAsked = HashSet<String>()
@@ -363,7 +366,7 @@ internal class LocationSharing(
         if (!link.sent(id) || !link.tell(message.user, LocationContent.of(location, id), live = false)) return
         val after = link.message(id) ?: return
         // Changed again meanwhile: that is told by its own turn.
-        if (after.location?.copy(close = location.close, meets = location.meets) == location) link.put(after.copy(location = after.location.copy(untold = false)))
+        if (after.location?.copy(close = location.close, meets = location.meets, left = location.left) == location) link.put(after.copy(location = after.location.copy(untold = false)))
     }
 
     /** Connected: what the chats weren't told while away. */
@@ -380,18 +383,25 @@ internal class LocationSharing(
 
     // ---- my live share ----
 
-    /** Keep sharing, under my message [id]: it is live from now for [minutes]. */
+    /** Share live, in my message [id]: it is live from now for [minutes]. */
     fun keep(id: String, minutes: Int) = keep(id, minutes * 60_000L, ShareEnd.TIME)
 
-    /** Keep sharing until I am home, or we are together ([ends]). */
-    fun keepUntil(id: String, ends: ShareEnd) = keep(id, LocationRules.LONGEST_MS, ends)
+    /** Share live until I am home or back there, or we are together ([ends]). */
+    fun keepUntil(id: String, ends: ShareEnd) {
+        val message = link.message(id) ?: return
+        keep(id, LocationRules.LONGEST_MS, asOffered(message.user, ends) ?: return)
+    }
+
+    /** [ends] as it can be in [chat] now; null: it can't (home meanwhile, say). Out of the house before "until I'm back home" was tapped, it is until I'm home. */
+    private fun asOffered(chat: String, ends: ShareEnd): ShareEnd? {
+        val offered = link.ends(chat)
+        return if (ends in offered) ends else ShareEnd.HOME.takeIf { ends == ShareEnd.BACK_HOME && it in offered }
+    }
 
     private fun keep(id: String, length: Long, ends: ShareEnd) {
         val message = link.message(id)?.takeIf { it.outgoing && !it.deleted } ?: return
         val location = message.location?.takeIf { it.here && !it.wasLive } ?: return
         if (message.user in _state.value.mine || !link.canShare(message.user)) return
-        // Home meanwhile, say.
-        if (ends != ShareEnd.TIME && ends !in link.ends(message.user)) return
         val now = link.now()
         val place = _state.value.hereNow(now) ?: location.place
         walked(id, location.place)
@@ -427,15 +437,15 @@ internal class LocationSharing(
 
     /** My live share in [chat] goes on until I am home, or we are together ([ends]), instead of what it did. */
     fun runUntil(chat: String, ends: ShareEnd) {
-        val share = _state.value.mine[chat]?.takeIf { it.ends != ends } ?: return
-        if (ends !in link.ends(chat)) return
-        goesOn(share.copy(until = link.now() + LocationRules.LONGEST_MS, ends = ends, sameSince = 0, keepGoing = false))
+        val share = _state.value.mine[chat] ?: return
+        val end = asOffered(chat, ends)?.takeIf { it != share.ends } ?: return
+        goesOn(share.copy(until = link.now() + LocationRules.LONGEST_MS, ends = end, sameSince = 0, keepGoing = false))
     }
 
     /** [share] of mine as it goes on from now, told to the chat. */
     private fun goesOn(share: MyShare) {
         val until = share.until
-        change(share.id) { it.copy(until = until, ends = share.ends) }
+        change(share.id) { it.copy(until = until, ends = share.ends, left = it.left && it.ends == share.ends) }
         set { s ->
             s.copy(
                 mine = s.mine + (share.chat to share),
@@ -468,6 +478,7 @@ internal class LocationSharing(
         told.remove(share.id)
         keptAt.remove(share.id)
         away.remove(share.id)
+        outSince.remove(share.id)
         link.paths.save(share.id)
         set { it.copy(mine = it.mine - chat, shares = it.shares - share.id) }
     }
@@ -497,7 +508,13 @@ internal class LocationSharing(
         if (message == null || message.deleted) return drop(chat)
         if (now >= share.until || !link.canShare(chat)) return end(chat, StopWhy.NONE)
         if (!link.home()) away += share.id
-        else if (if (share.ends == ShareEnd.TIME) link.stopsHome() && share.id in away else share.ends == ShareEnd.HOME) return end(chat, StopWhy.HOME)
+        else when (share.ends) {
+            ShareEnd.TIME -> link.stopsHome() && share.id in away
+            ShareEnd.HOME -> true
+            ShareEnd.BACK_HOME -> message.location?.left == true
+            ShareEnd.TOGETHER -> false
+        }.let { if (it) return end(chat, StopWhy.HOME) }
+        if (share.ends == ShareEnd.BACK_HOME) leaves(message, now)
         // The switches are for shares that go by time; one with an end of its own has only that, whatever they say.
         val counts = if (share.ends == ShareEnd.TIME) link.stopsMet() else share.ends == ShareEnd.TOGETHER
         val near = if (counts) closeness(share, now) else emptyList()
@@ -511,6 +528,16 @@ internal class LocationSharing(
         sendPlace(share, now)
         link.paths.save(share.id, now)
         if (now - (keptAt[share.id] ?: 0) >= LocationRules.REST_MS) keepPlace(share.id, now)
+    }
+
+    /** [message]'s share goes on until I'm back home: out for long enough, that is kept with it, through a restart too. */
+    private fun leaves(message: TextMessage, now: Long) {
+        val location = message.location?.takeIf { !it.left } ?: return
+        if (link.home()) outSince.remove(message.id)
+        else if (now - outSince.getOrPut(message.id) { now } >= LocationRules.LEFT_MS) {
+            link.put(message.copy(location = location.copy(left = true)))
+            link.publish()
+        }
     }
 
     /** How close each member who shares here or reports is; null for one whose place isn't known now. Until we are all together, only those who share count. */
@@ -873,7 +900,7 @@ internal class LocationSharing(
         val newest = had?.place ?: location.place
         val at = if (place.at >= newest.at) place else newest
         val until = if (content.until > 0) maxOf(location.until, minOf(content.until, now + LocationRules.LONGEST_MS)) else location.until
-        val ends = if (content.until > 0) ShareEnd.of(content.ends) else location.ends
+        val ends = if (content.until > 0) content.end else location.ends
         val since = if (location.since > 0) location.since else content.since
         val trail = if (until > 0) LocationRules.trail(had?.trail ?: LocationRules.trail(location.trail, location.place), at) else emptyList()
         if (content.endedAt > 0) {

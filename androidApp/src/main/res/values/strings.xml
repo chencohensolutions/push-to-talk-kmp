@@ -2243,6 +2243,10 @@
     <string name="location_until_home_theirs">until %1$s is home</string>
     <string name="location_until_home_theirs_m">until %1$s is home</string>
     <string name="location_until_home_theirs_f">until %1$s is home</string>
+    <string name="location_until_back_home">until I’m back home</string>
+    <string name="location_until_back_home_theirs">until %1$s is back home</string>
+    <string name="location_until_back_home_theirs_m">until %1$s is back home</string>
+    <string name="location_until_back_home_theirs_f">until %1$s is back home</string>
     <string name="location_until_together">until we’re together</string>
     <string name="location_tag_ended">Ended at %1$s</string>
     <string name="location_stops_at">Stops by itself at %1$s</string>
@@ -2255,8 +2259,12 @@
     <string name="location_away_exact">%1$s from you · exact to %2$d m</string>
     <string name="location_updated_now">updated now</string>
     <string name="location_updated_minutes">updated %1$d min ago</string>
-    <string name="location_keep">Keep sharing</string>
+    <string name="location_share_live">Share live</string>
+    <string name="location_share_live_title">Share live location</string>
+    <string name="location_minutes">%1$d minutes</string>
     <string name="location_keep_home">Until I’m home</string>
+    <string name="location_keep_back_home">Until I’m back home</string>
+    <string name="location_back_home_note">Starts counting when I leave home, ends when I’m back</string>
     <string name="location_keep_together">Until we’re all together</string>
     <string name="location_one_hour">1 hour</string>
     <string name="location_hours">%1$d hours</string>
@@ -2287,6 +2295,7 @@
     <string name="location_preview">📍 Location</string>
     <string name="location_preview_live">📍 Live location · %1$s</string>
     <string name="location_preview_home">📍 Live location · until home</string>
+    <string name="location_preview_back_home">📍 Live location · until back home</string>
     <string name="location_preview_together">📍 Live location · until together</string>
     <string name="location_line_close">%1$s is close to you · less than 100 m</string>
     <string name="location_line_close_m">%1$s is close to you · less than 100 m</string>

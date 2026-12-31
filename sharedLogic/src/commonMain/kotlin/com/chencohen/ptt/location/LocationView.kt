@@ -31,7 +31,10 @@ sealed interface BubbleLine {
     /** "Stops by itself at 22:08". */
     data class StopsAt(val at: Long) : BubbleLine
 
-    /** Mine, live, with no time: what it waits for ([ShareEnd.HOME] or [ShareEnd.TOGETHER]); [alone]: nobody else shares here, so we can't be together yet. */
+    /**
+     * Mine, live, with no time: what it waits for, never [ShareEnd.TIME]; [alone]: nobody else shares here, so we can't be together yet.
+     * [ShareEnd.BACK_HOME] is for as long as I haven't left; from then on it waits as [ShareEnd.HOME] does.
+     */
     data class StopsWhen(val ends: ShareEnd, val alone: Boolean) : BubbleLine
 
     /** Over: "23 min · 1.2 km": how long, and how far its person went ([gone] null: not known). */
@@ -69,7 +72,7 @@ data class LocationBubble(
             val drawn = share?.let { Glide.of(it, now) } ?: place
             val mine = message.outgoing
             val line = when {
-                live && mine && location.ends != ShareEnd.TIME -> BubbleLine.StopsWhen(location.ends, state.others(message.user, now).isEmpty())
+                live && mine && location.ends != ShareEnd.TIME -> BubbleLine.StopsWhen(if (location.ends == ShareEnd.BACK_HOME && location.left) ShareEnd.HOME else location.ends, state.others(message.user, now).isEmpty())
                 live && mine -> BubbleLine.StopsAt(location.until)
                 over > 0 -> BubbleLine.Over(TimeLeft.lasted(over - (location.since.takeIf { it > 0 } ?: message.shownAt)), null)
                 mine -> exact(place, improving = message.id in state.sharpening)

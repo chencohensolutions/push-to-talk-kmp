@@ -29,10 +29,10 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
   map fills it, as high as before for its width (145 for 262), up to 220 dp.
 - **My bubble**: a small map with my face, a circle as big as the accuracy, "I'm here" and "Exact to 12 m". A location can't
   be edited; it can be deleted, reacted to and replied to. In a chat with Private on it is covered as any private message.
-- **Keep sharing** (`location-keep`): under it for 60 s while it is my newest message: 15 min, 1 hour, 8 hours
-  (`location-keep-15`, `-60`, `-480`), **Until I'm home** (`location-keep-home`) and **Until we're all together** (`location-keep-together`;
-  "[Until I'm home, until we're together](#until-im-home-until-were-together)"). The choices wrap: on a phone's width the last two are a second row, so all five are seen
-  without scrolling. The same message goes live; nothing new is sent. Only the phone that sent it offers this.
+- **Share live** (`location-keep`): the last row inside that bubble, under a hairline, with a teal dot and a chevron, for 60 s while it is my newest message (`LocationRules.offer`; while its menu is open it stays). A tap opens a menu on
+  the bubble (`location-keep-menu`), "Share live location": 15 minutes, 1 hour, 8 hours (`location-keep-15`, `-60`, `-480`), **Until I'm home** or, at home, **Until I'm back home** (both `location-keep-home`), and **Until we're all together**
+  (`location-keep-together`; "[Until I'm home, until we're together](#until-im-home-until-were-together)"). The same message goes live; nothing new is sent. Only the phone that sent it offers this. (2026-12-31, hen: "i don't like the bar below the
+  message, suggest better ux", and of the mocks "A. One button inside the bubble"; until then chips under the bubble, "Keep sharing".)
 
 ## A live share
 
@@ -41,7 +41,7 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
   "My location" or "Dana's location" and "Stops by itself at 22:08"; on the map the way walked as a dotted trail.
 - **The first row of the chat's options** (`location-strip`) while I share there: my face, "My location is shared · 58 min left",
   **Stop** (`location-stop`). A tap elsewhere on it opens its sheet (`location-sheet`): +15 min, +1 hour
-  (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), Until I'm home and Until we're all together (`location-more-home`, `-together`: it goes on until then instead), and Stop by itself. Location in the tray
+  (`location-more-15`, `-60`; up to 24 hours ahead), Stop (`location-sheet-stop`), Until I'm home (at home: back home) and Until we're all together (`location-more-home`, `-together`: it goes on until then instead), and Stop by itself. Location in the tray
   while I share there opens the sheet too. (Until 2026-12-31 it was a strip over the writing line; hen: "move the banner to the
   menu".) The **options button** wears a teal pin meanwhile (`chat-options-location`), at its bottom start: the crossed eye of
   Private is at its top start and the bell of a busy chat at its top end, so all three can show. Where nothing can be
@@ -75,11 +75,15 @@ what the screens say, `MapLook` whom the map follows and whose paths it draws, `
 
 ## Until I'm home, until we're together
 
-hen, 2026-12-31, on Keep sharing's choices: "add here an option until im home and until we are all together". `ShareEnd`; both also in the sheet
+hen, 2026-12-31, on the choices after sending: "add here an option until im home and until we are all together". `ShareEnd`; both also in the sheet
 of a share that runs. Start sharing and Join are one tap with no choice, still for an hour; the sheet changes that after.
 
 - **Until I'm home** ends when this phone joins the home Wi-Fi, the rule of "When I get home" below. Offered only with a home Wi-Fi chosen in Settings ›
   Status and while not there (`LocationRules.ends`). Being together doesn't end it.
+- **Until I'm back home** stands in its place while I am at home (hen, 2026-12-31: "i want to be able to set end on back home when im home, it will be triggered after i leave home and back home"), with "Starts counting when I leave home, ends when
+  I'm back" under it (`ShareEnd.BACK_HOME`). It is live at once. It counts once this phone was off the home Wi-Fi for 2 minutes on end (`LocationRules.LEFT_MS`), so the Wi-Fi dropping for a moment at home isn't going out; a shorter
+  walk than that isn't either. From then on being on the home Wi-Fi ends it, as "until I'm home". That I left is kept with the share (`SharedLocation.left`, never sent), so it holds when Android ends the app. A Wi-Fi gone for longer
+  at home (the router restarting) does count as going out. Tapped when I am out of the house already, it is "until I'm home".
 - **Until we're all together** ends after 2 minutes with everyone who shares live in the chat within 50 m, with the same countdown and Keep going as
   below. Offered wherever there is someone else. **Only those who share count**: a phone that only says it is close doesn't, so until
   someone else shares it can't end by this. My bubble says so, "Waiting for someone else here to share too", and theirs has Start sharing on its banner and map, as for any live
@@ -87,10 +91,11 @@ of a share that runs. Start sharing and Join are one tap with no choice, still f
 - **They hold whatever the two switches say**, as they were chosen for this share; the switches are for shares that go by time.
 - **24 hours at most** (`LONGEST_MS`), as every live share, so neither runs forever: also when the home Wi-Fi was changed or removed, Android
   hides its name, or nobody comes.
-- **What it says**, in place of the time left: "Live · until I'm home", for the others "Live · until Sharon is home"; "Live · until we're together" for all. The
+- **What it says**, in place of the time left: "Live · until I'm home", for the others "Live · until Sharon is home"; "Live · until we're together" for all; "until I'm back home", "until Sharon is back home" likewise. My bubble's line: "Starts counting when I leave home, ends when I'm back" until I left, then "Stops by itself on the home Wi-Fi". The
   options' row "My location is shared · until I'm home"; the sheet and the notification "Until I'm home · 24 hours at most" (of several shares, the notification has the one that goes on the longest). There is no +15 min,
   no +1 hour and no Stop by itself in the sheet then.
 - **Older apps** don't know the field that says it (`LocationContent.ends`). They have its ceiling as its time: "Live · 24 h left", counting down, and it ends there when it ends here.
+  "Until I'm back home" travels as "until I'm home" with a field of its own beside it (`LocationContent.back`), so an app that knows only that says "until Sharon is home".
 
 ## Receiving
 
@@ -98,7 +103,7 @@ of a share that runs. Start sharing and Join are one tap with no choice, still f
   updated now"; receiving never asks. Without my place: "Exact to 5 m". For one that isn't live this phone's place is read
   once as its bubble comes on screen (up to 10 s, `LocationSharing.looksAt`), and again only when that is 2 minutes old with the
   bubble still there; nothing is read in the back.
-  The notification and the chat list: "📍 Location", "📍 Live location · 1 hour", "· until home", "· until together".
+  The notification and the chat list: "📍 Location", "📍 Live location · 1 hour", "· until home", "· until back home", "· until together".
 - The header's line says nothing of it any more (until 2026-12-31: "Live · 1.2 km from you"): the banner under the header does.
 - **A pin on the faces in the header** (`header-face-location`; 2026-12-31, hen: "i want to see location indication on the faces in the
   header, if they share location"): teal with a white pin, at the top right of each one who shares live in this chat
@@ -196,7 +201,7 @@ On the live map, a single location's and the saved paths' alike. The rules are s
 - **Pulled up** (`location-map-chat-open`), by the grip or the line pulled or flung, or a tap on either: the chat itself on 0.6 of the screen, with its list, writing box, +, options button and Push. It is the very chat screen,
   laid out in the drawer and drawn over the map, so its place in the list and what is being written stay; only its header and banner are gone (a thread's page keeps the header, for its way back).
   The map above stays live and is fitted anew over it.
-- **Back** folds it first, then closes the map; a thread, a selection or a sheet opened in the chat closes before that. Pulled down, or a tap on the grip or the card's line, folds it too, and the keyboard goes.
+- **Back** folds it first, then closes the map; what is open in the chat closes before that: +'s tray, the reply box, a thread, a selection, a sheet (`SafeBackHandler`: whatever opened last). Folded, Back is never for anything in the chat. Pulled down, or a tap on the grip or the card's line, folds it too, and the keyboard goes.
 - **With the keyboard up** the drawer grows, so 320 dp of chat stay over the keyboard, but never over the map's title. Where that leaves the map less than 110 dp, the card, Fit everyone and Paths go until there is room.
 - **The card** stands on the drawer. Pulled up it is one line (`location-map-card-line`; `MapCard`, `MapCardLine`): the arrow and the one chosen, "Sharon · 400 m · 38 km/h · ± 8 m", in a meeting "All together in about 12 min", on the saved
   paths the share's time; a tap folds the chat and the card is whole again. Fit everyone, Paths and the clock stay. Whole, it is never higher than its room and scrolls.
@@ -322,5 +327,5 @@ location information".
 
 ## On the wire
 
-`Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id; field 7 of both, `ends`: 0 its time, 1 home, 2 together, unknown is its time), 56
+`Content` 54 `location` (with the text for older apps), 55 `place` (a live place or a change, by the message's id; field 7 of both, `ends`: 0 its time, 1 home, 2 together, unknown is its time; field 8, `back`: with 1, back home), 56
 `mapOpen`, 57 `near`, 58 `pathAsk`, 60 `meet` (the whole meeting each time), 61 `meetWay` (a way as a polyline of six digits, and what is left), 59 `path` (columns of steps, about 20 bytes a place); a place also has its altitude and the accuracies as optional fields; all inside the ciphertext, `PushKind.NONE`. The server needed no change and sees no coordinates.

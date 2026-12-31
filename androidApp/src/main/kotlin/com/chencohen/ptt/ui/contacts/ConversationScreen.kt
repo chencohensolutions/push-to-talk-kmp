@@ -469,7 +469,6 @@ private fun ConversationScreenIn(
     var headerBottom by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var bottomEdge by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val allMessages = messages
-    val messagesNow = androidx.compose.runtime.rememberUpdatedState(messages)
     // This chat's live side (refactor step 1: ChatLive, worked out once in shared code from the talk state given here):
     // who talks to me here and on what, my push, hands-free, the call time, mute, who can't hear me.
     val liveContext = androidx.compose.ui.platform.LocalContext.current
@@ -2528,8 +2527,6 @@ private fun ConversationScreenIn(
                             }
                           }
                           }
-                          // Keep sharing, under my location for a minute (docs/screens/location.md).
-                          if (message.outgoing && message.location?.here == true) com.chencohen.ptt.ui.location.KeepSharing(message.id, messagesNow)
                           if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi, tell = tellChip.takeIf { message.id == chipHost }, tellShown = tellShown && message.id == chipHost)
                           // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
                           if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
@@ -3103,21 +3100,15 @@ private fun ConversationScreenIn(
         }
     }
     SendFlightOverlay(flight)
-    if (editing != null && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
-        androidx.activity.compose.BackHandler { edits.abort() }
-    }
-    if ((selected.isNotEmpty() || sheet != null) && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
-        androidx.activity.compose.BackHandler { if (sheet != null) sheet = null else selected.clear() }
-    }
+    SafeBackHandler(editing != null) { edits.abort() }
+    SafeBackHandler(selected.isNotEmpty() || sheet != null) { if (sheet != null) sheet = null else selected.clear() }
     ChatSheetView(sheet, allMessages, group?.members, close = { sheet = null }, delete = { ids, everyone -> deleteSoon(ids, everyone) }, preview = actions.mediaPreview,
         group = { id, joined -> sheet = null; selected.clear(); if (joined.isNotEmpty()) actions.mediaGroups?.invoke(id, joined) })
     fullVideo?.let { id ->
         // In the quick-reply window Back closes the window (no activity to ask).
-        if (androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
-            androidx.activity.compose.BackHandler {
-                actions.stopClip()
-                fullVideo = null
-            }
+        SafeBackHandler(true) {
+            actions.stopClip()
+            fullVideo = null
         }
         androidx.compose.animation.AnimatedVisibility(
             true,
@@ -4002,6 +3993,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                     style = LibraryType.Tiny,
                 )
             }
+            // Share live, in my location's bubble for a minute (docs/screens/location.md).
+            if (isPlace && mine && message.location?.here == true) com.chencohen.ptt.ui.location.ShareLiveRow(message.id, taps = !selecting)
             foot?.invoke(if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs)
             if (message.reactions.isNotEmpty() && !message.deleted) {
                 com.chencohen.ptt.ui.face.Reactions(message.reactions, Modifier.align(if (mine) Alignment.Start else Alignment.End).padding(top = 2.dp))

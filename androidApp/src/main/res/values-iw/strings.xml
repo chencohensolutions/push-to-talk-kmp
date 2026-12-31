@@ -2267,6 +2267,10 @@
     <string name="location_until_home_theirs">עד ההגעה של %1$s הביתה</string>
     <string name="location_until_home_theirs_m">עד ש%1$s יגיע הביתה</string>
     <string name="location_until_home_theirs_f">עד ש%1$s תגיע הביתה</string>
+    <string name="location_until_back_home">עד שאחזור הביתה</string>
+    <string name="location_until_back_home_theirs">עד החזרה של %1$s הביתה</string>
+    <string name="location_until_back_home_theirs_m">עד ש%1$s יחזור הביתה</string>
+    <string name="location_until_back_home_theirs_f">עד ש%1$s תחזור הביתה</string>
     <string name="location_until_together">עד שניפגש</string>
     <string name="location_tag_ended">הסתיים ב־%1$s</string>
     <string name="location_stops_at">נעצר לבד ב־%1$s</string>
@@ -2279,8 +2283,12 @@
     <string name="location_away_exact">%1$s ממך · מדויק עד %2$d מ׳</string>
     <string name="location_updated_now">עודכן עכשיו</string>
     <string name="location_updated_minutes">עודכן לפני %1$d דק׳</string>
-    <string name="location_keep">להמשיך לשתף</string>
+    <string name="location_share_live">לשתף מיקום חי</string>
+    <string name="location_share_live_title">לשתף מיקום חי</string>
+    <string name="location_minutes">%1$d דקות</string>
     <string name="location_keep_home">עד שאגיע הביתה</string>
+    <string name="location_keep_back_home">עד שאחזור הביתה</string>
+    <string name="location_back_home_note">מתחיל כשאצא מהבית, נגמר כשאחזור</string>
     <string name="location_keep_together">עד שכולנו ביחד</string>
     <string name="location_one_hour">שעה</string>
     <string name="location_hours">%1$d שעות</string>
@@ -2311,6 +2319,7 @@
     <string name="location_preview">📍 מיקום</string>
     <string name="location_preview_live">📍 מיקום חי · %1$s</string>
     <string name="location_preview_home">📍 מיקום חי · עד ההגעה הביתה</string>
+    <string name="location_preview_back_home">📍 מיקום חי · עד החזרה הביתה</string>
     <string name="location_preview_together">📍 מיקום חי · עד שניפגש</string>
     <string name="location_line_close">%1$s ממש לידך · פחות מ־100 מ׳</string>
     <string name="location_line_close_m">%1$s קרוב אליך · פחות מ־100 מ׳</string>

@@ -581,10 +581,10 @@ class MessagingController internal constructor(
         scope.launch { done(withContext(work) { messaging.location.send(chat, liveMinutes) }) }
     }
 
-    /** Keep sharing: my location message [id] is live from now for [minutes]. */
+    /** Share live: my location message [id] is live from now for [minutes]. */
     fun keepLocation(id: String, minutes: Int) = onWork { messaging.location.keep(id, minutes) }
 
-    /** Keep sharing until I am home, or we are together ([com.chencohen.ptt.location.LocationRules.ends] has those offered). */
+    /** Share live until I am home or back there, or we are together ([com.chencohen.ptt.location.LocationRules.ends] has those offered). */
     fun keepLocationUntil(id: String, ends: com.chencohen.ptt.location.ShareEnd) = onWork { messaging.location.keepUntil(id, ends) }
 
     /** My live share in [chat] goes on until then instead. */

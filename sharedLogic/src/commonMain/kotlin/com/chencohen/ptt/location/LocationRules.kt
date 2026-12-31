@@ -47,20 +47,21 @@ object LocationRules {
      */
     const val BESIDE_MS = KNOWN_FRESH_MS + 2 * FIND_MS
 
-    /** Keep sharing stands under my new location this long. */
+    /** Share live stands in my new location's bubble this long. */
     const val OFFER_MS = 60_000L
 
-    /** Keep sharing's choices, and Start sharing's. */
+    /** Share live's choices, and Start sharing's. */
     val KEEP_MINUTES: List<Int> = listOf(15, 60, 480)
     const val SHARE_TOO_MINUTES = 60
 
     /**
      * What a live share of mine can go on until besides a time (2026-12-31, hen: "until im home and until we are all
-     * together"), in the order they stand: my being home, once this phone knows a home ([homeKnown]) and isn't there
-     * ([home]); our being together, with [someone] else in the chat.
+     * together"), in the order they stand: my being home, once this phone knows a home ([homeKnown]), or, there
+     * already ([home]), my being back there (hen: "set end on back home when im home, it will be triggered after i leave home
+     * and back home"); our being together, with [someone] else in the chat.
      */
     fun ends(homeKnown: Boolean, home: Boolean, someone: Boolean): List<ShareEnd> =
-        listOfNotNull(ShareEnd.HOME.takeIf { homeKnown && !home }, ShareEnd.TOGETHER.takeIf { someone })
+        listOfNotNull((if (home) ShareEnd.BACK_HOME else ShareEnd.HOME).takeIf { homeKnown }, ShareEnd.TOGETHER.takeIf { someone })
 
     /** Those for [chat] as [state] has it. */
     fun ends(state: MessagingState, chat: String): List<ShareEnd> {
@@ -68,6 +69,15 @@ object LocationRules {
         val someone = Group.idOf(chat)?.let { id -> state.groups.any { it.id == id && it.readers.size > 1 } } ?: state.contacts.any { it.user == chat }
         return ends(state.talkSettings.homeWifi.isNotEmpty(), state.ownStatus.homeSince > 0, someone)
     }
+
+    /** What of [offered] a live share of mine that goes on until [now] can go on until instead: the two homes are one once I am out. */
+    fun instead(now: ShareEnd, offered: List<ShareEnd>): List<ShareEnd> = offered.filter { it != now && !(it.home && now.home) }
+
+    /**
+     * A share until I'm back home counts once this phone was off the home Wi-Fi this long on end: the Wi-Fi dropping for a
+     * moment at home doesn't make coming back out of it.
+     */
+    const val LEFT_MS = 2 * 60_000L
 
     /** A live share can be lengthened up to this much ahead; one until I am home or we are together ends by then at the latest. */
     const val LONGEST_MS = 24 * 60 * 60_000L
@@ -184,13 +194,13 @@ object LocationRules {
     }
 
     /**
-     * My newest message of [messages] when Keep sharing stands under it at [now]: a location sent from this phone in the
-     * last minute, never live; null: none.
+     * My newest message of [messages] when Share live stands in its bubble at [now]: a location sent from this phone in the
+     * last minute, never live; null: none. While its menu is [open] the minute doesn't end.
      */
-    fun offer(messages: List<TextMessage>, now: Long): TextMessage? {
+    fun offer(messages: List<TextMessage>, now: Long, open: Boolean = false): TextMessage? {
         val newest = messages.lastOrNull { it.outgoing } ?: return null
         val location = newest.location ?: return null
-        return newest.takeIf { location.here && !location.wasLive && !it.deleted && !it.covered && now < it.shownAt + OFFER_MS }
+        return newest.takeIf { location.here && !location.wasLive && !it.deleted && !it.covered && (open || now < it.shownAt + OFFER_MS) }
     }
 
     private const val TRAIL_STEP_M = 10.0

@@ -505,7 +505,7 @@ internal fun ChatRoute(
                     )
                 }
             },
-        ) { ConversationScreen(
+        ) { androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalChatUnseen provides covered) { ConversationScreen(
             underMap = mapOpen,
             user = chat,
             embeddedHeader = steadyHeader,
@@ -539,7 +539,7 @@ internal fun ChatRoute(
             talk = slice.talk,
             playing = playing,
             talkLine = com.chencohen.ptt.ui.talk.talkLine(chat, slice.talk, { u -> talkNames[u] ?: u }, me),
-        ) }
+        ) } }
         // The note that together began or ended (the echo caught, the other phone set it), for someone in this chat;
         // over the writing row, a few seconds.
         val note = togetherNote?.takeIf { n -> if (n.user.isEmpty()) n.chat == chat else n.user in candidates }
@@ -697,6 +697,7 @@ private fun rememberChatLocations(chat: String, nameOf: (String) -> String, mess
             chat = chat, state = state, clock = clock, nameOf = nameOf,
             send = { start(0) },
             keep = { id, minutes -> messaging.keepLocation(id, minutes) },
+            offered = { id, open -> com.chencohen.ptt.location.LocationRules.offer(messagesNow.value(), clock.longValue + state.value.clock, open)?.id == id },
             ends = ends,
             keepUntil = { id, until -> messaging.keepLocationUntil(id, until) },
             runUntil = { until -> messaging.runLocationUntil(chat, until) },
